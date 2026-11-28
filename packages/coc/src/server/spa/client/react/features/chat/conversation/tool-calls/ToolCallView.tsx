@@ -8,7 +8,7 @@
  * shared `ToolCallDetailSections` body.
  */
 
-import React, { useState, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { cn, ImageLightbox } from '../../../../ui';
 import { ToolResultPopover } from './ToolResultPopover';
 import type { ToolCallApprovalOutcome } from '../../../../types/dashboard';
@@ -18,6 +18,8 @@ import { useToolCallVariant } from './ToolCallVariant';
 import { buildToolCallRenderModel, statusIndicator } from './toolCallRenderModel';
 import { ToolCallDetailSections } from './ToolCallDetailSections';
 import { LlmToolApprovalBadge } from './LlmToolApprovalBadge';
+import { ShellOutputDialog } from './ShellOutputDialog';
+import { useChatRenderContext } from '../ChatRenderContext';
 
 interface ToolCallData {
     id?: string;
@@ -69,6 +71,14 @@ export function ToolCallView({
     const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const { isMobile } = useBreakpoint();
+    const { wsId, chatId, conversationOwnerKey } = useChatRenderContext();
+    const outputIdentity = JSON.stringify([conversationOwnerKey, wsId, chatId, model.id]);
+    const [outputView, setOutputView] = useState<{
+        identity: string; output?: string; command: string; availableResponseBytes?: number;
+    } | null>(null);
+    const outputReturnFocusRef = useRef<HTMLElement | null>(null);
+    const closeOutput = useCallback(() => setOutputView(null), []);
+    useEffect(() => { setOutputView(null); }, [outputIdentity]);
 
     const { name, hasDetails, hasHoverResult, summaryIsPath, summaryFullPath } = model;
 
@@ -76,6 +86,15 @@ export function ToolCallView({
         if (hoverTimerRef.current) { clearTimeout(hoverTimerRef.current); hoverTimerRef.current = null; }
         if (graceTimerRef.current) { clearTimeout(graceTimerRef.current); graceTimerRef.current = null; }
     }, []);
+    const showShellOutput = useCallback(() => {
+        clearTimers();
+        const active = document.activeElement;
+        outputReturnFocusRef.current = active instanceof HTMLElement && headerRef.current?.parentElement?.contains(active)
+            ? active : headerRef.current;
+        setHoverVisible(false);
+        setOutputView({ identity: outputIdentity, output: typeof toolCall.result === 'string' ? model.resultText : model.error,
+            command: model.bashCommand, availableResponseBytes: toolCall.availableResponseBytes });
+    }, [clearTimers, outputIdentity, toolCall.result, toolCall.availableResponseBytes, model.resultText, model.error, model.bashCommand]);
 
     const handleHeaderMouseEnter = useCallback(() => {
         if (!hasHoverResult) return;
@@ -151,8 +170,17 @@ export function ToolCallView({
             onMouseEnter={handlePopoverMouseEnter}
             onMouseLeave={handlePopoverMouseLeave}
             onImageClick={openLightbox}
+            onShowShellOutput={model.isShellLike ? showShellOutput : undefined}
         />
     ) : null;
+    const outputDialog = outputView?.identity === outputIdentity ? (
+        <ShellOutputDialog key={outputIdentity} output={outputView.output} command={outputView.command}
+            availableResponseBytes={outputView.availableResponseBytes} onClose={closeOutput} returnFocusRef={outputReturnFocusRef} />
+    ) : null;
+    const outputButton = model.isShellLike ? <button type="button"
+        className="shrink-0 text-[11px] text-[#0078d4] dark:text-[#3794ff] underline"
+        aria-label="Show available command output" title="Show available command output"
+        onClick={e => { e.stopPropagation(); showShellOutput(); }}>Output</button> : null;
 
     const responseSize = model.responseSize ? (
         <span
@@ -200,6 +228,12 @@ export function ToolCallView({
                     onMouseLeave={!isMobile ? handleHeaderMouseLeave : undefined}
                     role={hasDetails ? 'button' : undefined}
                     aria-expanded={hasDetails ? expanded : undefined}
+                    tabIndex={hasDetails ? 0 : undefined}
+                    onKeyDown={e => {
+                        if (e.target === e.currentTarget && hasDetails && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault(); setExpanded(!expanded);
+                        }
+                    }}
                 >
                     {runningSpinner}
                     <span
@@ -266,6 +300,7 @@ export function ToolCallView({
                         </span>
                     )}
                     {responseSize}
+                    {outputButton}
                     {(isMobile || name === 'browser') && hasHoverResult && (
                         <button
                             type="button"
@@ -284,7 +319,7 @@ export function ToolCallView({
                 </div>
                 {hasDetails && expanded && (
                     <div className="tool-call-row-body border-t border-[#ececec] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#1e1e1e] px-3 py-1.5 space-y-1.5 text-xs select-text">
-                        <ToolCallDetailSections model={model} errorClassName="text-[#cf222e]" onImageClick={openLightbox} />
+                        <ToolCallDetailSections model={model} errorClassName="text-[#cf222e]" onImageClick={openLightbox} onShowShellOutput={showShellOutput} />
                     </div>
                 )}
                 {children && (
@@ -293,6 +328,7 @@ export function ToolCallView({
                     </div>
                 )}
                 {hoverPopover}
+                {outputDialog}
                 <ImageLightbox src={lightbox?.src ?? null} alt={lightbox?.alt} onClose={closeLightbox} />
             </div>
         );
@@ -319,6 +355,14 @@ export function ToolCallView({
                 }}
                 onMouseEnter={!isMobile ? handleHeaderMouseEnter : undefined}
                 onMouseLeave={!isMobile ? handleHeaderMouseLeave : undefined}
+                role={hasDetails ? 'button' : undefined}
+                tabIndex={hasDetails ? 0 : undefined}
+                aria-expanded={hasDetails ? expanded : undefined}
+                onKeyDown={e => {
+                    if (e.target === e.currentTarget && hasDetails && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault(); setExpanded(!expanded);
+                    }
+                }}
             >
                 {model.isRunning ? runningSpinner : <span>{statusIndicator(model.status)}</span>}
                 {hasSubtools && (
@@ -354,6 +398,7 @@ export function ToolCallView({
                     <span className={cn('text-[#848484] shrink-0', (!model.startTimeLabel || isMobile) && 'ml-auto')}>{model.duration}</span>
                 )}
                 {responseSize}
+                {outputButton}
                 {isMobile && hasHoverResult && (
                     <button
                         type="button"
@@ -376,8 +421,8 @@ export function ToolCallView({
                     'tool-call-body border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-2 py-1.5 space-y-1.5 md:px-2.5 md:py-2 md:space-y-2 select-text',
                     !expanded && 'collapsed',
                     !expanded && 'hidden'
-                )}>
-                    <ToolCallDetailSections model={model} errorClassName="text-[#f14c4c]" onImageClick={openLightbox} />
+                )} hidden={!expanded}>
+                    <ToolCallDetailSections model={model} errorClassName="text-[#f14c4c]" onImageClick={openLightbox} onShowShellOutput={showShellOutput} />
                 </div>
             )}
             {children && (
@@ -386,6 +431,7 @@ export function ToolCallView({
                 </div>
             )}
             {hoverPopover}
+            {outputDialog}
             <ImageLightbox src={lightbox?.src ?? null} alt={lightbox?.alt} onClose={closeLightbox} />
         </div>
     );

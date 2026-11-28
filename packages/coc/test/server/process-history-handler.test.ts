@@ -125,6 +125,24 @@ describe('Process History REST API', () => {
         expect(body).toEqual({ history: [], hasMore: false, offset: 0, limit: 100 });
     });
 
+    it('returns all 4 MiB of retained shell text through the process REST response only for its workspace', async () => {
+        await addProcess('large-shell', { status: 'completed' });
+        const text = 'x'.repeat(4 * 1024 * 1024 - 4) + 'END\n';
+        await store.appendConversationTurn('large-shell', turnIndex => ({
+            turnIndex, role: 'assistant', content: '', timestamp: new Date('2026-01-01'),
+            toolCalls: [{ id: 'shell-result', name: 'shell', status: 'completed',
+                startTime: new Date('2026-01-01'), args: { command: 'captured-command' }, result: text }],
+            timeline: [],
+        }));
+        const res = await getJSON(`${baseUrl}/api/processes/large-shell?workspace=${wsId}`);
+        expect(res.status).toBe(200);
+        const body = JSON.parse(res.body);
+        expect(body.process.conversationTurns[0].toolCalls[0].result).toBe(text);
+        const wrong = await getJSON(`${baseUrl}/api/processes/large-shell?workspace=other`);
+        expect(wrong.status).toBe(404);
+        expect(wrong.body).not.toContain('shell-result');
+    });
+
     it('returns completed processes in history', async () => {
         await addProcess('p1', { status: 'completed', endTime: '2024-06-01T10:05:00Z' });
         await addProcess('p2', { status: 'failed', endTime: '2024-06-01T10:06:00Z' });

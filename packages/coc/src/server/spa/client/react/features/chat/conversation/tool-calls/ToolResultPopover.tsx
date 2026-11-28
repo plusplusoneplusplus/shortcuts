@@ -124,9 +124,10 @@ interface ToolResultPopoverProps {
     onMouseLeave: () => void;
     /** When provided, the image preview becomes click-to-lightbox. */
     onImageClick?: (src: string, alt?: string) => void;
+    onShowShellOutput?: () => void;
 }
 
-export function ToolResultPopover({ result: rawResult, toolName, args, anchorRect, onMouseEnter, onMouseLeave, onImageClick }: ToolResultPopoverProps) {
+export function ToolResultPopover({ result: rawResult, toolName, args, anchorRect, onMouseEnter, onMouseLeave, onImageClick, onShowShellOutput }: ToolResultPopoverProps) {
     const presentation = useMemo(() => getToolResultPresentation(rawResult), [rawResult]);
     const result = isImageDataUrl(rawResult) ? rawResult : presentation.text;
     const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -135,11 +136,11 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
     const { isMobile } = useBreakpoint();
     const { wsId, chatId } = useChatRenderContext();
 
+    const isBash = toolName === 'bash' || toolName === 'shell' || toolName === 'powershell';
     const truncated = result.length > MAX_PREVIEW_LENGTH;
-    const visibleText = truncated ? result.slice(0, MAX_PREVIEW_LENGTH) + '\n… (truncated — click to see full)' : result;
+    const visibleText = truncated ? result.slice(0, MAX_PREVIEW_LENGTH) + (isBash ? '\n… (preview truncated)' : '\n… (truncated — click to see full)') : result;
 
     const isView = toolName === 'view';
-    const isBash = toolName === 'bash' || toolName === 'shell' || toolName === 'powershell';
     const isGlob = toolName === 'glob';
     const isGrep = toolName === 'grep';
     const isCreate = toolName === 'create';
@@ -303,7 +304,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
                         <code>{cleaned}</code>
                     </pre>
                     {truncated && (
-                        <div className="text-[10px] text-[#848484] mt-1">… (truncated — click to see full)</div>
+                        <div className="text-[10px] text-[#848484] mt-1">… (preview truncated)</div>
                     )}
                 </div>
             );
@@ -466,13 +467,19 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
     };
 
     const headerLabel = isView ? 'File Preview' : isBash ? 'Shell Output' : isGlob ? `Glob Matches · ${globPaths.length} files` : isGrep ? `Grep Matches · ${grepTotalMatches} matches in ${grepGroups.size} files` : isCreate ? 'Created File' : isEdit ? 'Edit Preview' : isApplyPatch ? 'Patch Preview' : 'Result Preview';
+    const header = <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+        <div className="text-[10px] uppercase text-[#848484]">{headerLabel}</div>
+        {isBash && onShowShellOutput && <button type="button"
+            className="text-xs text-[#0078d4] dark:text-[#3794ff] underline"
+            onClick={onShowShellOutput}>Show available command output</button>}
+    </div>;
 
     if (isMobile) {
         return (
             <BottomSheet isOpen={true} onClose={() => onMouseLeave()} height={70}>
                 <div className="p-3 max-h-[70vh] overflow-y-auto select-text" data-testid="tool-result-popover"
                     data-chat-id={chatId} data-ws-id={wsId} data-source-file={filePath || undefined}>
-                    <div className="text-[10px] uppercase text-[#848484] mb-1">{headerLabel}</div>
+                    {header}
                     {renderBody()}
                 </div>
             </BottomSheet>
@@ -491,7 +498,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
             onMouseEnter={onMouseEnter}
             onMouseLeave={onMouseLeave}
         >
-            <div className="text-[10px] uppercase text-[#848484] mb-1">{headerLabel}</div>
+            {header}
             {renderBody()}
         </div>,
         document.body

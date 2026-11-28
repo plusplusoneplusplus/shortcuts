@@ -60,6 +60,19 @@ describe('SSE message-queued events', () => {
         });
     });
 
+    it('relays a 4 MiB live shell result without a transport preview cap', async () => {
+        const proc = createProcessFixture({ id: 'large-live-output', status: 'running' });
+        store.processes.set(proc.id, proc);
+        const req = createMockReq();
+        const res = createMockRes();
+        await handleProcessStream(req, res, proc.id, store);
+        const result = 'x'.repeat(4 * 1024 * 1024 - 4) + 'END\n';
+        outputCallback!({ type: 'tool-complete', turnIndex: 1, toolCallId: 'shell-output', toolName: 'shell', result });
+        const frame = parseSSEFrames(res._chunks).find(frame => frame.event === 'tool-complete')!;
+        expect(frame.data.result).toBe(result);
+        req.emit('close');
+    });
+
     it('relays optimisticId in message-queued event when present', async () => {
         const proc = createProcessFixture({ id: 'p-mq-1', status: 'running' });
         store.processes.set(proc.id, proc);
