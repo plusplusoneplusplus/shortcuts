@@ -45,6 +45,15 @@ export async function markNativeUnreadRead({ client, workspaceId, tab, excluded,
     if (entries.size) await patchSeenState(workspaceId, [...entries.values()], { baseUrl }, { signal, client });
 }
 
+/** Marks one native row read through the same owner client and reconciliation key as Mark all read. */
+export async function markNativeTaskRead({ client, workspaceId, task, signal }: {
+    client: CocClient; workspaceId: string; task: any; signal: AbortSignal;
+}): Promise<void> {
+    const seenAt = getTaskCompletedAtIso(task);
+    if (!seenAt) throw new Error('This conversation has not finished yet.');
+    await patchSeenState(workspaceId, [{ processId: task.id, seenAt }], { baseUrl: client.options?.baseUrl || undefined }, { signal, client });
+}
+
 /** The group unread badge spans the group and every member, independent of list filters. */
 export async function markGroupUnreadRead({ groupId, baseUrl, serverKey, membershipKey, signal }: {
     groupId: string; baseUrl?: string; serverKey: string; membershipKey: string;
@@ -82,4 +91,14 @@ export async function markGroupUnreadRead({ groupId, baseUrl, serverKey, members
         await patchSeenState(owner, [...entries.values()], { baseUrl }, { signal });
     }));
     if (results.some(result => result.status === 'rejected')) throw new Error('Could not mark all conversations read. Some repositories failed; unread conversations remain.');
+}
+
+/** Marks one group row read in its own member workspace on the group's owning server. */
+export async function markGroupRowRead({ row, baseUrl, serverKey, signal }: {
+    row: { ownerWorkspaceId: string; canonicalId: string; item: any }; baseUrl?: string; serverKey: string; signal: AbortSignal;
+}): Promise<void> {
+    if (serverKey !== 'local' && !baseUrl) throw new Error('The owning server is unavailable.');
+    const seenAt = getTaskCompletedAtIso(row.item);
+    if (!seenAt) throw new Error('This conversation has not finished yet.');
+    await patchSeenState(row.ownerWorkspaceId, [{ processId: row.canonicalId, seenAt }], { baseUrl }, { signal });
 }

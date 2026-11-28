@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
-import { markGroupUnreadRead, markNativeUnreadRead } from '../../../../src/server/spa/client/react/features/chat/unreadMarkAllRead';
+import { markGroupRowRead, markGroupUnreadRead, markNativeTaskRead, markNativeUnreadRead } from '../../../../src/server/spa/client/react/features/chat/unreadMarkAllRead';
 
 const patch = vi.hoisted(() => vi.fn());
 const groupPage = vi.hoisted(() => vi.fn());
@@ -118,5 +118,26 @@ describe('unread preview bulk read', () => {
         patch.mockImplementation(async owner => { if (owner === 'member') throw new Error('offline'); return {}; });
         await expect(markGroupUnreadRead(groupOptions())).rejects.toThrow('unread conversations remain');
         expect(patch).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('unread preview single-row read', () => {
+    it.each([[undefined, undefined], ['', undefined], ['https://box-b.example', 'https://box-b.example']])(
+        'writes one native row through the exact %s owner client', async (clientBaseUrl, routeBaseUrl) => {
+            const options = native(vi.fn(), clientBaseUrl);
+            await markNativeTaskRead({ client: options.client, workspaceId: 'same', task: task('one'), signal: options.signal });
+            expect(patch).toHaveBeenCalledWith('same', [{ processId: 'one', seenAt: completedAt }],
+                { baseUrl: routeBaseUrl }, { signal: options.signal, client: options.client });
+        });
+
+    it('writes one group row to its member workspace on the group owner and refuses an unresolved remote owner', async () => {
+        const s = signal();
+        const row = { ownerWorkspaceId: 'member', canonicalId: 'queue_m1', item: { id: 'member:queue_m1', endTime: Date.parse(completedAt) } };
+        await markGroupRowRead({ row, baseUrl: 'https://owner.example', serverKey: 'owner', signal: s });
+        expect(patch).toHaveBeenCalledWith('member', [{ processId: 'queue_m1', seenAt: completedAt }], { baseUrl: 'https://owner.example' }, { signal: s });
+        patch.mockClear();
+        await expect(markGroupRowRead({ row, serverKey: 'owner', signal: s })).rejects.toThrow('owning server is unavailable');
+        await expect(markGroupRowRead({ row: { ...row, item: { id: 'x' } }, serverKey: 'local', signal: s })).rejects.toThrow('not finished');
+        expect(patch).not.toHaveBeenCalled();
     });
 });

@@ -63,7 +63,7 @@ import { RepoGroupMemberChatDetail } from './RepoGroupMemberChatDetail';
 import { allRepoGroupChatRows } from './repoGroupChatFeed';
 import { RepoGroupChatList } from './RepoGroupChatList';
 import { RailUnreadChats } from '../features/chat/RailUnreadChats';
-import { markGroupUnreadRead } from '../features/chat/unreadMarkAllRead';
+import { markGroupRowRead, markGroupUnreadRead } from '../features/chat/unreadMarkAllRead';
 import { getChatRowTitle } from '../features/chat/latestSentinelChat';
 import { isUnseenGroupChat } from './repoGroupChatRowLabels';
 import { buildRepoGroupChatHash } from '../layout/dashboardRoutes';
@@ -309,6 +309,13 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                         ctx.selectTask(row.item.id, row.item);
                     } else memberChat.selectMember(row);
                 },
+                markRead: groupOwnerAvailable ? async (signal: AbortSignal) => {
+                    try {
+                        await markGroupRowRead({ row, baseUrl: groupBaseUrl, serverKey: chatServerKey, signal });
+                    } finally {
+                        if (!signal.aborted) await chatFeed.refresh();
+                    }
+                } : undefined,
             }))} />
     ), [chatFeed.model, chatFeed.status, chatFeed.refresh, selectionId, groupBaseUrl, chatServerLabel, chatServerKey, chatFilters, groupOwnerAvailable, workspaceId, memberChat.clearSelection, memberChat.selectMember]);
     // An external open (a chat commit link, Sync preview, etc.) that lands a
