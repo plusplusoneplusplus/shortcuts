@@ -138,6 +138,12 @@ aborts a stalled run and settles it even if a request ignores the signal, then s
 a retryable error. Committed events refresh rows/counts through the shared
 reconciliation path.
 
+Each preview row also has a ✓ button (`UnreadRailRow.markRead`) that marks only that
+conversation read, without opening it. Native rows write through the same owner
+client (`markNativeTaskRead`); group rows write to the row's member workspace on the
+group's owning server (`markGroupRowRead`) and refresh the feed. Row writes run per
+row under the same deadline, cancel on scope change, and show the same alert + toast.
+
 ### ChatListPane
 
 Grouped expansion state is local to the mounted view; Ralph sessions, For Each runs, Map

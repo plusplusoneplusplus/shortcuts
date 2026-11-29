@@ -25,7 +25,7 @@ Hosted by `coc://canvas/<canvasId>` (`UnifiedCanvasTab`) or `layout/PopOutCanvas
 - `loadNonce` starts at 0 and bumps only on a successful load. Kernels skip fetch at 0.
 - `viewingVersion` is read-only and hides the selection toolbar.
 - Kusto and Markdown wrap state is view-local and never saved into canvas content. Key the Markdown viewer by workspace, routing ref, and canvas id.
-- Desktop guest Reload confirms shared runtime/input loss, retires the exact owner runtime and reopens saved instances/input. Reload-only markers replace affected guests or show errors. Both channels carry `refreshOnly`; late replies cannot attach. Generated packages share this host and renderer. Runtime identity is never editable or exportable.
+- Desktop guests register the canvas header reload icon (disabled while the guest loads; no separate Reload row). Reload confirms shared runtime/input loss, retires the exact owner runtime and reopens saved instances/input. Reload-only markers replace affected guests or show errors. Both channels carry `refreshOnly`; late replies cannot attach. Generated packages share this host and renderer. Runtime identity is never editable or exportable.
 - Excalidraw and Kusto skip the Markdown pipeline. SVG classification uses the displayed body. `copilot-extension` never renders as Markdown or editable JSON. Desktop main gates guests on `canvasExtensions.enabled`, not `canvas.enabled`. Only `UnifiedCanvasTab` passes `allowDesktopGuest`. Remote owners never attach a guest.
 - `SvgCanvasView` passes `selectableSelector: 'text, tspan, foreignObject'` and resolves hits with `composedPath()`.
 - "New Kusto query" needs `kustoEnabled && kind.isKusto`. The other create path is the right panel `+` menu.

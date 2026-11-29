@@ -75,6 +75,40 @@ afterEach(() => {
 });
 
 describe('bounded SSE conversation history', () => {
+    it('preserves 4 MiB of captured shell output through SQLite history and SSE with exact workspace ownership', async () => {
+        const directory = join(process.cwd(), `.sse-history-test-${randomUUID()}`);
+        mkdirSync(directory);
+        const store = new SqliteProcessStore({ dbPath: join(directory, 'processes.db') });
+        try {
+            const text = '\u{1f600}'.repeat(1024 * 1024 - 1) + 'END\n';
+            expect(Buffer.byteLength(text)).toBe(4 * 1024 * 1024);
+            const toolCall = { id: 'large-shell', name: 'shell', status: 'completed' as const,
+                startTime: new Date('2026-01-01T00:00:00Z'), args: { command: 'captured-command' }, result: text };
+            await store.addProcess(createProcessFixture({
+                id: 'chat', status: 'completed', metadata: { workspaceId: 'owner' },
+                conversationTurns: [{ role: 'assistant', content: '', turnIndex: 0,
+                    timestamp: new Date('2026-01-01T00:00:00Z'), toolCalls: [toolCall],
+                    timeline: [{ type: 'tool-complete', timestamp: toolCall.startTime, toolCall }] }],
+            }));
+            const history = (await store.getProcessHistory('chat', 'owner'))!;
+            expect(history.page.turns[0].toolCalls![0].result).toBe(text);
+            expect(history.page.turns[0].timeline![0].toolCall!.result).toBe(text);
+            const res = response();
+            await handleProcessStream(request('?workspace=owner'), res as unknown as ServerResponse,
+                'chat', store, undefined, undefined, () => false, () => true);
+            expect(snapshot(res)!.turns[0].toolCalls[0].result).toBe(text);
+            const wrong = response();
+            await handleProcessStream(request('?workspace=other'), wrong as unknown as ServerResponse,
+                'chat', store, undefined, undefined, () => false, () => true);
+            expect(wrong.writeHead).toHaveBeenCalledWith(404, expect.anything());
+            expect(wrong.chunks.join('')).not.toContain('large-shell');
+        } finally {
+            for (const req of requests.splice(0)) req.emit('close');
+            store.close();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
     it('reads only the latest SQLite page before and after flush, preserving snapshot attribution and context', async () => {
         const directory = join(process.cwd(), `.sse-history-test-${randomUUID()}`);
         mkdirSync(directory);

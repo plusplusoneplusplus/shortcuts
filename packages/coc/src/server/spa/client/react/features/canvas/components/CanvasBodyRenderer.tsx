@@ -31,6 +31,7 @@ import { monacoLanguageFor, previewMarkdownFor, type CanvasKind, type ViewMode }
 
 export interface CanvasBodyRendererProps {
     allowDesktopGuest?: boolean;
+    onRegisterExtensionReload?: (reload: (() => void) | null, options?: { disabled?: boolean }) => void;
     routingRef?: string | null;
     workspaceId: string;
     canvasId: string;
@@ -55,7 +56,7 @@ export interface CanvasBodyRendererProps {
 export function CanvasBodyRenderer({
     workspaceId, routingRef, canvasId, loading, loadError, canvas, kind, viewingVersion, viewingRevision,
     displayedContent, mode, draft, onDraftChange, onCanvasSaved, onSelectionChange, onImageMenu, notify,
-    allowDesktopGuest = false,
+    allowDesktopGuest = false, onRegisterExtensionReload,
 }: CanvasBodyRendererProps) {
     const excalidrawScene = useMemo(
         () => (kind.isExcalidraw ? parseSceneContent(displayedContent) : null),
@@ -144,6 +145,7 @@ export function CanvasBodyRenderer({
             canvasId={canvasId}
             runtimeReload={parseExtensionRuntimeReload(canvas.content)}
             allowDesktopGuest={allowDesktopGuest}
+            onRegisterReload={onRegisterExtensionReload}
         />;
     }
     if (kind.isExcalidraw && excalidrawScene) {

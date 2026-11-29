@@ -101,6 +101,10 @@ export function CanvasPanel({
     onDirtyChange, onRegisterSave, allowDesktopGuest = false,
 }: CanvasPanelProps) {
     // AC-07: canvas get/save/versions/comments + save-to-notes target the clone.
+    const [extensionReload, setExtensionReload] = useState<{ run: () => void; disabled: boolean } | null>(null);
+    const registerExtensionReload = useCallback((run: (() => void) | null, options?: { disabled?: boolean }) => {
+        setExtensionReload(run ? { run, disabled: !!options?.disabled } : null);
+    }, []);
     const client = useCocClient(routingRef === null ? undefined : routingRef ?? workspaceId);
     const [mode, setMode] = useState<ViewMode>('preview');
     const [isFullscreen, setIsFullscreen] = useState(false);
@@ -227,6 +231,8 @@ export function CanvasPanel({
                 kustoEnabled={isKustoEnabled()}
                 creatingKusto={kusto.creating}
                 onCreateKusto={() => void kusto.create()}
+                onReloadExtension={isCopilotExtension ? extensionReload?.run : undefined}
+                reloadExtensionDisabled={extensionReload?.disabled}
                 onPopOut={onPopOut}
                 isFullscreen={isFullscreen}
                 onToggleFullscreen={toggleFullscreen}
@@ -270,6 +276,7 @@ export function CanvasPanel({
                 <div ref={selectionContentRef} className="h-full overflow-y-auto">
                     <CanvasBodyRenderer
                         allowDesktopGuest={allowDesktopGuest}
+                        onRegisterExtensionReload={registerExtensionReload}
                         routingRef={routingRef}
                         workspaceId={workspaceId}
                         canvasId={canvasId}
