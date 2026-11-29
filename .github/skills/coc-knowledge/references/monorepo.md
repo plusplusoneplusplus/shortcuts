@@ -448,7 +448,8 @@ Use host networking or an authenticated same-network-namespace sidecar
 Build/dependency stages separate host-platform JavaScript compilation from
 target-platform production dependencies. Release CI stages Linux native prebuilts;
 the image does not compile Rust. New workspaces need manifest `COPY` entries
-in both install stages. `BUILD_COMMIT` feeds `COC_BUILD_COMMIT` when `.git` is absent.
+in both install stages. Workspace lifecycle script files also need `COPY` entries
+before either install runs. `BUILD_COMMIT` feeds `COC_BUILD_COMMIT` when `.git` is absent.
 Docker contracts live in `packages/coc/test/docker/`.
 
 ## Versioning and Release
