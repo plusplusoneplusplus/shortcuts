@@ -1,45 +1,22 @@
+pub use coc_browser_common::cookies::ImportCookie;
+#[cfg(any(test, all(target_os = "windows", target_arch = "x86_64")))]
+pub use coc_browser_common::cookies::SameSite;
+pub use coc_browser_common::transport::{
+    emit, MAX_ANNOTATION_PIXELS, MAX_ANNOTATION_PNG_BYTES, MAX_FAVICON_BYTES,
+};
 use serde::Deserialize;
 use serde_json::Value;
-use std::io::{self, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::io;
 
-const MAX_TRANSPORT_BYTES: usize = 1_048_576;
-static OUTPUT_FAILED: AtomicBool = AtomicBool::new(false);
-
-pub fn output_failed() -> bool {
-    OUTPUT_FAILED.load(Ordering::Relaxed)
-}
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+pub use coc_browser_common::transport::output_failed;
+#[cfg(test)]
+use coc_browser_common::transport::MAX_TRANSPORT_BYTES;
 
 pub fn read_command(
     input: &mut impl io::BufRead,
-) -> io::Result<Option<std::result::Result<Command, &'static str>>> {
-    let mut line = Vec::new();
-    let mut bytes = 0usize;
-    let mut oversized = false;
-    loop {
-        let buffer = input.fill_buf()?;
-        if buffer.is_empty() {
-            if bytes == 0 {
-                return Ok(None);
-            }
-            break;
-        }
-        let end = buffer.iter().position(|&byte| byte == b'\n');
-        let length = end.map_or(buffer.len(), |end| end + 1);
-        bytes = bytes.saturating_add(length);
-        oversized |= bytes > MAX_TRANSPORT_BYTES;
-        if !oversized {
-            line.extend_from_slice(&buffer[..length]);
-        }
-        input.consume(length);
-        if end.is_some() {
-            break;
-        }
-    }
-    if oversized {
-        return Ok(Some(Err("Browser command exceeds the transport limit.")));
-    }
-    Ok(Some(serde_json::from_slice(&line).map_err(|_| "Invalid browser command.")))
+) -> io::Result<Option<Result<Command, &'static str>>> {
+    coc_browser_common::transport::read_command(input)
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -167,9 +144,12 @@ impl CdpSessions {
                 let mut index = 0;
                 while index < removed.len() {
                     let parent = removed[index].clone();
-                    removed.extend(self.0.iter().filter_map(|(id, owner)| {
-                        (owner.as_deref() == Some(&parent)).then(|| id.clone())
-                    }));
+                    removed.extend(
+                        self.0
+                            .iter()
+                            .filter(|(_, owner)| owner.as_deref() == Some(&parent))
+                            .map(|(id, _)| id.clone()),
+                    );
                     index += 1;
                 }
                 for id in removed {
@@ -382,30 +362,6 @@ mod control_chrome_tests {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ImportCookie {
-    pub url: String,
-    pub name: String,
-    pub value: String,
-    pub domain: Option<String>,
-    pub path: String,
-    pub secure: bool,
-    pub http_only: bool,
-    pub same_site: SameSite,
-    pub expiration_date: Option<f64>,
-}
-
-#[derive(Debug, Deserialize)]
-pub enum SameSite {
-    #[serde(rename = "lax")]
-    Lax,
-    #[serde(rename = "strict")]
-    Strict,
-    #[serde(rename = "no_restriction")]
-    None,
-}
-
 pub fn close_shortcut(key: u32, key_down: bool, control: bool, alt: bool) -> bool {
     key == u32::from(b'W') && key_down && control && !alt
 }
@@ -482,11 +438,6 @@ pub fn history_message(
     })
 }
 
-/// Mirrors `MAX_BROWSER_FAVICON_BYTES` in coc-desktop's browser-favicon.ts.
-pub const MAX_FAVICON_BYTES: usize = 64 * 1024;
-pub const MAX_ANNOTATION_PNG_BYTES: usize = 20 * 1024 * 1024;
-pub const MAX_ANNOTATION_PIXELS: u64 = 16 * 1024 * 1024;
-
 pub fn annotation_preview_size_allowed(width: i64, height: i64) -> bool {
     width > 0
         && height > 0
@@ -523,18 +474,6 @@ fn png_data_url(png: &[u8], limit: usize) -> Option<String> {
         }
     }
     Some(url)
-}
-
-pub fn emit(value: Value) {
-    if output_failed() {
-        return;
-    }
-    let stdout = io::stdout();
-    let mut output = stdout.lock();
-    if writeln!(output, "{value}").and_then(|_| output.flush()).is_err() {
-        // Let the STA pump cancel operations and complete deferrals before exiting.
-        OUTPUT_FAILED.store(true, Ordering::Relaxed);
-    }
 }
 
 pub fn success(id: u64) {

@@ -7,6 +7,8 @@ Rust/N-API capabilities for the CoC server. One binary. One module per capabilit
 - `rust/core/` — `coc-native-core`. N-API types are behind the `napi` feature. Unit tests live in `tests/`.
 - `rust/napi/` — thin `cdylib`, one `src/<capability>.rs`. Filesystem work returns an `AsyncTask` on libuv. Auth and Teams run on Tokio.
 - `rust/lsp/` — `coc-symbols-lsp`, stdio, no Node. CoC uses the same `/ws/language-server` transport as clangd.
+- `rust/browser-common/` — engine-neutral framing, cookie DTOs, history and download lifecycle. Platform windowing, navigation validation and destination paths stay in the engine crates.
+- `src/browser/` — Node-only helper transport, exported as `@plusplusoneplusplus/coc-native/browser`; host error factories and operation policies keep it independent of Electron and CoC routing.
 - `rust/auth-sdk/`, `rust/auth-cli/`, `rust/teams-sdk/`, `rust/teams-cli/`, `rust/webview2/`, `rust/wkwebview/`.
 - `src/loader.ts` checks that the module loaded, not which exports it has. `src/<capability>.ts` is the type guard and `loadNative<X>()`. `src/native-bindings.ts` is generated. Do not edit it.
 - Adding a capability means `rust/core/src/<name>/`, `rust/napi/src/<name>.rs` registered in `lib.rs`, and `src/<name>.ts` re-exported from `src/index.ts`.
@@ -40,7 +42,7 @@ Real contracts need Windows x64, a built addon, `COC_DESKTOP_E2E=1`, and `packag
 
 ### Desktop WKWebView
 
-macOS 14+ helper, same stdio JSON-line protocol, 1 MiB frames, 28 MB only for a correlated annotation reply. The main thread runs AppKit as an accessory. The profile directory is held with an advisory lock. `build:native` builds it only on darwin arm64/x64. Navigation bookkeeping reuses `webview2/src/history.rs`.
+macOS 14+ helper, same stdio JSON-line protocol, 1 MiB frames, 28 MB only for a correlated annotation reply. The main thread runs AppKit as an accessory. The profile directory is held with an advisory lock. `build:native` builds it only on darwin arm64/x64. Navigation bookkeeping and download lifecycle use `browser-common`; engine commands and window geometry stay backend-specific.
 
 ## Authentication capability
 

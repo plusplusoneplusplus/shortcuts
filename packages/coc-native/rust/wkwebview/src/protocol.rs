@@ -1,54 +1,16 @@
+pub use coc_browser_common::cookies::{ImportCookie, SameSite};
+pub use coc_browser_common::transport::{
+    output_failed, write_line, MAX_ANNOTATION_PIXELS, MAX_ANNOTATION_PNG_BYTES,
+    MAX_CAPTURE_REPLY_BYTES, MAX_TRANSPORT_BYTES,
+};
 use serde::Deserialize;
 use serde_json::Value;
-use std::io::{self, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
-
-/// Same per-frame boundary as the WebView2 helper and `webview2-process.ts`.
-pub const MAX_TRANSPORT_BYTES: usize = 1_048_576;
-/// Correlated annotation captures may exceed the frame limit, matching the desktop's
-/// `capture-annotation` result limit. Nothing else may.
-pub const MAX_CAPTURE_REPLY_BYTES: usize = 28_000_000;
-pub const MAX_ANNOTATION_PNG_BYTES: usize = 20 * 1024 * 1024;
-pub const MAX_ANNOTATION_PIXELS: u64 = 16 * 1024 * 1024;
-/// Mirrors `MAX_BROWSER_FAVICON_BYTES` in coc-desktop's browser-favicon.ts.
-pub const MAX_FAVICON_BYTES: usize = 64 * 1024;
-
-static OUTPUT_FAILED: AtomicBool = AtomicBool::new(false);
-
-pub fn output_failed() -> bool {
-    OUTPUT_FAILED.load(Ordering::Relaxed)
-}
+use std::io;
 
 pub fn read_command(
     input: &mut impl io::BufRead,
-) -> io::Result<Option<std::result::Result<Command, &'static str>>> {
-    let mut line = Vec::new();
-    let mut bytes = 0usize;
-    let mut oversized = false;
-    loop {
-        let buffer = input.fill_buf()?;
-        if buffer.is_empty() {
-            if bytes == 0 {
-                return Ok(None);
-            }
-            break;
-        }
-        let end = buffer.iter().position(|&byte| byte == b'\n');
-        let length = end.map_or(buffer.len(), |end| end + 1);
-        bytes = bytes.saturating_add(length);
-        oversized |= bytes > MAX_TRANSPORT_BYTES;
-        if !oversized {
-            line.extend_from_slice(&buffer[..length]);
-        }
-        input.consume(length);
-        if end.is_some() {
-            break;
-        }
-    }
-    if oversized {
-        return Ok(Some(Err("Browser command exceeds the transport limit.")));
-    }
-    Ok(Some(serde_json::from_slice(&line).map_err(|_| "Invalid browser command.")))
+) -> io::Result<Option<Result<Command, &'static str>>> {
+    coc_browser_common::transport::read_command(input)
 }
 
 /// Screen bounds in Electron DIP coordinates (top-left origin), as main supplies them.
@@ -114,31 +76,6 @@ pub struct Command {
     pub destination: Option<String>,
     /// `control-activity`: the control turn driving a popup, or null when it ends.
     pub turn_id: Option<String>,
-}
-
-/// Same shape as WebView2's import (`BrowserImportCookie` in coc-desktop).
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ImportCookie {
-    pub url: String,
-    pub name: String,
-    pub value: String,
-    pub domain: Option<String>,
-    pub path: String,
-    pub secure: bool,
-    pub http_only: bool,
-    pub same_site: SameSite,
-    pub expiration_date: Option<f64>,
-}
-
-#[derive(Debug, Deserialize, PartialEq, Eq)]
-pub enum SameSite {
-    #[serde(rename = "lax")]
-    Lax,
-    #[serde(rename = "strict")]
-    Strict,
-    #[serde(rename = "no_restriction")]
-    None,
 }
 
 /// Most cookies one import may add; matches the WebView2 helper.
@@ -716,18 +653,6 @@ pub fn encode_reply(reply: &Value, capture: bool) -> String {
             "message": "WKWebView event exceeds the transport limit."
         })
         .to_string(),
-    }
-}
-
-fn write_line(line: &str) {
-    if output_failed() {
-        return;
-    }
-    let stdout = io::stdout();
-    let mut output = stdout.lock();
-    if writeln!(output, "{line}").and_then(|_| output.flush()).is_err() {
-        // Let the run loop cancel pending work before exiting.
-        OUTPUT_FAILED.store(true, Ordering::Relaxed);
     }
 }
 

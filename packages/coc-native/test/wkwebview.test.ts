@@ -17,10 +17,10 @@ import { builtBinaryPaths } from '../scripts/ensure-native.mjs';
 // @ts-expect-error -- build scripts have no type declarations.
 import { isStageableBinary, tripleFromBinaryName } from '../../../scripts/stage-native-binaries.mjs';
 
-const helper = [
+const helper = process.env.COC_WKWEBVIEW_PATH || [
     path.resolve('rust', 'target', `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-apple-darwin`, 'debug', 'coc-wkwebview'),
     path.resolve('rust', 'target', 'debug', 'coc-wkwebview'),
-].find(existsSync) ?? '';
+].find(existsSync) || '';
 
 // Darwin 23 is macOS 14, the first release the helper supports.
 const supportedMacos = process.platform === 'darwin' && Number(os.release().split('.')[0]) >= 23;

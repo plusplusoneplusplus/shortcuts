@@ -7,7 +7,7 @@ pub struct HistoryNavigation {
 }
 
 impl HistoryNavigation {
-    /// Reserve readiness before WebView2 asynchronously emits NavigationStarting.
+    /// Reserve readiness before the engine asynchronously reports navigation start.
     pub fn requested(&mut self) {
         self.pending = None;
         self.loading = true;

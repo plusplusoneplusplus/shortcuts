@@ -380,6 +380,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "coc-browser-common"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "coc-native"
 version = "0.1.0"
 dependencies = [
@@ -441,6 +450,7 @@ dependencies = [
 name = "coc-webview2"
 version = "0.1.0"
 dependencies = [
+ "coc-browser-common",
  "serde",
  "serde_json",
  "url",
@@ -453,6 +463,7 @@ name = "coc-wkwebview"
 version = "0.1.0"
 dependencies = [
  "block2",
+ "coc-browser-common",
  "dispatch2",
  "objc2",
  "objc2-app-kit",
