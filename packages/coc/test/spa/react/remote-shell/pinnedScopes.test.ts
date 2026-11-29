@@ -248,7 +248,7 @@ describe('resolvePinnedScopes', () => {
 
     it('resolves a group pin to the virtual workspace name and id', () => {
         const [resolved] = resolvePinnedScopes([groupPin('group-ai')], ctx({ unseenCounts: { 'group-ai': 4 } }));
-        expect(resolved.label).toBe('Local · ai-repos');
+        expect(resolved.label).toBe('ai-repos');
         expect(resolved.targetId).toBe('group-ai');
         expect(resolved.unseen).toBe(4);
         // Neutral dot: a group aggregates clones with independent health.
@@ -259,7 +259,7 @@ describe('resolvePinnedScopes', () => {
         const [resolved] = resolvePinnedScopes([groupPin('group-ai')], ctx({ groupWorkspaces: [] as any }));
         expect(resolved).toBeUndefined();
         const [named] = resolvePinnedScopes([groupPin('group-ai')], ctx({ groupWorkspaces: [{ id: 'group-ai' }] }));
-        expect(named.label).toBe('Local · group-ai');
+        expect(named.label).toBe('group-ai');
     });
 
     it('keeps pins for same-named groups on separate servers distinct', () => {
@@ -300,6 +300,6 @@ describe('resolvePinnedScopes', () => {
             [repoPin('github.com/acme/forge'), groupPin('group-ai'), repoPin('github.com/acme/shortcuts')],
             ctx(),
         );
-        expect(resolved.map(r => r.label)).toEqual(['forge', 'Local · ai-repos', 'shortcuts']);
+        expect(resolved.map(r => r.label)).toEqual(['forge', 'ai-repos', 'shortcuts']);
     });
 });

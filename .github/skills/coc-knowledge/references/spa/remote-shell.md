@@ -201,7 +201,8 @@ port changes.
 `repo-group-item`, icon `repo-group-icon`) from the **full AppContext workspace list** —
 `repos` cannot be the source because `ReposContext` strips virtual workspaces. All three
 picker surfaces (desktop dropdown, mobile sheet, mobile scope list) render those rows
-with the owning machine/server label; the active headers and pins show that label too. The
+with the owning machine/server label. Active headers and pins (`resolveRepoGroupDisplayName`)
+prefix only remote groups (`workspace.remote` set) with `server · `; local groups show the bare name. The
 footer's `remote-new-repo-group-option` opens `repos/RepoGroupDialog.tsx`: name, Server
 dropdown, checkbox multi-select of that server's registered repos; free-form paths are
 never offered, and edit prefills from `GET /api/repo-groups/:id`, badging stale members.
