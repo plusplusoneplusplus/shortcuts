@@ -6,10 +6,12 @@
  * the panel resolves the owner from the tab and the selected chat, so text can
  * never route a repo group or remote clone to the wrong repo.
  * `coc://` is parsed here only; it never reaches a webview, browser URL
- * normalization, history or site approval.
+ * normalization, history or site approval. A typed `canvas://<id>` (the chat
+ * and Notes link form) is an alias of `coc://canvas/<id>`.
  */
 
 import { decodePath, encodePath } from '../../../layout/routePath';
+import { parseCanvasLink } from '../../../shared/canvasLink';
 import type { SentinelTodoOwner } from './sentinelTodoPanelModel';
 import type { PersistedGitView } from '../../git/repoGitTab/types';
 
@@ -74,12 +76,15 @@ export function canvasPageResourceId(chatId: string | null, canvasId: string): s
 
 export const COC_ADDRESS_UNSUPPORTED = 'Not supported yet';
 export const COC_ADDRESS_INVALID = 'Not a valid coc:// address';
+export const CANVAS_ADDRESS_INVALID = 'Not a valid canvas:// address';
 
 const COC_SCHEME = /^coc:\/\//i;
+const CANVAS_SCHEME = /^canvas:\/\//i;
 
-/** Whether `text` is written as a `coc://` address (valid or not). */
+/** Whether `text` is written as a `coc://` or `canvas://` address (valid or not). */
 export function isCocAddressText(text: string): boolean {
-    return COC_SCHEME.test(text.trim());
+    const trimmed = text.trim();
+    return COC_SCHEME.test(trimmed) || CANVAS_SCHEME.test(trimmed);
 }
 
 /**
@@ -89,6 +94,10 @@ export function isCocAddressText(text: string): boolean {
  */
 export function parseCocAddress(text: string): CocAddress | { error: string } {
     const trimmed = text.trim();
+    if (CANVAS_SCHEME.test(trimmed)) {
+        const link = parseCanvasLink(trimmed.replace(/\/$/, ''));
+        return link ? { kind: 'canvas', canvasId: link.canvasId } : { error: CANVAS_ADDRESS_INVALID };
+    }
     if (!COC_SCHEME.test(trimmed)) return { error: COC_ADDRESS_INVALID };
     const rest = trimmed.slice('coc://'.length);
     if (/[?#\s]/.test(rest)) return { error: COC_ADDRESS_INVALID };

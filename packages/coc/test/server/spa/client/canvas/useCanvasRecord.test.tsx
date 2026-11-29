@@ -79,6 +79,18 @@ describe('useCanvasRecord', () => {
         expect(result.current.loadNonce).toBe(0);
     });
 
+    it.each([
+        [404, 'Canvas not found in this workspace'],
+        [403, 'You do not have access to this canvas'],
+        [401, 'You do not have access to this canvas'],
+        [500, 'Failed to load canvas'],
+    ])('names a %i load failure', async (status, message) => {
+        get.mockRejectedValue(new CocApiError({ status, statusText: 'x', url: '/x', message: 'x' }));
+        const { result } = mount();
+
+        await waitFor(() => expect(result.current.loadError).toBe(message));
+    });
+
     it('autosaves a debounced edit against the loaded revision', async () => {
         save.mockResolvedValue(makeCanvas({ revision: 2 }));
         const { result } = mount();

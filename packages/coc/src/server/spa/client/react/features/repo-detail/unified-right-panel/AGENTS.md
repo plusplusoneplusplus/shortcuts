@@ -1,6 +1,6 @@
 # unified-right-panel
 
-The workspace's only right panel. Work Items, Pull Requests, files, chat diffs, local HTML, and web tabs share one strip. Terminal, Settings, To-do, Canvas, Notes, and Git are `coc://` pages, not tab kinds. A canvas is `coc://canvas/<id>`. Notes is `coc://notes[/<path>]`. Git is `coc://git[/member/<id>][/<sha|branch-range|working-changes>[/<filePath>]]`. Mounts at every breakpoint. Dock state is `../useWorkspaceDock` (`../AGENTS.md`).
+The workspace's only right panel. Work Items, Pull Requests, files, chat diffs, local HTML, and web tabs share one strip. Terminal, Settings, To-do, Canvas, Notes, and Git are `coc://` pages, not tab kinds. A canvas is `coc://canvas/<id>`; a typed `canvas://<id>` parses to the same page and is stored in that canonical form. Notes is `coc://notes[/<path>]`. Git is `coc://git[/member/<id>][/<sha|branch-range|working-changes>[/<filePath>]]`. Mounts at every breakpoint. Dock state is `../useWorkspaceDock` (`../AGENTS.md`).
 
 ## Identity
 
