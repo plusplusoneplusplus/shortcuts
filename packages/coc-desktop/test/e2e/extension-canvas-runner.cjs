@@ -7,6 +7,7 @@ const { app, BrowserWindow, shell, webContents } = require('electron');
 const dist = path.join(__dirname, '..', '..', 'dist');
 const { ExtensionCanvasHost } = require(path.join(dist, 'extension-canvas-host.js'));
 const { installBrowserWebviewGuard, registerBrowserEmbedder } = require(path.join(dist, 'browser-webview-guard.js'));
+const { registerFindBarIpc, attachFindBar } = require(path.join(dist, 'find-bar-host.js'));
 
 installBrowserWebviewGuard();
 const external = [];
@@ -32,6 +33,7 @@ const site = http.createServer((request, response) => {
     }
     response.setHeader('Content-Type', 'text/html');
     response.end('<!doctype html><title>Canvas fixture</title><p id="count">waiting</p>'
+        + '<p>needle in canvas</p><p>another needle in canvas</p>'
         + '<a id="external" href="https://example.test/extension">External</a>'
         + '<script>new EventSource("/events").onmessage = event => document.getElementById("count").textContent = event.data;</script>');
 });
@@ -55,9 +57,14 @@ app.whenReady().then(async () => {
         const foreignUrl = `http://127.0.0.1:${foreign.address().port}/`;
         main = new BrowserWindow({
             show: true,
-            webPreferences: { webviewTag: true, sandbox: true, contextIsolation: true, nodeIntegration: false },
+            webPreferences: {
+                preload: path.join(dist, 'preload.js'),
+                webviewTag: true, sandbox: true, contextIsolation: true, nodeIntegration: false,
+            },
         });
-        const spaUrl = 'data:text/html,' + encodeURIComponent('<!doctype html><title>Canvas host</title><body></body>');
+        registerFindBarIpc();
+        attachFindBar(main);
+        const spaUrl = 'data:text/html,' + encodeURIComponent('<!doctype html><title>Canvas host</title><body><p>needle in main</p></body>');
         registerBrowserEmbedder(main, spaUrl);
         await main.loadURL(spaUrl);
         const states = [];
@@ -91,10 +98,63 @@ app.whenReady().then(async () => {
         await assert.rejects(guest.loadURL(foreignUrl));
         assert.equal(foreignRequests, 0);
         assert.ok(states.some(state => state.status === 'loaded'));
+        await guest.loadURL(url);
+        const key = (contents, keyCode, modifiers = []) => {
+            contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+            contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+        };
+        const findModifier = process.platform === 'darwin' ? 'meta' : 'control';
+        main.focus();
+        await main.webContents.executeJavaScript('document.querySelector("webview").focus()');
+        guest.focus();
+        key(guest, 'f', [findModifier]);
+        await until(() => main.contentView.children.length === 1);
+        const bar = main.contentView.children[0].webContents;
+        const count = () => bar.executeJavaScript('document.getElementById("find-count").textContent');
+        await bar.executeJavaScript(`document.getElementById('find-input').value = 'needle';
+            document.getElementById('find-input').dispatchEvent(new Event('input'));`);
+        await until(async () => await count() === '1/2');
+        key(bar, 'Return');
+        await until(async () => await count() === '2/2');
+        key(bar, 'Return', ['shift']);
+        await until(async () => await count() === '1/2');
+        await bar.executeJavaScript('document.getElementById("find-next").click()');
+        await until(async () => await count() === '2/2');
+        await bar.executeJavaScript('document.getElementById("find-prev").click()');
+        await until(async () => await count() === '1/2');
+        await bar.executeJavaScript(`document.getElementById('find-input').value = '';
+            document.getElementById('find-input').dispatchEvent(new Event('input'));`);
+        await until(async () => await count() === '');
+        await bar.executeJavaScript(`document.getElementById('find-input').value = 'needle';
+            document.getElementById('find-input').dispatchEvent(new Event('input'));`);
+        await until(async () => /^[12]\/2$/.test(await count()));
+        key(bar, 'Escape');
+        await until(() => main.contentView.children.length === 0);
+        await until(() => guest.isFocused());
+        key(guest, 'f', [findModifier]);
+        await until(() => main.contentView.children.length === 1);
+        await until(async () => /^[12]\/2$/.test(await count()));
+        main.webContents.focus();
+        await until(() => main.contentView.children.length === 0);
+        key(main.webContents, 'f', [findModifier]);
+        await until(() => main.contentView.children.length === 1);
+        // Main-page Chromium search includes the embedded guest's two matches.
+        await until(async () => /^[1-3]\/3$/.test(await count()));
+        key(bar, 'Escape');
+        await until(() => main.contentView.children.length === 0);
+        guest.focus();
+        key(guest, 'f', [findModifier]);
+        await until(() => main.contentView.children.length === 1);
+        await guest.loadURL(url + 'new');
+        await until(() => main.contentView.children.length === 0);
+        guest.focus();
+        key(guest, 'f', [findModifier]);
+        await until(() => main.contentView.children.length === 1);
         guestHandle.close();
         await until(() => guest.isDestroyed());
+        assert.equal(main.contentView.children.length, 0);
         console.log('E2E::' + JSON.stringify({
-            rendered: true, sse: true, external: true, originBlocked: true, sandboxed: true, closed: true,
+            rendered: true, sse: true, external: true, originBlocked: true, sandboxed: true, closed: true, find: true,
         }));
     } finally {
         host.dispose();

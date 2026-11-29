@@ -13,7 +13,7 @@ const skip = (!!process.env.CI && process.env.COC_DESKTOP_E2E !== '1')
 describe.skipIf(skip)('extension canvas guest (real Electron)', () => {
     it.each([
         ['extension-canvas-runner.cjs', {
-            rendered: true, sse: true, external: true, originBlocked: true, sandboxed: true, closed: true,
+            rendered: true, sse: true, external: true, originBlocked: true, sandboxed: true, closed: true, find: true,
         }],
         ['extension-canvas-bridge-runner.cjs', {
             sdk: true, preload: true, savedReopen: true, agentActionSse: true, external: true, restoredAfterRestart: true,

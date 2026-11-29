@@ -43,6 +43,10 @@ COPY packages/coc-native/package.json      packages/coc-native/
 COPY packages/tiptap-kit/package.json      packages/tiptap-kit/
 COPY packages/tiptap-react/package.json    packages/tiptap-react/
 COPY packages/tiptap-embeds/package.json   packages/tiptap-embeds/
+# Workspace prepare hooks run during both development and production installs.
+COPY packages/tiptap-kit/scripts/prepare.mjs packages/tiptap-kit/scripts/
+COPY packages/tiptap-react/scripts/prepare.mjs packages/tiptap-react/scripts/
+COPY packages/tiptap-embeds/scripts/prepare.mjs packages/tiptap-embeds/scripts/
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY . .
 # The release workflow drops prebuilt N-API binaries into
@@ -80,6 +84,10 @@ COPY packages/coc-native/package.json      packages/coc-native/
 COPY packages/tiptap-kit/package.json      packages/tiptap-kit/
 COPY packages/tiptap-react/package.json    packages/tiptap-react/
 COPY packages/tiptap-embeds/package.json   packages/tiptap-embeds/
+# Workspace prepare hooks run during both development and production installs.
+COPY packages/tiptap-kit/scripts/prepare.mjs packages/tiptap-kit/scripts/
+COPY packages/tiptap-react/scripts/prepare.mjs packages/tiptap-react/scripts/
+COPY packages/tiptap-embeds/scripts/prepare.mjs packages/tiptap-embeds/scripts/
 # Production deps only; optional deps (agent CLI binaries, node-pty) are kept.
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
 

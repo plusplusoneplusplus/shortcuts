@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { BrowserHostError } from './browser-host-contract';
 import { authorizeBrowserWebview, isBrowserEmbedder } from './browser-webview-guard';
 import { classifyExtensionCanvasNavigation, extensionCanvasUrl } from './extension-canvas-policy';
+import { attachFindBarGuest } from './find-bar-host';
 
 export interface ExtensionCanvasGuestState {
     status: 'loading' | 'loaded' | 'failed';
@@ -20,6 +21,7 @@ export interface ExtensionCanvasGuest {
 interface Entry {
     contents?: WebContents;
     authorization?: ReturnType<typeof authorizeBrowserWebview>;
+    disposeFindBar?: () => void;
     closed: boolean;
     closeOwner(): void;
     close(): void;
@@ -57,6 +59,7 @@ export class ExtensionCanvasHost {
                 owner.removeListener('destroyed', entry.closeOwner);
                 owner.removeListener('did-start-navigation', ownerNavigation);
                 entry.authorization?.dispose();
+                entry.disposeFindBar?.();
                 if (entry.contents && !entry.contents.isDestroyed()) entry.contents.close();
             },
         };
@@ -71,6 +74,7 @@ export class ExtensionCanvasHost {
         };
         entry.authorization = authorizeBrowserWebview(owner.id, src, profile, guest => {
             entry.contents = guest;
+            entry.disposeFindBar = attachFindBarGuest(owner, guest);
             const guard = (event: Electron.Event, url: string) => {
                 const decision = classifyExtensionCanvasNavigation(url, src);
                 if (decision === 'allow') return;

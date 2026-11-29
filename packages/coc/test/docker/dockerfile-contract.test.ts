@@ -123,6 +123,22 @@ describe('Dockerfile contract', () => {
         }
     });
 
+    it('copies workspace prepare scripts before each cached install', () => {
+        const { workspaces } = JSON.parse(readRepoFile('package.json'));
+        const installStages = dockerfile.split(/^FROM /m).slice(1).filter((stage) => /\bnpm ci\b/.test(stage));
+        for (const workspace of workspaces) {
+            const { scripts } = JSON.parse(readRepoFile(`${workspace}/package.json`));
+            if (!scripts?.prepare) continue;
+            const match = /^node (\S+)$/.exec(scripts.prepare);
+            expect(match, `${workspace} prepare must declare a file to copy`).not.toBeNull();
+            const script = match![1];
+            const copy = `COPY ${workspace}/${script} ${workspace}/${path.posix.dirname(script)}/`;
+            for (const stage of installStages) {
+                expect(stage.slice(0, stage.indexOf('npm ci'))).toContain(copy);
+            }
+        }
+    });
+
     it('carries release-injected native addon binaries into the image', () => {
         const lines = dockerignore.split('\n').map((l) => l.trim());
         // Compiled Rust output is local-only; the prebuilt binaries are not.

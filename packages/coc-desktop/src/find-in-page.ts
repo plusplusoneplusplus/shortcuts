@@ -6,7 +6,7 @@
  * that have no in-app search box of their own. This module supplies that missing
  * capability: a find-bar overlay hosted in its OWN WebContentsView (see
  * `find-bar-host.ts`), wired through IPC to `webContents.findInPage` /
- * `stopFindInPage` on the SPA's webContents.
+ * `stopFindInPage` on the active SPA or authorized extension guest webContents.
  *
  * The bar deliberately lives OUTSIDE the searched page — like Chrome's own find
  * bar — because an in-page bar fights the find machinery it drives: the query
