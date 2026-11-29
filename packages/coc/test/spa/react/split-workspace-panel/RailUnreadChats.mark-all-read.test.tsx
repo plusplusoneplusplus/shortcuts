@@ -28,6 +28,7 @@ let seen: Record<string, string>;
 let patches: Array<{ url: string; entries: Array<{ processId: string; seenAt: string }> }>;
 let urls: string[];
 let stallPatch: boolean;
+let failPatch: boolean;
 const addToast = vi.fn();
 
 function json(body: unknown) {
@@ -42,6 +43,7 @@ function fetchMock(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
         const { entries } = JSON.parse(String(init.body));
         patches.push({ url, entries });
         if (stallPatch) return new Promise(() => {});
+        if (failPatch) return Promise.resolve(new Response(JSON.stringify({ error: 'disk full' }), { status: 500, headers: { 'Content-Type': 'application/json' } }));
         for (const entry of entries) seen[entry.processId] = entry.seenAt;
         return json(seen);
     }
@@ -55,11 +57,12 @@ function fetchMock(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
     return Promise.reject(new Error(`unexpected ${url}`));
 }
 
+const onOpen = vi.fn();
 function Harness({ client }: { client: ReturnType<typeof getSpaCocClient> }) {
     const loaded = all.slice(0, 100);
     const { unseenProcessIds } = useUnseenChat('ws-a', loaded, null);
     return <NativeRailUnreadChats history={loaded} unseenProcessIds={unseenProcessIds} routeId="ws-a" tab="chats"
-        client={client} workspaceId="ws-a" onOpen={vi.fn()} scopeKey="ws-a" scopeLabel="Alpha" />;
+        client={client} workspaceId="ws-a" onOpen={onOpen} scopeKey="ws-a" scopeLabel="Alpha" />;
 }
 
 function mount(client: ReturnType<typeof getSpaCocClient>) {
@@ -78,6 +81,7 @@ beforeEach(() => {
     patches = [];
     urls = [];
     stallPatch = false;
+    failPatch = false;
     ownerBaseUrl = undefined;
     vi.stubGlobal('fetch', vi.fn(fetchMock));
 });
@@ -123,5 +127,60 @@ describe('Mark all read against the owner API', () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(0); });
         expect(trigger()).toHaveAccessibleName('0 unread conversations');
         expect(screen.queryByRole('alert')).toBeNull();
+    });
+});
+
+describe('Per-row mark read against the owner API', () => {
+    const dismiss = (title: string) => screen.getByRole('button', { name: `Mark "${title}" read` });
+
+    it.each([
+        ['local page-origin', undefined],
+        ['remote', 'https://box-b.example'],
+    ])('marks only that %s conversation read without opening it, keeping the list and Mark all read', async (_label, baseUrl) => {
+        ownerBaseUrl = baseUrl;
+        mount(baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient());
+        await waitFor(() => expect(trigger()).toHaveAccessibleName('2 unread conversations'));
+        fireEvent.click(trigger());
+        fireEvent.click(dismiss('queue_unread2'));
+        await waitFor(() => expect(trigger()).toHaveAccessibleName('1 unread conversation'));
+        expect(patches).toEqual([{ url: expect.stringMatching(baseUrl ? /^https:\/\/box-b\.example\// : /^\/api\//), entries: [{ processId: 'queue_unread2', seenAt: at(3) }] }]);
+        for (const url of urls) expect(url.startsWith(baseUrl ?? '/api/')).toBe(true);
+        expect(onOpen).not.toHaveBeenCalled();
+        expect(screen.queryByRole('link', { name: /queue_unread2/ })).toBeNull();
+        expect(screen.getByRole('link', { name: /queue_unread1/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Mark all read' })).toBeEnabled();
+        fireEvent.click(screen.getByRole('link', { name: /queue_unread1/ }));
+        expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'queue_unread1' }));
+    });
+
+    it('shows a failed write, keeps the row unread and allows retry', async () => {
+        mount(getSpaCocClient());
+        await waitFor(() => expect(trigger()).toHaveAccessibleName('2 unread conversations'));
+        failPatch = true;
+        fireEvent.click(trigger());
+        fireEvent.click(dismiss('queue_unread1'));
+        await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+        expect(addToast).toHaveBeenCalledWith(expect.any(String), 'error');
+        expect(trigger()).toHaveAccessibleName('2 unread conversations');
+        expect(dismiss('queue_unread1')).toBeEnabled();
+        failPatch = false;
+        fireEvent.click(dismiss('queue_unread1'));
+        await waitFor(() => expect(trigger()).toHaveAccessibleName('1 unread conversation'));
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('disables only the pending row and bounds a stalled write', async () => {
+        mount(getSpaCocClient());
+        await waitFor(() => expect(trigger()).toHaveAccessibleName('2 unread conversations'));
+        vi.useFakeTimers();
+        stallPatch = true;
+        fireEvent.click(trigger());
+        await act(async () => { fireEvent.click(dismiss('queue_unread1')); });
+        expect(dismiss('queue_unread1')).toBeDisabled();
+        expect(dismiss('queue_unread2')).toBeEnabled();
+        await act(async () => { await vi.advanceTimersByTimeAsync(MARK_ALL_READ_TIMEOUT_MS); });
+        expect(screen.getByRole('alert')).toHaveTextContent('timed out');
+        expect(dismiss('queue_unread1')).toBeEnabled();
+        expect(trigger()).toHaveAccessibleName('2 unread conversations');
     });
 });

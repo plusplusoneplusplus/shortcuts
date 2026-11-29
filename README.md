@@ -28,6 +28,32 @@ The only truly limited resource in software engineering is **human attention**. 
 - **Alignment through code review, not chat** — instead of reading long chat logs, the AI submits proposals as Git diffs or Markdown specs, and you review them with inline comments, just like a standard code review.
 - **Maximize execution time** — separate the "thinking" from the "doing." Queue up plans during working hours, hand them off to the AI to execute asynchronously, and come back to results ready for review.
 
+## Build from source
+
+Clone with the three Tiptap source submodules, then install and build from the
+repository root (Node.js 24 or newer):
+
+```bash
+git clone --recurse-submodules https://github.com/plusplusoneplusplus/shortcuts.git
+cd shortcuts
+npm ci
+npm run build
+```
+
+For an existing clone, run `git submodule update --init --recursive` before
+`npm ci`. Run it again after pulling a commit that changes a submodule pointer.
+Initialize submodules before building a Docker image too.
+
+The Tiptap packages remain npm workspaces and build from local source. They do
+not require their published npm packages. Other dependencies still use your
+configured npm registry. Company clones need access to the submodule Git URLs
+in `.gitmodules`, or approved internal mirrors configured locally.
+
+Commit and push library changes in the corresponding standalone repository
+first. Then stage and commit its `packages/tiptap-*` pointer in shortcuts.
+Each pointer pins an exact commit; CI builds that commit. Library versions and
+npm releases are managed in their own repositories, outside shortcuts Changesets.
+
 ## Key Features
 
 ### Task Orchestration & Queues

@@ -140,6 +140,37 @@ describe('run-vitest termination', () => {
         }
     });
 
+    // Regression: on macOS, kill(-pgid) fails with EPERM when every process left
+    // in the group is a zombie. A green run whose vitest exits as the grace
+    // timer fires used to crash the wrapper with "kill EPERM" and fail CI.
+    it.each(['ESRCH', 'EPERM'])('treats %s from a process-group signal as an exited group', code => {
+        vi.useFakeTimers();
+        const kill = vi.spyOn(process, 'kill').mockImplementation(() => {
+            throw Object.assign(new Error(`kill ${code}`), { code });
+        });
+        const terminator = createTestProcessTerminator({ pid: 4242 }, true, 100);
+        try {
+            expect(() => terminator.terminate()).not.toThrow();
+            expect(() => vi.advanceTimersByTime(200)).not.toThrow();
+            expect(() => terminator.dispose()).not.toThrow();
+            expect(kill.mock.calls).toEqual([[-4242, 'SIGTERM'], [-4242, 'SIGKILL'], [-4242, 'SIGKILL']]);
+        } finally {
+            kill.mockRestore();
+            vi.useRealTimers();
+        }
+    });
+
+    it('still surfaces unexpected process-group signal errors', () => {
+        const kill = vi.spyOn(process, 'kill').mockImplementation(() => {
+            throw Object.assign(new Error('kill EINVAL'), { code: 'EINVAL' });
+        });
+        try {
+            expect(() => createTestProcessTerminator({ pid: 4242 }, true, 100).terminate()).toThrow('kill EINVAL');
+        } finally {
+            kill.mockRestore();
+        }
+    });
+
     it.skipIf(process.platform === 'win32')('kills a blocked worker without signalling an unrelated group', async () => {
         const fixture = `
             const { spawn } = require('node:child_process');

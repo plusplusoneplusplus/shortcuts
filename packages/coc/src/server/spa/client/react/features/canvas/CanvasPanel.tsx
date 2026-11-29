@@ -231,8 +231,7 @@ export function CanvasPanel({
                 kustoEnabled={isKustoEnabled()}
                 creatingKusto={kusto.creating}
                 onCreateKusto={() => void kusto.create()}
-                onReloadExtension={isCopilotExtension || (canvas?.type === 'extension' && !viewingVersion && mode === 'preview')
-                    ? extensionReload?.run : undefined}
+                onReloadExtension={isCopilotExtension ? extensionReload?.run : undefined}
                 reloadExtensionDisabled={extensionReload?.disabled}
                 onPopOut={onPopOut}
                 isFullscreen={isFullscreen}
@@ -276,8 +275,8 @@ export function CanvasPanel({
 
                 <div ref={selectionContentRef} className="h-full overflow-y-auto">
                     <CanvasBodyRenderer
-                        onRegisterExtensionReload={registerExtensionReload}
                         allowDesktopGuest={allowDesktopGuest}
+                        onRegisterExtensionReload={registerExtensionReload}
                         routingRef={routingRef}
                         workspaceId={workspaceId}
                         canvasId={canvasId}

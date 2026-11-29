@@ -15,7 +15,7 @@ import { computeLineDiff, type DiffLine } from '../../../../../diff/diff-utils';
 import { copyToClipboard } from '../../../../utils/format';
 import { parseApplyPatchFileChanges } from '../../../../utils/applyPatchParser';
 import { getCodexFileChanges } from './toolNormalization';
-import { shortenPath, isImageDataUrl, type ToolCallRenderModel } from './toolCallRenderModel';
+import { shortenPath, isImageDataUrl, MAX_RESULT_LENGTH, TRUNCATED_RESULT_LENGTH, type ToolCallRenderModel } from './toolCallRenderModel';
 import { TaskCompleteBody } from './TaskCompleteBody';
 import { ToolResultThumbnails } from './ToolResultThumbnails';
 
@@ -278,6 +278,7 @@ export interface ToolCallDetailSectionsProps {
     errorClassName: string;
     /** When provided, tool-result/preview images become click-to-lightbox. */
     onImageClick?: (src: string, alt?: string) => void;
+    onShowShellOutput?: () => void;
 }
 
 /**
@@ -285,7 +286,7 @@ export interface ToolCallDetailSectionsProps {
  * and gating exactly mirror the historical inline JSX so both variants show the
  * same facts.
  */
-export function ToolCallDetailSections({ model, errorClassName, onImageClick }: ToolCallDetailSectionsProps) {
+export function ToolCallDetailSections({ model, errorClassName, onImageClick, onShowShellOutput }: ToolCallDetailSectionsProps) {
     const {
         name,
         argsObj,
@@ -314,6 +315,9 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick }: 
         && name !== 'edit' && name !== 'create' && name !== 'view'
         && !(name === 'apply_patch' && (applyPatchText || codexFileChanges.length > 0))
         && !isTaskComplete && !!argsText;
+    const visibleError = isShellLike && error && error.length > MAX_RESULT_LENGTH
+        ? `${error.slice(0, TRUNCATED_RESULT_LENGTH)}\n... (preview truncated)`
+        : error;
 
     return (
         <>
@@ -343,6 +347,10 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick }: 
                         <code>{bashOptionsText}</code>
                     </pre>
                 </div>
+            )}
+            {isShellLike && onShowShellOutput && (
+                <button type="button" className="text-[#0078d4] dark:text-[#3794ff] underline"
+                    onClick={onShowShellOutput}>Show available command output</button>
             )}
             {isSql && sqlDescription && (
                 <div>
@@ -413,7 +421,7 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick }: 
                 <div>
                     <div className={cn('text-[10px] uppercase mb-0.5', errorClassName)}>Error</div>
                     <pre className={cn('overflow-x-auto text-[11px] whitespace-pre-wrap break-words', errorClassName)}>
-                        <code>{error}</code>
+                        <code>{visibleError}</code>
                     </pre>
                 </div>
             )}

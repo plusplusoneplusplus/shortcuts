@@ -469,6 +469,23 @@ The shared body ends with a muted timing line, `Started <start> · <duration>`, 
 `startTimeDetailLabel` (`formatStartTimeDetailed`, seconds precision); the collapsed card
 header keeps minute-precision `startTimeLabel`. Omitted without a parseable start time.
 
+### Available shell output reader
+
+`ToolCallView` opens `ShellOutputDialog` from the shell preview or a keyboard-accessible
+row control, using only the captured result (or captured failure text). The reader
+identity includes server owner, workspace, chat and tool call; owner changes dismiss it.
+It never fetches files, follows provider output paths, or executes commands. Inline
+Result details and shell failure previews clip at 5,000 characters; hover previews keep 2,000 characters.
+The shared modal contains/restores focus and uses a selectable, unwrapped text area.
+
+`shellOutputReader.ts` prepares Unicode-safe pages of at most 32 Ki UTF-16 code units,
+yielding between chunks. Its 8 MiB UTF-8 viewer cap bounds preparation/layout; excess
+text is explicitly a prefix, including clipboard actions. Missing, empty and
+truncation-notice states are distinct. Provider completeness remains unverified even
+without a notice: a captured `tail` result is not the source file. Provider adapters,
+SQLite tool-call JSON, REST history and SSE retain the provider-supplied string without
+a shell-specific cap; upstream omissions cannot be reconstructed by the reader.
+
 ### Running calls and tool progress
 
 A running call renders a real spinner (reduced-motion safe) in place of the card's status

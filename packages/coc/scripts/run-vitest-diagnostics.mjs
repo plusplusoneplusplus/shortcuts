@@ -21,7 +21,10 @@ export function createTestProcessTerminator(child, processGroup, killAfterMs = 5
         try {
             return process.kill(-child.pid, signalName);
         } catch (error) {
-            if (error.code !== 'ESRCH') throw error;
+            // ESRCH: the group is gone. EPERM: macOS returns it when every
+            // process left in the group is a zombie (exited, not yet reaped),
+            // e.g. vitest exiting right as the green-exit grace timer fires.
+            if (error.code !== 'ESRCH' && error.code !== 'EPERM') throw error;
             return false;
         }
     }

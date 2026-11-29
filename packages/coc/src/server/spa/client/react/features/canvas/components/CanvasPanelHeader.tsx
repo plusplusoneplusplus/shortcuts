@@ -144,7 +144,7 @@ export function CanvasPanelHeader({
                     {canvas?.language ?? 'code'}
                 </span>
             )}
-            {(kind.isExtension || isCopilotExtension) && (
+            {isCopilotExtension && (
                 <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-violet-300 dark:border-violet-700 text-violet-600 dark:text-violet-300 shrink-0" data-testid="canvas-panel-extension-badge">
                     extension
                 </span>
@@ -240,10 +240,9 @@ export function CanvasPanelHeader({
                                     type="button"
                                     className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
                                     onClick={() => void exporter.exportHtml()}
-                                    title={canvas.type === 'extension' ? 'Exports a self-contained, view-only snapshot of the current state.' : undefined}
                                     data-testid="canvas-panel-export-html"
                                 >
-                                    {canvas.type === 'extension' ? 'Export as HTML (view-only)' : 'Export as HTML'}
+                                    Export as HTML
                                 </button>
                             )}
                             {canvas.type === 'markdown' && (

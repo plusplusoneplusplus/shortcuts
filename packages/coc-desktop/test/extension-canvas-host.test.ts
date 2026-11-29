@@ -6,7 +6,10 @@ const mocks = vi.hoisted(() => ({
     owners: new Map<number, ReturnType<typeof makeOwner>>(),
     profiles: new Map<string, ReturnType<typeof makeProfile>>(),
     external: vi.fn().mockResolvedValue(undefined),
+    attachFindBarGuest: vi.fn(() => vi.fn()),
 }));
+
+vi.mock('../src/find-bar-host', () => ({ attachFindBarGuest: mocks.attachFindBarGuest }));
 
 function makeOwner(id: number) {
     const owner = Object.assign(new EventEmitter(), {
@@ -100,6 +103,7 @@ describe('extension canvas guest boundary', () => {
             webviewTag: false, webSecurity: true,
         });
         expect(opened.preferences).not.toHaveProperty('preload');
+        expect(mocks.attachFindBarGuest).toHaveBeenCalledExactlyOnceWith(opened.owner, opened.guest);
         expect(() => opened.handle.adopt(opened.guest.id)).toThrow('does not belong');
         const blocked = { preventDefault: vi.fn() };
         h.second.owner.emit('will-attach-webview', blocked, {}, {
@@ -253,6 +257,7 @@ describe('extension canvas guest boundary', () => {
         const b = h.open('global:counter', 2);
         a.handle.close();
         a.handle.close();
+        expect(mocks.attachFindBarGuest.mock.results[0].value).toHaveBeenCalledOnce();
         h.host.dispose();
         h.host.dispose();
         expect(a.guest.close).toHaveBeenCalledOnce();

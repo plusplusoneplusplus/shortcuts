@@ -22,8 +22,10 @@ let mockQueueMap: Record<string, { running: any[]; queued: any[] }> = {};
 const mockGetRepoGroup = vi.fn();
 const mockSelectNativeChat = vi.fn();
 const mockMarkGroupRead = vi.fn();
+const mockMarkGroupRowRead = vi.fn();
 vi.mock('../../../../src/server/spa/client/react/features/chat/unreadMarkAllRead', async importOriginal => ({
     ...await importOriginal<object>(), markGroupUnreadRead: (...args: unknown[]) => mockMarkGroupRead(...args),
+    markGroupRowRead: (...args: unknown[]) => mockMarkGroupRowRead(...args),
 }));
 let mockUnreadFeed: any = null;
 let mockRemoteGroupWorkspaces: any[] = [];
@@ -150,6 +152,7 @@ beforeEach(() => {
     mockRemoteGroupWorkspaces = [];
     mockSelectNativeChat.mockReset();
     mockMarkGroupRead.mockReset().mockResolvedValue(undefined);
+    mockMarkGroupRowRead.mockReset().mockResolvedValue(undefined);
     mockGetRepoGroup.mockReset();
     mockGetRepoGroup.mockResolvedValue({
         id: GROUP_ID,
@@ -225,6 +228,39 @@ describe('RepoGroupView — desktop split Workspace panel', () => {
         expect(unread).toHaveAccessibleName('0 unread conversations');
         fireEvent.click(unread);
         expect(screen.getByText('No unread conversations.')).toBeTruthy();
+    });
+
+    it.each([false, true])('marks one unread member row read on its owner without opening it (remote=%s)', async remote => {
+        applyRuntimeConfigPatch({ repoGroupAggregatedChatsEnabled: true });
+        window.matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+        const selectionId = remote ? `remote:server-remote:${GROUP_ID}` : GROUP_ID;
+        if (remote) mockRemoteGroupWorkspaces = [{
+            id: GROUP_ID, name: 'Remote group', baseUrl: 'http://remote:3000',
+            remote: { serverId: 'server-remote', cloneKey: selectionId },
+        }];
+        localStorage.setItem(splitWorkspaceLeftCollapsedStorageKey(GROUP_ID), '1');
+        const row = (ownerWorkspaceId: string, title: string) => ({
+            key: `${ownerWorkspaceId}|queue_same`, ownerWorkspaceId, canonicalId: 'queue_same',
+            section: 'history', ownerName: ownerWorkspaceId,
+            item: { id: 'queue_same', type: 'chat', customTitle: title, status: 'completed', endTime: '2026-10-21T00:00:00Z' },
+        });
+        const memberRow = row('r1', 'Member unread');
+        mockUnreadFeed = { status: 'ready', refresh: vi.fn().mockResolvedValue(undefined), loadMore: vi.fn(), model: {
+            history: [row(GROUP_ID, 'Group unread'), memberRow],
+            membershipKey: 'members-a', running: [], queued: [], sources: [], counts: { unread: 2, total: 2, partial: false }, hasMore: false,
+        } };
+        render(<RepoGroupView workspaceId={GROUP_ID} selectionId={selectionId} />);
+        fireEvent.click(await screen.findByTestId('split-workspace-left-unread'));
+        const hash = location.hash;
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Mark "Member unread" read' })); });
+        expect(mockMarkGroupRowRead).toHaveBeenCalledWith({
+            row: memberRow, baseUrl: remote ? 'http://remote:3000' : undefined,
+            serverKey: remote ? 'server-remote' : 'local', signal: expect.any(AbortSignal),
+        });
+        expect(mockMarkGroupRead).not.toHaveBeenCalled();
+        expect(mockUnreadFeed.refresh).toHaveBeenCalledTimes(1);
+        expect(mockSelectNativeChat).not.toHaveBeenCalled();
+        expect(location.hash).toBe(hash);
     });
 
     it.each([undefined, false, true])('shows live-member Git tiles with obsolete runtime flag %s', async saved => {
