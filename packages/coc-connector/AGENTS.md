@@ -1,6 +1,6 @@
 # coc-connector
 
-One `MessagingConnector` contract. No CoC or forge dependencies. Teams OAuth and Azure CLI auth use `coc-native` auth-sdk.
+One `MessagingConnector` contract. No CoC or forge dependencies. Teams OAuth and Azure CLI auth use `coc-native` auth library.
 
 ## Layout
 

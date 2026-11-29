@@ -4,7 +4,7 @@ use crate::{
     Account, CancellationToken, Error, ErrorCode, OperationContext, Result, TenantId, UserId,
 };
 use async_trait::async_trait;
-use auth_sdk::microsoft::{
+use auth::microsoft::{
     AzureCliOptions, AzureCliSelection, CliRunner, Dependencies, MicrosoftTokenProvider,
     MicrosoftTokenSource, ProviderOptions,
 };
@@ -87,7 +87,7 @@ impl AzureCliCredentials {
                     resource: resource.clone(),
                     selection: AzureCliSelection::ActiveAccount,
                 }),
-                auth_sdk::Refresh::Auto,
+                auth::Refresh::Auto,
             ),
             dependencies.clone(),
         )
@@ -234,8 +234,8 @@ async fn wait<T>(ctx: &OperationContext, future: impl Future<Output = Result<T>>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use auth_sdk::microsoft::{CliOutput, HttpResponse, HttpTransport};
-    use auth_sdk::{Clock, CredentialStore, Secret};
+    use auth::microsoft::{CliOutput, HttpResponse, HttpTransport};
+    use auth::{Clock, CredentialStore, Secret};
     use std::sync::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Mutex,
@@ -267,7 +267,7 @@ mod tests {
     impl Fake {
         fn new() -> Arc<Self> {
             Arc::new(Self {
-                now: AtomicU64::new(auth_sdk::SystemClock.now_ms()),
+                now: AtomicU64::new(auth::SystemClock.now_ms()),
                 acquisitions: AtomicUsize::new(0),
                 calls: Mutex::default(),
                 username: Mutex::new(CLI_USER.into()),
@@ -310,13 +310,13 @@ mod tests {
         }
     }
     impl CredentialStore for Fake {
-        fn read(&self, _: &str) -> auth_sdk::Result<Option<Secret>> {
+        fn read(&self, _: &str) -> auth::Result<Option<Secret>> {
             panic!("CLI cannot read OAuth storage")
         }
-        fn write(&self, _: &str, _: &Secret) -> auth_sdk::Result<()> {
+        fn write(&self, _: &str, _: &Secret) -> auth::Result<()> {
             panic!("CLI cannot write storage")
         }
-        fn delete(&self, _: &str) -> auth_sdk::Result<()> {
+        fn delete(&self, _: &str) -> auth::Result<()> {
             panic!("CLI cannot delete storage")
         }
     }
@@ -326,7 +326,7 @@ mod tests {
             &self,
             _: &str,
             _: Option<&[(String, String)]>,
-        ) -> auth_sdk::Result<HttpResponse> {
+        ) -> auth::Result<HttpResponse> {
             panic!("CLI cannot use OAuth HTTP")
         }
     }
@@ -338,7 +338,7 @@ mod tests {
     }
     #[async_trait]
     impl CliRunner for Fake {
-        async fn run(&self, args: &[String]) -> auth_sdk::Result<CliOutput> {
+        async fn run(&self, args: &[String]) -> auth::Result<CliOutput> {
             self.calls.lock().unwrap().push(args.to_vec());
             let hang = self
                 .hang

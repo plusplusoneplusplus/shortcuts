@@ -1,4 +1,4 @@
-use auth_sdk::{microsoft::SignInInstructions, Token};
+use auth::{microsoft::SignInInstructions, Token};
 use serde_json::json;
 use std::io::{self, Write};
 use zeroize::Zeroizing;
@@ -102,7 +102,7 @@ pub fn instructions(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use auth_sdk::{Account, Secret};
+    use auth::{Account, Secret};
 
     #[test]
     fn masks_short_overlap_empty_unicode_and_long_secrets() {

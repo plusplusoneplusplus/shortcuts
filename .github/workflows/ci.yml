@@ -240,8 +240,8 @@ jobs:
           cargo clippy --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native -- -D warnings
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-sdk --all-targets --all-features -- -D warnings
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-cli --all-targets --all-features -- -D warnings
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth-sdk --all-targets -- -D warnings
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth-cli --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --no-default-features --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --all-targets -- -D warnings
 
       - name: Run Rust unit tests
         run: cargo test --no-fail-fast --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core
@@ -249,12 +249,24 @@ jobs:
       - name: Test shared native browser contracts
         run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff --no-default-features
 
-      - name: Test standalone authentication SDK
-        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth-sdk -p auth-cli
+      - name: Test standalone authentication library and CLI
+        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth
+
+      - name: Test authentication library without CLI dependencies
+        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --no-default-features
+
+      - name: Build authentication crate outside the workspace
+        shell: bash
+        run: |
+          standalone="$(mktemp -d)"
+          cp -R packages/coc-native/rust/auth "$standalone/auth"
+          cp packages/coc-native/rust/Cargo.lock "$standalone/auth/Cargo.lock"
+          cargo build --offline --manifest-path "$standalone/auth/Cargo.toml"
+          cargo check --offline --manifest-path "$standalone/auth/Cargo.toml" --no-default-features
 
       - name: Test isolated native credential entry
         if: runner.os != 'Linux'
-        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth-sdk isolated_os_store_fixture -- --ignored
+        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth isolated_os_store_fixture -- --ignored
 
       - name: Test isolated Linux Secret Service
         if: runner.os == 'Linux'
@@ -268,7 +280,7 @@ jobs:
           XDG_DATA_HOME="$fixture/data" XDG_CONFIG_HOME="$fixture/config" XDG_RUNTIME_DIR="$fixture/runtime" \
             dbus-run-session -- bash -c '
               printf "%s" "synthetic-fixture-password" | gnome-keyring-daemon --unlock --components=secrets
-              cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth-sdk isolated_os_store_fixture -- --ignored
+              cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth isolated_os_store_fixture -- --ignored
             '
 
       - name: Test Teams SDK backend feature sets

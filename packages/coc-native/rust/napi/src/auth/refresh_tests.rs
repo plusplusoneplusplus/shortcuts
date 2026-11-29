@@ -1,6 +1,6 @@
 use super::*;
 use async_trait::async_trait;
-use auth_sdk::microsoft::{HttpResponse, HttpTransport};
+use auth::microsoft::{HttpResponse, HttpTransport};
 use std::sync::{atomic::AtomicUsize, Arc, Mutex};
 
 const SUCCESS: &str =
@@ -38,7 +38,7 @@ impl HttpTransport for SyntheticHttp {
         &self,
         url: &str,
         form: Option<&[(String, String)]>,
-    ) -> auth_sdk::Result<HttpResponse> {
+    ) -> auth::Result<HttpResponse> {
         self.requests.lock().unwrap().push((url.into(), form.unwrap().to_vec()));
         self.active.fetch_add(1, Ordering::AcqRel);
         let _in_flight = InFlight(self.active.clone());

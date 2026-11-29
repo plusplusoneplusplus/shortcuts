@@ -1,5 +1,5 @@
 use super::error;
-use auth_sdk::{
+use auth::{
     microsoft::{
         exchange_refresh_token, OAuthRefreshError, OAuthRefreshOptions, OAuthRefreshRejection,
         OAuthRefreshResponse, ReqwestTransport,
@@ -71,7 +71,7 @@ pub(super) fn refresh_error_reason(value: OAuthRefreshError) -> String {
     )
 }
 
-fn check(cancel: &CancellationToken, deadline: Instant) -> auth_sdk::Result<()> {
+fn check(cancel: &CancellationToken, deadline: Instant) -> auth::Result<()> {
     if cancel.is_cancelled() {
         return Err(AuthError::new(ErrorCode::Cancelled));
     }
@@ -91,7 +91,7 @@ pub struct NativeMicrosoftOAuthRefreshRequest {
 }
 
 impl NativeMicrosoftOAuthRefreshRequest {
-    fn begin(&self, refresh: String) -> auth_sdk::Result<(Secret, Instant)> {
+    fn begin(&self, refresh: String) -> auth::Result<(Secret, Instant)> {
         let refresh = Secret::new(refresh);
         if self.started.swap(true, Ordering::AcqRel) {
             return Err(AuthError::new(ErrorCode::InvalidConfiguration));

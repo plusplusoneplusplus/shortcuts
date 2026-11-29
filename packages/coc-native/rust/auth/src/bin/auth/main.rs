@@ -5,9 +5,9 @@ use std::io;
 use tokio_util::sync::CancellationToken;
 
 fn cli() -> clap::Command {
-    clap::Command::new("auth-cli")
+    clap::Command::new("auth")
         .version(env!("CARGO_PKG_VERSION"))
-        .about("Source-pinned authentication using auth-sdk")
+        .about("Source-pinned authentication using the auth library")
         .subcommand_required(true)
         .arg_required_else_help(true)
         .arg(
@@ -17,7 +17,7 @@ fn cli() -> clap::Command {
                 .action(clap::ArgAction::SetTrue)
                 .help("DANGER: print complete secrets, including sign-in instructions"),
         )
-        .after_help("Quick start: auth-cli microsoft login, then auth-cli microsoft token --resource https://graph.microsoft.com. Secrets show only the first/last 8 characters by default. Secrets of 16 characters or fewer are fully masked. Use --show-secrets for full token output or usable direct OAuth sign-in instructions. Output is JSON Lines; no secret files are exported.")
+        .after_help("Quick start: auth microsoft login, then auth microsoft token --resource https://graph.microsoft.com. Secrets show only the first/last 8 characters by default. Secrets of 16 characters or fewer are fully masked. Use --show-secrets for full token output or usable direct OAuth sign-in instructions. Output is JSON Lines; no secret files are exported.")
         .subcommand(microsoft::command())
 }
 
@@ -37,7 +37,7 @@ async fn main() {
         show,
         &cancel,
         &mut stdout,
-        std::sync::Arc::new(auth_sdk::microsoft::Dependencies::default()),
+        std::sync::Arc::new(auth::microsoft::Dependencies::default()),
     );
     let result = tokio::select! {
         biased;
@@ -46,7 +46,7 @@ async fn main() {
             if signal.is_err() {
                 Err(io::Error::other("Unable to monitor cancellation.").into())
             } else {
-                Err(auth_sdk::AuthError::new(auth_sdk::ErrorCode::Cancelled).into())
+                Err(auth::AuthError::new(auth::ErrorCode::Cancelled).into())
             }
         }
         result = work => result,
@@ -54,10 +54,10 @@ async fn main() {
     if let Err(error) = result {
         eprintln!("{error}");
         if error
-            .downcast_ref::<auth_sdk::AuthError>()
-            .is_some_and(|error| error.code == auth_sdk::ErrorCode::LoginRequired)
+            .downcast_ref::<auth::AuthError>()
+            .is_some_and(|error| error.code == auth::ErrorCode::LoginRequired)
         {
-            eprintln!("Run `auth-cli microsoft login`. If browser login needs terminal interaction, run `az login` directly.");
+            eprintln!("Run `auth microsoft login`. If browser login needs terminal interaction, run `az login` directly.");
         }
         std::process::exit(1);
     }

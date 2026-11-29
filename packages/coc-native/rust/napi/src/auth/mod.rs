@@ -1,4 +1,4 @@
-use auth_sdk::{
+use auth::{
     microsoft::{
         self, AzureCliOptions, AzureCliSelection, MicrosoftTokenSource, OAuthOptions,
         ProviderOptions,

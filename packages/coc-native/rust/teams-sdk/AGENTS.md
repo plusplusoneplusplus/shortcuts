@@ -2,7 +2,7 @@
 
 Unpublished Rust crate in the native Cargo workspace. No npm package, N-API, Node, CoC policy, or persistence. Default feature `graph`. MCP, IC3, and Trouter always compile.
 
-Callers own credential-source policy. `azure_cli` adapts auth-sdk to the Teams token provider. A client is immutable config. A session owns account, generation, cancellation, and MCP state. `reconnect` revokes the session and its clones.
+Callers own credential-source policy. `azure_cli` adapts auth to the Teams token provider. A client is immutable config. A session owns account, generation, cancellation, and MCP state. `reconnect` revokes the session and its clones.
 
 ## Rules
 
@@ -14,7 +14,7 @@ Callers own credential-source policy. `azure_cli` adapts auth-sdk to the Teams t
 - Notifications are bounded hints, not message authority. Endpoint: `wss://go.trouter.teams.microsoft.com/v4/c/`. Startup, reconnect, loss, and overflow require caller reconciliation. The WebSocket uses patched bundled WebPKI roots and rustls with an explicit ring provider, not the OS trust store.
 - Production HTTP rejects redirects, caps bodies, does not retry transport errors, and sanitizes errors. Tests inject trusted transports.
 - Cursors are opaque and session, backend, and collection scoped. Cursor paths compare decoded segments and reject traversal.
-- `AzureCliCredentials` uses active-account `Refresh::Auto`. Usernames and JWT claims are not Teams identity. Init and acquisition each cap at 30s. No interactive login and no persistence. Protocol detail: [`auth-sdk/README.md`](../auth-sdk/README.md).
+- `AzureCliCredentials` uses active-account `Refresh::Auto`. Usernames and JWT claims are not Teams identity. Init and acquisition each cap at 30s. No interactive login and no persistence. Protocol detail: [`auth/README.md`](../auth/README.md).
 
 ## Capability
 

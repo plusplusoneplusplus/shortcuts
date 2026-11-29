@@ -1,4 +1,4 @@
-use auth_sdk::{
+use auth::{
     microsoft::{
         AzureCliOptions, AzureCliSelection, Dependencies, MicrosoftOAuthSignIn,
         MicrosoftTokenProvider, MicrosoftTokenSource, OAuthOptions, ProviderOptions,
@@ -123,7 +123,7 @@ async fn selected_token(
     timeout: Duration,
     cancel: &CancellationToken,
     dependencies: Arc<Dependencies>,
-) -> Result<auth_sdk::Token> {
+) -> Result<auth::Token> {
     if resource.is_empty()
         || resource.len() > 2048
         || resource.starts_with('-')
@@ -152,6 +152,7 @@ async fn selected_token(
         }
         let mut options = ProviderOptions::new(
             MicrosoftTokenSource::AzureCli(AzureCliOptions {
+                // Keep the credential identity stable across executable renames.
                 namespace: "auth-cli:selected-account".into(),
                 selection: AzureCliSelection::Explicit {
                     account: Account { id: selected.user.name, tenant: selected.tenant },
@@ -320,7 +321,7 @@ pub async fn run(
             };
             let result: Result<()> = tokio::select! {
                 biased;
-                _ = cancel.cancelled() => Err(auth_sdk::AuthError::new(auth_sdk::ErrorCode::Cancelled).into()),
+                _ = cancel.cancelled() => Err(auth::AuthError::new(auth::ErrorCode::Cancelled).into()),
                 result = work => result,
             };
             handle.dispose();
@@ -335,7 +336,7 @@ pub async fn run(
 mod tests {
     use super::*;
     use async_trait::async_trait;
-    use auth_sdk::{
+    use auth::{
         microsoft::{CliOutput, CliRunner, HttpResponse, HttpTransport},
         AuthError, CredentialStore, ErrorCode, Secret, SystemClock,
     };
@@ -348,7 +349,7 @@ mod tests {
 
     #[async_trait]
     impl CliRunner for SelectionCli {
-        async fn run(&self, args: &[String]) -> auth_sdk::Result<CliOutput> {
+        async fn run(&self, args: &[String]) -> auth::Result<CliOutput> {
             self.calls.lock().unwrap().push(args.to_vec());
             let body = if args[0] == "login" {
                 "PRIVATE_LOGIN_OUTPUT".to_owned()
@@ -419,7 +420,7 @@ mod tests {
     async fn convenience_login_is_explicit_and_does_not_emit_provider_output() {
         let matches = crate::cli()
             .try_get_matches_from([
-                "auth-cli",
+                "auth",
                 "microsoft",
                 "login",
                 "--tenant",
@@ -472,7 +473,7 @@ mod tests {
             ErrorCode::InvalidConfiguration
         );
         let matches = crate::cli()
-            .try_get_matches_from(["auth-cli", "microsoft", "login", "--tenant", "unsafe&argument"])
+            .try_get_matches_from(["auth", "microsoft", "login", "--tenant", "unsafe&argument"])
             .unwrap();
         let error = run(
             matches.subcommand_matches("microsoft").unwrap(),
@@ -490,7 +491,7 @@ mod tests {
         assert!(empty_calls.calls.lock().unwrap().is_empty());
         for command in ["login", "token"] {
             let matches = crate::cli()
-                .try_get_matches_from(["auth-cli", "microsoft", command, "--timeout-ms", "100"])
+                .try_get_matches_from(["auth", "microsoft", command, "--timeout-ms", "100"])
                 .unwrap();
             for cancelled in [false, true] {
                 let cancel = CancellationToken::new();
@@ -525,13 +526,13 @@ mod tests {
 
     struct EmptyStore;
     impl CredentialStore for EmptyStore {
-        fn read(&self, _: &str) -> auth_sdk::Result<Option<Secret>> {
+        fn read(&self, _: &str) -> auth::Result<Option<Secret>> {
             Ok(None)
         }
-        fn write(&self, _: &str, _: &Secret) -> auth_sdk::Result<()> {
+        fn write(&self, _: &str, _: &Secret) -> auth::Result<()> {
             panic!("unexpected credential write")
         }
-        fn delete(&self, _: &str) -> auth_sdk::Result<()> {
+        fn delete(&self, _: &str) -> auth::Result<()> {
             panic!("unexpected credential deletion")
         }
     }
@@ -543,7 +544,7 @@ mod tests {
             &self,
             url: &str,
             _: Option<&[(String, String)]>,
-        ) -> auth_sdk::Result<HttpResponse> {
+        ) -> auth::Result<HttpResponse> {
             self.0.lock().unwrap().push(url.into());
             let body = if url.ends_with("openid-configuration") {
                 serde_json::json!({
@@ -571,7 +572,7 @@ mod tests {
     struct HangingCli;
     #[async_trait]
     impl CliRunner for HangingCli {
-        async fn run(&self, _: &[String]) -> auth_sdk::Result<CliOutput> {
+        async fn run(&self, _: &[String]) -> auth::Result<CliOutput> {
             std::future::pending().await
         }
     }
@@ -587,7 +588,7 @@ mod tests {
 
     fn args(flow: &str, root: &std::path::Path) -> ArgMatches {
         let mut values = vec![
-            "auth-cli",
+            "auth",
             "microsoft",
             "sign-in",
             flow,
@@ -697,7 +698,7 @@ mod tests {
     async fn azure_cli_timeout_and_pre_cancel_are_bounded() {
         let matches = crate::cli()
             .try_get_matches_from([
-                "auth-cli",
+                "auth",
                 "microsoft",
                 "token",
                 "azure-cli",
@@ -753,7 +754,7 @@ mod tests {
             std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         }
         let mut values = vec![
-            "auth-cli",
+            "auth",
             "microsoft",
             "token",
             "oauth",

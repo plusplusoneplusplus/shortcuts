@@ -8,7 +8,7 @@ Rust/N-API capabilities for the CoC server. One binary. One module per capabilit
 - `rust/napi/` — thin `cdylib`, one `src/<capability>.rs`. Filesystem work returns an `AsyncTask` on libuv. Auth and Teams run on Tokio.
 - `rust/lsp/` — `coc-symbols-lsp`, stdio, no Node. CoC uses the same `/ws/language-server` transport as clangd.
 - `src/browser/` — Node-only helper transport and binary loaders, exported as `@plusplusoneplusplus/coc-native/browser`; host error factories and operation policies keep it independent of Electron and CoC routing.
-- `rust/auth-sdk/`, `rust/auth-cli/`, `rust/teams-sdk/`, `rust/teams-cli/`.
+- `rust/auth/`, `rust/teams-sdk/`, `rust/teams-cli/`.
 - `rust/skiff/` — `skiff` helper; `src/windows/`, `src/macos/`, and `src/linux/` select the backend at compile time. Linux reports unavailable until WebKitGTK is implemented. The library exposes engine-neutral framing, cookie DTOs, history and download lifecycle. Disable default features for library-only use. Build scripts package `skiff.<triple>[.exe]`; CoC environment overrides stay in the Node loaders.
 - `src/loader.ts` checks that the module loaded, not which exports it has. `src/<capability>.ts` is the type guard and `loadNative<X>()`. `src/native-bindings.ts` is generated. Do not edit it.
 - Adding a capability means `rust/core/src/<name>/`, `rust/napi/src/<name>.rs` registered in `lib.rs`, and `src/<name>.ts` re-exported from `src/index.ts`.
@@ -46,7 +46,7 @@ macOS 14+ helper, same stdio JSON-line protocol, 1 MiB frames, 28 MB only for a 
 
 ## Authentication capability
 
-`rust/auth-sdk/` is Node-free. Shared secrets, DTOs, clocks, storage, and errors are vendor-neutral. `auth_sdk::microsoft` owns Microsoft OAuth and Azure CLI. Scope policy and cache ownership stay with the caller.
+`rust/auth/` is Node-free. Shared secrets, DTOs, clocks, storage, and errors are vendor-neutral. `auth::microsoft` owns Microsoft OAuth and Azure CLI. Scope policy and cache ownership stay with the caller.
 
 - Refresh exchange accepts caller-owned secrets and returns secret-wrapped fields. Responses expose access token, type, `expiresIn`, optional scope, and a rotated refresh token. Never ID tokens. Errors keep safe codes, HTTP status, and allowlisted `rejection` values. No provider payload.
 - Each Node request owns cancellation and a 100..900,000 ms deadline (default 30s). Completion rechecks cancellation before publishing tokens.
@@ -55,11 +55,11 @@ macOS 14+ helper, same stdio JSON-line protocol, 1 MiB frames, 28 MB only for a 
 - `never` allows one successful noninteractive acquisition. Forced renewal under `never` rejects. Azure CLI token requests pass only `--subscription`. Tenant is enforced on the response, not with `--tenant`.
 - Claude acquisition coordinates in Rust, persists compact JSON, and uses `/usr/bin/security` with the CLI reader's `apple-tool:` partition. Writes send one bounded hex command on stdin. Callers that share credentials share one private coordination directory.
 - Kusto, ADO, and Teams Azure CLI credentials renew on demand. Teams MCP production callers use the connector's native OAuth owner and do not import Copilot's cache.
-- `auth-cli` is opt-in and independent of Node. JSON Lines masks secrets to eight leading and trailing characters. Sixteen characters or fewer, and URL queries, are fully masked. `--show-secrets` is explicit. Install: `cargo install --locked --path auth-cli` from `rust/`.
+- The `auth` executable uses the default `cli` feature and is independent of Node. Library consumers disable default features to omit CLI dependencies. JSON Lines masks secrets to eight leading and trailing characters. Sixteen characters or fewer, and URL queries, are fully masked. `--show-secrets` is explicit. Install: `cargo install --locked --path auth` from `rust/`.
 
 ### GitHub authentication
 
-`auth_sdk::github` imports the selected CLI credential. It does not log in, refresh, expire, persist, or exchange a service token. The host supplies an absolute config path. Lookup order is `authTokens[host:login:github].token`, `authTokens[host:login].token`, then `copilotTokens[host:login]`. Only an absent or empty file token allows OS lookup. Linux is file-only. Nonempty tokens do not fall across sources. Deadline is 10s. Stream cap is 16 KiB. Cancelling one request cannot dispose another. Copilot RPC and service authorization stay in TypeScript.
+`auth::github` imports the selected CLI credential. It does not log in, refresh, expire, persist, or exchange a service token. The host supplies an absolute config path. Lookup order is `authTokens[host:login:github].token`, `authTokens[host:login].token`, then `copilotTokens[host:login]`. Only an absent or empty file token allows OS lookup. Linux is file-only. Nonempty tokens do not fall across sources. Deadline is 10s. Stream cap is 16 KiB. Cancelling one request cannot dispose another. Copilot RPC and service authorization stay in TypeScript.
 
 ## Teams capability
 

@@ -1,5 +1,5 @@
 use super::{configuration, error};
-use auth_sdk::{
+use auth::{
     claude::{
         self, ClaudeCredentialSources, ClaudeRefreshOptions, ClaudeToken, ClaudeTokenOptions,
     },
@@ -51,7 +51,7 @@ impl From<ClaudeToken> for ClaudeCredentialSnapshot {
     }
 }
 
-fn check(cancel: &CancellationToken, deadline: Instant) -> auth_sdk::Result<()> {
+fn check(cancel: &CancellationToken, deadline: Instant) -> auth::Result<()> {
     if cancel.is_cancelled() {
         return Err(AuthError::new(ErrorCode::Cancelled));
     }
@@ -134,7 +134,7 @@ pub struct NativeClaudeCredentialRequest {
 }
 
 impl NativeClaudeCredentialRequest {
-    fn begin(&self) -> auth_sdk::Result<Instant> {
+    fn begin(&self) -> auth::Result<Instant> {
         if self.started.swap(true, Ordering::AcqRel) {
             return Err(AuthError::new(ErrorCode::InvalidConfiguration));
         }

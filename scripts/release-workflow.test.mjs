@@ -74,7 +74,7 @@ test("release runs Rust, Teams and auth SDK/CLI suites once with SDK-scoped feat
     assert.match(command, /--locked\b/);
     assert.match(command, /--manifest-path packages\/coc-native\/rust\/Cargo\.toml\b/);
     assert.deepEqual([...command.matchAll(/-p (\S+)/g)].map(match => match[1]).sort(),
-        ["auth-cli", "auth-sdk", "coc-native-core", "teams-cli", "teams-sdk"]);
+        ["auth", "coc-native-core", "skiff", "teams-cli", "teams-sdk"]);
     assert.doesNotMatch(command, /--all-features|--no-default-features/);
 
     const sdk = readFileSync(new URL("../packages/coc-native/rust/teams-sdk/Cargo.toml", import.meta.url), "utf8");

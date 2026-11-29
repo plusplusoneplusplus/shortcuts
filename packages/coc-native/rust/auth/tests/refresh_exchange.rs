@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use auth_sdk::{
+use auth::{
     microsoft::{
         exchange_refresh_token, HttpResponse, HttpTransport, OAuthRefreshOptions,
         OAuthRefreshRejection,

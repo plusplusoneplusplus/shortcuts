@@ -1,8 +1,8 @@
 use super::{configuration, error};
-use auth_sdk::github::{
+use auth::github::{
     self, CopilotAccountSelection, GitHubCredentialOptions, GitHubCredentialSource,
 };
-use auth_sdk::{AuthError, ErrorCode};
+use auth::{AuthError, ErrorCode};
 use napi::{bindgen_prelude::PromiseRaw, Env, Result};
 use napi_derive::napi;
 use std::sync::atomic::{AtomicBool, Ordering};
