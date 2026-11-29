@@ -1,6 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ClassifyDiffAiControls } from './ClassifyDiffAiControls';
+import { useReviewToolbarPopover } from './useReviewToolbarPopover';
 import { CommitDetailIcon } from '../commits/CommitDetailIcon';
 import type { UseClassificationReturn } from './useClassification';
 import type { UseModalJobAiSelectionResult } from '../../../shared/ModalJobAiControls';
@@ -25,7 +26,6 @@ export function ClassifySplitButton({ classification, aiSelection, testIdPrefix 
     testIdPrefix: string;
 }) {
     const [open, setOpen] = useState(false);
-    const [position, setPosition] = useState({ width: 0, left: 0, top: 0 });
     const id = useId();
     const rootRef = useRef<HTMLDivElement>(null);
     const caretRef = useRef<HTMLButtonElement>(null);
@@ -46,31 +46,7 @@ export function ClassifySplitButton({ classification, aiSelection, testIdPrefix 
         return () => document.removeEventListener('mousedown', close);
     }, [open]);
     // Escape clipping ancestors and track the right-hand trigger as the pane resizes.
-    useLayoutEffect(() => {
-        if (!open) return;
-        const review = rootRef.current?.closest('.git-file-review');
-        const update = () => {
-            const anchor = rootRef.current?.getBoundingClientRect();
-            const popover = popoverRef.current?.getBoundingClientRect();
-            if (!anchor || !popover) return;
-            setPosition({
-                width: review?.getBoundingClientRect().width ?? 0,
-                left: Math.max(8, Math.min(anchor.right - popover.width, window.innerWidth - popover.width - 8)),
-                top: Math.max(8, Math.min(anchor.bottom + 4, window.innerHeight - popover.height - 8)),
-            });
-        };
-        update();
-        const observer = new ResizeObserver(update);
-        if (review) observer.observe(review);
-        if (popoverRef.current) observer.observe(popoverRef.current);
-        window.addEventListener('resize', update);
-        window.addEventListener('scroll', update, true);
-        return () => {
-            observer.disconnect();
-            window.removeEventListener('resize', update);
-            window.removeEventListener('scroll', update, true);
-        };
-    }, [open]);
+    const position = useReviewToolbarPopover(open, rootRef, popoverRef);
 
     return <div ref={rootRef} className="git-review-split" data-testid={`${testIdPrefix}-classify-split`}>
         <button type="button" onClick={classification.classify} disabled={loading} aria-label={label}
@@ -78,7 +54,7 @@ export function ClassifySplitButton({ classification, aiSelection, testIdPrefix 
             {loading
                 ? <span aria-hidden="true" className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
                 : <CommitDetailIcon name="spark" />}
-            <span className="git-review-md">{label}</span>
+            <span className="git-review-wide">{label}</span>
         </button>
         <button type="button" ref={caretRef} onClick={() => setOpen(value => !value)} aria-haspopup="dialog" aria-expanded={open}
             aria-controls={open ? id : undefined} aria-label={`Classification settings: ${summary}`} title={`Classification settings · ${summary}`}

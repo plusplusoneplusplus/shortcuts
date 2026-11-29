@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { gitReviewFileControl } from '../../helpers/gitReviewFileMenu';
 
 const mocks = vi.hoisted(() => ({
     getCommit: vi.fn(),
@@ -273,7 +274,7 @@ function fileButton(path: string) {
 }
 function backToFiles() {
     const back = screen.queryByTestId('file-diff-back-btn');
-    fireEvent.click(back ?? screen.getByRole('button', { name: 'Overview', exact: true }));
+    fireEvent.click(back ?? gitReviewFileControl('Overview'));
 }
 
 import { PopOutGitReviewShell } from '../../../../src/server/spa/client/react/layout/PopOutGitReviewShell';
@@ -397,7 +398,7 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
             expect(toolbar.contains(screen.getByTestId(id))).toBe(true);
         }
         const classify = screen.getByTestId('commit-popout-classify-split');
-        expect(screen.getByRole('button', { name: 'Mark viewed' }).compareDocumentPosition(classify) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getByTestId('git-review-file-menu-trigger').compareDocumentPosition(classify) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(classify.compareDocumentPosition(screen.getByTestId('commit-popout-chat-toggle')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         fireEvent.click(screen.getByTestId('commit-info-summary'));
         expect(screen.getByTestId('popout-git-review-title')).toHaveTextContent('Explain the real commit');

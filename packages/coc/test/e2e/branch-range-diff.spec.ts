@@ -201,6 +201,13 @@ async function openFileNavigator(page: Page): Promise<void> {
     await expect(navigator).toBeVisible();
 }
 
+/** A control in the review toolbar's file dropdown, opening the dropdown first when it is closed. */
+async function fileControl(page: Page, name: string) {
+    const trigger = page.getByTestId('git-review-file-menu-trigger');
+    if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
+    return page.getByTestId('git-review-file-menu').getByRole('button', { name, exact: true });
+}
+
 async function expectFocusedPatch(page: Page, filePath: string, content: string): Promise<void> {
     await expect(page.getByTestId('file-diff-panel')).toHaveCount(1);
     await expect(page.getByTestId('file-diff-path')).toContainText(filePath.split('/').pop()!);
@@ -258,16 +265,19 @@ test.describe('BranchRangeOverview — focused file review', () => {
         await openBranchRangeOverview(page, serverUrl, 'ws-bro-id-1');
         const review = page.getByTestId('git-file-review');
         await expectFocusedPatch(page, 'src/feature-utils.ts', 'return "utility";');
-        await expect(review.getByRole('button', { name: 'Previous file', exact: true })).toBeDisabled();
+        await expect(await fileControl(page, 'Previous file')).toBeDisabled();
+        // Escape closes the dropdown so it cannot cover the file list.
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('git-review-file-menu')).toHaveCount(0);
         await openFileNavigator(page);
         await review.locator('.git-review-nav [data-file-path="src/feature.ts"]').click();
         await expectFocusedPatch(page, 'src/feature.ts', 'export const feature = true;');
         await expect(page.getByTestId('file-diff-content')).not.toContainText('return "utility";');
-        await expect(review.getByRole('button', { name: 'Next file', exact: true })).toBeDisabled();
+        await expect(await fileControl(page, 'Next file')).toBeDisabled();
         await expect(page.getByTestId('browser-address')).toHaveValue(/^coc:\/\/git\/branch-range\/src%2Ffeature\.ts$/);
-        await review.getByRole('button', { name: 'Previous file', exact: true }).click();
+        await (await fileControl(page, 'Previous file')).click();
         await expectFocusedPatch(page, 'src/feature-utils.ts', 'return "utility";');
-        await expect(review.getByRole('button', { name: 'Next file', exact: true })).toBeEnabled();
+        await expect(await fileControl(page, 'Next file')).toBeEnabled();
     });
 
     test('Overview hides the patch and Read diff restores the selected file', async ({ page, serverUrl }) => {
@@ -277,12 +287,12 @@ test.describe('BranchRangeOverview — focused file review', () => {
         });
         await expectFocusedPatch(page, 'src/feature.ts', 'export const feature = true;');
         const review = page.getByTestId('git-file-review');
-        await review.getByRole('button', { name: 'Overview', exact: true }).click();
-        await expect(review.getByRole('button', { name: 'Read diff', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await (await fileControl(page, 'Overview')).click();
+        await expect(await fileControl(page, 'Read diff')).toHaveAttribute('aria-pressed', 'true');
         await expect(review.locator('.git-review-overview-summary')).toContainText('1 files · 1 directories');
         await expect(review.locator('.git-review-overview [data-file-path="src/feature.ts"]')).toContainText('+5');
         await expect(page.getByTestId('file-diff-panel')).toHaveCount(0);
-        await review.getByRole('button', { name: 'Read diff', exact: true }).click();
+        await (await fileControl(page, 'Read diff')).click();
         await expectFocusedPatch(page, 'src/feature.ts', 'export const feature = true;');
         await expect(review.locator('.git-review-overview')).toHaveCount(0);
     });
@@ -292,7 +302,8 @@ test.describe('BranchRangeOverview — open file in diff panel', () => {
     test('selecting an overview file opens its patch and survives a reload', async ({ page, serverUrl }) => {
         await openBranchRangeOverview(page, serverUrl, 'ws-bro-op-1');
         const review = page.getByTestId('git-file-review');
-        await review.getByRole('button', { name: 'Overview', exact: true }).click();
+        await (await fileControl(page, 'Overview')).click();
+        await page.keyboard.press('Escape');
         await review.locator('.git-review-overview [data-file-path="src/feature.ts"]').click();
         await expectFocusedPatch(page, 'src/feature.ts', 'export const feature = true;');
         await expect(page.getByTestId('browser-address')).toHaveValue(/^coc:\/\/git\/branch-range\/src%2Ffeature\.ts$/);
@@ -314,7 +325,7 @@ test.describe('BranchRangeOverview — empty state', () => {
         await expect(page.getByRole('main', { name: 'Focused file diff', exact: true }))
             .toHaveText('No file changes.', { timeout: 5_000 });
         await expect(page.getByTestId('file-diff-panel')).toHaveCount(0);
-        await expect(page.getByTestId('git-file-review').getByRole('button', { name: 'Next file', exact: true }))
+        await expect(await fileControl(page, 'Next file'))
             .toBeDisabled();
         await openFileNavigator(page);
         await expect(page.locator('.git-review-nav [data-file-path]')).toHaveCount(0);

@@ -3,6 +3,7 @@ import { useReviewFileNavigation } from './useReviewFileNavigation';
 import { STATUS_LABELS, type FileChange } from './FileTree';
 import { filterReviewFiles, groupReviewFiles, reviewFileKey, reviewFileKind, reviewFileParts, reviewFileStatus, type ReviewFileKind } from './gitReviewFiles';
 import { GitReviewToolbar, type GitReviewHeader } from './GitReviewToolbar';
+import { GitReviewFileMenu } from './GitReviewFileMenu';
 import { useResizablePanel } from '../../../hooks/ui/useResizablePanel';
 import { writePointerContextDragData } from '../../chat/sessionContextDrag';
 import type { GitFileContextDragPayload } from '../../chat/sessionContextDrag';
@@ -262,33 +263,38 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
         })}
     </div>;
     const statusControl = <select aria-label="Change status filter" value={status} onChange={event => setStatus(event.target.value)}><option value="all">All statuses</option>{['A', 'M', 'D', 'R', 'C', 'T'].map(code => <option key={code} value={code}>{STATUS_LABELS[code] ?? code}</option>)}</select>;
+    const indexText = selected && !overview ? `${index + 1}/${ordered.length}` : `${visible.length} files`;
     return <div ref={reviewRef} className="git-file-review" data-testid="git-file-review" data-review-content-search={canSearch ? 'true' : undefined}>
         <GitReviewToolbar header={header} progress={reviewEnabled ? { viewed: viewedCount, total: files.length } : undefined}>
             <button type="button" className="git-review-drawer-trigger" ref={drawerTrigger} aria-expanded={drawer} aria-controls={navId} onClick={() => setDrawer(value => !value)}>Files · {files.length}</button>
-            <button type="button" className="git-review-icon" aria-pressed={overview} aria-label={overview ? 'Read diff' : 'Overview'} title={overview ? 'Read diff' : 'Overview'} onClick={() => { const proceed = () => setOverview(value => !value); if (beforeNavigate) beforeNavigate(proceed); else proceed(); }}>
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1" /><rect x="9" y="2" width="5" height="5" rx="1" /><rect x="2" y="9" width="5" height="5" rx="1" /><rect x="9" y="9" width="5" height="5" rx="1" /></svg>
-                <span className="git-review-wide">{overview ? 'Read diff' : 'Overview'}</span>
-            </button>
             {canSearch && <button type="button" className="git-review-icon" aria-label="Search review contents" title="Search review contents"
                 aria-pressed={searching} onClick={() => { setNavigatorMode('search'); setDrawer(true); contentSearchRef.current?.focus(); }}>
                 <span aria-hidden="true">⌕</span><span className="git-review-wide">Search</span>
             </button>}
-            <div className="git-review-file-nav" role="group" aria-label="File navigation">
-                <button type="button" aria-label="Previous file" title="Previous file" disabled={index <= 0} onClick={() => select(reviewFileKey(ordered[index - 1]))}>←</button>
-                <span className="git-review-muted" title={selected && !overview ? selected.path : undefined} data-testid="git-review-file-index">{selected && !overview ? `${index + 1}/${ordered.length}` : `${visible.length} files`}</span>
-                <button type="button" aria-label="Next file" title="Next file" disabled={index < 0 || index >= ordered.length - 1} onClick={() => select(reviewFileKey(ordered[index + 1]))}>→</button>
-            </div>
-            {selected && !overview && <span className="git-review-change git-review-md" data-testid="git-review-change-stats"
-                title={`${STATUS_LABELS[reviewFileStatus(selected.status)] ?? selected.status} · ${selected.additions ?? 0} additions, ${selected.deletions ?? 0} deletions`}>
-                <span className="git-review-status">{reviewFileStatus(selected.status)}</span>
-                <span className="git-review-counts"><span className="git-review-add">{selected.additions == null ? '' : `+${selected.additions}`}</span><span className="git-review-del">{selected.deletions == null ? '' : `−${selected.deletions}`}</span></span></span>}
+            <GitReviewFileMenu label={`File review: ${indexText}${reviewEnabled && files.length > 0 ? `, ${viewedCount} of ${files.length} reviewed` : ''}`} summary={<>
+                <span className="git-review-muted" title={selected && !overview ? selected.path : undefined} data-testid="git-review-file-index">{indexText}</span>
+                {reviewEnabled && files.length > 0 && <span className="git-review-muted git-review-md">· {viewedCount}/{files.length} ✓</span>}
+            </>}>
+                <button type="button" aria-pressed={overview} aria-label={overview ? 'Read diff' : 'Overview'} onClick={() => { const proceed = () => setOverview(value => !value); if (beforeNavigate) beforeNavigate(proceed); else proceed(); }}>
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1" /><rect x="9" y="2" width="5" height="5" rx="1" /><rect x="2" y="9" width="5" height="5" rx="1" /><rect x="9" y="9" width="5" height="5" rx="1" /></svg>
+                    <span>{overview ? 'Read diff' : 'Overview'}</span>
+                </button>
+                <div className="git-review-file-nav" role="group" aria-label="File navigation">
+                    <button type="button" aria-label="Previous file" title="Previous file" disabled={index <= 0} onClick={() => select(reviewFileKey(ordered[index - 1]))}>← <span>Previous</span></button>
+                    <button type="button" aria-label="Next file" title="Next file" disabled={index < 0 || index >= ordered.length - 1} onClick={() => select(reviewFileKey(ordered[index + 1]))}><span>Next</span> →</button>
+                </div>
+                {selected && !overview && <span className="git-review-change" data-testid="git-review-change-stats"
+                    title={`${STATUS_LABELS[reviewFileStatus(selected.status)] ?? selected.status} · ${selected.additions ?? 0} additions, ${selected.deletions ?? 0} deletions`}>
+                    <span className="git-review-status">{reviewFileStatus(selected.status)}</span>
+                    <span className="git-review-counts"><span className="git-review-add">{selected.additions == null ? '' : `+${selected.additions}`}</span><span className="git-review-del">{selected.deletions == null ? '' : `−${selected.deletions}`}</span></span></span>}
+                {reviewEnabled && files.length > 0 && <span className="git-review-muted git-review-reviewed" title={`${viewedCount} of ${files.length} files reviewed`} data-testid="git-review-reviewed-count">
+                    {viewedCount}/{files.length} reviewed</span>}
+                {reviewEnabled && selected && <button type="button" className="git-review-viewed" aria-pressed={viewed.has(reviewFileKey(selected))} aria-label={viewed.has(reviewFileKey(selected)) ? 'Viewed' : 'Mark viewed'}
+                    title={viewed.has(reviewFileKey(selected)) ? 'Viewed — click to unmark' : 'Mark viewed'} onClick={() => toggleViewed(reviewFileKey(selected))}>
+                    <span aria-hidden="true">{viewed.has(reviewFileKey(selected)) ? '✓' : '○'}</span><span>{viewed.has(reviewFileKey(selected)) ? 'Viewed' : 'Mark viewed'}</span>
+                </button>}
+            </GitReviewFileMenu>
             <span className="git-review-spacer" />
-            {reviewEnabled && files.length > 0 && <span className="git-review-muted git-review-md git-review-reviewed" title={`${viewedCount} of ${files.length} files reviewed`} data-testid="git-review-reviewed-count">
-                {viewedCount}/{files.length}<span className="git-review-wide"> reviewed</span></span>}
-            {reviewEnabled && selected && <button type="button" className="git-review-viewed" aria-pressed={viewed.has(reviewFileKey(selected))} aria-label={viewed.has(reviewFileKey(selected)) ? 'Viewed' : 'Mark viewed'}
-                title={viewed.has(reviewFileKey(selected)) ? 'Viewed — click to unmark' : 'Mark viewed'} onClick={() => toggleViewed(reviewFileKey(selected))}>
-                <span aria-hidden="true">{viewed.has(reviewFileKey(selected)) ? '✓' : '○'}</span><span className="git-review-label-sm">{viewed.has(reviewFileKey(selected)) ? 'Viewed' : 'Mark viewed'}</span>
-            </button>}
         </GitReviewToolbar>
         <div className="git-review-body" ref={bodyRef} style={{ '--git-review-nav-width': `${navWidth}px` } as CSSProperties}>
             {drawer && <button type="button" className="git-review-scrim" aria-label="Close file navigator" onClick={() => setDrawer(false)} />}
