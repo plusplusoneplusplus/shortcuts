@@ -1,9 +1,8 @@
 use super::*;
 use async_trait::async_trait;
 use teams::{
-    auth::{AccessToken, TokenProvider},
-    capabilities::Operation,
-    Account, Delivery,
+    auth::{AccessToken, Audience, TokenProvider},
+    Account, Delivery, TenantId, UserId,
 };
 
 struct UnusedTokens;
@@ -15,64 +14,36 @@ impl TokenProvider for UnusedTokens {
 }
 
 fn session() -> Session {
-    client(Arc::new(UnusedTokens), Region::Americas).unwrap().session(Account::new(
-        TenantId::new("fixture-tenant").unwrap(),
-        UserId::new("fixture-user").unwrap(),
-    ))
+    TeamsClient::builder(Arc::new(UnusedTokens))
+        .ic3_region(Region::Americas)
+        .build()
+        .unwrap()
+        .session(Account::new(
+            TenantId::new("fixture-tenant").unwrap(),
+            UserId::new("fixture-user").unwrap(),
+        ))
 }
 
 fn options(region: &str, timeout_ms: Option<u32>) -> TeamsIc3SessionOptions {
-    TeamsIc3SessionOptions {
-        region: region.into(),
-        expected_tenant_id: None,
-        expected_user_id: None,
-        timeout_ms,
-    }
+    TeamsIc3SessionOptions { region: region.into(), timeout_ms }
 }
 
 #[test]
 fn configuration_requires_region_and_bounded_deadline() {
     for region in ["amer", "emea", "apac"] {
-        let config = Configuration::try_from(options(region, None)).unwrap();
-        assert_eq!(config.timeout, Duration::from_secs(30));
+        assert!(options(region, None).validate().is_ok());
     }
     for region in ["", "auto", "AMER", " amer", "https://fixture.example"] {
-        assert_eq!(
-            Configuration::try_from(options(region, None)).err().unwrap().code,
-            ErrorCode::Configuration
-        );
+        assert_eq!(options(region, None).validate().err().unwrap().code, ErrorCode::Configuration);
     }
     for timeout in [0, 99, 30_001, u32::MAX] {
         assert_eq!(
-            Configuration::try_from(options("amer", Some(timeout))).err().unwrap().code,
+            options("amer", Some(timeout)).validate().err().unwrap().code,
             ErrorCode::Configuration
         );
     }
     for timeout in [100, 30_000] {
-        assert!(Configuration::try_from(options("amer", Some(timeout))).is_ok());
-    }
-    for tenant in [true, false] {
-        let mut value = options("amer", None);
-        if tenant {
-            value.expected_tenant_id = Some(" ".into());
-        } else {
-            value.expected_user_id = Some("\n".into());
-        }
-        assert_eq!(Configuration::try_from(value).err().unwrap().code, ErrorCode::Configuration);
-    }
-}
-
-#[test]
-fn session_has_no_write_routes() {
-    let session = session();
-    for operation in [
-        Operation::SelfSend,
-        Operation::ChatSend,
-        Operation::ChannelSend,
-        Operation::ChannelReply,
-        Operation::ChannelLike,
-    ] {
-        assert!(!session.supports(operation));
+        assert!(options("amer", Some(timeout)).validate().is_ok());
     }
 }
 
@@ -86,74 +57,6 @@ fn initialization_is_one_shot_even_when_it_fails() {
     );
     lifetime.close();
     assert_eq!(lifetime.begin(Duration::from_secs(1)).err().unwrap().code, ErrorCode::Closed);
-}
-
-#[tokio::test]
-async fn close_before_dispatch_does_not_poll_initialization() {
-    let lifetime = Lifetime::default();
-    let ctx = lifetime.begin(Duration::from_secs(1)).unwrap();
-    lifetime.close();
-    let result = lifetime.connect(&ctx, async { panic!("must not start credentials") }).await;
-    assert_eq!(result.err().unwrap().code, ErrorCode::Closed);
-}
-
-#[tokio::test]
-async fn close_drops_pending_initialization_without_waiting_for_credentials() {
-    let lifetime = Arc::new(Lifetime::default());
-    let ctx = lifetime.begin(Duration::from_secs(10)).unwrap();
-    let dropped = Arc::new(AtomicBool::new(false));
-    struct OnDrop(Arc<AtomicBool>);
-    impl Drop for OnDrop {
-        fn drop(&mut self) {
-            self.0.store(true, Ordering::Release);
-        }
-    }
-    let (started_tx, started_rx) = tokio::sync::oneshot::channel();
-    let pending = {
-        let lifetime = lifetime.clone();
-        let dropped = dropped.clone();
-        tokio::spawn(async move {
-            lifetime
-                .connect(&ctx, async {
-                    let _guard = OnDrop(dropped);
-                    let _ = started_tx.send(());
-                    std::future::pending().await
-                })
-                .await
-        })
-    };
-    started_rx.await.unwrap();
-    lifetime.close();
-    assert_eq!(pending.await.unwrap().err().unwrap().code, ErrorCode::Closed);
-    assert!(dropped.load(Ordering::Acquire));
-}
-
-#[tokio::test]
-async fn expired_deadline_does_not_dispatch_or_publish() {
-    let lifetime = Lifetime::default();
-    let mut ctx = lifetime.begin(Duration::from_secs(1)).unwrap();
-    ctx.deadline = tokio::time::Instant::now() - Duration::from_millis(1);
-    let result = lifetime.connect(&ctx, async { panic!("must not start credentials") }).await;
-    assert_eq!(result.err().unwrap().code, ErrorCode::Timeout);
-    let candidate = session();
-    assert_eq!(lifetime.publish(&ctx, candidate.clone()).err().unwrap().code, ErrorCode::Timeout);
-    assert!(candidate.is_closed());
-    assert!(lifetime.session.lock().unwrap().is_none());
-}
-
-#[tokio::test]
-async fn ready_result_is_revoked_when_initialization_closes_its_owner() {
-    let lifetime = Lifetime::default();
-    let ctx = lifetime.begin(Duration::from_secs(1)).unwrap();
-    let candidate = session();
-    let result = lifetime
-        .connect(&ctx, async {
-            lifetime.close();
-            Ok(candidate.clone())
-        })
-        .await;
-    assert_eq!(result.err().unwrap().code, ErrorCode::Closed);
-    assert!(candidate.is_closed());
 }
 
 #[test]
@@ -171,16 +74,6 @@ fn publication_checks_close_and_disposal_releases_pinned_session() {
     let late = session();
     assert_eq!(lifetime.publish(&ctx, late.clone()).err().unwrap().code, ErrorCode::Closed);
     assert!(late.is_closed());
-    assert!(lifetime.session.lock().unwrap().is_none());
-}
-
-#[tokio::test]
-async fn failed_credentials_do_not_publish_an_account() {
-    let lifetime = Lifetime::default();
-    let ctx = lifetime.begin(Duration::from_secs(1)).unwrap();
-    let result =
-        lifetime.connect(&ctx, async { Err(teams::Error::new(ErrorCode::Authentication)) }).await;
-    assert_eq!(result.err().unwrap().code, ErrorCode::Authentication);
     assert!(lifetime.session.lock().unwrap().is_none());
 }
 

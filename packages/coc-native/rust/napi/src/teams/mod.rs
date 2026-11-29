@@ -1,17 +1,13 @@
 use napi::{bindgen_prelude::PromiseRaw, Env, Error, Result};
 use napi_derive::napi;
 use std::{
-    future::Future,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
     time::Duration,
 };
-use teams::{
-    auth::Audience, azure_cli::AzureCliCredentials, capabilities::Routes, ic3::Region,
-    CancellationToken, ErrorCode, OperationContext, Session, TeamsClient, TenantId, UserId,
-};
+use teams::{ic3::Region, CancellationToken, ErrorCode, OperationContext, Session, TeamsClient};
 
 fn error(value: teams::Error) -> Error {
     Error::from_reason(format!(
@@ -26,8 +22,6 @@ fn error(value: teams::Error) -> Error {
 #[napi(object)]
 pub struct TeamsIc3SessionOptions {
     pub region: String,
-    pub expected_tenant_id: Option<String>,
-    pub expected_user_id: Option<String>,
     pub timeout_ms: Option<u32>,
 }
 
@@ -37,38 +31,21 @@ pub struct TeamsIc3Account {
     pub user_id: String,
 }
 
-struct Configuration {
-    region: Region,
-    tenant: Option<TenantId>,
-    user: Option<UserId>,
-    timeout: Duration,
-}
-
-impl TryFrom<TeamsIc3SessionOptions> for Configuration {
-    type Error = teams::Error;
-
-    fn try_from(value: TeamsIc3SessionOptions) -> teams::Result<Self> {
+impl TeamsIc3SessionOptions {
+    fn validate(&self) -> teams::Result<Region> {
         let invalid = || teams::Error::new(ErrorCode::Configuration);
-        let region = match value.region.as_str() {
-            "amer" => Region::Americas,
-            "emea" => Region::EuropeMiddleEastAfrica,
-            "apac" => Region::AsiaPacific,
-            _ => return Err(invalid()),
-        };
-        let timeout = value.timeout_ms.unwrap_or(30_000);
-        if !(100..=30_000).contains(&timeout) {
+        if !(100..=30_000).contains(&self.timeout_ms.unwrap_or(30_000)) {
             return Err(invalid());
         }
-        Ok(Self {
-            region,
-            tenant: value
-                .expected_tenant_id
-                .map(TenantId::new)
-                .transpose()
-                .map_err(|_| invalid())?,
-            user: value.expected_user_id.map(UserId::new).transpose().map_err(|_| invalid())?,
-            timeout: Duration::from_millis(timeout as u64),
-        })
+        match self.region.as_str() {
+            "amer" => Ok(Region::Americas),
+            "emea" => Ok(Region::EuropeMiddleEastAfrica),
+            "apac" => Ok(Region::AsiaPacific),
+            _ => Err(invalid()),
+        }
+    }
+    fn timeout(&self) -> Duration {
+        Duration::from_millis(self.timeout_ms.unwrap_or(30_000) as u64)
     }
 }
 
@@ -77,6 +54,7 @@ struct Lifetime {
     started: AtomicBool,
     cancellation: CancellationToken,
     session: Mutex<Option<Session>>,
+    requests: Mutex<std::collections::HashMap<u32, CancellationToken>>,
 }
 
 impl Lifetime {
@@ -100,27 +78,6 @@ impl Lifetime {
         Ok(ctx)
     }
 
-    async fn connect(
-        &self,
-        ctx: &OperationContext,
-        future: impl Future<Output = teams::Result<Session>>,
-    ) -> teams::Result<Session> {
-        self.check(ctx)?;
-        let result = tokio::select! {
-            biased;
-            _ = self.cancellation.cancelled() => Err(teams::Error::new(ErrorCode::Closed)),
-            _ = tokio::time::sleep_until(ctx.deadline) => Err(teams::Error::new(ErrorCode::Timeout)),
-            result = future => result,
-        };
-        if let Err(failure) = self.check(ctx) {
-            if let Ok(session) = result {
-                session.close();
-            }
-            return Err(failure);
-        }
-        result
-    }
-
     fn publish(&self, ctx: &OperationContext, session: Session) -> teams::Result<TeamsIc3Account> {
         let mut current = self.session.lock().map_err(|_| {
             session.close();
@@ -141,80 +98,99 @@ impl Lifetime {
 
     fn close(&self) {
         self.cancellation.cancel();
+        for token in self.requests.lock().unwrap_or_else(|e| e.into_inner()).values() {
+            token.cancel();
+        }
         if let Some(session) = self.session.lock().unwrap_or_else(|e| e.into_inner()).take() {
             session.close();
         }
     }
 }
 
-fn client(
-    tokens: Arc<dyn teams::auth::TokenProvider>,
-    region: Region,
-) -> teams::Result<TeamsClient> {
-    TeamsClient::builder(tokens)
-        .ic3_region(region)
-        .routes(Routes {
-            self_send: None,
-            chat_send: None,
-            channel_send: None,
-            channel_reply: None,
-            channel_like: None,
-        })
-        .build()
-}
-
 /// Account-pinned IC3 access; connection alone does not establish live authorization.
 #[napi]
 pub struct NativeTeamsIc3Session {
-    configuration: Configuration,
+    options: TeamsIc3SessionOptions,
+    region: Region,
     lifetime: Arc<Lifetime>,
+    credentials: Mutex<Option<Arc<credentials::Provider>>>,
+}
+
+impl NativeTeamsIc3Session {
+    fn credentials(&self) -> Result<Arc<credentials::Provider>> {
+        self.credentials
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or_else(|| error(teams::Error::new(ErrorCode::Closed)))
+    }
 }
 
 #[napi]
 impl NativeTeamsIc3Session {
     #[napi(constructor)]
-    pub fn new(options: TeamsIc3SessionOptions) -> Result<Self> {
-        Ok(Self { configuration: options.try_into().map_err(error)?, lifetime: Arc::default() })
+    pub fn new(
+        options: TeamsIc3SessionOptions,
+        credentials: napi::bindgen_prelude::Function<
+            '_,
+            credentials::TeamsIc3CredentialRequest,
+            napi::bindgen_prelude::Promise<credentials::TeamsIc3Credential>,
+        >,
+    ) -> Result<Self> {
+        Ok(Self {
+            region: options.validate().map_err(error)?,
+            options,
+            lifetime: Arc::default(),
+            credentials: Mutex::new(Some(Arc::new(credentials::Provider::new(credentials)?))),
+        })
     }
 
-    /// One initialization attempt per handle. A failed attempt requires a new handle.
+    /// Pins trusted provider metadata without making a Teams request.
     #[napi]
-    pub fn connect<'env>(&self, env: &'env Env) -> Result<PromiseRaw<'env, TeamsIc3Account>> {
-        let ctx = self.lifetime.begin(self.configuration.timeout).map_err(error)?;
-        let tenant = self.configuration.tenant.clone();
-        let user = self.configuration.user.clone();
-        let region = self.configuration.region;
-        let lifetime = self.lifetime.clone();
-        let publish = lifetime.clone();
-        let publication_ctx = ctx.clone();
-        env.spawn_future_with_callback(
-            async move {
-                lifetime
-                    .connect(&ctx, async {
-                        let credentials =
-                            AzureCliCredentials::new(tenant, user, Audience::Ic3, &ctx).await?;
-                        let account = credentials.account().clone();
-                        Ok(client(Arc::new(credentials), region)?.session(account))
-                    })
-                    .await
-                    .map_err(error)
-            },
-            move |_, session| publish.publish(&publication_ctx, session).map_err(error),
-        )
+    pub fn connect(&self, credential: credentials::TeamsIc3Credential) -> Result<TeamsIc3Account> {
+        let ctx = self.lifetime.begin(self.options.timeout()).map_err(error)?;
+        credential.expiry().map_err(error)?;
+        let account = credential.account().map_err(error)?;
+        let session = TeamsClient::builder(self.credentials()?)
+            .ic3_region(self.region)
+            .build()
+            .map_err(error)?
+            .session(account);
+        self.lifetime.publish(&ctx, session).map_err(error)
     }
 
     #[napi]
     pub fn dispose(&self) {
         self.lifetime.close();
+        self.credentials.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
 
     #[napi]
-    pub fn start(
+    pub fn request<'env>(
         &self,
-        request: operation::TeamsIc3ReadRequest,
-    ) -> Result<operation::NativeTeamsIc3Operation> {
-        operation::start_read(self.lifetime.clone(), self.configuration.timeout, request)
-            .map_err(error)
+        env: &'env Env,
+        request_id: u32,
+        request: operation::TeamsIc3Request,
+        timeout_ms: Option<u32>,
+    ) -> Result<PromiseRaw<'env, operation::TeamsIc3Result>> {
+        operation::request(
+            env,
+            self.lifetime.clone(),
+            self.credentials()?,
+            self.region,
+            timeout_ms.map(|ms| Duration::from_millis(ms as u64)).unwrap_or(self.options.timeout()),
+            request_id,
+            request,
+        )
+    }
+
+    #[napi]
+    pub fn cancel(&self, request_id: u32) {
+        if let Some(token) =
+            self.lifetime.requests.lock().unwrap_or_else(|e| e.into_inner()).get(&request_id)
+        {
+            token.cancel();
+        }
     }
 }
 
@@ -229,6 +205,6 @@ mod tests;
 
 mod reads;
 
-mod writes;
+mod credentials;
 
 mod operation;

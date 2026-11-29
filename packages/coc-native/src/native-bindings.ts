@@ -114,22 +114,14 @@ export declare class NativeTeamsIc3Cursor {
 
 }
 
-/**
- * A dispatched operation. Observe its result once; observing never replays a request.
- * Cancel and drop affect this operation only. Successful results are checked again on Node publication.
- */
-export declare class NativeTeamsIc3Operation {
-  result(): Promise<TeamsIc3Result>
-  cancel(): void
-}
-
 /** Account-pinned IC3 access; connection alone does not establish live authorization. */
 export declare class NativeTeamsIc3Session {
-  constructor(options: TeamsIc3SessionOptions)
-  /** One initialization attempt per handle. A failed attempt requires a new handle. */
-  connect(): Promise<TeamsIc3Account>
+  constructor(options: TeamsIc3SessionOptions, credentials: (arg: TeamsIc3CredentialRequest) => Promise<TeamsIc3Credential>)
+  /** Pins trusted provider metadata without making a Teams request. */
+  connect(credential: TeamsIc3Credential): TeamsIc3Account
   dispose(): void
-  start(request: TeamsIc3ReadRequest): NativeTeamsIc3Operation
+  request(requestId: number, request: TeamsIc3Request, timeoutMs?: number | undefined | null): Promise<TeamsIc3Result>
+  cancel(requestId: number): void
 }
 
 export declare class NativeWatchService {
@@ -1300,9 +1292,6 @@ export interface SearchContentOptions {
   contextLines?: number
 }
 
-/** Dispatch exactly one caller-authorized IC3 write. Credentials are transient and never persisted. */
-export declare function startIc3Write(options: TeamsIc3WriteOptions, request: TeamsIc3WriteRequest): NativeTeamsIc3Operation
-
 export interface TeamsIc3Account {
   tenantId: string
   userId: string
@@ -1322,6 +1311,21 @@ export interface TeamsIc3ChatPage {
 export type TeamsIc3Content =
   | { type: 'text', value: string }
   | { type: 'html', value: string }
+
+/** Trusted provider metadata. Tokens remain transient; this is not JWT validation. */
+export interface TeamsIc3Credential {
+  token: string
+  expiresAtMs: number
+  tenantId: string
+  userId: string
+  displayName?: string
+}
+
+export interface TeamsIc3CredentialRequest {
+  requestId: number
+  purpose: string
+  forceRefresh: boolean
+}
 
 export interface TeamsIc3HistoryPage {
   items: Array<TeamsIc3Message>
@@ -1346,9 +1350,11 @@ export interface TeamsIc3Message {
   mentionedUserIds?: Array<string>
 }
 
-export type TeamsIc3ReadRequest =
+export type TeamsIc3Request =
   | { kind: 'listChats', cursor?: NativeTeamsIc3Cursor }
   | { kind: 'readMessages', conversationId: string, threadRootId?: string, cursor?: NativeTeamsIc3Cursor }
+  | { kind: 'sendMessage', conversationId: string, threadRootId?: string, content: TeamsIc3Content }
+  | { kind: 'setReaction', conversationId: string, messageId: string, reaction: string }
 
 export type TeamsIc3Result =
   | { kind: 'chats', page: TeamsIc3ChatPage }
@@ -1358,24 +1364,8 @@ export type TeamsIc3Result =
 
 export interface TeamsIc3SessionOptions {
   region: string
-  expectedTenantId?: string
-  expectedUserId?: string
   timeoutMs?: number
 }
-
-/** Trusted caller-owned credential metadata, not a JWT validation API. Never persisted. */
-export interface TeamsIc3WriteOptions {
-  region: string
-  token: string
-  expiresAtMs: number
-  userId?: string
-  displayName?: string
-  timeoutMs?: number
-}
-
-export type TeamsIc3WriteRequest =
-  | { kind: 'sendMessage', conversationId: string, threadRootId?: string, content: TeamsIc3Content }
-  | { kind: 'setReaction', conversationId: string, messageId: string, reaction: string }
 
 /**
  * Autosave one note through a `.tmp` sibling and a rename, so no reader ever

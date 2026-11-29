@@ -7,7 +7,7 @@ import type { TeamsIc3CommandSource } from '../../../src/server/messaging/teams-
 const nativeWrite = vi.hoisted(() => vi.fn());
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
-    sendTeamsIc3Message: nativeWrite, setTeamsIc3Reaction: nativeWrite,
+    TeamsIc3Session: (await import('../helpers/mock-ic3-session')).mockIc3Session({ sendMessage: nativeWrite, setReaction: nativeWrite }),
 }));
 function nativeFailure(status: number, retryAfterMs?: number): NativeTeamsError {
     return new NativeTeamsError(status === 401 ? 'Authentication' : status === 403 ? 'Permission'

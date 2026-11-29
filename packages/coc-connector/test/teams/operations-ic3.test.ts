@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeTeamsError } from '@plusplusoneplusplus/coc-native';
-const native = vi.hoisted(() => ({ sendTeamsIc3Message: vi.fn(), setTeamsIc3Reaction: vi.fn() }));
+const native = vi.hoisted(() => ({ sendMessage: vi.fn(), setReaction: vi.fn() }));
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(), ...native,
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    TeamsIc3Session: (await import('./mock-ic3-session')).mockIc3Session(native),
 }));
 const tenantId = '00000000-0000-0000-0000-000000000010';
 const objectId = '00000000-0000-0000-0000-000000000001';
@@ -13,8 +14,8 @@ function token(patch: Record<string, unknown> = {}): string {
     })).toString('base64url')}.signature`;
 }
 beforeEach(() => {
-    native.sendTeamsIc3Message.mockReset().mockResolvedValue('123');
-    native.setTeamsIc3Reaction.mockReset().mockResolvedValue(undefined);
+    native.sendMessage.mockReset().mockResolvedValue('123');
+    native.setReaction.mockReset().mockResolvedValue(undefined);
     vi.stubGlobal('fetch', vi.fn(() => { throw new Error('Unexpected TypeScript HTTP request'); }));
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -50,8 +51,8 @@ describe('IC3 operation routing', () => {
                 : operations.react(action.message, action.reaction);
         await expect(pending).rejects.toMatchObject({ backend: 'ic3', outcome: 'not-attempted' });
         expect(acquire).not.toHaveBeenCalled();
-        expect(native.sendTeamsIc3Message).not.toHaveBeenCalled();
-        expect(native.setTeamsIc3Reaction).not.toHaveBeenCalled();
+        expect(native.sendMessage).not.toHaveBeenCalled();
+        expect(native.setReaction).not.toHaveBeenCalled();
     });
 
 
@@ -62,8 +63,8 @@ describe('IC3 operation routing', () => {
             await operations.react(reference, 'like');
             expect(acquire).toHaveBeenCalledOnce();
         }
-        expect(native.sendTeamsIc3Message.mock.calls.map(([options]) => options.region)).toEqual(['amer', 'emea', 'apac']);
-        expect(native.setTeamsIc3Reaction.mock.calls.map(([options]) => options.region)).toEqual(['amer', 'emea', 'apac']);
+        expect(native.sendMessage.mock.calls.map(([options]) => options.region)).toEqual(['amer', 'emea', 'apac']);
+        expect(native.setReaction.mock.calls.map(([options]) => options.region)).toEqual(['amer', 'emea', 'apac']);
     });
     it('requires proven primary identity when requested by the caller', async () => {
         const { operations, acquire } = setup({ requireAccountMatch: true });
@@ -71,17 +72,17 @@ describe('IC3 operation routing', () => {
         await expect(operations.react(reference, 'like')).rejects.toMatchObject({ code: 'authentication' });
         expect(acquire).not.toHaveBeenCalled();
     });
-    it('does not treat a reaction credential as sender identity', async () => {
-        const { operations } = setup({ acquireToken: async () => token({ oid: undefined, name: undefined }) });
+    it('does not require a sender display name for reactions', async () => {
+        const { operations } = setup({ acquireToken: async () => token({ name: undefined }) });
         await operations.react(reference, 'like');
         await expect(operations.send(self, text)).rejects.toMatchObject({ code: 'authentication' });
-        expect(native.setTeamsIc3Reaction).toHaveBeenCalledOnce();
-        expect(native.sendTeamsIc3Message).not.toHaveBeenCalled();
+        expect(native.setReaction).toHaveBeenCalledOnce();
+        expect(native.sendMessage).not.toHaveBeenCalled();
     });
     it.each(['mcp', 'ic3'] as const)('uses the exact %s message rather than its thread root for Likes', async backend => {
         const { operations } = setup();
         await operations.react({ ...reference, backend }, 'like');
-        expect(native.setTeamsIc3Reaction.mock.calls[0][1]).toEqual({ conversationId: 'channel', messageId: 'reply/id', reaction: 'like' });
+        expect(native.setReaction.mock.calls[0][1]).toEqual({ conversationId: 'channel', messageId: 'reply/id', reaction: 'like' });
     });
     it.each(['send', 'react'])('honors cancellation before credentials for %s', async kind => {
         const { operations, acquire } = setup();

@@ -1,3 +1,4 @@
+import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-connector/teams';
 import { createHash } from 'node:crypto';
 import { getLogger, LogCategory, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
@@ -30,7 +31,7 @@ interface Options {
     decisionService?: TeamsOutboundCompliance['decisionService'];
     routes: Route[];
     onResult(result: Result, source: TeamsIc3CommandSource & { messageId: string }, signal: AbortSignal): Promise<void>;
-    createSession?: (region: 'amer' | 'emea' | 'apac') => Pick<TeamsIc3Session, 'connect' | 'readHistory' | 'dispose'>;
+    createSession?: (region: 'amer' | 'emea' | 'apac') => Pick<TeamsIc3Session, 'connect' | 'request' | 'dispose'>;
     createReactions?: (options: Ic3DirectMessageOptions) => Pick<Ic3ReactionClient, 'acknowledgeSourceMessage' | 'dispose'>;
     createTrouter?: (options: ConstructorParameters<typeof TrouterClient>[0]) => Pick<TrouterClient, 'start' | 'stop' | 'getStatus'>;
 }
@@ -80,6 +81,7 @@ export function createTeamsReactionRuntime(options: Options) {
         const controller = new AbortController();
         const { signal } = controller;
         let session: ReturnType<NonNullable<Options['createSession']>> | undefined;
+        let credentials: TeamsAzureCliCredential | undefined;
         let notification: ReturnType<NonNullable<Options['createTrouter']>> | undefined;
         let registered: { controller: AbortController; pickup: Pickup;
             reactions: ReturnType<NonNullable<Options['createReactions']>> } | undefined;
@@ -100,6 +102,7 @@ export function createTeamsReactionRuntime(options: Options) {
             controller.abort(new Error('Teams reaction connection ended.'));
             retireRegistration();
             session?.dispose();
+            credentials?.dispose();
             if (notification) {
                 const previous = notification;
                 notification = undefined;
@@ -127,9 +130,9 @@ export function createTeamsReactionRuntime(options: Options) {
                 await resolveTeamsReactionDispatcher(options.store, options.dataDir, options.config.config, signal);
                 signal.throwIfAborted();
                 stage = 'connection';
-                session = options.createSession?.(region) ?? new TeamsIc3Session({ region });
+                session = options.createSession?.(region) ?? new TeamsIc3Session({ region, credentials: credentials = new TeamsAzureCliCredential('https://ic3.teams.office.com') });
                 const reader = session;
-                const readHistory = reader.readHistory.bind(reader);
+                const request = reader.request.bind(reader);
                 const connectedAccount = await reader.connect(signal);
                 signal.throwIfAborted();
                 const account = { tenantId: connectedAccount.tenantId, userId: connectedAccount.userId };
@@ -245,7 +248,7 @@ export function createTeamsReactionRuntime(options: Options) {
                                 verifyAccess: async accessSignal => {
                                     deliverySignal.throwIfAborted();
                                     accessSignal.throwIfAborted();
-                                    await readHistory(chatId, {
+                                    await request({ kind: 'readMessages', conversationId: chatId }, {
                                         signal: AbortSignal.any([deliverySignal, accessSignal]),
                                     });
                                     deliverySignal.throwIfAborted();

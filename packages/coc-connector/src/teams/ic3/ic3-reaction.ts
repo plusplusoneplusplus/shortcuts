@@ -79,10 +79,10 @@ export class Ic3ReactionClient {
         }
         await this.credentials.run(async attempt => {
             const { signal } = attempt;
-            const credential = await this.credentials.get(signal);
+            await this.credentials.get(signal);
             signal.throwIfAborted();
             attempt.startWrite();
-            await this.credentials.setReaction(credential, signal, chatId, messageId, sourceReactions[reaction]);
+            await this.credentials.setReaction(signal, chatId, messageId, sourceReactions[reaction]);
         }, caller, timeoutMs);
     }
 
@@ -93,10 +93,10 @@ export class Ic3ReactionClient {
             }
             await this.credentials.run(async attempt => {
                 const { signal } = attempt;
-                const credential = await this.credentials.get(signal);
+                await this.credentials.get(signal);
                 signal.throwIfAborted();
                 attempt.startWrite();
-                await this.credentials.setReaction(credential, signal, msg.channelId!, msg.messageId, 'like');
+                await this.credentials.setReaction(signal, msg.channelId!, msg.messageId, 'like');
             }, caller);
         } catch (error) {
             if (error instanceof TeamsOperationError) {

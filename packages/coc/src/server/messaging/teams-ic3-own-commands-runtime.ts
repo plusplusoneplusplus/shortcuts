@@ -1,3 +1,4 @@
+import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-connector/teams';
 import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import { getLogger, LogCategory, toQueueProcessId, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
@@ -48,7 +49,7 @@ interface Options {
     decisionService?: TeamsOutboundCompliance['decisionService'];
     sendReply?: typeof sendTeamsIc3OwnCommandReply;
     createReactions?: (options: Ic3DirectMessageOptions) => Pick<Ic3ReactionClient, 'acknowledgeSourceMessage' | 'dispose'>;
-    createSession?: (region: 'amer' | 'emea' | 'apac') => Pick<TeamsIc3Session, 'connect' | 'readChats' | 'readHistory' | 'readThread' | 'dispose'>;
+    createSession?: (region: 'amer' | 'emea' | 'apac') => Pick<TeamsIc3Session, 'connect' | 'request' | 'dispose'>;
     createTrouter?: (options: ConstructorParameters<typeof TrouterClient>[0]) => Pick<TrouterClient, 'start' | 'stop' | 'getStatus'>;
 }
 
@@ -57,6 +58,7 @@ export function createTeamsIc3OwnCommandsRuntime(options: Options) {
     let signature: string | undefined;
     let controller: AbortController;
     let session: ReturnType<NonNullable<Options['createSession']>> | undefined;
+    let credentials: TeamsAzureCliCredential | undefined;
     let reactions: ReturnType<NonNullable<Options['createReactions']>> | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let running = Promise.resolve();
@@ -189,6 +191,7 @@ export function createTeamsIc3OwnCommandsRuntime(options: Options) {
         reactions?.dispose();
         reactions = undefined;
         session?.dispose();
+        credentials?.dispose();
         session = undefined;
         clearTimeout(timer);
         controller = new AbortController();
@@ -256,7 +259,8 @@ export function createTeamsIc3OwnCommandsRuntime(options: Options) {
                 if (!session || !account) {
                     stage = 'connect';
                     session?.dispose();
-                    session = options.createSession?.(region) ?? new TeamsIc3Session({ region });
+                    credentials?.dispose();
+                    session = options.createSession?.(region) ?? new TeamsIc3Session({ region, credentials: credentials = new TeamsAzureCliCredential('https://ic3.teams.office.com') });
                     account = await session.connect(signal);
                 }
                 signal.throwIfAborted();
@@ -279,7 +283,7 @@ export function createTeamsIc3OwnCommandsRuntime(options: Options) {
                     try {
                         stage = chat.chatId === '48:notes' ? 'selfRead' : 'chatRead';
                         const readStartedAt = Date.now();
-                        const page = await reader.readHistory(chat.chatId, { signal });
+                        const { page } = await reader.request<'readMessages'>({ kind: 'readMessages', conversationId: chat.chatId }, { signal });
                         signal.throwIfAborted();
                         checked();
                         stage = 'messageProcessing';
@@ -337,7 +341,7 @@ export function createTeamsIc3OwnCommandsRuntime(options: Options) {
                                                 prompt: options.config.config.teamsOutboundCompliance?.prompt ?? '',
                                             }),
                                         },
-                                        verifyAccess: async signal => { await reader.readHistory(chat.chatId, { signal }); } },
+                                        verifyAccess: async signal => { await reader.request({ kind: 'readMessages', conversationId: chat.chatId }, { signal }); } },
                                     signal, detectedAt });
                                 await options.launch(target.workspaceId, id, prompt, signal, conversationId);
                                 signal.throwIfAborted();
@@ -392,7 +396,7 @@ export function createTeamsIc3OwnCommandsRuntime(options: Options) {
                 const cursors = new Set<TeamsIc3Cursor>();
                 do {
                     stage = 'discovery';
-                    const page = await reader.readChats({ cursor, signal });
+                    const { page } = await reader.request<'listChats'>({ kind: 'listChats', cursor }, { signal });
                     signal.throwIfAborted();
                     checked();
                     await drainWakes();
@@ -456,6 +460,7 @@ export function createTeamsIc3OwnCommandsRuntime(options: Options) {
             stopTrouter();
             clearTimeout(timer);
             session?.dispose();
+            credentials?.dispose();
             reactions?.dispose();
             await running;
             await Promise.all(replies);

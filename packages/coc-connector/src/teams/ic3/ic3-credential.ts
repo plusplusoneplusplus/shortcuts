@@ -1,5 +1,5 @@
 import { TeamsAzureCliCredential } from '../azure-cli-credential';
-import { AuthError, NativeAddonLoadError, NativeTeamsError, sendTeamsIc3Message, setTeamsIc3Reaction, type TeamsIc3WriteOptions } from '@plusplusoneplusplus/coc-native';
+import { AuthError, NativeAddonLoadError, NativeTeamsError, TeamsIc3Session, type TeamsIc3Request } from '@plusplusoneplusplus/coc-native';
 import {
     IC3_CREDENTIAL_EXPIRY_MARGIN_MS, IC3_DIRECT_MESSAGE_TIMEOUT_MS, IC3_RESOURCE,
     isIc3DirectMessageRegion,
@@ -37,6 +37,8 @@ export function boundedIc3<T>(operation: Promise<T>, signal: AbortSignal): Promi
 export class Ic3CredentialStore {
     readonly region?: Ic3DirectMessageRegion;
     private credential: Credential | null = null;
+    private session?: TeamsIc3Session;
+    private connected?: ReturnType<TeamsIc3Session['connect']>;
     private readonly acquireToken: Ic3TokenProvider;
     private readonly expectedAccount: Ic3DirectMessageOptions['expectedAccount'];
     private readonly lifetime = new AbortController();
@@ -74,6 +76,7 @@ export class Ic3CredentialStore {
 
     dispose(): void {
         this.lifetime.abort();
+        this.session?.dispose();
         this.nativeCredential?.dispose();
         this.clear();
     }
@@ -135,23 +138,33 @@ export class Ic3CredentialStore {
         }
     }
 
-    private writeOptions(credential: Credential, signal: AbortSignal): TeamsIc3WriteOptions {
-        return { region: this.region!, token: credential.value, expiresAtMs: credential.expiresAt,
-            userId: credential.objectId, displayName: credential.displayName, signal,
-            // The caller's signal owns the complete deadline, including unbounded acknowledgment waits.
-            timeoutMs: 300_000 };
-    }
-
-    sendMessage(credential: Credential, signal: AbortSignal,
-        conversationId: string, content: string, threadRootId?: string, contentType: 'text' | 'html' = 'html'): Promise<string> {
-        return boundedIc3(sendTeamsIc3Message(this.writeOptions(credential, signal), {
-            conversationId, threadRootId, content: { type: contentType, value: content },
+    private async request<K extends TeamsIc3Request['kind']>(request: Extract<TeamsIc3Request, { kind: K }>, signal: AbortSignal) {
+        const session = this.session ??= new TeamsIc3Session({ region: this.region!, credentials: {
+            getCredential: async ({ signal, forceRefresh }) => {
+                if (forceRefresh) this.clear();
+                const credential = this.credential && this.credential.expiresAt > Date.now() + IC3_CREDENTIAL_EXPIRY_MARGIN_MS
+                    ? this.credential : await this.get(signal);
+                if (!credential.tenantId || !credential.objectId) throw this.invalidCredential();
+                return { token: credential.value, expiresAtMs: credential.expiresAt,
+                    tenantId: credential.tenantId, userId: credential.objectId, displayName: credential.displayName };
+            },
+        } });
+        await boundedIc3(this.connected ??= session.connect(this.lifetime.signal).catch(error => {
+            session.dispose();
+            if (this.session === session) { this.session = undefined; this.connected = undefined; }
+            throw error;
         }), signal);
+        return boundedIc3(session.request<K>(request, { signal, timeoutMs: 300_000 }), signal);
     }
 
-    setReaction(credential: Credential, signal: AbortSignal,
-        conversationId: string, messageId: string, reaction: string): Promise<void> {
-        return boundedIc3(setTeamsIc3Reaction(this.writeOptions(credential, signal), { conversationId, messageId, reaction }), signal);
+    async sendMessage(signal: AbortSignal, conversationId: string, content: string,
+        threadRootId?: string, contentType: 'text' | 'html' = 'html'): Promise<string> {
+        return (await this.request<'sendMessage'>({ kind: 'sendMessage', conversationId,
+            threadRootId, content: { type: contentType, value: content } }, signal)).messageId;
+    }
+
+    async setReaction(signal: AbortSignal, conversationId: string, messageId: string, reaction: string): Promise<void> {
+        await this.request<'setReaction'>({ kind: 'setReaction', conversationId, messageId, reaction }, signal);
     }
 
     async get(signal: AbortSignal, requireSender = false): Promise<Credential> {
@@ -210,7 +223,7 @@ export class Ic3CredentialStore {
         }
         signal.throwIfAborted();
         this.lifetime.signal.throwIfAborted();
-        if (!this.nativeCredential) this.credential = credential;
+        this.credential = credential;
         return credential;
     }
 

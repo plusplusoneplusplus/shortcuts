@@ -1,3 +1,4 @@
+import { ic3Reader } from '../helpers/mock-ic3-reader';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,7 +17,7 @@ import { createRepoGroup } from '../../../src/server/workspaces/repo-group-works
 const nativeWrite = vi.hoisted(() => vi.fn());
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
-    sendTeamsIc3Message: nativeWrite, setTeamsIc3Reaction: nativeWrite,
+    TeamsIc3Session: (await import('../helpers/mock-ic3-session')).mockIc3Session({ sendMessage: nativeWrite, setReaction: nativeWrite }),
 }));
 
 
@@ -245,7 +246,7 @@ describe('IC3 Ask queue admission', () => {
                 wake = () => options.onWake({ cause: 'message', conversationId: chatId });
                 return { start: () => {}, stop: async () => {}, getStatus: () => ({ state: 'registered', error: null }) };
             },
-            createSession: () => ({
+            createSession: () => ic3Reader({
                 connect: async () => account,
                 readChats: async () => ({ items: [{ chatId, kind: 'group' }], rawCount: 1 }),
                 readHistory: async source => ({ items: source === chatId ? [{

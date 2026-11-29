@@ -24,10 +24,11 @@ export {
     resetNativeAddonCache,
 } from './loader';
 export type { NativeAddon, NativeAddonStatus } from './types';
-export { NativeTeamsError, TeamsIc3Session, sendTeamsIc3Message, setTeamsIc3Reaction } from './teams';
+export { NativeTeamsError, TeamsIc3Session } from './teams';
 export type {
     NativeTeamsDelivery, NativeTeamsErrorCode, TeamsIc3Account, TeamsIc3SessionOptions,
-    TeamsIc3WriteOptions, TeamsIc3Chat, TeamsIc3Cursor, TeamsIc3Message, TeamsIc3Page, TeamsIc3ReadOptions,
+    TeamsIc3Credential, TeamsIc3CredentialProvider, TeamsIc3Request, TeamsIc3Result,
+    TeamsIc3Chat, TeamsIc3Cursor, TeamsIc3Message, TeamsIc3Page,
 } from './teams';
 export { loadWebView2Binary, webview2BinaryCandidates, WEBVIEW2_BINARY_NAME } from './webview2';
 export { loadWkWebViewBinary, wkWebViewBinaryCandidates, wkWebViewBinaryName } from './wkwebview';

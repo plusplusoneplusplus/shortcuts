@@ -130,7 +130,7 @@ export class Ic3DirectMessageClient {
                     }
                 }
                 attempt.startWrite();
-                return await this.credentials.sendMessage(credential, signal, conversationId, text, threadRootId, contentType);
+                return await this.credentials.sendMessage(signal, conversationId, text, threadRootId, contentType);
             }, caller, sourceAccess ? IC3_SOURCE_REPLY_TIMEOUT_MS : undefined);
         } catch (error) {
             if (error instanceof TeamsOperationError) {

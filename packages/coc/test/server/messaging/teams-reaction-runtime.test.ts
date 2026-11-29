@@ -1,3 +1,4 @@
+import { ic3Reader, type Ic3ReadFixture } from '../helpers/mock-ic3-reader';
 import path from 'node:path';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
@@ -54,7 +55,7 @@ describe('Teams reaction notification lifecycle', () => {
     const createSession = vi.fn((_region: 'amer' | 'emea' | 'apac') => {
         const reader = makeReader();
         readers.push(reader);
-        return reader;
+        return ic3Reader(reader);
     });
     const createTrouter = vi.fn((options: Notifications) => {
         const notification = {
@@ -73,7 +74,7 @@ describe('Teams reaction notification lifecycle', () => {
     function makeReader() {
         return {
             connect: vi.fn(async (_signal: AbortSignal) => ({ ...account })),
-            readHistory: vi.fn<TeamsIc3Session['readHistory']>(async chatId => ({
+            readHistory: vi.fn<Ic3ReadFixture['readHistory']>(async chatId => ({
                 items: [{
                     chatId, messageId: 'target', createdAt: new Date(epoch - 1000).toISOString(),
                     modifiedAt: new Date(epoch - 1000).toISOString(), authorKind: 'user',
@@ -128,7 +129,7 @@ describe('Teams reaction notification lifecycle', () => {
         createSession.mockReset().mockImplementation(() => {
             const reader = makeReader();
             readers.push(reader);
-            return reader;
+            return ic3Reader(reader);
         });
         config = mergeConfig(DEFAULT_CONFIG, {
             features: { teamsReactionDelegation: true },
@@ -571,7 +572,7 @@ describe('Teams reaction notification lifecycle', () => {
     it('retries failed native connects with bounded cadence and no history scans', async () => {
         const reader = makeReader();
         reader.connect.mockRejectedValue(new Error('Credential unavailable.'));
-        createSession.mockReturnValueOnce(reader);
+        createSession.mockReturnValueOnce(ic3Reader(reader));
         start();
         await flush();
         expect(runtime.getStatus()).toMatchObject({ state: 'error', error: 'connection' });
@@ -584,7 +585,7 @@ describe('Teams reaction notification lifecycle', () => {
 
     it('revokes a pending context read on registration loss, even if native read ignores abort', async () => {
         const notification = await registered();
-        const waiting = deferred<Awaited<ReturnType<TeamsIc3Session['readHistory']>>>();
+        const waiting = deferred<Awaited<ReturnType<Ic3ReadFixture['readHistory']>>>();
         readers[0].readHistory.mockReturnValueOnce(waiting.promise);
         emit(notification);
         await flush();
@@ -771,7 +772,7 @@ describe('Teams reaction notification lifecycle', () => {
         controller.abort(new Error('Access cancelled.'));
         await expect(source.verifyAccess(controller.signal)).rejects.toThrow('Access cancelled');
         expect(readers[0].readHistory).toHaveBeenCalledOnce();
-        const waiting = deferred<Awaited<ReturnType<TeamsIc3Session['readHistory']>>>();
+        const waiting = deferred<Awaited<ReturnType<Ic3ReadFixture['readHistory']>>>();
         readers[0].readHistory.mockReturnValueOnce(waiting.promise);
         const live = new AbortController();
         const checking = source.verifyAccess(live.signal);
@@ -784,7 +785,7 @@ describe('Teams reaction notification lifecycle', () => {
     it('reports registration construction failure and disposes its writer without permitting updates', async () => {
         const reader = makeReader();
         reader.connect.mockResolvedValue({ ...account, userId: 'invalid-account' });
-        createSession.mockReturnValueOnce(reader);
+        createSession.mockReturnValueOnce(ic3Reader(reader));
         start();
         await flush();
         const notification = notifications[0].options;

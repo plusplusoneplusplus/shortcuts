@@ -280,7 +280,7 @@ library-only consumers disable defaults and optionally enable `graph`.
 It is installed separately with `cargo install --locked --path teams` from the
 native Rust workspace. Usage and authentication contracts belong in the
 [Teams SDK instructions](../../../../packages/coc-native/rust/teams/AGENTS.md).
-The addon's `src/teams.ts` wraps typed read/write requests through a shared native operation handle. Reads use an account-pinned Azure CLI session; writes receive caller-owned transient credentials. Native dispatch is one-shot, with isolated cancellation and publication checks. The connector owns recipient/source authorization and retry policy; Rust owns request encoding and delivery errors. See the
+The addon's `src/teams.ts` exposes one account-pinned session with `connect`, `request`, and `dispose`. One caller-owned credential provider serves reads and writes; see the
 [Teams boundary contract](../../../../packages/coc-native/AGENTS.md#teams-capability).
 
 The loader accepts `COC_NATIVE_PATH`, local binaries and target-specific prebuilts.

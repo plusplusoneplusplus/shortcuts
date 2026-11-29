@@ -9,7 +9,7 @@ import { sendTeamsReactionResult } from '../../../src/server/messaging/teams-rea
 const nativeWrite = vi.hoisted(() => vi.fn());
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
-    sendTeamsIc3Message: nativeWrite, setTeamsIc3Reaction: nativeWrite,
+    TeamsIc3Session: (await import('../helpers/mock-ic3-session')).mockIc3Session({ sendMessage: nativeWrite, setReaction: nativeWrite }),
 }));
 
 

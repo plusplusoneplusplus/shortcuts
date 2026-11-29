@@ -62,19 +62,14 @@ pub struct TeamsIc3HistoryPage {
     pub raw_count: u32,
 }
 
-/// One read per handle. Cancelling it leaves other reads and the account usable.
-pub(super) struct ReadOperation {
-    pub(super) state: Arc<ReadState>,
+pub(super) struct RequestState {
+    pub(super) owner: Arc<Lifetime>,
+    pub(super) session: Session,
+    pub(super) ctx: OperationContext,
 }
 
-pub(super) struct ReadState {
-    owner: Arc<Lifetime>,
-    session: Session,
-    ctx: OperationContext,
-}
-
-impl ReadOperation {
-    pub(super) fn new(owner: Arc<Lifetime>, timeout: Duration) -> teams::Result<Self> {
+impl RequestState {
+    pub(super) fn new(owner: Arc<Lifetime>, timeout: Duration) -> teams::Result<Arc<Self>> {
         let ctx = OperationContext::with_timeout(timeout);
         owner.check(&ctx)?;
         let session = owner
@@ -83,13 +78,11 @@ impl ReadOperation {
             .map_err(|_| teams::Error::new(ErrorCode::Closed))?
             .clone()
             .ok_or_else(|| teams::Error::new(ErrorCode::InvalidTarget))?;
-        let state = Arc::new(ReadState { owner, session, ctx });
+        let state = Arc::new(Self { owner, session, ctx });
         state.check()?;
-        Ok(Self { state })
+        Ok(state)
     }
-}
 
-impl ReadState {
     pub(super) fn check(&self) -> teams::Result<()> {
         self.owner.check(&self.ctx)?;
         if self.ctx.cancellation.is_cancelled() {
@@ -134,24 +127,18 @@ impl ReadState {
     pub(super) async fn history(
         &self,
         chat: &ChatId,
+        root: Option<&MessageId>,
         cursor: Option<&Cursor>,
     ) -> teams::Result<Page<MessageDetail>> {
         self.check()?;
         let reference =
             self.session.conversation(Backend::Ic3, Conversation::Chat(chat.clone()))?;
-        self.session.history(&reference, cursor, &self.ctx).await
-    }
-
-    pub(super) async fn thread_history(
-        &self,
-        chat: &ChatId,
-        root: &MessageId,
-        cursor: Option<&Cursor>,
-    ) -> teams::Result<Page<MessageDetail>> {
-        self.check()?;
-        let reference =
-            self.session.conversation(Backend::Ic3, Conversation::Chat(chat.clone()))?;
-        self.session.ic3_thread_history(&reference, root, cursor, &self.ctx).await
+        match root {
+            Some(root) => {
+                self.session.ic3_thread_history(&reference, root, cursor, &self.ctx).await
+            }
+            None => self.session.history(&reference, cursor, &self.ctx).await,
+        }
     }
 
     pub(super) fn publish_chats(&self, page: Page<Chat>) -> teams::Result<TeamsIc3ChatPage> {
@@ -163,15 +150,7 @@ impl ReadState {
                 let Conversation::Chat(id) = chat.reference.conversation() else {
                     return Err(teams::Error::new(ErrorCode::Protocol));
                 };
-                Ok(TeamsIc3Chat {
-                    chat_id: id.as_str().to_owned(),
-                    kind: match chat.kind {
-                        ChatKind::OneOnOne => "oneOnOne",
-                        ChatKind::Group => "group",
-                        ChatKind::Meeting => "meeting",
-                    }
-                    .into(),
-                })
+                Ok(TeamsIc3Chat { chat_id: id.as_str().to_owned(), kind: chat_kind(chat.kind) })
             })
             .collect::<teams::Result<Vec<_>>>()?;
         self.check()?;
@@ -200,14 +179,7 @@ impl ReadState {
                 };
                 TeamsIc3Message {
                     chat_id: chat.as_str().to_owned(),
-                    chat_kind: message.chat_kind.map(|kind| {
-                        match kind {
-                            ChatKind::OneOnOne => "oneOnOne",
-                            ChatKind::Group => "group",
-                            ChatKind::Meeting => "meeting",
-                        }
-                        .to_owned()
-                    }),
+                    chat_kind: message.chat_kind.map(chat_kind),
                     root_message_id: message.root_message_id.map(|id| id.as_str().to_owned()),
                     message_id: metadata.reference.id().as_str().to_owned(),
                     created_at: metadata.created_at.to_rfc3339(),
@@ -234,16 +206,13 @@ impl ReadState {
     }
 }
 
-impl ReadOperation {
-    pub(super) fn cancel(&self) {
-        self.state.ctx.cancellation.cancel();
+fn chat_kind(kind: ChatKind) -> String {
+    match kind {
+        ChatKind::OneOnOne => "oneOnOne",
+        ChatKind::Group => "group",
+        ChatKind::Meeting => "meeting",
     }
-}
-
-impl Drop for ReadOperation {
-    fn drop(&mut self) {
-        self.cancel();
-    }
+    .into()
 }
 
 #[cfg(test)]

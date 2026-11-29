@@ -11,7 +11,7 @@ import type { createTeamsReactionExecution } from './teams-reaction-execution';
 export function createTeamsReactionPickup(options: {
     account: { tenantId: string; userId: string };
     startedAt: number;
-    reader: Pick<TeamsIc3Session, 'readHistory'>;
+    reader: Pick<TeamsIc3Session, 'request'>;
     reactions: Pick<Ic3ReactionClient, 'acknowledgeSourceMessage'>;
     execution: Pick<ReturnType<typeof createTeamsReactionExecution>, 'run'>;
     store: ProcessStore;
@@ -23,7 +23,7 @@ export function createTeamsReactionPickup(options: {
 }) {
     const account = { tenantId: options.account.tenantId.toLowerCase(), userId: options.account.userId.toLowerCase() };
     const admit = createTeamsReactionAdmission(account, options.startedAt);
-    const reader = { readHistory: options.reader.readHistory.bind(options.reader) };
+    const reader = { request: options.reader.request.bind(options.reader) };
     const acknowledge = options.reactions.acknowledgeSourceMessage.bind(options.reactions);
     const lifetime = new AbortController();
     const signal = AbortSignal.any([options.signal, lifetime.signal]);
