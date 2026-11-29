@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Value};
 use std::{collections::VecDeque, sync::Mutex, time::SystemTime};
-use teams_sdk::{
+use teams::{
     auth::{AccessToken, Audience, TokenProvider},
     http::{HttpRequest, HttpResponse, HttpTransport},
     ic3::Region,
@@ -18,7 +18,7 @@ impl TokenProvider for Tokens {
         account: &Account,
         audience: Audience,
         _: bool,
-    ) -> teams_sdk::Result<AccessToken> {
+    ) -> teams::Result<AccessToken> {
         assert_eq!(audience, Audience::Ic3);
         Ok(AccessToken {
             account: account.clone(),
@@ -39,7 +39,7 @@ struct Transport {
 
 #[async_trait]
 impl HttpTransport for Transport {
-    async fn execute(&self, request: HttpRequest) -> teams_sdk::Result<HttpResponse> {
+    async fn execute(&self, request: HttpRequest) -> teams::Result<HttpResponse> {
         assert_eq!(request.method, Method::GET);
         assert!(request.url.as_str().starts_with(
             "https://teams.cloud.microsoft/api/chatsvc/emea/v1/users/ME/conversations"

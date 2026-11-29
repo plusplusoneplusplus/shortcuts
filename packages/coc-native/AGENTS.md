@@ -8,7 +8,7 @@ Rust/N-API capabilities for the CoC server. One binary. One module per capabilit
 - `rust/napi/` — thin `cdylib`, one `src/<capability>.rs`. Filesystem work returns an `AsyncTask` on libuv. Auth and Teams run on Tokio.
 - `rust/lsp/` — `coc-symbols-lsp`, stdio, no Node. CoC uses the same `/ws/language-server` transport as clangd.
 - `src/browser/` — Node-only helper transport and binary loaders, exported as `@plusplusoneplusplus/coc-native/browser`; host error factories and operation policies keep it independent of Electron and CoC routing.
-- `rust/auth/`, `rust/teams-sdk/`, `rust/teams-cli/`.
+- `rust/auth/`, `rust/teams/`.
 - `rust/skiff/` — `skiff` helper; `src/windows/`, `src/macos/`, and `src/linux/` select the backend at compile time. Linux reports unavailable until WebKitGTK is implemented. The library exposes engine-neutral framing, cookie DTOs, history and download lifecycle. Disable default features for library-only use. Build scripts package `skiff.<triple>[.exe]`; CoC environment overrides stay in the Node loaders.
 - `src/loader.ts` checks that the module loaded, not which exports it has. `src/<capability>.ts` is the type guard and `loadNative<X>()`. `src/native-bindings.ts` is generated. Do not edit it.
 - Adding a capability means `rust/core/src/<name>/`, `rust/napi/src/<name>.rs` registered in `lib.rs`, and `src/<name>.ts` re-exported from `src/index.ts`.
@@ -63,7 +63,7 @@ macOS 14+ helper, same stdio JSON-line protocol, 1 MiB frames, 28 MB only for a 
 
 ## Teams capability
 
-`src/teams.ts` is a one-shot Node wrapper. Tokens stay native. `connect()` failure requires a new session. `beginRead()` cancellation is independent of other reads. The Node API exposes IC3 discovery and history only. History verifies the exact native thread type and publishes `chatKind`. It preserves numeric `rootMessageId`. Callers select reply routing from that evidence, not from chat-id patterns. `readThread` includes the root on the first page. Protocol contracts: [`teams-sdk/AGENTS.md`](rust/teams-sdk/AGENTS.md).
+`src/teams.ts` is a one-shot Node wrapper. Tokens stay native. `connect()` failure requires a new session. `beginRead()` cancellation is independent of other reads. The Node API exposes IC3 discovery and history only. History verifies the exact native thread type and publishes `chatKind`. It preserves numeric `rootMessageId`. Callers select reply routing from that evidence, not from chat-id patterns. `readThread` includes the root on the first page. Protocol contracts: [`teams/AGENTS.md`](rust/teams/AGENTS.md).
 
 ## Repo files
 

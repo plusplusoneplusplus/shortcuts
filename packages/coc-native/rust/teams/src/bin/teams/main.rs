@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use teams_sdk::{
+use teams::{
     auth::{AccessToken, Audience, TokenProvider},
     *,
 };
@@ -22,7 +22,7 @@ enum Command {
 }
 
 fn cli() -> clap::Command {
-    clap::Command::new("teams-cli")
+    clap::Command::new("teams")
         .version(env!("CARGO_PKG_VERSION"))
         .about("Read-only Teams chat CLI")
         .after_help(AUTH_HELP)
@@ -89,7 +89,7 @@ struct Options {
 impl Options {
     fn parse(args: &[String]) -> CliResult<Self> {
         let matches = cli().try_get_matches_from(
-            std::iter::once("teams-cli".to_owned()).chain(args.iter().cloned()),
+            std::iter::once("teams".to_owned()).chain(args.iter().cloned()),
         )?;
         let command = match matches.subcommand() {
             Some(("list", _)) => Command::List,
@@ -129,7 +129,7 @@ impl Options {
         if backend == Backend::Ic3 && region.is_none() {
             region = Some("amer".into());
         }
-        if !teams_sdk::capabilities::compiled(backend) {
+        if !teams::capabilities::compiled(backend) {
             return Err(io::Error::other("Selected backend is not compiled; enable graph").into());
         }
         Ok(Self {
@@ -143,9 +143,9 @@ impl Options {
     fn configure(&self, builder: TeamsClientBuilder) -> CliResult<TeamsClientBuilder> {
         if self.backend == Backend::Ic3 {
             let region = match self.region.as_deref() {
-                Some("amer") => teams_sdk::ic3::Region::Americas,
-                Some("emea") => teams_sdk::ic3::Region::EuropeMiddleEastAfrica,
-                Some("apac") => teams_sdk::ic3::Region::AsiaPacific,
+                Some("amer") => teams::ic3::Region::Americas,
+                Some("emea") => teams::ic3::Region::EuropeMiddleEastAfrica,
+                Some("apac") => teams::ic3::Region::AsiaPacific,
                 _ => return Err(Error::new(ErrorCode::Configuration).into()),
             };
             return Ok(builder.ic3_region(region));
@@ -347,11 +347,11 @@ async fn run_command(
 }
 
 async fn watch_notifications(
-    subscription: &mut teams_sdk::notifications::Notifications,
+    subscription: &mut teams::notifications::Notifications,
     seconds: u64,
     output: &mut impl Write,
 ) -> CliResult<()> {
-    use teams_sdk::notifications::{ChangeHint, NotificationState};
+    use teams::notifications::{ChangeHint, NotificationState};
     let deadline = tokio::time::Instant::now() + Duration::from_secs(seconds);
     let mut registered = false;
     let mut previous = None;
@@ -512,7 +512,7 @@ mod tests {
 
     #[tokio::test]
     async fn watch_verifies_registration_without_forwarding_bodies() {
-        use teams_sdk::{
+        use teams::{
             http::{HttpRequest, HttpResponse, HttpTransport},
             notifications::{NotificationConnector, NotificationSocket},
         };
@@ -571,7 +571,7 @@ mod tests {
         let account = credentials.account.clone();
         let session = TeamsClient::builder(Arc::new(credentials))
             .transport(Arc::new(Registrar))
-            .ic3_region(teams_sdk::ic3::Region::Americas)
+            .ic3_region(teams::ic3::Region::Americas)
             .build()
             .unwrap()
             .session(account);
@@ -608,7 +608,7 @@ mod tests {
 
     #[tokio::test]
     async fn watch_fails_if_registration_never_completes() {
-        use teams_sdk::notifications::{NotificationConnector, NotificationSocket};
+        use teams::notifications::{NotificationConnector, NotificationSocket};
         struct Connector;
         #[async_trait]
         impl NotificationConnector for Connector {
@@ -627,7 +627,7 @@ mod tests {
         };
         let account = credentials.account.clone();
         let session = TeamsClient::builder(Arc::new(credentials))
-            .ic3_region(teams_sdk::ic3::Region::Americas)
+            .ic3_region(teams::ic3::Region::Americas)
             .build()
             .unwrap()
             .session(account);
@@ -713,8 +713,8 @@ mod tests {
             assert!(options(&args).is_err());
         }
         for args in [
-            vec!["teams-cli", "--help"],
-            vec!["teams-cli", "--backend", "ic3", "--help"],
+            vec!["teams", "--help"],
+            vec!["teams", "--backend", "ic3", "--help"],
         ] {
             assert_eq!(
                 cli().try_get_matches_from(args).unwrap_err().kind(),
@@ -759,7 +759,7 @@ mod tests {
     async fn ic3_list_and_view_use_region_pinned_reads_without_graph_fallback() {
         use serde_json::json;
         use std::{collections::VecDeque, sync::Mutex};
-        use teams_sdk::http::{HttpRequest, HttpResponse, HttpTransport};
+        use teams::http::{HttpRequest, HttpResponse, HttpTransport};
 
         struct Mock {
             region: String,
@@ -927,7 +927,7 @@ mod tests {
         cli().debug_assert();
         let parsed = cli()
             .try_get_matches_from([
-                "teams-cli",
+                "teams",
                 "--tenant-id=argument-tenant",
                 "view",
                 "example-chat",
@@ -942,7 +942,7 @@ mod tests {
         for help in ["--help", "-h"] {
             assert_eq!(
                 cli()
-                    .try_get_matches_from(["teams-cli", help])
+                    .try_get_matches_from(["teams", help])
                     .unwrap_err()
                     .kind(),
                 clap::error::ErrorKind::DisplayHelp
@@ -950,14 +950,14 @@ mod tests {
         }
         assert_eq!(
             cli()
-                .try_get_matches_from(["teams-cli", "list"])
+                .try_get_matches_from(["teams", "list"])
                 .unwrap()
                 .subcommand_name(),
             Some("list")
         );
         assert_eq!(
             cli()
-                .try_get_matches_from(["teams-cli", "view", "example-chat"])
+                .try_get_matches_from(["teams", "view", "example-chat"])
                 .unwrap()
                 .subcommand_matches("view")
                 .unwrap()
@@ -975,7 +975,7 @@ mod tests {
             vec!["view", "chat\n"],
         ] {
             assert!(cli()
-                .try_get_matches_from(std::iter::once("teams-cli").chain(args))
+                .try_get_matches_from(std::iter::once("teams").chain(args))
                 .is_err());
         }
     }
@@ -991,7 +991,7 @@ mod tests {
             let args = args.into_iter().map(String::from).collect::<Vec<_>>();
             let parsed = cli()
                 .try_get_matches_from(
-                    std::iter::once("teams-cli".to_owned()).chain(args.iter().cloned()),
+                    std::iter::once("teams".to_owned()).chain(args.iter().cloned()),
                 )
                 .unwrap();
             assert_eq!(
@@ -1008,7 +1008,7 @@ mod tests {
             );
         }
         assert!(cli()
-            .try_get_matches_from(["teams-cli", "list"])
+            .try_get_matches_from(["teams", "list"])
             .unwrap()
             .get_one::<TenantId>("tenant-id")
             .is_none());
@@ -1027,7 +1027,7 @@ mod tests {
         ] {
             let args = args.into_iter().map(String::from).collect::<Vec<_>>();
             assert!(cli()
-                .try_get_matches_from(std::iter::once("teams-cli".to_owned()).chain(args))
+                .try_get_matches_from(std::iter::once("teams".to_owned()).chain(args))
                 .is_err());
         }
     }
@@ -1130,7 +1130,7 @@ mod tests {
         use super::*;
         use reqwest::header::HeaderMap;
         use serde_json::{json, Value};
-        use teams_sdk::http::{HttpRequest, HttpResponse, HttpTransport};
+        use teams::http::{HttpRequest, HttpResponse, HttpTransport};
 
         struct Mock {
             path: &'static str,

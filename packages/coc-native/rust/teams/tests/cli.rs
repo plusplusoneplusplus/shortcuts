@@ -1,7 +1,7 @@
 use std::process::{Command, Output};
 
 fn run(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_teams-cli"))
+    Command::new(env!("CARGO_BIN_EXE_teams"))
         .args(args)
         .env_remove("TEAMS_TENANT_ID")
         .env_remove("TEAMS_USER_ID")
@@ -11,7 +11,7 @@ fn run(args: &[&str]) -> Output {
         .env_remove("TEAMS_IC3_TOKEN_EXPIRES_AT")
         .env("PATH", "")
         .output()
-        .expect("run the built teams-cli binary")
+        .expect("run the built teams binary")
 }
 
 #[test]
@@ -20,7 +20,7 @@ fn help_and_version_work_without_azure_cli_or_credentials() {
         let output = run(&[flag]);
         assert!(output.status.success());
         let help = String::from_utf8(output.stdout).unwrap();
-        assert!(help.contains("Usage: teams-cli "));
+        assert!(help.contains("Usage: teams "));
         assert!(help.contains("default: ic3"));
         assert!(help.contains("default: amer"));
         assert!(!help.contains("read_chats"));
@@ -31,7 +31,7 @@ fn help_and_version_work_without_azure_cli_or_credentials() {
         assert!(output.status.success());
         assert_eq!(
             String::from_utf8(output.stdout).unwrap().trim(),
-            format!("teams-cli {}", env!("CARGO_PKG_VERSION"))
+            format!("teams {}", env!("CARGO_PKG_VERSION"))
         );
         assert!(output.stderr.is_empty());
     }
@@ -77,7 +77,7 @@ fn subcommand_help_and_equals_options_use_clap_without_authentication() {
         let output = run(&args);
         assert!(output.status.success());
         let help = String::from_utf8(output.stdout).unwrap();
-        assert!(help.contains("Usage: teams-cli "));
+        assert!(help.contains("Usage: teams "));
         assert!(help.contains("--backend"));
         assert!(output.stderr.is_empty());
     }
@@ -97,7 +97,7 @@ fn invalid_or_partial_explicit_credentials_never_try_azure_cli() {
             "empty-token",
             "expired",
         ] {
-            let mut command = Command::new(env!("CARGO_BIN_EXE_teams-cli"));
+            let mut command = Command::new(env!("CARGO_BIN_EXE_teams"));
             command
                 .args(["list", "--backend", backend])
                 .env_remove("TEAMS_TENANT_ID")

@@ -11,7 +11,7 @@ use std::{
     },
     time::Duration,
 };
-use teams_sdk::{
+use teams::{
     Author, Backend, Chat, ChatId, ChatKind, Conversation, Cursor, ErrorCode, MessageDetail,
     MessageId, OperationContext, Page, Session,
 };
@@ -83,15 +83,15 @@ struct ReadState {
 }
 
 impl NativeTeamsIc3Read {
-    pub(super) fn new(owner: Arc<Lifetime>, timeout: Duration) -> teams_sdk::Result<Self> {
+    pub(super) fn new(owner: Arc<Lifetime>, timeout: Duration) -> teams::Result<Self> {
         let ctx = OperationContext::with_timeout(timeout);
         owner.check(&ctx)?;
         let session = owner
             .session
             .lock()
-            .map_err(|_| teams_sdk::Error::new(ErrorCode::Closed))?
+            .map_err(|_| teams::Error::new(ErrorCode::Closed))?
             .clone()
-            .ok_or_else(|| teams_sdk::Error::new(ErrorCode::InvalidTarget))?;
+            .ok_or_else(|| teams::Error::new(ErrorCode::InvalidTarget))?;
         let state = Arc::new(ReadState { owner, session, ctx, started: AtomicBool::new(false) });
         state.check()?;
         Ok(Self { state })
@@ -99,10 +99,10 @@ impl NativeTeamsIc3Read {
 }
 
 impl ReadState {
-    fn check(&self) -> teams_sdk::Result<()> {
+    fn check(&self) -> teams::Result<()> {
         self.owner.check(&self.ctx)?;
         if self.ctx.cancellation.is_cancelled() {
-            return Err(teams_sdk::Error::new(ErrorCode::Cancelled));
+            return Err(teams::Error::new(ErrorCode::Cancelled));
         }
         Ok(())
     }
@@ -111,16 +111,16 @@ impl ReadState {
         &self,
         collection: &Collection,
         cursor: Option<&NativeTeamsIc3Cursor>,
-    ) -> teams_sdk::Result<Option<Cursor>> {
+    ) -> teams::Result<Option<Cursor>> {
         self.check()?;
         if self.started.swap(true, Ordering::AcqRel) {
-            return Err(teams_sdk::Error::new(ErrorCode::InvalidTarget));
+            return Err(teams::Error::new(ErrorCode::InvalidTarget));
         }
         if let Some(cursor) = cursor {
             if !cursor.owner.ptr_eq(&Arc::downgrade(&self.owner))
                 || &cursor.collection != collection
             {
-                return Err(teams_sdk::Error::new(ErrorCode::UnsafeCursor));
+                return Err(teams::Error::new(ErrorCode::UnsafeCursor));
             }
         }
         Ok(cursor.map(|value| value.cursor.clone()))
@@ -138,7 +138,7 @@ impl ReadState {
         })
     }
 
-    async fn chats(&self, cursor: Option<&Cursor>) -> teams_sdk::Result<Page<Chat>> {
+    async fn chats(&self, cursor: Option<&Cursor>) -> teams::Result<Page<Chat>> {
         self.check()?;
         self.session.chats(Backend::Ic3, cursor, &self.ctx).await
     }
@@ -147,7 +147,7 @@ impl ReadState {
         &self,
         chat: &ChatId,
         cursor: Option<&Cursor>,
-    ) -> teams_sdk::Result<Page<MessageDetail>> {
+    ) -> teams::Result<Page<MessageDetail>> {
         self.check()?;
         let reference =
             self.session.conversation(Backend::Ic3, Conversation::Chat(chat.clone()))?;
@@ -159,21 +159,21 @@ impl ReadState {
         chat: &ChatId,
         root: &MessageId,
         cursor: Option<&Cursor>,
-    ) -> teams_sdk::Result<Page<MessageDetail>> {
+    ) -> teams::Result<Page<MessageDetail>> {
         self.check()?;
         let reference =
             self.session.conversation(Backend::Ic3, Conversation::Chat(chat.clone()))?;
         self.session.ic3_thread_history(&reference, root, cursor, &self.ctx).await
     }
 
-    fn publish_chats(&self, page: Page<Chat>) -> teams_sdk::Result<TeamsIc3ChatPage> {
+    fn publish_chats(&self, page: Page<Chat>) -> teams::Result<TeamsIc3ChatPage> {
         self.check()?;
         let items = page
             .items
             .into_iter()
             .map(|chat| {
                 let Conversation::Chat(id) = chat.reference.conversation() else {
-                    return Err(teams_sdk::Error::new(ErrorCode::Protocol));
+                    return Err(teams::Error::new(ErrorCode::Protocol));
                 };
                 Ok(TeamsIc3Chat {
                     chat_id: id.as_str().to_owned(),
@@ -185,7 +185,7 @@ impl ReadState {
                     .into(),
                 })
             })
-            .collect::<teams_sdk::Result<Vec<_>>>()?;
+            .collect::<teams::Result<Vec<_>>>()?;
         self.check()?;
         Ok(TeamsIc3ChatPage {
             items,
@@ -198,7 +198,7 @@ impl ReadState {
         &self,
         chat: ChatId,
         page: Page<MessageDetail>,
-    ) -> teams_sdk::Result<TeamsIc3HistoryPage> {
+    ) -> teams::Result<TeamsIc3HistoryPage> {
         self.check()?;
         let items = page
             .items

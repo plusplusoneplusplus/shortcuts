@@ -8,7 +8,7 @@ use std::{
     },
     time::{Duration, SystemTime},
 };
-use teams_sdk::{
+use teams::{
     auth::{AccessToken, Audience, TokenProvider},
     http::{HttpRequest, HttpResponse, HttpTransport},
     ic3::Region,

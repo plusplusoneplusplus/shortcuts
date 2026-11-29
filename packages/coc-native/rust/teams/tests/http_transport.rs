@@ -1,6 +1,6 @@
 use reqwest::{header::HeaderMap, Method};
 use std::time::Duration;
-use teams_sdk::{
+use teams::{
     http::{HttpRequest, HttpTransport, ReqwestTransport, MAX_RESPONSE_BYTES},
     ErrorCode,
 };

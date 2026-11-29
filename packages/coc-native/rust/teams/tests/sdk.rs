@@ -11,8 +11,8 @@ use std::{
     },
     time::{Duration, SystemTime},
 };
-use teams_sdk::capabilities::Routes;
-use teams_sdk::{
+use teams::capabilities::Routes;
+use teams::{
     auth::{AccessToken, Audience, TokenProvider},
     capabilities::Operation,
     http::{HttpRequest, HttpResponse, HttpTransport},
@@ -301,7 +301,7 @@ async fn graph_cursor_compares_decoded_segments_and_rejects_traversal_spellings(
 
 #[tokio::test]
 async fn ic3_encoded_cursor_preserves_exact_region_account_and_collection() {
-    use teams_sdk::ic3::Region;
+    use teams::ic3::Region;
     for account_path in [
         "ME".to_owned(),
         format!("8%3Aorgid%3A{}", account().user.as_str()),
@@ -945,7 +945,7 @@ async fn malformed_conflicting_and_oversized_responses_fail_closed() {
     }
     let (_, session, _, _) = setup(vec![Step::Raw(
         200,
-        vec![b'x'; teams_sdk::http::MAX_RESPONSE_BYTES + 1],
+        vec![b'x'; teams::http::MAX_RESPONSE_BYTES + 1],
     )]);
     assert_eq!(
         error(
@@ -1089,7 +1089,7 @@ async fn unsupported_routes_fail_before_tokens() {
 
 mod ic3_tests {
     use super::*;
-    use teams_sdk::ic3::{ChatVerifier, Region, VerifiedChat};
+    use teams::ic3::{ChatVerifier, Region, VerifiedChat};
     fn ic3_session(steps: Vec<Step>) -> (Session, Arc<Mock>) {
         let mock = Mock::new(steps);
         let session = TeamsClient::builder(Arc::new(Tokens::default()))
@@ -2236,7 +2236,7 @@ async fn mcp_channel_discovery_and_bounded_detail_work_without_graph() {
 
 #[tokio::test]
 async fn ic3_chat_verification_rejects_channels_and_validates_sender_url() {
-    use teams_sdk::ic3::Region;
+    use teams::ic3::Region;
     for valid in [false, true] {
         let mut steps = vec![reply(
             json!({"id":"chat","threadProperties":{"threadType":if valid {"chat"} else {"channel"},"productThreadType":"OneToOneChat"}}),

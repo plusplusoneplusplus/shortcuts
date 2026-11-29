@@ -378,7 +378,7 @@ dependencies = [
  "napi-derive",
  "reqwest",
  "serde_json",
- "teams-sdk",
+ "teams",
  "tokio",
  "tokio-util",
  "url",
@@ -3511,24 +3511,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "teams-cli"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "clap",
- "reqwest",
- "serde_json",
- "teams-sdk",
- "tokio",
-]
-
-[[package]]
-name = "teams-sdk"
+name = "teams"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "auth",
  "chrono",
+ "clap",
  "futures-util",
  "html-escape",
  "httpdate",

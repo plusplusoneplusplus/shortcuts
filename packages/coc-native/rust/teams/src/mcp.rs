@@ -112,7 +112,7 @@ impl Session {
                 state,
                 "initialize",
                 json!({"protocolVersion":"2025-03-26","capabilities":{},
-            "clientInfo":{"name":"teams-sdk","version":"0.1.0"}}),
+            "clientInfo":{"name":"teams","version":"0.1.0"}}),
                 false,
                 ctx,
             )

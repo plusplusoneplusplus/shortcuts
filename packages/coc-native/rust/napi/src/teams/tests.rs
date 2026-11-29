@@ -1,6 +1,6 @@
 use super::*;
 use async_trait::async_trait;
-use teams_sdk::{
+use teams::{
     auth::{AccessToken, TokenProvider},
     capabilities::Operation,
     Account, Delivery,
@@ -9,7 +9,7 @@ use teams_sdk::{
 struct UnusedTokens;
 #[async_trait]
 impl TokenProvider for UnusedTokens {
-    async fn acquire(&self, _: &Account, _: Audience, _: bool) -> teams_sdk::Result<AccessToken> {
+    async fn acquire(&self, _: &Account, _: Audience, _: bool) -> teams::Result<AccessToken> {
         panic!("lifecycle tests must not acquire credentials")
     }
 }
@@ -178,16 +178,15 @@ fn publication_checks_close_and_disposal_releases_pinned_session() {
 async fn failed_credentials_do_not_publish_an_account() {
     let lifetime = Lifetime::default();
     let ctx = lifetime.begin(Duration::from_secs(1)).unwrap();
-    let result = lifetime
-        .connect(&ctx, async { Err(teams_sdk::Error::new(ErrorCode::Authentication)) })
-        .await;
+    let result =
+        lifetime.connect(&ctx, async { Err(teams::Error::new(ErrorCode::Authentication)) }).await;
     assert_eq!(result.err().unwrap().code, ErrorCode::Authentication);
     assert!(lifetime.session.lock().unwrap().is_none());
 }
 
 #[test]
 fn diagnostics_preserve_only_safe_error_fields() {
-    let mut failure = teams_sdk::Error::new(ErrorCode::RateLimited);
+    let mut failure = teams::Error::new(ErrorCode::RateLimited);
     failure.delivery = Delivery::Rejected;
     failure.status = Some(429);
     failure.retry_after = Some(Duration::from_secs(2));

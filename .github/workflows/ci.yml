@@ -238,8 +238,8 @@ jobs:
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff --no-default-features --all-targets -- -D warnings
           cargo clippy --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core --all-targets -- -D warnings
           cargo clippy --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native -- -D warnings
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-sdk --all-targets --all-features -- -D warnings
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-cli --all-targets --all-features -- -D warnings
+          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --all-targets --all-features -- -D warnings
+          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --all-targets -- -D warnings
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --no-default-features --all-targets -- -D warnings
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --all-targets -- -D warnings
 
@@ -283,17 +283,22 @@ jobs:
               cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth isolated_os_store_fixture -- --ignored
             '
 
-      - name: Test Teams SDK backend feature sets
+      - name: Test Teams library and CLI feature sets
         run: |
-          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-sdk
-          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-sdk --no-default-features
-          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-sdk --all-features
+          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams
+          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features
+          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --features cli
+          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --features graph
 
-      - name: Test Teams CLI backend feature sets
+      - name: Build Teams crate outside the workspace
+        shell: bash
         run: |
-          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-cli
-          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-cli --no-default-features
-          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-cli --no-default-features --features graph
+          standalone="$(mktemp -d)"
+          cp -R packages/coc-native/rust/teams "$standalone/teams"
+          cp -R packages/coc-native/rust/auth "$standalone/auth"
+          cp packages/coc-native/rust/Cargo.lock "$standalone/teams/Cargo.lock"
+          cargo build --offline --manifest-path "$standalone/teams/Cargo.toml"
+          cargo check --offline --manifest-path "$standalone/teams/Cargo.toml" --no-default-features
 
       # The macOS real-helper suite spawns the debug build before npm tests.
       - name: Lint, test and build the native browser helper

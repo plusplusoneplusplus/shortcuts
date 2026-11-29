@@ -1,5 +1,7 @@
 //! Standalone Teams access. Message bodies are transient and never logged or cached.
 //! Tokens come from a trusted, account-aware provider; this crate does not validate JWT signatures.
+//! Default features include Graph and the `teams` CLI. Library consumers can
+//! disable defaults and enable `graph` separately; MCP, IC3 and Trouter always compile.
 pub mod auth;
 pub mod azure_cli;
 pub mod capabilities;

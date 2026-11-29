@@ -18,7 +18,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `forge/` | Queue/process stores, Git, policies, connectors and utilities; SDK/workflow re-exports |
 | `coc-agent-sdk/` | Providers, sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
 | `coc-memory/` | Memory stores, search, embeddings, capture and safety; [memory](memory-system.md) |
-| `coc-native/` | Rust/N-API capabilities, standalone auth/teams-sdk, symbol language server and native WebView2/WKWebView browser helper; [native contracts](../../../../packages/coc-native/AGENTS.md) |
+| `coc-native/` | Rust/N-API capabilities, standalone auth/teams, symbol language server and native WebView2/WKWebView browser helper; [native contracts](../../../../packages/coc-native/AGENTS.md) |
 | `coc-connector/` | CoC/forge-independent messaging contract with native Teams Azure CLI auth; `/teams` and lazy `/whatsapp` exports; [connector contracts](../../../../packages/coc-connector/AGENTS.md) |
 | `tiptap-kit/`, `tiptap-react/`, `tiptap-embeds/` | Publishable, CoC-independent Tiptap editor packages; [Tiptap packages](spa/notes.md#tiptap-packages) |
 
@@ -126,7 +126,7 @@ The crate includes a library for shared browser contracts; `default-features = f
 Native builds retain Cargo artifacts and napi-rs's per-crate declaration cache.
 Bindings are written only when their contents change. Native build journal handling
 and recovery follow the [native contracts](../../../../packages/coc-native/AGENTS.md).
-`ensure:native` recursively checks the native Rust tree, including `teams-sdk`,
+`ensure:native` recursively checks the native Rust tree, including `teams`,
 for stale binaries, and can provision Rust;
 `COC_NATIVE_AUTO_INSTALL_RUST=0` disables provisioning.
 Production server persistence/index capabilities require the addon and fail
@@ -273,12 +273,13 @@ configuration. Output is JSON Lines with masked secrets;
 does not migrate consumers, and is not bundled into Node or desktop installers.
 See [CLI usage](../../../../packages/coc-native/rust/auth/README.md).
 
-`packages/coc-native/rust/teams-cli` is a standalone Cargo workspace project providing
-the `teams-cli` chat CLI through `teams-sdk`. It shares the native lockfile and CI gates
-and always includes MCP and IC3/Trouter; Graph is a default feature.
-It is installed separately with `cargo install --locked --path teams-cli` from the
+`packages/coc-native/rust/teams` is a standalone Cargo workspace project providing
+the `teams` library and chat executable. It shares the native lockfile and CI gates
+and always includes MCP and IC3/Trouter. Default features enable Graph and the CLI;
+library-only consumers disable defaults and optionally enable `graph`.
+It is installed separately with `cargo install --locked --path teams` from the
 native Rust workspace. Usage and authentication contracts belong in the
-[Teams SDK instructions](../../../../packages/coc-native/rust/teams-sdk/AGENTS.md).
+[Teams SDK instructions](../../../../packages/coc-native/rust/teams/AGENTS.md).
 The addon's `src/teams.ts` exposes native Azure CLI-backed IC3 reads; see the
 [Teams boundary contract](../../../../packages/coc-native/AGENTS.md#teams-capability).
 

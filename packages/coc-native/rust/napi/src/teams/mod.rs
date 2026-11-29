@@ -8,12 +8,12 @@ use std::{
     },
     time::Duration,
 };
-use teams_sdk::{
+use teams::{
     auth::Audience, azure_cli::AzureCliCredentials, capabilities::Routes, ic3::Region,
     CancellationToken, ErrorCode, OperationContext, Session, TeamsClient, TenantId, UserId,
 };
 
-fn error(value: teams_sdk::Error) -> Error {
+fn error(value: teams::Error) -> Error {
     Error::from_reason(format!(
         "[teams-sdk:{:?}:{:?}:{}:{}] Teams operation failed.",
         value.code,
@@ -45,10 +45,10 @@ struct Configuration {
 }
 
 impl TryFrom<TeamsIc3SessionOptions> for Configuration {
-    type Error = teams_sdk::Error;
+    type Error = teams::Error;
 
-    fn try_from(value: TeamsIc3SessionOptions) -> teams_sdk::Result<Self> {
-        let invalid = || teams_sdk::Error::new(ErrorCode::Configuration);
+    fn try_from(value: TeamsIc3SessionOptions) -> teams::Result<Self> {
+        let invalid = || teams::Error::new(ErrorCode::Configuration);
         let region = match value.region.as_str() {
             "amer" => Region::Americas,
             "emea" => Region::EuropeMiddleEastAfrica,
@@ -80,22 +80,22 @@ struct Lifetime {
 }
 
 impl Lifetime {
-    fn check(&self, ctx: &OperationContext) -> teams_sdk::Result<()> {
+    fn check(&self, ctx: &OperationContext) -> teams::Result<()> {
         if self.cancellation.is_cancelled() {
-            return Err(teams_sdk::Error::new(ErrorCode::Closed));
+            return Err(teams::Error::new(ErrorCode::Closed));
         }
         if tokio::time::Instant::now() >= ctx.deadline {
-            return Err(teams_sdk::Error::new(ErrorCode::Timeout));
+            return Err(teams::Error::new(ErrorCode::Timeout));
         }
         Ok(())
     }
 
-    fn begin(&self, timeout: Duration) -> teams_sdk::Result<OperationContext> {
+    fn begin(&self, timeout: Duration) -> teams::Result<OperationContext> {
         let mut ctx = OperationContext::with_timeout(timeout);
         ctx.cancellation = self.cancellation.clone();
         self.check(&ctx)?;
         if self.started.swap(true, Ordering::AcqRel) {
-            return Err(teams_sdk::Error::new(ErrorCode::InvalidTarget));
+            return Err(teams::Error::new(ErrorCode::InvalidTarget));
         }
         Ok(ctx)
     }
@@ -103,13 +103,13 @@ impl Lifetime {
     async fn connect(
         &self,
         ctx: &OperationContext,
-        future: impl Future<Output = teams_sdk::Result<Session>>,
-    ) -> teams_sdk::Result<Session> {
+        future: impl Future<Output = teams::Result<Session>>,
+    ) -> teams::Result<Session> {
         self.check(ctx)?;
         let result = tokio::select! {
             biased;
-            _ = self.cancellation.cancelled() => Err(teams_sdk::Error::new(ErrorCode::Closed)),
-            _ = tokio::time::sleep_until(ctx.deadline) => Err(teams_sdk::Error::new(ErrorCode::Timeout)),
+            _ = self.cancellation.cancelled() => Err(teams::Error::new(ErrorCode::Closed)),
+            _ = tokio::time::sleep_until(ctx.deadline) => Err(teams::Error::new(ErrorCode::Timeout)),
             result = future => result,
         };
         if let Err(failure) = self.check(ctx) {
@@ -121,14 +121,10 @@ impl Lifetime {
         result
     }
 
-    fn publish(
-        &self,
-        ctx: &OperationContext,
-        session: Session,
-    ) -> teams_sdk::Result<TeamsIc3Account> {
+    fn publish(&self, ctx: &OperationContext, session: Session) -> teams::Result<TeamsIc3Account> {
         let mut current = self.session.lock().map_err(|_| {
             session.close();
-            teams_sdk::Error::new(ErrorCode::Closed)
+            teams::Error::new(ErrorCode::Closed)
         })?;
         if let Err(failure) = self.check(ctx) {
             session.close();
@@ -152,9 +148,9 @@ impl Lifetime {
 }
 
 fn client(
-    tokens: Arc<dyn teams_sdk::auth::TokenProvider>,
+    tokens: Arc<dyn teams::auth::TokenProvider>,
     region: Region,
-) -> teams_sdk::Result<TeamsClient> {
+) -> teams::Result<TeamsClient> {
     TeamsClient::builder(tokens)
         .ic3_region(region)
         .routes(Routes {
