@@ -1,14 +1,7 @@
-use super::{error, Lifetime};
-use napi::{
-    bindgen_prelude::{ClassInstance, PromiseRaw},
-    Env, Result,
-};
+use super::Lifetime;
 use napi_derive::napi;
 use std::{
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc, Weak,
-    },
+    sync::{Arc, Weak},
     time::Duration,
 };
 use teams::{
@@ -17,7 +10,7 @@ use teams::{
 };
 
 #[derive(Clone, PartialEq, Eq)]
-enum Collection {
+pub(super) enum Collection {
     Chats,
     History(ChatId),
     ThreadHistory(ChatId, MessageId),
@@ -70,19 +63,17 @@ pub struct TeamsIc3HistoryPage {
 }
 
 /// One read per handle. Cancelling it leaves other reads and the account usable.
-#[napi]
-pub struct NativeTeamsIc3Read {
-    state: Arc<ReadState>,
+pub(super) struct ReadOperation {
+    pub(super) state: Arc<ReadState>,
 }
 
-struct ReadState {
+pub(super) struct ReadState {
     owner: Arc<Lifetime>,
     session: Session,
     ctx: OperationContext,
-    started: AtomicBool,
 }
 
-impl NativeTeamsIc3Read {
+impl ReadOperation {
     pub(super) fn new(owner: Arc<Lifetime>, timeout: Duration) -> teams::Result<Self> {
         let ctx = OperationContext::with_timeout(timeout);
         owner.check(&ctx)?;
@@ -92,14 +83,14 @@ impl NativeTeamsIc3Read {
             .map_err(|_| teams::Error::new(ErrorCode::Closed))?
             .clone()
             .ok_or_else(|| teams::Error::new(ErrorCode::InvalidTarget))?;
-        let state = Arc::new(ReadState { owner, session, ctx, started: AtomicBool::new(false) });
+        let state = Arc::new(ReadState { owner, session, ctx });
         state.check()?;
         Ok(Self { state })
     }
 }
 
 impl ReadState {
-    fn check(&self) -> teams::Result<()> {
+    pub(super) fn check(&self) -> teams::Result<()> {
         self.owner.check(&self.ctx)?;
         if self.ctx.cancellation.is_cancelled() {
             return Err(teams::Error::new(ErrorCode::Cancelled));
@@ -107,15 +98,12 @@ impl ReadState {
         Ok(())
     }
 
-    fn begin(
+    pub(super) fn cursor(
         &self,
         collection: &Collection,
         cursor: Option<&NativeTeamsIc3Cursor>,
     ) -> teams::Result<Option<Cursor>> {
         self.check()?;
-        if self.started.swap(true, Ordering::AcqRel) {
-            return Err(teams::Error::new(ErrorCode::InvalidTarget));
-        }
         if let Some(cursor) = cursor {
             if !cursor.owner.ptr_eq(&Arc::downgrade(&self.owner))
                 || &cursor.collection != collection
@@ -126,7 +114,7 @@ impl ReadState {
         Ok(cursor.map(|value| value.cursor.clone()))
     }
 
-    fn continuation(
+    pub(super) fn continuation(
         &self,
         collection: Collection,
         cursor: Option<Cursor>,
@@ -138,12 +126,12 @@ impl ReadState {
         })
     }
 
-    async fn chats(&self, cursor: Option<&Cursor>) -> teams::Result<Page<Chat>> {
+    pub(super) async fn chats(&self, cursor: Option<&Cursor>) -> teams::Result<Page<Chat>> {
         self.check()?;
         self.session.chats(Backend::Ic3, cursor, &self.ctx).await
     }
 
-    async fn history(
+    pub(super) async fn history(
         &self,
         chat: &ChatId,
         cursor: Option<&Cursor>,
@@ -154,7 +142,7 @@ impl ReadState {
         self.session.history(&reference, cursor, &self.ctx).await
     }
 
-    async fn thread_history(
+    pub(super) async fn thread_history(
         &self,
         chat: &ChatId,
         root: &MessageId,
@@ -166,7 +154,7 @@ impl ReadState {
         self.session.ic3_thread_history(&reference, root, cursor, &self.ctx).await
     }
 
-    fn publish_chats(&self, page: Page<Chat>) -> teams::Result<TeamsIc3ChatPage> {
+    pub(super) fn publish_chats(&self, page: Page<Chat>) -> teams::Result<TeamsIc3ChatPage> {
         self.check()?;
         let items = page
             .items
@@ -194,7 +182,7 @@ impl ReadState {
         })
     }
 
-    fn publish_history(
+    pub(super) fn publish_history(
         &self,
         chat: ChatId,
         page: Page<MessageDetail>,
@@ -246,77 +234,13 @@ impl ReadState {
     }
 }
 
-#[napi]
-impl NativeTeamsIc3Read {
-    #[napi]
-    pub fn read_chats<'env>(
-        &self,
-        env: &'env Env,
-        cursor: Option<ClassInstance<NativeTeamsIc3Cursor>>,
-    ) -> Result<PromiseRaw<'env, TeamsIc3ChatPage>> {
-        let cursor = self.state.begin(&Collection::Chats, cursor.as_deref()).map_err(error)?;
-        let read = self.state.clone();
-        let publish = self.state.clone();
-        env.spawn_future_with_callback(
-            async move { read.chats(cursor.as_ref()).await.map_err(error) },
-            move |_, page| publish.publish_chats(page).map_err(error),
-        )
-    }
-
-    #[napi]
-    pub fn read_history<'env>(
-        &self,
-        env: &'env Env,
-        chat_id: String,
-        cursor: Option<ClassInstance<NativeTeamsIc3Cursor>>,
-    ) -> Result<PromiseRaw<'env, TeamsIc3HistoryPage>> {
-        let chat = ChatId::new(chat_id).map_err(error)?;
-        let cursor = self
-            .state
-            .begin(&Collection::History(chat.clone()), cursor.as_deref())
-            .map_err(error)?;
-        let read = self.state.clone();
-        let publish = self.state.clone();
-        let target = chat.clone();
-        env.spawn_future_with_callback(
-            async move { read.history(&target, cursor.as_ref()).await.map_err(error) },
-            move |_, page| publish.publish_history(chat, page).map_err(error),
-        )
-    }
-
-    #[napi]
-    pub fn read_thread<'env>(
-        &self,
-        env: &'env Env,
-        chat_id: String,
-        root_message_id: String,
-        cursor: Option<ClassInstance<NativeTeamsIc3Cursor>>,
-    ) -> Result<PromiseRaw<'env, TeamsIc3HistoryPage>> {
-        let chat = ChatId::new(chat_id).map_err(error)?;
-        let root = MessageId::new(root_message_id).map_err(error)?;
-        let collection = Collection::ThreadHistory(chat.clone(), root.clone());
-        let cursor = self.state.begin(&collection, cursor.as_deref()).map_err(error)?;
-        let read = self.state.clone();
-        let publish = self.state.clone();
-        let target = chat.clone();
-        env.spawn_future_with_callback(
-            async move { read.thread_history(&target, &root, cursor.as_ref()).await.map_err(error) },
-            move |_, page| {
-                let next = publish.continuation(collection, page.next.clone());
-                let mut result = publish.publish_history(chat, page).map_err(error)?;
-                result.next = next;
-                Ok(result)
-            },
-        )
-    }
-
-    #[napi]
-    pub fn cancel(&self) {
+impl ReadOperation {
+    pub(super) fn cancel(&self) {
         self.state.ctx.cancellation.cancel();
     }
 }
 
-impl Drop for NativeTeamsIc3Read {
+impl Drop for ReadOperation {
     fn drop(&mut self) {
         self.cancel();
     }

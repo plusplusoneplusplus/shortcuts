@@ -2,7 +2,14 @@ use super::*;
 use async_trait::async_trait;
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Value};
-use std::{collections::VecDeque, sync::Mutex, time::SystemTime};
+use std::{
+    collections::VecDeque,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    time::SystemTime,
+};
 use teams::{
     auth::{AccessToken, Audience, TokenProvider},
     http::{HttpRequest, HttpResponse, HttpTransport},
@@ -90,8 +97,8 @@ fn setup(responses: Vec<Value>, pending: bool) -> (Arc<Lifetime>, Arc<Transport>
     (owner, transport)
 }
 
-fn read(owner: &Arc<Lifetime>) -> NativeTeamsIc3Read {
-    NativeTeamsIc3Read::new(owner.clone(), Duration::from_secs(5)).unwrap()
+fn read(owner: &Arc<Lifetime>) -> ReadOperation {
+    ReadOperation::new(owner.clone(), Duration::from_secs(5)).unwrap()
 }
 
 fn chat(id: &str, kind: &str) -> Value {
@@ -122,7 +129,7 @@ async fn discovery_keeps_raw_count_and_opaque_continuation_without_inventing_sel
         false,
     );
     let first = read(&owner);
-    first.state.begin(&Collection::Chats, None).unwrap();
+    first.state.cursor(&Collection::Chats, None).unwrap();
     let page = first.state.publish_chats(first.state.chats(None).await.unwrap()).unwrap();
     assert_eq!(page.raw_count, 5);
     assert_eq!(page.items.len(), 3);
@@ -130,7 +137,7 @@ async fn discovery_keeps_raw_count_and_opaque_continuation_without_inventing_sel
     assert_eq!((&*page.items[1].chat_id, &*page.items[1].kind), ("group", "group"));
     assert_eq!((&*page.items[2].chat_id, &*page.items[2].kind), ("meeting", "meeting"));
     let next = read(&owner);
-    let cursor = next.state.begin(&Collection::Chats, page.next.as_ref()).unwrap();
+    let cursor = next.state.cursor(&Collection::Chats, page.next.as_ref()).unwrap();
     let page = next.state.publish_chats(next.state.chats(cursor.as_ref()).await.unwrap()).unwrap();
     assert_eq!(page.raw_count, 0);
     assert!(page.next.is_none());
@@ -167,7 +174,7 @@ async fn ordinary_group_meeting_and_explicit_self_history_preserve_author_edit_d
         );
         let request = read(&owner);
         let target = ChatId::new(id).unwrap();
-        request.state.begin(&Collection::History(target.clone()), None).unwrap();
+        request.state.cursor(&Collection::History(target.clone()), None).unwrap();
         let page = request
             .state
             .publish_history(target.clone(), request.state.history(&target, None).await.unwrap())
@@ -221,7 +228,7 @@ async fn thread_history_publishes_root_and_binds_continuation_to_exact_thread() 
     );
     let request = read(&owner);
     let collection = Collection::ThreadHistory(chat_id.clone(), root.clone());
-    request.state.begin(&collection, None).unwrap();
+    request.state.cursor(&collection, None).unwrap();
     let page = request.state.thread_history(&chat_id, &root, None).await.unwrap();
     let next = request.state.continuation(collection.clone(), page.next.clone());
     let published = request.state.publish_history(chat_id.clone(), page).unwrap();
@@ -234,11 +241,11 @@ async fn thread_history_publishes_root_and_binds_continuation_to_exact_thread() 
         Collection::ThreadHistory(ChatId::new("other").unwrap(), root),
     ] {
         assert_eq!(
-            read(&owner).state.begin(&wrong, next.as_ref()).err().unwrap().code,
+            read(&owner).state.cursor(&wrong, next.as_ref()).err().unwrap().code,
             ErrorCode::UnsafeCursor
         );
     }
-    assert!(read(&owner).state.begin(&collection, next.as_ref()).unwrap().is_some());
+    assert!(read(&owner).state.cursor(&collection, next.as_ref()).unwrap().is_some());
 }
 
 #[tokio::test]
@@ -255,7 +262,7 @@ async fn history_cursor_is_collection_and_owner_bound_and_does_not_expose_provid
     );
     let target = ChatId::new("48:notes").unwrap();
     let first = read(&owner);
-    first.state.begin(&Collection::History(target.clone()), None).unwrap();
+    first.state.cursor(&Collection::History(target.clone()), None).unwrap();
     let page = first
         .state
         .publish_history(target.clone(), first.state.history(&target, None).await.unwrap())
@@ -268,14 +275,14 @@ async fn history_cursor_is_collection_and_owner_bound_and_does_not_expose_provid
         (&other_owner, Collection::History(target.clone())),
     ] {
         assert_eq!(
-            read(lifetime).state.begin(&collection, cursor).err().unwrap().code,
+            read(lifetime).state.cursor(&collection, cursor).err().unwrap().code,
             ErrorCode::UnsafeCursor
         );
     }
     assert!(other_transport.requests.lock().unwrap().is_empty());
     assert_eq!(transport.requests.lock().unwrap().len(), 2);
     let next = read(&owner);
-    let continuation = next.state.begin(&Collection::History(target.clone()), cursor).unwrap();
+    let continuation = next.state.cursor(&Collection::History(target.clone()), cursor).unwrap();
     let page = next
         .state
         .publish_history(
@@ -287,7 +294,7 @@ async fn history_cursor_is_collection_and_owner_bound_and_does_not_expose_provid
     assert!(page.next.is_none());
     owner.close();
     assert_eq!(
-        NativeTeamsIc3Read::new(owner, Duration::from_secs(1)).err().unwrap().code,
+        ReadOperation::new(owner, Duration::from_secs(1)).err().unwrap().code,
         ErrorCode::Closed
     );
 }
@@ -334,23 +341,19 @@ async fn cancel_close_deadline_and_drop_revoke_pending_reads_without_late_public
 }
 
 #[tokio::test]
-async fn reads_are_one_shot_and_cancellation_does_not_dispose_the_account_or_other_reads() {
+async fn cancellation_does_not_dispose_the_account_or_other_reads() {
     let (owner, transport) = setup(vec![json!({"conversations": []})], false);
     let first = read(&owner);
-    first.state.begin(&Collection::Chats, None).unwrap();
-    assert_eq!(
-        first.state.begin(&Collection::Chats, None).err().unwrap().code,
-        ErrorCode::InvalidTarget
-    );
+    first.state.cursor(&Collection::Chats, None).unwrap();
     first.cancel();
     assert_eq!(first.state.chats(None).await.err().unwrap().code, ErrorCode::Cancelled);
     let next = read(&owner);
-    next.state.begin(&Collection::Chats, None).unwrap();
+    next.state.cursor(&Collection::Chats, None).unwrap();
     assert!(next.state.publish_chats(next.state.chats(None).await.unwrap()).is_ok());
     assert_eq!(transport.requests.lock().unwrap().len(), 1);
     let no_session = Arc::new(Lifetime::default());
     assert_eq!(
-        NativeTeamsIc3Read::new(no_session, Duration::from_secs(1)).err().unwrap().code,
+        ReadOperation::new(no_session, Duration::from_secs(1)).err().unwrap().code,
         ErrorCode::InvalidTarget
     );
 }

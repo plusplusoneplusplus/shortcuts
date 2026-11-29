@@ -209,8 +209,11 @@ impl NativeTeamsIc3Session {
     }
 
     #[napi]
-    pub fn begin_read(&self) -> Result<reads::NativeTeamsIc3Read> {
-        reads::NativeTeamsIc3Read::new(self.lifetime.clone(), self.configuration.timeout)
+    pub fn start(
+        &self,
+        request: operation::TeamsIc3ReadRequest,
+    ) -> Result<operation::NativeTeamsIc3Operation> {
+        operation::start_read(self.lifetime.clone(), self.configuration.timeout, request)
             .map_err(error)
     }
 }
@@ -227,3 +230,5 @@ mod tests;
 mod reads;
 
 mod writes;
+
+mod operation;

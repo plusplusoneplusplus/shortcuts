@@ -24,7 +24,7 @@ export {
     resetNativeAddonCache,
 } from './loader';
 export type { NativeAddon, NativeAddonStatus } from './types';
-export { decodeNativeTeamsError, loadNativeTeams, NativeTeamsError, TeamsIc3Session, sendTeamsIc3Message, setTeamsIc3Reaction } from './teams';
+export { NativeTeamsError, TeamsIc3Session, sendTeamsIc3Message, setTeamsIc3Reaction } from './teams';
 export type {
     NativeTeamsDelivery, NativeTeamsErrorCode, TeamsIc3Account, TeamsIc3SessionOptions,
     TeamsIc3WriteOptions, TeamsIc3Chat, TeamsIc3Cursor, TeamsIc3Message, TeamsIc3Page, TeamsIc3ReadOptions,

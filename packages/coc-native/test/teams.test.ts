@@ -199,29 +199,25 @@ describe('safe Teams diagnostics and capability guard', () => {
             await expect(session.readChats()).rejects.toMatchObject({ code: 'Closed' });
         });
 
-        it('marshals session-owned read handles, with isolated cancellation and no source writes', async () => {
+        it('exposes only session and operation methods and validates requests before dispatch', async () => {
             fakeCli();
-            const native = new (loadNativeTeams().NativeTeamsIc3Session)({ region: 'emea' });
+            const addon = loadNativeTeams();
+            const native = new addon.NativeTeamsIc3Session({ region: 'emea' });
             await native.connect();
             try {
-                for (const read of [native.beginRead(), native.beginRead()]) {
-                    read.cancel();
-                    expect(() => read.readChats()).toThrow('[teams-sdk:Cancelled:NotAttempted::]');
-                }
-                const invalid = native.beginRead();
-                expect(() => invalid.readHistory(' ')).toThrow('[teams-sdk:InvalidTarget:NotAttempted::]');
-                invalid.cancel();
-                const forged = native.beginRead();
-                expect(() => forged.readChats({})).toThrow();
-                forged.cancel();
-                const history = native.beginRead();
-                history.cancel();
-                expect(() => history.readHistory('48:notes')).toThrow('[teams-sdk:Cancelled:NotAttempted::]');
-                const closed = native.beginRead();
-                native.dispose();
-                expect(() => closed.readChats()).toThrow('[teams-sdk:Closed:NotAttempted::]');
+                expect(() => native.start({ kind: 'readMessages', conversationId: ' ' }))
+                    .toThrow('[teams-sdk:InvalidTarget:NotAttempted::]');
+                expect(() => native.start({ kind: 'listChats', cursor: {} as never })).toThrow();
+                expect(() => native.start({ kind: 'unknown' } as never)).toThrow();
                 expect(Object.getOwnPropertyNames(Object.getPrototypeOf(native)).sort())
-                    .toEqual(['beginRead', 'connect', 'constructor', 'dispose']);
+                    .toEqual(['connect', 'constructor', 'dispose', 'start']);
+                expect(Object.getOwnPropertyNames(addon.NativeTeamsIc3Operation.prototype).sort())
+                    .toEqual(['cancel', 'constructor', 'result']);
+                const { loadNativeAddon } = await import('../src/loader');
+                expect(loadNativeAddon()).not.toHaveProperty('NativeTeamsIc3Read');
+                expect(loadNativeAddon()).not.toHaveProperty('NativeTeamsIc3Write');
+                native.dispose();
+                expect(() => native.start({ kind: 'listChats' })).toThrow('[teams-sdk:Closed:NotAttempted::]');
             } finally { native.dispose(); }
         });
 
@@ -247,16 +243,20 @@ describe('safe Teams diagnostics and capability guard', () => {
                 items: [], rawCount: 0,
             });
             class Read {
+                constructor(private readonly request: { kind: string; conversationId?: string; threadRootId?: string; cursor?: unknown }) {}
                 cancel() {}
-                readChats(cursor: unknown) { return action('chats', undefined, cursor); }
-                readHistory(target: string, cursor: unknown) { return action('history', target, cursor); }
-                readThread(target: string, root: string, cursor: unknown) { return action('thread', { target, root }, cursor); }
+                async result() {
+                    const { kind, conversationId, threadRootId, cursor } = this.request;
+                    const page = await action(kind === 'listChats' ? 'chats' : threadRootId ? 'thread' : 'history',
+                        kind === 'listChats' ? undefined : threadRootId ? { target: conversationId, root: threadRootId } : conversationId, cursor);
+                    return { kind: kind === 'listChats' ? 'chats' : 'messages', page };
+                }
             }
             class Session {
                 async connect() { return { tenantId: tenant, userId: user }; }
                 dispose() {}
-                beginRead() {
-                    const request = new Read();
+                start(input: ConstructorParameters<typeof Read>[0]) {
+                    const request = new Read(input);
                     vi.spyOn(request, 'cancel');
                     requests.push(request);
                     return request;
@@ -265,7 +265,7 @@ describe('safe Teams diagnostics and capability guard', () => {
             vi.doMock('../src/loader', async importOriginal => {
                 const original = await importOriginal<typeof import('../src/loader')>();
                 return { ...original, loadNativeAddon: () => ({
-                    NativeTeamsIc3Session: Session, NativeTeamsIc3Read: Read,
+                    NativeTeamsIc3Session: Session, NativeTeamsIc3Operation: Read, startIc3Write() {},
                 }) };
             });
             const { TeamsIc3Session: SessionWrapper } = await import('../src/teams');
@@ -375,7 +375,7 @@ describe('safe Teams diagnostics and capability guard', () => {
         });
         try {
             const { loadNativeTeams: load } = await import('../src/teams');
-            expect(load).toThrow(/missing IC3 Teams session capability.*Rebuild/);
+            expect(load).toThrow(/missing IC3 Teams operation capability.*Rebuild/);
         } finally {
             vi.doUnmock('../src/loader');
             vi.resetModules();
@@ -406,16 +406,111 @@ describe('built IC3 write primitives', () => {
         })).rejects.toMatchObject({ code: 'Cancelled', delivery: 'NotAttempted' });
     });
 
-    it('validates native configuration and permits one operation per handle', async () => {
-        const { loadNativeAddon } = await import('../src/loader');
-        const NativeWrite = loadNativeAddon().NativeTeamsIc3Write;
+    it('validates configuration and observes each dispatched operation once', async () => {
+        const { startIc3Write } = loadNativeTeams();
+        const target = { kind: 'setReaction' as const, conversationId: '48:notes', messageId: '123', reaction: 'like' };
         for (const timeoutMs of [0, 99, 300_001]) {
-            expect(() => new NativeWrite({ ...options(), timeoutMs })).toThrow('[teams-sdk:Configuration:NotAttempted::]');
+            expect(() => startIc3Write({ ...options(), timeoutMs }, target)).toThrow('[teams-sdk:Configuration:NotAttempted::]');
         }
-        const request = new NativeWrite(options());
+        expect(() => startIc3Write(options(), { kind: 'unknown' } as never)).toThrow();
+        expect(() => startIc3Write(options(), { kind: 'sendMessage', conversationId: '48:notes',
+            content: { type: 'markdown', value: 'test' } } as never)).toThrow();
+        const request = startIc3Write(options(), target);
         try {
-            await expect(request.setReaction('48:notes', '123', 'like')).rejects.toThrow('[teams-sdk:Authentication:NotAttempted::]');
-            expect(() => request.setReaction('48:notes', '123', 'like')).toThrow('[teams-sdk:InvalidTarget:NotAttempted::]');
+            const pending = request.result();
+            expect(() => request.result()).toThrow('[teams-sdk:InvalidTarget:NotAttempted::]');
+            await expect(pending).rejects.toThrow('[teams-sdk:Authentication:NotAttempted::]');
         } finally { request.cancel(); }
+    });
+});
+
+describe('shared IC3 operation wrapper', () => {
+    afterEach(() => { vi.doUnmock('../src/loader'); vi.resetModules(); });
+
+    async function fixture() {
+        vi.resetModules();
+        let resolve!: (value: unknown) => void;
+        let reject!: (value: unknown) => void;
+        const pending = new Promise((done, fail) => { resolve = done; reject = fail; });
+        class Operation {
+            cancel = vi.fn();
+            result = vi.fn(() => pending);
+        }
+        // The native capability guard inspects prototype methods.
+        Object.assign(Operation.prototype, { result() {}, cancel() {} });
+        const operation = new Operation();
+        class Session {
+            connect() {}
+            dispose() {}
+            start() { return operation; }
+        }
+        const start = vi.fn(() => operation);
+        vi.doMock('../src/loader', async importOriginal => ({
+            ...await importOriginal<typeof import('../src/loader')>(),
+            loadNativeAddon: () => ({ NativeTeamsIc3Session: Session, NativeTeamsIc3Operation: Operation, startIc3Write: start }),
+        }));
+        return { api: await import('../src/teams'), operation, start, resolve, reject };
+    }
+
+    const options = { region: 'emea' as const, token: 'synthetic-token', expiresAtMs: 1790000000000, userId: user };
+    const message = { conversationId: 'fixture-chat', threadRootId: '123', content: { type: 'text' as const, value: 'hello <world>' } };
+    const target = { conversationId: 'fixture-chat', messageId: '123', reaction: 'like' };
+
+    it('passes typed send input unchanged and returns only the receipt ID', async () => {
+        const { api, start, operation, resolve } = await fixture();
+        const pending = api.sendTeamsIc3Message(options, message);
+        expect(start).toHaveBeenCalledExactlyOnceWith(options, { kind: 'sendMessage', ...message });
+        expect(operation.result).toHaveBeenCalledOnce();
+        resolve({ kind: 'sent', messageId: '456' });
+        await expect(pending).resolves.toBe('456');
+        expect(operation.cancel).toHaveBeenCalledOnce();
+    });
+
+    it('passes an explicit reaction and consumes the tagged success', async () => {
+        const { api, start, operation, resolve } = await fixture();
+        const pending = api.setTeamsIc3Reaction(options, target);
+        expect(start).toHaveBeenCalledExactlyOnceWith(options, { kind: 'setReaction', ...target });
+        resolve({ kind: 'reactionSet' });
+        await expect(pending).resolves.toBeUndefined();
+        expect(operation.cancel).toHaveBeenCalledOnce();
+    });
+
+    it('rejects a mismatched write result without replaying', async () => {
+        const { api, start, operation, resolve } = await fixture();
+        const pending = api.sendTeamsIc3Message(options, message);
+        resolve({ kind: 'reactionSet' });
+        await expect(pending).rejects.toMatchObject({ code: 'Protocol', delivery: 'Unknown' });
+        expect(start).toHaveBeenCalledOnce();
+        expect(operation.cancel).toHaveBeenCalledOnce();
+    });
+
+    it('rejects a mismatched read result', async () => {
+        const { api, resolve, operation } = await fixture();
+        const session = new api.TeamsIc3Session({ region: 'emea' });
+        const pending = session.readChats();
+        resolve({ kind: 'messages', page: { items: [], rawCount: 0 } });
+        await expect(pending).rejects.toMatchObject({ code: 'Protocol', delivery: 'NotAttempted' });
+        expect(operation.cancel).toHaveBeenCalledOnce();
+    });
+
+    it('revokes a late write result and cleans up its signal listener', async () => {
+        const { api, operation, resolve } = await fixture();
+        const controller = new AbortController();
+        const remove = vi.spyOn(controller.signal, 'removeEventListener');
+        const pending = api.setTeamsIc3Reaction({ ...options, signal: controller.signal }, target);
+        controller.abort();
+        expect(operation.cancel).toHaveBeenCalledOnce();
+        resolve({ kind: 'reactionSet' });
+        await expect(pending).rejects.toMatchObject({ code: 'Cancelled', delivery: 'Unknown' });
+        expect(remove).toHaveBeenCalledExactlyOnceWith('abort', expect.any(Function));
+    });
+
+    it('preserves a rejected write and never retries it', async () => {
+        const { api, operation, start, reject } = await fixture();
+        const pending = api.setTeamsIc3Reaction(options, target);
+        reject(new Error('[teams-sdk:RateLimited:Rejected:429:2000] private payload'));
+        await expect(pending).rejects.toMatchObject({ code: 'RateLimited', delivery: 'Rejected', status: 429, retryAfterMs: 2000 });
+        expect(start).toHaveBeenCalledOnce();
+        expect(operation.cancel).toHaveBeenCalledOnce();
     });
 });

@@ -114,11 +114,12 @@ export declare class NativeTeamsIc3Cursor {
 
 }
 
-/** One read per handle. Cancelling it leaves other reads and the account usable. */
-export declare class NativeTeamsIc3Read {
-  readChats(cursor?: NativeTeamsIc3Cursor | undefined | null): Promise<TeamsIc3ChatPage>
-  readHistory(chatId: string, cursor?: NativeTeamsIc3Cursor | undefined | null): Promise<TeamsIc3HistoryPage>
-  readThread(chatId: string, rootMessageId: string, cursor?: NativeTeamsIc3Cursor | undefined | null): Promise<TeamsIc3HistoryPage>
+/**
+ * A dispatched operation. Observe its result once; observing never replays a request.
+ * Cancel and drop affect this operation only. Successful results are checked again on Node publication.
+ */
+export declare class NativeTeamsIc3Operation {
+  result(): Promise<TeamsIc3Result>
   cancel(): void
 }
 
@@ -128,15 +129,7 @@ export declare class NativeTeamsIc3Session {
   /** One initialization attempt per handle. A failed attempt requires a new handle. */
   connect(): Promise<TeamsIc3Account>
   dispose(): void
-  beginRead(): NativeTeamsIc3Read
-}
-
-/** One explicit IC3 write per handle. Cancellation never disposes another request. */
-export declare class NativeTeamsIc3Write {
-  constructor(options: TeamsIc3WriteOptions)
-  sendMessage(conversationId: string, threadRootId: string | undefined | null, content: string, contentType: string): Promise<string>
-  setReaction(conversationId: string, messageId: string, reaction: string): Promise<undefined>
-  cancel(): void
+  start(request: TeamsIc3ReadRequest): NativeTeamsIc3Operation
 }
 
 export declare class NativeWatchService {
@@ -1307,6 +1300,9 @@ export interface SearchContentOptions {
   contextLines?: number
 }
 
+/** Dispatch exactly one caller-authorized IC3 write. Credentials are transient and never persisted. */
+export declare function startIc3Write(options: TeamsIc3WriteOptions, request: TeamsIc3WriteRequest): NativeTeamsIc3Operation
+
 export interface TeamsIc3Account {
   tenantId: string
   userId: string
@@ -1322,6 +1318,10 @@ export interface TeamsIc3ChatPage {
   next?: NativeTeamsIc3Cursor
   rawCount: number
 }
+
+export type TeamsIc3Content =
+  | { type: 'text', value: string }
+  | { type: 'html', value: string }
 
 export interface TeamsIc3HistoryPage {
   items: Array<TeamsIc3Message>
@@ -1346,6 +1346,16 @@ export interface TeamsIc3Message {
   mentionedUserIds?: Array<string>
 }
 
+export type TeamsIc3ReadRequest =
+  | { kind: 'listChats', cursor?: NativeTeamsIc3Cursor }
+  | { kind: 'readMessages', conversationId: string, threadRootId?: string, cursor?: NativeTeamsIc3Cursor }
+
+export type TeamsIc3Result =
+  | { kind: 'chats', page: TeamsIc3ChatPage }
+  | { kind: 'messages', page: TeamsIc3HistoryPage }
+  | { kind: 'sent', messageId: string }
+  | { kind: 'reactionSet' }
+
 export interface TeamsIc3SessionOptions {
   region: string
   expectedTenantId?: string
@@ -1362,6 +1372,10 @@ export interface TeamsIc3WriteOptions {
   displayName?: string
   timeoutMs?: number
 }
+
+export type TeamsIc3WriteRequest =
+  | { kind: 'sendMessage', conversationId: string, threadRootId?: string, content: TeamsIc3Content }
+  | { kind: 'setReaction', conversationId: string, messageId: string, reaction: string }
 
 /**
  * Autosave one note through a `.tmp` sibling and a rename, so no reader ever

@@ -63,7 +63,9 @@ macOS 14+ helper, same stdio JSON-line protocol, 1 MiB frames, 28 MB only for a 
 
 ## Teams capability
 
-`src/teams.ts` is a one-shot Node wrapper. Read-session tokens stay native. `connect()` failure requires a new session. `beginRead()` cancellation is independent of other reads. The Node API exposes IC3 discovery/history and one-shot `sendTeamsIc3Message` / `setTeamsIc3Reaction` primitives. Writes accept caller-owned transient credentials and explicit targets. Each write owns cancellation; Rust handles protocol and delivery errors without replay. Recipient checks, source authorization, reaction semantics, and retries belong to callers. History verifies the exact native thread type and publishes `chatKind`. It preserves numeric `rootMessageId`. Callers select reply routing from that evidence, not from chat-id patterns. `readThread` includes the root on the first page. Protocol contracts: [`teams/AGENTS.md`](rust/teams/AGENTS.md).
+`src/teams.ts` wraps account-pinned reads and caller-credential writes. Read tokens stay native; `connect()` failure requires a new session. `NativeTeamsIc3Session.start()` takes a typed read request. `startIc3Write()` takes a typed write request and transient credentials. Both dispatch one `NativeTeamsIc3Operation` with `result()` and `cancel()`. Result observation is single-use and never dispatches work. Cancellation and drop affect one operation; session disposal revokes its reads. Cursors remain native and session/collection scoped.
+
+The public Node API exposes discovery/history and `sendTeamsIc3Message` / `setTeamsIc3Reaction`. Rust owns protocol encoding and delivery errors without replay. Callers own recipient checks, source authorization, reaction semantics, and retries. History verifies native thread types, publishes `chatKind`, and preserves numeric `rootMessageId`. Callers select reply routing from this evidence. `readThread` includes the root on the first page. Protocol contracts: [`teams/AGENTS.md`](rust/teams/AGENTS.md).
 
 ## Repo files
 
