@@ -64,6 +64,15 @@ export interface CanvasRecord {
     saveNow: () => Promise<boolean>;
 }
 
+/** A load failure the user can act on: a missing or forbidden canvas says so. */
+function canvasLoadErrorMessage(err: unknown): string {
+    if (err instanceof CocApiError) {
+        if (err.status === 404) return 'Canvas not found in this workspace';
+        if (err.status === 401 || err.status === 403) return 'You do not have access to this canvas';
+    }
+    return 'Failed to load canvas';
+}
+
 export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, reloadNonce }: UseCanvasRecordOptions): CanvasRecord {
     const [canvas, setCanvas] = useState<Canvas | null>(null);
     const [loading, setLoading] = useState(true);
@@ -92,8 +101,8 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
             setRemoteUpdatePending(false);
             setLoadError(null);
             setLoadNonce(n => n + 1);
-        } catch {
-            setLoadError('Failed to load canvas');
+        } catch (err) {
+            setLoadError(canvasLoadErrorMessage(err));
         } finally {
             setLoading(false);
         }

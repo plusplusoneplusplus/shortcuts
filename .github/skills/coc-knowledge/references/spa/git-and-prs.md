@@ -263,13 +263,20 @@ Home/End, double-click reset; 180–560px, default 262, global
 `git-review-nav-width`); a `ResizeObserver` caps it to leave the diff 320px
 without overwriting the stored preference, and the drawer tier hides it. Its `GitReviewToolbar` is one nonwrapping 34px row: optional
 context `header` slots (identity, classify, secondary `actions`, overflow-only
-`menuActions`, below-row content), Overview, previous/index/next, change stats,
-reviewed count with a decorative progress line, and Mark viewed. Marking the focused file advances through the current displayed
-order via existing selection handlers; unmarking and the last file stay in place. `git-file-review.css` container queries compact labels and move
+`menuActions`, below-row content), the Files drawer trigger, Search, and a
+compact `GitReviewFileMenu` trigger (file index, plus reviewed count in medium
+and wider panes) above a decorative progress line. The trigger opens a
+non-modal `role="dialog"` panel with Overview/Read diff, Previous/Next file,
+change stats, the reviewed count and Mark viewed; it stays open while those
+controls are used and closes on Escape (focus returns to the trigger), the
+trigger, or an outside click. Marking the focused file advances through the current displayed
+order via existing selection handlers; unmarking and the last file stay in place. `git-file-review.css` container queries compact labels
+(the Classify label shows only in wide panes) and move
 secondary actions into the accessible More menu, portaled to the body outside
-clipping ancestors. Overflow and classification settings overlays retain the source pane's query
-width and track their triggers within viewport bounds; nested model choices stay
-inside the scrollable settings panel. Core navigation and Mark viewed stay inline.
+clipping ancestors. The file panel, overflow and classification settings overlays retain the source pane's query
+width and track their triggers within viewport bounds (`useReviewToolbarPopover`
+for the file panel and classification settings); nested model choices stay
+inside the scrollable settings panel.
 `useCommitReviewFiles` loads metadata rather than a combined
 patch. Owner/workspace/comparison keys isolate transient state. Range sources
 include resolved base/head SHAs in patch URLs and editor keys, preventing

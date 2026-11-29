@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { GitFileReview, NAV_WIDTH_STORAGE_KEY } from '../../../../src/server/spa/client/react/features/git/diff/GitFileReview';
 import { filterReviewFiles, groupReviewFiles, reviewFileKind } from '../../../../src/server/spa/client/react/features/git/diff/gitReviewFiles';
 import type { DiffSource } from '../../../../src/server/spa/client/react/features/git/diff/diffSource';
+import { gitReviewFileControl, openGitReviewFileMenu } from '../../helpers/gitReviewFileMenu';
 
 const panel = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/server/spa/client/react/features/git/diff/FileDiffPanel', () => ({
@@ -21,6 +22,7 @@ const source = { files: [], cacheKey: 'commit:abc', label: 'Commit abc' } as unk
 const props = { workspaceId: 'ws', attachmentDestinationId: 'remote:one:ws', comparisonKey: 'abc', files, source };
 const nav = () => screen.getByRole('complementary', { name: 'Changed files' });
 function open(path: string) { fireEvent.click(nav().querySelector(`[data-file-path="${path}"]`)!); }
+const fileMenu = openGitReviewFileMenu, fileControl = gitReviewFileControl;
 beforeEach(() => panel.mockClear());
 
 describe('compact focused Git review', () => {
@@ -44,7 +46,7 @@ describe('compact focused Git review', () => {
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'src/' } });
         expect(panel.mock.calls.at(-1)![0].source.files).toEqual(['src/z.ts', 'src/a.ts']);
         open('src/z.ts');
-        fireEvent.click(screen.getByRole('button', { name: 'Next file', exact: true }));
+        fireEvent.click(fileControl('Next file'));
         expect(panel.mock.calls.at(-1)![0].filePath).toBe('src/a.ts');
     });
     it('groups directories, leads with basename, and searches old rename paths', () => {
@@ -67,14 +69,14 @@ describe('compact focused Git review', () => {
         fireEvent.click(within(nav()).getByRole('button', { name: /src 2/ }));
         expect(nav().querySelector('[data-file-path="src/z.ts"]')).toBeNull();
         expect(screen.getByTestId('focused-diff').textContent).toContain('src/z.ts');
-        fireEvent.click(screen.getByRole('button', { name: 'Overview', exact: true }));
+        fireEvent.click(fileControl('Overview'));
         expect(screen.queryByTestId('focused-diff')).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Read diff', exact: true }));
+        fireEvent.click(fileControl('Read diff'));
         expect(screen.getByTestId('focused-diff').textContent).toContain('src/z.ts');
     });
     it('marks viewed explicitly, hides viewed files, and recovers from an empty filter', () => {
         render(<GitFileReview {...props} />); open('src/z.ts');
-        fireEvent.click(screen.getByRole('button', { name: 'Mark viewed' }));
+        fireEvent.click(fileControl('Mark viewed'));
         expect(screen.getByRole('progressbar').getAttribute('value')).toBe('1');
         fireEvent.click(screen.getByLabelText('Hide viewed'));
         expect(nav().querySelector('[data-file-path="src/z.ts"]')).toBeNull();
@@ -85,7 +87,7 @@ describe('compact focused Git review', () => {
     });
     it.each(['owner', 'comparison', 'workspace'])('resets search, viewed state and disclosure on %s change', change => {
         const view = render(<GitFileReview {...props} />); open('src/z.ts');
-        fireEvent.click(screen.getByRole('button', { name: 'Mark viewed' }));
+        fireEvent.click(fileControl('Mark viewed'));
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'src' } });
         view.rerender(<GitFileReview {...props} {...(change === 'owner' ? { attachmentDestinationId: 'remote:two:ws' } : change === 'workspace' ? { workspaceId: 'ws2' } : { comparisonKey: 'def' })} />);
         expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('');
@@ -158,16 +160,16 @@ describe('compact focused Git review', () => {
 describe('mark viewed navigation', () => {
     it('keeps the overview open when marking its selected file', () => {
         render(<GitFileReview {...props} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Mark viewed' }));
+        fireEvent.click(fileControl('Overview'));
+        fireEvent.click(fileControl('Mark viewed'));
         expect(screen.queryByTestId('focused-diff')).toBeNull();
-        expect(screen.getByRole('button', { name: 'Read diff' })).toBeTruthy();
+        expect(fileControl('Read diff')).toBeTruthy();
     });
     it('follows directory display order and shares normal selection and hunk targets', () => {
         const onSelect = vi.fn();
         render(<GitFileReview {...props} onSelect={onSelect} />);
         open('docs/README.md');
-        const toggle = screen.getByRole('button', { name: 'Mark viewed' });
+        const toggle = fileControl('Mark viewed');
         toggle.focus();
         fireEvent.click(toggle);
         expect(onSelect).toHaveBeenLastCalledWith('src/a.ts', 'first');
@@ -176,7 +178,7 @@ describe('mark viewed navigation', () => {
         expect(document.activeElement).toBe(toggle);
         open('docs/README.md');
         onSelect.mockClear();
-        fireEvent.click(screen.getByRole('button', { name: 'Viewed', exact: true }));
+        fireEvent.click(fileControl('Viewed'));
         expect(onSelect).not.toHaveBeenCalled();
         expect(screen.getByTestId('focused-diff').textContent).toContain('docs/README.md');
     });
@@ -184,20 +186,21 @@ describe('mark viewed navigation', () => {
         render(<GitFileReview {...props} />);
         open('src/a.ts');
         if (hide) fireEvent.click(screen.getByLabelText('Hide viewed'));
-        fireEvent.click(screen.getByRole('button', { name: 'Mark viewed' }));
+        fireEvent.click(fileControl('Mark viewed'));
         expect(screen.getByTestId('focused-diff').textContent).toContain('src/z.ts');
-        fireEvent.click(screen.getByRole('button', { name: 'Mark viewed' }));
+        fireEvent.click(fileControl('Mark viewed'));
         expect(screen.getByTestId('focused-diff').textContent).toContain('test/a.test.ts');
-        fireEvent.click(screen.getByRole('button', { name: 'Mark viewed' }));
+        fireEvent.click(fileControl('Mark viewed'));
         expect(screen.getByTestId('focused-diff').textContent).toContain('test/a.test.ts');
-        expect(screen.getByRole('button', { name: 'Viewed', exact: true }).getAttribute('aria-pressed')).toBe('true');
-        expect(screen.getByRole('button', { name: 'Next file' })).toHaveProperty('disabled', true);
+        expect(fileControl('Viewed').getAttribute('aria-pressed')).toBe('true');
+        expect(fileControl('Next file')).toHaveProperty('disabled', true);
     });
     it('does not advance on a failed review update', async () => {
         const onSelect = vi.fn();
         render(<GitFileReview {...props} onSelect={onSelect} onToggleReviewed={() => Promise.reject(new Error('offline'))} />);
         onSelect.mockClear();
-        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Mark viewed' })));
+        const markViewed = fileControl('Mark viewed');
+        await act(async () => fireEvent.click(markViewed));
         expect(onSelect).not.toHaveBeenCalled();
         expect(screen.getByTestId('focused-diff').textContent).toContain('docs/README.md');
     });
@@ -205,7 +208,7 @@ describe('mark viewed navigation', () => {
         let complete!: () => void;
         const onSelect = vi.fn();
         const view = render(<GitFileReview {...props} onSelect={onSelect} onToggleReviewed={() => new Promise<void>(resolve => { complete = resolve; })} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Mark viewed' }));
+        fireEvent.click(fileControl('Mark viewed'));
         view.rerender(<GitFileReview {...props} {...(change === 'source' ? { source: { ...source, cacheKey: 'new-source' } } : { attachmentDestinationId: "remote:other:ws", comparisonKey: "other" })} onSelect={onSelect} />);
         onSelect.mockClear();
         await act(async () => complete());
@@ -277,29 +280,38 @@ describe('changed-file category counts', () => {
 
 describe('single-row review toolbar', () => {
     const toolbar = () => screen.getByTestId('git-review-toolbar');
-    it('keeps navigation, stats, progress and viewed in one toolbar and advances on marking', () => {
+    it('keeps a compact file summary in the toolbar and the file controls in its dropdown', () => {
         const onToggle = vi.fn();
         render(<GitFileReview {...props} reviewedFiles={new Set(['docs/README.md'])} onToggleReviewed={onToggle} />); open('src/z.ts');
         expect(screen.getAllByTestId('git-review-toolbar')).toHaveLength(1);
-        for (const name of ['Overview', 'Previous file', 'Next file', 'Mark viewed', 'Files · 4']) {
-            expect(toolbar().contains(screen.getByRole('button', { name, exact: true }))).toBe(true);
+        const trigger = screen.getByRole('button', { name: /^File review: \d\/4, 1 of 4 reviewed$/ });
+        expect(toolbar().contains(trigger)).toBe(true);
+        expect(toolbar().contains(screen.getByRole('button', { name: 'Files · 4' }))).toBe(true);
+        expect(toolbar().contains(screen.getByTestId('git-review-file-index'))).toBe(true);
+        // Infrequent controls stay out of the row until the dropdown opens.
+        for (const name of ['Overview', 'Previous file', 'Next file', 'Mark viewed']) expect(screen.queryByRole('button', { name, exact: true })).toBeNull();
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        for (const name of ['Overview', 'Previous file', 'Next file', 'Mark viewed']) {
+            expect(toolbar().contains(fileControl(name))).toBe(false);
         }
+        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+        expect(trigger.getAttribute('aria-controls')).toBe(screen.getByRole('dialog', { name: 'File review' }).id);
         expect(screen.getByTestId('git-review-file-index').textContent).toMatch(/^\d\/4$/);
         expect(screen.getByTestId('git-review-change-stats').getAttribute('title')).toBe('Modified · 4 additions, 2 deletions');
         expect(screen.getByTestId('git-review-reviewed-count').textContent).toBe('1/4 reviewed');
         expect(screen.getByTestId('git-review-progress-line').firstElementChild!.getAttribute('style')).toContain('width: 25%');
-        fireEvent.click(screen.getByRole('button', { name: 'Mark viewed' }));
+        fireEvent.click(fileControl('Mark viewed'));
         expect(onToggle).toHaveBeenCalledWith('src/z.ts');
         expect(screen.getByTestId('focused-diff').textContent).toContain('test/a.test.ts');
     });
     it('steps files with previous/next and disables at the ends', () => {
         render(<GitFileReview {...props} />);
-        const prev = screen.getByRole('button', { name: 'Previous file' });
+        const prev = fileControl('Previous file');
         expect(prev).toHaveProperty('disabled', true);
-        fireEvent.click(screen.getByRole('button', { name: 'Next file' }));
+        fireEvent.click(fileControl('Next file'));
         expect(screen.getByTestId('git-review-file-index').textContent).toBe('2/4');
         expect(prev).toHaveProperty('disabled', false);
-        fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
+        fireEvent.click(fileControl('Overview'));
         expect(screen.getByTestId('git-review-file-index').textContent).toBe('4 files');
         expect(screen.queryByTestId('git-review-change-stats')).toBeNull();
     });
@@ -316,9 +328,9 @@ describe('single-row review toolbar', () => {
         expect(toolbar().contains(screen.getByRole('button', { name: title }))).toBe(true);
         expect(toolbar().firstElementChild!.className).toBe('git-review-identity');
         const classify = screen.getByRole('button', { name: 'Classify', exact: true });
-        const viewed = screen.getByRole('button', { name: 'Mark viewed' });
+        const fileTrigger = screen.getByTestId('git-review-file-menu-trigger');
         const chat = screen.getByRole('button', { name: 'Toggle AI chat' });
-        expect(viewed.compareDocumentPosition(classify) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(fileTrigger.compareDocumentPosition(classify) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(classify.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Toggle AI chat' }).textContent).toBe('3');
         expect(toolbar().contains(screen.getByTestId('below'))).toBe(false);
@@ -339,9 +351,36 @@ describe('single-row review toolbar', () => {
     it('keeps the toolbar and header while files load, without viewed controls', () => {
         render(<GitFileReview {...props} files={[]} loading header={{ identity: <span>Commit</span> }} />);
         expect(toolbar().textContent).toContain('Commit');
-        expect(screen.queryByRole('button', { name: 'Mark viewed' })).toBeNull();
+        const panel = fileMenu();
+        expect(within(panel).queryByRole('button', { name: 'Mark viewed' })).toBeNull();
         expect(screen.queryByTestId('git-review-reviewed-count')).toBeNull();
         expect(screen.queryByTestId('git-review-more')).toBeNull();
+    });
+    it('opens the file dropdown by keyboard, keeps it open while stepping files and closes on Escape or outside click', () => {
+        const onToggle = vi.fn();
+        render(<GitFileReview {...props} onToggleReviewed={onToggle} />);
+        const trigger = screen.getByTestId('git-review-file-menu-trigger');
+        trigger.focus();
+        fireEvent.click(trigger);
+        const panel = screen.getByRole('dialog', { name: 'File review' });
+        // Previous is disabled on the first file, so focus lands on the first enabled control.
+        expect(document.activeElement).toBe(within(panel).getByRole('button', { name: 'Overview' }));
+        expect(document.body.contains(panel) && !screen.getByTestId('git-file-review').contains(panel)).toBe(true);
+        fireEvent.click(within(panel).getByRole('button', { name: 'Next file' }));
+        fireEvent.click(within(panel).getByRole('button', { name: 'Next file' }));
+        expect(screen.getByTestId('git-review-file-index').textContent).toBe('3/4');
+        fireEvent.click(within(panel).getByRole('button', { name: 'Mark viewed' }));
+        expect(onToggle).toHaveBeenCalledOnce();
+        expect(screen.getByRole('dialog', { name: 'File review' })).toBe(panel);
+        fireEvent.keyDown(panel, { key: 'Escape' });
+        expect(screen.queryByRole('dialog', { name: 'File review' })).toBeNull();
+        expect(document.activeElement).toBe(trigger);
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.click(trigger);
+        fireEvent.mouseDown(within(screen.getByRole('dialog', { name: 'File review' })).getByRole('button', { name: 'Overview' }));
+        expect(screen.getByRole('dialog', { name: 'File review' })).toBeTruthy();
+        fireEvent.mouseDown(document.body);
+        expect(screen.queryByRole('dialog', { name: 'File review' })).toBeNull();
     });
     it('portals overflow outside a narrow clipped review and keeps it inside the viewport', () => {
         const action = vi.fn();

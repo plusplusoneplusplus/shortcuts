@@ -48,6 +48,7 @@ import { SNIPPET_GAP } from '../../../src/server/spa/client/react/features/chat/
 import type { WhisperDiffState } from '../../../src/server/spa/client/react/features/chat/whisper-diff/useWhisperDiffState';
 import { buildWhisperCombinedDiff } from '../../../src/server/spa/client/react/features/chat/conversation/tool-calls/buildWhisperCombinedDiff';
 import { collectFileEdits, computeFileEditTotals } from '../../../src/server/spa/client/react/features/chat/conversation/tool-calls/toolGroupUtils';
+import { gitReviewFileControl } from '../helpers/gitReviewFileMenu';
 
 const ROOT = '/home/u/proj';
 const CREATED_TEXT = 'export const a = 1;\nexport const b = 2;\n';
@@ -136,9 +137,9 @@ describe('WhisperDiffPanel — shared review navigator', () => {
 
     it('moves through files with the shared previous / next controls', () => {
         renderPanel(stateFrom(BASE_CALLS, { focusPath: `${ROOT}/src/sub/edit.ts` }));
-        fireEvent.click(screen.getByRole('button', { name: 'Next file' }));
+        fireEvent.click(gitReviewFileControl('Next file'));
         expect(selectedPath()).toBe('src/codex.ts');
-        fireEvent.click(screen.getByRole('button', { name: 'Previous file' }));
+        fireEvent.click(gitReviewFileControl('Previous file'));
         expect(selectedPath()).toBe('src/sub/edit.ts');
     });
 

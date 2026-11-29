@@ -1380,7 +1380,10 @@ web and `coc://` steps. Toolbar reload remounts Terminal; Settings rebuilds its
 form and re-reads git info, To-do refreshes its ledger, Canvas re-reads its record, and
 Git runs its detail owner's `refreshAll`. The owner comes from the panel (the text never names
 one); the `+` menu and outside links open or focus a web tab at the address.
-Web tabs persist only while they show a `coc://` page. `coc://` never reaches
+A typed `canvas://<id>` (address bar or `+` menu) is an alias that opens and shows as
+`coc://canvas/<id>`; a malformed id is rejected inline. Canvas load failures name a
+missing (404) or forbidden (401/403) canvas.
+Web tabs persist only while they show a `coc://` page. `coc://` and `canvas://` never reach
 the engine; see `unified-right-panel/AGENTS.md`.
 
 Explorer editor tabs render the same filename-classified badge or generic

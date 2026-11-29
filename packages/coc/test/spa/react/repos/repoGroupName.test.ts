@@ -6,7 +6,9 @@
  * variants label the group through this helper, so a remote group must never
  * fall back to its raw `group-<slug>` id when its name is known.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../../src/server/spa/client/react/utils/config', () => ({ getHostname: () => 'example-host' }));
 import { resolveRepoGroupName, resolveRepoGroupDisplayName } from '../../../../src/server/spa/client/react/repos/repoGroupName';
 import { buildRemoteCloneKey } from '../../../../src/server/spa/client/react/repos/cloneIdentity';
 
@@ -46,5 +48,21 @@ describe('resolveRepoGroupName', () => {
         }));
         expect(resolveRepoGroupDisplayName(buildRemoteCloneKey('box-a', 'group-x'), [], groups)).toBe('box-a · XStore');
         expect(resolveRepoGroupDisplayName(buildRemoteCloneKey('box-b', 'group-x'), [], groups)).toBe('box-b · XStore');
+    });
+});
+
+describe('resolveRepoGroupDisplayName', () => {
+    it('omits the machine name for a local group even when the server has a hostname', () => {
+        expect(resolveRepoGroupDisplayName('group-frontend', LOCAL, REMOTE)).toBe('Frontend');
+    });
+
+    it('keeps the remote machine name to identify the owner', () => {
+        expect(resolveRepoGroupDisplayName(REMOTE_ID, LOCAL, REMOTE)).toBe('Devbox · Services');
+    });
+
+    it('decides ownership from `remote`, not by matching the label to the local hostname', () => {
+        const remote = [{ id: 'group-svc', name: 'Services', remote: { serverId: 'mac', serverLabel: 'example-host' } }];
+        expect(resolveRepoGroupDisplayName(buildRemoteCloneKey('mac', 'group-svc'), LOCAL, remote))
+            .toBe('example-host · Services');
     });
 });

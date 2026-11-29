@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+    CANVAS_ADDRESS_INVALID,
     COC_ADDRESS_INVALID,
     COC_ADDRESS_UNSUPPORTED,
     cocAddressLabel,
@@ -64,7 +65,26 @@ describe('parseCocAddress', () => {
         expect(parseCocAddress(text)).toEqual({ error: COC_ADDRESS_INVALID });
     });
 
+    it.each([
+        ['canvas://compact-git-review-toolbar-interactive-poc-e06be1', 'compact-git-review-toolbar-interactive-poc-e06be1'],
+        ['CANVAS://Plan-1', 'Plan-1'],
+        ['  canvas://plan-1/  ', 'plan-1'],
+    ])('parses the canvas:// alias %j as the coc://canvas page', (text, canvasId) => {
+        expect(parseCocAddress(text)).toEqual({ kind: 'canvas', canvasId });
+        expect(formatCocAddress({ kind: 'canvas', canvasId })).toBe(`coc://canvas/${canvasId}`);
+    });
+
+    it.each([
+        'canvas://', 'canvas:///plan', 'canvas://bad id', 'canvas://_no', 'canvas://plan/extra', 'canvas://plan?x=1',
+        'canvas://plan#x', 'canvas://plan%2D1', `canvas://${'a'.repeat(129)}`,
+    ])('rejects malformed canvas:// alias %j', text => {
+        expect(isCocAddressText(text)).toBe(true);
+        expect(parseCocAddress(text)).toEqual({ error: CANVAS_ADDRESS_INVALID });
+    });
+
     it('detects coc:// text regardless of validity', () => {
+        expect(isCocAddressText('Canvas://x')).toBe(true);
+        expect(isCocAddressText('canvas:x')).toBe(false);
         expect(isCocAddressText(' COC://git')).toBe(true);
         expect(isCocAddressText('https://example.com')).toBe(false);
         expect(isCocAddressText('coc')).toBe(false);

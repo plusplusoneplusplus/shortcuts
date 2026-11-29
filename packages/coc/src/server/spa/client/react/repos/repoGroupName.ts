@@ -38,7 +38,12 @@ export function resolveRepoGroupName(
     return workspaceId;
 }
 
-/** Include the owning machine in identity surfaces, without using its name as a key. */
+/**
+ * Prefix a remote group with its owning machine so identity surfaces can tell
+ * servers apart. A local group (no `remote` owner) shows its bare name: the
+ * local machine name adds nothing. Ownership comes from `remote`, never from
+ * comparing display names.
+ */
 export function resolveRepoGroupDisplayName(
     selectionId: string,
     localWorkspaces: readonly NamedWorkspace[] | null | undefined,
@@ -47,6 +52,6 @@ export function resolveRepoGroupDisplayName(
     const name = resolveRepoGroupName(selectionId, localWorkspaces, remoteGroupWorkspaces);
     const workspace = [...(localWorkspaces ?? []), ...(remoteGroupWorkspaces ?? [])]
         .find(ws => getWorkspaceSelectionId(ws) === selectionId);
-    if (!workspace) return name;
+    if (!workspace?.remote) return name;
     return `${getRepoGroupServerName(workspace)} · ${name}`;
 }

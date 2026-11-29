@@ -51,8 +51,8 @@ vi.mock('../../../../src/server/spa/client/react/features/repo-detail/unified-ri
     UnifiedGitTab: ({ reloadNonce = 0 }: { reloadNonce?: number }) => <div data-testid="mock-git" data-reload={reloadNonce} />,
 }));
 vi.mock('../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedCanvasTab', () => ({
-    UnifiedCanvasTab: ({ canvasId, chatId }: { canvasId: string; chatId: string }) => (
-        <div data-testid="mock-canvas" data-chat={chatId}>{canvasId}</div>
+    UnifiedCanvasTab: ({ canvasId, chatId, workspaceId }: { canvasId: string; chatId: string; workspaceId: string }) => (
+        <div data-testid="mock-canvas" data-chat={chatId} data-owner={workspaceId}>{canvasId}</div>
     ),
 }));
 vi.mock('../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedTodoTab', () => ({
@@ -287,6 +287,52 @@ describe('UnifiedRightPanel coc:// pages in web tabs', () => {
         expect(screen.getByTestId('mock-canvas').textContent).toBe('plan-1');
     });
 
+    // Regression: a typed canvas:// link was rejected as an unsupported web URL.
+    it('opens a typed canvas://<id> as the coc://canvas page and never as a web page', () => {
+        const id = 'compact-git-review-toolbar-interactive-poc-e06be1';
+        seed(WS, webTab());
+        renderPanel();
+        typeAddress(`canvas://${id}`);
+        expect(screen.queryByTestId('browser-address-error')).toBeNull();
+        expect(screen.getByTestId('mock-canvas').textContent).toBe(id);
+        expect(screen.getByTestId('mock-canvas').getAttribute('data-chat')).toBe('chat-1');
+        expect(screen.getByTestId('mock-canvas').getAttribute('data-owner')).toBe(WS);
+        expect(address().value).toBe(`coc://canvas/${id}`);
+        expect(browserTabs()).toHaveLength(1);
+        expect(browserTabs()[0]).toMatchObject({ browserUrl: `coc://canvas/${id}`, label: 'Canvas' });
+        // The same canvas again replaces its entry instead of stacking a step.
+        typeAddress(`coc://canvas/${id}`);
+        typeAddress('canvas://other-2');
+        click('browser-back');
+        expect(screen.getByTestId('mock-canvas').textContent).toBe(id);
+        click('browser-back');
+        expect(cocPage()).toBeNull();
+    });
+
+    it('keeps a typed canvas:// page with the web tab owner in a repo group', () => {
+        const group = 'group-g';
+        const member = 'ws-member';
+        seed(group, webTab(member));
+        renderPanel({ workspaceId: group, dock: dockStub({
+            target: group, targets: [{ workspaceId: group, label: 'group' }, { workspaceId: member, label: 'api' }],
+        }) });
+        typeAddress('canvas://plan-1');
+        expect(screen.getByTestId('mock-canvas').getAttribute('data-owner')).toBe(member);
+        expect(screen.getByTestId('mock-canvas').getAttribute('data-chat')).toBe('chat-1');
+    });
+
+    it.each([
+        ['canvas://bad id', 'Not a valid canvas:// address'],
+        ['canvas://plan-1', 'Open a chat to view a canvas'],
+    ])('rejects %j inline without leaving the page', (text, message) => {
+        seed(WS, webTab());
+        renderPanel({ chatId: text === 'canvas://plan-1' ? null : 'chat-1' });
+        typeAddress(text);
+        expect(screen.getByTestId('browser-address-error').textContent).toBe(message);
+        expect(cocPage()).toBeNull();
+        expect(browserTabs()[0].browserUrl).toBeUndefined();
+    });
+
     it('refuses coc://canvas without a chat', () => {
         seed(WS, webTab());
         renderPanel({ chatId: null });
@@ -425,6 +471,15 @@ describe('UnifiedRightPanel coc:// pages in web tabs', () => {
         // A second address moves the same page instead of stacking a tab.
         await typeInMenu('coc://git/def5678');
         expect(browserTabs()).toEqual([expect.objectContaining({ id: gitTabId, browserUrl: 'coc://git/def5678' })]);
+    });
+
+    it('opens a canvas:// address typed in the "+" menu as the chat\'s canvas page', async () => {
+        renderPanel();
+        await act(async () => { fireEvent.click(screen.getByTestId('unified-panel-open-menu')); });
+        await act(async () => { fireEvent.change(screen.getByTestId('unified-panel-open-menu-search'), { target: { value: 'canvas://plan-1' } }); });
+        await act(async () => { fireEvent.click(screen.getByTestId('unified-panel-open-menu-coc')); });
+        expect(browserTabs()).toEqual([expect.objectContaining({ browserUrl: 'coc://canvas/plan-1' })]);
+        expect(screen.getByTestId('mock-canvas').textContent).toBe('plan-1');
     });
 
     it('keeps the menu open with an inline error for an unavailable address', async () => {

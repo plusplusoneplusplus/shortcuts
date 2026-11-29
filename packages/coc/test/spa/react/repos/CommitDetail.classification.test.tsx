@@ -274,7 +274,8 @@ describe('CommitDetail — classification toolbar (AC-05)', () => {
     it('compacts labels and moves secondary actions to an accessible overflow menu', async () => {
         mockClassificationStatus = 'ready';
         await renderDetail();
-        expect(screen.getByTestId('commit-classify-button').querySelector('span:last-child')!.className).toContain('git-review-md');
+        // Compact classification: the label shows only in wide panes; the name and tooltip always carry it.
+        expect(screen.getByTestId('commit-classify-button').querySelector('span:last-child')!.className).toContain('git-review-wide');
         // The caret is icon-only; the current provider/effort lives in its accessible name and tooltip.
         const caret = screen.getByTestId('commit-classify-settings-toggle');
         expect(screen.queryByTestId('commit-classify-summary')).toBeNull();

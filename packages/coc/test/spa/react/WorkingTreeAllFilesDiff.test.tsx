@@ -48,6 +48,7 @@ import { WorkingTreeAllFilesDiff } from '../../../src/server/spa/client/react/fe
 import { WorkingTree } from '../../../src/server/spa/client/react/features/git/working-tree/WorkingTree';
 import { UnifiedPanelHostProvider } from '../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { ToastContext } from '../../../src/server/spa/client/react/contexts/ToastContext';
+import { gitReviewFileControl, openGitReviewFileMenu } from '../helpers/gitReviewFileMenu';
 
 const ROOT = '/repo';
 const writeText = vi.fn();
@@ -123,7 +124,7 @@ describe('WorkingTreeAllFilesDiff shared review', () => {
         expect(screen.getByRole('separator', { name: 'Resize changed files list' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Files · 3' })).toBeTruthy();
         expect(row('Staged')).toBeTruthy(); expect(row('Unstaged')).toBeTruthy(); expect(row('Untracked')).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Mark viewed' })).toBeNull();
+        expect(within(openGitReviewFileMenu()).queryByRole('button', { name: 'Mark viewed' })).toBeNull();
         expect(screen.queryByLabelText('Hide viewed')).toBeNull();
     });
     it('places real matching counts and layout controls in the compact header and combines filters', async () => {
@@ -377,14 +378,14 @@ describe('WorkingTreeAllFilesDiff shared review', () => {
         fireEvent.click(row('Unstaged'));
         expect(current().stage).toBe('staged');
         fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
-        fireEvent.click(screen.getByRole('button', { name: 'Overview', exact: true }));
+        fireEvent.click(gitReviewFileControl('Overview'));
         h.save.mockResolvedValue(false);
         fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
         await screen.findByText('Could not save the file. Your changes are still in the editor.');
         expect(screen.getByTestId('full-working-diff')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: "Don't Save", exact: true }));
         expect(screen.queryByTestId('full-working-diff')).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Read diff', exact: true }));
+        fireEvent.click(gitReviewFileControl('Read diff'));
         expect(current().stage).toBe('staged');
     });
     it('does not accept delayed list results after refresh or owner changes', async () => {
