@@ -1,16 +1,20 @@
 [package]
-name = "coc-wkwebview"
+name = "coc-browser"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Desktop-only macOS WKWebView host with an AppKit main-thread run loop"
+description = "Native browser helper with platform-selected WebView2 and WKWebView backends"
 
 [dependencies]
 coc-browser-common = { path = "../browser-common" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
+
+[target.'cfg(all(target_os = "windows", target_arch = "x86_64"))'.dependencies]
+webview2-com = "=0.39.1"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Threading", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn reads_common_name_and_utc_times() {
-        let summary = summary(include_bytes!("../testdata/self-signed.der")).unwrap();
+        let summary = summary(include_bytes!("testdata/self-signed.der")).unwrap();
         assert_eq!(
             summary,
             json!({ "subject": "coc.test", "issuer": "coc.test", "validStart": 1_794_579_497, "validExpiry": 1_794_665_897 })
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn falls_back_to_organization_and_reads_generalized_time() {
-        let summary = summary(include_bytes!("../testdata/org-only-2050.der")).unwrap();
+        let summary = summary(include_bytes!("testdata/org-only-2050.der")).unwrap();
         assert_eq!(summary["subject"], "Only Org");
         assert_eq!(summary["validStart"], 1_794_579_497);
         assert_eq!(summary["validExpiry"], 2_658_579_497i64);
@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn rejects_malformed_input() {
-        let der = include_bytes!("../testdata/self-signed.der");
+        let der = include_bytes!("testdata/self-signed.der");
         assert!(summary(&[]).is_none());
         assert!(summary(&der[..der.len() / 2]).is_none());
         assert!(summary(&[0x30, 0x84, 0xFF, 0xFF, 0xFF, 0xFF]).is_none());

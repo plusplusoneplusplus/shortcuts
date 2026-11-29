@@ -59,7 +59,7 @@ pub fn run(check: bool) {
             _ => "invalid",
         }
     };
-    crate::protocol::emit(serde_json::json!({ "status": status }));
+    crate::windows::protocol::emit(serde_json::json!({ "status": status }));
 }
 
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]

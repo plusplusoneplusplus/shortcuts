@@ -17,11 +17,11 @@ export function supportsWkWebView(platform = process.platform, arch = process.ar
 
 export function buildWkWebView({ profile = 'release', target = process.env.CARGO_BUILD_TARGET } = {}) {
     if (!supportsWkWebView() || (target && !TARGET_ARCH[target])) return;
-    const args = ['build', '--manifest-path', path.join('rust', 'Cargo.toml'), '-p', 'coc-wkwebview'];
+    const args = ['build', '--manifest-path', path.join('rust', 'Cargo.toml'), '-p', 'coc-browser'];
     if (profile === 'release') args.push('--release');
     if (target) args.push('--target', target);
     execFileSync('cargo', args, { cwd: packageRoot, stdio: 'inherit' });
-    const source = path.join(packageRoot, 'rust', 'target', ...(target ? [target] : []), profile, 'coc-wkwebview');
+    const source = path.join(packageRoot, 'rust', 'target', ...(target ? [target] : []), profile, 'coc-browser');
     fs.copyFileSync(source, path.join(packageRoot, wkWebViewBinaryName(target ? TARGET_ARCH[target] : process.arch)));
 }
 

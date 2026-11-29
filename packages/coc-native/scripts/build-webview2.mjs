@@ -12,11 +12,11 @@ export function supportsWebView2(platform = process.platform, arch = process.arc
 
 export function buildWebView2({ profile = 'release', target = process.env.CARGO_BUILD_TARGET } = {}) {
     if (!supportsWebView2() || (target && target !== 'x86_64-pc-windows-msvc')) return;
-    const args = ['build', '--manifest-path', path.join('rust', 'Cargo.toml'), '-p', 'coc-webview2'];
+    const args = ['build', '--manifest-path', path.join('rust', 'Cargo.toml'), '-p', 'coc-browser'];
     if (profile === 'release') args.push('--release');
     if (target) args.push('--target', target);
     execFileSync('cargo', args, { cwd: packageRoot, stdio: 'inherit' });
-    const source = path.join(packageRoot, 'rust', 'target', ...(target ? [target] : []), profile, 'coc-webview2.exe');
+    const source = path.join(packageRoot, 'rust', 'target', ...(target ? [target] : []), profile, 'coc-browser.exe');
     fs.copyFileSync(source, path.join(packageRoot, WEBVIEW2_BINARY_NAME));
 }
 

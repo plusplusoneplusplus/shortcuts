@@ -13,14 +13,14 @@ const skip = (!!process.env.CI && process.env.COC_DESKTOP_E2E !== '1')
 // Windows x64 runs the identical relay workflow through the live native CDP helper.
 // macOS 14+ runs it through the real WKWebView helper when it is built or staged.
 const wkWebViewHelper = process.env.COC_WKWEBVIEW_PATH || [
-    path.join(here, '../../../coc-native/rust/target/debug/coc-wkwebview'),
+    path.join(here, '../../../coc-native/rust/target/debug/coc-browser'),
     path.join(here, `../../../coc-native/coc-wkwebview.darwin-${process.arch}`),
 ].find(file => existsSync(file));
 const wkWebView = process.platform === 'darwin' && Number(release().split('.')[0]) >= 23 && !!wkWebViewHelper;
 const engines = process.platform === 'win32' && process.arch === 'x64' ? ['electron', 'webview2']
     : wkWebView ? ['electron', 'wkwebview'] : ['electron'];
 // A local cargo build, else the platform binary `build:native` stages (and CI ships as an artifact).
-const webview2Helpers = ['../../../coc-native/rust/target/release/coc-webview2.exe',
+const webview2Helpers = ['../../../coc-native/rust/target/release/coc-browser.exe',
     '../../../coc-native/coc-webview2.win32-x64-msvc.exe'].map(file => path.join(here, file));
 const findWebview2Helper = () => webview2Helpers.find(file => existsSync(file));
 

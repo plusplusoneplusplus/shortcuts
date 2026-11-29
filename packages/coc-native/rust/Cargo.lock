@@ -380,6 +380,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "coc-browser"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "coc-browser-common",
+ "dispatch2",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-security",
+ "objc2-web-kit",
+ "serde",
+ "serde_json",
+ "url",
+ "webview2-com",
+ "windows",
+]
+
+[[package]]
 name = "coc-browser-common"
 version = "0.1.0"
 dependencies = [
@@ -444,37 +465,6 @@ dependencies = [
  "coc-native-core",
  "serde_json",
  "tempfile",
-]
-
-[[package]]
-name = "coc-webview2"
-version = "0.1.0"
-dependencies = [
- "coc-browser-common",
- "serde",
- "serde_json",
- "url",
- "webview2-com",
- "windows",
-]
-
-[[package]]
-name = "coc-wkwebview"
-version = "0.1.0"
-dependencies = [
- "block2",
- "coc-browser-common",
- "dispatch2",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation",
- "objc2-security",
- "objc2-web-kit",
- "serde",
- "serde_json",
- "url",
 ]
 
 [[package]]

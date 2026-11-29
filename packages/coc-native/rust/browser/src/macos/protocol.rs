@@ -1,7 +1,9 @@
 pub use coc_browser_common::cookies::{ImportCookie, SameSite};
+#[cfg(target_os = "macos")]
+pub use coc_browser_common::transport::output_failed;
 pub use coc_browser_common::transport::{
-    output_failed, write_line, MAX_ANNOTATION_PIXELS, MAX_ANNOTATION_PNG_BYTES,
-    MAX_CAPTURE_REPLY_BYTES, MAX_TRANSPORT_BYTES,
+    write_line, MAX_ANNOTATION_PIXELS, MAX_ANNOTATION_PNG_BYTES, MAX_CAPTURE_REPLY_BYTES,
+    MAX_TRANSPORT_BYTES,
 };
 use serde::Deserialize;
 use serde_json::Value;

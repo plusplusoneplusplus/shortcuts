@@ -91,18 +91,20 @@ mod tests {
     #[test]
     fn managed_commands_parse_without_exposing_paths_in_progress() {
         for op in ["download-decide", "download-action"] {
-            let command: crate::protocol::Command = serde_json::from_value(serde_json::json!({
-                "id": 1, "op": op, "viewId": "popup", "downloadId": "opaque",
-                "action": "cancel"
-            }))
-            .unwrap();
+            let command: crate::windows::protocol::Command =
+                serde_json::from_value(serde_json::json!({
+                    "id": 1, "op": op, "viewId": "popup", "downloadId": "opaque",
+                    "action": "cancel"
+                }))
+                .unwrap();
             assert_eq!(command.download_id.as_deref(), Some("opaque"));
         }
-        let command: crate::protocol::Command = serde_json::from_value(serde_json::json!({
-            "id": 2, "op": "download-decide", "viewId": "tab", "downloadId": "opaque",
-            "action": "approve", "destination": r"C:\Downloads\file.zip"
-        }))
-        .unwrap();
+        let command: crate::windows::protocol::Command =
+            serde_json::from_value(serde_json::json!({
+                "id": 2, "op": "download-decide", "viewId": "tab", "downloadId": "opaque",
+                "action": "approve", "destination": r"C:\Downloads\file.zip"
+            }))
+            .unwrap();
         assert!(allowed_destination(command.destination.as_deref().unwrap()));
     }
 }

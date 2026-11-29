@@ -16,7 +16,7 @@ it.skipIf(process.platform !== 'win32' || process.arch !== 'x64' || !!process.en
             const env = { ...process.env, COC_APPROVAL_TEST_DATA: directory };
             delete env.ELECTRON_RUN_AS_NODE;
             env.COC_WEBVIEW2_PATH = path.join(directory, 'synthetic-webview2.exe');
-            await copyFile(path.join(here, '../../../coc-native/rust/target/release/coc-webview2.exe'), env.COC_WEBVIEW2_PATH);
+            await copyFile(path.join(here, '../../../coc-native/rust/target/release/coc-browser.exe'), env.COC_WEBVIEW2_PATH);
             const output = await new Promise<string>((resolve, reject) => {
                 const child = spawn(createRequire(import.meta.url)('electron'), [path.join(here, 'webview2-approval-runner.cjs')], { env });
                 let output = '';

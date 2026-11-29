@@ -1,4 +1,4 @@
-use crate::protocol::Bounds;
+use crate::macos::protocol::Bounds;
 
 /// Largest panel edge main may place, in points. Larger requests are rejected.
 pub const MAX_PANEL_EDGE: f64 = 16_384.0;

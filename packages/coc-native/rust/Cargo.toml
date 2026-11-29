@@ -1,5 +1,5 @@
 [workspace]
-members = ["browser-common", "core", "lsp", "napi", "webview2", "wkwebview", "teams-sdk", "teams-cli", "auth-sdk", "auth-cli"]
+members = ["browser-common", "core", "lsp", "napi", "browser", "teams-sdk", "teams-cli", "auth-sdk", "auth-cli"]
 resolver = "2"
 
 [workspace.package]

@@ -1,7 +1,7 @@
 //! WKDownload transfers. A download waits in WebKit's destination callback until main
 //! answers with a path from its own Save dialog; the page never picks the destination.
 use super::*;
-use crate::download::{self, Lifecycle, NativeState, Progress};
+use crate::macos::download::{self, Lifecycle, NativeState, Progress};
 use dispatch2::DispatchTime;
 use objc2_foundation::{NSData, NSProgressReporting, NSURLResponse};
 use objc2_web_kit::{WKDownload, WKDownloadDelegate};

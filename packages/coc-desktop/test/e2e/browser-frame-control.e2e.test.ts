@@ -12,7 +12,7 @@ const skip = (!!process.env.CI && process.env.COC_DESKTOP_E2E !== '1')
     || (process.platform === 'linux' && !process.env.DISPLAY);
 // macOS 14+ also runs the real WKWebView helper when it is built or staged.
 const wkWebViewHelper = process.env.COC_WKWEBVIEW_PATH || [
-    path.join(here, '../../../coc-native/rust/target/debug/coc-wkwebview'),
+    path.join(here, '../../../coc-native/rust/target/debug/coc-browser'),
     path.join(here, `../../../coc-native/coc-wkwebview.darwin-${process.arch}`),
 ].find(file => existsSync(file));
 const wkWebView = process.platform === 'darwin' && Number(release().split('.')[0]) >= 23 && !!wkWebViewHelper;
@@ -32,7 +32,7 @@ describe.skipIf(skip).each(engines)('%s isolated cross-site frame control', engi
             delete env.ELECTRON_RUN_AS_NODE;
             if (engine === 'wkwebview') env.COC_WKWEBVIEW_PATH = wkWebViewHelper;
             if (engine === 'webview2') {
-                const helper = path.join(here, '../../../coc-native/rust/target/release/coc-webview2.exe');
+                const helper = path.join(here, '../../../coc-native/rust/target/release/coc-browser.exe');
                 expect(existsSync(helper), 'Compile the current Windows helper before running frame e2e').toBe(true);
                 env.COC_WEBVIEW2_PATH = path.join(directory, 'synthetic-webview2.exe');
                 copyFileSync(helper, env.COC_WEBVIEW2_PATH);

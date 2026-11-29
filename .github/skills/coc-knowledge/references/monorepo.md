@@ -18,7 +18,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `forge/` | Queue/process stores, Git, policies, connectors and utilities; SDK/workflow re-exports |
 | `coc-agent-sdk/` | Providers, sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
 | `coc-memory/` | Memory stores, search, embeddings, capture and safety; [memory](memory-system.md) |
-| `coc-native/` | Rust/N-API capabilities, standalone auth-sdk/teams-sdk, symbol language server and desktop-only Windows x64 WebView2 helper; [native contracts](../../../../packages/coc-native/AGENTS.md) |
+| `coc-native/` | Rust/N-API capabilities, standalone auth-sdk/teams-sdk, symbol language server and native WebView2/WKWebView browser helper; [native contracts](../../../../packages/coc-native/AGENTS.md) |
 | `coc-connector/` | CoC/forge-independent messaging contract with native Teams Azure CLI auth; `/teams` and lazy `/whatsapp` exports; [connector contracts](../../../../packages/coc-connector/AGENTS.md) |
 | `tiptap-kit/`, `tiptap-react/`, `tiptap-embeds/` | Publishable, CoC-independent Tiptap editor packages; [Tiptap packages](spa/notes.md#tiptap-packages) |
 
@@ -119,9 +119,10 @@ See the [native batching contract](../../../../packages/coc-native/AGENTS.md#fil
 Core `git::patch_store` provides scoped bounded snapshots and shared in-flight processing. Host revisions key resolved object IDs; working-tree snapshots fingerprint fresh Git batches. Host admission binds execution options to ticket cancellation; host and supplied reads share snapshot finalization with per-read truncation and final generation checks. Single-use requests capture generations before I/O/dispatch. Individual cancellation and refresh/disposal stop direct host Git children; live waiters retry cancelled owners' failed computation. Forge `LocalPatchOptions.signal` cancels one request and its WSL transport, preserving the caller's abort reason. Unsent WSL validity polling observes revocation; tickets, listeners and timers retire on every outcome.
 
 `coc-native`'s `build` is TypeScript-only; `build:native` requires Rust and generates
-the committed bindings, N-API addon and symbol-server executable. Windows x64
-also builds the `coc-webview2` desktop helper with a statically linked loader; other platforms
-do not initialize WebView2.
+the committed bindings, N-API addon and symbol-server executable. The `rust/browser` crate builds `coc-browser` with the platform backend under
+`src/windows`, `src/macos`, or `src/linux`; Linux reports unavailable pending WebKitGTK.
+Windows x64 uses WebView2 with a statically linked loader; macOS uses WKWebView.
+Build scripts ship the existing `coc-webview2` and `coc-wkwebview` artifact names.
 Native builds retain Cargo artifacts and napi-rs's per-crate declaration cache.
 Bindings are written only when their contents change. Native build journal handling
 and recovery follow the [native contracts](../../../../packages/coc-native/AGENTS.md).

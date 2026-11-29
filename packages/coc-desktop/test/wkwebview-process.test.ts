@@ -10,9 +10,9 @@ import { BrowserControlPage } from '../src/browser-control-page';
 import { WkWebViewBrowserControl } from '../src/wkwebview-browser-control';
 import { WkWebViewProcess } from '../src/wkwebview-process';
 
-// An explicit path, else `cargo build -p coc-wkwebview`, else the binary `build:native` stages (CI's artifact).
+// An explicit path, else `cargo build -p coc-browser`, else the binary `build:native` stages (CI's artifact).
 const binary = process.env.COC_WKWEBVIEW_PATH || [
-    path.resolve(__dirname, '../../coc-native/rust/target/debug/coc-wkwebview'),
+    path.resolve(__dirname, '../../coc-native/rust/target/debug/coc-browser'),
     path.resolve(__dirname, `../../coc-native/coc-wkwebview.darwin-${process.arch}`),
 ].find(file => fs.existsSync(file)) || '';
 const available = process.platform === 'darwin' && fs.existsSync(binary);

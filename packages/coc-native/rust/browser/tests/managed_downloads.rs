@@ -114,7 +114,7 @@ impl Fixture {
                 let _ = connection.join();
             }
         });
-        let mut child = Command::new(env!("CARGO_BIN_EXE_coc-webview2"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_coc-browser"))
             .arg(root.join("profile"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

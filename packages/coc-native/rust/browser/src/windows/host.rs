@@ -1,4 +1,4 @@
-use crate::{
+use crate::windows::{
     cleanup::complete_cleanup,
     history::HistoryNavigation,
     protocol::{self, allowed_url, allowed_view_id, Bounds, Command},
@@ -279,7 +279,7 @@ impl View {
                     72,
                     30,
                     Some(self.window),
-                    Some(HMENU(1usize as *mut _)),
+                    Some(HMENU(std::ptr::without_provenance_mut(1))),
                     None,
                     None,
                 ) {
@@ -1806,11 +1806,11 @@ fn wire_view(view: &Rc<View>, state: &State) -> Result<()> {
                     if !redirected.as_bool() {
                         *view.activation_url.borrow_mut() = Some(url.clone());
                     }
-                    if crate::clickonce::deployment_url(&url) {
+                    if crate::windows::clickonce::deployment_url(&url) {
                         args.SetCancel(true)?;
                         view.history.borrow_mut().invalidate();
                         let original = view.activation_url.borrow().clone()
-                            .filter(|value| crate::clickonce::valid_url(value))
+                            .filter(|value| crate::windows::clickonce::valid_url(value))
                             .unwrap_or_else(|| url.clone());
                         protocol::emit(json!({ "event": "application", "viewId": view.id, "kind": "navigation", "url": original, "deploymentUrl": url }));
                         view.push();
@@ -2016,11 +2016,11 @@ fn wire_view(view: &Rc<View>, state: &State) -> Result<()> {
                         let mut mime = PWSTR::null();
                         operation.MimeType(&mut mime)?;
                         let mime = CoTaskMemPWSTR::from(mime).to_string();
-                        if crate::clickonce::deployment_download(&url, &mime) {
+                        if crate::windows::clickonce::deployment_download(&url, &mime) {
                             let original = view.activation_url.borrow().clone()
                                 .filter(|value| view.history.borrow().loading()
                                     && *view.requested.borrow() == url
-                                    && crate::clickonce::valid_url(value))
+                                    && crate::windows::clickonce::valid_url(value))
                                 .unwrap_or_else(|| url.clone());
                             view.history.borrow_mut().invalidate();
                             protocol::emit(json!({ "event": "application", "viewId": view.id, "kind": "download", "url": original, "deploymentUrl": url, "mimeType": mime }));
@@ -2170,7 +2170,7 @@ fn wire_view(view: &Rc<View>, state: &State) -> Result<()> {
                 let mut url = PWSTR::null();
                 args.Uri(&mut url)?;
                 let url = CoTaskMemPWSTR::from(url).to_string();
-                if view.click_once_enabled && crate::clickonce::deployment_url(&url) {
+                if view.click_once_enabled && crate::windows::clickonce::deployment_url(&url) {
                     protocol::emit(json!({ "event": "application", "viewId": view.id, "kind": "new-window", "url": url }));
                     return Ok(());
                 }

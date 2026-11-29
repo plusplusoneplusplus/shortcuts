@@ -13,7 +13,7 @@ const skip = (!!process.env.CI && process.env.COC_DESKTOP_E2E !== '1') || (proce
 // The real WKWebView helper: an explicit path, else the local debug build, else the binary
 // `build:native` stages (CI's artifact).
 const wkWebViewHelper = process.env.COC_WKWEBVIEW_PATH || [
-    path.join(here, '../../../coc-native/rust/target/debug/coc-wkwebview'),
+    path.join(here, '../../../coc-native/rust/target/debug/coc-browser'),
     path.join(here, `../../../coc-native/coc-wkwebview.darwin-${process.arch}`),
 ].find(file => existsSync(file));
 const wkWebView = process.platform === 'darwin' && Number(release().split('.')[0]) >= 23 && !!wkWebViewHelper;

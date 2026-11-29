@@ -18,8 +18,8 @@ import { builtBinaryPaths } from '../scripts/ensure-native.mjs';
 import { isStageableBinary, tripleFromBinaryName } from '../../../scripts/stage-native-binaries.mjs';
 
 const helper = process.env.COC_WKWEBVIEW_PATH || [
-    path.resolve('rust', 'target', `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-apple-darwin`, 'debug', 'coc-wkwebview'),
-    path.resolve('rust', 'target', 'debug', 'coc-wkwebview'),
+    path.resolve('rust', 'target', `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-apple-darwin`, 'debug', 'coc-browser'),
+    path.resolve('rust', 'target', 'debug', 'coc-browser'),
 ].find(existsSync) || '';
 
 // Darwin 23 is macOS 14, the first release the helper supports.
@@ -44,6 +44,7 @@ describe('desktop native WKWebView packaging contract', () => {
     });
 
     it('resolves executable artifacts outside ASAR and from staged prebuilts', () => {
+        expect(path.dirname(wkWebViewBinaryCandidates()[0])).toBe(path.resolve(__dirname, '..'));
         const root = path.join('resources', 'app.asar', 'node_modules', 'native');
         const unpacked = path.join('resources', 'app.asar.unpacked', 'node_modules', 'native');
         expect(wkWebViewBinaryCandidates(root, 'arm64')).toEqual([

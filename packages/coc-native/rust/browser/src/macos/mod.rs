@@ -15,7 +15,7 @@ mod profile;
 #[allow(dead_code)]
 mod protocol;
 
-fn main() {
+pub fn run() {
     #[cfg(target_os = "macos")]
     if let Err(error) = host::run() {
         eprintln!("WKWebView host failed: {error}");

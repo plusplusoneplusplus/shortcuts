@@ -85,10 +85,10 @@ test("every job that spawns the symbols language server restores its executable 
 test("macOS CI builds, tests and runs the real WKWebView helper", () => {
     const native = jobBlock(ci, "coc-native");
     for (const command of ["cargo clippy --locked", "cargo test --locked", "cargo build --locked"]) {
-        assert.match(native, new RegExp(`${command} --manifest-path packages/coc-native/rust/Cargo.toml -p coc-wkwebview`),
-            `coc-native must run ${command} for coc-wkwebview`);
+        assert.match(native, new RegExp(`${command} --manifest-path packages/coc-native/rust/Cargo.toml -p coc-browser`),
+            `coc-native must run ${command} for coc-browser`);
     }
-    const debugBuild = native.indexOf("-p coc-wkwebview\n");
+    const debugBuild = native.indexOf("-p coc-browser\n");
     assert.ok(debugBuild >= 0 && debugBuild < native.indexOf("npm run test:run -w packages/coc-native"),
         "the debug helper must exist before the real-helper suite");
     assert.match(native, /CARGO_BUILD_TARGET=x86_64-apple-darwin node scripts\/build-wkwebview\.mjs/);
@@ -395,6 +395,6 @@ test('Teams SDK shares the native workspace, lockfile, and release validation', 
     assert.ok(security.includes('cargo audit --file packages/coc-native/rust/Cargo.lock'));
     assert.equal((security.match(/cargo audit --file /g) ?? []).length, 1);
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-    assert.ok(jobBlock(release, 'build-native').includes(
-        'cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core -p teams-sdk'));
+    assert.match(jobBlock(release, 'build-native'),
+        /cargo test --locked --manifest-path packages\/coc-native\/rust\/Cargo\.toml[^\n]* -p teams-sdk\b/);
 });

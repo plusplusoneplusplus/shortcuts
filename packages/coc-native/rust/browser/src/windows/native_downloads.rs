@@ -1,5 +1,5 @@
 use super::*;
-use crate::download::{self, Lifecycle, NativeState, Progress};
+use crate::windows::download::{self, Lifecycle, NativeState, Progress};
 use std::time::Instant;
 
 #[cfg(test)]
@@ -114,10 +114,12 @@ pub(super) fn retains(downloads: &Downloads, view: &View) -> bool {
 }
 
 fn release_view(downloads: &Downloads, view: &Rc<View>) {
-    if view.closed.get() && !view.closing.get() && !retains(downloads, view) {
-        if view.dispose_controller().is_err() {
-            safe_error();
-        }
+    if view.closed.get()
+        && !view.closing.get()
+        && !retains(downloads, view)
+        && view.dispose_controller().is_err()
+    {
+        safe_error();
     }
 }
 
