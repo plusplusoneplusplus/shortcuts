@@ -1,18 +1,18 @@
-pub use coc_browser_common::cookies::{ImportCookie, SameSite};
+use serde::Deserialize;
+use serde_json::Value;
+pub use skiff::cookies::{ImportCookie, SameSite};
 #[cfg(target_os = "macos")]
-pub use coc_browser_common::transport::output_failed;
-pub use coc_browser_common::transport::{
+pub use skiff::transport::output_failed;
+pub use skiff::transport::{
     write_line, MAX_ANNOTATION_PIXELS, MAX_ANNOTATION_PNG_BYTES, MAX_CAPTURE_REPLY_BYTES,
     MAX_TRANSPORT_BYTES,
 };
-use serde::Deserialize;
-use serde_json::Value;
 use std::io;
 
 pub fn read_command(
     input: &mut impl io::BufRead,
 ) -> io::Result<Option<Result<Command, &'static str>>> {
-    coc_browser_common::transport::read_command(input)
+    skiff::transport::read_command(input)
 }
 
 /// Screen bounds in Electron DIP coordinates (top-left origin), as main supplies them.
@@ -585,7 +585,7 @@ impl Evaluation<'_> {
 
 /// What `eval_body` returns, before running anything, when the page's CSP or Trusted
 /// Types refuse `eval` (page world only; isolated worlds allow it). Never valid JSON.
-pub const EVAL_BLOCKED: &str = "\u{0}coc:eval-blocked";
+pub const EVAL_BLOCKED: &str = "\u{0}skiff:eval-blocked";
 
 /// An `expression_body` that failed to compile is retried as a plain script, whose
 /// completion value WebKit returns (promises are not awaited there).
@@ -601,7 +601,8 @@ pub const RESTORE_FRAME_FOCUS: &str =
 /// Evaluation failure text when WebKit lost an async result because the document went
 /// away (WebKit before macOS 26 reports that as an unsupported result type). It carries
 /// the desktop's stale-context marker, so the desktop treats it as a destroyed context.
-pub const RESULT_LOST: &str = "coc-stale-context: the document changed before the result arrived.";
+pub const RESULT_LOST: &str =
+    "skiff-stale-context: the document changed before the result arrived.";
 
 /// `WKErrorJavaScriptResultTypeIsUnsupported` or `WKErrorJavaScriptAsyncFunctionResultUnreachable`
 /// from an async evaluation, whose body only returns JSON text or null.
@@ -720,7 +721,7 @@ pub fn availability(macos_major: Option<u64>) -> Value {
         Some(major) if major >= 14 => serde_json::json!({ "available": true }),
         _ => serde_json::json!({
             "available": false, "reason": "unsupported-platform",
-            "message": "WKWebView requires macOS 14 or later. Select Electron in Desktop Preferences."
+            "message": "WKWebView requires macOS 14 or later."
         }),
     }
 }
@@ -927,7 +928,7 @@ mod tests {
         let plain = Evaluation { expression: "document.title + \"\\n\"", guard: None, then: None };
         let body = plain.eval_body();
         assert!(body.starts_with(
-            "try { (0, eval)('0'); } catch (error) { if (error instanceof EvalError) return \"\\u0000coc:eval-blocked\"; throw error; }\n"
+            "try { (0, eval)('0'); } catch (error) { if (error instanceof EvalError) return \"\\u0000skiff:eval-blocked\"; throw error; }\n"
         ));
         assert!(body
             .contains("let value = await (0, eval)(\"document.title + \\\"\\\\n\\\"\");\nreturn"));
@@ -986,7 +987,7 @@ mod tests {
         assert!(allowed_url("https://example.test/a?b#c", false));
         assert!(allowed_url("about:blank", true));
         for url in
-            ["about:blank", "file:///etc/passwd", "javascript:alert(1)", "coc://x", "not a url"]
+            ["about:blank", "file:///etc/passwd", "javascript:alert(1)", "skiff://x", "not a url"]
         {
             assert!(!allowed_url(url, false), "{url}");
         }
@@ -1143,7 +1144,7 @@ mod tests {
 
     #[test]
     fn worlds_points_and_screenshot_sizes_are_bounded() {
-        assert!(allowed_world("coc-annotation:1"));
+        assert!(allowed_world("skiff-annotation:1"));
         assert!(!allowed_world("page"));
         assert!(!allowed_world(""));
         assert!(!allowed_world("has space"));

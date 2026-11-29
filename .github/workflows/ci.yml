@@ -235,7 +235,7 @@ jobs:
       # The addon links against Node's symbols; --all-targets is for pure-Rust crates.
       - name: Lint
         run: |
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-browser-common --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff --no-default-features --all-targets -- -D warnings
           cargo clippy --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core --all-targets -- -D warnings
           cargo clippy --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native -- -D warnings
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-sdk --all-targets --all-features -- -D warnings
@@ -247,7 +247,7 @@ jobs:
         run: cargo test --no-fail-fast --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core
 
       - name: Test shared native browser contracts
-        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-browser-common
+        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff --no-default-features
 
       - name: Test standalone authentication SDK
         run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth-sdk -p auth-cli
@@ -283,13 +283,22 @@ jobs:
           cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-cli --no-default-features
           cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-cli --no-default-features --features graph
 
-      # Test portable contracts on every platform and compile the selected backend.
       # The macOS real-helper suite spawns the debug build before npm tests.
       - name: Lint, test and build the native browser helper
         run: |
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-browser --all-targets -- -D warnings
-          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-browser
-          cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-browser
+          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff --all-targets -- -D warnings
+          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff
+          cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff
+
+      # Test portable contracts on every platform and compile the selected backend.
+      - name: Test Skiff outside the CoC workspace
+        shell: bash
+        run: |
+          standalone="$(mktemp -d)"
+          cp -R packages/coc-native/rust/skiff "$standalone/skiff"
+          cp packages/coc-native/rust/Cargo.lock "$standalone/skiff/Cargo.lock"
+          cargo test --offline --manifest-path "$standalone/skiff/Cargo.toml" --target-dir "$GITHUB_WORKSPACE/packages/coc-native/rust/target" --no-default-features
+          cargo build --offline --manifest-path "$standalone/skiff/Cargo.toml" --target-dir "$GITHUB_WORKSPACE/packages/coc-native/rust/target"
 
       - name: Install dependencies
         run: npm ci
@@ -305,7 +314,7 @@ jobs:
         run: |
           rustup target add x86_64-apple-darwin
           CARGO_BUILD_TARGET=x86_64-apple-darwin node scripts/build-wkwebview.mjs
-          test "$(lipo -archs coc-wkwebview.darwin-x64)" = x86_64
+          test "$(lipo -archs skiff.darwin-x64)" = x86_64
 
       # src/native-bindings.ts is generated from the `#[napi]` macros but has to
       # be committed, because `npm run build` is plain tsc and must work with no
@@ -334,11 +343,11 @@ jobs:
           ls packages/coc-native/*.node >/dev/null
           ls packages/coc-native/coc-symbols-lsp.* >/dev/null
           if [ "$RUNNER_OS" = Windows ] && [ "$RUNNER_ARCH" = X64 ]; then
-            test -f packages/coc-native/coc-webview2.win32-x64-msvc.exe
+            test -f packages/coc-native/skiff.win32-x64-msvc.exe
           fi
           if [ "$RUNNER_OS" = macOS ]; then
-            test -f packages/coc-native/coc-wkwebview.darwin-arm64
-            test -f packages/coc-native/coc-wkwebview.darwin-x64
+            test -f packages/coc-native/skiff.darwin-arm64
+            test -f packages/coc-native/skiff.darwin-x64
           fi
 
       # Both artifacts `build:native` produces, for the same reason release.yml
@@ -353,8 +362,8 @@ jobs:
           path: |
             packages/coc-native/*.node
             packages/coc-native/coc-symbols-lsp.*
-            packages/coc-native/coc-webview2.*.exe
-            packages/coc-native/coc-wkwebview.darwin-*
+            packages/coc-native/skiff.*.exe
+            packages/coc-native/skiff.darwin-*
           if-no-files-found: error
           retention-days: 1
 
@@ -938,7 +947,7 @@ jobs:
       # spawned, so without it the engine reports itself unavailable.
       - name: Restore the WKWebView helper's executable bit
         if: runner.os == 'macOS'
-        run: chmod +x packages/coc-native/coc-wkwebview.darwin-*
+        run: chmod +x packages/coc-native/skiff.darwin-*
 
       - name: Build CoC server and SPA browser-control contracts
         run: npm run build -w packages/coc

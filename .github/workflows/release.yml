@@ -133,7 +133,7 @@ jobs:
         run: npm ci
 
       - name: Run Rust unit, Teams SDK and CLI tests
-        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-browser-common -p coc-browser -p coc-native-core -p teams-sdk -p teams-cli -p auth-sdk -p auth-cli --features teams-sdk/graph
+        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff -p coc-native-core -p teams-sdk -p teams-cli -p auth-sdk -p auth-cli --features teams-sdk/graph
 
       - name: Build the addon
         run: npm run build:native -w packages/coc-native
@@ -146,7 +146,7 @@ jobs:
           # release missing it leaves C-family navigation with only clangd.
           ls "packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}"* >/dev/null
           # The macOS WKWebView browser helper ships for both darwin targets.
-          case "${{ matrix.triple }}" in darwin-*) test -f "packages/coc-native/coc-wkwebview.${{ matrix.triple }}" ;; esac
+          case "${{ matrix.triple }}" in darwin-*) test -f "packages/coc-native/skiff.${{ matrix.triple }}" ;; esac
 
       - name: Run N-API boundary and parity tests
         run: npm run test:run -w packages/coc-native
@@ -159,8 +159,8 @@ jobs:
             packages/coc-native/coc-native.${{ matrix.triple }}.node
             packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}
             packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}.exe
-            packages/coc-native/coc-webview2.${{ matrix.triple }}.exe
-            packages/coc-native/coc-wkwebview.${{ matrix.triple }}
+            packages/coc-native/skiff.${{ matrix.triple }}.exe
+            packages/coc-native/skiff.${{ matrix.triple }}
           if-no-files-found: error
           retention-days: 7
 
@@ -214,7 +214,7 @@ jobs:
           node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
           test -f packages/coc-native/prebuilt/darwin-arm64/coc-native.darwin-arm64.node
           test -f packages/coc-native/prebuilt/darwin-arm64/coc-symbols-lsp.darwin-arm64
-          test -f packages/coc-native/prebuilt/darwin-arm64/coc-wkwebview.darwin-arm64
+          test -f packages/coc-native/prebuilt/darwin-arm64/skiff.darwin-arm64
 
       - name: Build macOS distributables
         run: npm run dist:mac
@@ -278,7 +278,7 @@ jobs:
           node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
           test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-native.win32-x64-msvc.node
           test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-symbols-lsp.win32-x64-msvc.exe
-          test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-webview2.win32-x64-msvc.exe
+          test -f packages/coc-native/prebuilt/win32-x64-msvc/skiff.win32-x64-msvc.exe
 
       - name: Build CoC Windows distributable
         run: npm run dist:win

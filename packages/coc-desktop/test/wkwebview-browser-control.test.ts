@@ -6,7 +6,7 @@ import { WkWebViewBrowserControl } from '../src/wkwebview-browser-control';
 
 interface FakeFrame { parent: string | null; owner: number | null; token: string; url: string; name?: string; worlds: Map<string, string>; owned: Set<number> }
 
-/** A fake helper: per-frame documents, each world with its own per-document token, plus the coc-frames world. */
+/** A fake helper: per-frame documents, each world with its own per-document token, plus the skiff-frames world. */
 function fakeHelper() {
     let documents = 0;
     const frameToken = () => (++documents).toString(16).padStart(32, '0');
@@ -35,17 +35,17 @@ function fakeHelper() {
         if (expression.startsWith('({ token:')) return { value: { token: token(frame, world), url: frame.url, origin: new URL(frame.url).origin } };
         if (expression.startsWith('(() => { const key')) return { value: token(frame, world) };
         if (expression === 'document.contentType') return { value: 'text/html' };
-        if (world === 'coc-frames' && expression.startsWith("globalThis[Symbol.for('coc.frame')]?.token")) return { value: frame.token };
-        if (world === 'coc-frames' && expression.includes('frame.owner(')) {
+        if (world === 'skiff-frames' && expression.startsWith("globalThis[Symbol.for('skiff.frame')]?.token")) return { value: frame.token };
+        if (world === 'skiff-frames' && expression.includes('frame.owner(')) {
             const expected = JSON.parse(/frame\.token !== ("[^"]*")\)/.exec(expression)![1]);
-            if (frame.token !== expected) throw new BrowserHostError('evaluation-failed' as never, 'Error: coc-stale-context');
+            if (frame.token !== expected) throw new BrowserHostError('evaluation-failed' as never, 'Error: skiff-stale-context');
             const owner = Number(/frame\.owner\((\d+)\)/.exec(expression)![1]);
             return { value: frame.owned.has(owner) ? { owned: true, value: value(expression, world, frameId) } : { owned: false } };
         }
         if (expression.includes('visualViewport')) return { value: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 300 } };
         if (typeof payload.guard === 'string') {
             const expected = JSON.parse(/!== ("[^"]*")\) throw/.exec(payload.guard)![1]);
-            if (token(frame, world) !== expected) throw new BrowserHostError('evaluation-failed' as never, 'Error: coc-stale-context');
+            if (token(frame, world) !== expected) throw new BrowserHostError('evaluation-failed' as never, 'Error: skiff-stale-context');
         }
         return { value: value(expression, world, frameId) };
     });
@@ -130,10 +130,10 @@ describe('WkWebViewBrowserControl', () => {
         await control.evaluate('value => value', { source: 'a = 1; a', context: 1 });
         const [, payload] = helper.calls.at(-1)!;
         expect(payload).toMatchObject({ expression: 'a = 1; a', world: 'page', then: 'value => value' });
-        expect(payload.guard).toContain('coc-stale-context');
+        expect(payload.guard).toContain('skiff-stale-context');
         for (const [, sent] of helper.calls) expect(JSON.stringify(sent)).not.toContain('eval');
         await control.evaluate('document.title', { context: 1 });
-        expect(helper.calls.at(-1)?.[1]).toMatchObject({ expression: 'document.title', guard: expect.stringContaining('coc-stale-context') });
+        expect(helper.calls.at(-1)?.[1]).toMatchObject({ expression: 'document.title', guard: expect.stringContaining('skiff-stale-context') });
         expect(helper.calls.at(-1)?.[1]).not.toHaveProperty('then');
     });
 
@@ -286,7 +286,7 @@ describe('WkWebViewBrowserControl', () => {
         helper.setValue((expression, world, frame) => ({ world, frame, args: /\.apply\(owner, (.*)\) \}/.exec(expression)?.[1] }));
 
         await expect(control.callOnFrameOwner('main/1', { context: main }, 'function(a){return a}', [true, { x: 1 }]))
-            .resolves.toEqual({ value: { world: 'coc-frames', frame: 'main', args: '[true,{"x":1}]' } });
+            .resolves.toEqual({ value: { world: 'skiff-frames', frame: 'main', args: '[true,{"x":1}]' } });
         expect(helper.calls.at(-1)?.[1]).not.toHaveProperty('frame');
         await expect(control.callOnFrameOwner('main/1/2', { context: child }, 'function(){}', []))
             .resolves.toEqual({ value: expect.objectContaining({ frame: 'main/1' }) });

@@ -103,7 +103,7 @@ describe('WKWebView engine availability', () => {
     });
 
     it.runIf(process.platform === 'darwin')('runs the helper check once and maps an old macOS to unsupported-platform', async () => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-wkwebview-check-'));
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skiff-check-'));
         const counter = path.join(dir, 'count');
         const helper = path.join(dir, 'helper.sh');
         fs.writeFileSync(helper, `#!/bin/sh\necho x >> '${counter}'\necho '{"available":false,"reason":"unsupported-platform"}'\n`, { mode: 0o755 });
@@ -894,7 +894,7 @@ describe('WKWebView profile data', () => {
 describe('WKWebView managed native downloads', () => {
     const downloadId = '00000000-0000-0000-0000-000000000001';
     async function managed(choose: (ownerId: number, filename: string) => Promise<string | undefined>) {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-wkwebview-download-host-'));
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skiff-download-host-'));
         const store = new BrowserDownloadStore(dir);
         const host = new WkWebViewBrowserHost('/data/browser/wkwebview', store, choose, ownerId => ownerId === 7);
         const approval = { current: vi.fn(() => true), dispose: vi.fn() };

@@ -2,7 +2,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::Path;
 
-const LOCK_FILE: &str = ".coc-profile-lock";
+const LOCK_FILE: &str = ".skiff-profile-lock";
 const DATA_STORE_FILE: &str = "data-store-id";
 
 /// Holds the profile for the helper's lifetime. The OS releases the advisory lock
@@ -66,8 +66,7 @@ mod tests {
     use super::*;
 
     fn temporary_profile(name: &str) -> std::path::PathBuf {
-        let path =
-            std::env::temp_dir().join(format!("coc-wkwebview-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("skiff-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         path
     }

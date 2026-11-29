@@ -145,7 +145,7 @@ mod tests {
         let summary = summary(include_bytes!("testdata/self-signed.der")).unwrap();
         assert_eq!(
             summary,
-            json!({ "subject": "coc.test", "issuer": "coc.test", "validStart": 1_794_579_497, "validExpiry": 1_794_665_897 })
+            json!({ "subject": "skiff.test", "issuer": "skiff.test", "validStart": 1_794_579_497, "validExpiry": 1_794_665_897 })
         );
     }
 

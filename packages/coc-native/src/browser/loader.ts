@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { asarUnpackedPath } from '../symbols-lsp';
 
-export const WEBVIEW2_BINARY_NAME = 'coc-webview2.win32-x64-msvc.exe';
+export const WEBVIEW2_BINARY_NAME = 'skiff.win32-x64-msvc.exe';
 
 export function webview2BinaryCandidates(packageRoot = path.resolve(__dirname, '../..')): string[] {
     const root = asarUnpackedPath(packageRoot);
@@ -22,7 +22,7 @@ export function loadWebView2Binary(): string {
 }
 
 export function wkWebViewBinaryName(arch: string = process.arch): string {
-    return `coc-wkwebview.darwin-${arch}`;
+    return `skiff.darwin-${arch}`;
 }
 
 export function wkWebViewBinaryCandidates(packageRoot = path.resolve(__dirname, '../..'), arch: string = process.arch): string[] {

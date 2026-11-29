@@ -25,7 +25,7 @@ fn main() {
         target_os = "linux",
         all(target_os = "windows", target_arch = "x86_64")
     )))]
-    coc_browser_common::transport::emit(serde_json::json!({
+    skiff::transport::emit(serde_json::json!({
         "available": false, "reason": "unsupported-platform",
         "message": "The native browser requires macOS or Windows x64."
     }));

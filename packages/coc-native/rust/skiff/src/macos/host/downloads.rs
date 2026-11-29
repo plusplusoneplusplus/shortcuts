@@ -18,7 +18,7 @@ define_class!(
     /// download are dropped.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "CocBrowserDownloadDelegate"]
+    #[name = "SkiffBrowserDownloadDelegate"]
     #[ivars = DownloadIvars]
     struct DownloadDelegate;
 

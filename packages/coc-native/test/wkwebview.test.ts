@@ -18,8 +18,8 @@ import { builtBinaryPaths } from '../scripts/ensure-native.mjs';
 import { isStageableBinary, tripleFromBinaryName } from '../../../scripts/stage-native-binaries.mjs';
 
 const helper = process.env.COC_WKWEBVIEW_PATH || [
-    path.resolve('rust', 'target', `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-apple-darwin`, 'debug', 'coc-browser'),
-    path.resolve('rust', 'target', 'debug', 'coc-browser'),
+    path.resolve('rust', 'target', `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-apple-darwin`, 'debug', 'skiff'),
+    path.resolve('rust', 'target', 'debug', 'skiff'),
 ].find(existsSync) || '';
 
 // Darwin 23 is macOS 14, the first release the helper supports.
@@ -29,11 +29,11 @@ describe('desktop native WKWebView packaging contract', () => {
     it('builds and ensures the helper only for macOS arm64 and x64', () => {
         for (const arch of ['arm64', 'x64']) {
             expect(supportsWkWebView('darwin', arch)).toBe(true);
-            expect(builtBinaryPaths('package', 'darwin', arch)).toContain(path.join('package', `coc-wkwebview.darwin-${arch}`));
+            expect(builtBinaryPaths('package', 'darwin', arch)).toContain(path.join('package', `skiff.darwin-${arch}`));
         }
         for (const [platform, arch] of [['linux', 'x64'], ['win32', 'x64'], ['darwin', 'ia32']]) {
             expect(supportsWkWebView(platform, arch)).toBe(false);
-            expect(builtBinaryPaths('package', platform, arch).some((file: string) => path.basename(file).startsWith('coc-wkwebview'))).toBe(false);
+            expect(builtBinaryPaths('package', platform, arch).some((file: string) => path.basename(file).startsWith('skiff.darwin-'))).toBe(false);
         }
     });
 
@@ -48,17 +48,17 @@ describe('desktop native WKWebView packaging contract', () => {
         const root = path.join('resources', 'app.asar', 'node_modules', 'native');
         const unpacked = path.join('resources', 'app.asar.unpacked', 'node_modules', 'native');
         expect(wkWebViewBinaryCandidates(root, 'arm64')).toEqual([
-            path.join(unpacked, 'coc-wkwebview.darwin-arm64'),
-            path.join(unpacked, 'prebuilt', 'darwin-arm64', 'coc-wkwebview.darwin-arm64'),
+            path.join(unpacked, 'skiff.darwin-arm64'),
+            path.join(unpacked, 'prebuilt', 'darwin-arm64', 'skiff.darwin-arm64'),
         ]);
     });
 
     it('stages both darwin helpers under their exact targets', () => {
         for (const arch of ['arm64', 'x64']) {
-            expect(isStageableBinary(`coc-wkwebview.darwin-${arch}`)).toBe(true);
-            expect(tripleFromBinaryName(`coc-wkwebview.darwin-${arch}`)).toBe(`darwin-${arch}`);
+            expect(isStageableBinary(`skiff.darwin-${arch}`)).toBe(true);
+            expect(tripleFromBinaryName(`skiff.darwin-${arch}`)).toBe(`darwin-${arch}`);
         }
-        expect(tripleFromBinaryName('coc-wkwebview.linux-x64-gnu')).toBeNull();
+        expect(tripleFromBinaryName('skiff.linux-x64-gnu')).toBeNull();
     });
 
     it.skipIf(process.platform !== 'darwin' || !helper)('reports availability and answers the stdio handshake', () => {
@@ -68,14 +68,14 @@ describe('desktop native WKWebView packaging contract', () => {
             ? { available: true }
             : expect.objectContaining({ available: false, reason: 'unsupported-platform' }));
         if (!supportedMacos) {return;}
-        const profile = path.join(os.tmpdir(), `coc-wkwebview-test-${process.pid}`);
+        const profile = path.join(os.tmpdir(), `skiff-test-${process.pid}`);
         const run = spawnSync(helper, [profile], { input: '{"id":1,"op":"quit"}\n', encoding: 'utf8', timeout: 10_000 });
         expect(run.status).toBe(0);
         expect(run.stdout.trim().split('\n').map(line => JSON.parse(line))).toEqual([{ event: 'ready' }, { id: 1, ok: true }]);
     });
 
     it.skipIf(!supportedMacos || !helper)('places overlay panels from main-pushed bounds, parent state and background control', async () => {
-        const profile = path.join(os.tmpdir(), `coc-wkwebview-overlay-${process.pid}`);
+        const profile = path.join(os.tmpdir(), `skiff-overlay-${process.pid}`);
         const child = spawn(helper, [profile], { stdio: ['pipe', 'pipe', 'inherit'] });
         const lines = readline.createInterface({ input: child.stdout });
         const pending = new Map<number, (reply: any) => void>();
@@ -143,7 +143,7 @@ describe('desktop native WKWebView packaging contract', () => {
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-        const profile = path.join(os.tmpdir(), `coc-wkwebview-nav-${process.pid}`);
+        const profile = path.join(os.tmpdir(), `skiff-nav-${process.pid}`);
         const child = spawn(helper, [profile], { stdio: ['pipe', 'pipe', 'inherit'] });
         const lines = readline.createInterface({ input: child.stdout });
         const pending = new Map<number, (reply: any) => void>();
@@ -268,7 +268,7 @@ describe('desktop native WKWebView packaging contract', () => {
         const ip = `http://127.0.0.1:${port}`;
         const named = `http://localhost:${port}`;
         const loopback = `http://[::1]:${port}`;
-        const helperRun = runHelper(`coc-wkwebview-gate-${process.pid}`);
+        const helperRun = runHelper(`skiff-gate-${process.pid}`);
         const { events, send, waitFor } = helperRun;
         const page = async () => (await send({ op: 'view-state', viewId: 'v1' })).result.page;
         const go = (url: string) => send({ op: 'evaluate', viewId: 'v1', expression: `location.href = ${JSON.stringify(url)}` });
@@ -381,7 +381,7 @@ describe('desktop native WKWebView packaging contract', () => {
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-        const helperRun = runHelper(`coc-wkwebview-csp-${process.pid}`);
+        const helperRun = runHelper(`skiff-csp-${process.pid}`);
         const { send, waitFor } = helperRun;
         const evaluate = (expression: string, world?: string) => send({ op: 'evaluate', viewId: 'v1', expression, ...(world ? { world } : {}) });
         try {
@@ -410,8 +410,8 @@ describe('desktop native WKWebView packaging contract', () => {
                 expect(await extra('globalThis.n = 2; globalThis.n * 3', { then })).toMatchObject({ ok: true, result: { value: { got: 6 } } });
                 expect(await extra('undefined', { then: 'value => [value]' })).toMatchObject({ ok: true, result: { value: [null] } });
                 for (const expression of ['globalThis.guarded = 1', 'globalThis.guarded = 1; 2']) {
-                    expect(await extra(expression, { guard: 'throw new Error("coc-stale-context");', then }))
-                        .toMatchObject({ ok: false, reason: 'evaluation-failed', message: expect.stringContaining('coc-stale-context') });
+                    expect(await extra(expression, { guard: 'throw new Error("skiff-stale-context");', then }))
+                        .toMatchObject({ ok: false, reason: 'evaluation-failed', message: expect.stringContaining('skiff-stale-context') });
                 }
                 expect((await evaluate('typeof globalThis.guarded', world)).result.value).toBe('undefined');
                 expect(await extra('globalThis.n', { guard: 'if (false) throw 0;', then })).toMatchObject({ ok: true, result: { value: { got: 2 } } });
@@ -434,7 +434,7 @@ describe('desktop native WKWebView packaging contract', () => {
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-        const helperRun = runHelper(`coc-wkwebview-popup-${process.pid}`);
+        const helperRun = runHelper(`skiff-popup-${process.pid}`);
         const { events, send, waitFor } = helperRun;
         try {
             await helperRun.ready;
@@ -503,7 +503,7 @@ describe('desktop native WKWebView packaging contract', () => {
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-        const name = `coc-wkwebview-cookies-${process.pid}`;
+        const name = `skiff-cookies-${process.pid}`;
         let run = runHelper(name);
         try {
             await run.ready;
@@ -555,7 +555,7 @@ describe('desktop native WKWebView packaging contract', () => {
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-        const name = `coc-wkwebview-cookie-quit-${process.pid}`;
+        const name = `skiff-cookie-quit-${process.pid}`;
         rmSync(path.join(os.tmpdir(), name), { recursive: true, force: true });
         let run = runHelper(name);
         try {
@@ -581,7 +581,7 @@ describe('desktop native WKWebView packaging contract', () => {
 
     it.skipIf(!supportedMacos || !helper)('reports certificate rejections and no certificate for plain HTTP in site info', async () => {
         // A throwaway self-signed certificate; macOS ships openssl (LibreSSL).
-        const dir = mkdtempSync(path.join(os.tmpdir(), 'coc-wkwebview-tls-'));
+        const dir = mkdtempSync(path.join(os.tmpdir(), 'skiff-tls-'));
         const fixture = (file: string) => readFileSync(path.join(dir, file));
         expect(spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=127.0.0.1',
             '-keyout', path.join(dir, 'wkwebview-self-signed.key'), '-out', path.join(dir, 'wkwebview-self-signed.crt')]).status).toBe(0);
@@ -591,7 +591,7 @@ describe('desktop native WKWebView packaging contract', () => {
         await Promise.all([secure, plain].map(server => new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))));
         const secureUrl = `https://127.0.0.1:${(secure.address() as AddressInfo).port}/`;
         const plainUrl = `http://127.0.0.1:${(plain.address() as AddressInfo).port}/`;
-        const run = runHelper(`coc-wkwebview-site-${process.pid}`);
+        const run = runHelper(`skiff-site-${process.pid}`);
         try {
             await run.ready;
             // WebKit rejects the self-signed certificate: the helper has no way past it.
@@ -634,8 +634,8 @@ describe('desktop native WKWebView packaging contract', () => {
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-        const dir = mkdtempSync(path.join(os.tmpdir(), 'coc-wkwebview-downloads-'));
-        const run = runHelper(`coc-wkwebview-downloads-${process.pid}`);
+        const dir = mkdtempSync(path.join(os.tmpdir(), 'skiff-downloads-'));
+        const run = runHelper(`skiff-downloads-${process.pid}`);
         const download = async (url: string) => {
             const from = run.events.length;
             await run.send({ op: 'navigate', viewId: 'dl', url });
@@ -731,7 +731,7 @@ describe('desktop native WKWebView packaging contract', () => {
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-        const helperRun = runHelper(`coc-wkwebview-control-${process.pid}`);
+        const helperRun = runHelper(`skiff-control-${process.pid}`);
         const { send, waitFor } = helperRun;
         const evaluate = async (expression: string, world = 'page') => {
             const reply = await send({ op: 'evaluate', viewId: 'v1', expression, world });
@@ -878,7 +878,7 @@ describe('desktop native WKWebView packaging contract', () => {
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-        const helperRun = runHelper(`coc-wkwebview-frames-${process.pid}`);
+        const helperRun = runHelper(`skiff-frames-${process.pid}`);
         const { events, send, waitFor } = helperRun;
         const navigated = (url: string, from = 0) => waitFor(event => event.event === 'frame-navigated' && event.url === url, from);
         try {
@@ -898,15 +898,15 @@ describe('desktop native WKWebView packaging contract', () => {
             // Evaluation runs in the chosen frame, in any world.
             expect(await send({ op: 'evaluate', viewId: 'v1', frame: leaf.frameId, expression: 'location.href', world: 'page' }))
                 .toMatchObject({ ok: true, result: { value: `${cross}/leaf` } });
-            expect(await send({ op: 'evaluate', viewId: 'v1', frame: child.frameId, expression: "globalThis[Symbol.for('coc.frame')].token", world: 'coc-frames' }))
+            expect(await send({ op: 'evaluate', viewId: 'v1', frame: child.frameId, expression: "globalThis[Symbol.for('skiff.frame')].token", world: 'skiff-frames' }))
                 .toMatchObject({ ok: true, result: { value: child.token } });
             expect(await send({ op: 'evaluate', viewId: 'v1', frame: 'main', expression: 'location.href' }))
                 .toMatchObject({ ok: true, result: { value: `${origin}/top` } });
             // The parent document resolves the owner element of its child frames.
-            expect(await send({ op: 'evaluate', viewId: 'v1', expression: `globalThis[Symbol.for('coc.frame')].owner(${child.owner}).id`, world: 'coc-frames' }))
+            expect(await send({ op: 'evaluate', viewId: 'v1', expression: `globalThis[Symbol.for('skiff.frame')].owner(${child.owner}).id`, world: 'skiff-frames' }))
                 .toMatchObject({ ok: true, result: { value: 'x' } });
             // Page scripts cannot reach the tracking handler or the frame world's globals.
-            expect(await send({ op: 'evaluate', viewId: 'v1', expression: "[typeof window.webkit?.messageHandlers?.cocFrames, typeof globalThis[Symbol.for('coc.frame')]]", world: 'page' }))
+            expect(await send({ op: 'evaluate', viewId: 'v1', expression: "[typeof window.webkit?.messageHandlers?.skiffFrames, typeof globalThis[Symbol.for('skiff.frame')]]", world: 'page' }))
                 .toMatchObject({ ok: true, result: { value: ['undefined', 'undefined'] } });
             expect(await send({ op: 'evaluate', viewId: 'v1', frame: 'main/99', expression: '1' }))
                 .toMatchObject({ ok: false, message: 'No frame for given id found.' });

@@ -14,37 +14,37 @@ const MAX_DEPTH: usize = 9;
 const MAX_DOCUMENTS: usize = 512;
 
 /// Content world the tracking script runs in; page scripts cannot reach it.
-pub const FRAME_WORLD: &str = "coc-frames";
+pub const FRAME_WORLD: &str = "skiff-frames";
 /// Script message handler, registered for the frame world only.
-pub const FRAME_HANDLER: &str = "cocFrames";
+pub const FRAME_HANDLER: &str = "skiffFrames";
 
 /// Document-start script for every frame. It names the document with a random token,
 /// reports it, tells its parent window the token, and maps child tokens it hears back
 /// to its own frame elements. `owner(id)` resolves an owner element for control calls.
 pub const FRAME_SCRIPT: &str = r#"(() => {
-const key = Symbol.for('coc.frame');
+const key = Symbol.for('skiff.frame');
 if (Object.prototype.hasOwnProperty.call(globalThis, key)) return;
 const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
 const owners = new Map();
 const ids = new WeakMap();
 let next = 0;
-const post = message => { try { window.webkit.messageHandlers.cocFrames.postMessage(JSON.stringify(message)); } catch {} };
+const post = message => { try { window.webkit.messageHandlers.skiffFrames.postMessage(JSON.stringify(message)); } catch {} };
 Object.defineProperty(globalThis, key, { value: Object.freeze({ token, owner: id => owners.get(id)?.deref() }) });
 post({ kind: 'document', token, url: location.href, origin: location.origin, name: String(window.name).slice(0, 1024) });
 addEventListener('message', event => {
   const data = event.data;
-  if (!data || typeof data !== 'object' || typeof data.cocFrameChild !== 'string' || !event.source) return;
+  if (!data || typeof data !== 'object' || typeof data.skiffFrameChild !== 'string' || !event.source) return;
   for (const element of document.querySelectorAll('iframe,frame')) {
     if (element.contentWindow !== event.source) continue;
     let id = ids.get(element);
     if (id === undefined) { id = ++next; ids.set(element, id); }
     owners.set(id, new WeakRef(element));
-    post({ kind: 'child', token, child: data.cocFrameChild, owner: id });
+    post({ kind: 'child', token, child: data.skiffFrameChild, owner: id });
     return;
   }
 }, true);
 addEventListener('pagehide', () => post({ kind: 'gone', token }), true);
-if (window.parent !== window) window.parent.postMessage({ cocFrameChild: token }, '*');
+if (window.parent !== window) window.parent.postMessage({ skiffFrameChild: token }, '*');
 })();"#;
 
 /// One validated message from the tracking script.

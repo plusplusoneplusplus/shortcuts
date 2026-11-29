@@ -122,7 +122,7 @@ define_class!(
     /// after an explicit focus. It never becomes main, so it never activates the helper.
     #[unsafe(super(NSPanel, NSWindow, NSResponder, objc2_foundation::NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "CocBrowserPanel"]
+    #[name = "SkiffBrowserPanel"]
     #[ivars = PanelIvars]
     struct BrowserPanel;
 
@@ -195,7 +195,7 @@ define_class!(
     /// resolves the view per callback, so a closed view's late callbacks are dropped.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "CocBrowserNavigationDelegate"]
+    #[name = "SkiffBrowserNavigationDelegate"]
     #[ivars = DelegateIvars]
     struct NavigationDelegate;
 
@@ -370,7 +370,7 @@ define_class!(
     /// the message's web view (popups share their opener's content controller).
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "CocBrowserFrameMessages"]
+    #[name = "SkiffBrowserFrameMessages"]
     struct FrameMessages;
 
     unsafe impl NSObjectProtocol for FrameMessages {}

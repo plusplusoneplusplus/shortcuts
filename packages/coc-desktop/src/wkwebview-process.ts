@@ -3,7 +3,7 @@ import { BrowserHostError } from './browser-host-contract';
 import type { BrowserFailureReason } from './browser-view-policy';
 
 /**
- * Stdio JSON-line transport to the macOS `coc-wkwebview` helper. The helper speaks the
+ * Stdio JSON-line transport to the macOS `skiff` helper. The helper speaks the
  * shared native framing (ready handshake, id-first replies, 1 MiB frames).
  */
 export class WkWebViewProcess extends NativeBrowserProcess<BrowserHostError> {

@@ -1,22 +1,22 @@
-pub use coc_browser_common::cookies::ImportCookie;
-#[cfg(any(test, all(target_os = "windows", target_arch = "x86_64")))]
-pub use coc_browser_common::cookies::SameSite;
-pub use coc_browser_common::transport::{
-    emit, MAX_ANNOTATION_PIXELS, MAX_ANNOTATION_PNG_BYTES, MAX_FAVICON_BYTES,
-};
 use serde::Deserialize;
 use serde_json::Value;
+pub use skiff::cookies::ImportCookie;
+#[cfg(any(test, all(target_os = "windows", target_arch = "x86_64")))]
+pub use skiff::cookies::SameSite;
+pub use skiff::transport::{
+    emit, MAX_ANNOTATION_PIXELS, MAX_ANNOTATION_PNG_BYTES, MAX_FAVICON_BYTES,
+};
 use std::io;
 
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-pub use coc_browser_common::transport::output_failed;
+pub use skiff::transport::output_failed;
 #[cfg(test)]
-use coc_browser_common::transport::MAX_TRANSPORT_BYTES;
+use skiff::transport::MAX_TRANSPORT_BYTES;
 
 pub fn read_command(
     input: &mut impl io::BufRead,
 ) -> io::Result<Option<Result<Command, &'static str>>> {
-    coc_browser_common::transport::read_command(input)
+    skiff::transport::read_command(input)
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]

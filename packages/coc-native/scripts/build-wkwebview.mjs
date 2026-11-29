@@ -8,7 +8,7 @@ const TARGET_ARCH = { 'aarch64-apple-darwin': 'arm64', 'x86_64-apple-darwin': 'x
 
 /** Name the resolver looks for. Must agree with `src/wkwebview.ts`. */
 export function wkWebViewBinaryName(arch = process.arch) {
-    return `coc-wkwebview.darwin-${arch}`;
+    return `skiff.darwin-${arch}`;
 }
 
 export function supportsWkWebView(platform = process.platform, arch = process.arch) {
@@ -17,11 +17,11 @@ export function supportsWkWebView(platform = process.platform, arch = process.ar
 
 export function buildWkWebView({ profile = 'release', target = process.env.CARGO_BUILD_TARGET } = {}) {
     if (!supportsWkWebView() || (target && !TARGET_ARCH[target])) return;
-    const args = ['build', '--manifest-path', path.join('rust', 'Cargo.toml'), '-p', 'coc-browser'];
+    const args = ['build', '--manifest-path', path.join('rust', 'Cargo.toml'), '-p', 'skiff'];
     if (profile === 'release') args.push('--release');
     if (target) args.push('--target', target);
     execFileSync('cargo', args, { cwd: packageRoot, stdio: 'inherit' });
-    const source = path.join(packageRoot, 'rust', 'target', ...(target ? [target] : []), profile, 'coc-browser');
+    const source = path.join(packageRoot, 'rust', 'target', ...(target ? [target] : []), profile, 'skiff');
     fs.copyFileSync(source, path.join(packageRoot, wkWebViewBinaryName(target ? TARGET_ARCH[target] : process.arch)));
 }
 

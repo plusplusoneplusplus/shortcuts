@@ -19,8 +19,8 @@
     "prebuilt",
     "*.node",
     "coc-symbols-lsp.*",
-    "coc-webview2.*.exe",
-    "coc-wkwebview.darwin-*"
+    "skiff.*.exe",
+    "skiff.darwin-*"
   ],
   "scripts": {
     "build": "tsc",

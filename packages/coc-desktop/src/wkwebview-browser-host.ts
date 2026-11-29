@@ -86,7 +86,7 @@ export function wkWebViewParentWindow(window: Pick<BrowserWindow, 'getMediaSourc
 }
 
 /**
- * macOS WKWebView engine. Each tab is a borderless panel owned by the `coc-wkwebview` helper,
+ * macOS WKWebView engine. Each tab is a borderless panel owned by the `skiff` helper,
  * placed over the owner window at screen coordinates main pushes.
  */
 export class WkWebViewBrowserHost implements BrowserEngineHost {

@@ -884,7 +884,7 @@ pub fn run() -> HostResult<()> {
         .read(true)
         .write(true)
         .share_mode(0)
-        .open(Path::new(&profile).join(".coc-profile-lock"))
+        .open(Path::new(&profile).join(".skiff-profile-lock"))
     {
         Ok(lock) => lock,
         Err(error) => {
@@ -897,7 +897,7 @@ pub fn run() -> HostResult<()> {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
         let class = WNDCLASSW {
             lpfnWndProc: Some(window_proc),
-            lpszClassName: w!("CoCBrowserHost"),
+            lpszClassName: w!("SkiffBrowserHost"),
             hbrBackground: GetSysColorBrush(COLOR_WINDOW),
             ..Default::default()
         };
@@ -1516,7 +1516,7 @@ fn start_controller(state: &State, command: Command, popup: Option<PopupRequest>
     let window = match unsafe {
         CreateWindowExW(
             Default::default(),
-            w!("CoCBrowserHost"),
+            w!("SkiffBrowserHost"),
             w!("Browser"),
             style,
             frame.left,
@@ -1971,20 +1971,28 @@ fn wire_view(view: &Rc<View>, state: &State) -> Result<()> {
             &mut token,
         )?;
         let weak = Rc::downgrade(view);
-        view.webview.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move |_, args| {
-            if let Some(view) = weak.upgrade() {
-                let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
-                if let Some(args) = args { let _ = args.ProcessFailedKind(&mut kind); }
-                if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
-                    if let Some(host) = view.host.upgrade() {
-                        let downloads = host.borrow().downloads.clone();
-                        native_downloads::fail_all(&downloads);
+        view.webview.add_ProcessFailed(
+            &ProcessFailedEventHandler::create(Box::new(move |_, args| {
+                if let Some(view) = weak.upgrade() {
+                    let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
+                    if let Some(args) = args {
+                        let _ = args.ProcessFailedKind(&mut kind);
                     }
+                    if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
+                        if let Some(host) = view.host.upgrade() {
+                            let downloads = host.borrow().downloads.clone();
+                            native_downloads::fail_all(&downloads);
+                        }
+                    }
+                    view.fail(
+                        "runtime-crashed",
+                        format!("WebView2 process failed ({}). Retry.", kind.0),
+                    );
                 }
-                view.fail("runtime-crashed", format!("WebView2 process failed ({}). Retry or select Electron in Desktop Preferences.", kind.0));
-            }
-            Ok(())
-        })), &mut token)?;
+                Ok(())
+            })),
+            &mut token,
+        )?;
         let weak = Rc::downgrade(view);
         view.controller.add_GotFocus(
             &FocusChangedEventHandler::create(Box::new(move |_, _| {

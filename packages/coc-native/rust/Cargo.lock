@@ -380,36 +380,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "coc-browser"
-version = "0.1.0"
-dependencies = [
- "block2",
- "coc-browser-common",
- "dispatch2",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation",
- "objc2-security",
- "objc2-web-kit",
- "serde",
- "serde_json",
- "url",
- "webview2-com",
- "windows",
-]
-
-[[package]]
-name = "coc-browser-common"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "url",
-]
-
-[[package]]
 name = "coc-native"
 version = "0.1.0"
 dependencies = [
@@ -3423,6 +3393,26 @@ checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
 dependencies = [
  "errno",
  "libc",
+]
+
+[[package]]
+name = "skiff"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "dispatch2",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-security",
+ "objc2-web-kit",
+ "serde",
+ "serde_json",
+ "url",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-pub use coc_browser_common::downloads::*;
+pub use skiff::downloads::*;
 
 /// The desktop main process supplies the native dialog's path, never a page or renderer.
 pub fn allowed_destination(value: &str) -> bool {
