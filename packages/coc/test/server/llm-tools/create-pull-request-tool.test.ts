@@ -2,7 +2,10 @@
  * `create_pull_request` LLM tool: calls the shared create-PR service with the
  * chat's own repo and writes the chat ↔ PR binding for the calling process.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase, resolveCanonicalOriginId, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { createCreatePullRequestTool } from '../../../src/server/llm-tools/create-pull-request-tool';
@@ -50,6 +53,105 @@ describe('create_pull_request tool', () => {
         db = new Database(':memory:');
         initializeDatabase(db);
         store = { getDatabase: () => db, getWorkspaces: async () => [workspace()] };
+    });
+
+    describe('repository selection', () => {
+        let dataDir: string;
+        let members: WorkspaceInfo[];
+        const groupId = 'group-coc';
+        function membership(ids = members.map(member => member.id), readOnlyMembers: string[] = []) {
+            fs.writeFileSync(path.join(dataDir, 'repos', groupId, 'group.json'),
+                JSON.stringify({ name: 'CoC', members: ids, readOnlyMembers }));
+        }
+        function makeTool(workspaceId = groupId) {
+            const service = vi.fn(async (_input: CreatePullRequestInput) => RESULT);
+            const createTrigger = vi.fn(async () => ({ id: 'monitor', status: 'active', event: { monitor: 'ci-failure', repairScope: 'ci-and-conflicts' } }));
+            const { tool } = createCreatePullRequestTool({ workspaceId, processId: PROCESS_ID,
+                workingDirectory: workspaceId === groupId ? path.join(dataDir, 'repos', groupId) : path.join(dataDir, 'worktree'), dataDir, store,
+                createPullRequest: service, getCreateTrigger: () => createTrigger as any });
+            return { tool, service, createTrigger };
+        }
+        beforeEach(() => {
+            dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pr-selection-'));
+            fs.mkdirSync(path.join(dataDir, 'repos', groupId), { recursive: true });
+            members = [workspace({ rootPath: path.join(dataDir, 'shortcuts') }),
+                workspace({ id: 'ws-tiptap', rootPath: path.join(dataDir, 'tiptap'), remoteUrl: 'https://github.com/example/tiptap.git' })];
+            members.forEach(member => fs.mkdirSync(member.rootPath));
+            store.getWorkspaces = async () => [...members, workspace({ id: groupId, virtual: true,
+                rootPath: path.join(dataDir, 'repos', groupId) }), workspace({ id: 'ws-outsider' })];
+            membership();
+        });
+        afterEach(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+
+        it.each([0, 1])('routes range, base and PR ownership to selected member %s', async index => {
+            const { tool, service, createTrigger } = makeTool();
+            const selected = members[index];
+            expect(await invoke(tool, { title: 'Submit member', repositoryWorkspaceId: selected.id,
+                commits: ['base..head'], base: 'develop', autoFix: true })).toMatchObject({ success: true, bound: true, autoFix: { enabled: true } });
+            expect(service).toHaveBeenCalledExactlyOnceWith({ repoRoot: fs.realpathSync.native(selected.rootPath),
+                title: 'Submit member', commits: ['base..head'], base: 'develop' });
+            const originId = resolveCanonicalOriginId({ workspaceId: selected.id, remoteUrl: selected.remoteUrl });
+            expect(rows()).toEqual([{ workspace_id: originId, pr_id: '77', task_id: BARE_TASK_ID }]);
+            expect(createTrigger).toHaveBeenCalledWith(groupId, expect.objectContaining({ processId: PROCESS_ID,
+                event: expect.objectContaining({ originId }) }), true);
+        });
+        it('requires explicit selection among multiple members', async () => {
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T', commits: ['base..head'] })).toMatchObject({
+                success: false, code: 'repository-selection-required', repositoryWorkspaceIds: members.map(member => member.id) });
+            expect(service).not.toHaveBeenCalled();
+            expect(rows()).toEqual([]);
+        });
+        it.each(['unknown', 'shortcuts', 'group-coc', 'ws-outsider'])('rejects invalid/non-member selector %s', async repositoryWorkspaceId => {
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T', repositoryWorkspaceId })).toMatchObject({ success: false, code: 'invalid-repository' });
+            expect(service).not.toHaveBeenCalled();
+            expect(rows()).toEqual([]);
+        });
+        it.each(['readonly', 'removed', 'missing', 'virtual', 'overlap', 'unavailable'])('rejects inaccessible member: %s', async state => {
+            if (state === 'readonly') membership(undefined, [WORKSPACE_ID]);
+            if (state === 'removed') members = members.slice(1);
+            if (state === 'missing') fs.rmSync(members[0].rootPath, { recursive: true });
+            if (state === 'virtual') members[0].virtual = true;
+            if (state === 'overlap') { members[1].rootPath = members[0].rootPath; membership(undefined, [members[1].id]); }
+            if (state === 'unavailable') fs.unlinkSync(path.join(dataDir, 'repos', groupId, 'group.json'));
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T', repositoryWorkspaceId: WORKSPACE_ID })).toMatchObject({ success: false, code: 'invalid-repository' });
+            expect(service).not.toHaveBeenCalled();
+        });
+        it('requires a selection when the group is empty', async () => {
+            membership([]);
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T' })).toMatchObject({ success: false, code: 'repository-selection-required' });
+            expect(service).not.toHaveBeenCalled();
+        });
+        it('rechecks membership on each invocation', async () => {
+            const { tool, service } = makeTool();
+            membership([members[1].id]);
+            expect(await invoke(tool, { title: 'T', repositoryWorkspaceId: WORKSPACE_ID })).toMatchObject({ success: false, code: 'invalid-repository' });
+            expect(service).not.toHaveBeenCalled();
+        });
+        it('uses the sole member when omitted', async () => {
+            membership([WORKSPACE_ID]);
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T' })).toMatchObject({ success: true });
+            expect(service).toHaveBeenCalledWith({ title: 'T', repoRoot: fs.realpathSync.native(members[0].rootPath) });
+        });
+        it.each([undefined, WORKSPACE_ID])('preserves single-repo cwd with selector %s', async repositoryWorkspaceId => {
+            const { tool, service } = makeTool(WORKSPACE_ID);
+            expect(await invoke(tool, { title: 'T', repositoryWorkspaceId })).toMatchObject({ success: true });
+            expect(service).toHaveBeenCalledWith({ title: 'T', repoRoot: path.join(dataDir, 'worktree') });
+        });
+        it('rejects another workspace from a single-repo chat', async () => {
+            const { tool, service } = makeTool(WORKSPACE_ID);
+            expect(await invoke(tool, { title: 'T', repositoryWorkspaceId: members[1].id })).toMatchObject({ success: false, code: 'invalid-repository' });
+            expect(service).not.toHaveBeenCalled();
+        });
+        it.each(['', ' ', 42, ['ws-shortcuts']])('rejects malformed selector %s', async repositoryWorkspaceId => {
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T', repositoryWorkspaceId })).toMatchObject({ success: false, code: 'invalid-input' });
+            expect(service).not.toHaveBeenCalled();
+        });
     });
 
     it('guides review-focused PR bodies while retaining exact submission evidence', () => {

@@ -407,7 +407,7 @@ async function updateRepoGroupUnlocked(
  */
 export async function resolveRepoGroupMembers(
     dataDir: string,
-    store: ProcessStore,
+    store: Pick<ProcessStore, 'getWorkspaces'>,
     groupId: string,
     options: { strict?: boolean } = {},
 ): Promise<RepoGroupMember[]> {

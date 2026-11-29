@@ -23,6 +23,7 @@ describe('buildSubmitPrPrompt', () => {
     it('asks for create_pull_request on the exact resolved range with auto-fix on', () => {
         const prompt = buildSubmitPrPrompt('ws-a', range);
         expect(prompt).toContain('Repository workspace: ws-a');
+        expect(prompt).toContain('create_pull_request with repositoryWorkspaceId: "ws-a"');
         expect(prompt).toContain('`feature/x`');
         expect(prompt).toContain('commits ["base1..head2"] and autoFix: true');
     });
@@ -41,6 +42,15 @@ describe('BranchSubmitPrButton', () => {
         fireEvent.click(screen.getByTestId('branch-range-submit-pr-btn'));
         await waitFor(() => expect(screen.getByTestId('branch-range-submit-pr-btn').textContent).toBe('PR requested'));
         expect(chat.current.send).toHaveBeenCalledWith(buildSubmitPrPrompt('ws-a', range), false);
+    });
+
+    it('carries a changed group member selection into the generated tool request', async () => {
+        chat.current.send.mockResolvedValue(undefined);
+        const view = render(<BranchSubmitPrButton workspaceId="ws-shortcuts" range={range} />);
+        view.rerender(<BranchSubmitPrButton workspaceId="ws-tiptap" range={range} />);
+        fireEvent.click(screen.getByTestId('branch-range-submit-pr-btn'));
+        await waitFor(() => expect(chat.current.send).toHaveBeenCalledWith(
+            expect.stringContaining('create_pull_request with repositoryWorkspaceId: "ws-tiptap", commits ["base1..head2"]'), false));
     });
 
     it('confirms before switching an Ask chat to Autopilot', async () => {

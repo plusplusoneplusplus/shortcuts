@@ -22,7 +22,7 @@ export function buildSubmitPrPrompt(workspaceId: string, range: BranchRangeInfo)
         `Repository workspace: ${workspaceId}`,
         '',
         `Submit the ${range.commitCount} commit(s) on \`${branch}\` (compared with \`${range.baseRef}\`) as a pull request.`,
-        `Call create_pull_request with commits ["${base}..${head}"] and autoFix: true.`,
+        `Call create_pull_request with repositoryWorkspaceId: ${JSON.stringify(workspaceId)}, commits ["${base}..${head}"] and autoFix: true.`,
         'Write a clear title and body from the commits. If the cherry-pick conflicts, report the conflict and stop.',
     ].join('\n');
 }

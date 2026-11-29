@@ -190,7 +190,7 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
     {
         name: 'create_pull_request',
         label: 'Create Pull Request',
-        description: 'Opens a GitHub or Azure DevOps pull request for this chat\'s repo and links it to the chat. Autopilot only; used only when you ask for a PR.',
+        description: 'Opens a GitHub or Azure DevOps pull request for this chat\'s repo or an explicitly selected writable group member and links it to the chat. Autopilot only; used only when you ask for a PR.',
         // Outward-facing side effect; keep it a visible single call.
         enabledByDefault: true, scriptable: false,
     },

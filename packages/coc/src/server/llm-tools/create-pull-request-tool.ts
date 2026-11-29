@@ -2,18 +2,19 @@
  * Factory for the `create_pull_request` LLM tool.
  *
  * Creates a GitHub (`gh`) or Azure DevOps (`az repos`) pull request for the
- * calling chat's own repo through the shared create-PR service, then writes the
+ * calling chat's repo or selected group member through the shared create-PR service, then writes the
  * chat ↔ PR binding for the calling process. The shared PR detector also reads
  * successful results for the live composer and task-completion binding backstop.
  *
  * Autopilot-only: the executor passes these deps only for write-capable turns,
  * so ask/read-only chats never see the tool.
  *
- * Per-invocation factory: the workspace, working directory, and process are
- * bound at construction and never come from tool arguments, so a chat can only
- * open PRs against its own repo (multi-repo safe).
+ * Per-invocation factory: the chat owner is bound at construction. An explicit
+ * repository workspace must be that repo or a writable member of its group.
  */
 
+import * as os from 'os';
+import * as path from 'path';
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
@@ -24,6 +25,8 @@ import {
     type CreatePullRequestResult,
     type PullRequestMergeMethod,
 } from '../git/create-pull-request-service';
+import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
+import { buildRepoGroupAccessPolicy } from '../workspaces/repo-group-access-policy';
 import type { CreateTriggerFn } from '../triggers/create-trigger-service';
 import type { RegisterSentinelPrOutcome } from '../triggers/sentinel-pr-outcome-service';
 import { bareTaskIdForProcess, recordPullRequestBinding, type RecordPullRequestBindingResult, type PrBindingWriterStore } from '../processes/record-pull-request-binding';
@@ -31,8 +34,10 @@ import { bareTaskIdForProcess, recordPullRequestBinding, type RecordPullRequestB
 export const CREATE_PULL_REQUEST_TOOL_NAME = 'create_pull_request';
 
 export interface CreatePullRequestToolDeps {
-    /** The chat's workspace. Bindings are written under its canonical origin. */
+    /** The chat's workspace; the selected repository supplies the binding origin. */
     workspaceId: string;
+    /** Server data directory used for live group membership/access resolution. */
+    dataDir?: string;
     /** The calling chat's process id (queue-prefixed or bare). */
     processId: string;
     /** The chat's working directory. Falls back to the workspace root. */
@@ -47,6 +52,7 @@ export interface CreatePullRequestToolDeps {
 }
 
 export interface CreatePullRequestArgs {
+    repositoryWorkspaceId?: string;
     title?: string;
     body?: string;
     base?: string;
@@ -70,8 +76,9 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
 
     const tool = defineTool<CreatePullRequestArgs>(CREATE_PULL_REQUEST_TOOL_NAME, {
         description:
-            'Create a pull request for this chat\'s repo (GitHub via `gh`, Azure DevOps via `az repos`; the provider '
-            + 'comes from the origin remote). Use this ONLY when the user explicitly asks to create, open, or submit a '
+            'Create a pull request for this chat\'s repo or a selected group member (GitHub via `gh`, Azure DevOps via `az repos`; the provider '
+            + 'comes from the origin remote). Pass `repositoryWorkspaceId` as the exact member workspace ID for repo groups; '
+            + 'multiple members require an explicit selection. Names and paths are not selectors. Use this ONLY when the user explicitly asks to create, open, or submit a '
             + 'PR — never on your own initiative. Do not run `gh pr create` / `az repos pr create` yourself; this tool '
             + 'is what links the PR to the chat. Two modes: pass `commits` (a SHA, a list of SHAs, or `A..B`) to '
             + 'cherry-pick those commits onto a fresh branch off origin/<base> in a temporary worktree (your checkout '
@@ -81,6 +88,7 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
         parameters: {
             type: 'object',
             properties: {
+                repositoryWorkspaceId: { type: 'string', description: 'Exact registered repository workspace ID. In a repo group, select a writable member; required when the group has multiple members. In a single repo, omit or use this chat’s workspace ID.' },
                 title: { type: 'string', description: 'PR title.' },
                 body: { type: 'string', description: 'Markdown explaining what changed, why, and material validation/limitations; omit SHA manifests and internal automation bookkeeping unless requested (keep exact SHAs in tool arguments/job evidence).' },
                 base: { type: 'string', description: 'Target branch. Defaults to the repo\'s default branch.' },
@@ -107,8 +115,41 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
                 return { success: false, code: 'invalid-input', error: `mergeMethod must be one of ${MERGE_METHODS.join(', ')}` };
             }
 
-            const workspace = (await deps.store.getWorkspaces()).find(ws => ws.id === deps.workspaceId);
-            const repoRoot = deps.workingDirectory || workspace?.rootPath;
+            if (a.repositoryWorkspaceId !== undefined
+                && (typeof a.repositoryWorkspaceId !== 'string' || !a.repositoryWorkspaceId.trim())) {
+                return { success: false, code: 'invalid-input', error: 'repositoryWorkspaceId must be an exact non-empty workspace ID.' };
+            }
+            const requested = a.repositoryWorkspaceId;
+            const workspaces = await deps.store.getWorkspaces();
+            const workspace = workspaces.find(ws => ws.id === deps.workspaceId);
+            let repositoryWorkspaceId = deps.workspaceId;
+            let repoRoot = deps.workingDirectory || workspace?.rootPath;
+            if (isRepoGroupWorkspaceId(deps.workspaceId)) {
+                try {
+                    if (!workspace) throw new Error('The current repo group is not registered.');
+                    const members = await resolveRepoGroupMembers(
+                        deps.dataDir ?? path.join(os.homedir(), '.coc'), deps.store, deps.workspaceId, { strict: true },
+                    );
+                    const ids = [...new Set(members.map(member => member.workspaceId))];
+                    if (requested === undefined && ids.length !== 1) {
+                        return { success: false, code: 'repository-selection-required',
+                            error: 'Select a target member repository using repositoryWorkspaceId.', repositoryWorkspaceIds: ids };
+                    }
+                    repositoryWorkspaceId = requested ?? ids[0];
+                    const member = buildRepoGroupAccessPolicy(members).liveMembers
+                        .find(member => member.workspaceId === repositoryWorkspaceId);
+                    const target = workspaces.find(ws => ws.id === repositoryWorkspaceId);
+                    if (!member || member.readOnly || !target || target.virtual || isRepoGroupWorkspaceId(target.id)) {
+                        throw new Error('repositoryWorkspaceId must select an available, writable repository member of this group.');
+                    }
+                    // Group working directories are metadata, never Git execution roots.
+                    repoRoot = member.rootPath;
+                } catch (error) {
+                    return { success: false, code: 'invalid-repository', error: error instanceof Error ? error.message : String(error) };
+                }
+            } else if (requested !== undefined && requested !== deps.workspaceId) {
+                return { success: false, code: 'invalid-repository', error: 'repositoryWorkspaceId must match this chat’s repository workspace.' };
+            }
             if (!repoRoot) {
                 return { success: false, code: 'invalid-input', error: 'This chat has no repository working directory.' };
             }
@@ -139,7 +180,7 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
 
             let binding: RecordPullRequestBindingResult | undefined;
             try {
-                binding = await recordPullRequestBinding(deps.store, deps.workspaceId, deps.processId, result.id,
+                binding = await recordPullRequestBinding(deps.store, repositoryWorkspaceId, deps.processId, result.id,
                     a.autoFix === true && result.existing);
             } catch (err) {
                 getLogger().warn(
