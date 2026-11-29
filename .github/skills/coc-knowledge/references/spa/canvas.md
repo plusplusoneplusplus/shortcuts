@@ -308,6 +308,12 @@ It accepts credential-free HTTP IPv4 loopback sources, uses in-memory sessions k
 by extension identity and binds exact-origin navigation/request gates before loading.
 External HTTP(S) links use the system browser; permissions, downloads and popup windows
 are denied. Owner reload/destruction, attachment expiry and host disposal revoke guests.
+
+Guest Ctrl+F/Cmd+F routes in main to the owning window's `find-bar-host.ts` bar,
+which searches the active WebContents with Chromium `findInPage`. Guests receive
+no preload bridge; SPA shortcuts retain `defaultPrevented` ownership. Focus changes,
+guest navigation/crash and closure retire searches, and results match target/request.
+
 `extension-canvas-ipc.ts` owns one host for the desktop lifetime. Its preload
 `extensionCanvas` bridge accepts saved workspace/canvas IDs, not runtime URLs.
 Its optional boolean reload argument selects the reload POST. The installed guest

@@ -5,6 +5,7 @@ Follow [root guidance](../../AGENTS.md). Load [coc-knowledge](../../.github/skil
 ## Browser
 
 - Installed extension guests accept only saved canvas IDs through the trusted local SPA bridge. Reload uses the fixed local server to retire the exact conversation/extension runtime and replace the guest; preserve saved input, reject stale replies, and keep other workspace/conversation runtimes intact.
+- `find-bar-host.ts` shares one Chromium find bar per window between the SPA and authorized extension guests. Guest shortcuts route in main without a preload; the SPA keeps its bubble-phase `defaultPrevented` ownership. Focus switches, guest navigation/crash and closure retire searches; results must match the active target and request.
 - `browser-view-host.ts` registers exact-source SPA owners and gates IPC. Auth and the raw debugger stay in main.
 - `browser-host-manager.ts` keeps session routing apart from native view identity. URL views and Electron file previews share the manager and keep distinct profiles, permissions, and control eligibility.
 - AI control reaches a view only through `BrowserHostedView.control`. Cancellation still finishes dispatched mouse and key releases.
