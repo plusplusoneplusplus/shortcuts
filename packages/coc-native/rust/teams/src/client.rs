@@ -14,14 +14,12 @@ pub(crate) struct Config {
     pub http: Arc<dyn HttpTransport>,
     pub routes: Routes,
     pub region: Option<crate::ic3::Region>,
-    pub verifier: Option<Arc<dyn crate::ic3::ChatVerifier>>,
 }
 pub struct TeamsClientBuilder {
     tokens: Arc<dyn TokenProvider>,
     http: Option<Arc<dyn HttpTransport>>,
     routes: Routes,
     region: Option<crate::ic3::Region>,
-    verifier: Option<Arc<dyn crate::ic3::ChatVerifier>>,
 }
 impl TeamsClient {
     pub fn builder(tokens: Arc<dyn TokenProvider>) -> TeamsClientBuilder {
@@ -30,7 +28,6 @@ impl TeamsClient {
             http: None,
             routes: Routes::default(),
             region: None,
-            verifier: None,
         }
     }
     pub fn session(&self, account: Account) -> Session {
@@ -56,10 +53,6 @@ impl TeamsClientBuilder {
         self.region = Some(region);
         self
     }
-    pub fn ic3_verifier(mut self, verifier: Arc<dyn crate::ic3::ChatVerifier>) -> Self {
-        self.verifier = Some(verifier);
-        self
-    }
     pub fn build(self) -> Result<TeamsClient> {
         Ok(TeamsClient {
             config: Arc::new(Config {
@@ -70,7 +63,6 @@ impl TeamsClientBuilder {
                 },
                 routes: self.routes,
                 region: self.region,
-                verifier: self.verifier,
             }),
         })
     }

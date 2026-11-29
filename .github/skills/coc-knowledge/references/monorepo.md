@@ -280,7 +280,7 @@ library-only consumers disable defaults and optionally enable `graph`.
 It is installed separately with `cargo install --locked --path teams` from the
 native Rust workspace. Usage and authentication contracts belong in the
 [Teams SDK instructions](../../../../packages/coc-native/rust/teams/AGENTS.md).
-The addon's `src/teams.ts` exposes native Azure CLI-backed IC3 reads; see the
+The addon's `src/teams.ts` exposes native Azure CLI-backed IC3 reads and caller-credential write primitives. The connector owns recipient/source authorization and retry policy; Rust owns request encoding and delivery errors. See the
 [Teams boundary contract](../../../../packages/coc-native/AGENTS.md#teams-capability).
 
 The loader accepts `COC_NATIVE_PATH`, local binaries and target-specific prebuilts.

@@ -1,5 +1,5 @@
 import { TeamsAzureCliCredential } from '../azure-cli-credential';
-import { AuthError, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
+import { AuthError, NativeAddonLoadError, NativeTeamsError, sendTeamsIc3Message, setTeamsIc3Reaction, type TeamsIc3WriteOptions } from '@plusplusoneplusplus/coc-native';
 import {
     IC3_CREDENTIAL_EXPIRY_MARGIN_MS, IC3_DIRECT_MESSAGE_TIMEOUT_MS, IC3_RESOURCE,
     isIc3DirectMessageRegion,
@@ -31,19 +31,6 @@ export function boundedIc3<T>(operation: Promise<T>, signal: AbortSignal): Promi
         if (signal.aborted) abort();
         operation.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
     });
-}
-
-export function ic3HttpError(response: Response): TeamsOperationError {
-    const code = response.status === 401 || response.status === 403 ? 'authentication'
-        : response.status === 429 ? 'rate-limited' : 'rejected';
-    const retryAfter = response.headers.get('retry-after');
-    const delay = retryAfter === null ? NaN : /^\d+(?:\.\d+)?$/.test(retryAfter)
-        ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
-    // A server error does not prove the write was rolled back.
-    return new TeamsOperationError(`rejected (HTTP ${response.status}); not retried; check IC3 region configuration and account access`, 'ic3', code,
-        response.status >= 500 || response.status === 408 ? 'unknown' : 'rejected',
-        Number.isFinite(delay) ? Math.max(0, delay) : undefined,
-        response.status === 401 || response.status === 429);
 }
 
 /** Instance-scoped IC3 credentials, never MCP or Graph credentials. */
@@ -120,6 +107,25 @@ export class Ic3CredentialStore {
                     'ic3', timedOut ? 'timeout' : 'unavailable', attempt.writeStarted ? 'unknown' : 'not-attempted',
                     undefined, timedOut && !attempt.writeStarted);
             }
+            if (error instanceof NativeTeamsError) {
+                const codes = {
+                    Authentication: 'authentication', Permission: 'authentication', RateLimited: 'rate-limited',
+                    InvalidTarget: 'invalid-target', Configuration: 'configuration', Unsupported: 'unsupported',
+                    Protocol: 'protocol', Timeout: 'timeout', Network: 'network',
+                } as const;
+                const code = error.status !== undefined
+                    ? error.status === 401 || error.status === 403 ? 'authentication'
+                        : error.status === 429 ? 'rate-limited' : 'rejected'
+                    : codes[error.code as keyof typeof codes] ?? 'unavailable';
+                const outcome = { NotAttempted: 'not-attempted', Rejected: 'rejected', Unknown: 'unknown' } as const;
+                throw new TeamsOperationError('IC3 native operation failed', 'ic3', code,
+                    outcome[error.delivery], error.retryAfterMs,
+                    error.status === 401 || error.status === 429);
+            }
+            if (error instanceof NativeAddonLoadError) {
+                throw new TeamsOperationError('IC3 native operations unavailable; rebuild with npm run build:native -w packages/coc-native',
+                    'ic3', 'unavailable', 'not-attempted');
+            }
             if (error instanceof TeamsOperationError) throw error;
             throw new TeamsOperationError('failed; delivery may be unknown', 'ic3', 'network',
                 attempt.writeStarted ? 'unknown' : 'not-attempted');
@@ -127,6 +133,25 @@ export class Ic3CredentialStore {
             clearTimeout(timer);
             clearTimeout(writeTimer);
         }
+    }
+
+    private writeOptions(credential: Credential, signal: AbortSignal): TeamsIc3WriteOptions {
+        return { region: this.region!, token: credential.value, expiresAtMs: credential.expiresAt,
+            userId: credential.objectId, displayName: credential.displayName, signal,
+            // The caller's signal owns the complete deadline, including unbounded acknowledgment waits.
+            timeoutMs: 300_000 };
+    }
+
+    sendMessage(credential: Credential, signal: AbortSignal,
+        conversationId: string, content: string, threadRootId?: string, contentType: 'text' | 'html' = 'html'): Promise<string> {
+        return boundedIc3(sendTeamsIc3Message(this.writeOptions(credential, signal), {
+            conversationId, threadRootId, content: { type: contentType, value: content },
+        }), signal);
+    }
+
+    setReaction(credential: Credential, signal: AbortSignal,
+        conversationId: string, messageId: string, reaction: string): Promise<void> {
+        return boundedIc3(setTeamsIc3Reaction(this.writeOptions(credential, signal), { conversationId, messageId, reaction }), signal);
     }
 
     async get(signal: AbortSignal, requireSender = false): Promise<Credential> {

@@ -1,15 +1,14 @@
 //! Experimental private chatsvc API. Regions are explicit; requests never cross regions.
 use crate::{
-    constants::ic3::{CHAT_ID_PREFIX, CHAT_ID_SUFFIX, ROSTER_VIEW, SELF_CHAT_ID},
+    constants::ic3::{ROSTER_VIEW, SELF_CHAT_ID},
     normalize::{self, protocol, string},
     session::OperationContext,
     *,
 };
-use async_trait::async_trait;
-use chrono::Utc;
-use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Value};
-use std::time::Duration;
+
+mod writes;
+pub use writes::{Ic3Client, MessageReceipt, WriteCredential};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Region {
@@ -26,18 +25,30 @@ impl Region {
         }
     }
 }
-pub struct VerifiedChat {
-    pub account: Account,
-    pub chat: ChatId,
-    pub kind: ChatKind,
-    pub members: Vec<UserId>,
-    pub complete: bool,
+/// Explicit IC3 message destination. Authorization and recipient policy belong to the caller.
+pub struct MessageTarget {
+    pub conversation_id: ChatId,
+    pub thread_root_id: Option<MessageId>,
 }
-/// Trusted authority adapter. Implement using actual GetChat and complete membership reads,
-/// never message authors, cached inference, or identifier naming conventions.
-#[async_trait]
-pub trait ChatVerifier: Send + Sync {
-    async fn verify(&self, account: &Account, chat: &ChatId) -> Result<VerifiedChat>;
+
+/// A protocol reaction key, independent of task or acknowledgment semantics.
+pub struct ReactionKey(String);
+impl ReactionKey {
+    pub fn new(value: impl Into<String>) -> Result<Self> {
+        let value = value.into();
+        if value.is_empty()
+            || value.len() > 128
+            || !value
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        {
+            return Err(Error::new(ErrorCode::InvalidTarget));
+        }
+        Ok(Self(value))
+    }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 pub(crate) fn chat_kind(properties: &Value) -> Option<ChatKind> {
@@ -213,60 +224,6 @@ impl Session {
             .map(Some)
             .ok_or_else(|| Error::new(ErrorCode::Unsupported))
     }
-    /// Explicit intended-recipient contract for private-protocol 1:1 writes.
-    pub async fn send_to_existing_one_on_one(
-        &self,
-        chat: ChatId,
-        recipient: UserId,
-        body: MessageBody,
-        ctx: &OperationContext,
-    ) -> Result<MessageRef> {
-        if self.inner.config.routes.chat_send != Some(Backend::Ic3) {
-            return Err(Error::new(ErrorCode::Unsupported));
-        }
-        self.enabled(Backend::Ic3)?;
-        body.validate()?;
-        if !body.mentions.is_empty()
-            || !chat.as_str().starts_with(CHAT_ID_PREFIX)
-            || !chat.as_str().ends_with(CHAT_ID_SUFFIX)
-            || chat
-                .as_str()
-                .chars()
-                .any(|c| c.is_whitespace() || "/\\?#".contains(c))
-            || recipient
-                .as_str()
-                .eq_ignore_ascii_case(self.account().user.as_str())
-        {
-            return Err(Error::new(ErrorCode::InvalidTarget));
-        }
-        let verifier = self
-            .inner
-            .config
-            .verifier
-            .as_ref()
-            .ok_or_else(|| Error::new(ErrorCode::Unsupported))?;
-        let ctx = ctx.bounded(Duration::from_secs(10));
-        let verified = self
-            .wait(&ctx, false, verifier.verify(self.account(), &chat))
-            .await?;
-        if !verified.account.matches(self.account())
-            || verified.chat != chat
-            || verified.kind != ChatKind::OneOnOne
-            || !verified.complete
-            || verified.members.len() != 2
-            || !verified.members.iter().any(|id| {
-                id.as_str()
-                    .eq_ignore_ascii_case(self.account().user.as_str())
-            })
-            || !verified
-                .members
-                .iter()
-                .any(|id| id.as_str().eq_ignore_ascii_case(recipient.as_str()))
-        {
-            return Err(Error::new(ErrorCode::InvalidTarget));
-        }
-        self.ic3_write(chat, body, &ctx).await
-    }
     pub(crate) async fn ic3_send(
         &self,
         destination: Destination,
@@ -276,65 +233,57 @@ impl Session {
         if !matches!(destination, Destination::SelfChat) || !body.mentions.is_empty() {
             return Err(Error::new(ErrorCode::Unsupported));
         }
-        self.ic3_write(ChatId::new(SELF_CHAT_ID)?, body, ctx).await
+        self.ic3_send_message(
+            &MessageTarget {
+                conversation_id: ChatId::new(SELF_CHAT_ID)?,
+                thread_root_id: None,
+            },
+            body,
+            ctx,
+        )
+        .await
     }
-    async fn ic3_write(
+    /// Protocol send. Membership and recipient policy belong to the caller.
+    pub async fn ic3_send_message(
         &self,
-        chat: ChatId,
+        target: &MessageTarget,
         body: MessageBody,
         ctx: &OperationContext,
     ) -> Result<MessageRef> {
-        let reference = self.conversation(Backend::Ic3, Conversation::Chat(chat.clone()))?;
-        let url = self.message_url(&reference)?;
-        let sender = format!("8:orgid:{}", self.account().user.as_str());
-        let now = Utc::now().to_rfc3339();
-        let content = if body.content_type == ContentType::Html {
-            body.content
-        } else {
-            html_escape::encode_safe(&body.content).replace('\n', "<br>")
+        let reference = self.conversation(
+            Backend::Ic3,
+            Conversation::Chat(target.conversation_id.clone()),
+        )?;
+        let token = self.token(Backend::Ic3, false, ctx).await?;
+        let credential = WriteCredential {
+            token: token.secret,
+            expires_at: token.expires_at,
+            sender: Some(self.account().user.clone()),
+            display_name: None,
         };
-        let payload = json!({
-            "id":"-1", "type":"Message", "conversationid":chat.as_str(),
-            "conversationLink":format!("blah/{}", chat.as_str()), "from":sender, "fromUserId":sender,
-            "composetime":now, "originalarrivaltime":now, "content":content, "messagetype":"RichText/Html",
-            "contenttype":"Text", "clientmessageid":(uuid::Uuid::new_v4().as_u128() as u64 & 0x7fff_ffff_ffff_ffff).to_string(),
-            "callId":"", "state":0, "version":"0", "amsreferences":[],
-            "properties":{"importance":"","subject":"","title":"","cards":"[]","links":"[]","mentions":"[]",
-                "onbehalfof":null,"files":"[]","policyViolation":null,"formatVariant":"TEAMS"}
-        });
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            "behavioroverride",
-            "redirectAs404".parse().expect("static header"),
-        );
-        let response = self
-            .request(
-                Backend::Ic3,
-                Method::POST,
-                url,
-                Some(payload),
-                headers,
-                true,
-                ctx,
-            )
-            .await?;
-        let result: Value = serde_json::from_slice(&response.body)
-            .map_err(|_| protocol().delivery(Delivery::Unknown))?;
-        let arrival = &result["OriginalArrivalTime"];
-        let id = if let Some(id) = arrival
-            .as_str()
-            .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
-        {
-            id.to_owned()
-        } else if let Some(id) = arrival.as_u64().filter(|n| *n <= 9_007_199_254_740_991) {
-            id.to_string()
-        } else {
-            return Err(protocol().delivery(Delivery::Unknown));
-        };
+        let receipt = self
+            .wait(ctx, true, async {
+                Ok(self
+                    .ic3_writer()?
+                    .send_message(target, body, &credential, ctx)
+                    .await)
+            })
+            .await??;
         Ok(MessageRef {
             conversation: reference,
-            id: MessageId::new(id).map_err(|_| protocol().delivery(Delivery::Unknown))?,
+            id: receipt.message_id,
         })
+    }
+
+    fn ic3_writer(&self) -> Result<Ic3Client> {
+        self.enabled(Backend::Ic3)?;
+        Ok(Ic3Client::with_transport(
+            self.inner
+                .config
+                .region
+                .ok_or_else(|| Error::new(ErrorCode::Configuration))?,
+            self.inner.config.http.clone(),
+        ))
     }
     pub(crate) async fn ic3_like(
         &self,
@@ -347,33 +296,37 @@ impl Session {
             }
             _ => return Err(Error::new(ErrorCode::Unsupported)),
         };
-        let mut url = self.url(
-            Backend::Ic3,
-            &[
-                "conversations",
-                channel.as_str(),
-                "messages",
-                message.id.as_str(),
-                "properties",
-            ],
-        )?;
-        url.query_pairs_mut().append_pair("name", "emotions");
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            "behavioroverride",
-            "redirectAs404".parse().expect("static header"),
-        );
-        self.request(
-            Backend::Ic3,
-            Method::PUT,
-            url,
-            Some(json!({"emotions":{"key":"like","value":Utc::now().timestamp_millis()}})),
-            headers,
-            true,
+        self.ic3_set_reaction(
+            &ChatId::new(channel.as_str())?,
+            &message.id,
+            &ReactionKey::new("like")?,
             ctx,
         )
-        .await?;
-        Ok(())
+        .await
+    }
+
+    /// Protocol reaction. No task semantics or acknowledgment retry.
+    pub async fn ic3_set_reaction(
+        &self,
+        conversation: &ChatId,
+        message: &MessageId,
+        reaction: &ReactionKey,
+        ctx: &OperationContext,
+    ) -> Result<()> {
+        let token = self.token(Backend::Ic3, false, ctx).await?;
+        let credential = WriteCredential {
+            token: token.secret,
+            expires_at: token.expires_at,
+            sender: Some(self.account().user.clone()),
+            display_name: None,
+        };
+        self.wait(ctx, true, async {
+            Ok(self
+                .ic3_writer()?
+                .set_reaction(conversation, message, reaction, &credential, ctx)
+                .await)
+        })
+        .await?
     }
 }
 pub(crate) fn normalize(

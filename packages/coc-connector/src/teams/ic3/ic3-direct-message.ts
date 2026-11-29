@@ -1,6 +1,5 @@
-import { randomBytes } from 'node:crypto';
 import { IC3_SELF_CHAT, IC3_SOURCE_REPLY_TIMEOUT_MS, type Ic3DirectMessageOptions } from './ic3-direct-message-config';
-import { boundedIc3, ic3HttpError, Ic3CredentialStore } from './ic3-credential';
+import { boundedIc3, Ic3CredentialStore } from './ic3-credential';
 import { TeamsOperationError, type TeamsFailureCode, type TeamsDestination } from '../operations';
 import type { TransportSendOptions } from '../types';
 import { NativeTeamsError } from '@plusplusoneplusplus/coc-native';
@@ -43,8 +42,8 @@ export class Ic3DirectMessageClient {
     }
 
     async send(target: string | Extract<TeamsDestination, { kind: 'chat' }>, text: string,
-        opts?: TransportSendOptions, caller?: AbortSignal): Promise<string> {
-        return this.sendMessage(target, text, opts, caller);
+        opts?: TransportSendOptions, caller?: AbortSignal, contentType: 'text' | 'html' = 'html'): Promise<string> {
+        return this.sendMessage(target, text, opts, caller, undefined, undefined, contentType);
     }
 
     /** Trusted inbound owners recheck exact source access on their pinned reader before each reply. */
@@ -66,7 +65,7 @@ export class Ic3DirectMessageClient {
 
     private async sendMessage(target: string | Extract<TeamsDestination, { kind: 'chat' }>, text: string,
         opts?: TransportSendOptions, caller?: AbortSignal,
-        sourceAccess?: (signal: AbortSignal) => Promise<void>, threadRootId?: string): Promise<string> {
+        sourceAccess?: (signal: AbortSignal) => Promise<void>, threadRootId?: string, contentType: 'text' | 'html' = 'html'): Promise<string> {
         const destination = typeof target === 'string' ? undefined : { ...target };
         const conversationId = typeof target === 'string' ? target : target.chatId;
         if (opts?.replyToId !== undefined || opts?.mentions !== undefined
@@ -130,56 +129,8 @@ export class Ic3DirectMessageClient {
                             'ic3', 'invalid-target', 'not-attempted');
                     }
                 }
-                const sender = `8:orgid:${credential.objectId}`;
-                const now = new Date().toISOString();
-                const body = JSON.stringify({
-                    id: '-1', type: 'Message', conversationid: conversationId,
-                    conversationLink: `blah/${conversationId}`,
-                    from: sender, fromUserId: sender,
-                    composetime: now, originalarrivaltime: now,
-                    content: text, messagetype: 'RichText/Html', contenttype: 'Text',
-                    imdisplayname: credential.displayName,
-                    clientmessageid: (randomBytes(8).readBigUInt64BE() & 0x7fffffffffffffffn).toString(),
-                    callId: '', state: 0, version: '0', amsreferences: [],
-                    properties: {
-                        importance: '', subject: '', title: '', cards: '[]', links: '[]',
-                        mentions: '[]', onbehalfof: null, files: '[]', policyViolation: null,
-                        formatVariant: 'TEAMS',
-                    },
-                });
                 attempt.startWrite();
-                const response = await boundedIc3(fetch(
-                    `https://teams.cloud.microsoft/api/chatsvc/${this.credentials.region}/v1/users/ME/conversations/${encodeURIComponent(
-                        threadRootId === undefined ? conversationId : `${conversationId};messageid=${threadRootId}`)}/messages`,
-                    {
-                        method: 'POST',
-                        headers: {
-                            Authorization: `Bearer ${credential.value}`,
-                            Accept: 'application/json', 'Content-Type': 'application/json',
-                            behavioroverride: 'redirectAs404',
-                        },
-                        body, signal, redirect: 'error',
-                    },
-                ), signal);
-                if (!response.ok) {
-                    await boundedIc3(Promise.resolve(response.body?.cancel()), signal);
-                    throw ic3HttpError(response);
-                }
-                let result: unknown;
-                try {
-                    result = await boundedIc3(response.json(), signal);
-                } catch {
-                    throw new TeamsOperationError('returned an invalid message ID; delivery may be unknown',
-                        'ic3', 'protocol', 'unknown');
-                }
-                const id = result && typeof result === 'object'
-                    ? (result as { OriginalArrivalTime?: unknown }).OriginalArrivalTime : undefined;
-                if ((typeof id !== 'string' || !/^\d+$/.test(id))
-                    && (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0)) {
-                    throw new TeamsOperationError('returned an invalid message ID; delivery may be unknown',
-                        'ic3', 'protocol', 'unknown');
-                }
-                return String(id);
+                return await this.credentials.sendMessage(credential, signal, conversationId, text, threadRootId, contentType);
             }, caller, sourceAccess ? IC3_SOURCE_REPLY_TIMEOUT_MS : undefined);
         } catch (error) {
             if (error instanceof TeamsOperationError) {

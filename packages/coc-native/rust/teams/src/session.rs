@@ -130,12 +130,8 @@ impl Session {
             Backend::Mcp => operation != Operation::ChannelLike,
             Backend::Ic3 => {
                 matches!(operation, Operation::SelfSend | Operation::ChannelLike)
-                    || operation == Operation::ChatSend && self.has_verifier()
             }
         }
-    }
-    fn has_verifier(&self) -> bool {
-        self.inner.config.verifier.is_some()
     }
     /// Bind a target to this session, not proof of membership. Reads still require authorization.
     pub fn conversation(

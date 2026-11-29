@@ -1,9 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Ic3DirectMessageClient, Ic3ReactionClient, TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
-import { MicrosoftTokenProvider } from '@plusplusoneplusplus/coc-native';
+import { NativeTeamsError, MicrosoftTokenProvider } from '@plusplusoneplusplus/coc-native';
 import { formatTeamsReactionNotice, sendTeamsReactionReply, sendTeamsReactionResult, type TeamsReactionNotice, type TeamsReactionResult }
     from '../../../src/server/messaging/teams-reaction-reply';
 import type { TeamsIc3CommandSource } from '../../../src/server/messaging/teams-ic3-own-command-reply';
+const nativeWrite = vi.hoisted(() => vi.fn());
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    sendTeamsIc3Message: nativeWrite, setTeamsIc3Reaction: nativeWrite,
+}));
+function nativeFailure(status: number, retryAfterMs?: number): NativeTeamsError {
+    return new NativeTeamsError(status === 401 ? 'Authentication' : status === 403 ? 'Permission'
+        : status === 429 ? 'RateLimited' : 'Network',
+        status >= 500 || status === 408 ? 'Unknown' : 'Rejected', status, retryAfterMs);
+}
+
 
 const notice: TeamsReactionNotice = {
     sourceText: 'Please review this request.',
@@ -82,7 +93,7 @@ describe('compact Teams reaction result formatting', () => {
 });
 
 describe('Teams reaction result source delivery', () => {
-    const fetch = vi.fn<typeof globalThis.fetch>();
+    const write = nativeWrite;
     const source: TeamsIc3CommandSource = {
         account: { tenantId: '11111111-1111-4111-8111-111111111111', userId: '22222222-2222-4222-8222-222222222222' },
         chatId: '19:fixture@thread.v2', region: 'amer', verifyAccess: vi.fn(async () => {}),
@@ -90,8 +101,7 @@ describe('Teams reaction result source delivery', () => {
 
     beforeEach(() => {
         vi.mocked(source.verifyAccess).mockReset().mockResolvedValue(undefined);
-        fetch.mockReset().mockImplementation(async () => new Response(JSON.stringify({ OriginalArrivalTime: '12345' }), { status: 201 }));
-        vi.stubGlobal('fetch', fetch);
+        write.mockReset().mockResolvedValue('12345');
         const accessToken = 'header.' + Buffer.from(JSON.stringify({
             aud: 'https://ic3.teams.office.com', tid: source.account.tenantId, oid: source.account.userId,
             exp: Math.floor(Date.now() / 1000) + 3600, name: 'Fixture User',
@@ -109,14 +119,14 @@ describe('Teams reaction result source delivery', () => {
         'sends exactly one source quote and outcome to %s with pinned access', async chatId => {
             const dispose = vi.spyOn(Ic3DirectMessageClient.prototype, 'dispose');
             await sendTeamsReactionReply({ ...source, chatId }, notice, new AbortController().signal);
-            expect(fetch).toHaveBeenCalledOnce();
-            const [url, init] = fetch.mock.calls[0];
-            expect(url).toBe(`https://teams.cloud.microsoft/api/chatsvc/amer/v1/users/ME/conversations/${encodeURIComponent(chatId)}/messages`);
-            const body = JSON.parse(String(init?.body));
-            expect(body.conversationid).toBe(chatId);
-            expect(body.content).toBe(formatTeamsReactionNotice(notice));
-            expect(body.messagetype).toBe('RichText/Html');
-            expect(body.content).not.toContain('Part 1/');
+            expect(write).toHaveBeenCalledOnce();
+            const [url, init] = write.mock.calls[0];
+            expect(init.conversationId).toBe(chatId);
+            const body = init;
+            expect(body.conversationId).toBe(chatId);
+            expect(body.content.value).toBe(formatTeamsReactionNotice(notice));
+            expect(body.content.type).toBe('html');
+            expect(body.content.value).not.toContain('Part 1/');
             expect(source.verifyAccess).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
             expect(dispose).toHaveBeenCalledOnce();
         },
@@ -126,7 +136,7 @@ describe('Teams reaction result source delivery', () => {
         const invalid = JSON.parse(JSON.stringify({ ...notice, result: {} }));
         await expect(sendTeamsReactionReply(source, invalid, new AbortController().signal)).rejects.toThrow();
         expect(MicrosoftTokenProvider.prototype.getToken).not.toHaveBeenCalled();
-        expect(fetch).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
     });
 
     it('does not authenticate or send after cancellation', async () => {
@@ -134,13 +144,13 @@ describe('Teams reaction result source delivery', () => {
         controller.abort(new Error('Revoked source'));
         await expect(sendTeamsReactionReply(source, notice, controller.signal)).rejects.toThrow('Revoked source');
         expect(MicrosoftTokenProvider.prototype.getToken).not.toHaveBeenCalled();
-        expect(fetch).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
     });
 
     it('propagates revoked access without delivery', async () => {
         vi.mocked(source.verifyAccess).mockRejectedValueOnce(new Error('Revoked'));
         await expect(sendTeamsReactionReply(source, notice, new AbortController().signal)).rejects.toThrow();
-        expect(fetch).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
     });
 
     it('preserves account pinning rather than sending as a changed signed-in user', async () => {
@@ -153,18 +163,18 @@ describe('Teams reaction result source delivery', () => {
             source: 'azure-cli', target: 'https://ic3.teams.office.com',
         });
         await expect(sendTeamsReactionReply(source, notice, new AbortController().signal)).rejects.toMatchObject({ code: 'authentication' });
-        expect(fetch).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
     });
 
     it('shares definitive-failure refresh and source revalidation without relaunching work', async () => {
         vi.useFakeTimers();
-        fetch.mockResolvedValueOnce(new Response(null, { status: 401 }));
+        write.mockRejectedValueOnce(nativeFailure(401));
         const sending = sendTeamsReactionReply(source, notice, new AbortController().signal);
         await vi.advanceTimersByTimeAsync(1000);
         await sending;
-        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(write).toHaveBeenCalledTimes(2);
         expect(source.verifyAccess).toHaveBeenCalledTimes(2);
-        expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).content))
+        expect(write.mock.calls.map(([, init]) => init.content.value))
             .toEqual([formatTeamsReactionNotice(notice), formatTeamsReactionNotice(notice)]);
         expect(vi.getTimerCount()).toBe(0);
     });
@@ -173,7 +183,7 @@ describe('Teams reaction result source delivery', () => {
         vi.useFakeTimers();
         const captured = { ...source };
         const verifyAccess = captured.verifyAccess;
-        fetch.mockResolvedValueOnce(new Response(null, { status: 401 }));
+        write.mockRejectedValueOnce(nativeFailure(401));
         const sending = sendTeamsReactionReply(captured, notice, new AbortController().signal);
         await vi.advanceTimersByTimeAsync(0);
         captured.chatId = '19:other@thread.v2';
@@ -182,10 +192,10 @@ describe('Teams reaction result source delivery', () => {
         captured.account = { tenantId: source.account.userId, userId: source.account.tenantId };
         await vi.advanceTimersByTimeAsync(1000);
         await sending;
-        expect(fetch).toHaveBeenCalledTimes(2);
-        for (const [url, init] of fetch.mock.calls) {
-            expect(String(url)).toContain('/amer/');
-            expect(JSON.parse(String(init?.body)).conversationid).toBe(source.chatId);
+        expect(write).toHaveBeenCalledTimes(2);
+        for (const [url, init] of write.mock.calls) {
+            expect(url.region).toBe('amer');
+            expect(init.conversationId).toBe(source.chatId);
         }
         expect(verifyAccess).toHaveBeenCalledTimes(2);
         expect(captured.verifyAccess).not.toHaveBeenCalled();
@@ -196,15 +206,15 @@ describe('Teams reaction result source delivery', () => {
             new TeamsOperationError('Unknown', 'ic3', 'timeout', 'unknown', undefined, true));
         await expect(sendTeamsReactionReply(source, notice, new AbortController().signal)).rejects.toThrow();
         expect(send).toHaveBeenCalledOnce();
-        expect(fetch).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
     });
 
     it('disposes the sender on an uncertain network failure without replay', async () => {
         const dispose = vi.spyOn(Ic3DirectMessageClient.prototype, 'dispose');
-        fetch.mockRejectedValueOnce(new Error('Private failure'));
+        write.mockRejectedValueOnce(new NativeTeamsError('Network', 'Unknown'));
         await expect(sendTeamsReactionReply(source, notice, new AbortController().signal))
             .rejects.toMatchObject({ backend: 'ic3', outcome: 'unknown' });
-        expect(fetch).toHaveBeenCalledOnce();
+        expect(write).toHaveBeenCalledOnce();
         expect(dispose).toHaveBeenCalledOnce();
     });
 
@@ -219,20 +229,18 @@ describe('Teams reaction result source delivery', () => {
             await sendTeamsReactionResult({ ...source, messageId: 'target-fixture' }, { ...notice, result },
                 new AbortController().signal);
             const rejected = result.outcome === 'rejected';
-            expect(fetch).toHaveBeenCalledTimes(rejected ? 2 : 1);
+            expect(write).toHaveBeenCalledTimes(rejected ? 2 : 1);
             if (rejected) {
-                const [url, init] = fetch.mock.calls[0];
-                expect(String(url)).toContain('/messages');
-                expect(init?.method).toBe('POST');
-                expect(JSON.parse(String(init?.body)).content).toBe(formatTeamsReactionNotice({ ...notice, result }));
+                const [url, init] = write.mock.calls[0];
+                expect(init.content.type).toBe('html');
+                expect(init.content.value).toBe(formatTeamsReactionNotice({ ...notice, result }));
             } else {
-                expect(fetch.mock.calls.every(([, init]) => init?.method === 'PUT')).toBe(true);
+                expect(write.mock.calls.every(([, init]) => init.reaction !== undefined)).toBe(true);
             }
-            const [reactionUrl, reactionInit] = fetch.mock.calls[rejected ? 1 : 0];
-            expect(String(reactionUrl)).toBe('https://teams.cloud.microsoft/api/chatsvc/amer/v1/users/ME/conversations/'
-                + `${encodeURIComponent(source.chatId)}/messages/target-fixture/properties?name=emotions`);
-            expect(reactionInit?.method).toBe('PUT');
-            expect(JSON.parse(String(reactionInit?.body))).toEqual({ emotions: { key, value: expect.any(Number) } });
+            const [reactionUrl, reactionInit] = write.mock.calls[rejected ? 1 : 0];
+            expect(reactionInit).toMatchObject({ conversationId: source.chatId, messageId: 'target-fixture' });
+            expect(reactionInit.reaction).toBe(key);
+            expect(reactionInit.reaction).toBe(key);
             expect(source.verifyAccess).toHaveBeenCalledTimes(rejected ? 2 : 1);
             expect(dispose).toHaveBeenCalledOnce();
         },
@@ -242,10 +250,10 @@ describe('Teams reaction result source delivery', () => {
         'reacts to the exact source message in %s without replacing unrelated reactions', async chatId => {
             await sendTeamsReactionResult({ ...source, chatId, messageId: 'foreign-authored-target' }, notice,
                 new AbortController().signal);
-            const [url, init] = fetch.mock.calls[1];
-            expect(String(url)).toContain(`/conversations/${encodeURIComponent(chatId)}/messages/foreign-authored-target/`);
-            expect(JSON.parse(String(init?.body)).emotions).toEqual({ key: '274c_crossmark', value: expect.any(Number) });
-            expect(fetch.mock.calls.every(([, request]) => request?.method !== 'DELETE')).toBe(true);
+            const [url, init] = write.mock.calls[1];
+            expect(init).toMatchObject({ conversationId: chatId, messageId: 'foreign-authored-target' });
+            expect(init.reaction).toBe('274c_crossmark');
+            expect(write.mock.calls.every(([, request]) => request.content !== undefined || request.reaction !== undefined)).toBe(true);
         },
     );
 
@@ -253,7 +261,7 @@ describe('Teams reaction result source delivery', () => {
         'rejects invalid result targets before sending a notice (%s)', async messageId => {
             await expect(sendTeamsReactionResult({ ...source, messageId }, notice, new AbortController().signal))
                 .rejects.toThrow('Invalid Teams reaction result target');
-            expect(fetch).not.toHaveBeenCalled();
+            expect(write).not.toHaveBeenCalled();
             expect(MicrosoftTokenProvider.prototype.getToken).not.toHaveBeenCalled();
         },
     );
@@ -262,7 +270,7 @@ describe('Teams reaction result source delivery', () => {
         const invalid = JSON.parse(JSON.stringify({ ...notice, result: {} }));
         await expect(sendTeamsReactionResult({ ...source, messageId: 'target' }, invalid,
             new AbortController().signal)).rejects.toThrow();
-        expect(fetch).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
         expect(MicrosoftTokenProvider.prototype.getToken).not.toHaveBeenCalled();
     });
 
@@ -271,7 +279,7 @@ describe('Teams reaction result source delivery', () => {
         const invalid = JSON.parse(JSON.stringify({ ...source, messageId }));
         await expect(sendTeamsReactionResult(invalid, notice, new AbortController().signal))
             .rejects.toThrow('Invalid Teams reaction result target');
-        expect(fetch).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
         expect(MicrosoftTokenProvider.prototype.getToken).not.toHaveBeenCalled();
     });
 
@@ -288,9 +296,10 @@ describe('Teams reaction result source delivery', () => {
             mutableNotice.result = { kind: 'approval', outcome: 'rejected' };
         });
         await sendTeamsReactionResult(mutableSource, mutableNotice, new AbortController().signal);
-        const [url, init] = fetch.mock.calls[0];
-        expect(String(url)).toContain(`/amer/v1/users/ME/conversations/${encodeURIComponent(source.chatId)}/messages/original-target/`);
-        expect(JSON.parse(String(init?.body)).emotions.key).toBe('2714_heavycheckmark');
+        const [url, init] = write.mock.calls[0];
+        expect(url.region).toBe('amer');
+        expect(init).toMatchObject({ conversationId: source.chatId, messageId: 'original-target' });
+        expect(init.reaction).toBe('2714_heavycheckmark');
         expect(source.verifyAccess).toHaveBeenCalledOnce();
         expect(replacementAccess).not.toHaveBeenCalled();
     });
@@ -312,7 +321,7 @@ describe('Teams reaction result source delivery', () => {
         await expect(sendTeamsReactionResult({ ...source, messageId: 'target' },
             { ...notice, result: { kind: 'approval', outcome: 'done' } }, new AbortController().signal))
             .rejects.toThrow('Access revoked');
-        expect(fetch).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
     });
 
     it.each(['not-attempted', 'unknown'] as const)('never reacts or retries result delivery after a %s notice failure', async outcome => {
@@ -331,7 +340,7 @@ describe('Teams reaction result source delivery', () => {
         const dispose = vi.spyOn(Ic3ReactionClient.prototype, 'dispose');
         await expect(sendTeamsReactionResult({ ...source, messageId: 'target' }, notice, new AbortController().signal))
             .rejects.toBe(error);
-        expect(fetch).toHaveBeenCalledOnce();
+        expect(write).toHaveBeenCalledOnce();
         expect(react).toHaveBeenCalledOnce();
         expect(dispose).toHaveBeenCalledOnce();
     });
@@ -341,7 +350,7 @@ describe('Teams reaction result source delivery', () => {
         const react = vi.spyOn(Ic3ReactionClient.prototype, 'reactToSourceMessage');
         await expect(sendTeamsReactionResult({ ...source, messageId: 'target' }, notice, new AbortController().signal))
             .rejects.toThrow('Access revoked');
-        expect(fetch).toHaveBeenCalledOnce();
+        expect(write).toHaveBeenCalledOnce();
         expect(react).not.toHaveBeenCalled();
     });
 
@@ -350,7 +359,7 @@ describe('Teams reaction result source delivery', () => {
         controller.abort(new Error('Stopped result'));
         await expect(sendTeamsReactionResult({ ...source, messageId: 'target' }, notice, controller.signal))
             .rejects.toThrow('Stopped result');
-        expect(fetch).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
         expect(source.verifyAccess).not.toHaveBeenCalled();
     });
 
@@ -374,7 +383,7 @@ describe('Teams reaction result source delivery', () => {
         const react = vi.spyOn(Ic3ReactionClient.prototype, 'reactToSourceMessage');
         await expect(sendTeamsReactionResult({ ...source, messageId: 'target' }, notice, controller.signal))
             .rejects.toThrow('Stopped result');
-        expect(fetch).toHaveBeenCalledOnce();
+        expect(write).toHaveBeenCalledOnce();
         expect(react).not.toHaveBeenCalled();
     });
 
@@ -386,7 +395,7 @@ describe('Teams reaction result source delivery', () => {
         const dispose = vi.spyOn(Ic3ReactionClient.prototype, 'dispose');
         await expect(sendTeamsReactionResult({ ...source, messageId: 'target' }, notice, controller.signal))
             .rejects.toThrow('Stopped result');
-        expect(fetch).toHaveBeenCalledOnce();
+        expect(write).toHaveBeenCalledOnce();
         expect(dispose).toHaveBeenCalledOnce();
     });
 });

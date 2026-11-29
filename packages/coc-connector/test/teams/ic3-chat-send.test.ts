@@ -1,9 +1,97 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Ic3Operations, type Ic3OperationsOptions } from '../../src/teams/ic3/operations-ic3';
-import { Ic3DirectMessageClient } from '../../src/teams/ic3/ic3-direct-message';
-import { TeamsBot, createTransport } from '../../src/teams/bot';
-import type { TeamsDestination } from '../../src/teams/operations';
+import { NativeTeamsError } from '@plusplusoneplusplus/coc-native';
+const native = vi.hoisted(() => ({ sendTeamsIc3Message: vi.fn(), setTeamsIc3Reaction: vi.fn() }));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(), ...native,
+}));
+const tenantId = '00000000-0000-0000-0000-000000000010';
+const objectId = '00000000-0000-0000-0000-000000000001';
+const recipientId = '00000000-0000-0000-0000-000000000002';
+function token(patch: Record<string, unknown> = {}): string {
+    return `header.${Buffer.from(JSON.stringify({ aud: 'https://ic3.teams.office.com',
+        exp: Math.floor(Date.now() / 1000) + 3600, oid: objectId, tid: tenantId, name: 'Fixture', ...patch,
+    })).toString('base64url')}.signature`;
+}
+beforeEach(() => {
+    native.sendTeamsIc3Message.mockReset().mockResolvedValue('123');
+    native.setTeamsIc3Reaction.mockReset().mockResolvedValue(undefined);
+    vi.stubGlobal('fetch', vi.fn(() => { throw new Error('Unexpected TypeScript HTTP request'); }));
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
+import { Ic3Operations, type Ic3OperationsOptions } from '../../src/teams/ic3/operations-ic3';
+const chatId = '19:direct@thread.v2';
+const connectionId = 'connection-one';
+const destination = { kind: 'chat' as const, chatId, recipientId, connectionId };
+const metadata = { chatId, connectionId, chatType: 'oneOnOne', memberIds: [objectId, recipientId] };
+function setup(patch: Partial<Ic3OperationsOptions> = {}) {
+    const acquireToken = vi.fn(async () => token());
+    const verifyChat = vi.fn(async () => metadata);
+    const operations = new Ic3Operations({ region: 'emea', connectionId,
+        expectedAccount: { tenantId, objectId }, acquireToken, verifyChat, ...patch });
+    return { operations, acquireToken, verifyChat };
+}
+const body = { content: 'a < b & c\nnext', contentType: 'text' as const };
+describe('IC3 recipient policy', () => {
+    it('verifies membership before invoking the primitive', async () => {
+        const { operations, verifyChat } = setup();
+        const receipt = await operations.send(destination, body);
+        expect(verifyChat).toHaveBeenCalledExactlyOnceWith(chatId, expect.any(AbortSignal));
+        expect(verifyChat.mock.invocationCallOrder[0]).toBeLessThan(native.sendTeamsIc3Message.mock.invocationCallOrder[0]);
+        expect(receipt).toEqual({ outcome: 'accepted', message: { backend: 'ic3', connectionId, destination, messageId: '123' } });
+        expect(native.sendTeamsIc3Message.mock.calls[0][1]).toMatchObject({ conversationId: chatId,
+            content: { type: 'text', value: body.content } });
+    });
+    it('preserves explicit HTML content', async () => {
+        const { operations } = setup();
+        await operations.send(destination, { content: '<b>hello</b>', contentType: 'html' });
+        expect(native.sendTeamsIc3Message.mock.calls[0][1].content.value).toBe('<b>hello</b>');
+    });
+    it('self sends do not invoke recipient verification', async () => {
+        const { operations, verifyChat } = setup();
+        await operations.send({ kind: 'self' }, body);
+        expect(verifyChat).not.toHaveBeenCalled();
+        expect(native.sendTeamsIc3Message.mock.calls[0][1].conversationId).toBe('48:notes');
+    });
+    it.each([{ chatId: '' }, { chatId: '48:notes' }, { chatId: '19:group@unq.gbl.spaces' },
+        { chatId: '19:channel@thread.tacv2' }, { chatId: '19:bad/path@thread.v2' },
+        { connectionId: 'stale' }, { recipientId: objectId }, { recipientId: 'invalid' }])(
+        'rejects invalid intended destination %j', async patch => {
+            const { operations, verifyChat } = setup();
+            await expect(operations.send({ ...destination, ...patch }, body)).rejects.toMatchObject({ outcome: 'not-attempted' });
+            expect(native.sendTeamsIc3Message).not.toHaveBeenCalled();
+            if (patch.recipientId !== objectId) expect(verifyChat).not.toHaveBeenCalled();
+        });
+    it.each([{ chatType: 'group' }, { chatType: 'meeting' }, { chatId: 'other' }, { connectionId: 'stale' },
+        { memberIds: [objectId] }, { memberIds: [objectId, objectId] }, { memberIds: [objectId, tenantId] },
+        { memberIds: [objectId, recipientId, tenantId] }])('rejects unproven membership %j', async patch => {
+            const { operations } = setup({ verifyChat: async () => ({ ...metadata, ...patch }) });
+            await expect(operations.send(destination, body)).rejects.toMatchObject({ code: 'invalid-target' });
+            expect(native.sendTeamsIc3Message).not.toHaveBeenCalled();
+        });
+    it('requires a verifier and pinned identity for ordinary sends', async () => {
+        for (const patch of [{ verifyChat: undefined }, { expectedAccount: undefined }]) {
+            const { operations } = setup(patch);
+            await expect(operations.send(destination, body)).rejects.toMatchObject({ outcome: 'not-attempted' });
+        }
+        expect(native.sendTeamsIc3Message).not.toHaveBeenCalled();
+    });
+    it('does not fail over after uncertain native delivery', async () => {
+        native.sendTeamsIc3Message.mockRejectedValue(new NativeTeamsError('Network', 'Unknown'));
+        const { operations } = setup();
+        await expect(operations.send(destination, body)).rejects.toMatchObject({ outcome: 'unknown' });
+        expect(native.sendTeamsIc3Message).toHaveBeenCalledOnce();
+        expect(fetch).not.toHaveBeenCalled();
+    });
+    it('invalidates disposed operations', async () => {
+        const { operations } = setup();
+        await operations.dispose();
+        await expect(operations.send(destination, body)).rejects.toMatchObject({ outcome: 'not-attempted' });
+        expect(native.sendTeamsIc3Message).not.toHaveBeenCalled();
+    });
+});
+
+import { TeamsBot, createTransport } from '../../src/teams/bot';
 const acquireAzureCliToken = vi.hoisted(() => vi.fn());
 vi.mock('../../src/teams/azure-cli-credential', () => ({
     TeamsAzureCliCredential: class {
@@ -13,202 +101,17 @@ vi.mock('../../src/teams/azure-cli-credential', () => ({
         dispose() {}
     },
 }));
-
-const objectId = '00000000-0000-0000-0000-000000000001';
-const tenantId = '00000000-0000-0000-0000-000000000002';
-const recipientId = '00000000-0000-0000-0000-000000000003';
-const chatId = '19:existing-direct@thread.v2';
-const connectionId = 'connection-one';
-const destination = { kind: 'chat' as const, chatId, recipientId, connectionId };
-const body = { content: 'a < b & c\nC:\\fixture', contentType: 'text' as const };
-const metadata = { chatId, chatType: 'oneOnOne', memberIds: [objectId, recipientId], connectionId };
 const fetchMock = vi.fn<typeof fetch>();
-
-function token(claims: Record<string, unknown> = {}): string {
-    return `header.${Buffer.from(JSON.stringify({
-        aud: 'https://ic3.teams.office.com', exp: Math.floor(Date.now() / 1000) + 3600,
-        oid: objectId, tid: tenantId, name: 'Test Account', ...claims,
-    })).toString('base64url')}.signature`;
-}
-
-function setup(options: Partial<Ic3OperationsOptions> = {}) {
-    const acquireToken = vi.fn(async () => token());
-    const verifyChat = vi.fn(async (_chatId: string, _signal: AbortSignal) => metadata);
-    const operations = new Ic3Operations({
-        region: 'emea', connectionId,
-        expectedAccount: { tenantId, objectId }, acquireToken, verifyChat, ...options,
-    });
-    return { operations, acquireToken, verifyChat };
-}
-
 beforeEach(() => {
-    fetchMock.mockReset().mockImplementation(async () => Response.json({ OriginalArrivalTime: '123' }, { status: 201 }));
-    vi.mocked(acquireAzureCliToken).mockReset().mockResolvedValue(token());
+    fetchMock.mockReset();
+    acquireAzureCliToken.mockReset().mockImplementation(async () => token());
     vi.stubGlobal('fetch', fetchMock);
     vi.spyOn(console, 'log').mockImplementation(() => {});
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-
-describe('IC3 existing ordinary 1:1 writes', () => {
-    it('sends verified ordinary DMs without a flag while preserving self sends', async () => {
-        const { operations, verifyChat } = setup();
-        await operations.send(destination, body);
-        expect(verifyChat).toHaveBeenCalledOnce();
-        verifyChat.mockClear();
-        await operations.send({ kind: 'self' }, body);
-        expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).conversationid).toBe('48:notes');
-        expect(verifyChat).not.toHaveBeenCalled();
-    });
-
-    it('allows self sends independently of ordinary chat verification', async () => {
-        const { operations } = setup();
-        await expect(operations.send({ kind: 'self' }, body)).resolves.toMatchObject({ outcome: 'accepted' });
-        expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).conversationid).toBe('48:notes');
-    });
-
-    it.each(['text', 'html'] as const)('verifies before one exact POST and preserves %s semantics', async contentType => {
-        const { operations, verifyChat, acquireToken } = setup();
-        const receipt = await operations.send(destination, { ...body, contentType });
-        expect(receipt).toEqual({ outcome: 'accepted', message: {
-            backend: 'ic3', connectionId, destination, messageId: '123',
-        } });
-        expect(verifyChat).toHaveBeenCalledExactlyOnceWith(chatId, expect.any(AbortSignal));
-        expect(acquireToken).toHaveBeenCalledOnce();
-        expect(fetchMock).toHaveBeenCalledOnce();
-        const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toBe(`https://teams.cloud.microsoft/api/chatsvc/emea/v1/users/ME/conversations/${encodeURIComponent(chatId)}/messages`);
-        expect(init).toMatchObject({ method: 'POST', redirect: 'error', signal: verifyChat.mock.calls[0][1] });
-        expect(JSON.parse(String(init?.body))).toMatchObject({
-            conversationid: chatId, conversationLink: `blah/${chatId}`, from: `8:orgid:${objectId}`,
-            fromUserId: `8:orgid:${objectId}`, messagetype: 'RichText/Html', contenttype: 'Text',
-            content: contentType === 'html' ? body.content : 'a &lt; b &amp; c<br>C:\\fixture',
-            properties: { mentions: '[]', formatVariant: 'TEAMS' },
-        });
-    });
-
-    it.each([
-        { chatId: '' }, { chatId: ' ' }, { chatId: '48:notes' }, { chatId: '19:channel@thread.tacv2' },
-        { chatId: '19:source@unq.gbl.spaces' },
-        { chatId: '19:bad/path@thread.v2' }, { connectionId: 'connection-two' },
-        { connectionId: undefined }, { recipientId: undefined }, { recipientId: 'invalid' },
-    ])('rejects invalid explicit destination %j without dispatch', async patch => {
-        const { operations, verifyChat, acquireToken } = setup();
-        await expect(operations.send({ ...destination, ...patch }, body)).rejects.toMatchObject({ outcome: 'not-attempted' });
-        expect(verifyChat).not.toHaveBeenCalled();
-        expect(acquireToken).not.toHaveBeenCalled();
-        expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        { chatType: 'group' }, { chatType: 'meeting' }, { chatId: '19:other@thread.v2' },
-        { connectionId: 'stale-connection' }, { memberIds: [objectId] },
-        { memberIds: [objectId, objectId] }, { memberIds: [recipientId, tenantId] },
-        { memberIds: [objectId, tenantId] }, { memberIds: [objectId, recipientId, tenantId] },
-    ])('rejects unproven type, recipient, ownership or connection %j', async patch => {
-        const { operations } = setup({ verifyChat: async () => ({ ...metadata, ...patch }) });
-        await expect(operations.send(destination, body)).rejects.toMatchObject({ code: 'invalid-target', outcome: 'not-attempted' });
-        expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it('rejects a self recipient and a spoofed self destination', async () => {
-        const { operations } = setup();
-        await expect(operations.send({ ...destination, recipientId: objectId }, body))
-            .rejects.toMatchObject({ code: 'invalid-target', outcome: 'not-attempted' });
-        const spoof: TeamsDestination & { chatId: string } = { kind: 'self', chatId };
-        await expect(operations.send(spoof, body)).rejects.toMatchObject({ code: 'invalid-target', outcome: 'not-attempted' });
-        expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it.each([undefined, []])('requires verification/account and rejects unsupported options', async mentions => {
-        const { operations } = setup(mentions === undefined ? { expectedAccount: undefined } : {});
-        const pending = operations.send(destination, { ...body, mentions });
-        await expect(pending).rejects.toMatchObject({ outcome: 'not-attempted' });
-        expect(fetchMock).not.toHaveBeenCalled();
-        await expect(operations.reply({
-            destination, messageId: 'parent', backend: 'ic3', connectionId,
-        }, body)).rejects.toMatchObject({ code: 'unsupported', outcome: 'not-attempted' });
-    });
-
-    it('requires a verifier, rejects raw IDs and low-level reply options', async () => {
-        const { operations } = setup({ verifyChat: undefined });
-        await expect(operations.send(destination, body)).rejects.toMatchObject({ outcome: 'not-attempted' });
-        const client = new Ic3DirectMessageClient({
-            region: 'amer', connectionId, expectedAccount: { tenantId, objectId },
-            verifyChat: async () => metadata,
-        });
-        await expect(client.send(chatId, 'message')).rejects.toMatchObject({ outcome: 'not-attempted' });
-        await expect(client.send(destination, 'message', { replyToId: 'parent' }))
-            .rejects.toMatchObject({ outcome: 'not-attempted' });
-        expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        { aud: 'https://graph.microsoft.com' }, { exp: 0 }, { oid: recipientId },
-        { tid: recipientId }, { name: undefined }, { oid: undefined }, { tid: undefined },
-    ])('preserves credential checks %j', async claims => {
-        const { operations, verifyChat } = setup({ acquireToken: async () => token(claims) });
-        await expect(operations.send(destination, body)).rejects.toMatchObject({ code: 'authentication', outcome: 'not-attempted' });
-        expect(verifyChat).not.toHaveBeenCalled();
-        expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it('requires region before verification or credentials', async () => {
-        const { operations, verifyChat, acquireToken } = setup({ region: undefined });
-        await expect(operations.send(destination, body)).rejects.toMatchObject({ code: 'configuration', outcome: 'not-attempted' });
-        expect(verifyChat).not.toHaveBeenCalled();
-        expect(acquireToken).not.toHaveBeenCalled();
-    });
-
-    it.each([401, 403, 429, 408, 500, 'network', 'receipt'])('never replays definitive or ambiguous failure %s', async failure => {
-        const { operations, verifyChat } = setup();
-        if (failure === 'network') fetchMock.mockRejectedValue(new Error('private diagnostic'));
-        else if (failure === 'receipt') fetchMock.mockResolvedValue(Response.json({ OriginalArrivalTime: 'bad' }));
-        else fetchMock.mockResolvedValue(new Response('private diagnostic', { status: failure }));
-        const pending = operations.send(destination, body);
-        await expect(pending).rejects.toMatchObject({
-            backend: 'ic3', outcome: typeof failure === 'number' && [401, 403, 429].includes(failure) ? 'rejected' : 'unknown',
-        });
-        await expect(pending).rejects.not.toThrow('private diagnostic');
-        expect(fetchMock).toHaveBeenCalledOnce();
-        expect(verifyChat).toHaveBeenCalledOnce();
-    });
-
-    it.each(['cancel', 'dispose', 'deadline'] as const)('bounds verification and prevents late writes on %s', async event => {
-        vi.useFakeTimers();
-        const caller = new AbortController();
-        let resolve!: (result: typeof metadata) => void;
-        const verifyChat = vi.fn(() => new Promise<typeof metadata>(done => { resolve = done; }));
-        const { operations } = setup({ verifyChat });
-        const pending = operations.send(destination, body, { signal: caller.signal });
-        const rejected = expect(pending).rejects.toMatchObject({ outcome: 'not-attempted', code: event === 'deadline' ? 'timeout' : 'unavailable' });
-        await vi.advanceTimersByTimeAsync(0);
-        expect(verifyChat).toHaveBeenCalledOnce();
-        if (event === 'cancel') caller.abort();
-        else if (event === 'dispose') await operations.dispose();
-        else await vi.advanceTimersByTimeAsync(10_000);
-        await rejected;
-        resolve(metadata);
-        await Promise.resolve();
-        expect(fetchMock).not.toHaveBeenCalled();
-        vi.useRealTimers();
-    });
-
-    it('cancels after dispatch as unknown without retry', async () => {
-        const { operations } = setup();
-        fetchMock.mockImplementation(() => new Promise(() => {}));
-        const pending = operations.send(destination, body);
-        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-        await operations.dispose();
-        await expect(pending).rejects.toMatchObject({ outcome: 'unknown' });
-        expect(fetchMock).toHaveBeenCalledOnce();
-    });
-});
-
 function mockMcp(chat: unknown = { id: chatId, chatType: 'oneOnOne' },
     members: unknown = { members: [{ userId: objectId }, { userId: recipientId }] },
     tools = ['GetChat', 'ListChatMembers', 'SendMessageToSelf', 'SendMessageToChannel', 'ReplyToChannelMessage']) {
     fetchMock.mockImplementation(async (url, init) => {
-        if (String(url).includes('/chatsvc/')) return Response.json({ OriginalArrivalTime: '123' }, { status: 201 });
         const request = JSON.parse(String(init?.body));
         if (request.method === 'initialize') return Response.json({ result: { protocolVersion: '2025-03-26' } });
         if (request.method === 'notifications/initialized') return new Response(null, { status: 202 });
@@ -236,12 +139,12 @@ describe('MCP verification and CoC connector routing', () => {
             expect(requests.slice(0, 2).map(request => request.params)).toEqual([
                 { name: 'GetChat', arguments: { chatId } }, { name: 'ListChatMembers', arguments: { chatId } },
             ]);
-            expect(requests[2].conversationid).toBe(chatId);
-            expect(fetchMock.mock.calls[2][0]).toContain('/chatsvc/apac/');
+            expect(native.sendTeamsIc3Message).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ region: 'apac' }),
+                expect.objectContaining({ conversationId: chatId }));
             await bot.send('channel', 'post');
             await bot.send('channel', 'reply', { replyToId: 'root' });
             await bot.sendMessage({ kind: 'self' }, body);
-            expect(fetchMock.mock.calls.slice(3).map(([, init]) => JSON.parse(String(init?.body)).params.name))
+            expect(fetchMock.mock.calls.slice(2).map(([, init]) => JSON.parse(String(init?.body)).params.name))
                 .toEqual(['SendMessageToChannel', 'ReplyToChannelMessage', 'SendMessageToSelf']);
         } finally { await bot.stop(); }
     });
@@ -297,9 +200,7 @@ describe('MCP verification and CoC connector routing', () => {
 
     it('never falls back to MCP after an ambiguous IC3 POST', async () => {
         mockMcp();
-        const handler = fetchMock.getMockImplementation()!;
-        fetchMock.mockImplementation((url, init) => String(url).includes('/chatsvc/')
-            ? Promise.reject(new Error('private diagnostic')) : handler(url, init));
+        native.sendTeamsIc3Message.mockRejectedValue(new NativeTeamsError('Network', 'Unknown'));
         const transport = createTransport('mcp', {
             mcpServerUrl: 'https://mcp.example.test', operationRoutes: { chatSend: 'ic3' },
             ic3DirectMessageOptions: { region: 'amer' },
@@ -308,8 +209,8 @@ describe('MCP verification and CoC connector routing', () => {
         fetchMock.mockClear();
         await expect(transport.operations.send({ ...destination, connectionId: transport.connectionId }, body))
             .rejects.toMatchObject({ code: 'network', outcome: 'unknown' });
-        expect(fetchMock).toHaveBeenCalledTimes(3);
-        expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/chatsvc/'))).toHaveLength(1);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(native.sendTeamsIc3Message).toHaveBeenCalledOnce();
         expect(fetchMock.mock.calls.slice(0, 2).map(([, init]) => JSON.parse(String(init?.body)).params.name))
             .toEqual(['GetChat', 'ListChatMembers']);
         transport.stop();

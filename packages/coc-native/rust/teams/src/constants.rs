@@ -6,8 +6,6 @@ pub(crate) const MCP_ORIGIN: &str = "https://agent365.svc.cloud.microsoft";
 pub(crate) const MCP_SERVER: &str = "mcp_TeamsServer";
 
 pub(crate) mod ic3 {
-    pub(crate) const CHAT_ID_PREFIX: &str = "19:";
-    pub(crate) const CHAT_ID_SUFFIX: &str = "@thread.v2";
     pub(crate) const SELF_CHAT_ID: &str = "48:notes";
     pub(crate) const ROSTER_VIEW: &str = "msnp24Equivalent";
     pub(crate) const TROUTER_ENDPOINT: &str = "wss://go.trouter.teams.microsoft.com/v4/c/";

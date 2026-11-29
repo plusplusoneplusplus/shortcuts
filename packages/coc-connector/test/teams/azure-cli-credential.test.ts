@@ -10,10 +10,11 @@ import { McpClient } from '../../src/teams/mcp/mcp-client';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
 
 const native = vi.hoisted(() => ({
-    getToken: vi.fn(), dispose: vi.fn(), cancelOutstanding: vi.fn(),
+    setTeamsIc3Reaction: vi.fn(), getToken: vi.fn(), dispose: vi.fn(), cancelOutstanding: vi.fn(),
 }));
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    setTeamsIc3Reaction: native.setTeamsIc3Reaction,
     MicrosoftTokenProvider: vi.fn(function () { return native; }),
 }));
 const account = {
@@ -32,6 +33,7 @@ const signal = () => new AbortController().signal;
 beforeEach(() => {
     vi.mocked(MicrosoftTokenProvider).mockClear();
     native.getToken.mockReset().mockResolvedValue({ accessToken: token() });
+    native.setTeamsIc3Reaction.mockReset().mockResolvedValue(undefined);
     native.dispose.mockReset();
     native.cancelOutstanding.mockReset();
     vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -259,10 +261,10 @@ describe('Teams resource credential wiring', () => {
             const pending = client.acknowledgeSourceMessage('19:source@thread.v2', 'message');
             await vi.advanceTimersByTimeAsync(10_000);
             expect(native.cancelOutstanding).not.toHaveBeenCalled();
-            expect(fetch).not.toHaveBeenCalled();
+            expect(native.setTeamsIc3Reaction).not.toHaveBeenCalled();
             await vi.advanceTimersByTimeAsync(10_000);
             await pending;
-            expect(fetch).toHaveBeenCalledOnce();
+            expect(native.setTeamsIc3Reaction).toHaveBeenCalledOnce();
             expect(native.cancelOutstanding).not.toHaveBeenCalled();
             expect(vi.getTimerCount()).toBe(0);
         } finally {

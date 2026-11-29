@@ -1089,7 +1089,7 @@ async fn unsupported_routes_fail_before_tokens() {
 
 mod ic3_tests {
     use super::*;
-    use teams::ic3::{ChatVerifier, Region, VerifiedChat};
+    use teams::ic3::{MessageTarget, ReactionKey, Region};
     fn ic3_session(steps: Vec<Step>) -> (Session, Arc<Mock>) {
         let mock = Mock::new(steps);
         let session = TeamsClient::builder(Arc::new(Tokens::default()))
@@ -1906,87 +1906,255 @@ mod ic3_tests {
             assert_eq!(mock.count(), 1);
         }
     }
-    struct Verifier {
-        complete: bool,
-    }
-    #[async_trait]
-    impl ChatVerifier for Verifier {
-        async fn verify(&self, account: &Account, chat: &ChatId) -> Result<VerifiedChat> {
-            Ok(VerifiedChat {
-                account: account.clone(),
-                chat: chat.clone(),
-                kind: ChatKind::OneOnOne,
-                members: vec![account.user.clone(), UserId::new("recipient").unwrap()],
-                complete: self.complete,
-            })
-        }
-    }
     #[tokio::test]
-    async fn ic3_requires_fresh_complete_membership_for_intended_recipient() {
-        for complete in [false, true] {
-            let mock = Mock::new(if complete {
-                vec![reply(json!({"OriginalArrivalTime":42}))]
-            } else {
-                vec![]
-            });
-            let session = TeamsClient::builder(Arc::new(Tokens::default()))
-                .transport(mock.clone())
-                .ic3_region(Region::Americas)
-                .ic3_verifier(Arc::new(Verifier { complete }))
-                .routes(Routes {
-                    chat_send: Some(Backend::Ic3),
-                    ..Routes::default()
-                })
-                .build()
-                .unwrap()
-                .session(account());
-            let result = session
-                .send_to_existing_one_on_one(
-                    ChatId::new("19:sample@thread.v2").unwrap(),
-                    UserId::new("recipient").unwrap(),
-                    MessageBody::text("test"),
+    async fn ic3_explicit_send_does_not_infer_recipient_policy() {
+        for chat in ["48:notes", "19:one@thread.v2", "19:group@unq.gbl.spaces"] {
+            let (session, mock) = ic3_session(vec![reply(json!({"OriginalArrivalTime":42}))]);
+            let sent = session
+                .ic3_send_message(
+                    &MessageTarget {
+                        conversation_id: ChatId::new(chat).unwrap(),
+                        thread_root_id: None,
+                    },
+                    MessageBody::text("<plain>"),
                     &OperationContext::default(),
                 )
-                .await;
-            assert_eq!(result.is_ok(), complete);
-            assert_eq!(mock.count(), usize::from(complete));
+                .await
+                .unwrap();
+            assert_eq!(sent.id().as_str(), "42");
+            assert_eq!(mock.count(), 1);
+            let requests = mock.requests.lock().unwrap();
+            let body = requests[0].body.as_ref().unwrap();
+            assert_eq!(body["conversationid"], chat);
+            assert_eq!(body["content"], "&lt;plain&gt;");
+            assert_eq!(body["from"], format!("8:orgid:{}", account().user.as_str()));
+            assert_eq!(body["properties"]["formatVariant"], "TEAMS");
         }
     }
     #[tokio::test]
-    async fn ic3_rejects_unsupported_one_on_one_chat_id_formats() {
-        for chat in [
-            "sample@thread.v2",
-            "19:sample",
-            "19:sample@thread.tacv2",
-            "48:notes",
+    async fn ic3_thread_send_encodes_route_without_changing_conversation() {
+        let (session, mock) = ic3_session(vec![reply(json!({"OriginalArrivalTime":"42"}))]);
+        session
+            .ic3_send_message(
+                &MessageTarget {
+                    conversation_id: ChatId::new("19:group@unq.gbl.spaces").unwrap(),
+                    thread_root_id: Some(MessageId::new("123").unwrap()),
+                },
+                MessageBody::html("<b>reply</b>"),
+                &OperationContext::default(),
+            )
+            .await
+            .unwrap();
+        let requests = mock.requests.lock().unwrap();
+        assert!(
+            requests[0]
+                .url
+                .contains("19:group@unq.gbl.spaces;messageid=123/messages")
+                || requests[0]
+                    .url
+                    .contains("19:group@unq.gbl.spaces;messageid=123")
+        );
+        assert_eq!(
+            requests[0].body.as_ref().unwrap()["conversationid"],
+            "19:group@unq.gbl.spaces"
+        );
+        assert_eq!(
+            requests[0].body.as_ref().unwrap()["content"],
+            "<b>reply</b>"
+        );
+    }
+    #[tokio::test]
+    async fn ic3_primitives_reject_invalid_inputs_before_dispatch() {
+        let (session, mock) = ic3_session(vec![]);
+        for (chat, root) in [
+            ("48:notes", "123"),
+            ("19:chat", "abc"),
+            ("19:chat", "1;messageid=2"),
         ] {
-            let mock = Mock::new(vec![]);
-            let session = TeamsClient::builder(Arc::new(Tokens::default()))
-                .transport(mock.clone())
-                .ic3_region(Region::Americas)
-                .ic3_verifier(Arc::new(Verifier { complete: true }))
-                .routes(Routes {
-                    chat_send: Some(Backend::Ic3),
-                    ..Routes::default()
-                })
-                .build()
-                .unwrap()
-                .session(account());
             assert_eq!(
                 error(
                     session
-                        .send_to_existing_one_on_one(
-                            ChatId::new(chat).unwrap(),
-                            UserId::new("recipient").unwrap(),
-                            MessageBody::text("test"),
-                            &OperationContext::default(),
+                        .ic3_send_message(
+                            &MessageTarget {
+                                conversation_id: ChatId::new(chat).unwrap(),
+                                thread_root_id: Some(MessageId::new(root).unwrap()),
+                            },
+                            MessageBody::text("reply"),
+                            &OperationContext::default()
                         )
                         .await
                 )
-                .code,
-                ErrorCode::InvalidTarget
+                .delivery,
+                Delivery::NotAttempted
             );
-            assert_eq!(mock.count(), 0);
+        }
+        for key in ["", "../like", "like?x=1", "like\n"] {
+            assert!(ReactionKey::new(key).is_err());
+        }
+        assert_eq!(mock.count(), 0);
+    }
+    #[tokio::test]
+    async fn ic3_reaction_primitive_preserves_exact_target_and_key_without_replay() {
+        for key in [
+            "like",
+            "1f440_eyes",
+            "2714_heavycheckmark",
+            "274c_crossmark",
+        ] {
+            let (session, mock) =
+                ic3_session(vec![Step::Reply(429, Value::Null, HeaderMap::new())]);
+            let failure = error(
+                session
+                    .ic3_set_reaction(
+                        &ChatId::new("19:source@thread.v2").unwrap(),
+                        &MessageId::new("message/id").unwrap(),
+                        &ReactionKey::new(key).unwrap(),
+                        &OperationContext::default(),
+                    )
+                    .await,
+            );
+            assert_eq!(failure.delivery, Delivery::Rejected);
+            assert_eq!(failure.status, Some(429));
+            assert_eq!(mock.count(), 1);
+            let requests = mock.requests.lock().unwrap();
+            assert!(requests[0]
+                .url
+                .ends_with("/messages/message%2Fid/properties?name=emotions"));
+            assert_eq!(requests[0].body.as_ref().unwrap()["emotions"]["key"], key);
+        }
+    }
+    #[tokio::test]
+    async fn ic3_writer_preserves_text_metadata_and_rejects_ambiguous_receipts() {
+        use teams::ic3::{Ic3Client, WriteCredential};
+        let credential = WriteCredential {
+            token: "opaque-fixture".into(),
+            expires_at: SystemTime::now() + Duration::from_secs(3600),
+            sender: Some(account().user),
+            display_name: Some("Fixture User".into()),
+        };
+        let target = MessageTarget {
+            conversation_id: ChatId::new("48:notes").unwrap(),
+            thread_root_id: None,
+        };
+        for receipt in [
+            json!({}),
+            json!({"OriginalArrivalTime":-1}),
+            json!({"OriginalArrivalTime":1.5}),
+            json!({"OriginalArrivalTime":9007199254740992_u64}),
+            json!({"OriginalArrivalTime":"bad"}),
+            json!({"OriginalArrivalTime":""}),
+        ] {
+            let mock = Mock::new(vec![reply(receipt)]);
+            let writer = Ic3Client::with_transport(Region::Americas, mock.clone());
+            let failed = error(
+                writer
+                    .send_message(
+                        &target,
+                        MessageBody::text("a < b\r\nnext\rline"),
+                        &credential,
+                        &OperationContext::default(),
+                    )
+                    .await,
+            );
+            assert_eq!(failed.code, ErrorCode::Protocol);
+            assert_eq!(failed.delivery, Delivery::Unknown);
+            assert_eq!(mock.count(), 1);
+            let requests = mock.requests.lock().unwrap();
+            let body = requests[0].body.as_ref().unwrap();
+            assert_eq!(body["content"], "a &lt; b<br>next<br>line");
+            assert_eq!(body["imdisplayname"], "Fixture User");
+            assert!(
+                body["clientmessageid"]
+                    .as_str()
+                    .unwrap()
+                    .parse::<i64>()
+                    .unwrap()
+                    >= 0
+            );
+            assert_eq!(requests[0].headers["behavioroverride"], "redirectAs404");
+        }
+    }
+    #[tokio::test]
+    async fn ic3_writer_needs_sender_metadata_only_for_sends() {
+        use teams::ic3::{Ic3Client, WriteCredential};
+        let mock = Mock::new(vec![Step::Reply(204, Value::Null, HeaderMap::new())]);
+        let writer = Ic3Client::with_transport(Region::Americas, mock.clone());
+        let credential = WriteCredential {
+            token: "opaque-fixture".into(),
+            expires_at: SystemTime::now() + Duration::from_secs(3600),
+            sender: None,
+            display_name: None,
+        };
+        let chat = ChatId::new("48:notes").unwrap();
+        writer
+            .set_reaction(
+                &chat,
+                &MessageId::new("42").unwrap(),
+                &ReactionKey::new("1f440_eyes").unwrap(),
+                &credential,
+                &OperationContext::default(),
+            )
+            .await
+            .unwrap();
+        let failed = error(
+            writer
+                .send_message(
+                    &MessageTarget {
+                        conversation_id: chat,
+                        thread_root_id: None,
+                    },
+                    MessageBody::text("hello"),
+                    &credential,
+                    &OperationContext::default(),
+                )
+                .await,
+        );
+        assert_eq!(failed.code, ErrorCode::Authentication);
+        assert_eq!(failed.delivery, Delivery::NotAttempted);
+        assert_eq!(mock.count(), 1);
+        assert_eq!(
+            mock.requests.lock().unwrap()[0].headers["authorization"],
+            "Bearer opaque-fixture"
+        );
+    }
+    #[tokio::test]
+    async fn ic3_writer_cancellation_and_timeout_preserve_delivery_uncertainty() {
+        use teams::ic3::{Ic3Client, WriteCredential};
+        for cancel_first in [false, true] {
+            let mock = Mock::new(vec![Step::Delay]);
+            let writer = Ic3Client::with_transport(Region::Americas, mock.clone());
+            let credential = WriteCredential {
+                token: "opaque-fixture".into(),
+                expires_at: SystemTime::now() + Duration::from_secs(3600),
+                sender: Some(account().user),
+                display_name: None,
+            };
+            let ctx = OperationContext::with_timeout(Duration::from_millis(10));
+            if cancel_first {
+                ctx.cancellation.cancel();
+            }
+            let failed = error(
+                writer
+                    .send_message(
+                        &MessageTarget {
+                            conversation_id: ChatId::new("48:notes").unwrap(),
+                            thread_root_id: None,
+                        },
+                        MessageBody::html("<p>hello</p>"),
+                        &credential,
+                        &ctx,
+                    )
+                    .await,
+            );
+            assert_eq!(
+                failed.delivery,
+                if cancel_first {
+                    Delivery::NotAttempted
+                } else {
+                    Delivery::Unknown
+                }
+            );
+            assert_eq!(mock.count(), usize::from(!cancel_first));
         }
     }
     #[tokio::test]

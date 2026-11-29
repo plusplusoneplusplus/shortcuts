@@ -131,6 +131,14 @@ export declare class NativeTeamsIc3Session {
   beginRead(): NativeTeamsIc3Read
 }
 
+/** One explicit IC3 write per handle. Cancellation never disposes another request. */
+export declare class NativeTeamsIc3Write {
+  constructor(options: TeamsIc3WriteOptions)
+  sendMessage(conversationId: string, threadRootId: string | undefined | null, content: string, contentType: string): Promise<string>
+  setReaction(conversationId: string, messageId: string, reaction: string): Promise<undefined>
+  cancel(): void
+}
+
 export declare class NativeWatchService {
   constructor(onBatch: (arg: WatchBatch) => void)
   subscribe(options: NativeWatchSubscriptionOptions): number
@@ -1342,6 +1350,16 @@ export interface TeamsIc3SessionOptions {
   region: string
   expectedTenantId?: string
   expectedUserId?: string
+  timeoutMs?: number
+}
+
+/** Trusted caller-owned credential metadata, not a JWT validation API. Never persisted. */
+export interface TeamsIc3WriteOptions {
+  region: string
+  token: string
+  expiresAtMs: number
+  userId?: string
+  displayName?: string
   timeoutMs?: number
 }
 

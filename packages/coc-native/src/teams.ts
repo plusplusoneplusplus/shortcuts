@@ -167,3 +167,56 @@ export class TeamsIc3Session {
 
     dispose(): void { this.native.dispose(); }
 }
+
+/** Trusted credential metadata supplied by the authentication owner. Never persisted. */
+export interface TeamsIc3WriteOptions {
+    region: TeamsIc3SessionOptions['region'];
+    token: string;
+    expiresAtMs: number;
+    userId?: string;
+    displayName?: string;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+}
+
+async function ic3Write<T>(options: TeamsIc3WriteOptions,
+    action: (request: Bindings.NativeTeamsIc3Write) => Promise<T>): Promise<T> {
+    if (options.signal?.aborted) throw new NativeTeamsError('Cancelled');
+    let request: Bindings.NativeTeamsIc3Write | undefined;
+    const abort = () => request?.cancel();
+    try {
+        const addon = loadNativeAddon() as Partial<typeof Bindings>;
+        if (typeof addon.NativeTeamsIc3Write !== 'function'
+            || !['sendMessage', 'setReaction', 'cancel'].every(method =>
+                typeof Reflect.get(addon.NativeTeamsIc3Write!.prototype, method) === 'function')) {
+            throw new NativeAddonLoadError('Teams IC3 writes unavailable; rebuild with npm run build:native -w packages/coc-native');
+        }
+        request = new addon.NativeTeamsIc3Write(options);
+        options.signal?.addEventListener('abort', abort, { once: true });
+        if (options.signal?.aborted) abort();
+        const result = await action(request);
+        if (options.signal?.aborted) throw new NativeTeamsError('Cancelled', 'Unknown');
+        return result;
+    } catch (error) { return decodeNativeTeamsError(error); }
+    finally {
+        options.signal?.removeEventListener('abort', abort);
+        request?.cancel();
+    }
+}
+
+/** One send to an explicit target. The caller owns membership and recipient policy. */
+export function sendTeamsIc3Message(options: TeamsIc3WriteOptions, message: {
+    conversationId: string;
+    threadRootId?: string;
+    content: { type: 'text' | 'html'; value: string };
+}): Promise<string> {
+    return ic3Write(options, request => request.sendMessage(
+        message.conversationId, message.threadRootId, message.content.value, message.content.type));
+}
+
+/** One protocol reaction; no acknowledgment policy or automatic replay. */
+export function setTeamsIc3Reaction(options: TeamsIc3WriteOptions, target: {
+    conversationId: string; messageId: string; reaction: string;
+}): Promise<void> {
+    return ic3Write(options, request => request.setReaction(target.conversationId, target.messageId, target.reaction));
+}

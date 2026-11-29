@@ -382,3 +382,40 @@ describe('safe Teams diagnostics and capability guard', () => {
         }
     });
 });
+
+describe('built IC3 write primitives', () => {
+    const options = () => ({ region: 'amer' as const, token: '', expiresAtMs: Date.now() + 3_600_000 });
+
+    it('validates explicit targets and credentials without dispatch', async () => {
+        const { sendTeamsIc3Message, setTeamsIc3Reaction } = await import('../src/teams');
+        await expect(sendTeamsIc3Message({ ...options(), userId: user }, {
+            conversationId: '48:notes', content: { type: 'html', value: '<p>hello</p>' },
+        })).rejects.toMatchObject({ code: 'Authentication', delivery: 'NotAttempted' });
+        await expect(setTeamsIc3Reaction(options(), {
+            conversationId: '48:notes', messageId: '123', reaction: 'like',
+        })).rejects.toMatchObject({ code: 'Authentication', delivery: 'NotAttempted' });
+        await expect(setTeamsIc3Reaction(options(), {
+            conversationId: '48:notes', messageId: '123', reaction: '../unsafe',
+        })).rejects.toMatchObject({ code: 'InvalidTarget', delivery: 'NotAttempted' });
+    });
+
+    it('rejects cancelled calls before native construction', async () => {
+        const { sendTeamsIc3Message } = await import('../src/teams');
+        await expect(sendTeamsIc3Message({ ...options(), signal: AbortSignal.abort() }, {
+            conversationId: '48:notes', content: { type: 'text', value: 'hello' },
+        })).rejects.toMatchObject({ code: 'Cancelled', delivery: 'NotAttempted' });
+    });
+
+    it('validates native configuration and permits one operation per handle', async () => {
+        const { loadNativeAddon } = await import('../src/loader');
+        const NativeWrite = loadNativeAddon().NativeTeamsIc3Write;
+        for (const timeoutMs of [0, 99, 300_001]) {
+            expect(() => new NativeWrite({ ...options(), timeoutMs })).toThrow('[teams-sdk:Configuration:NotAttempted::]');
+        }
+        const request = new NativeWrite(options());
+        try {
+            await expect(request.setReaction('48:notes', '123', 'like')).rejects.toThrow('[teams-sdk:Authentication:NotAttempted::]');
+            expect(() => request.setReaction('48:notes', '123', 'like')).toThrow('[teams-sdk:InvalidTarget:NotAttempted::]');
+        } finally { request.cancel(); }
+    });
+});

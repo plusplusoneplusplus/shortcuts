@@ -60,10 +60,8 @@ export class Ic3Operations implements TeamsOperations {
     async send(destination: TeamsDestination, body: TeamsMessageBody, context?: OperationContext): Promise<SendReceipt> {
         this.requireAction({ kind: 'send', destination, body });
         const target = { ...destination };
-        const content = body.contentType === 'html' ? body.content : body.content
-            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/\r\n|\r|\n/g, '<br>');
-        const id = await this.sender.send(target.kind === 'chat' ? target : IC3_SELF_CHAT, content, undefined, context?.signal);
+        const id = await this.sender.send(target.kind === 'chat' ? target : IC3_SELF_CHAT,
+            body.content, undefined, context?.signal, body.contentType);
         return messageReceipt(this, target, id);
     }
 
