@@ -467,6 +467,6 @@ The SPA bundle resolves the packages through their `exports` into `dist/` (CoC
 prebuild and the CI `build-shared` job build kit, then react and embeds, first);
 CoC's Vitest aliases all three to their `src/`, so mock
 a subpath (`vi.mock('@plusplusoneplusplus/tiptap-kit/table', …)`) with one partial
-`importOriginal` mock per subpath. Package tests live in each package's `test/`
-(tiptap-react and tiptap-embeds alias the kit to its `src/` too) and run in the cross-OS
-`forge-test` CI job.
+`importOriginal` mock per subpath. Package tests live in each source submodule's `test/` and run in the cross-OS
+`forge-test` CI job. React and Embeds tests resolve Kit through its built exports,
+so build Kit before running those suites.

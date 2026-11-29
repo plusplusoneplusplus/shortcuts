@@ -8,6 +8,7 @@ packages/coc/src/server/spa/client/dist
 packages/coc-desktop/release
 packages/coc-native/rust/target
 .git
+**/.git
 .github
 coverage
 **/*.log

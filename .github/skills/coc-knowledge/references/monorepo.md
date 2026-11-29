@@ -22,6 +22,16 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `coc-connector/` | CoC/forge-independent messaging contract with native Teams Azure CLI auth; `/teams` and lazy `/whatsapp` exports; [connector contracts](../../../../packages/coc-connector/AGENTS.md) |
 | `tiptap-kit/`, `tiptap-react/`, `tiptap-embeds/` | Publishable, CoC-independent Tiptap editor packages; [Tiptap packages](spa/notes.md#tiptap-packages) |
 
+### Tiptap source submodules
+
+`packages/tiptap-kit`, `packages/tiptap-react` and `packages/tiptap-embeds` are
+Git submodules pinned to commits in their standalone repositories. They remain
+npm workspaces: initialize with `git submodule update --init --recursive` before
+installing dependencies or building, including Docker builds. CI checkouts fetch
+submodules recursively. Commit library changes upstream before recording the
+updated pointer in shortcuts. Their releases are owned by the standalone repos;
+shortcuts Changesets ignores these three packages.
+
 ### Node package dependencies
 
 Reusable behavior belongs behind package contracts. Workspace dependencies

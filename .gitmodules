@@ -1,0 +1,9 @@
+[submodule "packages/tiptap-kit"]
+	path = packages/tiptap-kit
+	url = https://github.com/plusplusoneplusplus/tiptap-kit.git
+[submodule "packages/tiptap-react"]
+	path = packages/tiptap-react
+	url = https://github.com/plusplusoneplusplus/tiptap-react.git
+[submodule "packages/tiptap-embeds"]
+	path = packages/tiptap-embeds
+	url = https://github.com/plusplusoneplusplus/tiptap-embeds.git
