@@ -1,4 +1,4 @@
-import { AuthError, MicrosoftOAuthSignIn, MicrosoftTokenProvider,
+import { AuthError, DEFAULT_MICROSOFT_CLIENT_ID, MicrosoftOAuthSignIn, MicrosoftTokenProvider,
     type MicrosoftAccount, type MicrosoftOAuthOptions, type MicrosoftToken } from '@plusplusoneplusplus/coc-native';
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs, readFileSync, lstatSync } from 'node:fs';
@@ -76,7 +76,7 @@ export class TeamsOAuthCredential {
         const tenant = extractTenantId(options.serverUrl);
         let url: URL;
         try { url = new URL(options.serverUrl); } catch { throw new AuthError('InvalidConfiguration'); }
-        const clientId = options.clientId ?? 'aebc6443-996d-45c2-90f0-388ff96faa56';
+        const clientId = options.clientId ?? DEFAULT_MICROSOFT_CLIENT_ID;
         if (!tenant || url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
             || !UUID.test(clientId) || !options.dataDir || !path.isAbsolute(options.dataDir)
             || (options.mode !== undefined && options.mode !== 'mcp' && options.mode !== 'graph')) {

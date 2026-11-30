@@ -18,6 +18,12 @@ import {
 } from '@plusplusoneplusplus/coc-agent-sdk';
 import { buildChatTurnContext, type ChatTurnContextInput } from './chat-turn-context-builder';
 import { readApprovalRequiredLlmTools } from '../preferences-handler';
+import { isExtensionScriptTool } from '../canvas-extensions/script-tools';
+
+/** Host-owned operations use the same owner resolution and policy as scripts. */
+export type OwnerToolOperation =
+    | { kind: 'list' }
+    | { kind: 'execute'; name: string; arguments: Record<string, unknown> };
 
 /** The owner chat's resolved capabilities. The runner adds the unattended settings. */
 export interface OwnerScriptTools extends Omit<ChatTurnContextInput,
@@ -27,7 +33,7 @@ export interface OwnerScriptTools extends Omit<ChatTurnContextInput,
     processId: string;
 }
 
-/** One owner-bound script run, as the server runtime receives it. */
+/** One owner-bound script or direct tool operation, as the queue runtime receives it. */
 export interface OwnerScriptRequest {
     workspaceId: string;
     processId: string;
@@ -38,6 +44,9 @@ export interface OwnerScriptRequest {
     signal?: AbortSignal;
     /** Exclude the optional MCP pair for strictly declared extension tools. */
     includeMcpTools?: boolean;
+    /** Preserve complete result envelopes for host-owned extension calls. */
+    completeMcpResults?: boolean;
+    toolOperation?: OwnerToolOperation;
 }
 
 /** Owner-scoped script execution supplied by the queue runtime. */
@@ -63,6 +72,7 @@ export async function withOwnerToolRuntime<T>(
     body: (runtime: CocToolRuntime, allowNestedScripts: boolean) => Promise<T>,
     allowTools?: readonly string[],
     includeMcpTools = true,
+    completeMcpResults = false,
 ): Promise<T> {
     signal?.throwIfAborted();
     const context = await buildChatTurnContext({
@@ -72,6 +82,7 @@ export async function withOwnerToolRuntime<T>(
         query: undefined,
         browserActivation: false,
         browserSignal: signal,
+        completeMcpResults,
     });
     let runtime: CocToolRuntime | undefined;
     try {
@@ -102,6 +113,7 @@ export async function withOwnerToolRuntime<T>(
  * Run one script with the owner's tools narrowed to `allowTools`. Nested
  * scripts are always off and the result must be JSON. Returns the engine's
  * full outcome (result, logs, call count); never starts a provider turn.
+ * Host-owned tool operations use the same runtime without starting a script worker.
  */
 export function runScriptWithOwnerTools(options: {
     ownerTools: OwnerScriptTools;
@@ -110,7 +122,25 @@ export function runScriptWithOwnerTools(options: {
     allowTools: readonly string[];
     signal?: AbortSignal;
     includeMcpTools?: boolean;
+    completeMcpResults?: boolean;
+    toolOperation?: OwnerToolOperation;
 }): Promise<ToolScriptRunResult> {
+    if (options.toolOperation) {
+        const operation = options.toolOperation;
+        return withOwnerToolRuntime(options.ownerTools, options.signal, async runtime => {
+            if (operation.kind === 'execute' && !isExtensionScriptTool(operation.name)
+                && !(options.includeMcpTools && options.completeMcpResults
+                    && ['mcp_list_tools', 'mcp_call'].includes(operation.name))) {
+                throw new Error(`Extension tool is unavailable: ${operation.name}`);
+            }
+            const result = operation.kind === 'list'
+                ? runtime.listTools(true).filter(tool => isExtensionScriptTool(tool.name))
+                : await runtime.executeTool(operation.name, operation.arguments, { signal: options.signal });
+            options.signal?.throwIfAborted();
+            return { ok: true, result, logs: [], calls: [], callCount: operation.kind === 'list' ? 0 : 1 };
+        }, operation.kind === 'list' ? undefined : options.allowTools,
+        options.includeMcpTools, options.completeMcpResults);
+    }
     return withOwnerToolRuntime(options.ownerTools, options.signal, runtime => runToolScript({
         code: options.code,
         ...(options.state === undefined ? {} : { state: options.state }),
@@ -120,5 +150,5 @@ export function runScriptWithOwnerTools(options: {
         scriptToolCallId: '',
         depth: 1,
         signal: options.signal,
-    }), options.allowTools, options.includeMcpTools);
+    }), options.allowTools, options.includeMcpTools, options.completeMcpResults);
 }

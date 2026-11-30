@@ -19,6 +19,7 @@ import { CopilotDirectError, directError } from './copilot-http/errors';
 import { validateTransport } from './copilot-http/config';
 import type { CopilotProviderConfig } from './copilot-http/types';
 import type { CopilotClient } from '@github/copilot-sdk';
+import { DEFAULT_MICROSOFT_CLIENT_ID } from '@plusplusoneplusplus/coc-native';
 import { findSdkBinaryPath } from './sdk-loader';
 import { loadCopilotSdk } from './sdk-esm-loader';
 import { getAIServiceLogger } from './logger';
@@ -256,7 +257,11 @@ export class CopilotSDKService implements ISDKService {
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
         const gitHubToken = await resolveCliStoredToken(() => createSdkClient());
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
-        return createSdkClient({ workingDirectory: cwd, ...(gitHubToken ? { gitHubToken } : {}) });
+        return createSdkClient({
+            workingDirectory: cwd,
+            entra: { clientId: DEFAULT_MICROSOFT_CLIENT_ID },
+            ...(gitHubToken ? { gitHubToken } : {}),
+        });
     }
 
     /**

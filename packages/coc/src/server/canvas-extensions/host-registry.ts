@@ -10,6 +10,7 @@ import { CanvasExtensionHost, type CanvasInstanceRequest, type CanvasExtensionHo
 import { listSessionWorkspaceOwners, sessionWorkspacePath } from './session-workspace';
 import type { CanvasMcpServerList } from './mcp-server-list';
 import type { CanvasToolMetadataResult } from './tool-metadata';
+import { getCanvasTools, executeCanvasTool } from './tools';
 
 export interface CanvasExtensionOwner {
     workspaceId: string;
@@ -25,7 +26,6 @@ export interface CanvasExtensionRegistryOptions {
     ephemeralQuery?: (owner: CanvasExtensionOwner, extensionKey: string, question: string) => Promise<{ answer: string }>;
     getOwnerScriptRunner?: () => OwnerScriptRunner | undefined;
     listMcpServers?: (owner: CanvasExtensionOwner) => Promise<CanvasMcpServerList>;
-    getToolMetadata?: (owner: CanvasExtensionOwner) => CanvasToolMetadataResult;
     /** Open persisted instances, read once when a conversation runtime is first used. */
     deleteGeneratedRecords?: (owner: CanvasExtensionOwner) => void;
     loadInstances?: (owner: CanvasExtensionOwner, extensionKey: string) => CanvasInstanceRequest[];
@@ -42,6 +42,7 @@ interface Entry {
     pending: number;
     retired: boolean;
     hydrated: boolean;
+    mcpStatuses: Map<string, 'connected' | 'failed'>;
     timer?: ReturnType<typeof setTimeout>;
     startup?: AbortController;
 }
@@ -268,7 +269,7 @@ export class CanvasExtensionHostRegistry {
         let entry = this.entries.get(key);
         if (!entry) {
             entry = { owner: { ...owner }, extension: { ...extension }, instances: new Map(),
-                tail: Promise.resolve(), pending: 0, retired: false, hydrated: false };
+                tail: Promise.resolve(), pending: 0, retired: false, hydrated: false, mcpStatuses: new Map() };
             this.entries.set(key, entry);
         }
         const current = entry;
@@ -312,6 +313,28 @@ export class CanvasExtensionHostRegistry {
         await entry.host?.dispose();
         this.assertActive(entry);
         entry.startup = new AbortController();
+        entry.mcpStatuses.clear();
+        const onServerStatus = (server: string, status: 'connected' | 'failed') => {
+            this.assertActive(entry);
+            entry.mcpStatuses.set(server, status);
+            if (status === 'failed') this.options.log(`Canvas extension MCP tool discovery failed: ${server}`);
+        };
+        let toolMetadata: CanvasToolMetadataResult | undefined;
+        const toolOptions = (signal: AbortSignal) => {
+            const runner = this.options.getOwnerScriptRunner?.();
+            if (!runner || !this.options.listMcpServers) {
+                throw new Error('Canvas extension tool runtime is unavailable');
+            }
+            return {
+                ...entry.owner, runner, signal,
+                listMcpServers: () => this.options.listMcpServers!(entry.owner),
+                assertOwner: async () => {
+                    await this.assertOwner(entry.owner);
+                    this.assertActive(entry);
+                },
+                onServerStatus,
+            };
+        };
         const host = await (this.options.startHost ?? CanvasExtensionHost.start)({
             config: this.options.config(), extension: entry.extension, signal: entry.startup.signal,
             workspaceId: entry.owner.workspaceId, processId: entry.owner.processId,
@@ -338,14 +361,36 @@ export class CanvasExtensionHostRegistry {
                 await this.assertOwner(entry.owner);
                 this.assertActive(entry);
                 if (!this.options.listMcpServers) throw new Error('Canvas extension MCP server list is unavailable');
-                return this.options.listMcpServers(entry.owner);
+                const list = await this.options.listMcpServers(entry.owner);
+                return { servers: list.servers.map(server => {
+                    const status = server.status === 'disabled' ? undefined : entry.mcpStatuses.get(server.name);
+                    return status ? { ...server, status,
+                        ...(status === 'failed' ? { error: 'Tool discovery failed; check MCP connection and authentication' } : {}) } : server;
+                }) };
             },
-            getToolMetadata: async () => {
+            getToolMetadata: async signal => {
                 this.assertActive(entry);
                 await this.assertOwner(entry.owner);
                 this.assertActive(entry);
-                if (!this.options.getToolMetadata) throw new Error('Canvas extension tool metadata is unavailable');
-                return this.options.getToolMetadata(entry.owner);
+                const metadata = await getCanvasTools(toolOptions(signal));
+                await this.assertOwner(entry.owner);
+                this.assertActive(entry);
+                signal.throwIfAborted();
+                toolMetadata = metadata;
+                return metadata;
+            },
+            executeTool: async (request, signal) => {
+                this.assertActive(entry);
+                await this.assertOwner(entry.owner);
+                this.assertActive(entry);
+                signal.throwIfAborted();
+                const options = toolOptions(signal);
+                toolMetadata ??= await getCanvasTools(options);
+                const result = await executeCanvasTool(options, request, toolMetadata);
+                await this.assertOwner(entry.owner);
+                this.assertActive(entry);
+                signal.throwIfAborted();
+                return result;
             },
             ephemeralQuery: question => {
                 this.assertActive(entry);

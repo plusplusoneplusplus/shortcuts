@@ -411,16 +411,16 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     };
 
     /** Run a script with any chat's unattended CoC tools, narrowed to `allowTools`. No provider turn starts. */
-    readonly runOwnerScript: OwnerScriptRunner = async ({ workspaceId, processId, code, state, allowTools, signal, includeMcpTools }) => {
+    readonly runOwnerScript: OwnerScriptRunner = async ({ workspaceId, processId, code, state, allowTools, signal, includeMcpTools, completeMcpResults, toolOperation }) => {
         signal?.throwIfAborted();
         const owner = await this.store.getProcess(processId, workspaceId);
         signal?.throwIfAborted();
         if (!this.dataDir || owner?.id !== processId || owner.type !== 'chat'
-            || owner.metadata?.workspaceId !== workspaceId) {
+            || owner.metadata?.workspaceId !== workspaceId || owner.archived) {
             throw new OwnerScriptUnavailableError();
         }
         return runScriptWithOwnerTools({
-            code, state, allowTools, signal, includeMcpTools,
+            code, state, allowTools, signal, includeMcpTools, completeMcpResults, toolOperation,
             ownerTools: this.buildOwnerScriptTools(owner, workspaceId, this.dataDir),
         });
     };

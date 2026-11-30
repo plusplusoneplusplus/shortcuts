@@ -4,7 +4,7 @@
  * filtering, error codes, OAuth cache reads and cleanup on close.
  */
 
-import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
@@ -19,6 +19,7 @@ import {
     MCP_LIST_TOOLS_TOOL_NAME,
     McpScriptScope,
 } from '../../../src/server/llm-tools/mcp-script-tools';
+import * as sdkMcp from '../../../src/server/llm-tools/sdk-mcp-client';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { createFakeMcpServer } = require('./fixtures/fake-mcp-server.cjs');
@@ -53,7 +54,67 @@ afterEach(async () => {
     await Promise.all(scopes.splice(0).map(s => s.close()));
 });
 
+describe('SDK-backed extension HTTP MCP dispatch', () => {
+    it.each(['success', 'failure', 'denied'] as const)(
+        'uses SDK metadata, policy-filtered raw names and complete %s results without script-token lookup', async resultType => {
+        const result = {
+            resultType, textResultForLlm: 'Complete text',
+            ...(resultType === 'success' ? {} : { error: 'Visible failure' }),
+            structuredContent: { rows: [{ value: 1 }] },
+            binaryResultsForLlm: [{ type: 'image', data: 'AQID', mimeType: 'image/png' }],
+            toolTelemetry: { properties: { marker: 'preserved' } },
+        };
+        const execute = vi.fn(async () => result);
+        const session: sdkMcp.SdkMcpSession = {
+            disconnect: vi.fn(async () => {}),
+            rpc: {
+                mcp: { list: vi.fn(async () => ({ servers: [] })) },
+                tools: {
+                    initializeAndValidate: vi.fn(async () => ({})),
+                    getCurrentMetadata: vi.fn(async () => ({ tools: [
+                        { name: 'native-model-read', description: 'Read', mcpServerName: 'native', mcpToolName: 'read',
+                            input_schema: { type: 'object' } },
+                        { name: 'native-model-secret', description: 'Secret', mcpServerName: 'native', mcpToolName: 'secret' },
+                    ] })),
+                    execute,
+                },
+            },
+        };
+        const invoke = vi.spyOn(sdkMcp, 'withSdkMcpSession').mockImplementation(async (_options, body) => body(session));
+        try {
+            const s = scope({ native: { type: 'http', url: 'https://example.test/mcp', tools: ['read'] } },
+                { completeResults: true, workingDirectory: os.tmpdir() });
+            expect(await s.listTools('native')).toEqual([{ name: 'read', description: 'Read', inputSchema: { type: 'object' } }]);
+            expect(JSON.parse(await s.callTool('native', 'read', { query: 'sample' }))).toEqual(result);
+            expect(execute).toHaveBeenCalledExactlyOnceWith({ name: 'native-model-read', arguments: { query: 'sample' } });
+            expect(invoke.mock.calls[0][0].workingDirectory).toBe(os.tmpdir());
+            await expect(s.callTool('native', 'secret', {})).rejects.toThrow('tool-not-allowed');
+            expect(invoke).toHaveBeenCalledTimes(2);
+        } finally { invoke.mockRestore(); }
+    });
+});
+
 describe('McpScriptScope over stdio', () => {
+    it.each([false, true])('preserves complete stdio content and structured results when isError=%s', async isError => {
+        const result = { isError, content: [{ type: 'text', text: 'complete text' },
+            { type: 'image', data: 'AQID', mimeType: 'image/png' }],
+            structuredContent: { rows: [{ value: 1 }] }, _meta: { marker: 'retained' } };
+        const s = scope({ alpha: stdioServer({
+            args: ['-e', `
+                const { createFakeMcpServer } = require(process.env.MCP_FIXTURE);
+                const { CallToolRequestSchema } = require('@modelcontextprotocol/sdk/types.js');
+                const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
+                const server = createFakeMcpServer();
+                server.setRequestHandler(CallToolRequestSchema, async () => JSON.parse(process.env.MCP_RESULT));
+                server.connect(new StdioServerTransport());`],
+            env: { MCP_FIXTURE: FIXTURE, MCP_RESULT: JSON.stringify(result) },
+        }) }, { completeResults: true });
+        expect(JSON.parse(await s.callTool('alpha', 'echo', {}))).toEqual({
+            ...result, resultType: isError ? 'failure' : 'success', textResultForLlm: '{"rows":[{"value":1}]}',
+            ...(isError ? { error: '{"rows":[{"value":1}]}' } : {}),
+        });
+    });
+
     it('lists server names from config without starting anything', () => {
         const s = scope({
             a: stdioServer({ command: path.join(os.tmpdir(), 'does-not-exist') }),

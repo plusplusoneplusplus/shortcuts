@@ -1,6 +1,8 @@
 import { loadNativeAddon, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 
+export const DEFAULT_MICROSOFT_CLIENT_ID = 'aebc6443-996d-45c2-90f0-388ff96faa56';
+
 export type MicrosoftAccount = Bindings.MicrosoftAccount;
 export type MicrosoftOAuthOptions = Bindings.MicrosoftOAuthOptions;
 export type MicrosoftToken = Omit<Bindings.MicrosoftToken, 'source'> & { source: 'oauth' | 'azure-cli' };

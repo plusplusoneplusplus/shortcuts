@@ -134,6 +134,8 @@ export interface ChatToolBundleOptions {
     onNestedToolEvent?: (event: ToolEvent) => void;
     /** The turn's resolved MCP servers, offered to `run_tool_script` when `features.toolScriptingMcp` is on. */
     mcpServers?: Record<string, MCPServerConfig>;
+    completeMcpResults?: boolean;
+    workingDirectory?: string;
     /** Overrides the `features.toolScriptingMcp` config flag (used by tests). */
     toolScriptingMcpEnabled?: boolean;
     /** The turn's provider `excludedTools`; matching MCP tools are hidden from scripts too. */
@@ -343,6 +345,9 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
         if (options.mcpServers && (options.toolScriptingMcpEnabled ?? isToolScriptingMcpEnabled(options.dataDir))) {
             const scope = new McpScriptScope({
                 servers: options.mcpServers,
+                completeResults: options.completeMcpResults,
+                workingDirectory: options.workingDirectory,
+                dataDir: options.dataDir,
                 isToolAllowed: createExcludedMcpToolFilter([
                     ...(disabledWithContextExclusions ?? []), ...(options.mcpExcludedTools ?? []),
                 ]),

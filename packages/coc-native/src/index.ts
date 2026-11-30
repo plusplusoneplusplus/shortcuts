@@ -37,7 +37,7 @@ export type { ClaudeCredentialOptions, ClaudeCredentialSnapshot } from './claude
 export { loadNativeGitHubAuth, readGitHubCredential } from './github-auth';
 export type { GitHubAccount, GitHubCredentialOptions, GitHubCredentialSnapshot } from './github-auth';
 export {
-    AuthError, loadNativeAuth, MicrosoftOAuthSignIn, MicrosoftTokenProvider,
+    AuthError, DEFAULT_MICROSOFT_CLIENT_ID, loadNativeAuth, MicrosoftOAuthSignIn, MicrosoftTokenProvider,
     exchangeMicrosoftRefreshToken, loadNativeMicrosoftOAuthRefresh, MicrosoftOAuthRefreshError,
 } from './auth';
 export type {
