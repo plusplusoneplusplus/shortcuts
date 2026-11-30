@@ -83,6 +83,25 @@ pub struct InboundImage {
     pub source: Arc<dyn ImageSource>,
 }
 
+/// Allowlisted WhatsApp routing evidence, never an SDK message or media key.
+#[cfg_attr(feature = "napi", napi_derive::napi(object, js_name = "MessagingWhatsAppMetadata"))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WhatsAppMetadata {
+    pub chat_jid: String,
+    pub participant_jid: Option<String>,
+    pub from_me: bool,
+    pub sender_jid: String,
+}
+
+/// Each provider must explicitly project its supported metadata into a typed DTO.
+/// Untagged serialization preserves the provider's existing raw field names.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum ProviderMetadata {
+    WhatsApp(WhatsAppMetadata),
+}
+
 #[derive(Clone)]
 pub struct InboundMessage {
     pub conversation_id: String,
@@ -92,8 +111,8 @@ pub struct InboundMessage {
     pub sender_name: Option<String>,
     pub sender_id: Option<String>,
     pub images: Vec<InboundImage>,
-    /// Provider metadata only; never credentials or decoded media bytes.
-    pub raw: Option<serde_json::Value>,
+    /// Typed provider evidence only; arbitrary SDK payloads cannot cross the bridge.
+    pub raw: Option<ProviderMetadata>,
 }
 
 #[cfg_attr(feature = "napi", napi_derive::napi(object, js_name = "MessagingPairingChallenge"))]

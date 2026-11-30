@@ -150,7 +150,7 @@ impl MessagingObserver for Observer {
                         requests: Arc::default(),
                     })
                     .collect(),
-                raw_json: value.raw.map(|raw| raw.to_string()),
+                raw_json: value.raw.map(|raw| serde_json::to_string(&raw).unwrap()),
             }),
         })
         .await;

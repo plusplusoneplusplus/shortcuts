@@ -60,13 +60,32 @@ impl ConnectorObserver for Observer {
         self.0.on_error(failure(error, false));
     }
     async fn on_message(&self, message: InboundWAMessage) {
-        self.0.on_message(InboundMessage {
-            conversation_id: message.chat_jid.clone(), message_id: message.message_id,
-            reply_to_id: message.quoted_message_id, text: message.text,
-            sender_name: message.sender_name, sender_id: message.participant_jid.clone(),
-            images: message.images.into_iter().map(|image| messaging_connector::InboundImage { mime_type: image.mime_type.clone(), source: Arc::new(image) }).collect(),
-            raw: Some(whatsapp_rust::serde_json::json!({ "chatJid": message.chat_jid, "participantJid": message.participant_jid, "fromMe": message.from_me, "senderJid": message.sender_jid })),
-        }).await;
+        self.0
+            .on_message(InboundMessage {
+                conversation_id: message.chat_jid.clone(),
+                message_id: message.message_id,
+                reply_to_id: message.quoted_message_id,
+                text: message.text,
+                sender_name: message.sender_name,
+                sender_id: message.participant_jid.clone(),
+                images: message
+                    .images
+                    .into_iter()
+                    .map(|image| messaging_connector::InboundImage {
+                        mime_type: image.mime_type.clone(),
+                        source: Arc::new(image),
+                    })
+                    .collect(),
+                raw: Some(messaging_connector::ProviderMetadata::WhatsApp(
+                    messaging_connector::WhatsAppMetadata {
+                        chat_jid: message.chat_jid,
+                        participant_jid: message.participant_jid,
+                        from_me: message.from_me,
+                        sender_jid: message.sender_jid,
+                    },
+                )),
+            })
+            .await;
     }
     fn on_status_change(&self, status: ConnectorStatus) {
         self.0.on_status_change(normalized(status));
@@ -188,7 +207,42 @@ mod tests {
         assert_eq!(message.conversation_id, "123@g.us");
         assert_eq!(message.sender_id.as_deref(), Some("456@s.whatsapp.net"));
         assert_eq!(message.reply_to_id.as_deref(), Some("original"));
-        assert_eq!(message.raw.unwrap()["fromMe"], true);
+        assert_eq!(
+            whatsapp_rust::serde_json::to_value(message.raw.unwrap()).unwrap(),
+            whatsapp_rust::serde_json::json!({
+                "chatJid": "123@g.us", "participantJid": "456@s.whatsapp.net",
+                "fromMe": true, "senderJid": "123@g.us"
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn direct_messages_preserve_absent_participant_and_phone_authorship() {
+        let capture = Arc::new(Capture::default());
+        Observer(capture.clone())
+            .on_message(InboundWAMessage {
+                chat_jid: "123@s.whatsapp.net".into(),
+                participant_jid: None,
+                from_me: false,
+                sender_jid: "123@s.whatsapp.net".into(),
+                message_id: "direct".into(),
+                quoted_message_id: None,
+                text: "hello".into(),
+                sender_name: None,
+                images: vec![],
+            })
+            .await;
+        let message = capture.0.lock().unwrap().take().unwrap();
+        assert!(message.sender_id.is_none());
+        assert!(message.reply_to_id.is_none());
+        assert!(message.images.is_empty());
+        assert_eq!(
+            whatsapp_rust::serde_json::to_value(message.raw.unwrap()).unwrap(),
+            whatsapp_rust::serde_json::json!({
+                "chatJid": "123@s.whatsapp.net", "participantJid": null,
+                "fromMe": false, "senderJid": "123@s.whatsapp.net"
+            })
+        );
     }
 
     #[tokio::test]

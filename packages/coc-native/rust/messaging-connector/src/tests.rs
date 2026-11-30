@@ -145,3 +145,40 @@ fn unknown_delivery_cannot_authorize_replay() {
     assert_eq!(cancelled.retry_after_ms, None);
     assert_eq!(cancelled.delivery, Delivery::NotAttempted);
 }
+
+#[test]
+fn provider_metadata_projects_only_routing_evidence() {
+    let metadata: WhatsAppMetadata = serde_json::from_value(serde_json::json!({
+        "chatJid": "group@g.us", "participantJid": "member@s.whatsapp.net",
+        "fromMe": true, "senderJid": "group@g.us",
+        "mediaKey": "secret", "url": "https://private.example", "sdk": {"token": "secret"}
+    }))
+    .unwrap();
+    let projected = serde_json::to_value(ProviderMetadata::WhatsApp(metadata)).unwrap();
+    assert_eq!(
+        projected,
+        serde_json::json!({
+            "chatJid": "group@g.us", "participantJid": "member@s.whatsapp.net",
+            "fromMe": true, "senderJid": "group@g.us"
+        })
+    );
+}
+
+#[test]
+fn provider_metadata_requires_explicit_own_message_evidence() {
+    for value in [
+        serde_json::json!({"chatJid": "group@g.us", "senderJid": "group@g.us"}),
+        serde_json::json!({"chatJid": "group@g.us", "senderJid": "group@g.us", "fromMe": "true"}),
+    ] {
+        assert!(serde_json::from_value::<WhatsAppMetadata>(value).is_err());
+    }
+    let metadata = WhatsAppMetadata {
+        chat_jid: "chat@s.whatsapp.net".into(),
+        participant_jid: None,
+        from_me: false,
+        sender_jid: "chat@s.whatsapp.net".into(),
+    };
+    let value = serde_json::to_value(ProviderMetadata::WhatsApp(metadata)).unwrap();
+    assert_eq!(value["participantJid"], serde_json::Value::Null);
+    assert_eq!(value["fromMe"], false);
+}

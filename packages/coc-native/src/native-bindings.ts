@@ -1704,3 +1704,11 @@ export interface MessagingTarget {
   id: string
   name: string
 }
+
+/** Allowlisted WhatsApp routing evidence, never an SDK message or media key. */
+export interface MessagingWhatsAppMetadata {
+  chatJid: string
+  participantJid?: string
+  fromMe: boolean
+  senderJid: string
+}
