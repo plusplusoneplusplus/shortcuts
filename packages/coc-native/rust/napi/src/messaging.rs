@@ -1,7 +1,7 @@
 use messaging_connector::{
     async_trait, CancellationToken, ConnectorStatus as MessagingConnectorStatus, Delivery,
     ErrorCode, ImageDownloadOptions, InboundMessage, MessagingConnector, MessagingError,
-    MessagingObserver, MessagingTarget, OutboundMedia,
+    MessagingError as MessagingFailure, MessagingObserver, MessagingTarget, OutboundMedia,
     PairingChallenge as MessagingPairingChallenge, SendOptions as MessagingSendOptions,
 };
 use napi::{
@@ -61,7 +61,7 @@ pub struct NativeMessagingEvent {
     pub message: Option<NativeMessagingMessage>,
     pub status: Option<MessagingConnectorStatus>,
     pub pairing: Option<MessagingPairingChallenge>,
-    pub error: Option<String>,
+    pub error: Option<MessagingFailure>,
 }
 
 type Callback = ThreadsafeFunction<
@@ -97,7 +97,7 @@ impl Observer {
         kind: &str,
         status: Option<MessagingConnectorStatus>,
         pairing: Option<MessagingPairingChallenge>,
-        failure: Option<String>,
+        failure: Option<MessagingError>,
     ) {
         if self.lifetime.closed.load(Ordering::Acquire)
             || !self.lifetime.events_enabled.load(Ordering::Acquire)
@@ -162,7 +162,7 @@ impl MessagingObserver for Observer {
         self.emit("pairing", None, Some(pairing), None);
     }
     fn on_error(&self, failure: MessagingError) {
-        self.emit("error", None, None, Some(failure.to_string()));
+        self.emit("error", None, None, Some(failure.safe()));
     }
 }
 

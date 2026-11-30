@@ -87,7 +87,7 @@ describe('native messaging contract', () => {
 });
 
 describe('messaging event and cancellation boundary', () => {
-    function synthetic() {
+    function synthetic(extra = {}) {
         let callback!: (event: Bindings.NativeMessagingEvent) => Promise<void>;
         class Native {
             generation = 0;
@@ -114,9 +114,92 @@ describe('messaging event and cancellation boundary', () => {
         class Factory extends Native { constructor(...args: ConstructorParameters<typeof Native>) { super(...args); instance = this; } }
         vi.spyOn(loader, 'loadNativeAddon').mockReturnValue({ NativeMessagingConnector: Factory } as never);
         const onMessage = vi.fn(async (_message: unknown) => {});
-        const value = connector('unused', { onMessage });
+        const value = connector('unused', { onMessage, ...extra });
         return { value, onMessage, native: instance, emit: (event: Partial<Bindings.NativeMessagingEvent>) => callback({ generation: instance.generation, kind: 'message', ...event } as Bindings.NativeMessagingEvent) };
     }
+    it('projects structured observer failures and discards provider details', async () => {
+        const onError = vi.fn(async (_error: MessagingError) => {});
+        const { value, emit } = synthetic({ onError });
+        await value.start();
+        await emit({ kind: 'error', error: {
+            code: 'RateLimited', delivery: 'Rejected', retryable: true, retryAfterMs: 1500,
+            providerBody: 'private-token https://private.example/account',
+        } } as unknown as Partial<Bindings.NativeMessagingEvent>);
+        const error = onError.mock.calls[0][0];
+        expect(error).toBeInstanceOf(MessagingError);
+        expect(error).toMatchObject({ code: 'RateLimited', delivery: 'Rejected', retryable: true, retryAfterMs: 1500 });
+        expect(String(error)).not.toContain('private');
+        expect(error).not.toHaveProperty('providerBody');
+    });
+    it.each([
+        { code: 'Timeout', delivery: 'Unknown', retryable: true, retryAfterMs: 1000 },
+        { code: 'privateToken', delivery: 'Rejected', retryable: true },
+        { code: 'Send', delivery: 'Rejected', retryable: true, retryAfterMs: -1 },
+        'private-token https://private.example/account',
+        null,
+    ])('fails closed on unsafe observer evidence: %j', async evidence => {
+        const onError = vi.fn(async (_error: MessagingError) => {});
+        const { value, emit } = synthetic({ onError });
+        await value.start();
+        await emit({ kind: 'error', error: evidence } as unknown as Partial<Bindings.NativeMessagingEvent>);
+        expect(onError.mock.calls[0][0]).toMatchObject({
+            code: evidence && typeof evidence === 'object' && evidence.code === 'Timeout' ? 'Timeout' : 'Connection',
+            delivery: 'Unknown', retryable: false, retryAfterMs: undefined,
+        });
+    });
+    it.each(['throw', 'reject'])('contains error observer %s without recursion and keeps delivering', async mode => {
+        const onError = vi.fn(() => {
+            if (mode === 'throw') throw new Error('private callback failure');
+            return Promise.reject(new Error('private callback failure'));
+        });
+        const { value, emit, onMessage } = synthetic({ onError });
+        await value.start();
+        await expect(emit({ kind: 'error', error: { code: 'Connection', delivery: 'NotAttempted', retryable: false } } as Partial<Bindings.NativeMessagingEvent>)).resolves.toBeUndefined();
+        expect(onError).toHaveBeenCalledOnce();
+        await emit({ message: { conversationId: 'chat', messageId: 'next', text: 'hello', images: [] } });
+        expect(onMessage).toHaveBeenCalledOnce();
+    });
+    it.each(['status', 'pairing'])('contains rejected %s callbacks and reports safe evidence', async kind => {
+        const failure = vi.fn(async () => { throw new Error('private callback failure'); });
+        const onError = vi.fn(async (_error: MessagingError) => {});
+        const { value, emit } = synthetic({
+            onError, ...(kind === 'status' ? { onStatusChange: failure } : { onPairing: failure }),
+        });
+        await value.start();
+        await emit({ kind, status: 'connected', pairing: { kind: 'qr', code: 'fixture' } } as Partial<Bindings.NativeMessagingEvent>);
+        expect(onError.mock.calls[0][0]).toMatchObject({ code: 'Connection', delivery: 'Unknown', retryable: false });
+        await expect(value.stop()).resolves.toBeUndefined();
+        expect(onError).toHaveBeenCalledOnce();
+    });
+    it('reports a rejected message callback safely and suppresses stale error events', async () => {
+        const onError = vi.fn(async (_error: MessagingError) => {});
+        const { value, emit, native, onMessage } = synthetic({ onError });
+        await value.start();
+        onMessage.mockRejectedValueOnce(new Error('private callback failure'));
+        await emit({ message: { conversationId: 'chat', messageId: 'one', text: 'hello', images: [] } });
+        expect(onError.mock.calls[0][0]).toMatchObject({ code: 'Connection', delivery: 'Unknown', retryable: false });
+        expect(String(onError.mock.calls[0][0])).not.toContain('private');
+        const generation = native.generation;
+        await value.stop();
+        await value.start();
+        await emit({ generation, kind: 'error', error: { code: 'Disconnected', delivery: 'NotAttempted', retryable: false } } as Partial<Bindings.NativeMessagingEvent>);
+        expect(onError).toHaveBeenCalledOnce();
+        value.dispose();
+        await emit({ kind: 'error', error: { code: 'Disconnected', delivery: 'NotAttempted', retryable: false } } as Partial<Bindings.NativeMessagingEvent>);
+        expect(onError).toHaveBeenCalledOnce();
+    });
+    it('does not publish callback failures after stop while a callback is pending', async () => {
+        const onError = vi.fn();
+        const { value, emit, onMessage } = synthetic({ onError });
+        let reject!: (error: Error) => void;
+        onMessage.mockImplementationOnce(() => new Promise<void>((_, failure) => { reject = failure; }));
+        await value.start();
+        const delivery = emit({ message: { conversationId: 'chat', messageId: 'one', text: 'hello', images: [] } });
+        await value.stop();
+        reject(new Error('late callback failure'));
+        await delivery;
+        expect(onError).not.toHaveBeenCalled();
+    });
     it('preserves definite rejection and retry evidence without exposing provider details', async () => {
         const { value, native } = synthetic();
         native.send.mockRejectedValue(new Error('[messaging]' + JSON.stringify({

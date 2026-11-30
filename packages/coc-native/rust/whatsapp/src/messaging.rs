@@ -187,6 +187,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn observer_failures_preserve_neutral_evidence() {
+        #[derive(Default)]
+        struct Failures(std::sync::Mutex<Vec<MessagingError>>);
+        #[async_trait]
+        impl MessagingObserver for Failures {
+            async fn on_message(&self, _: InboundMessage) {}
+            fn on_error(&self, error: MessagingError) {
+                self.0.lock().unwrap().push(error);
+            }
+        }
+        let capture = Arc::new(Failures::default());
+        let observer = Observer(capture.clone());
+        observer.on_error(WhatsAppError::Disconnected);
+        observer.on_error(WhatsAppError::Start);
+        assert_eq!(
+            *capture.0.lock().unwrap(),
+            vec![
+                MessagingError::new(ErrorCode::Disconnected),
+                MessagingError::new(ErrorCode::Connection),
+            ]
+        );
+    }
+
     #[tokio::test]
     async fn normalizes_inbound_identity_reply_and_provider_metadata() {
         let capture = Arc::new(Capture::default());
