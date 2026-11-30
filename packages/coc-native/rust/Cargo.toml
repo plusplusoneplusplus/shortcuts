@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "lsp", "napi", "skiff", "teams", "auth", "whatsapp"]
+members = ["core", "lsp", "napi", "skiff", "teams", "auth", "whatsapp", "messaging-connector"]
 resolver = "2"
 
 [workspace.package]

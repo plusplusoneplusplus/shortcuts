@@ -3,6 +3,7 @@
 
 mod connector;
 mod media;
+mod messaging;
 mod types;
 
 pub use connector::WhatsAppConnector;

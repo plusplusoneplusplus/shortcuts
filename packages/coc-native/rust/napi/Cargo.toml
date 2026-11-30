@@ -15,6 +15,8 @@ napi = { version = "3", default-features = false, features = ["napi5", "tokio_rt
 napi-derive = "3"
 teams = { path = "../teams", default-features = false }
 auth = { path = "../auth", default-features = false }
+messaging-connector = { path = "../messaging-connector", features = ["napi"] }
+whatsapp = { path = "../whatsapp" }
 async-trait = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 reqwest = { version = "0.12", default-features = false }

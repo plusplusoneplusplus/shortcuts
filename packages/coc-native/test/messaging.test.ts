@@ -1,0 +1,153 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { loadNativeMessaging, MessagingError, WhatsAppConnector } from '../src/messaging';
+import * as loader from '../src/loader';
+import type * as Bindings from '../src/native-bindings';
+
+const connectors: WhatsAppConnector[] = [];
+const directories: string[] = [];
+function fixture() {
+    const dir = mkdtempSync(path.join(tmpdir(), 'coc-messaging-'));
+    directories.push(dir);
+    return dir;
+}
+function connector(sessionDir = path.join(fixture(), 'auth'), extra = {}) {
+    const value = new WhatsAppConnector({ sessionDir, onMessage: async () => {}, ...extra });
+    connectors.push(value);
+    return value;
+}
+afterEach(() => {
+    connectors.splice(0).forEach(value => value.dispose());
+    directories.splice(0).forEach(dir => rmSync(dir, { recursive: true, force: true }));
+    vi.restoreAllMocks();
+});
+
+describe('native messaging contract', () => {
+    it('constructs through the native addon without creating auth storage', async () => {
+        const sessionDir = path.join(fixture(), 'auth');
+        const value = connector(sessionDir);
+        expect(value.provider).toBe('whatsapp');
+        expect(value.getStatus()).toBe('disconnected');
+        expect(value.isConnected()).toBe(false);
+        expect(value.getLastError()).toBeNull();
+        expect(existsSync(sessionDir)).toBe(false);
+        await expect(value.send('123@g.us', 'hello', { replyToId: 'previous' })).rejects.toMatchObject({ code: 'Disconnected', delivery: 'NotAttempted' });
+        await expect(value.listTargets()).rejects.toMatchObject({ code: 'Disconnected' });
+        await value.stop();
+        await value.stop();
+    });
+    it('rejects unsupported mentions and invalid media before dispatch', async () => {
+        const value = connector();
+        await expect(value.send('123@g.us', 'hello', { mentions: [{ id: '123', displayName: 'User' }] }))
+            .rejects.toMatchObject({ code: 'Unsupported', delivery: 'NotAttempted' });
+        await expect(value.sendMedia('123@g.us', { bytes: Buffer.from('not png'), filename: 'capture.png', mimeType: 'image/png' }))
+            .rejects.toMatchObject({ code: 'Invalid', delivery: 'NotAttempted' });
+        await expect(value.resolveTarget({ unexpected: 'shape' })).rejects.toMatchObject({ code: 'Invalid' });
+    });
+    it('reports safe storage failures without account or network work', async () => {
+        const file = path.join(fixture(), 'file');
+        writeFileSync(file, 'fixture');
+        const value = connector(file);
+        await expect(value.start()).rejects.toMatchObject({ code: 'Storage', delivery: 'NotAttempted' });
+        expect(value.getStatus()).toBe('disconnected');
+        expect(value.getLastError()).not.toContain(file);
+        await value.stop();
+    });
+    it('cancels before startup and closes permanently on dispose', async () => {
+        const sessionDir = path.join(fixture(), 'auth');
+        const value = connector(sessionDir);
+        const controller = new AbortController(); controller.abort();
+        await expect(value.start({ signal: controller.signal })).rejects.toMatchObject({ code: 'Cancelled' });
+        expect(existsSync(sessionDir)).toBe(false);
+        value.dispose();
+        expect(value.getStatus()).toBe('disconnected');
+        await expect(value.start()).rejects.toMatchObject({ code: 'Closed' });
+        await expect(value.send('123@g.us', 'hello')).rejects.toMatchObject({ code: 'Closed' });
+    });
+    it('cancels native requests, releases their ids, and disposes permanently', async () => {
+        const file = path.join(fixture(), 'file'); writeFileSync(file, 'fixture');
+        const native = new (loadNativeMessaging().NativeMessagingConnector)({ sessionDir: file }, async () => {});
+        try {
+            const first = native.start(10);
+            const failure = expect(first).rejects.toThrow();
+            native.cancel(10);
+            await failure;
+            await expect(native.listTargets(10)).rejects.toThrow(/\[messaging:Disconnected:NotAttempted\]/);
+            await native.stop();
+            native.dispose();
+            expect(() => native.send(11, '123@g.us', 'hello')).toThrow(/\[messaging:Closed:NotAttempted\]/);
+        } finally { native.dispose(); }
+    });
+});
+
+describe('messaging event and cancellation boundary', () => {
+    function synthetic() {
+        let callback!: (event: Bindings.NativeMessagingEvent) => Promise<void>;
+        class Native {
+            generation = 0;
+            provider = 'whatsapp';
+            constructor(_options: unknown, onEvent: typeof callback) { callback = onEvent; }
+            start = vi.fn(async () => { this.generation++; });
+            stop = vi.fn(async () => { this.generation++; });
+            send = vi.fn(async () => 'sent');
+            listTargets = vi.fn(async () => []);
+            resolveTarget = vi.fn(async () => '123@g.us');
+            sendMedia = vi.fn(async () => 'media');
+            react = vi.fn(async () => {});
+            getStatus = () => 'connected';
+            isConnected = () => true;
+            getLastError = () => null;
+            cancel = vi.fn();
+            dispose = vi.fn();
+        }
+        // Match native class prototypes while retaining per-instance spy methods.
+        for (const method of ['start', 'stop', 'send', 'listTargets', 'resolveTarget', 'sendMedia', 'react', 'getStatus', 'isConnected', 'getLastError', 'cancel', 'dispose']) {
+            Object.defineProperty(Native.prototype, method, { value() {}, configurable: true, writable: true });
+        }
+        let instance!: Native;
+        class Factory extends Native { constructor(...args: ConstructorParameters<typeof Native>) { super(...args); instance = this; } }
+        vi.spyOn(loader, 'loadNativeAddon').mockReturnValue({ NativeMessagingConnector: Factory } as never);
+        const onMessage = vi.fn(async (_message: unknown) => {});
+        const value = connector('unused', { onMessage });
+        return { value, onMessage, native: instance, emit: (event: Partial<Bindings.NativeMessagingEvent>) => callback({ generation: instance.generation, kind: 'message', ...event } as Bindings.NativeMessagingEvent) };
+    }
+    it('keeps image acquisition lazy and rejects stale queued messages', async () => {
+        const { value, onMessage, native, emit } = synthetic();
+        const download = vi.fn(async () => Buffer.from('image'));
+        await value.start();
+        const event = { message: { conversationId: '123@g.us', messageId: 'one', text: 'hello', images: [{ mimeType: 'image/png', download, cancel: vi.fn() }], rawJson: '{"fromMe":true}' } } as Partial<Bindings.NativeMessagingEvent>;
+        await emit(event);
+        expect(download).not.toHaveBeenCalled();
+        const received = onMessage.mock.calls[0][0] as { raw: unknown; images: Array<{ download(options: { maxBytes: number }): Promise<Buffer> }> };
+        expect(received.raw).toEqual({ fromMe: true });
+        await expect(received.images[0].download({ maxBytes: 100 })).resolves.toEqual(Buffer.from('image'));
+        const oldGeneration = native.generation;
+        await value.stop();
+        await value.start();
+        await emit({ ...event, generation: oldGeneration });
+        expect(onMessage).toHaveBeenCalledOnce();
+        await expect(received.images[0].download({ maxBytes: 100 })).rejects.toMatchObject({ code: 'Cancelled' });
+    });
+    it('cancels one write without replaying it or accepting its late result', async () => {
+        const { value, native } = synthetic();
+        await value.start();
+        let release!: (id: string) => void;
+        native.send.mockImplementation(() => new Promise(resolve => { release = resolve; }));
+        const controller = new AbortController();
+        const sending = value.send('123@g.us', 'hello', undefined, { signal: controller.signal });
+        const failure = expect(sending).rejects.toMatchObject({ code: 'Cancelled', delivery: 'Unknown' });
+        controller.abort();
+        await failure;
+        expect(native.cancel).toHaveBeenCalledOnce();
+        expect(native.send).toHaveBeenCalledOnce();
+        release('late');
+        native.send.mockResolvedValue('next');
+        await expect(value.send('123@g.us', 'next')).resolves.toBe('next');
+    });
+    it('rejects an older addon that lacks the messaging capability', () => {
+        vi.spyOn(loader, 'loadNativeAddon').mockReturnValue({} as never);
+        expect(() => connector('unused')).toThrow(loader.NativeAddonLoadError);
+    });
+});

@@ -211,9 +211,14 @@ impl Run {
                     Some("WhatsApp disconnected; pairing or an SDK update may be required".into());
                 drop(state);
                 self.notify_status(ConnectorStatus::Disconnected);
+                let _ = catch_unwind(AssertUnwindSafe(|| {
+                    self.observer.on_error(WhatsAppError::Disconnected)
+                }));
             }
             Event::ConnectFailure(_) | Event::PairError(_) | Event::StreamError(_) => {
                 self.state.lock().unwrap().error = Some("WhatsApp connection failed".into());
+                let _ =
+                    catch_unwind(AssertUnwindSafe(|| self.observer.on_error(WhatsAppError::Start)));
             }
             Event::Messages(_) => {
                 for inbound in event.messages() {

@@ -1,0 +1,205 @@
+import { loadNativeAddon, NativeAddonLoadError } from './loader';
+import type * as Bindings from './native-bindings';
+
+export type ConnectorStatus = `${Bindings.MessagingConnectorStatus}`;
+export type MessagingSendOptions = Bindings.MessagingSendOptions;
+export type MessagingTarget = Bindings.MessagingTarget;
+export type MessagingMention = Bindings.MessagingMention;
+export type MessagingOutboundMedia = Bindings.MessagingOutboundMedia;
+export type MessagingPairingChallenge = Bindings.MessagingPairingChallenge;
+export type MessagingErrorCode = `${Bindings.MessagingErrorCode}`;
+export type MessagingDelivery = `${Bindings.MessagingDelivery}`;
+
+export interface ImageDownloadOptions {
+    maxBytes: number;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+}
+export interface MessagingInboundImage {
+    mimeType: string;
+    download(options: ImageDownloadOptions): Promise<Buffer>;
+}
+export interface MessagingInboundMessage {
+    conversationId: string;
+    messageId: string;
+    replyToId?: string;
+    text: string;
+    senderName?: string;
+    senderId?: string;
+    images?: MessagingInboundImage[];
+    raw?: unknown;
+}
+export interface MessagingConnectorOptions {
+    onMessage(message: MessagingInboundMessage): Promise<void>;
+    onStatusChange?(status: ConnectorStatus): void;
+    onPairing?(challenge: MessagingPairingChallenge): void;
+    onError?(error: string): void;
+}
+export interface MessagingRequestOptions { signal?: AbortSignal; timeoutMs?: number }
+
+/** All providers share the Rust MessagingConnector contract. */
+export interface MessagingConnector {
+    readonly provider: string;
+    start(options?: MessagingRequestOptions): Promise<void>;
+    stop(): Promise<void>;
+    send(target: string, text: string, options?: MessagingSendOptions, request?: MessagingRequestOptions): Promise<string>;
+    listTargets(options?: MessagingRequestOptions): Promise<MessagingTarget[]>;
+    resolveTarget(spec: unknown, options?: MessagingRequestOptions): Promise<string>;
+    sendMedia(target: string, media: MessagingOutboundMedia, options?: MessagingSendOptions, request?: MessagingRequestOptions): Promise<string>;
+    react(target: string, messageId: string, reaction: string, options?: MessagingRequestOptions): Promise<void>;
+    getStatus(): ConnectorStatus;
+    isConnected(): boolean;
+    getLastError(): string | null;
+    dispose(): void;
+}
+
+export class MessagingError extends Error {
+    override readonly name = 'MessagingError';
+    constructor(readonly code: MessagingErrorCode, readonly delivery: MessagingDelivery = 'NotAttempted') {
+        super(`Messaging operation failed: ${code} (${delivery}).`);
+    }
+}
+
+function decode(error: unknown): never {
+    if (error instanceof NativeAddonLoadError || error instanceof MessagingError) throw error;
+    const match = /^\[messaging:([A-Za-z]+):(NotAttempted|Unknown)\]/.exec(error instanceof Error ? error.message : '');
+    if (match) throw new MessagingError(match[1] as MessagingErrorCode, match[2] as MessagingDelivery);
+    throw new MessagingError('Connection', 'Unknown');
+}
+
+type MessagingAddon = Pick<typeof Bindings, 'NativeMessagingConnector'>;
+export function loadNativeMessaging(): MessagingAddon {
+    const addon = loadNativeAddon() as Partial<MessagingAddon>;
+    const connector = addon.NativeMessagingConnector;
+    if (typeof connector !== 'function' || ![
+        'start', 'stop', 'send', 'sendMedia', 'react', 'listTargets', 'resolveTarget',
+        'getStatus', 'isConnected', 'getLastError', 'cancel', 'dispose',
+    ].every(method => typeof Reflect.get(connector.prototype, method) === 'function')) {
+        throw new NativeAddonLoadError('@plusplusoneplusplus/coc-native: missing messaging connector capability. Rebuild with `npm run build:native -w packages/coc-native`.');
+    }
+    return { NativeMessagingConnector: connector };
+}
+
+export type WhatsAppConnectorOptions = Bindings.NativeWhatsAppConnectorOptions & MessagingConnectorOptions;
+
+/** Native WhatsApp implementation; stores auth separately from Baileys JSON. */
+export class WhatsAppConnector implements MessagingConnector {
+    readonly provider = 'whatsapp';
+    private readonly native: Bindings.NativeMessagingConnector;
+    private lifetime = new AbortController();
+    private nextId = 0;
+    private active = false;
+    private closed = false;
+    private epoch = 0;
+
+    constructor(private readonly options: WhatsAppConnectorOptions) {
+        if (typeof options.onMessage !== 'function') throw new MessagingError('Configuration');
+        const owner = new WeakRef(this);
+        this.native = new (loadNativeMessaging().NativeMessagingConnector)(options, async event => {
+            const connector = owner.deref();
+            if (!connector || !connector.active || event.generation !== connector.native.generation) return;
+            try { await connector.deliver(event); }
+            catch { try { connector.options.onError?.('Messaging callback failed.'); } catch {} }
+        });
+    }
+
+    async start(options: MessagingRequestOptions = {}): Promise<void> {
+        if (this.closed) throw new MessagingError('Closed');
+        this.lifetime.abort();
+        this.lifetime = new AbortController();
+        this.active = true;
+        const epoch = ++this.epoch;
+        try { await this.request(this.native, id => this.native.start(id), options); }
+        catch (error) { if (epoch === this.epoch) this.active = false; throw error; }
+    }
+    async stop(): Promise<void> {
+        this.active = false;
+        this.lifetime.abort();
+        const epoch = ++this.epoch;
+        try { await this.native.stop(); }
+        catch (error) { decode(error); }
+        if (epoch === this.epoch) {
+            try { this.options.onStatusChange?.('disconnected'); } catch {}
+        }
+    }
+    send(target: string, text: string, options?: MessagingSendOptions, request?: MessagingRequestOptions): Promise<string> {
+        return this.request(this.native, id => this.native.send(id, target, text, options), request, true);
+    }
+    listTargets(options?: MessagingRequestOptions): Promise<MessagingTarget[]> {
+        return this.request(this.native, id => this.native.listTargets(id), options);
+    }
+    resolveTarget(spec: unknown, options?: MessagingRequestOptions): Promise<string> {
+        const json = JSON.stringify(spec);
+        if (json === undefined) return Promise.reject(new MessagingError('Invalid'));
+        return this.request(this.native, id => this.native.resolveTarget(id, json), options, true);
+    }
+    sendMedia(target: string, media: MessagingOutboundMedia, options?: MessagingSendOptions, request?: MessagingRequestOptions): Promise<string> {
+        return this.request(this.native, id => this.native.sendMedia(id, target, media, options), request, true);
+    }
+    react(target: string, messageId: string, reaction: string, options?: MessagingRequestOptions): Promise<void> {
+        return this.request(this.native, id => this.native.react(id, target, messageId, reaction), options, true);
+    }
+    getStatus(): ConnectorStatus { return this.closed ? 'disconnected' : this.native.getStatus(); }
+    isConnected(): boolean { return this.getStatus() === 'connected'; }
+    getLastError(): string | null { return this.native.getLastError() ?? null; }
+    dispose(): void {
+        if (this.closed) return;
+        this.closed = true;
+        this.active = false;
+        this.epoch++;
+        this.lifetime.abort();
+        this.native.dispose();
+    }
+
+    private async deliver(event: Bindings.NativeMessagingEvent): Promise<void> {
+        if (event.kind === 'status' && event.status) this.options.onStatusChange?.(event.status);
+        if (event.kind === 'pairing' && event.pairing) this.options.onPairing?.(event.pairing);
+        if (event.kind === 'error' && event.error) this.options.onError?.(event.error);
+        const value = event.message;
+        if (event.kind !== 'message' || !value) return;
+        const lifetime = this.lifetime.signal;
+        const images = value.images.map(image => ({
+            mimeType: image.mimeType,
+            download: (options: ImageDownloadOptions) => {
+                if (!Number.isSafeInteger(options.maxBytes) || options.maxBytes <= 0 || options.maxBytes > 0xffff_ffff) {
+                    return Promise.reject(new MessagingError('Invalid'));
+                }
+                const signal = options.signal ? AbortSignal.any([lifetime, options.signal]) : lifetime;
+                return this.request(image, id => image.download(id, options.maxBytes, options.timeoutMs), { ...options, signal });
+            },
+        }));
+        await this.options.onMessage({
+            conversationId: value.conversationId, messageId: value.messageId, text: value.text,
+            replyToId: value.replyToId ?? undefined, senderName: value.senderName ?? undefined,
+            senderId: value.senderId ?? undefined, ...(images.length ? { images } : {}),
+            ...(value.rawJson ? { raw: JSON.parse(value.rawJson) } : {}),
+        });
+    }
+
+    private async request<T>(native: { cancel(id: number): void }, dispatch: (id: number) => Promise<T>, options: MessagingRequestOptions = {}, write = false): Promise<T> {
+        if (this.closed) throw new MessagingError('Closed');
+        const timeout = options.timeoutMs ?? 30_000;
+        if (!Number.isSafeInteger(timeout) || timeout <= 0 || timeout > 300_000) throw new MessagingError('Configuration');
+        if (this.nextId >= 0xffff_ffff) throw new MessagingError('Invalid');
+        const id = ++this.nextId;
+        const deadline = new AbortController();
+        const signal = AbortSignal.any([this.lifetime.signal, deadline.signal, ...(options.signal ? [options.signal] : [])]);
+        let dispatched = false;
+        const failure = () => new MessagingError(this.closed ? 'Closed' : deadline.signal.aborted ? 'Timeout' : 'Cancelled', write && dispatched ? 'Unknown' : 'NotAttempted');
+        let abort = () => {};
+        const cancelled = new Promise<never>((_, reject) => {
+            abort = () => { native.cancel(id); reject(failure()); };
+            signal.addEventListener('abort', abort, { once: true });
+        });
+        const timer = setTimeout(() => deadline.abort(), timeout).unref();
+        try {
+            if (signal.aborted) throw failure();
+            const promise = dispatch(id);
+            dispatched = true;
+            const value = await Promise.race([promise, cancelled]);
+            if (signal.aborted) throw failure();
+            return value;
+        } catch (error) { return decode(error); }
+        finally { clearTimeout(timer); signal.removeEventListener('abort', abort); }
+    }
+}

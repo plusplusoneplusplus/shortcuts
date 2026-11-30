@@ -68,12 +68,10 @@ pub trait ConnectorObserver: Send + Sync + 'static {
     async fn on_message(&self, message: InboundWAMessage);
     fn on_qr(&self, _qr: &str) {}
     fn on_status_change(&self, _status: ConnectorStatus) {}
+    fn on_error(&self, _error: WhatsAppError) {}
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct SendOptions {
-    pub reply_to_id: Option<String>,
-}
+pub use messaging_connector::{MessagingTarget, SendOptions};
 
 #[derive(Clone)]
 pub struct WhatsAppOutboundMedia {
@@ -86,12 +84,6 @@ pub struct WhatsAppOutboundMedia {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct WhatsAppGroup {
     pub jid: String,
-    pub name: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct MessagingTarget {
-    pub id: String,
     pub name: String,
 }
 
