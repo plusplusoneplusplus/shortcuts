@@ -61,6 +61,7 @@ import { RalphStartPanel } from '../../../../../src/server/spa/client/react/feat
 import type { ClientConversationTurn } from '../../../../../src/server/spa/client/react/types/dashboard';
 import { resetCloneRegistryForTests } from '../../../../../src/server/spa/client/react/repos/cloneRegistry';
 import {
+    getRalphExecutionRepoSourceApiBase,
     getRalphExecutionRepoTargetKey,
     isSameRalphExecutionTarget,
     resolveRalphExecutionRepoSource,
@@ -147,6 +148,30 @@ describe('Ralph execution source resolution', () => {
             { workspaceId: 'shared-ws', selectionId: 'remote:srv-missing:shared-ws' },
             [local],
         )).toEqual({ status: 'unresolved', target: null });
+    });
+
+    it('classifies local and remote repo-group sources as groups, never as an unresolved repo', () => {
+        const local = makeTarget('local', 'ws-1');
+        expect(resolveRalphExecutionRepoSource({ workspaceId: 'group-team' }, [local]))
+            .toEqual({ status: 'group', target: null });
+        expect(resolveRalphExecutionRepoSource(
+            { workspaceId: 'group-team', selectionId: 'remote:srv-a:group-team', baseUrl: 'http://127.0.0.1:7001' },
+            [local],
+        )).toEqual({ status: 'group', target: null });
+    });
+
+    it('reads a local group source from the page origin and a remote group only from its own server', () => {
+        expect(getRalphExecutionRepoSourceApiBase({ workspaceId: 'group-team' }, null))
+            .toBe('http://localhost:4000/api');
+        expect(getRalphExecutionRepoSourceApiBase(
+            { workspaceId: 'group-team', selectionId: 'remote:srv-a:group-team', baseUrl: 'http://127.0.0.1:7001' },
+            null,
+        )).toBe('http://127.0.0.1:7001/api');
+        // A remote group without a known server URL never falls through locally.
+        expect(getRalphExecutionRepoSourceApiBase(
+            { workspaceId: 'group-team', selectionId: 'remote:srv-a:group-team' },
+            null,
+        )).toBeNull();
     });
 
     it('keeps source-less launch behavior on the first available target', () => {
@@ -1333,6 +1358,61 @@ describe('RalphStartPanel', () => {
                 },
             },
         });
+    });
+
+    it('starts Ralph from a goal.md in a local repo-group chat in the chosen member repo', async () => {
+        // Regression: a group chat's workspace id (`group-*`) is not a Ralph
+        // target, so the panel reported "source workspace is unavailable" and
+        // could not read the goal file.
+        const mockFetch = vi.fn()
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({ content: '## Goal\nGroup goal', encoding: 'utf-8' }),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({ processId: 'queue_group_run', sessionId: 'ralph-group' }),
+            });
+        vi.stubGlobal('fetch', mockFetch);
+
+        render(
+            <RalphStartPanel
+                processId="queue_group-chat"
+                workspaceId="group-team"
+                turns={[]}
+                goalFilePath="/repos/source/goal.md"
+                useLaunchEndpoint
+                onStarted={mockOnStarted}
+            />,
+        );
+
+        fireEvent.click(screen.getByTestId('ralph-start-btn'));
+        await waitForRepoSelector();
+        await waitFor(() => {
+            const textarea = screen.getByTestId('ralph-goal-spec-input') as HTMLTextAreaElement;
+            expect(textarea.value).toContain('Group goal');
+        });
+        expect(String(mockFetch.mock.calls[0][0]))
+            .toBe('http://localhost:4000/api/fs/blob?path=%2Frepos%2Fsource%2Fgoal.md');
+        expect(screen.queryByTestId('ralph-start-execution-repo-source-warning')).toBeNull();
+        expect(screen.queryByTestId('ralph-start-error')).toBeNull();
+
+        // No member is picked for the user; Start waits for an explicit choice.
+        const select = screen.getByTestId('ralph-start-execution-repo-select') as HTMLSelectElement;
+        expect(select.value).toBe('');
+        expect((screen.getByTestId('ralph-confirm-start-btn') as HTMLButtonElement).disabled).toBe(true);
+
+        fireEvent.change(select, { target: { value: getRalphExecutionRepoTargetKey('local', 'ws-2') } });
+        await act(async () => {
+            fireEvent.click(screen.getByTestId('ralph-confirm-start-btn'));
+        });
+
+        await waitFor(() => expect(mockOnStarted).toHaveBeenCalledWith('queue_group_run', 'ws-2'));
+        const [launchUrl, launchInit] = mockFetch.mock.calls[1];
+        expect(launchUrl).toBe('http://localhost:4000/api/ralph-launch');
+        expect(JSON.parse(String(launchInit.body)).workspaceId).toBe('ws-2');
+        await waitFor(() => expect(mockPatchMetadata).toHaveBeenCalled());
+        expect(mockPatchMetadata.mock.calls[0][0]).toBe('queue_group-chat');
     });
 
     it('AC-01 — does NOT persist a pointer for the grilling-phase (ralph-start) path', async () => {
