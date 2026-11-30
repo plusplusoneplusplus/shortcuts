@@ -676,7 +676,10 @@ workspace, and uses a unique normalized base URL only as a compatibility fallbac
 treats a missing clone-registry entry as evidence that the source is local. An unresolved,
 ambiguous, connecting, or cached-offline source stays unselected behind a focused
 availability warning, while unrelated remote aggregation warnings do not disable healthy
-targets. Repo refreshes and reconnects restore the source target until the user explicitly
+targets. A repo-group source (`group-*`, local or clone-qualified) resolves to status `group`:
+no warning and no automatic pick, so the user chooses the member repo. Its goal file is read
+from the page origin for a local group and only from the group's own `baseUrl` for a remote
+one; a local group chat also receives the launched-session pointer. Repo refreshes and reconnects restore the source target until the user explicitly
 picks another, after which the open dialog owns that choice. Source-less callers keep the
 first-available default.
 

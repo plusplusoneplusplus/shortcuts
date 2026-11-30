@@ -26,6 +26,7 @@ import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJo
 import {
     getRalphExecutionRepoApiBase,
     getRalphExecutionRepoSourceApiBase,
+    isLocalRalphRepoGroupSource,
     isSameRalphExecutionTarget,
     RalphExecutionRepoSelector,
     type RalphExecutionRepoSource,
@@ -181,7 +182,9 @@ export function RalphStartPanel({
                 ? { id: workspaceId, baseUrl: sourceBaseUrl, remote: {} }
                 : undefined;
     const sourceClient = useCocClient(sourceClientRef);
-    const canPersistSourceMetadata = repoSelection.sourceTarget?.local === true || !!sourceClientRef;
+    const canPersistSourceMetadata = repoSelection.sourceTarget?.local === true
+        || isLocalRalphRepoGroupSource(source)
+        || !!sourceClientRef;
     // Reflect the just-launched session immediately (local-state wins over the
     // persisted prop so the banner is correct even before metadata round-trips
     // and regardless of whether navigation later happens). Latest launch only.

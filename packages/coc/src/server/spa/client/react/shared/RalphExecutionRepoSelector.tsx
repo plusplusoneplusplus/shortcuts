@@ -4,6 +4,7 @@ import { useRepos } from '../contexts/ReposContext';
 import { isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
 import type { RepoData } from '../repos/repoGrouping';
 import { parseRemoteCloneKey } from '../repos/cloneIdentity';
+import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { getApiBase } from '../utils/config';
 
 const LOCAL_SERVER_ID = 'local';
@@ -44,7 +45,9 @@ export type RalphExecutionRepoSourceResolutionStatus =
     | 'none'
     | 'resolved'
     | 'unresolved'
-    | 'ambiguous';
+    | 'ambiguous'
+    /** The source is a repo group: no single execution target, the user picks a member. */
+    | 'group';
 
 export interface RalphExecutionRepoSourceResolution {
     status: RalphExecutionRepoSourceResolutionStatus;
@@ -100,7 +103,23 @@ export function getRalphExecutionRepoSourceApiBase(
     if (sourceTarget) {
         return getRalphExecutionRepoApiBase(sourceTarget);
     }
-    return source?.baseUrl ? getRemoteApiBase(source.baseUrl) : null;
+    if (source?.baseUrl) return getRemoteApiBase(source.baseUrl);
+    return isLocalRalphRepoGroupSource(source) ? getApiBase() : null;
+}
+
+/** True when the source is a repo group, local or remote. */
+export function isRalphRepoGroupSource(source: RalphExecutionRepoSource | undefined): boolean {
+    return isRepoGroupWorkspaceId(source?.selectionId || source?.workspaceId);
+}
+
+/**
+ * True when the source is a repo group owned by this page's server. A remote
+ * group (clone key or base URL) is never treated as local.
+ */
+export function isLocalRalphRepoGroupSource(source: RalphExecutionRepoSource | undefined): boolean {
+    return isRalphRepoGroupSource(source)
+        && !source?.baseUrl
+        && !parseRemoteCloneKey(source?.selectionId);
 }
 
 function getRemoteApiBase(baseUrl: string): string {
@@ -130,6 +149,9 @@ export function resolveRalphExecutionRepoSource(
     const baseUrl = source?.baseUrl || undefined;
     if (!workspaceId && !selectionId && !baseUrl) {
         return { status: 'none', target: null };
+    }
+    if (isRalphRepoGroupSource(source)) {
+        return { status: 'group', target: null };
     }
 
     if (selectionId) {
@@ -424,7 +446,7 @@ function getRalphExecutionRepoSourceWarning(
     repos: RepoData[],
     loading: boolean,
 ): string | null {
-    if (resolution.status === 'none' || resolution.status === 'resolved') {
+    if (resolution.status === 'none' || resolution.status === 'resolved' || resolution.status === 'group') {
         return null;
     }
     if (loading) {
