@@ -109,6 +109,15 @@ Copilot child processes receive `COPILOT_AUTO_UPDATE=false` through `CopilotClie
 
 CoC-created child processes default `COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE` to `allow_unbound_scopes` for Entra MCP compatibility. This relaxes broker resource binding for every MCP server in that child, not authentication or consent. Explicit client environment values take precedence over host values and the default, including Electron/native launches. Caller-owned connection environments and in-process runtimes retain their own policy; the host environment is not mutated.
 
+`CopilotSDKService.createClient` supplies `CopilotClientOptions.entra.clientId`
+from `coc-native`'s `DEFAULT_MICROSOFT_CLIENT_ID` (the native Teams sign-in
+registration) for its runtime client. SDK 1.0.34 requires this connection-level
+registration for built-in Entra sign-in and token renewal, shared by sessions
+for Settings OAuth, chat MCP and native canvas MCP. The generic `createSdkClient`
+factory preserves caller-supplied `entra` unchanged and omits registration when
+unspecified, including service and direct-HTTP credential probes.
+Runtime authentication and consent remain runtime-owned.
+
 ### SDK credential fallback
 
 `cli-stored-token.ts` preserves explicit environment credentials and in-process authentication.
@@ -451,7 +460,7 @@ The tool contract (`Tool`, `ToolHandler`, `ToolInvocation`, `ToolResultObject`, 
 
 ### Pipeline (`coc-agent-sdk/src/llm-tools/`)
 
-1. `CocToolRuntime` wraps the per-invocation `Tool<any>[]` → `listTools()` (JSON-schema descriptors) + `callTool()` (original in-process handler, normalized MCP `CallToolResult`). Results retain a leading text block and convert `ToolResultObject.binaryResultsForLlm` images to inline MCP image blocks without copying base64 into text. Invalid images and unsupported binary types return visible errors. Upstream per-repo filtering controls exactly which tools surface. `callTool(name, args, { signal?, toolCallId? })` lets a caller choose the invocation id and passes `signal` as `ToolInvocation.signal`; every invocation signal is also aborted by `dispose()`, so bridged calls still running at turn end are cancelled.
+1. `CocToolRuntime` wraps the per-invocation `Tool<any>[]`. `listTools()` returns JSON-schema descriptors; `listTools(true)` limits discovery to executable handlers. `executeTool(name, args, { signal?, toolCallId? })` invokes the original handler, preserves its complete raw result and propagates errors. `callTool()` uses that same boundary and normalizes results for MCP: leading text, inline binary images and visible failures. Invalid images and unsupported binary types return visible errors. Both call paths share invocation identity, request cancellation and `dispose()` cancellation. Upstream filtering controls the available tools. Installed extensions add their owner script policy through [extension tools](spa/canvas.md#extension-tools).
 2. `CocToolBridgeServer` (`cocToolBridgeServer` singleton) registers each runtime under a random bearer token on a lazily-started `127.0.0.1` HTTP server serving `POST /list` / `POST /call`. `/call` awaits `callTool` with no server-side timeout, so blocking tools (`ask_user`) keep the request open until the SPA answers. Reference-counted: torn down when the last runtime unregisters.
 3. `bridge.ts` (`coc-llm-tools-mcp`) is a dependency-free hand-rolled MCP **stdio** server spawned as a child by the provider's MCP client. It reads `COC_LLM_TOOLS_ENDPOINT` / `COC_LLM_TOOLS_TOKEN` from env and proxies `initialize`/`tools/list`/`tools/call` to the loopback endpoint.
 4. `buildCocLlmToolsMcpConfig()` emits the `{ command, args, env }` stdio spec. The bridge path resolves to the dist-adjacent `bridge.js`, overridable via `setCocLlmToolsBridgePath()` / `COC_LLM_TOOLS_BRIDGE_PATH`; `command` defaults to `process.execPath`. When the host runs on an Electron binary (`process.versions.electron` set — the desktop server is forked as Electron's Node via `ELECTRON_RUN_AS_NODE=1`) and the launcher is that binary, the emitted `env` also carries `ELECTRON_RUN_AS_NODE=1`; without it the bridge child boots Electron's GUI runtime, never answers the stdio handshake, and the provider silently drops all CoC tools. It must be an explicit `env` entry because Codex sanitizes inherited env for MCP children; plain-Node hosts are unaffected.

@@ -24,7 +24,7 @@ Node.js ≥ 24; npm workspaces for workflow, server, Forge, clients/SDK, memory,
 - **Runtime:** never cache sessions or add `sendFollowUp`. Only client processes may stay warm, scoped by provider/workdir, with bounded idle lifetime and cleanup on failure/disposal. Codex compaction has no wall-clock deadline; unrelated deadlines stay bounded.
 - **Models:** task model > per-repo mode model > default model > CLI default.
 - **Dependencies:** pin Copilot SDK/CLI and disable child CLI auto-update. Production audits stay strict; reviewed development-only exceptions expire when fixes exist.
-- **Credentials:** preserve selected-account identity, credential precedence, and OAuth storage policy. Never silently fall back to ambient credentials or another account. Host Teams tokens stay ephemeral. Generic MCP OAuth requires opt-in; native Teams sign-in remains available. CoC child Entra defaults permit unbound scopes; explicit overrides win. Test real credential storage without touching unrelated keys.
+- **Credentials:** preserve selected-account identity, credential precedence, and OAuth storage policy. Never silently fall back to ambient credentials or another account. Host Teams tokens stay ephemeral. Generic MCP OAuth requires opt-in; native Teams sign-in remains available. Explicit SDK authentication options win; see [SDK authentication](.github/skills/coc-knowledge/references/sdk-wrapper.md). CoC child Entra defaults permit unbound scopes; explicit overrides win. Test real credential storage without touching unrelated keys.
 
 ## Desktop and browser rules
 

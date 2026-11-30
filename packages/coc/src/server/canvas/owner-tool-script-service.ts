@@ -1,4 +1,4 @@
-import type { OwnerScriptRunner } from '../executors/owner-script-runner';
+import type { OwnerScriptRunner, OwnerToolOperation } from '../executors/owner-script-runner';
 import { OwnerScriptUnavailableError } from '../executors/owner-script-runner';
 import { MAX_HOST_SCRIPT_RESULT_BYTES, validateExtensionScriptTools } from '../canvas-extensions/script-tools';
 
@@ -21,6 +21,9 @@ export async function runOwnerToolScript(options: {
     workspaceId: string;
     processId: string;
     tools: readonly string[];
+    /** Host-owned SDK dispatch only; extension script declarations cannot enable MCP. */
+    completeMcpResults?: boolean;
+    toolOperation?: OwnerToolOperation;
     request: OwnerToolScriptRequest;
     runner: OwnerScriptRunner;
     signal: AbortSignal;
@@ -43,7 +46,9 @@ export async function runOwnerToolScript(options: {
             options.runner({
                 workspaceId: options.workspaceId, processId: options.processId,
                 code: options.request.code, state: options.request.state,
-                allowTools: declaration.tools, includeMcpTools: false,
+                allowTools: declaration.tools, includeMcpTools: options.completeMcpResults === true,
+                completeMcpResults: options.completeMcpResults,
+                toolOperation: options.toolOperation,
                 signal: controller.signal,
             }),
             new Promise<never>((_, reject) => {

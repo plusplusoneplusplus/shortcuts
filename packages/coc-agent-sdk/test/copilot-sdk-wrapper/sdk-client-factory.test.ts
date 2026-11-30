@@ -8,6 +8,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as path from 'path';
+import type { CopilotClientOptions } from '@github/copilot-sdk';
 
 // Suppress logger output during tests
 
@@ -140,6 +141,45 @@ describe('createSdkClient', () => {
         createSdkClient({ gitHubToken: 'gho_explicit' });
         expect(capturedOptions[1].gitHubToken).toBe('gho_explicit');
     });
+
+    it.each([false, true])('omits host Entra registration for generic clients with Electron=%s', electron => {
+        vi.mocked(fs.existsSync).mockReturnValue(true);
+        if (electron) (process.versions as Record<string, string | undefined>).electron = '30.0.0';
+        try {
+            createSdkClient();
+            expect(capturedOptions[0]).not.toHaveProperty('entra');
+        } finally {
+            delete (process.versions as Record<string, string | undefined>).electron;
+        }
+    });
+
+    it('preserves explicit SDK Entra options without changing caller options', () => {
+        const entra = {
+            clientId: '33333333-3333-4333-8333-333333333333',
+            matsAppName: 'fixture-host',
+            tokenProvider: vi.fn(),
+        };
+        const options: CopilotClientOptions = { entra };
+        createSdkClient(options);
+        expect(capturedOptions[0].entra).toBe(entra);
+        expect(options).toEqual({ entra });
+    });
+
+    it.each(['11111111-1111-4111-8111-111111111111', '', ' ', 'invalid-fixture'])(
+        'ignores host and client environment registration values: %j', clientId => {
+            vi.stubEnv('COC_ENTRA_CLIENT_ID', clientId);
+            try {
+                createSdkClient();
+                expect(capturedOptions[0]).not.toHaveProperty('entra');
+                const options: CopilotClientOptions = { env: { COC_ENTRA_CLIENT_ID: clientId } };
+                createSdkClient(options);
+                expect(capturedOptions[1]).not.toHaveProperty('entra');
+                expect(options).toEqual({ env: { COC_ENTRA_CLIENT_ID: clientId } });
+                expect(process.env.COC_ENTRA_CLIENT_ID).toBe(clientId);
+            } finally {
+                vi.unstubAllEnvs();
+            }
+        });
 
     it('disables updates for spawned CLI without changing the host environment', () => {
         vi.stubEnv('COPILOT_AUTO_UPDATE', 'true');

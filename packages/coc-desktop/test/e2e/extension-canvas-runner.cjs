@@ -94,6 +94,18 @@ app.whenReady().then(async () => {
         await until(() => external.length === 1);
         assert.deepEqual(external, ['https://example.test/extension']);
         assert.equal(guest.getURL(), url);
+        await guest.executeJavaScript(`new Promise(resolve => {
+            let attempts = 0;
+            const timer = setInterval(() => {
+                window.location.replace(${JSON.stringify(foreignUrl)});
+                if (++attempts === 3) { clearInterval(timer); resolve(); }
+            }, 1000);
+        })`);
+        await until(() => states.some(state => state.status === 'reopen'));
+        assert.equal(states.filter(state => state.status === 'reopen').length, 1);
+        assert.deepEqual(external, ['https://example.test/extension']);
+        assert.equal(guest.getURL(), url);
+        assert.equal(foreignRequests, 0);
         // Main-initiated loads bypass will-navigate; the session request gate must still deny them.
         await assert.rejects(guest.loadURL(foreignUrl));
         assert.equal(foreignRequests, 0);
@@ -154,7 +166,7 @@ app.whenReady().then(async () => {
         await until(() => guest.isDestroyed());
         assert.equal(main.contentView.children.length, 0);
         console.log('E2E::' + JSON.stringify({
-            rendered: true, sse: true, external: true, originBlocked: true, sandboxed: true, closed: true, find: true,
+            rendered: true, sse: true, external: true, originBlocked: true, sandboxed: true, closed: true, find: true, handoff: true,
         }));
     } finally {
         host.dispose();

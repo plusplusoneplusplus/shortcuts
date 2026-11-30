@@ -178,18 +178,52 @@ machine-local, excluded from snapshots and included in data wipe.
 `session.send`, ephemeral queries and `session.mcp.list` use conversation-bound
 callbacks; session IDs are checked before dispatch. `canvas-extensions/mcp-server-list.ts`
 answers `session.mcp.list` from `resolveWorkspaceMcp` for the owner workspace (group
-member union included): `{ servers: [{ name, status, source }] }`, with `global` as
-`user` and workspace/member as `workspace`. CoC holds no live MCP connections, so
-enabled servers are `pending` and ones outside `enabledMcpServers` are `disabled`.
+member union included), with `global` as `user` and workspace/member as `workspace`.
+Enabled servers start as `pending`; disabled servers remain `disabled`. Tool
+discovery records `connected` or `failed` per extension runtime. Failed discovery is
+logged and exposed with a safe error on the server row; other servers remain usable.
 No config, env, headers or Copilot `host` field is returned.
-`canvas-extensions/tool-metadata.ts` answers `session.tools.getCurrentMetadata` from
-the conversation's latest captured `ConversationToolInventoryStore` snapshot (queue
-ids fall back to the task id): `{ name, description, mcpServerName? }`, with
-`mcpServerName` only on MCP tools, so CoC tools group with built-ins. No capture yet
-gives `{ tools: null }`; schemas are not sent. `session.tools.initializeAndValidate`
-is a no-op because inventories are captured only when a provider turn starts. Session logs and stderr carry the extension
-key. Unsupported methods return MethodNotFound and log once per extension/method.
-Startup and RPC deadlines default to 60 seconds. Timeouts and transport failures
+
+### Extension tools
+
+`tools.ts` exposes `getCanvasTools` and `executeCanvasTool` through standard `session.tools.getCurrentMetadata`,
+`initializeAndValidate` and `execute` without extension-side CoC imports or declarations.
+The unattended owner runtime supplies current executable, registered, scriptable,
+read-only CoC handlers and schemas before any provider turn. Declaration-only provider
+tools and captured conversation inventory do not authorize execution. Live MCP
+discovery adds names, `mcpServerName`, `mcpToolName` and `input_schema`. Each extension
+host retains only its last validated descriptor catalog; explicit metadata requests
+refresh it, and execution discovers it lazily if absent. Execution uses that name
+mapping, checks current configured enablement, and connects only to the target
+server, whose live metadata and policy are rechecked by the owner runtime.
+Ambiguous names fail; extension-supplied names never select a transport or grant access.
+
+Discovery and execution use direct owner tool operations through the queue's
+`runOwnerScript` seam and `withOwnerToolRuntime`, without generated scripts or inference.
+`CocToolRuntime.executeTool` retains raw handler results; complete SDK success/failure
+envelopes pass through unchanged, structured CoC values retain their full payload,
+and thrown errors remain failures. The shared owner service enforces deadlines and
+the complete-envelope byte limit. Workspace server/tool policies, exclusions,
+scripting flags and approval checks remain intact.
+
+HTTP/SSE operations use
+fresh SDK clients and sessions through internal `sdk-mcp-client.ts`, preserving native
+account authentication and complete SDK result fields. Permission callbacks resolve
+model-facing tool names through exact-server SDK metadata before checking raw tool
+policy, and return `approve-once` or `reject` decisions. Stdio uses the scoped MCP client.
+
+Missing native authentication fails explicitly without initiating login,
+importing credentials or changing accounts. Managed Teams requests use the existing
+host credential handler. Discovery has a 30-second budget and at most four concurrent
+server connections; MCP execution has five minutes, with a 16 MiB complete-result
+ceiling. Clients belong to one request and
+close on completion/cancellation. Instance close, owner removal/archive,
+disablement and disposal cancel outstanding calls; late results cannot cross owners.
+The optional CoC script adapter retains its independent read-only declarations.
+Session logs and stderr carry the extension key. Unsupported methods return
+MethodNotFound and log once per extension/method.
+Startup and ordinary RPC deadlines default to 60 seconds; actions allow six minutes
+for extension-owned waits and tool execution. Timeouts and transport failures
 terminate the child; idempotent disposal waits for exit with forced termination
 after two seconds.
 
@@ -306,6 +340,11 @@ preserving CanvasError details and MCP `isError` across providers. Failed initia
 the shared webview guard, separate from the browser manager's history/control registry.
 It accepts credential-free HTTP IPv4 loopback sources, uses in-memory sessions keyed
 by extension identity and binds exact-origin navigation/request gates before loading.
+Cross-origin IPv4 loopback navigation emits one `reopen` state without loading the target
+or opening the system browser. The SPA retires that guest and reopens the saved identity
+through main's existing server endpoint, attaching a fresh guest to the server-confirmed
+source. One automatic handoff per mount is allowed; unchanged origins and failures show
+Retry. Guest targets never expand the exact-origin gate.
 External HTTP(S) links use the system browser; permissions, downloads and popup windows
 are denied. Owner reload/destruction, attachment expiry and host disposal revoke guests.
 

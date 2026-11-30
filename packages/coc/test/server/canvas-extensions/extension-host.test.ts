@@ -157,4 +157,56 @@ describe('CanvasExtensionHost with the installed SDK', () => {
         expect(host.running).toBe(false);
         expect(() => process.kill(environment.pid, 0)).toThrow();
     });
+
+    it('cancels standard SDK tool execution on close without replaying or stopping another host', async () => {
+        const nativeExtension = { ...options.extension,
+            extensionPath: path.resolve('test/fixtures/canvas-extensions/native-tools/extension.mjs') };
+        const executeTool = vi.fn<NonNullable<CanvasExtensionHostOptions['executeTool']>>()
+            .mockImplementationOnce(() => new Promise(() => {}))
+            .mockResolvedValue({ resultType: 'success', textResultForLlm: 'done' });
+        const host = await start({ extension: nativeExtension, executeTool });
+        const sibling = await start({ extension: nativeExtension, processId: 'sibling', executeTool });
+        const nativeInstance = { canvasId: 'native-tools', instanceId: 'native-instance' };
+        await host.open(nativeInstance);
+        const pending = host.invoke({ ...nativeInstance, actionName: 'execute',
+            input: { name: 'sample', arguments: {} } });
+        const rejected = expect(pending).rejects.toThrow();
+        await vi.waitFor(() => expect(executeTool).toHaveBeenCalledTimes(1));
+        const signal = executeTool.mock.calls[0][1];
+        await host.close(nativeInstance);
+        await rejected;
+        expect(signal.aborted).toBe(true);
+        await expect(sibling.invoke({ ...nativeInstance, actionName: 'execute',
+            input: { name: 'sample', arguments: {} } })).resolves.toEqual({
+            resultType: 'success', textResultForLlm: 'done',
+        });
+        expect(executeTool).toHaveBeenCalledTimes(2);
+    });
+
+    it('lets native tool actions outlive the ordinary one-minute RPC deadline', async () => {
+        let complete!: () => void;
+        const executeTool = vi.fn<NonNullable<CanvasExtensionHostOptions['executeTool']>>(
+            () => new Promise(resolve => { complete = () => resolve({ resultType: 'success', textResultForLlm: 'done' }); }),
+        );
+        const host = await start({
+            extension: { ...options.extension,
+                extensionPath: path.resolve('test/fixtures/canvas-extensions/native-tools/extension.mjs') },
+            executeTool, timeoutMs: undefined,
+        });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            let settled = false;
+            const pending = host.invoke({ canvasId: 'native-tools', instanceId: 'native-instance',
+                actionName: 'execute', input: { name: 'sample', arguments: {} } })
+                .then(result => { settled = true; return result; }, error => { settled = true; throw error; });
+            await vi.waitFor(() => expect(executeTool).toHaveBeenCalledOnce());
+            await vi.advanceTimersByTimeAsync(60_001);
+            expect(settled).toBe(false);
+            expect(executeTool.mock.calls[0][1].aborted).toBe(false);
+            complete();
+            await expect(pending).resolves.toEqual({ resultType: 'success', textResultForLlm: 'done' });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

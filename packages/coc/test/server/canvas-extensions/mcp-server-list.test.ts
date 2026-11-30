@@ -13,7 +13,6 @@ import { setHomeDirectoryOverride, SqliteProcessStore } from '@plusplusonepluspl
 import { createRuntimeToolInventory } from '@plusplusoneplusplus/coc-agent-sdk';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 import { listCanvasMcpServers } from '../../../src/server/canvas-extensions/mcp-server-list';
-import { getCanvasToolMetadata } from '../../../src/server/canvas-extensions/tool-metadata';
 import { ConversationToolInventoryStore } from '../../../src/server/storage/conversation-tool-inventory-store';
 import type { DiscoveredCanvasExtension } from '../../../src/server/canvas-extensions/discovery';
 
@@ -144,7 +143,12 @@ describe('mcp-server-list canvas extension', () => {
             hosts = new CanvasExtensionHostRegistry({
                 config: () => ({ canvasExtensions: { enabled: true } }), store, dataDir: root, log: vi.fn(),
                 listMcpServers: owner => listCanvasMcpServers({ store, dataDir: root, workspaceId: owner.workspaceId }),
-                getToolMetadata: owner => getCanvasToolMetadata(inventory, owner),
+                getOwnerScriptRunner: () => async request => ({
+                    ok: true, logs: [], calls: [], callCount: 0,
+                    result: request.toolOperation?.kind === 'list'
+                        ? [{ name: 'get_conversation', description: 'Read a conversation', inputSchema: { type: 'object' } }]
+                        : JSON.stringify({ tools: [{ name: 'echo', description: 'Echo' }] }),
+                }),
             });
         });
 
@@ -175,13 +179,17 @@ describe('mcp-server-list canvas extension', () => {
                 .resolves.toEqual(expected);
         });
 
-        it('reports tools as not initialized before the first turn, then groups the captured inventory', async () => {
+        it('groups executable owner tools before a turn and ignores captured provider built-ins', async () => {
             await hosts.open(owner, extension, instance);
             const listTools = () => hosts.invoke(owner, extension, { instanceId: instance.instanceId, actionName: 'list_tools' });
-            await expect(listTools()).resolves.toEqual({ initialized: false, builtin: [], mcp: {} });
+            const executable = { initialized: true,
+                builtin: [{ name: 'get_conversation', description: 'Read a conversation' }],
+                mcp: { globalTool: [{ name: 'globalTool-echo', description: 'Echo' }],
+                    repoTool: [{ name: 'repoTool-echo', description: 'Echo' }] } };
+            await expect(listTools()).resolves.toEqual(executable);
 
             const turn = inventory.beginTurn(owner.workspaceId, owner.processId, 'copilot', 0);
-            await expect(listTools()).resolves.toEqual({ initialized: false, builtin: [], mcp: {} });
+            await expect(listTools()).resolves.toEqual(executable);
             inventory.record(turn, createRuntimeToolInventory('copilot', [
                 { name: 'bash', source: 'builtin', description: 'Run a shell command', inputSchema: { type: 'object' } },
                 { name: 'github-search', source: 'mcp', serverName: 'github', description: 'Search GitHub' },
@@ -189,7 +197,7 @@ describe('mcp-server-list canvas extension', () => {
             ], [
                 { source: 'builtin', status: 'complete' }, { source: 'coc', status: 'complete' }, { source: 'mcp', status: 'complete' },
             ]));
-            await expect(listTools()).resolves.toEqual(groupedTools);
+            await expect(listTools()).resolves.toEqual(executable);
         });
 
         it('rejects the list once the owner conversation is archived', async () => {

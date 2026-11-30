@@ -135,8 +135,9 @@ export class CocToolRuntime {
      * Reflects exactly the (already-filtered) tools the runtime was constructed
      * with, so only enabled tools are ever exposed.
      */
-    public listTools(): RuntimeToolDescriptor[] {
-        return Array.from(this.toolsByName.values()).map(tool => ({
+    public listTools(executableOnly = false): RuntimeToolDescriptor[] {
+        return Array.from(this.toolsByName.values()).filter(tool =>
+            !executableOnly || typeof tool.handler === 'function').map(tool => ({
             name: tool.name,
             description: tool.description ?? '',
             inputSchema: resolveInputSchema(tool),
@@ -153,18 +154,28 @@ export class CocToolRuntime {
      * the SPA submits an answer, exactly as on the native Copilot path.
      */
     public async callTool(name: string, args: unknown, options: CocToolCallOptions = {}): Promise<RuntimeToolResult> {
+        try {
+            return normalizeToolResult(await this.executeTool(name, args, options));
+        } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            return errorResult(message);
+        }
+    }
+
+    /** Invoke the same owner-bound handler without normalizing or discarding result fields. */
+    public async executeTool(name: string, args: unknown, options: CocToolCallOptions = {}): Promise<unknown> {
         if (this.disposed) {
-            return errorResult(`CocToolRuntime has been disposed; cannot call tool "${name}"`);
+            throw new Error(`CocToolRuntime has been disposed; cannot call tool "${name}"`);
         }
 
         const tool = this.toolsByName.get(name);
         if (!tool) {
-            return errorResult(`Unknown tool: ${name}`);
+            throw new Error(`Unknown tool: ${name}`);
         }
         // Declaration-only tools (no handler) cannot be executed by the runtime.
         const handler = tool.handler;
         if (typeof handler !== 'function') {
-            return errorResult(`Tool "${name}" has no handler and cannot be executed`);
+            throw new Error(`Tool "${name}" has no handler and cannot be executed`);
         }
 
         const invocation: ToolInvocation = {
@@ -177,13 +188,8 @@ export class CocToolRuntime {
                 : this.disposeAbort.signal,
         };
 
-        try {
-            const raw = await handler(args as never, invocation);
-            return normalizeToolResult(raw);
-        } catch (err) {
-            const message = err instanceof Error ? err.message : String(err);
-            return errorResult(message);
-        }
+        invocation.signal?.throwIfAborted();
+        return handler(args as never, invocation);
     }
 
     /**

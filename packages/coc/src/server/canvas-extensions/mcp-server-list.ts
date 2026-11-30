@@ -3,7 +3,7 @@ import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 
 /** Wire shape of the Copilot SDK `session.mcp.list` result (`McpServerList`), which the SDK does not export. */
 export interface CanvasMcpServerList {
-    servers: { name: string; status: 'pending' | 'disabled'; source: 'user' | 'workspace' }[];
+    servers: { name: string; status: 'pending' | 'disabled' | 'connected' | 'failed'; source: 'user' | 'workspace'; error?: string }[];
 }
 
 /**

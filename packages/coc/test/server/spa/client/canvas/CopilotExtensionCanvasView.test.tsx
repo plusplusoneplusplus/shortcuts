@@ -67,6 +67,63 @@ afterEach(() => {
 });
 
 describe('Copilot extension guest', () => {
+    it('replaces the build guest with the server-confirmed runtime and bounds automatic handoffs', async () => {
+        const runtime = { ...ready, src: 'http://127.0.0.1:4320/runtime/', partition: 'fresh-token' };
+        bridge.open.mockResolvedValueOnce(ready).mockResolvedValueOnce(runtime);
+        const view = mount();
+        await waitFor(() => expect(view.container.querySelector('webview')).not.toBeNull());
+        const previous = view.container.querySelector('webview')!;
+        const id = bridge.open.mock.calls[0][0];
+        act(() => stateListener({ viewId: id, status: 'reopen' }));
+        await waitFor(() => expect(view.container.querySelector('webview')?.getAttribute('src')).toBe(runtime.src));
+        expect(previous.isConnected).toBe(false);
+        expect(bridge.close).toHaveBeenCalledWith(id);
+        const replacementId = bridge.open.mock.calls[1][0];
+        expect(replacementId).not.toBe(id);
+        expect(bridge.open.mock.calls.map(([, workspaceId, canvasId]) => [workspaceId, canvasId])).toEqual([
+            ['ws-local', 'saved-canvas'], ['ws-local', 'saved-canvas'],
+        ]);
+        expect(view.container.querySelectorAll('webview')).toHaveLength(1);
+        expect(view.container.querySelector('webview')?.getAttribute('partition')).toBe(runtime.partition);
+        Object.assign(previous, { getWebContentsId: () => 99 });
+        act(() => previous.dispatchEvent(new Event('dom-ready')));
+        expect(bridge.adopt).not.toHaveBeenCalled();
+        act(() => stateListener({ viewId: id, status: 'failed', error: 'Old guest closed' }));
+        expect(screen.queryByRole('alert')).toBeNull();
+        act(() => stateListener({ viewId: replacementId, status: 'reopen' }));
+        expect(screen.getByRole('alert').textContent).toContain('another runtime handoff');
+        expect(bridge.open).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows an unchanged runtime as a retryable failure instead of reopening in a loop', async () => {
+        const view = mount();
+        await waitFor(() => expect(view.container.querySelector('webview')).not.toBeNull());
+        bridge.open.mockResolvedValueOnce({ ...ready, src: 'http://127.0.0.1:3210/another-path/' });
+        act(() => stateListener({ viewId: bridge.open.mock.calls[0][0], status: 'reopen' }));
+        await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('runtime is not ready'));
+        expect(view.container.querySelector('webview')).toBeNull();
+        expect(bridge.open).toHaveBeenCalledTimes(2);
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        await waitFor(() => expect(view.container.querySelector('webview')).not.toBeNull());
+        expect(bridge.open.mock.calls[2][0]).not.toBe(bridge.open.mock.calls[0][0]);
+    });
+
+    it('surfaces handoff failures and discards late handoffs after unmount', async () => {
+        const view = mount();
+        await waitFor(() => expect(view.container.querySelector('webview')).not.toBeNull());
+        bridge.open.mockRejectedValueOnce(new Error('Runtime unavailable'));
+        act(() => stateListener({ viewId: bridge.open.mock.calls[0][0], status: 'reopen' }));
+        await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Runtime unavailable'));
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        await waitFor(() => expect(view.container.querySelector('webview')).not.toBeNull());
+        let resolve!: (result: typeof ready) => void;
+        bridge.open.mockReturnValueOnce(new Promise(r => { resolve = r; }));
+        act(() => stateListener({ viewId: bridge.open.mock.calls[2][0], status: 'reopen' }));
+        view.unmount();
+        await act(async () => resolve({ ...ready, src: 'http://127.0.0.1:4320/runtime/' }));
+        expect(view.container.querySelector('webview')).toBeNull();
+    });
+
     it('opens the saved canvas, mounts the authorized guest and adopts its webContents', async () => {
         const view = mount();
         await waitFor(() => expect(view.container.querySelector('webview')).not.toBeNull());

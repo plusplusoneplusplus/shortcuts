@@ -172,9 +172,27 @@ describe('extension canvas guest boundary', () => {
             expect(callback).toHaveBeenCalledWith({ cancel });
         }
         expect(mocks.external.mock.calls.map(([url]) => url)).toEqual([
-            'http://127.0.0.1:9123/', 'https://example.test/',
-            'http://127.0.0.1:9123/', 'https://example.test/',
+            'https://example.test/', 'https://example.test/',
         ]);
+        expect(a.sink.state).toHaveBeenCalledExactlyOnceWith({ status: 'reopen' });
+    });
+
+    it('requests one server-owned handoff for repeated cross-port loopback redirects without opening a browser', async () => {
+        const h = await harness();
+        const a = h.open();
+        for (let index = 0; index < 3; index++) {
+            for (const eventName of ['will-navigate', 'will-redirect']) {
+                const event = { preventDefault: vi.fn() };
+                a.guest.emit(eventName, event, 'http://127.0.0.1:9123/runtime/');
+                expect(event.preventDefault).toHaveBeenCalledOnce();
+            }
+        }
+        expect(a.sink.state).toHaveBeenCalledExactlyOnceWith({ status: 'reopen' });
+        expect(mocks.external).not.toHaveBeenCalled();
+        const before = a.profile.webRequest.onBeforeRequest.mock.calls[0][0];
+        const callback = vi.fn();
+        before({ webContentsId: a.guest.id, url: 'http://127.0.0.1:9123/runtime/', resourceType: 'mainFrame' }, callback);
+        expect(callback).toHaveBeenCalledWith({ cancel: true });
     });
 
     it('denies popup windows and unsafe schemes, and surfaces external-open errors', async () => {

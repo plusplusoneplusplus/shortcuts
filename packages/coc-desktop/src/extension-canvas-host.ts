@@ -6,7 +6,7 @@ import { classifyExtensionCanvasNavigation, extensionCanvasUrl } from './extensi
 import { attachFindBarGuest } from './find-bar-host';
 
 export interface ExtensionCanvasGuestState {
-    status: 'loading' | 'loaded' | 'failed';
+    status: 'loading' | 'loaded' | 'failed' | 'reopen';
     error?: string;
 }
 
@@ -75,11 +75,17 @@ export class ExtensionCanvasHost {
         entry.authorization = authorizeBrowserWebview(owner.id, src, profile, guest => {
             entry.contents = guest;
             entry.disposeFindBar = attachFindBarGuest(owner, guest);
+            let reopening = false;
             const guard = (event: Electron.Event, url: string) => {
                 const decision = classifyExtensionCanvasNavigation(url, src);
                 if (decision === 'allow') return;
                 event.preventDefault();
-                if (decision === 'external') external(url);
+                if (decision === 'external' && extensionCanvasUrl(url)) {
+                    if (!reopening) {
+                        reopening = true;
+                        state({ status: 'reopen' });
+                    }
+                } else if (decision === 'external') external(url);
             };
             guest.on('will-navigate', guard);
             guest.on('will-redirect', guard);

@@ -857,6 +857,9 @@ and description. Non-chat surfaces (canvas `host.runScript`, Sentinel refrain ga
 `workingDirectory`, the bundle returns the gated pair as `scriptMcpTools` (also for owners whose
 turns omit `run_tool_script`, e.g. Codex), the runner appends it to the top-level runtime outside
 `allowTools`, and `context.dispose()` closes the scope after the one run.
+Installed extensions use the same owner seam for direct catalog and handler operations,
+with complete results and internal SDK-backed MCP transport. Their executable catalog
+and access restrictions are defined in [extension tools](spa/canvas.md#extension-tools).
 
 ## Supporting Modules
 

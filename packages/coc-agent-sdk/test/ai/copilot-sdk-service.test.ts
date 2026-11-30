@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { DEFAULT_MICROSOFT_CLIENT_ID } from '@plusplusoneplusplus/coc-native';
 import { CopilotSDKService, resetCopilotSDKService, TokenUsage } from '../../src/copilot-sdk-service';
 import { initSDKLogger, resetSDKLogger } from '../../src/logger';
 import { resolveCliStoredToken } from '../../src/cli-stored-token';
@@ -60,7 +61,28 @@ describe('CopilotSDKService - Client Initialization', () => {
 
         await service.createClient('/some/project/path');
 
-        expect(createSdkClientMock).toHaveBeenCalledWith({ workingDirectory: '/some/project/path' });
+        expect(createSdkClientMock).toHaveBeenCalledWith({
+            workingDirectory: '/some/project/path',
+            entra: { clientId: DEFAULT_MICROSOFT_CLIENT_ID },
+        });
+    });
+
+    it('registers native Entra authentication only on the runtime client, not the credential probe', async () => {
+        const { MockCopilotClient } = createMockSDKModule();
+        createSdkClientMock.mockImplementation(options => new MockCopilotClient(options));
+        vi.mocked(resolveCliStoredToken).mockImplementationOnce(async createProbe => {
+            await createProbe();
+            return undefined;
+        });
+
+        await service.createClient();
+
+        expect(createSdkClientMock).toHaveBeenCalledTimes(2);
+        expect(createSdkClientMock).toHaveBeenNthCalledWith(1);
+        expect(createSdkClientMock).toHaveBeenNthCalledWith(2, {
+            workingDirectory: undefined,
+            entra: { clientId: DEFAULT_MICROSOFT_CLIENT_ID },
+        });
     });
 
     it('passes the fallback credential to each workspace client without retaining it', async () => {
@@ -70,8 +92,16 @@ describe('CopilotSDKService - Client Initialization', () => {
         vi.mocked(resolveCliStoredToken).mockResolvedValueOnce('gho_fixture_second');
         await service.createClient('/workspace/first');
         await service.createClient('/workspace/second');
-        expect(createSdkClientMock).toHaveBeenNthCalledWith(1, { workingDirectory: '/workspace/first', gitHubToken: 'gho_fixture_first' });
-        expect(createSdkClientMock).toHaveBeenNthCalledWith(2, { workingDirectory: '/workspace/second', gitHubToken: 'gho_fixture_second' });
+        expect(createSdkClientMock).toHaveBeenNthCalledWith(1, {
+            workingDirectory: '/workspace/first',
+            entra: { clientId: DEFAULT_MICROSOFT_CLIENT_ID },
+            gitHubToken: 'gho_fixture_first',
+        });
+        expect(createSdkClientMock).toHaveBeenNthCalledWith(2, {
+            workingDirectory: '/workspace/second',
+            entra: { clientId: DEFAULT_MICROSOFT_CLIENT_ID },
+            gitHubToken: 'gho_fixture_second',
+        });
     });
 
     it('should not call ensureFolderTrusted when no working directory is given', async () => {
@@ -97,8 +127,14 @@ describe('CopilotSDKService - Client Initialization', () => {
         await service.createClient('/second/path');
 
         expect(createSdkClientMock).toHaveBeenCalledTimes(2);
-        expect(createSdkClientMock).toHaveBeenCalledWith({ workingDirectory: '/first/path' });
-        expect(createSdkClientMock).toHaveBeenCalledWith({ workingDirectory: '/second/path' });
+        expect(createSdkClientMock).toHaveBeenCalledWith({
+            workingDirectory: '/first/path',
+            entra: { clientId: DEFAULT_MICROSOFT_CLIENT_ID },
+        });
+        expect(createSdkClientMock).toHaveBeenCalledWith({
+            workingDirectory: '/second/path',
+            entra: { clientId: DEFAULT_MICROSOFT_CLIENT_ID },
+        });
     });
 
     it('should still create client successfully even if ensureFolderTrusted throws', async () => {

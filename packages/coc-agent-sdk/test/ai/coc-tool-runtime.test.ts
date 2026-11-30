@@ -20,6 +20,11 @@ function tool(name: string, overrides: Partial<Tool<any>> = {}): Tool<any> {
 
 describe('CocToolRuntime', () => {
     describe('listTools', () => {
+        it('limits executable discovery to handlers without changing declaration metadata', () => {
+            const runtime = new CocToolRuntime([tool('executable'), tool('declaration', { handler: undefined })]);
+            expect(runtime.listTools(true).map(tool => tool.name)).toEqual(['executable']);
+            expect(runtime.listTools().map(tool => tool.name)).toEqual(['executable', 'declaration']);
+        });
         it('exposes exactly the (already-filtered) tools it was constructed with', () => {
             const runtime = new CocToolRuntime([tool('ask_user'), tool('search_conversations')]);
             const names = runtime.listTools().map(d => d.name).sort();
@@ -53,6 +58,45 @@ describe('CocToolRuntime', () => {
             runtime.dispose();
             expect(runtime.listTools()).toEqual([]);
             expect(runtime.size).toBe(0);
+        });
+    });
+
+    describe('executeTool', () => {
+        it.each(['success', 'failure', 'denied', 'timeout', 'rejected'] as const)(
+            'preserves every field of a %s envelope', async resultType => {
+                const raw = { resultType, textResultForLlm: 'full text', error: resultType === 'success' ? undefined : 'error',
+                    structuredContent: { nested: ['complete'] }, binaryResultsForLlm: [{ type: 'image', data: 'AQID', mimeType: 'image/png' }],
+                    toolTelemetry: { properties: { marker: 'retained' } } };
+                const runtime = new CocToolRuntime([tool('complete', { handler: async () => raw })]);
+                expect(await runtime.executeTool('complete', {})).toBe(raw);
+            });
+
+        it('preserves structured objects and propagates handler errors', async () => {
+            const raw = { nested: { rows: [1, 2] } };
+            const runtime = new CocToolRuntime([
+                tool('structured', { handler: async () => raw }),
+                tool('throws', { handler: async () => { throw new Error('visible failure'); } }),
+            ]);
+            expect(await runtime.executeTool('structured', {})).toBe(raw);
+            await expect(runtime.executeTool('throws', {})).rejects.toThrow('visible failure');
+            await expect(runtime.executeTool('missing', {})).rejects.toThrow('Unknown tool');
+        });
+
+        it('passes cancellation to the handler and aborts it on disposal', async () => {
+            let started!: (signal: AbortSignal) => void;
+            const ready = new Promise<AbortSignal>(resolve => { started = resolve; });
+            const runtime = new CocToolRuntime([tool('wait', { handler: async (_args, invocation) => {
+                const signal = invocation.signal!;
+                started(signal);
+                return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+            } })]);
+            const pending = runtime.executeTool('wait', {});
+            const rejected = expect(pending).rejects.toThrow();
+            const signal = await ready;
+            runtime.dispose();
+            await rejected;
+            expect(signal.aborted).toBe(true);
+            await expect(runtime.executeTool('wait', {})).rejects.toThrow('disposed');
         });
     });
 

@@ -113,6 +113,8 @@ export interface ChatTurnContextInput {
      * MCP servers for `run_tool_script` (`features.toolScriptingMcp`).
      */
     workingDirectory?: string;
+    /** Internal SDK extension dispatch; never supplied by tool arguments. */
+    completeMcpResults?: boolean;
     /**
      * Whether to include Memory V2 tools and context in this turn.
      * Defaults to true. No chat path opts out today — autopilot used to, which
@@ -264,6 +266,8 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         includeToolScripting: input.includeToolScripting,
         onNestedToolEvent: input.onNestedToolEvent,
         mcpServers,
+        completeMcpResults: input.completeMcpResults,
+        workingDirectory: input.workingDirectory,
         mcpExcludedTools: excludedTools,
         ...(input.browserOnly ? {
             includeFollowUpSuggestions: false, includeSearchConversations: false,

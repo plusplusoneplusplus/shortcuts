@@ -11,6 +11,8 @@
  * Remote servers use their static headers, or a still-valid access token read
  * from the Copilot OAuth cache. The cache is never written or refreshed; a
  * server that answers 401 fails with `auth-required: <server>`.
+ * Host-owned extension operations use fresh SDK sessions for HTTP/SSE,
+ * preserving native authentication without changing the ordinary script path.
  *
  * Gated by the `features.toolScriptingMcp` admin flag at the call sites.
  */
@@ -23,6 +25,7 @@ import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { readMcpServerAccessToken } from '../mcp-oauth/mcp-oauth-token-cache';
+import { withSdkMcpSession, isSdkToolArguments } from './sdk-mcp-client';
 
 export const MCP_LIST_TOOLS_TOOL_NAME = 'mcp_list_tools';
 export const MCP_CALL_TOOL_NAME = 'mcp_call';
@@ -36,6 +39,10 @@ export interface McpScriptScopeOptions {
     connectTimeoutMs?: number;
     /** Home directory holding `.copilot/mcp-oauth-config/` (tests). */
     homeDir?: string;
+    /** Internal extension dispatch preserves complete result envelopes. */
+    completeResults?: boolean;
+    workingDirectory?: string;
+    dataDir?: string;
 }
 
 export interface McpScriptToolInfo {
@@ -70,6 +77,7 @@ export class McpScriptScope {
     private readonly servers: Record<string, MCPServerConfig>;
     private readonly connections = new Map<string, Promise<McpConnection>>();
     private closed = false;
+    private readonly sdkRequests = new Map<AbortController, Promise<unknown>>();
 
     constructor(private readonly options: McpScriptScopeOptions) {
         this.servers = Object.fromEntries(
@@ -84,6 +92,14 @@ export class McpScriptScope {
 
     async listTools(server: string, signal?: AbortSignal): Promise<McpScriptToolInfo[]> {
         this.requireServer(server);
+        if (this.options.completeResults && !('command' in this.servers[server])) {
+            return this.sdkRequest(server, signal, async session => {
+                const metadata = await session.rpc.tools.getCurrentMetadata();
+                return (metadata.tools ?? []).flatMap(tool =>
+                    tool.mcpServerName === server && tool.mcpToolName && this.isAllowed(server, tool.mcpToolName)
+                        ? [{ name: tool.mcpToolName, description: tool.description, inputSchema: tool.input_schema }] : []);
+            });
+        }
         const connection = await this.connect(server, signal);
         return (await this.loadTools(server, connection, signal)).filter(t => this.isAllowed(server, t.name));
     }
@@ -92,12 +108,33 @@ export class McpScriptScope {
         this.requireServer(server);
         if (typeof tool !== 'string' || !tool) throw new Error(`unknown-tool: ${server}/${String(tool)}`);
         if (!this.isAllowed(server, tool)) throw new Error(`tool-not-allowed: ${server}/${tool}`);
+        if (this.options.completeResults && !('command' in this.servers[server])) {
+            return this.sdkRequest(server, signal, async session => {
+                const metadata = await session.rpc.tools.getCurrentMetadata();
+                const offered = metadata.tools?.find(item => item.mcpServerName === server && item.mcpToolName === tool);
+                if (!offered) throw new Error(`unknown-tool: ${server}/${tool}`);
+                const input = args ?? {};
+                if (!isSdkToolArguments(input)) throw new Error('SDK MCP tool arguments must be JSON');
+                const result = await session.rpc.tools.execute({ name: offered.name, arguments: input });
+                return JSON.stringify(typeof result === 'string'
+                    ? { resultType: 'success', textResultForLlm: result } : result);
+            });
+        }
         const connection = await this.connect(server, signal);
         const tools = await this.loadTools(server, connection, signal);
         if (!tools.some(t => t.name === tool)) throw new Error(`unknown-tool: ${server}/${tool}`);
         const result = await this.request(server, () =>
             connection.client.callTool({ name: tool, arguments: args ?? {} }, undefined, { signal }));
         const text = formatCallResult(result as CallResultLike);
+        if (this.options.completeResults) {
+            return JSON.stringify({
+                ...result,
+                resultType: result.isError ? 'failure' : 'success',
+                textResultForLlm: text,
+                ...(result.isError ? { error: text || `${server}/${tool} failed` } : {}),
+                structuredContent: result.structuredContent ?? result,
+            });
+        }
         if (result.isError) throw new Error(text || `${server}/${tool} failed`);
         return text;
     }
@@ -105,9 +142,33 @@ export class McpScriptScope {
     /** Close every client of this scope; stdio children are killed. Idempotent. */
     async close(): Promise<void> {
         this.closed = true;
+        for (const controller of this.sdkRequests.keys()) controller.abort();
+        await Promise.allSettled([...this.sdkRequests.values()]);
         const pending = [...this.connections.values()];
         this.connections.clear();
         await Promise.all(pending.map(p => p.then(c => c.client.close(), () => undefined).catch(() => undefined)));
+    }
+
+    private sdkRequest<T>(
+        server: string, signal: AbortSignal | undefined,
+        body: Parameters<typeof withSdkMcpSession<T>>[1],
+    ): Promise<T> {
+        const controller = new AbortController();
+        const abort = () => controller.abort(signal?.reason);
+        signal?.addEventListener('abort', abort, { once: true });
+        if (signal?.aborted) abort();
+        const pending = withSdkMcpSession({
+            server, config: this.servers[server], signal: controller.signal,
+            isToolAllowed: tool => this.isAllowed(server, tool),
+            timeoutMs: this.options.connectTimeoutMs ?? MCP_CONNECT_TIMEOUT_MS,
+            workingDirectory: this.options.workingDirectory,
+            dataDir: this.options.dataDir,
+        }, body).finally(() => {
+            signal?.removeEventListener('abort', abort);
+            this.sdkRequests.delete(controller);
+        });
+        this.sdkRequests.set(controller, pending);
+        return pending;
     }
 
     private requireServer(server: string): void {

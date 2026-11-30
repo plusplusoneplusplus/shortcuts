@@ -15,6 +15,7 @@ import { validateExtensionScriptTools } from './script-tools';
 import type { OwnerToolScriptRequest, OwnerToolScriptOutcome } from '../canvas/owner-tool-script-service';
 import type { CanvasMcpServerList } from './mcp-server-list';
 import type { CanvasToolMetadataResult } from './tool-metadata';
+import type { CanvasToolRequest, CanvasToolResult } from './tools';
 import { sessionWorkspacePath } from './session-workspace';
 
 const bundledRequire = createRequire(__filename);
@@ -33,8 +34,9 @@ export interface CanvasExtensionHostOptions {
     runScript?: (request: OwnerToolScriptRequest, tools: readonly string[], signal: AbortSignal) => Promise<OwnerToolScriptOutcome>;
     /** Bound by the registry to the owning workspace's MCP configuration. */
     listMcpServers?: () => Promise<CanvasMcpServerList>;
-    /** Bound by the registry to the owning conversation's captured tool inventory. */
-    getToolMetadata?: () => Promise<CanvasToolMetadataResult>;
+    /** Bound by the registry to the owning conversation's executable tool catalog. */
+    getToolMetadata?: (signal: AbortSignal) => Promise<CanvasToolMetadataResult>;
+    executeTool?: (request: CanvasToolRequest, signal: AbortSignal) => Promise<CanvasToolResult>;
     timeoutMs?: number;
     /** Startup cancellation terminates a child that has not declared its canvases yet. */
     signal?: AbortSignal;
@@ -166,7 +168,7 @@ export class CanvasExtensionHost {
             sessionId: this.options.processId,
             extensionId: this.options.extension.extensionKey,
             session: { workingDirectory: this.options.extension.cwd },
-        }));
+        }), method === 'canvas.action.invoke' ? 360_000 : undefined);
     }
 
     private async handleRequest(method: string, raw: unknown): Promise<unknown> {
@@ -178,7 +180,7 @@ export class CanvasExtensionHost {
         }
         if (method.startsWith('coc.toolScripts.v1.')) return this.handleToolScript(method, raw);
         const supported = ['session.resume', 'session.log', 'session.send', 'session.ui.ephemeralQuery', 'session.mcp.list',
-            'session.tools.getCurrentMetadata', 'session.tools.initializeAndValidate'];
+            'session.tools.getCurrentMetadata', 'session.tools.initializeAndValidate', 'session.tools.execute'];
         if (!supported.includes(method)) {
             const key = `${this.options.extension.extensionKey}\0${method}`;
             if (!loggedUnknownMethods.has(key)) {
@@ -216,11 +218,20 @@ export class CanvasExtensionHost {
             if (!this.options.listMcpServers) throw new Error('Canvas extension MCP server list is unavailable');
             return this.options.listMcpServers();
         }
-        // CoC captures tools when a provider turn starts; it cannot build them on demand.
-        if (method === 'session.tools.initializeAndValidate') return {};
-        if (method === 'session.tools.getCurrentMetadata') {
+        if (method === 'session.tools.getCurrentMetadata' || method === 'session.tools.initializeAndValidate') {
             if (!this.options.getToolMetadata) throw new Error('Canvas extension tool metadata is unavailable');
-            return this.options.getToolMetadata();
+            const metadata = await this.toolRequest(signal => this.options.getToolMetadata!(signal));
+            return method === 'session.tools.initializeAndValidate' ? {} : metadata;
+        }
+        if (method === 'session.tools.execute') {
+            if (typeof params.name !== 'string' || !params.name || !params.arguments
+                || typeof params.arguments !== 'object' || Array.isArray(params.arguments)) {
+                throw new ResponseError(ErrorCodes.InvalidParams, 'Expected tool name and object arguments');
+            }
+            if (!this.options.executeTool) throw new Error('Canvas extension tool execution is unavailable');
+            return this.toolRequest(signal => this.options.executeTool!({
+                name: params.name as string, arguments: params.arguments as Record<string, unknown>,
+            }, signal), 300_000);
         }
         const field = method === 'session.log' ? 'message' : method === 'session.send' ? 'prompt' : 'question';
         if (typeof params[field] !== 'string') {
@@ -232,6 +243,30 @@ export class CanvasExtensionHost {
         }
         if (method === 'session.send') return this.options.send(params.prompt as string);
         return this.options.ephemeralQuery(params.question as string);
+    }
+
+    private async toolRequest<T>(callback: (signal: AbortSignal) => Promise<T>, timeoutMs = 30_000): Promise<T> {
+        if (this.stopped) throw new Error('Canvas extension is not running');
+        if (this.scripts.size >= 4) throw new Error('Canvas extension has too many pending tool requests');
+        const id = randomUUID();
+        const controller = new AbortController();
+        this.scripts.set(id, controller);
+        const timer = setTimeout(() => controller.abort(new Error('Extension tool request timed out')), timeoutMs);
+        let abort: (() => void) | undefined;
+        try {
+            return await Promise.race([
+                callback(controller.signal),
+                new Promise<never>((_, reject) => {
+                    abort = () => reject(controller.signal.reason);
+                    controller.signal.addEventListener('abort', abort, { once: true });
+                    if (controller.signal.aborted) abort();
+                }),
+            ]);
+        } finally {
+            clearTimeout(timer);
+            if (abort) controller.signal.removeEventListener('abort', abort);
+            this.scripts.delete(id);
+        }
     }
 
     /**
@@ -292,14 +327,14 @@ export class CanvasExtensionHost {
         this.connection.dispose();
     }
 
-    private async withDeadline<T>(promise: Promise<T>): Promise<T> {
+    private async withDeadline<T>(promise: Promise<T>, timeoutMs = 60_000): Promise<T> {
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
             return await Promise.race([promise, new Promise<never>((_, reject) => {
                 timer = setTimeout(() => {
                     reject(new Error('Canvas extension request timed out'));
                     void this.dispose();
-                }, this.options.timeoutMs ?? 60_000);
+                }, this.options.timeoutMs ?? timeoutMs);
             })]);
         } finally {
             clearTimeout(timer);
