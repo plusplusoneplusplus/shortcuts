@@ -114,6 +114,7 @@
 .dark .git-review-stage[data-stage=staged]{color:#67b79a}
 .dark .git-review-stage[data-stage=untracked]{color:#d6b471}
 .git-review-file-list{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+.git-review-root{padding:3px 7px;font-size:10px;font-family:monospace;color:var(--review-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .git-review-directory{display:flex;align-items:center;gap:5px;width:100%;min-height:26px;padding:3px 7px;font-size:10px;color:var(--review-muted);background:var(--review-panel);text-align:left}
 .git-review-directory>span:nth-child(2){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:monospace}
 .git-review-file{width:100%;min-height:34px;display:flex;align-items:center;gap:5px;padding:3px 7px 3px 5px;border-left:2px solid transparent;text-align:left}

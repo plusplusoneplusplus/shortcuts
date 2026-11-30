@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useReviewFileNavigation } from './useReviewFileNavigation';
 import { STATUS_LABELS, type FileChange } from './FileTree';
-import { filterReviewFiles, groupReviewFiles, reviewFileKey, reviewFileKind, reviewFileParts, reviewFileStatus, type ReviewFileKind } from './gitReviewFiles';
+import { commonReviewDirectory, filterReviewFiles, groupReviewFiles, reviewFileKey, reviewFileKind, reviewFileParts, reviewFileStatus, type ReviewFileKind } from './gitReviewFiles';
 import { GitReviewToolbar, type GitReviewHeader } from './GitReviewToolbar';
 import { GitReviewFileMenu } from './GitReviewFileMenu';
 import { useResizablePanel } from '../../../hooks/ui/useResizablePanel';
@@ -128,6 +128,7 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
     }, [files]);
     const visible = useMemo(() => filterReviewFiles(files, query, kind, status, hideViewed, viewed), [files, query, kind, status, hideViewed, viewed]);
     const groups = useMemo(() => groupReviewFiles(visible), [visible]);
+    const groupRoot = useMemo(() => commonReviewDirectory(groups.map(group => group.directory)), [groups]);
     const tree = useMemo(() => buildFileTree(visible), [visible]);
     const ordered = useMemo(() => {
         function flatten(nodes: FileTreeNode[]): ReviewFile[] {
@@ -191,7 +192,7 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
         paths, reviewedFiles: viewed, toggleReviewed: updateViewed,
         navigate: select,
     });
-    function row(file: ReviewFile, scan = false) {
+    function row(file: ReviewFile, scan = false, showDirectory = true) {
         const { name, directory } = reviewFileParts(file.path);
         const code = reviewFileStatus(file.status);
         const payload = rowDrag?.(file);
@@ -216,7 +217,7 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
                 openMenu(file, event.currentTarget, null);
             } : undefined}>
             <span className={`git-review-status status-${code}`} title={STATUS_LABELS[code] ?? file.status}>{code}</span>
-            <span className="git-review-file-name"><strong>{name}</strong><small>{file.oldPath ? `${file.oldPath} → ${directory}` : directory}</small></span>
+            <span className="git-review-file-name"><strong>{name}</strong>{file.oldPath ? <small>{`${file.oldPath} → ${directory}`}</small> : showDirectory && <small>{directory}</small>}</span>
             <span className="git-review-counts"><span className="git-review-add">{file.additions == null ? '' : `+${file.additions}`}</span><span className="git-review-del">{file.deletions == null ? '' : `−${file.deletions}`}</span></span>
             {rowDetails?.(file)}
             {viewed.has(reviewFileKey(file)) && <span aria-label="Viewed" className="git-review-add">✓</span>}
@@ -347,11 +348,11 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
                 </div>
                 {selected && !overview && index < 0 && <div className="git-review-muted" role="status" data-testid="git-review-hidden-selection">
                     {reviewFileParts(selected.path).name} is hidden by the current filters <button type="button" onClick={clear}>Clear filters</button></div>}
-                <div className="git-review-file-list">{viewMode === 'flat' ? visible.map(file => row(file)) : viewMode === 'tree' ? treeRows(tree) : groups.map(group => <section key={group.directory}>
+                <div className="git-review-file-list">{viewMode === 'flat' ? visible.map(file => row(file)) : viewMode === 'tree' ? treeRows(tree) : <>{groupRoot && <div className="git-review-root" title={groupRoot} data-testid="git-review-group-root">{groupRoot}/</div>}{groups.map(group => <section key={group.directory}>
                     <button type="button" className="git-review-directory" aria-label={`${group.directory} ${group.files.length} files`} aria-expanded={!collapsed.has(group.directory)} onClick={() => setCollapsed(previous => { const next = new Set(previous); if (next.has(group.directory)) next.delete(group.directory); else next.add(group.directory); return next; })}>
-                        <span>{collapsed.has(group.directory) ? '▸' : '▾'}</span><span title={group.directory}>{group.directory}</span><small>{group.files.length}</small>
-                    </button>{!collapsed.has(group.directory) && group.files.map(file => row(file))}
-                </section>)}{!loading && !visible.length && <div className="git-review-empty">{files.length ? 'No matching files.' : 'No file changes.'}<button type="button" onClick={clear}>Clear filters</button></div>}</div>
+                        <span>{collapsed.has(group.directory) ? '▸' : '▾'}</span><span title={group.directory}>{groupRoot ? group.directory.slice(groupRoot.length + 1) : group.directory}</span><small>{group.files.length}</small>
+                    </button>{!collapsed.has(group.directory) && group.files.map(file => row(file, false, false))}
+                </section>)}</>}{!loading && !visible.length && <div className="git-review-empty">{files.length ? 'No matching files.' : 'No file changes.'}<button type="button" onClick={clear}>Clear filters</button></div>}</div>
                 {reviewEnabled && <div className="git-review-progress">{viewedCount} / {files.length} viewed · {visible.length} shown<progress aria-label="Files viewed" value={viewedCount} max={files.length || 1} /></div>}
                 </div>
             </aside>
