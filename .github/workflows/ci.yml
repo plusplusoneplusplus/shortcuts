@@ -242,6 +242,7 @@ jobs:
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --all-targets -- -D warnings
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --no-default-features --all-targets -- -D warnings
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p whatsapp --all-targets -- -D warnings
 
       - name: Run Rust unit tests
         run: cargo test --no-fail-fast --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core
@@ -289,6 +290,9 @@ jobs:
           cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features
           cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --features cli
           cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --features graph
+
+      - name: Test standalone WhatsApp library
+        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p whatsapp
 
       - name: Build Teams crate outside the workspace
         shell: bash
