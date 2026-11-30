@@ -2238,42 +2238,61 @@
 }
 
 .task-mermaid-viewport {
-    overflow: hidden;
+    overflow: auto;
     position: relative;
     min-height: 100px;
+    max-height: 70vh;
     cursor: grab;
 }
 
 .task-mermaid-viewport.task-mermaid-dragging {
     cursor: grabbing;
+    user-select: none;
 }
 
+/* Zoom resizes the SVG; the wrapper grows with it so the viewport scrolls. */
 .task-mermaid-svg-wrapper {
-    transform-origin: 0 0;
     display: flex;
     justify-content: center;
+    box-sizing: border-box;
+    width: max-content;
+    min-width: 100%;
     padding: 16px;
 }
 
 .task-mermaid-svg-wrapper .mermaid {
     margin: 0;
+    padding: 0;
+    background: transparent;
+    overflow: visible;
 }
 
 .task-mermaid-svg-wrapper .mermaid svg {
+    display: block;
     max-width: none;
 }
 
-.canvas-mermaid-preview .task-mermaid-svg-wrapper {
-    min-width: 100%;
+.mermaid-container.task-mermaid-fullscreen {
+    position: fixed;
+    inset: 16px;
+    z-index: 1000;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
 }
 
-.canvas-mermaid-preview .task-mermaid-svg-wrapper .mermaid {
-    width: 100%;
+.task-mermaid-fullscreen .mermaid-content {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
 }
 
-.canvas-mermaid-preview .task-mermaid-svg-wrapper .mermaid svg {
-    width: 100%;
-    height: auto;
+.task-mermaid-fullscreen .task-mermaid-viewport,
+.task-mermaid-fullscreen .task-mermaid-source-view {
+    flex: 1;
+    max-height: none;
 }
 
 .task-mermaid-source-view {

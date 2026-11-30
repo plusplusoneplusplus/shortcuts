@@ -258,10 +258,15 @@ describe('Mermaid CSS in SPA stylesheet', () => {
         expect(css).toContain('.task-mermaid-svg-wrapper');
     });
 
-    it('defines canvas preview fit-to-pane Mermaid overrides', () => {
-        expect(css).toContain('.canvas-mermaid-preview .task-mermaid-svg-wrapper');
-        expect(css).toContain('.canvas-mermaid-preview .task-mermaid-svg-wrapper .mermaid svg');
-        expect(css).toMatch(/\.canvas-mermaid-preview \.task-mermaid-svg-wrapper \.mermaid svg\s*\{[\s\S]*width:\s*100%;[\s\S]*height:\s*auto;/);
+    it('lets the viewport scroll a zoomed diagram instead of clipping it', () => {
+        expect(css).toMatch(/\.task-mermaid-viewport\s*\{[^}]*overflow:\s*auto;[^}]*max-height:\s*70vh;/);
+        expect(css).not.toMatch(/\.task-mermaid-viewport\s*\{[^}]*overflow:\s*hidden/);
+        expect(css).toMatch(/\.task-mermaid-svg-wrapper\s*\{[^}]*width:\s*max-content;[^}]*min-width:\s*100%;/);
+    });
+
+    it('defines the full-screen Mermaid overlay', () => {
+        expect(css).toMatch(/\.mermaid-container\.task-mermaid-fullscreen\s*\{[^}]*position:\s*fixed;/);
+        expect(css).toMatch(/\.task-mermaid-fullscreen \.task-mermaid-viewport[^{]*\{[^}]*max-height:\s*none;/);
     });
 
     it('defines .task-mermaid-source-view styles', () => {
