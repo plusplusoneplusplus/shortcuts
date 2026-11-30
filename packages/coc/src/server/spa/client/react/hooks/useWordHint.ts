@@ -1,7 +1,7 @@
 /**
- * useWordHint — client-only ghost text that finishes the English word being
- * typed. The dictionary is lazy-loaded the first time the hook is enabled and
- * kept at module level. `dismiss()` hides the hint until the text changes.
+ * useWordHint — client-only ghost text that finishes the English or software
+ * word being typed. The dictionary is lazy-loaded the first time the hook is
+ * enabled and kept at module level. `dismiss()` hides the hint until the text changes.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -11,8 +11,12 @@ let dictionary: WordHintDictionary | null = null;
 let dictionaryPromise: Promise<WordHintDictionary> | null = null;
 
 function loadDictionary(): Promise<WordHintDictionary> {
-    dictionaryPromise ??= import('../data/english-words').then(mod => {
-        dictionary = buildWordHintDictionary(mod.ENGLISH_WORDS);
+    dictionaryPromise ??= Promise.all([
+        import('../data/english-words'),
+        import('../data/tech-words'),
+    ]).then(([english, tech]) => {
+        // Order sets rank: tech terms come after every English word.
+        dictionary = buildWordHintDictionary(`${english.ENGLISH_WORDS}\n${tech.TECH_WORDS}`);
         return dictionary;
     });
     return dictionaryPromise;
