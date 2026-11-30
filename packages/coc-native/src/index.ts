@@ -29,7 +29,7 @@ export type {
     ConnectorStatus, MessagingConnector, MessagingConnectorOptions, MessagingRequestOptions,
     MessagingSendOptions, MessagingMention, MessagingTarget, MessagingOutboundMedia,
     MessagingInboundMessage, MessagingInboundImage, ImageDownloadOptions,
-    MessagingPairingChallenge, MessagingErrorCode, MessagingDelivery, WhatsAppConnectorOptions,
+    MessagingPairingChallenge, MessagingWhatsAppMetadata, MessagingErrorCode, MessagingDelivery, WhatsAppConnectorOptions,
 } from './messaging';
 export { NativeTeamsError, TeamsIc3Session } from './teams';
 export type {

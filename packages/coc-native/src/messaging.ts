@@ -7,6 +7,7 @@ export type MessagingTarget = Bindings.MessagingTarget;
 export type MessagingMention = Bindings.MessagingMention;
 export type MessagingOutboundMedia = Bindings.MessagingOutboundMedia;
 export type MessagingPairingChallenge = Bindings.MessagingPairingChallenge;
+export type MessagingWhatsAppMetadata = Bindings.MessagingWhatsAppMetadata;
 export type MessagingErrorCode = `${Bindings.MessagingErrorCode}`;
 export type MessagingDelivery = `${Bindings.MessagingDelivery}`;
 
