@@ -9,6 +9,8 @@ Rust/N-API capabilities for the CoC server. One binary. One module per capabilit
 - `rust/lsp/` — `coc-symbols-lsp`, stdio, no Node. CoC uses the same `/ws/language-server` transport as clangd.
 - `src/browser/` — Node-only helper transport and binary loaders, exported as `@plusplusoneplusplus/coc-native/browser`; host error factories and operation policies keep it independent of Electron and CoC routing.
 - `rust/auth/`, `rust/teams/`.
+- `rust/messaging-connector/` — Node-free common messaging contract and generated DTOs. `src/messaging.ts` supplies host lifecycle/deadline plumbing and lazy image wrappers; normalized inbound fields derive from generated DTOs. `coc-connector` consumes these types.
+- `rust/whatsapp/` — standalone provider with a `MessagingConnector` adapter, exposed through `NativeMessagingConnector`.
 - `rust/skiff/` — `skiff` helper; `src/windows/`, `src/macos/`, and `src/linux/` select the backend at compile time. Linux reports unavailable until WebKitGTK is implemented. The library exposes engine-neutral framing, cookie DTOs, history and download lifecycle. Disable default features for library-only use. Build scripts package `skiff.<triple>[.exe]`; CoC environment overrides stay in the Node loaders.
 - `src/loader.ts` checks that the module loaded, not which exports it has. `src/<capability>.ts` is the type guard and `loadNative<X>()`. `src/native-bindings.ts` is generated. Do not edit it.
 - Adding a capability means `rust/core/src/<name>/`, `rust/napi/src/<name>.rs` registered in `lib.rs`, and `src/<name>.ts` re-exported from `src/index.ts`.
