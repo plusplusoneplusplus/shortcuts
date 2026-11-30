@@ -16,6 +16,7 @@
 mod auth;
 mod dangerous_command;
 mod git;
+mod messaging;
 mod notes_fs;
 mod notes_index;
 mod repo_files;

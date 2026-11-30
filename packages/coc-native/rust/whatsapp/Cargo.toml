@@ -7,6 +7,7 @@ publish = false
 description = "Standalone WhatsApp connector backed by whatsapp-rust"
 
 [dependencies]
+messaging-connector = { path = "../messaging-connector" }
 whatsapp-rust = { version = "=0.7.0", default-features = false, features = ["tokio-transport", "tokio-runtime", "ureq-client", "tokio-native"] }
 # Share the workspace's bundled SQLite instead of linking a second SQLite ABI.
 whatsapp-rust-sqlite-storage = { version = "=0.7.0", default-features = false }

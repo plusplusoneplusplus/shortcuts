@@ -74,6 +74,31 @@ export declare class NativeGitHubCredentialRequest {
   cancel(): void
 }
 
+/** A provider-neutral session. The constructor currently selects WhatsApp. */
+export declare class NativeMessagingConnector {
+  constructor(options: NativeWhatsAppConnectorOptions, callback: (arg: NativeMessagingEvent) => Promise<undefined>)
+  get provider(): string
+  get generation(): number
+  getStatus(): MessagingConnectorStatus
+  isConnected(): boolean
+  getLastError(): string | null
+  start(requestId: number): Promise<undefined>
+  stop(): Promise<undefined>
+  send(requestId: number, target: string, text: string, options?: MessagingSendOptions | undefined | null): Promise<string>
+  listTargets(requestId: number): Promise<Array<MessagingTarget>>
+  resolveTarget(requestId: number, specJson: string): Promise<string>
+  sendMedia(requestId: number, target: string, media: MessagingOutboundMedia, options?: MessagingSendOptions | undefined | null): Promise<string>
+  react(requestId: number, target: string, messageId: string, reaction: string): Promise<undefined>
+  cancel(requestId: number): void
+  dispose(): void
+}
+
+export declare class NativeMessagingImage {
+  get mimeType(): string
+  download(requestId: number, maxBytes: number, timeoutMs?: number | undefined | null): Promise<Buffer>
+  cancel(requestId: number): void
+}
+
 /** Exchange only: no account discovery, credential store or token cache. */
 export declare class NativeMicrosoftOAuthRefreshRequest {
   constructor(options: MicrosoftOAuthRefreshOptions, timeoutMs?: number | undefined | null)
@@ -832,6 +857,13 @@ export declare function gitValidateRef(repoRoot: string, rev: string): Promise<s
  */
 export declare function matchDangerousCommand(command: string): DangerousCommandVerdict
 
+export interface MessagingOutboundMedia {
+  bytes: Buffer
+  filename: string
+  mimeType: string
+  caption?: string
+}
+
 export interface MicrosoftAccount {
   id: string
   tenant: string
@@ -936,6 +968,27 @@ export interface NativeDatabaseOptions {
   readonly?: boolean
 }
 
+export interface NativeMessagingEvent {
+  generation: number
+  kind: string
+  message?: NativeMessagingMessage
+  status?: MessagingConnectorStatus
+  pairing?: MessagingPairingChallenge
+  error?: string
+}
+
+export interface NativeMessagingMessage {
+  conversationId: string
+  messageId: string
+  replyToId?: string
+  text: string
+  senderName?: string
+  senderId?: string
+  images: Array<NativeMessagingImage>
+  /** Provider metadata serialized as JSON; never media keys or credentials. */
+  rawJson?: string
+}
+
 export interface NativeProcessReadFilter {
   workspaceId?: string
   parentProcessId?: string
@@ -986,6 +1039,13 @@ export interface NativeWatchSubscriptionOptions {
   extensions: Array<string>
   respectGitignore: boolean
   debounceMs: number
+}
+
+export interface NativeWhatsAppConnectorOptions {
+  sessionDir: string
+  deviceName?: string
+  receiveImages?: boolean
+  printQr?: boolean
 }
 
 /** Which regime a content read or write runs under. */
@@ -1577,4 +1637,54 @@ export interface WatchBatch {
   subscriptionId: number
   paths: Array<string>
   rescan: boolean
+}
+export declare const enum MessagingConnectorStatus {
+  Disconnected = 'disconnected',
+  Connecting = 'connecting',
+  Authenticating = 'authenticating',
+  Pairing = 'pairing',
+  Connected = 'connected',
+  Busy = 'busy',
+  Error = 'error'
+}
+
+export declare const enum MessagingDelivery {
+  NotAttempted = 'NotAttempted',
+  Unknown = 'Unknown'
+}
+
+export declare const enum MessagingErrorCode {
+  Disconnected = 'Disconnected',
+  Configuration = 'Configuration',
+  Invalid = 'Invalid',
+  SizeLimit = 'SizeLimit',
+  Unsupported = 'Unsupported',
+  Storage = 'Storage',
+  Connection = 'Connection',
+  Timeout = 'Timeout',
+  Cancelled = 'Cancelled',
+  Closed = 'Closed',
+  Send = 'Send',
+  Read = 'Read',
+  Download = 'Download'
+}
+
+export interface MessagingMention {
+  id: string
+  displayName: string
+}
+
+export interface MessagingPairingChallenge {
+  kind: string
+  code: string
+}
+
+export interface MessagingSendOptions {
+  replyToId?: string
+  mentions?: Array<MessagingMention>
+}
+
+export interface MessagingTarget {
+  id: string
+  name: string
 }

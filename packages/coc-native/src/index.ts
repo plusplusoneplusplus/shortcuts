@@ -24,6 +24,13 @@ export {
     resetNativeAddonCache,
 } from './loader';
 export type { NativeAddon, NativeAddonStatus } from './types';
+export { loadNativeMessaging, MessagingError, WhatsAppConnector } from './messaging';
+export type {
+    ConnectorStatus, MessagingConnector, MessagingConnectorOptions, MessagingRequestOptions,
+    MessagingSendOptions, MessagingMention, MessagingTarget, MessagingOutboundMedia,
+    MessagingInboundMessage, MessagingInboundImage, ImageDownloadOptions,
+    MessagingPairingChallenge, MessagingErrorCode, MessagingDelivery, WhatsAppConnectorOptions,
+} from './messaging';
 export { NativeTeamsError, TeamsIc3Session } from './teams';
 export type {
     NativeTeamsDelivery, NativeTeamsErrorCode, TeamsIc3Account, TeamsIc3SessionOptions,

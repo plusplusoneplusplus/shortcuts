@@ -98,7 +98,7 @@ fn quotes_are_scoped_to_chat_and_cache_is_bounded() {
     }
     assert_eq!(run.state.lock().unwrap().recent.len(), RECENT_MESSAGE_LIMIT);
     assert!(run.state.lock().unwrap().recent.iter().all(|m| m.id != "0"));
-    let options = SendOptions { reply_to_id: Some("500".into()) };
+    let options = SendOptions { reply_to_id: Some("500".into()), ..Default::default() };
     let quote = run.quote("456@g.us", &options, "self@s.whatsapp.net").unwrap();
     assert_eq!(quote.participant.as_deref(), Some("123@s.whatsapp.net"));
     assert_eq!(quote.quoted_message.as_option().unwrap().text_content(), Some("text 500"));

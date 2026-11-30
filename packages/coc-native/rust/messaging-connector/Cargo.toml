@@ -1,0 +1,18 @@
+[package]
+name = "messaging-connector"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Provider-neutral messaging contracts without Node or CoC dependencies"
+
+[features]
+napi = ["dep:napi", "dep:napi-derive"]
+
+[dependencies]
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio-util = "0.7"
+napi = { version = "3", default-features = false, features = ["napi5"], optional = true }
+napi-derive = { version = "3", optional = true }
