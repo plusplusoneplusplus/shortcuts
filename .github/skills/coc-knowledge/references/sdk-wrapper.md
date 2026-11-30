@@ -150,7 +150,7 @@ Copilot's `tool.execution_progress` maps to the optional provider-neutral `tool-
 
 Direct HTTP defaults to `cli-config` with `active-cli-account`. TypeScript resolves
 `COPILOT_HOME/config.json` or `~/.copilot/config.json`; native
-`auth_sdk::github` owns bounded JSONC parsing, exact account/token lookup (`authTokens[host:login:github].token`,
+`auth::github` owns bounded JSONC parsing, exact account/token lookup (`authTokens[host:login:github].token`,
 `authTokens[host:login].token`, then `copilotTokens[host:login]`),
 same-account Windows Credential Manager/macOS Keychain reads and explicit
 `gh auth token` execution. Each request reads anew through

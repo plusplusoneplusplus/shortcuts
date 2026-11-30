@@ -1,3 +1,4 @@
+import { ic3Reader, type Ic3ReadFixture } from '../helpers/mock-ic3-reader';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { IncomingMessage, ServerResponse } from 'node:http';
@@ -41,10 +42,10 @@ describe('basic IC3 own-command launcher', () => {
             const items = histories.get(chatId) ?? [];
             return { items, rawCount: items.length };
         }),
-        readThread: vi.fn<TeamsIc3Session['readThread']>(),
+        readThread: vi.fn<Ic3ReadFixture['readThread']>(),
         dispose: vi.fn(),
     };
-    const createSession = vi.fn(() => reader);
+    const createSession = vi.fn(() => ic3Reader(reader));
     const notification = { start: vi.fn(), stop: vi.fn(async () => {}),
         getStatus: vi.fn(() => ({ state: 'registered' as const, error: null })) };
     const createTrouter = vi.fn((_options: ConstructorParameters<typeof TrouterClient>[0]) => notification);

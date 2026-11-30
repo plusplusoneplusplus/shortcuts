@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { boundedIc3, ic3HttpError, Ic3CredentialStore } from './ic3-credential';
+import { Ic3CredentialStore } from './ic3-credential';
 import type { Ic3DirectMessageOptions, Ic3TokenProvider } from './ic3-direct-message-config';
 import { TeamsOperationError } from '../operations';
 import type { InboundTeamsMessage } from '../types';
@@ -79,28 +79,11 @@ export class Ic3ReactionClient {
         }
         await this.credentials.run(async attempt => {
             const { signal } = attempt;
-            const credential = await this.credentials.get(signal);
+            await this.credentials.get(signal);
             signal.throwIfAborted();
-            const base = `https://teams.cloud.microsoft/api/chatsvc/${this.credentials.region}/v1/users/ME/conversations/${encodeURIComponent(chatId)}/messages`;
             attempt.startWrite();
-            await this.putReaction(`${base}/${encodeURIComponent(messageId)}/properties?name=emotions`,
-                sourceReactions[reaction], credential.value, signal);
+            await this.credentials.setReaction(signal, chatId, messageId, sourceReactions[reaction]);
         }, caller, timeoutMs);
-    }
-
-    private async putReaction(url: string, key: string, token: string, signal: AbortSignal): Promise<void> {
-        const response = await boundedIc3(fetch(url, {
-            method: 'PUT',
-            headers: {
-                Authorization: `Bearer ${token}`,
-                'Content-Type': 'application/json', Accept: 'application/json',
-                behavioroverride: 'redirectAs404',
-            },
-            body: JSON.stringify({ emotions: { key, value: Date.now() } }),
-            signal, redirect: 'error',
-        }), signal);
-        await boundedIc3(Promise.resolve(response.body?.cancel()), signal);
-        if (!response.ok) throw ic3HttpError(response);
     }
 
     async reactToChannelMessage(msg: InboundTeamsMessage, caller?: AbortSignal): Promise<void> {
@@ -110,12 +93,10 @@ export class Ic3ReactionClient {
             }
             await this.credentials.run(async attempt => {
                 const { signal } = attempt;
-                const credential = await this.credentials.get(signal);
+                await this.credentials.get(signal);
                 signal.throwIfAborted();
-                const url = `https://teams.cloud.microsoft/api/chatsvc/${this.credentials.region}/v1/users/ME/conversations/${encodeURIComponent(msg.channelId!)}`
-                    + `/messages/${encodeURIComponent(msg.messageId)}/properties?name=emotions`;
-                attempt.writeStarted = true;
-                await this.putReaction(url, 'like', credential.value, signal);
+                attempt.startWrite();
+                await this.credentials.setReaction(signal, msg.channelId!, msg.messageId, 'like');
             }, caller);
         } catch (error) {
             if (error instanceof TeamsOperationError) {

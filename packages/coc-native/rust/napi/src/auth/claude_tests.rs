@@ -1,6 +1,6 @@
 use super::*;
 use async_trait::async_trait;
-use auth_sdk::{
+use auth::{
     oauth::{HttpResponse, OAuthRefreshRejection},
     Secret,
 };
@@ -65,14 +65,10 @@ impl Drop for InFlight<'_> {
 }
 #[async_trait]
 impl HttpTransport for Http {
-    async fn request(
-        &self,
-        _: &str,
-        _: Option<&[(String, String)]>,
-    ) -> auth_sdk::Result<HttpResponse> {
+    async fn request(&self, _: &str, _: Option<&[(String, String)]>) -> auth::Result<HttpResponse> {
         panic!("must use JSON")
     }
-    async fn request_json(&self, url: &str, body: &str) -> auth_sdk::Result<HttpResponse> {
+    async fn request_json(&self, url: &str, body: &str) -> auth::Result<HttpResponse> {
         assert_eq!(url, claude::TOKEN_ENDPOINT);
         let body: serde_json::Value = serde_json::from_str(body).unwrap();
         assert_eq!(body["refresh_token"], "private-refresh");

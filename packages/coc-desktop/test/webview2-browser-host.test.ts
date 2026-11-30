@@ -1166,7 +1166,7 @@ describe('WebView2 explicit history events', () => {
     });
 
     it('persists sanitized visits and titles without resurrecting deletions from state or title events', async () => {
-        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-webview2-history-'));
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'skiff-history-'));
         const history = new BrowserHistoryStore(directory);
         const pending: Promise<unknown>[] = [];
         const persistentSink: BrowserEventSink = {

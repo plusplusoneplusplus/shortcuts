@@ -35,8 +35,8 @@ const prebuiltRoot = path.join(repoRoot, 'packages', 'coc-native', 'prebuilt');
  * null, which the caller treats as a failed release rather than a file to skip.
  */
 export function tripleFromBinaryName(fileName) {
-    if (fileName === 'coc-webview2.win32-x64-msvc.exe') return 'win32-x64-msvc';
-    const wkwebview = /^coc-wkwebview\.(darwin-(?:arm64|x64))$/.exec(fileName);
+    if (fileName === 'skiff.win32-x64-msvc.exe') return 'win32-x64-msvc';
+    const wkwebview = /^skiff\.(darwin-(?:arm64|x64))$/.exec(fileName);
     if (wkwebview) return wkwebview[1];
     const addon = /^coc-native\.(.+)\.node$/.exec(fileName);
     if (addon) return addon[1];
@@ -46,7 +46,7 @@ export function tripleFromBinaryName(fileName) {
 
 /** Whether this file is one of the artifacts a release stages. */
 export function isStageableBinary(fileName) {
-    return fileName.startsWith('coc-native.') || fileName.startsWith('coc-symbols-lsp.') || fileName.startsWith('coc-webview2.') || fileName.startsWith('coc-wkwebview.');
+    return fileName.startsWith('coc-native.') || fileName.startsWith('coc-symbols-lsp.') || fileName.startsWith('skiff.');
 }
 
 /** Every stageable binary under `dir`, at any depth. */
@@ -88,7 +88,7 @@ function main() {
         // Artifact download does not preserve the executable bit, and the
         // language server is spawned rather than dlopen'd — without this it
         // fails at exec with EACCES on the user's machine, not here.
-        if (name.startsWith('coc-symbols-lsp') && process.platform !== 'win32') {
+        if ((name.startsWith('coc-symbols-lsp') || name.startsWith('skiff.')) && process.platform !== 'win32') {
             fs.chmodSync(destination, 0o755);
         }
         console.log(`[stage-native] staged prebuilt/${triple}/${name}`);

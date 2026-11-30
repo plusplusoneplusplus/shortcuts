@@ -16,7 +16,7 @@ function deferred<T>() {
 }
 function id(index = 1) { return `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`; }
 function setup() {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-webview2-download-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skiff-download-'));
     const store = new BrowserDownloadStore(dir);
     const request = vi.fn(async (_op: string, _payload: Record<string, unknown>) => {});
     const manager = new WebView2Downloads(store, request);

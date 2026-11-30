@@ -12,8 +12,8 @@ import { isStageableBinary, tripleFromBinaryName } from '../../../scripts/stage-
 
 // `build:native` builds for the explicit host triple; a bare `cargo build` does not.
 const activationHelper = [
-    path.resolve('rust', 'target', 'x86_64-pc-windows-msvc', 'debug', 'coc-webview2.exe'),
-    path.resolve('rust', 'target', 'debug', 'coc-webview2.exe'),
+    path.resolve('rust', 'target', 'x86_64-pc-windows-msvc', 'debug', 'skiff.exe'),
+    path.resolve('rust', 'target', 'debug', 'skiff.exe'),
 ].find(existsSync) ?? '';
 
 describe('desktop native WebView2 packaging contract', () => {
@@ -38,6 +38,7 @@ describe('desktop native WebView2 packaging contract', () => {
     });
 
     it('resolves executable artifacts outside ASAR and from staged prebuilts', () => {
+        expect(path.dirname(webview2BinaryCandidates()[0])).toBe(path.resolve(__dirname, '..'));
         const root = path.join('resources', 'app.asar', 'node_modules', 'native');
         const unpacked = path.join('resources', 'app.asar.unpacked', 'node_modules', 'native');
         expect(webview2BinaryCandidates(root)).toEqual([
@@ -49,6 +50,6 @@ describe('desktop native WebView2 packaging contract', () => {
     it('stages the Windows helper under its exact supported target', () => {
         expect(isStageableBinary(WEBVIEW2_BINARY_NAME)).toBe(true);
         expect(tripleFromBinaryName(WEBVIEW2_BINARY_NAME)).toBe('win32-x64-msvc');
-        expect(tripleFromBinaryName('coc-webview2.win32-arm64-msvc.exe')).toBeNull();
+        expect(tripleFromBinaryName('skiff.win32-arm64-msvc.exe')).toBeNull();
     });
 });

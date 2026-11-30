@@ -129,26 +129,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
-name = "auth-cli"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "auth-sdk",
- "clap",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-util",
- "zeroize",
-]
-
-[[package]]
-name = "auth-sdk"
+name = "auth"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
+ "clap",
  "core-foundation",
  "dbus-secret-service",
  "fs2",
@@ -384,7 +370,7 @@ name = "coc-native"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "auth-sdk",
+ "auth",
  "chrono",
  "coc-native-core",
  "napi",
@@ -392,7 +378,7 @@ dependencies = [
  "napi-derive",
  "reqwest",
  "serde_json",
- "teams-sdk",
+ "teams",
  "tokio",
  "tokio-util",
  "url",
@@ -435,35 +421,6 @@ dependencies = [
  "coc-native-core",
  "serde_json",
  "tempfile",
-]
-
-[[package]]
-name = "coc-webview2"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "url",
- "webview2-com",
- "windows",
-]
-
-[[package]]
-name = "coc-wkwebview"
-version = "0.1.0"
-dependencies = [
- "block2",
- "dispatch2",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation",
- "objc2-security",
- "objc2-web-kit",
- "serde",
- "serde_json",
- "url",
 ]
 
 [[package]]
@@ -3425,6 +3382,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "skiff"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "dispatch2",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-security",
+ "objc2-web-kit",
+ "serde",
+ "serde_json",
+ "url",
+ "webview2-com",
+ "windows",
+]
+
+[[package]]
 name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3534,24 +3511,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "teams-cli"
+name = "teams"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "clap",
- "reqwest",
- "serde_json",
- "teams-sdk",
- "tokio",
-]
-
-[[package]]
-name = "teams-sdk"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "auth-sdk",
+ "auth",
  "chrono",
+ "clap",
  "futures-util",
  "html-escape",
  "httpdate",

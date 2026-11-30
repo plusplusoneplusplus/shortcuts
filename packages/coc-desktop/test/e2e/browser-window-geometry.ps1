@@ -19,7 +19,7 @@ public static class BrowserWindowGeometry {
     public static string Read(long owner) {
         var parent = new IntPtr(owner);
         var renderer = FindWindowEx(parent, IntPtr.Zero, "Chrome_RenderWidgetHostHWND", null);
-        var browser = FindWindowEx(parent, IntPtr.Zero, "CoCBrowserHost", null);
+        var browser = FindWindowEx(parent, IntPtr.Zero, "SkiffBrowserHost", null);
         if (renderer == IntPtr.Zero || browser == IntPtr.Zero)
             throw new InvalidOperationException("Renderer or browser window is missing.");
         var origin = new Point();

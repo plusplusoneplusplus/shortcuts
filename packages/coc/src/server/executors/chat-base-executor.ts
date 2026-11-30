@@ -515,7 +515,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     ): CreatePullRequestToolDeps | undefined {
         if (!workspaceId) return undefined;
         return {
-            workspaceId, processId, workingDirectory, store: this.store,
+            workspaceId, processId, workingDirectory, store: this.store, dataDir: this.dataDir,
             getCreateTrigger: () => this.runtime.getTriggerInfra?.()?.createTrigger,
             getRegisterPrOutcome: () => this.runtime.getRegisterPrOutcome?.(),
         };

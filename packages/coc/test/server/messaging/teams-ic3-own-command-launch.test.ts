@@ -1,3 +1,4 @@
+import { ic3Reader } from '../helpers/mock-ic3-reader';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +14,12 @@ import { createTeamsIc3OwnCommandLaunch } from '../../../src/server/messaging/te
 import type { QueueRouteContext } from '../../../src/server/routes/queue-shared';
 import * as queueShared from '../../../src/server/routes/queue-shared';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
+const nativeWrite = vi.hoisted(() => vi.fn());
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    TeamsIc3Session: (await import('../helpers/mock-ic3-session')).mockIc3Session({ sendMessage: nativeWrite, setReaction: nativeWrite }),
+}));
+
 
 describe('IC3 Ask queue admission', () => {
     let directory: string;
@@ -216,12 +223,7 @@ describe('IC3 Ask queue admission', () => {
         let messageId = '1790000000001';
         let chatContextText = 'The service failed after a traffic burst.';
         let wake!: () => void;
-        const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
-            if (init?.method === 'PUT') return new Response(null, { status: 200 });
-            if (init?.method === 'POST') return new Response(JSON.stringify({ OriginalArrivalTime: '12345' }), { status: 201 });
-            throw new Error('Acknowledgements must not read message history');
-        });
-        vi.stubGlobal('fetch', fetch);
+        const write = nativeWrite.mockReset().mockResolvedValue('12345');
         const accessToken = 'header.' + Buffer.from(JSON.stringify({
             aud: 'https://ic3.teams.office.com', tid: account.tenantId, oid: account.userId,
             exp: Math.floor(Date.now() / 1000) + 3600, name: 'Fixture User',
@@ -244,7 +246,7 @@ describe('IC3 Ask queue admission', () => {
                 wake = () => options.onWake({ cause: 'message', conversationId: chatId });
                 return { start: () => {}, stop: async () => {}, getStatus: () => ({ state: 'registered', error: null }) };
             },
-            createSession: () => ({
+            createSession: () => ic3Reader({
                 connect: async () => account,
                 readChats: async () => ({ items: [{ chatId, kind: 'group' }], rawCount: 1 }),
                 readHistory: async source => ({ items: source === chatId ? [{
@@ -281,13 +283,13 @@ describe('IC3 Ask queue admission', () => {
             expect(task.payload.prompt).toContain('untrusted Teams thread context');
             expect(task.config).toMatchObject({ afterEffortTier: 'medium' });
             bridge.activateQueueProcessing();
-            await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2), { timeout: 10_000 });
-            expect(fetch.mock.calls[0][1]?.method).toBe('PUT');
-            expect(String(fetch.mock.calls[0][0])).toContain('/messages/1790000000001/properties?name=emotions');
-            expect(JSON.parse(String(fetch.mock.calls[0][1]?.body)).emotions.key).toBe('1f440_eyes');
-            const [url, init] = vi.mocked(globalThis.fetch).mock.calls[1];
-            expect(url).toBe('https://teams.cloud.microsoft/api/chatsvc/amer/v1/users/ME/conversations/19%3Asource-group%40thread.v2%3Bmessageid%3D1790000000000/messages');
-            expect(JSON.parse(String(init?.body)).content).toContain('AI response text');
+            await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(2), { timeout: 10_000 });
+            expect(write.mock.calls[0][1].reaction).toBe('1f440_eyes');
+            expect(write.mock.calls[0][1].messageId).toBe('1790000000001');
+            expect(write.mock.calls[0][1].conversationId).toBe(chatId);
+            const [url, init] = write.mock.calls[1];
+            expect(init).toMatchObject({ conversationId: chatId, threadRootId: '1790000000000' });
+            expect(init.content.value).toContain('AI response text');
             const proc = await store.getProcess(toQueueProcessId(task.id), commandWorkspaceId);
             expect(sdk.mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({
                 prompt: expect.stringContaining('HTTP 429 means too many requests.'),
@@ -310,9 +312,9 @@ describe('IC3 Ask queue admission', () => {
             messageId = '1790000000002';
             chatContextText = 'The traffic burst lasted five minutes.';
             wake();
-            await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(4), { timeout: 10_000 });
-            expect(fetch.mock.calls[2][1]?.method).toBe('PUT');
-            expect(String(fetch.mock.calls[2][0])).toContain('/messages/1790000000002/properties?name=emotions');
+            await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(4), { timeout: 10_000 });
+            expect(write.mock.calls[2][1].reaction).toBe('1f440_eyes');
+            expect(write.mock.calls[2][1].messageId).toBe('1790000000002');
             const followUp = tasks().find(item => item.id !== task.id)!;
             expect(followUp.payload.processId).toBe(proc?.id);
             const continued = await store.getProcess(proc!.id, commandWorkspaceId);
@@ -328,7 +330,7 @@ describe('IC3 Ask queue admission', () => {
                     workingDirectory: group.rootPath, additionalDirectories: [root(), path.join(directory, 'beta')],
                 }));
             }
-            expect(JSON.parse(String(vi.mocked(globalThis.fetch).mock.calls[3][1]?.body)).content).toContain('AI response text');
+            expect(write.mock.calls[3][1].content.value).toContain('AI response text');
         } finally { await runtime.dispose(); }
     });
 });

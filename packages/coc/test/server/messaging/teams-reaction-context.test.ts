@@ -1,3 +1,4 @@
+import { ic3Reader, type Ic3ReadFixture } from '../helpers/mock-ic3-reader';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TeamsIc3Cursor, TeamsIc3Message, TeamsIc3Page, TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
 import { collectTeamsReactionContext } from '../../../src/server/messaging/teams-reaction-context';
@@ -27,11 +28,11 @@ function reader(...pages: TeamsIc3Page<TeamsIc3Message>[]) {
     }) };
 }
 async function collect(
-    input: Pick<TeamsIc3Session, 'readHistory'> = reader(page([message(50)])),
+    input: Pick<Ic3ReadFixture, 'readHistory'> = reader(page([message(50)])),
     target = source,
     abort = signal(),
 ) {
-    return JSON.parse((await collectTeamsReactionContext(input, target, abort)).messageContext);
+    return JSON.parse((await collectTeamsReactionContext(ic3Reader(input), target, abort)).messageContext);
 }
 
 afterEach(() => vi.useRealTimers());
@@ -60,7 +61,7 @@ describe('Teams reaction bounded source context', () => {
 
     it('captures only the proven target text for the result quote without another history read', async () => {
         const input = reader(page([message(50, { text: '> Parent\nRequested task' }), message(49)]));
-        const captured = await collectTeamsReactionContext(input, source, signal());
+        const captured = await collectTeamsReactionContext(ic3Reader(input), source, signal());
         expect(captured.sourceText).toBe('> Parent\nRequested task');
         expect(JSON.parse(captured.messageContext).target.text).toBe(captured.sourceText);
         expect(input.readHistory).toHaveBeenCalledOnce();
@@ -214,7 +215,7 @@ describe('Teams reaction bounded source context', () => {
         const base = await collect(reader(page([message(50, { text: '"\n\u00e9' })])));
         const spare = 512 * 1024 - Buffer.byteLength(JSON.stringify(base), 'utf8');
         const text = '"\n\u00e9' + 'x'.repeat(spare);
-        const encoded = await collectTeamsReactionContext(reader(page([message(50, { text })])), source, signal());
+        const encoded = await collectTeamsReactionContext(ic3Reader(reader(page([message(50, { text })]))), source, signal());
         expect(Buffer.byteLength(encoded.messageContext, 'utf8')).toBe(512 * 1024);
         await expect(collect(reader(page([message(50, { text: text + 'x' })]))))
             .rejects.toThrow('context byte limit');
@@ -248,7 +249,7 @@ describe('Teams reaction bounded source context', () => {
             controller.abort(new Error('fixture cancelled during read'));
             return page([message(50)]);
         }) };
-        await expect(collectTeamsReactionContext(input, source, controller.signal)).rejects.toBe(controller.signal.reason);
+        await expect(collectTeamsReactionContext(ic3Reader(input), source, controller.signal)).rejects.toBe(controller.signal.reason);
         expect(captured?.aborted).toBe(true);
         expect(input.readHistory).toHaveBeenCalledTimes(1);
     });
@@ -263,7 +264,7 @@ describe('Teams reaction bounded source context', () => {
             new Promise<TeamsIc3Page<TeamsIc3Message>>((_resolve, reject) => {
                 options.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
             })) };
-        const pending = expect(collectTeamsReactionContext(input, source, signal())).rejects.toThrow('timed out');
+        const pending = expect(collectTeamsReactionContext(ic3Reader(input), source, signal())).rejects.toThrow('timed out');
         await vi.advanceTimersByTimeAsync(60_000);
         await pending;
         expect(vi.getTimerCount()).toBe(0);

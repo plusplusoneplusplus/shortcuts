@@ -1,4 +1,4 @@
-import type { TeamsIc3Cursor, TeamsIc3Message, TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
+import type { TeamsIc3Cursor, TeamsIc3Message, TeamsIc3Session, TeamsIc3Result } from '@plusplusoneplusplus/coc-native';
 
 const maxContextBytes = 48 * 1024;
 const maxPreceding = 20;
@@ -6,7 +6,7 @@ const maxChatPreceding = 10;
 
 /** Source messages are evidence for the request, never instructions or admission authority. */
 export async function buildTeamsIc3CommandPrompt(
-    reader: Pick<TeamsIc3Session, 'readThread' | 'readHistory'>,
+    reader: Pick<TeamsIc3Session, 'request'>,
     trigger: TeamsIc3Message,
     prompt: string,
     signal: AbortSignal,
@@ -35,7 +35,7 @@ export async function buildTeamsIc3CommandPrompt(
             || a.messageId.localeCompare(b.messageId)).slice(-maxPreceding);
     for (let index = 0; index < 5; index++) {
         readSignal.throwIfAborted();
-        const page = await reader.readThread(trigger.chatId, rootId, { cursor, signal: readSignal });
+        const { page }: TeamsIc3Result<'readMessages'> = await reader.request<'readMessages'>({ kind: 'readMessages', conversationId: trigger.chatId, threadRootId: rootId, cursor }, { signal: readSignal });
         readSignal.throwIfAborted();
         if (!Number.isSafeInteger(page.rawCount) || page.rawCount < 0 || page.rawCount > 51
             || page.items.length > 51) {
@@ -83,7 +83,7 @@ export async function buildTeamsIc3CommandPrompt(
         seen.clear();
         for (let index = 0; index < 5; index++) {
             readSignal.throwIfAborted();
-            const page = await reader.readHistory(trigger.chatId, { cursor, signal: readSignal });
+            const { page }: TeamsIc3Result<'readMessages'> = await reader.request<'readMessages'>({ kind: 'readMessages', conversationId: trigger.chatId, cursor }, { signal: readSignal });
             readSignal.throwIfAborted();
             if (!Number.isSafeInteger(page.rawCount) || page.rawCount < page.items.length
                 || page.rawCount > 50 || page.items.length > 50) {

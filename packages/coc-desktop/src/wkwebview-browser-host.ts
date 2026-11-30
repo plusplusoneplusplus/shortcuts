@@ -11,7 +11,7 @@ import { validateBrowserUrl, type BrowserAvailability, type BrowserSiteCertifica
 import type { HtmlPageBounds } from './html-page-policy';
 import { captureWebView2Annotation } from './webview2-annotation-capture';
 import { WebView2Downloads, supportedWebView2Download, validWebView2DownloadId } from './webview2-downloads';
-import { browserMessage } from './webview2-process';
+import { browserMessage } from '@plusplusoneplusplus/coc-native/browser';
 import { WkWebViewBrowserControl } from './wkwebview-browser-control';
 import { WkWebViewProcess } from './wkwebview-process';
 
@@ -86,7 +86,7 @@ export function wkWebViewParentWindow(window: Pick<BrowserWindow, 'getMediaSourc
 }
 
 /**
- * macOS WKWebView engine. Each tab is a borderless panel owned by the `coc-wkwebview` helper,
+ * macOS WKWebView engine. Each tab is a borderless panel owned by the `skiff` helper,
  * placed over the owner window at screen coordinates main pushes.
  */
 export class WkWebViewBrowserHost implements BrowserEngineHost {

@@ -9,11 +9,17 @@ import { TeamsBot } from '../../src/teams/bot';
 import { McpClient } from '../../src/teams/mcp/mcp-client';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
 
+const cli = vi.hoisted(() => ({ objectId: '22222222-2222-4222-8222-222222222222', error: null as Error | null }));
+vi.mock('node:child_process', async importOriginal => ({
+    ...await importOriginal<typeof import('node:child_process')>(),
+    execFile: vi.fn((_file, _args, _options, callback) => callback(cli.error, cli.objectId + '\n')),
+}));
 const native = vi.hoisted(() => ({
-    getToken: vi.fn(), dispose: vi.fn(), cancelOutstanding: vi.fn(),
+    setReaction: vi.fn(), getToken: vi.fn(), dispose: vi.fn(), cancelOutstanding: vi.fn(),
 }));
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    TeamsIc3Session: (await import('./mock-ic3-session')).mockIc3Session(native),
     MicrosoftTokenProvider: vi.fn(function () { return native; }),
 }));
 const account = {
@@ -32,12 +38,50 @@ const signal = () => new AbortController().signal;
 beforeEach(() => {
     vi.mocked(MicrosoftTokenProvider).mockClear();
     native.getToken.mockReset().mockResolvedValue({ accessToken: token() });
+    native.setReaction.mockReset().mockResolvedValue(undefined);
     native.dispose.mockReset();
     native.cancelOutstanding.mockReset();
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+describe('Teams IC3 credential provider identity', () => {
+    it('uses the verified Teams object ID, preserves milliseconds, and brackets the lookup', async () => {
+        const credential = new TeamsAzureCliCredential('https://ic3.teams.office.com');
+        const expiresAt = Date.now() + 3600_000;
+        native.getToken.mockResolvedValue({ accessToken: 'synthetic', expiresAt, account: { id: 'fixture-account@example.invalid', tenant: account.tenantId } });
+        const result = await credential.getCredential({ purpose: 'read', forceRefresh: true, signal: new AbortController().signal });
+        expect(result.userId).toBe(cli.objectId);
+        expect(result.expiresAtMs).toBe(expiresAt);
+        expect(native.getToken.mock.calls.slice(0, 2)).toEqual([[{ forceRefresh: true }], [{ forceRefresh: false }]]);
+        credential.dispose();
+    });
+    it('keeps cancellation isolated between concurrent provider reads', async () => {
+        const credential = new TeamsAzureCliCredential('https://ic3.teams.office.com');
+        let complete!: (token: { accessToken: string }) => void;
+        native.getToken.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
+        const controller = new AbortController();
+        const first = credential.get(controller.signal);
+        const second = credential.get(new AbortController().signal);
+        const cancelled = expect(first).rejects.toMatchObject({ code: 'Cancelled' });
+        controller.abort();
+        await cancelled;
+        expect(native.cancelOutstanding).not.toHaveBeenCalled();
+        complete({ accessToken: 'surviving-token' });
+        await expect(second).resolves.toBe('surviving-token');
+        credential.dispose();
+    });
+    it('fails closed when CLI identity evidence is malformed', async () => {
+        const credential = new TeamsAzureCliCredential('https://ic3.teams.office.com');
+        const previous = cli.objectId;
+        cli.objectId = 'fixture-account@example.invalid';
+        try {
+            await expect(credential.getCredential({ purpose: 'read', forceRefresh: false, signal: new AbortController().signal }))
+                .rejects.toMatchObject({ code: 'IdentityVerificationFailed' });
+        } finally { cli.objectId = previous; credential.dispose(); }
+    });
+});
 
 describe('Teams auth-sdk Azure CLI adapter', () => {
     it('constructs lazily and delegates every read to one pinned resource provider', async () => {
@@ -259,10 +303,10 @@ describe('Teams resource credential wiring', () => {
             const pending = client.acknowledgeSourceMessage('19:source@thread.v2', 'message');
             await vi.advanceTimersByTimeAsync(10_000);
             expect(native.cancelOutstanding).not.toHaveBeenCalled();
-            expect(fetch).not.toHaveBeenCalled();
+            expect(native.setReaction).not.toHaveBeenCalled();
             await vi.advanceTimersByTimeAsync(10_000);
             await pending;
-            expect(fetch).toHaveBeenCalledOnce();
+            expect(native.setReaction).toHaveBeenCalledOnce();
             expect(native.cancelOutstanding).not.toHaveBeenCalled();
             expect(vi.getTimerCount()).toBe(0);
         } finally {

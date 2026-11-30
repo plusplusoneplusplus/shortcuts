@@ -18,7 +18,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `forge/` | Queue/process stores, Git, policies, connectors and utilities; SDK/workflow re-exports |
 | `coc-agent-sdk/` | Providers, sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
 | `coc-memory/` | Memory stores, search, embeddings, capture and safety; [memory](memory-system.md) |
-| `coc-native/` | Rust/N-API capabilities, standalone auth-sdk/teams-sdk, symbol language server and desktop-only Windows x64 WebView2 helper; [native contracts](../../../../packages/coc-native/AGENTS.md) |
+| `coc-native/` | Rust/N-API capabilities, standalone auth/teams, symbol language server and native WebView2/WKWebView browser helper; [native contracts](../../../../packages/coc-native/AGENTS.md) |
 | `coc-connector/` | CoC/forge-independent messaging contract with native Teams Azure CLI auth; `/teams` and lazy `/whatsapp` exports; [connector contracts](../../../../packages/coc-connector/AGENTS.md) |
 | `tiptap-kit/`, `tiptap-react/`, `tiptap-embeds/` | Publishable, CoC-independent Tiptap editor packages; [Tiptap packages](spa/notes.md#tiptap-packages) |
 
@@ -119,13 +119,14 @@ See the [native batching contract](../../../../packages/coc-native/AGENTS.md#fil
 Core `git::patch_store` provides scoped bounded snapshots and shared in-flight processing. Host revisions key resolved object IDs; working-tree snapshots fingerprint fresh Git batches. Host admission binds execution options to ticket cancellation; host and supplied reads share snapshot finalization with per-read truncation and final generation checks. Single-use requests capture generations before I/O/dispatch. Individual cancellation and refresh/disposal stop direct host Git children; live waiters retry cancelled owners' failed computation. Forge `LocalPatchOptions.signal` cancels one request and its WSL transport, preserving the caller's abort reason. Unsent WSL validity polling observes revocation; tickets, listeners and timers retire on every outcome.
 
 `coc-native`'s `build` is TypeScript-only; `build:native` requires Rust and generates
-the committed bindings, N-API addon and symbol-server executable. Windows x64
-also builds the `coc-webview2` desktop helper with a statically linked loader; other platforms
-do not initialize WebView2.
+the committed bindings, N-API addon and symbol-server executable. The `rust/skiff` crate builds `skiff` with the platform backend under
+`src/windows`, `src/macos`, or `src/linux`; Linux reports unavailable pending WebKitGTK.
+Windows x64 uses WebView2 with a statically linked loader; macOS uses WKWebView.
+The crate includes a library for shared browser contracts; `default-features = false` excludes native engine dependencies. Its manifest is independent of workspace metadata. Build scripts ship `skiff.<triple>[.exe]` artifacts.
 Native builds retain Cargo artifacts and napi-rs's per-crate declaration cache.
 Bindings are written only when their contents change. Native build journal handling
 and recovery follow the [native contracts](../../../../packages/coc-native/AGENTS.md).
-`ensure:native` recursively checks the native Rust tree, including `teams-sdk`,
+`ensure:native` recursively checks the native Rust tree, including `teams`,
 for stale binaries, and can provision Rust;
 `COC_NATIVE_AUTO_INSTALL_RUST=0` disables provisioning.
 Production server persistence/index capabilities require the addon and fail
@@ -218,7 +219,7 @@ for host and WSL, preserves Git ordering and absent binary counts, and reads fre
 state without a route metadata cache. Root file lists include initial additions. Native contracts
 and migration boundaries belong in the native instructions below.
 
-`rust/auth-sdk` shares the native Cargo workspace/lockfile and release/audit gates.
+`rust/auth` shares the native Cargo workspace/lockfile and release/audit gates.
 It is independent of Node; its Microsoft module provides immutable source-pinned
 OAuth/Azure CLI providers and explicit PKCE/device sign-in. The addon exposes
 `MicrosoftTokenProvider` and `MicrosoftOAuthSignIn` through `src/auth.ts`.
@@ -245,11 +246,11 @@ identity, OS refresh credentials and demand renewal. TypeScript stores only the
 verified account descriptor and configuration binding under the host data directory.
 CoC and container production callers do not import or refresh Copilot's OAuth cache.
 
-`auth_sdk::github` owns read-only Copilot config/OS and GitHub CLI acquisition;
+`auth::github` owns read-only Copilot config/OS and GitHub CLI acquisition;
 `src/github-auth.ts` exposes isolated one-shot cancellation without caching or
 refresh. Copilot RPC, environment/custom resolvers and service authorization
 stay in TypeScript. See the native instructions for exact-key and platform contracts.
-`auth_sdk::claude::acquire_token` owns source-pinned read/check/lock/re-read/
+`auth::claude::acquire_token` owns source-pinned read/check/lock/re-read/
 refresh/persist acquisition, with cancellation and a deadline. Callers sharing
 credentials must share a private coordination directory; external Claude CLI
 writers remain outside that lock protocol. `src/claude-auth.ts` exposes one-shot
@@ -260,25 +261,26 @@ delivery. Refresh secrets stay in Rust; returned access metadata is frozen and e
 HTTP status and allowlisted rejection values.
 Shared types, storage and lifecycle remain vendor-neutral. Protocol/security
 contracts belong in the
-[crate documentation](../../../../packages/coc-native/rust/auth-sdk/README.md).
+[crate documentation](../../../../packages/coc-native/rust/auth/README.md).
 
-`rust/auth-cli` is the standalone Cargo `auth-cli` binary over auth-sdk, installed
-with `cargo install --locked --path auth-cli` from the native workspace. Its
+`rust/auth` also produces the standalone `auth` executable, installed
+with `cargo install --locked --path auth` from the native workspace. Its
 vendor dispatcher supports Microsoft `login` through Azure CLI and resource-only
 `token` (`get-access-token` alias) that pins the selected CLI account into the SDK.
 Direct browser/device OAuth and source-specific token commands accept explicit
 configuration. Output is JSON Lines with masked secrets;
 `--show-secrets` reveals full output with a warning. It shares Rust CI/audit gates,
 does not migrate consumers, and is not bundled into Node or desktop installers.
-See [CLI usage](../../../../packages/coc-native/rust/auth-cli/README.md).
+See [CLI usage](../../../../packages/coc-native/rust/auth/README.md).
 
-`packages/coc-native/rust/teams-cli` is a standalone Cargo workspace project providing
-the `teams-cli` chat CLI through `teams-sdk`. It shares the native lockfile and CI gates
-and always includes MCP and IC3/Trouter; Graph is a default feature.
-It is installed separately with `cargo install --locked --path teams-cli` from the
+`packages/coc-native/rust/teams` is a standalone Cargo workspace project providing
+the `teams` library and chat executable. It shares the native lockfile and CI gates
+and always includes MCP and IC3/Trouter. Default features enable Graph and the CLI;
+library-only consumers disable defaults and optionally enable `graph`.
+It is installed separately with `cargo install --locked --path teams` from the
 native Rust workspace. Usage and authentication contracts belong in the
-[Teams SDK instructions](../../../../packages/coc-native/rust/teams-sdk/AGENTS.md).
-The addon's `src/teams.ts` exposes native Azure CLI-backed IC3 reads; see the
+[Teams SDK instructions](../../../../packages/coc-native/rust/teams/AGENTS.md).
+The addon's `src/teams.ts` exposes one account-pinned session with `connect`, `request`, and `dispose`. One caller-owned credential provider serves reads and writes; see the
 [Teams boundary contract](../../../../packages/coc-native/AGENTS.md#teams-capability).
 
 The loader accepts `COC_NATIVE_PATH`, local binaries and target-specific prebuilts.

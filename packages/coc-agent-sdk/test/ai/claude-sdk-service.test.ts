@@ -3140,7 +3140,7 @@ describe('mapOAuthUsageToQuota', () => {
     });
 });
 
-// Quota credential parsing and storage are tested in coc-native/auth-sdk.
+// Quota credential parsing and storage are tested in coc-native/auth.
 // These tests exercise the provider's native boundary and HTTP/fallback policy.
 
 describe('ClaudeSDKService session operations', () => {

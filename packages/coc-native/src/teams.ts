@@ -1,25 +1,24 @@
 import { loadNativeAddon, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 
+export type TeamsIc3Account = Readonly<Bindings.TeamsIc3Account>;
+export type TeamsIc3Credential = Bindings.TeamsIc3Credential;
+export interface TeamsIc3CredentialProvider {
+    getCredential(request: { purpose: 'read' | 'write'; forceRefresh: boolean; signal: AbortSignal }): Promise<TeamsIc3Credential>;
+}
 export type TeamsIc3SessionOptions = Omit<Bindings.TeamsIc3SessionOptions, 'region'> & {
     region: 'amer' | 'emea' | 'apac';
+    credentials: TeamsIc3CredentialProvider;
 };
-export type TeamsIc3Account = Readonly<Bindings.TeamsIc3Account>;
 export type TeamsIc3Cursor = Bindings.NativeTeamsIc3Cursor;
 export type TeamsIc3Chat = Readonly<Bindings.TeamsIc3Chat>;
-export type TeamsIc3Message = Readonly<Omit<Bindings.TeamsIc3Message, 'mentionedUserIds'> & {
-    mentionedUserIds?: readonly string[];
+export type TeamsIc3Message = Readonly<Bindings.TeamsIc3Message>;
+export type TeamsIc3Request = Bindings.TeamsIc3Request;
+export type TeamsIc3Result<K extends TeamsIc3Request['kind']> = Extract<Bindings.TeamsIc3Result, {
+    kind: K extends 'listChats' ? 'chats' : K extends 'readMessages' ? 'messages' : K extends 'sendMessage' ? 'sent' : 'reactionSet';
 }>;
-export interface TeamsIc3ReadOptions {
-    cursor?: TeamsIc3Cursor;
-    signal?: AbortSignal;
-}
-export interface TeamsIc3Page<T> {
-    readonly items: readonly T[];
-    readonly next?: TeamsIc3Cursor;
-    /** Includes skipped system records; a single page is not a complete scan. */
-    readonly rawCount: number;
-}
+export type TeamsIc3Page<T> = Readonly<{ items: readonly T[]; next?: TeamsIc3Cursor; rawCount: number }>;
+
 export type NativeTeamsDelivery = 'NotAttempted' | 'Rejected' | 'Unknown';
 
 const errorCodes = [
@@ -57,113 +56,96 @@ export function decodeNativeTeamsError(error: unknown): never {
     throw new NativeTeamsError('Protocol', 'Unknown');
 }
 
-type TeamsAddon = Pick<typeof Bindings, 'NativeTeamsIc3Session' | 'NativeTeamsIc3Read'>;
-
+type TeamsAddon = Pick<typeof Bindings, 'NativeTeamsIc3Session'>;
 export function loadNativeTeams(): TeamsAddon {
     const addon = loadNativeAddon() as Partial<TeamsAddon>;
     const session = addon.NativeTeamsIc3Session;
-    const read = addon.NativeTeamsIc3Read;
     if (typeof session !== 'function'
-        || !['connect', 'dispose', 'beginRead'].every(method => typeof Reflect.get(session.prototype, method) === 'function')
-        || typeof read !== 'function'
-        || !['readChats', 'readHistory', 'readThread', 'cancel'].every(method => typeof Reflect.get(read.prototype, method) === 'function')) {
-        throw new NativeAddonLoadError(
-            '@plusplusoneplusplus/coc-native: missing IC3 Teams session capability. ' +
-            'Rebuild with `npm run build:native -w packages/coc-native`.',
-        );
+        || !['connect', 'request', 'cancel', 'dispose'].every(method => typeof Reflect.get(session.prototype, method) === 'function')) {
+        throw new NativeAddonLoadError('@plusplusoneplusplus/coc-native: missing IC3 session capability. Rebuild with `npm run build:native -w packages/coc-native`.');
     }
-    return { NativeTeamsIc3Session: session, NativeTeamsIc3Read: read };
+    return { NativeTeamsIc3Session: session };
 }
 
-function freezePage<T>(value: {
-    items: T[]; next?: TeamsIc3Cursor | null; rawCount: number;
-}): TeamsIc3Page<Readonly<T>> {
-    return Object.freeze({
-        items: Object.freeze(value.items.map(item => Object.freeze(item))),
-        next: value.next ?? undefined,
-        rawCount: value.rawCount,
-    });
-}
-
-/** Account-pinned IC3 reads. Connection alone is not a read/write access preflight. */
+/** One account and credential source. Disposing the session leaves the caller-owned provider intact. */
 export class TeamsIc3Session {
     private readonly native: Bindings.NativeTeamsIc3Session;
+    private readonly lifetime = new AbortController();
+    private readonly pending = new Map<number, { signal: AbortSignal; credentialReady: boolean }>();
+    private nextId = 0;
 
-    constructor(options: TeamsIc3SessionOptions) {
+    constructor(private readonly options: TeamsIc3SessionOptions) {
         try {
             if (!options || !['amer', 'emea', 'apac'].includes(options.region)
+                || typeof options.credentials?.getCredential !== 'function'
                 || (options.timeoutMs !== undefined && (!Number.isInteger(options.timeoutMs)
-                    || options.timeoutMs < 100 || options.timeoutMs > 30_000))) {
-                throw new NativeTeamsError('Configuration');
-            }
-            this.native = new (loadNativeTeams().NativeTeamsIc3Session)(options);
+                    || options.timeoutMs < 100 || options.timeoutMs > 30_000))) throw new NativeTeamsError('Configuration');
+            const owner = new WeakRef(this);
+            this.native = new (loadNativeTeams().NativeTeamsIc3Session)(options, async request => {
+                const session = owner.deref();
+                const pending = session?.pending.get(request.requestId);
+                const signal = pending?.signal;
+                if (!signal || signal.aborted) throw new NativeTeamsError('Cancelled');
+                const credential = await session!.options.credentials.getCredential({
+                    purpose: request.purpose as 'read' | 'write', forceRefresh: request.forceRefresh, signal,
+                });
+                signal.throwIfAborted();
+                pending!.credentialReady = true;
+                return credential;
+            });
         } catch (error) { decodeNativeTeamsError(error); }
     }
 
-    /** One attempt per handle; disposal revokes both initialization and the pinned session. */
     async connect(signal?: AbortSignal): Promise<TeamsIc3Account> {
-        const abort = () => this.native.dispose();
-        if (signal?.aborted) {
-            abort();
-            throw new NativeTeamsError('Cancelled');
-        }
-        signal?.addEventListener('abort', abort, { once: true });
+        try { return await this.run(async (_id, signal) => {
+            const credential = await this.options.credentials.getCredential({ purpose: 'read', forceRefresh: false, signal })
+                .catch(() => { throw new NativeTeamsError('Authentication'); });
+            signal.throwIfAborted();
+            return this.native.connect(credential);
+        }, { signal }); }
+        catch (error) { this.dispose(); throw error; }
+    }
+
+    request<K extends TeamsIc3Request['kind']>(request: TeamsIc3Request & { kind: K }, options: {
+        signal?: AbortSignal; timeoutMs?: number;
+    } = {}): Promise<TeamsIc3Result<K>> {
+        return this.run(id => this.native.request(id, request, options.timeoutMs), options,
+            request.kind === 'sendMessage' || request.kind === 'setReaction') as Promise<TeamsIc3Result<K>>;
+    }
+
+    private async run<T>(dispatch: (id: number, signal: AbortSignal) => Promise<T> | T, options: { signal?: AbortSignal; timeoutMs?: number }, write = false): Promise<T> {
+        const timeout = options.timeoutMs ?? this.options.timeoutMs ?? 30_000;
+        if (!Number.isInteger(timeout) || timeout < 100 || timeout > 300_000) throw new NativeTeamsError('Configuration');
+        if (this.lifetime.signal.aborted) throw new NativeTeamsError('Closed');
+        const deadline = new AbortController();
+        const signal = AbortSignal.any([this.lifetime.signal, deadline.signal, ...(options.signal ? [options.signal] : [])]);
+        if (this.nextId >= 0xffff_ffff) throw new NativeTeamsError('Limit');
+        const id = ++this.nextId;
+        let dispatched = false;
+        const failure = () => new NativeTeamsError(this.lifetime.signal.aborted ? 'Closed' : deadline.signal.aborted ? 'Timeout' : 'Cancelled', write && dispatched && pending.credentialReady ? 'Unknown' : 'NotAttempted');
+        let abort = () => {};
+        const cancelled = new Promise<never>((_, reject) => {
+            abort = () => { this.native.cancel(id); reject(failure()); };
+            signal.addEventListener('abort', abort, { once: true });
+        });
+        const timer = setTimeout(() => deadline.abort(), timeout).unref();
+        const pending = { signal, credentialReady: false };
+        this.pending.set(id, pending);
         try {
-            const account = await this.native.connect();
-            if (signal?.aborted) throw new NativeTeamsError('Cancelled');
-            return Object.freeze(account);
-        } catch (error) {
-            this.native.dispose();
-            if (signal?.aborted) throw new NativeTeamsError('Cancelled');
-            return decodeNativeTeamsError(error);
-        } finally {
-            signal?.removeEventListener('abort', abort);
-        }
-    }
-
-    async readChats(options: TeamsIc3ReadOptions = {}): Promise<TeamsIc3Page<TeamsIc3Chat>> {
-        return freezePage(await this.read(request => request.readChats(options.cursor), options.signal));
-    }
-
-    /** Exact `48:notes` reads the account's self stream; discovery does not prove its availability. */
-    async readHistory(chatId: string, options: TeamsIc3ReadOptions = {}): Promise<TeamsIc3Page<TeamsIc3Message>> {
-        const page = await this.read(request => request.readHistory(chatId, options.cursor), options.signal);
-        for (const message of page.items) {
-            if (message.mentionedUserIds) Object.freeze(message.mentionedUserIds);
-        }
-        return freezePage(page);
-    }
-
-    /** Exact thread scope; the first page includes the root independently of reply pagination. */
-    async readThread(chatId: string, rootMessageId: string,
-        options: TeamsIc3ReadOptions = {}): Promise<TeamsIc3Page<TeamsIc3Message>> {
-        const page = await this.read(request => request.readThread(chatId, rootMessageId, options.cursor), options.signal);
-        for (const message of page.items) {
-            if (message.mentionedUserIds) Object.freeze(message.mentionedUserIds);
-        }
-        return freezePage(page);
-    }
-
-    private async read<T>(
-        action: (request: Bindings.NativeTeamsIc3Read) => Promise<T>,
-        signal?: AbortSignal,
-    ): Promise<T> {
-        if (signal?.aborted) throw new NativeTeamsError('Cancelled');
-        let request: Bindings.NativeTeamsIc3Read | undefined;
-        const abort = () => request?.cancel();
-        try {
-            request = this.native.beginRead();
-            signal?.addEventListener('abort', abort, { once: true });
-            if (signal?.aborted) abort();
-            const value = await action(request);
-            if (signal?.aborted) throw new NativeTeamsError('Cancelled');
-            return value;
+            if (signal.aborted) throw failure();
+            const promise = dispatch(id, signal);
+            dispatched = true;
+            const result = await Promise.race([promise, cancelled]);
+            if (signal.aborted) throw failure();
+            return result;
         } catch (error) { return decodeNativeTeamsError(error); }
         finally {
-            signal?.removeEventListener('abort', abort);
-            request?.cancel();
+            clearTimeout(timer);
+            signal.removeEventListener('abort', abort);
+            deadline.abort();
+            this.pending.delete(id);
         }
     }
 
-    dispose(): void { this.native.dispose(); }
+    dispose(): void { this.lifetime.abort(); this.native.dispose(); }
 }

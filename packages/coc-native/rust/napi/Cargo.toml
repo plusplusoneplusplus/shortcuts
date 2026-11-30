@@ -13,8 +13,8 @@ crate-type = ["cdylib"]
 coc-native-core = { path = "../core", features = ["napi"] }
 napi = { version = "3", default-features = false, features = ["napi5", "tokio_rt"] }
 napi-derive = "3"
-teams-sdk = { path = "../teams-sdk", default-features = false }
-auth-sdk = { path = "../auth-sdk" }
+teams = { path = "../teams", default-features = false }
+auth = { path = "../auth", default-features = false }
 async-trait = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 reqwest = { version = "0.12", default-features = false }

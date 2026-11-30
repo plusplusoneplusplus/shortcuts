@@ -1,3 +1,4 @@
+import { ic3Reader, type Ic3ReadFixture } from '../helpers/mock-ic3-reader';
 import { EventEmitter } from 'node:events';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -32,7 +33,7 @@ describe('Teams reaction session pickup', () => {
     let parent: AbortController;
     let account: typeof owner;
     let resolve: ReturnType<typeof vi.spyOn<typeof dispatcher, 'resolveTeamsReactionDispatcher'>>;
-    const readHistory = vi.fn<TeamsIc3Session['readHistory']>();
+    const readHistory = vi.fn<Ic3ReadFixture['readHistory']>();
     const acknowledgeSourceMessage = vi.fn<Ic3ReactionClient['acknowledgeSourceMessage']>();
     let reactions: Pick<Ic3ReactionClient, 'acknowledgeSourceMessage'>;
     const launch = vi.fn(async (id: string, _context: string, _signal: AbortSignal) => {
@@ -62,9 +63,9 @@ describe('Teams reaction session pickup', () => {
             deleted: false, textTruncated: false, htmlTruncated: false,
         };
     }
-    function start(reader: Pick<TeamsIc3Session, 'readHistory'> = { readHistory }, dataDir = path.resolve('data')) {
+    function start(reader: Pick<Ic3ReadFixture, 'readHistory'> = { readHistory }, dataDir = path.resolve('data')) {
         pickup = createTeamsReactionPickup({
-            account, startedAt, reader, reactions, execution, store, dataDir,
+            account, startedAt, reader: ic3Reader(reader), reactions, execution, store, dataDir,
             getConfig: () => config, signal: parent.signal,
         });
     }
@@ -145,7 +146,7 @@ describe('Teams reaction session pickup', () => {
         const connection = new AbortController();
         pickup.dispose();
         pickup = createTeamsReactionPickup({
-            account, startedAt, reader: { readHistory }, reactions, execution, store,
+            account, startedAt, reader: ic3Reader({ readHistory }), reactions, execution, store,
             dataDir: path.resolve('data'), getConfig: () => config,
             signal: parent.signal, executionSignal: connection.signal,
         });
@@ -400,7 +401,7 @@ describe('Teams reaction session pickup', () => {
     });
 
     it('revokes late context results and retires the read timer', async () => {
-        let release!: (value: Awaited<ReturnType<TeamsIc3Session['readHistory']>>) => void;
+        let release!: (value: Awaited<ReturnType<Ic3ReadFixture['readHistory']>>) => void;
         readHistory.mockReturnValueOnce(new Promise(done => { release = done; }));
         const pending = pickup.handle(evidence());
         await vi.waitFor(() => expect(readHistory).toHaveBeenCalledOnce());

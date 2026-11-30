@@ -30,3 +30,5 @@ export { extractTenantId, TeamsOAuthCredential, type TeamsOAuthCredentialOptions
 export type { InboundTeamsMessage, TeamsBotOptions, BotStatus, TeamsChannel, McpToolResult, McpToolsListResult, TeamsAuthConfig, TeamsTransportMode, TeamsTransport, TransportSendOptions } from './types';
 export type { GraphOutboundOptions } from './graph/graph-credential';
 export { decodeGraphHtmlEntities } from './graph/inbound-image';
+
+export { TeamsAzureCliCredential } from './azure-cli-credential';

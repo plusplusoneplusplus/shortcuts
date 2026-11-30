@@ -77,7 +77,7 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `system-one-tool.ts` | `system_one` | Quick yes/no, choice, or score judgments over refs to earlier tool results, files, or short text — see below. |
 | `get-conversation-tool.ts` | `get_conversation` | Full transcript by processId, compacted to a token budget via 5 progressive levels. Supports `fromTurn`/`toTurn` paging. |
 | `suggest-follow-ups-tool.ts` | `suggest_follow_ups` | Emits follow-up action suggestions after an AI response. |
-| `create-pull-request-tool.ts` | `create_pull_request` | Opens a GitHub/ADO PR for the chat's own repo via the shared `git/create-pull-request-service.ts` (commits mode in a temp worktree, or current branch) and writes the chat ↔ PR binding. Autopilot/Ralph write turns only — ask mode and Ralph final-check never receive it (the one intentional ask/autopilot tool-block difference). |
+| `create-pull-request-tool.ts` | `create_pull_request` | Opens a GitHub/ADO PR for the chat's repo or selected writable group member via the shared `git/create-pull-request-service.ts` (commits mode in a temp worktree, or current branch) and writes the chat ↔ PR binding. Autopilot/Ralph write turns only — ask mode and Ralph final-check never receive it (the one intentional ask/autopilot tool-block difference). |
 | `tavily-web-search-tool.ts` | `tavily_web_search` | Live web search via Tavily. Key from `~/.coc/providers.json`. Disabled by default. |
 | `submit-coda-findings-tool.ts` | `submit_scrub_findings` | One structured findings batch from an owner-bound Coda child chat. |
 | `sentinel-todos-tool.ts` | `sentinel_todos` | Sentinel chat to-do ledger bookkeeping — see below. |
@@ -302,6 +302,17 @@ Reviews re-read the item, preserve notes/manual user verdicts, and reconcile opt
 revision conflicts. Remote evidence is inspected in its owning chat; routing/ownership stays unchanged.
 
 ### create_pull_request
+
+`repositoryWorkspaceId` selects an exact registered repository workspace ID.
+Single-repo chats accept omission or their own ID and preserve their working directory.
+Group chats resolve live membership through `resolveRepoGroupMembers` and canonical
+read/write roots through `buildRepoGroupAccessPolicy`; non-members, unavailable or
+virtual targets and read-only roots are rejected. Multiple members require explicit
+selection (`repository-selection-required`); a sole member can be inferred. Git,
+origin/base, ranges and temporary worktrees use the member root. PR bindings use the
+member's canonical origin while triggers and outcome watches retain the calling
+chat workspace/process. `BranchSubmitPrButton` includes the Git view's member ID
+as the explicit tool argument in its generated request.
 
 The `submit-commits-as-pr` skill calls this tool with a nonempty exact commit SHA
 array, oldest first, and explicit `autoMerge: true` unless the user disables it.

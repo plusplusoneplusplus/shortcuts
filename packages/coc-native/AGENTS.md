@@ -7,7 +7,9 @@ Rust/N-API capabilities for the CoC server. One binary. One module per capabilit
 - `rust/core/` — `coc-native-core`. N-API types are behind the `napi` feature. Unit tests live in `tests/`.
 - `rust/napi/` — thin `cdylib`, one `src/<capability>.rs`. Filesystem work returns an `AsyncTask` on libuv. Auth and Teams run on Tokio.
 - `rust/lsp/` — `coc-symbols-lsp`, stdio, no Node. CoC uses the same `/ws/language-server` transport as clangd.
-- `rust/auth-sdk/`, `rust/auth-cli/`, `rust/teams-sdk/`, `rust/teams-cli/`, `rust/webview2/`, `rust/wkwebview/`.
+- `src/browser/` — Node-only helper transport and binary loaders, exported as `@plusplusoneplusplus/coc-native/browser`; host error factories and operation policies keep it independent of Electron and CoC routing.
+- `rust/auth/`, `rust/teams/`.
+- `rust/skiff/` — `skiff` helper; `src/windows/`, `src/macos/`, and `src/linux/` select the backend at compile time. Linux reports unavailable until WebKitGTK is implemented. The library exposes engine-neutral framing, cookie DTOs, history and download lifecycle. Disable default features for library-only use. Build scripts package `skiff.<triple>[.exe]`; CoC environment overrides stay in the Node loaders.
 - `src/loader.ts` checks that the module loaded, not which exports it has. `src/<capability>.ts` is the type guard and `loadNative<X>()`. `src/native-bindings.ts` is generated. Do not edit it.
 - Adding a capability means `rust/core/src/<name>/`, `rust/napi/src/<name>.rs` registered in `lib.rs`, and `src/<name>.ts` re-exported from `src/index.ts`.
 
@@ -40,11 +42,11 @@ Real contracts need Windows x64, a built addon, `COC_DESKTOP_E2E=1`, and `packag
 
 ### Desktop WKWebView
 
-macOS 14+ helper, same stdio JSON-line protocol, 1 MiB frames, 28 MB only for a correlated annotation reply. The main thread runs AppKit as an accessory. The profile directory is held with an advisory lock. `build:native` builds it only on darwin arm64/x64. Navigation bookkeeping reuses `webview2/src/history.rs`.
+macOS 14+ helper, same stdio JSON-line protocol, 1 MiB frames, 28 MB only for a correlated annotation reply. The main thread runs AppKit as an accessory. The profile directory is held with an advisory lock. `build:native` builds it only on darwin arm64/x64. Navigation bookkeeping and download lifecycle use `skiff`; engine commands and window geometry stay backend-specific.
 
 ## Authentication capability
 
-`rust/auth-sdk/` is Node-free. Shared secrets, DTOs, clocks, storage, and errors are vendor-neutral. `auth_sdk::microsoft` owns Microsoft OAuth and Azure CLI. Scope policy and cache ownership stay with the caller.
+`rust/auth/` is Node-free. Shared secrets, DTOs, clocks, storage, and errors are vendor-neutral. `auth::microsoft` owns Microsoft OAuth and Azure CLI. Scope policy and cache ownership stay with the caller.
 
 - Refresh exchange accepts caller-owned secrets and returns secret-wrapped fields. Responses expose access token, type, `expiresIn`, optional scope, and a rotated refresh token. Never ID tokens. Errors keep safe codes, HTTP status, and allowlisted `rejection` values. No provider payload.
 - Each Node request owns cancellation and a 100..900,000 ms deadline (default 30s). Completion rechecks cancellation before publishing tokens.
@@ -53,15 +55,17 @@ macOS 14+ helper, same stdio JSON-line protocol, 1 MiB frames, 28 MB only for a 
 - `never` allows one successful noninteractive acquisition. Forced renewal under `never` rejects. Azure CLI token requests pass only `--subscription`. Tenant is enforced on the response, not with `--tenant`.
 - Claude acquisition coordinates in Rust, persists compact JSON, and uses `/usr/bin/security` with the CLI reader's `apple-tool:` partition. Writes send one bounded hex command on stdin. Callers that share credentials share one private coordination directory.
 - Kusto, ADO, and Teams Azure CLI credentials renew on demand. Teams MCP production callers use the connector's native OAuth owner and do not import Copilot's cache.
-- `auth-cli` is opt-in and independent of Node. JSON Lines masks secrets to eight leading and trailing characters. Sixteen characters or fewer, and URL queries, are fully masked. `--show-secrets` is explicit. Install: `cargo install --locked --path auth-cli` from `rust/`.
+- The `auth` executable uses the default `cli` feature and is independent of Node. Library consumers disable default features to omit CLI dependencies. JSON Lines masks secrets to eight leading and trailing characters. Sixteen characters or fewer, and URL queries, are fully masked. `--show-secrets` is explicit. Install: `cargo install --locked --path auth` from `rust/`.
 
 ### GitHub authentication
 
-`auth_sdk::github` imports the selected CLI credential. It does not log in, refresh, expire, persist, or exchange a service token. The host supplies an absolute config path. Lookup order is `authTokens[host:login:github].token`, `authTokens[host:login].token`, then `copilotTokens[host:login]`. Only an absent or empty file token allows OS lookup. Linux is file-only. Nonempty tokens do not fall across sources. Deadline is 10s. Stream cap is 16 KiB. Cancelling one request cannot dispose another. Copilot RPC and service authorization stay in TypeScript.
+`auth::github` imports the selected CLI credential. It does not log in, refresh, expire, persist, or exchange a service token. The host supplies an absolute config path. Lookup order is `authTokens[host:login:github].token`, `authTokens[host:login].token`, then `copilotTokens[host:login]`. Only an absent or empty file token allows OS lookup. Linux is file-only. Nonempty tokens do not fall across sources. Deadline is 10s. Stream cap is 16 KiB. Cancelling one request cannot dispose another. Copilot RPC and service authorization stay in TypeScript.
 
 ## Teams capability
 
-`src/teams.ts` is a one-shot Node wrapper. Tokens stay native. `connect()` failure requires a new session. `beginRead()` cancellation is independent of other reads. The Node API exposes IC3 discovery and history only. History verifies the exact native thread type and publishes `chatKind`. It preserves numeric `rootMessageId`. Callers select reply routing from that evidence, not from chat-id patterns. `readThread` includes the root on the first page. Protocol contracts: [`teams-sdk/AGENTS.md`](rust/teams-sdk/AGENTS.md).
+`src/teams.ts` exposes one `TeamsIc3Session`: `connect()`, `request()`, and `dispose()`. The caller supplies one `getCredential({purpose, forceRefresh, signal})` provider and owns its disposal. The provider selects the account; Rust pins it at connection and rejects later credential account changes. Connection acquires metadata in TypeScript without a Teams request. Reads and writes request transient credentials through the same provider; read HTTP 401 permits one forced refresh, and writes never replay. Provider failures cross the native boundary as sanitized authentication errors.
+
+The native session provides `connect`, `request`, `cancel(requestId)`, and `dispose`; the wrapper owns request IDs, deadlines, and AbortSignals. Each request returns its promise directly. Cancellation affects one request; disposal cancels all requests and revokes pending results. Cursors remain opaque and session/collection scoped. Rust owns protocol encoding, response projection, and delivery errors. Callers own recipient checks, source authorization, reaction meaning, and retries. History preserves `chatKind` and numeric `rootMessageId`; thread reads include the root on the first page. Protocol contracts: [`teams/AGENTS.md`](rust/teams/AGENTS.md).
 
 ## Repo files
 

@@ -10,10 +10,10 @@ import { BrowserControlPage } from '../src/browser-control-page';
 import { WkWebViewBrowserControl } from '../src/wkwebview-browser-control';
 import { WkWebViewProcess } from '../src/wkwebview-process';
 
-// An explicit path, else `cargo build -p coc-wkwebview`, else the binary `build:native` stages (CI's artifact).
+// An explicit path, else `cargo build -p skiff`, else the binary `build:native` stages (CI's artifact).
 const binary = process.env.COC_WKWEBVIEW_PATH || [
-    path.resolve(__dirname, '../../coc-native/rust/target/debug/coc-wkwebview'),
-    path.resolve(__dirname, `../../coc-native/coc-wkwebview.darwin-${process.arch}`),
+    path.resolve(__dirname, '../../coc-native/rust/target/debug/skiff'),
+    path.resolve(__dirname, `../../coc-native/skiff.darwin-${process.arch}`),
 ].find(file => fs.existsSync(file)) || '';
 const available = process.platform === 'darwin' && fs.existsSync(binary);
 
@@ -29,7 +29,7 @@ describe.skipIf(!available)('WKWebView helper transport (real helper)', () => {
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         cleanup.push(() => new Promise<void>(resolve => server.close(() => resolve())));
         const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-        const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-wkwebview-process-'));
+        const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'skiff-process-'));
         cleanup.push(() => fs.rmSync(profile, { recursive: true, force: true }));
         const events: Record<string, unknown>[] = [];
         const failure = vi.fn<(error: BrowserHostError) => void>();
@@ -74,7 +74,7 @@ describe.skipIf(!available)('WKWebView native browser control (real helper)', ()
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         cleanup.push(() => new Promise<void>(resolve => server.close(() => resolve())));
         const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-        const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-wkwebview-control-'));
+        const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'skiff-control-'));
         cleanup.push(() => fs.rmSync(profile, { recursive: true, force: true }));
         let control: WkWebViewBrowserControl | undefined;
         const states: Record<string, unknown>[] = [];
@@ -135,7 +135,7 @@ describe.skipIf(!available)('WKWebView native browser control (real helper)', ()
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         cleanup.push(() => new Promise<void>(resolve => server.close(() => resolve())));
         const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-        const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-wkwebview-hidden-'));
+        const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'skiff-hidden-'));
         cleanup.push(() => fs.rmSync(profile, { recursive: true, force: true }));
         let control: WkWebViewBrowserControl | undefined;
         let loaded = false;
@@ -170,7 +170,7 @@ describe.skipIf(!available)('WKWebView native browser control (real helper)', ()
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         cleanup.push(() => new Promise<void>(resolve => server.close(() => resolve())));
         const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-        const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-wkwebview-annotation-'));
+        const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'skiff-annotation-'));
         cleanup.push(() => fs.rmSync(profile, { recursive: true, force: true }));
         let control: WkWebViewBrowserControl | undefined;
         const states: Record<string, unknown>[] = [];

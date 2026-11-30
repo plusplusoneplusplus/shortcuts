@@ -76,6 +76,7 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
     create_pull_request: {
         type: 'object',
         properties: {
+            repositoryWorkspaceId: { type: 'string' },
             title: { type: 'string' },
             body: { type: 'string' },
             base: { type: 'string' },

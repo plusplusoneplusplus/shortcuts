@@ -85,21 +85,21 @@ test("every job that spawns the symbols language server restores its executable 
 test("macOS CI builds, tests and runs the real WKWebView helper", () => {
     const native = jobBlock(ci, "coc-native");
     for (const command of ["cargo clippy --locked", "cargo test --locked", "cargo build --locked"]) {
-        assert.match(native, new RegExp(`${command} --manifest-path packages/coc-native/rust/Cargo.toml -p coc-wkwebview`),
-            `coc-native must run ${command} for coc-wkwebview`);
+        assert.match(native, new RegExp(`${command} --manifest-path packages/coc-native/rust/Cargo.toml -p skiff`),
+            `coc-native must run ${command} for skiff`);
     }
-    const debugBuild = native.indexOf("-p coc-wkwebview\n");
+    const debugBuild = native.indexOf("-p skiff\n");
     assert.ok(debugBuild >= 0 && debugBuild < native.indexOf("npm run test:run -w packages/coc-native"),
         "the debug helper must exist before the real-helper suite");
     assert.match(native, /CARGO_BUILD_TARGET=x86_64-apple-darwin node scripts\/build-wkwebview\.mjs/);
     for (const arch of ["arm64", "x64"]) {
-        const verify = native.indexOf(`test -f packages/coc-native/coc-wkwebview.darwin-${arch}`);
+        const verify = native.indexOf(`test -f packages/coc-native/skiff.darwin-${arch}`);
         assert.ok(verify > native.indexOf("npm run test:run -w packages/coc-native")
             && verify < native.indexOf("uses: actions/upload-artifact@v4"), `the ${arch} helper must be verified before upload`);
     }
-    assert.match(native, /packages\/coc-native\/coc-wkwebview\.darwin-\*/);
+    assert.match(native, /packages\/coc-native\/skiff\.darwin-\*/);
     const desktop = jobBlock(ci, "coc-desktop-test");
-    const chmod = desktop.indexOf("chmod +x packages/coc-native/coc-wkwebview.darwin-*");
+    const chmod = desktop.indexOf("chmod +x packages/coc-native/skiff.darwin-*");
     assert.ok(chmod > desktop.indexOf("name: coc-native-") && chmod < desktop.indexOf("npm run test:run"),
         "coc-desktop-test must restore the helper's executable bit before the tests");
     assert.match(desktop, /if: matrix\.os != 'ubuntu-latest'\n.*browser-engines\.e2e\.test\.ts.*browser-control-workflow\.e2e\.test\.ts.*browser-annotation-capture-wkwebview\.e2e\.test\.ts.*wkwebview-approval\.e2e\.test\.ts.*wkwebview-window\.e2e\.test\.ts/);
@@ -325,27 +325,28 @@ test('Teams SDK feature coverage is required by the aggregate CI gate', () => {
     const gate = jobBlock(ci, 'ci');
     assert.match(gate, /^    needs: \[[^\n]*\bcoc-native\b/m);
     assert.match(gate, /\[coc-native\]="\$\{\{ needs\.coc-native\.result \}\}"/);
-    assert.doesNotMatch(ci, /^  teams-sdk:|needs\.teams-sdk\.result/m);
+    assert.doesNotMatch(ci, /^  teams:|needs\.teams\.result/m);
     const sdk = jobBlock(ci, 'coc-native');
     for (const os of ['ubuntu-latest', 'macos-15', 'windows-latest']) {
         assert.ok(sdk.includes(`os: ${os}`), `native CI must test Teams SDK on ${os}`);
     }
     assert.match(sdk, /workspaces: packages\/coc-native\/rust/);
-    assert.ok(sdk.includes('cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-sdk --all-targets --all-features -- -D warnings'));
-    for (const features of ['', '--no-default-features', '--all-features']) {
-        assert.ok(sdk.includes(`cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-sdk${features ? ` ${features}` : '\n'}`));
+    assert.ok(sdk.includes('cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --all-targets --all-features -- -D warnings'));
+    for (const features of ['', '--no-default-features', '--no-default-features --features cli', '--no-default-features --features graph']) {
+        assert.ok(sdk.includes(`cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams${features ? ` ${features}` : '\n'}`));
     }
 });
 
 test('Teams SDK keeps IC3 and MCP unconditional with Graph default', () => {
-    const sdk = readFileSync(new URL('../packages/coc-native/rust/teams-sdk/Cargo.toml', import.meta.url), 'utf8');
+    const sdk = readFileSync(new URL('../packages/coc-native/rust/teams/Cargo.toml', import.meta.url), 'utf8');
     const defaults = sdk.match(/^default = \[([^\]]*)\]$/m);
     assert.ok(defaults, 'Teams SDK must declare its default features');
     assert.deepEqual([...defaults[1].matchAll(/"([^"]+)"/g)].map(match => match[1]).sort(),
-        ['graph']);
-    assert.doesNotMatch(sdk, /experimental-ic3|optional = true/);
+        ['cli', 'graph']);
+    assert.doesNotMatch(sdk, /experimental-ic3/);
+    assert.match(sdk, /clap = \{ version = "4", optional = true \}/);
     assert.doesNotMatch(sdk, /^mcp =/m);
-    const root = new URL('../packages/coc-native/rust/teams-sdk/', import.meta.url);
+    const root = new URL('../packages/coc-native/rust/teams/', import.meta.url);
     const capabilities = readFileSync(new URL('src/capabilities.rs', root), 'utf8');
     assert.match(capabilities, /Backend::Ic3 => true/);
     assert.match(capabilities, /Backend::Mcp => true/);
@@ -360,41 +361,40 @@ test('Teams SDK keeps IC3 and MCP unconditional with Graph default', () => {
 test('Teams CLI is an installable native workspace project covered by CI and release', () => {
     const root = new URL('../packages/coc-native/rust/', import.meta.url);
     const workspace = readFileSync(new URL('Cargo.toml', root), 'utf8');
-    const cli = readFileSync(new URL('teams-cli/Cargo.toml', root), 'utf8');
-    const sdk = readFileSync(new URL('teams-sdk/Cargo.toml', root), 'utf8');
-    assert.match(workspace, /^members = \[.*"teams-cli"/m);
-    assert.match(cli, /\[\[bin\]\]\r?\nname = "teams-cli"\r?\npath = "src\/main.rs"/);
-    assert.match(cli, /teams-sdk = \{ path = "\.\.\/teams-sdk", default-features = false \}/);
-    assert.doesNotMatch(sdk, /name = "read_chats"/);
-    assert.equal(existsSync(new URL('teams-sdk/examples/read_chats.rs', root)), false);
-    assert.match(readFileSync(new URL('Cargo.lock', root), 'utf8'), /^name = "teams-cli"$/m);
+    const cli = readFileSync(new URL('teams/Cargo.toml', root), 'utf8');
+    assert.match(workspace, /^members = \[.*"teams"/m);
+    assert.match(cli, /\[\[bin\]\]\r?\nname = "teams"\r?\npath = "src\/bin\/teams\/main.rs"/);
+    assert.match(cli, /required-features = \["cli"\]/);
+    assert.match(cli, /cli = \["dep:clap", "tokio\/signal"\]/);
+    assert.doesNotMatch(cli, /name = "read_chats"/);
+    assert.equal(existsSync(new URL('teams/examples/read_chats.rs', root)), false);
+    assert.match(readFileSync(new URL('Cargo.lock', root), 'utf8'), /^name = "teams"$/m);
     const job = jobBlock(ci, 'coc-native');
-    assert.ok(job.includes('cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-cli --all-targets --all-features -- -D warnings'));
-    for (const features of ['', '--no-default-features',
-        '--no-default-features --features graph']) {
-        assert.ok(job.includes(`cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams-cli${features ? ` ${features}` : '\n'}`));
+    assert.ok(job.includes('cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --all-targets --all-features -- -D warnings'));
+    for (const features of ['', '--no-default-features --features cli']) {
+        assert.ok(job.includes(`cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams${features ? ` ${features}` : '\n'}`));
     }
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-    assert.match(jobBlock(release, 'build-native'), /cargo test [^\n]*-p teams-cli\b/);
+    assert.match(jobBlock(release, 'build-native'), /cargo test [^\n]*-p teams\b/);
 });
 
 test('Teams SDK shares the native workspace, lockfile, and release validation', () => {
     const rustRoot = new URL('../packages/coc-native/rust/', import.meta.url);
     const workspace = readFileSync(new URL('Cargo.toml', rustRoot), 'utf8');
-    const sdk = readFileSync(new URL('teams-sdk/Cargo.toml', rustRoot), 'utf8');
+    const sdk = readFileSync(new URL('teams/Cargo.toml', rustRoot), 'utf8');
     const addon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
     const lock = readFileSync(new URL('Cargo.lock', rustRoot), 'utf8');
-    assert.match(workspace, /^members = \[.*"teams-sdk"/m);
+    assert.match(workspace, /^members = \[.*"teams"/m);
     assert.doesNotMatch(sdk, /^\[workspace\]/m);
-    assert.match(addon, /^teams-sdk = \{ path = "\.\.\/teams-sdk"/m);
-    assert.match(lock, /^name = "teams-sdk"$/m);
-    assert.equal(existsSync(new URL('teams-sdk/Cargo.lock', rustRoot)), false);
-    assert.equal(existsSync(new URL('../packages/teams-sdk', import.meta.url)), false);
+    assert.match(addon, /^teams = \{ path = "\.\.\/teams"/m);
+    assert.match(lock, /^name = "teams"$/m);
+    assert.equal(existsSync(new URL('teams/Cargo.lock', rustRoot)), false);
+    assert.equal(existsSync(new URL('../packages/teams', import.meta.url)), false);
 
     const security = jobBlock(ci, 'dependency-security');
     assert.ok(security.includes('cargo audit --file packages/coc-native/rust/Cargo.lock'));
     assert.equal((security.match(/cargo audit --file /g) ?? []).length, 1);
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-    assert.ok(jobBlock(release, 'build-native').includes(
-        'cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core -p teams-sdk'));
+    assert.match(jobBlock(release, 'build-native'),
+        /cargo test --locked --manifest-path packages\/coc-native\/rust\/Cargo\.toml[^\n]* -p teams\b/);
 });

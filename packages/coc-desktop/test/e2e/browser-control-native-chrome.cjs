@@ -28,7 +28,7 @@ public static class FixtureChrome {
             GetWindowThreadProcessId(window, out owner);
             var name = new StringBuilder(256);
             GetClassName(window, name, name.Capacity);
-            if (owner != process || name.ToString() != "CoCBrowserHost") return true;
+            if (owner != process || name.ToString() != "SkiffBrowserHost") return true;
             IntPtr button = IntPtr.Zero;
             EnumChildWindows(window, (child, ignored) => {
                 uint childOwner;

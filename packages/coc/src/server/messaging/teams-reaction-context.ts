@@ -7,7 +7,7 @@ const maxContextBytes = 512 * 1024;
 
 /** Read only the exact source chat through its account-pinned native session. */
 export async function collectTeamsReactionContext(
-    reader: Pick<TeamsIc3Session, 'readHistory'>,
+    reader: Pick<TeamsIc3Session, 'request'>,
     source: { readonly chatId: string; readonly messageId: string },
     signal: AbortSignal,
 ): Promise<{ messageContext: string; sourceText: string; sourceHtml?: string }> {
@@ -31,7 +31,7 @@ export async function collectTeamsReactionContext(
     try {
         for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
             readSignal.throwIfAborted();
-            const page = await reader.readHistory(chatId, { cursor, signal: readSignal });
+            const { page } = await reader.request<'readMessages'>({ kind: 'readMessages', conversationId: chatId, cursor }, { signal: readSignal });
             readSignal.throwIfAborted();
             if (!Number.isSafeInteger(page.rawCount) || page.rawCount < page.items.length) {
                 throw new Error('Invalid Teams reaction history page.');

@@ -114,21 +114,14 @@ export declare class NativeTeamsIc3Cursor {
 
 }
 
-/** One read per handle. Cancelling it leaves other reads and the account usable. */
-export declare class NativeTeamsIc3Read {
-  readChats(cursor?: NativeTeamsIc3Cursor | undefined | null): Promise<TeamsIc3ChatPage>
-  readHistory(chatId: string, cursor?: NativeTeamsIc3Cursor | undefined | null): Promise<TeamsIc3HistoryPage>
-  readThread(chatId: string, rootMessageId: string, cursor?: NativeTeamsIc3Cursor | undefined | null): Promise<TeamsIc3HistoryPage>
-  cancel(): void
-}
-
 /** Account-pinned IC3 access; connection alone does not establish live authorization. */
 export declare class NativeTeamsIc3Session {
-  constructor(options: TeamsIc3SessionOptions)
-  /** One initialization attempt per handle. A failed attempt requires a new handle. */
-  connect(): Promise<TeamsIc3Account>
+  constructor(options: TeamsIc3SessionOptions, credentials: (arg: TeamsIc3CredentialRequest) => Promise<TeamsIc3Credential>)
+  /** Pins trusted provider metadata without making a Teams request. */
+  connect(credential: TeamsIc3Credential): TeamsIc3Account
   dispose(): void
-  beginRead(): NativeTeamsIc3Read
+  request(requestId: number, request: TeamsIc3Request, timeoutMs?: number | undefined | null): Promise<TeamsIc3Result>
+  cancel(requestId: number): void
 }
 
 export declare class NativeWatchService {
@@ -1315,6 +1308,25 @@ export interface TeamsIc3ChatPage {
   rawCount: number
 }
 
+export type TeamsIc3Content =
+  | { type: 'text', value: string }
+  | { type: 'html', value: string }
+
+/** Trusted provider metadata. Tokens remain transient; this is not JWT validation. */
+export interface TeamsIc3Credential {
+  token: string
+  expiresAtMs: number
+  tenantId: string
+  userId: string
+  displayName?: string
+}
+
+export interface TeamsIc3CredentialRequest {
+  requestId: number
+  purpose: string
+  forceRefresh: boolean
+}
+
 export interface TeamsIc3HistoryPage {
   items: Array<TeamsIc3Message>
   next?: NativeTeamsIc3Cursor
@@ -1338,10 +1350,20 @@ export interface TeamsIc3Message {
   mentionedUserIds?: Array<string>
 }
 
+export type TeamsIc3Request =
+  | { kind: 'listChats', cursor?: NativeTeamsIc3Cursor }
+  | { kind: 'readMessages', conversationId: string, threadRootId?: string, cursor?: NativeTeamsIc3Cursor }
+  | { kind: 'sendMessage', conversationId: string, threadRootId?: string, content: TeamsIc3Content }
+  | { kind: 'setReaction', conversationId: string, messageId: string, reaction: string }
+
+export type TeamsIc3Result =
+  | { kind: 'chats', page: TeamsIc3ChatPage }
+  | { kind: 'messages', page: TeamsIc3HistoryPage }
+  | { kind: 'sent', messageId: string }
+  | { kind: 'reactionSet' }
+
 export interface TeamsIc3SessionOptions {
   region: string
-  expectedTenantId?: string
-  expectedUserId?: string
   timeoutMs?: number
 }
 

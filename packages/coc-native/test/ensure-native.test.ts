@@ -113,7 +113,7 @@ describe('checkStaleness', () => {
         expect(result.stale).toBe(false);
     });
 
-    it.each(['teams-sdk/src/session.rs', 'teams-sdk/Cargo.toml', 'Cargo.lock'])(
+    it.each(['teams/src/session.rs', 'teams/Cargo.toml', 'Cargo.lock'])(
         'rebuilds when the native workspace input %s changes',
         (relative) => {
             const source = path.join(RUST, relative);
@@ -136,7 +136,7 @@ describe('checkStaleness', () => {
         expect(checkStaleness(BINARY, RUST, {
             exists: () => true,
             mtimeOf: (p: string) => p === BINARY ? 900 : 100,
-            listSources: (dir: string) => [path.join(dir, 'Cargo.toml'), path.join(dir, 'teams-sdk', 'src', 'session.rs')],
+            listSources: (dir: string) => [path.join(dir, 'Cargo.toml'), path.join(dir, 'teams', 'src', 'session.rs')],
         }).stale).toBe(false);
     });
 });
@@ -177,9 +177,9 @@ describe('listRustSources', () => {
     });
 
     it('walks the nested Teams SDK from the single native Rust root', () => {
-        const sdk = path.join(RUST, 'teams-sdk');
+        const sdk = path.join(RUST, 'teams');
         const tree: Record<string, Array<{ name: string; isDirectory: () => boolean }>> = {
-            [RUST]: [entry('Cargo.lock'), entry('teams-sdk', true), entry('target', true)],
+            [RUST]: [entry('Cargo.lock'), entry('teams', true), entry('target', true)],
             [sdk]: [entry('Cargo.toml'), entry('src', true)],
             [path.join(sdk, 'src')]: [entry('session.rs')],
             [path.join(RUST, 'target')]: [entry('generated.rs')],
@@ -418,7 +418,7 @@ describe('ensureNative', () => {
         expect(ensureNative(h.options)).toBe(0);
         expect(root).toBe(RUST_DIR);
         expect(path.basename(root)).toBe('rust');
-        expect(listRustSources(root)).toContain(path.join(root, 'teams-sdk', 'src', 'session.rs'));
+        expect(listRustSources(root)).toContain(path.join(root, 'teams', 'src', 'session.rs'));
     });
 
     it('does not even look for cargo when the addon is fresh', () => {

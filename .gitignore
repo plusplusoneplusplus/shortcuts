@@ -37,6 +37,9 @@ bower_components
 
 # Compiled binary addons (https://nodejs.org/api/addons.html)
 build/Release
+packages/coc-native/skiff.*.exe
+packages/coc-native/skiff.darwin-*
+# Older local helper builds may remain after upgrading.
 packages/coc-native/coc-webview2.*.exe
 packages/coc-native/coc-wkwebview.darwin-*
 

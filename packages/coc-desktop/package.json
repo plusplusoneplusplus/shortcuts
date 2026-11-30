@@ -45,8 +45,7 @@
     "asarUnpack": [
       "**/*.node",
       "**/coc-symbols-lsp*",
-      "**/coc-webview2*",
-      "**/coc-wkwebview*",
+      "**/skiff*",
       "**/@esbuild/**",
       "**/@anthropic-ai/claude-agent-sdk-*/**",
       "**/@openai/codex-*/**",

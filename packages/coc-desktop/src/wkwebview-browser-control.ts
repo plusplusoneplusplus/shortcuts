@@ -12,10 +12,10 @@ export const WKWEBVIEW_MAIN_FRAME = 'main';
 /** Helper-only world for layout metrics, so page scripts cannot spoof the viewport. */
 const CONTROL_WORLD = 'coc-control';
 /** The helper's frame-tracking world: its per-document token and frame owner elements live there. */
-const FRAME_WORLD = 'coc-frames';
-const FRAME_TOKEN = `globalThis[Symbol.for('coc.frame')]?.token ?? null`;
+const FRAME_WORLD = 'skiff-frames';
+const FRAME_TOKEN = `globalThis[Symbol.for('skiff.frame')]?.token ?? null`;
 const MAX_FRAMES = 256;
-const STALE = 'coc-stale-context';
+const STALE = 'skiff-stale-context';
 const PAGE = 'page';
 
 /**
@@ -314,7 +314,7 @@ export class WkWebViewBrowserControl implements BrowserControl {
         const parentToken = frame.parentId === WKWEBVIEW_MAIN_FRAME ? this.mainFrameToken : this.children.get(frame.parentId)?.token;
         if (!parentToken) throw new Error('Cannot find context with specified id');
         // Owner elements are per-world wrappers, so the call runs in the frame world of the parent's known document.
-        const reply = await this.evaluateIn(FRAME_WORLD, `(() => { const frame = globalThis[Symbol.for('coc.frame')];
+        const reply = await this.evaluateIn(FRAME_WORLD, `(() => { const frame = globalThis[Symbol.for('skiff.frame')];
 if (!frame || frame.token !== ${JSON.stringify(parentToken)}) throw new Error(${JSON.stringify(STALE)});
 const owner = frame.owner(${frame.owner});
 return owner ? { owned: true, value: (${functionDeclaration}).apply(owner, ${JSON.stringify(args)}) } : { owned: false }; })()`, frame.parentId);

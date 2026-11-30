@@ -6,6 +6,12 @@ import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { MicrosoftTokenProvider } from '@plusplusoneplusplus/coc-native';
 import { resolveTeamsReactionOutcome } from '../../../src/server/messaging/teams-reaction-outcome';
 import { sendTeamsReactionResult } from '../../../src/server/messaging/teams-reaction-reply';
+const nativeWrite = vi.hoisted(() => vi.fn());
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    TeamsIc3Session: (await import('../helpers/mock-ic3-session')).mockIc3Session({ sendMessage: nativeWrite, setReaction: nativeWrite }),
+}));
+
 
 describe('persisted Teams delegation outcome delivery', () => {
     const job = {
@@ -19,7 +25,7 @@ describe('persisted Teams delegation outcome delivery', () => {
         account, chatId: '19:fixture@thread.v2', messageId: 'foreign-authored-target',
         region: 'amer', verifyAccess: vi.fn(async (_signal: AbortSignal) => {}),
     };
-    const fetch = vi.fn<typeof globalThis.fetch>();
+    const write = nativeWrite;
     let directory: string;
     let store: SqliteProcessStore;
     let process: AIProcess;
@@ -32,8 +38,8 @@ describe('persisted Teams delegation outcome delivery', () => {
             sourceText: 'Review <this> request.', result,
         }, controller.signal);
     };
-    const notice = () => JSON.parse(String(fetch.mock.calls[0][1]?.body)).content as string;
-    const reaction = () => JSON.parse(String(fetch.mock.calls.at(-1)![1]?.body)).emotions.key as string;
+    const notice = () => write.mock.calls[0][1].content.value as string;
+    const reaction = () => write.mock.calls.at(-1)![1].reaction as string;
 
     beforeEach(() => {
         vi.resetAllMocks();
@@ -50,8 +56,7 @@ describe('persisted Teams delegation outcome delivery', () => {
             ],
         };
         source.verifyAccess.mockResolvedValue(undefined);
-        fetch.mockImplementation(async () => new Response(JSON.stringify({ OriginalArrivalTime: '12345' }), { status: 201 }));
-        vi.stubGlobal('fetch', fetch);
+        write.mockReset().mockResolvedValue('12345');
         vi.spyOn(MicrosoftTokenProvider.prototype, 'getToken').mockResolvedValue({
             accessToken: 'header.' + Buffer.from(JSON.stringify({
                 aud: 'https://ic3.teams.office.com', tid: account.tenantId, oid: account.userId,
@@ -73,12 +78,10 @@ describe('persisted Teams delegation outcome delivery', () => {
         'delivers persisted dispatcher completion to the exact source (%s)', async chatId => {
             await store.addProcess(process);
             await deliver(new AbortController(), chatId);
-            expect(fetch).toHaveBeenCalledOnce();
+            expect(write).toHaveBeenCalledOnce();
             expect(reaction()).toBe('2714_heavycheckmark');
-            expect(String(fetch.mock.calls[0][0])).toContain(
-                `/conversations/${encodeURIComponent(chatId)}/messages/${source.messageId}/properties`,
-            );
-            expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(['PUT']);
+            expect(write.mock.calls[0][1]).toMatchObject({ conversationId: chatId, messageId: source.messageId });
+            expect(write.mock.calls.map(([, init]) => init.reaction)).toEqual(['2714_heavycheckmark']);
         },
     );
 
@@ -87,10 +90,10 @@ describe('persisted Teams delegation outcome delivery', () => {
             process.conversationTurns![1].content = findings + '\n' + report();
             await store.addProcess(process);
             await deliver();
-            expect(fetch).toHaveBeenCalledOnce();
-            expect(fetch.mock.calls[0][1]?.method).toBe('PUT');
+            expect(write).toHaveBeenCalledOnce();
+            expect(write.mock.calls[0][1].reaction).toBe('2714_heavycheckmark');
             expect(reaction()).toBe('2714_heavycheckmark');
-            expect(fetch.mock.calls.every(([url]) => String(url).startsWith('https://teams.cloud.microsoft/'))).toBe(true);
+            expect(write.mock.calls.every(([options]) => options.region === 'amer')).toBe(true);
         },
     );
 
@@ -124,7 +127,7 @@ describe('persisted Teams delegation outcome delivery', () => {
         else controller.abort(new Error('Account lifetime ended'));
         await store.addProcess(process);
         await expect(deliver(controller)).rejects.toThrow();
-        expect(fetch).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
         expect(MicrosoftTokenProvider.prototype.getToken).not.toHaveBeenCalled();
     });
 });

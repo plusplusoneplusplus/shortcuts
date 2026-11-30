@@ -74,14 +74,14 @@ test("release runs Rust, Teams and auth SDK/CLI suites once with SDK-scoped feat
     assert.match(command, /--locked\b/);
     assert.match(command, /--manifest-path packages\/coc-native\/rust\/Cargo\.toml\b/);
     assert.deepEqual([...command.matchAll(/-p (\S+)/g)].map(match => match[1]).sort(),
-        ["auth-cli", "auth-sdk", "coc-native-core", "teams-cli", "teams-sdk"]);
+        ["auth", "coc-native-core", "skiff", "teams"]);
     assert.doesNotMatch(command, /--all-features|--no-default-features/);
 
-    const sdk = readFileSync(new URL("../packages/coc-native/rust/teams-sdk/Cargo.toml", import.meta.url), "utf8");
+    const sdk = readFileSync(new URL("../packages/coc-native/rust/teams/Cargo.toml", import.meta.url), "utf8");
     const features = sdk.match(/\[features\]\n([\s\S]*?)(?=\n\[)/)[1];
     const expected = [...features.matchAll(/^([\w-]+) =/gm)]
         .map(match => match[1]).filter(name => name !== "default")
-        .map(name => `teams-sdk/${name}`).sort();
+        .map(name => `teams/${name}`).sort();
     const actual = command.match(/--features (\S+)/)[1].split(",").sort();
     assert.deepEqual(actual, expected, "enable every SDK feature without enabling the core's N-API feature");
     assert.ok(job.indexOf(command) < job.indexOf("npm run build:native -w packages/coc-native"));
