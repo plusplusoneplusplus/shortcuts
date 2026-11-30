@@ -195,3 +195,6 @@ pub trait MessagingConnector: Send + Sync {
     }
     fn last_error(&self) -> Option<String>;
 }
+
+#[cfg(test)]
+mod tests;

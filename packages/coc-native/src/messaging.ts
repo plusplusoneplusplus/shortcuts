@@ -19,16 +19,11 @@ export interface MessagingInboundImage {
     mimeType: string;
     download(options: ImageDownloadOptions): Promise<Buffer>;
 }
-export interface MessagingInboundMessage {
-    conversationId: string;
-    messageId: string;
-    replyToId?: string;
-    text: string;
-    senderName?: string;
-    senderId?: string;
+/** Rust owns the wire fields; the host wraps lazy images and decodes metadata. */
+export type MessagingInboundMessage = Omit<Bindings.NativeMessagingMessage, 'images' | 'rawJson'> & {
     images?: MessagingInboundImage[];
     raw?: unknown;
-}
+};
 export interface MessagingConnectorOptions {
     onMessage(message: MessagingInboundMessage): Promise<void>;
     onStatusChange?(status: ConnectorStatus): void;
