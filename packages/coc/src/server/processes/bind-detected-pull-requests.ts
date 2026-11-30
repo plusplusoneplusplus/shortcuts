@@ -12,6 +12,7 @@
  * task must never fail because its PR could not be recorded.
  */
 
+import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import {
     getLogger,
@@ -47,7 +48,7 @@ export { bareTaskIdForProcess };
 
 /**
  * Detects the pull requests created in `processId`'s conversation and upserts a
- * binding for each one that belongs to the chat's own repo.
+ * binding for each one that belongs to the chat's repo or a live group member.
  *
  * Idempotent: `bind()` is an `INSERT OR REPLACE`, so re-running after a
  * follow-up turn rewrites the same row rather than adding one.
@@ -58,6 +59,7 @@ export async function bindDetectedPullRequestsForProcess(
     store: PrBindingProcessStore,
     processId: string,
     workspaceId: string | undefined,
+    dataDir?: string,
 ): Promise<string[]> {
     try {
         if (!workspaceId) return [];
@@ -71,40 +73,39 @@ export async function bindDetectedPullRequestsForProcess(
         const toolCalls = collectToolCallsFromTurns(turns);
         if (toolCalls.length === 0) return [];
 
-        const workspace = (await store.getWorkspaces()).find(ws => ws.id === workspaceId);
+        const workspaces = await store.getWorkspaces();
+        const workspace = workspaces.find(ws => ws.id === workspaceId);
         if (!workspace) return [];
-
-        // The server always has the workspace record, so it can always scope
-        // detection to the chat's own repo — unlike the client, whose scoping
-        // depends on the workspace list having loaded.
-        const remoteUrl = await resolveWorkspaceRemoteUrl(workspace, store);
-        const detected = detectPullRequestsInToolGroup(toolCalls, { remoteUrl });
-        if (detected.length === 0) return [];
-
-        const chatOriginId = await resolveWorkspaceOriginId({ id: workspace.id, remoteUrl, rootPath: workspace.rootPath });
+        const members = isRepoGroupWorkspaceId(workspaceId)
+            ? (dataDir ? await resolveRepoGroupMembers(dataDir, store, workspaceId, { strict: true }) : [])
+            : [{ workspaceId, stale: false }];
         const taskId = bareTaskIdForProcess(processId);
         const bindingStore = new PullRequestChatBindingStore(db);
-
         const bound: string[] = [];
-        for (const pr of detected) {
-            const prRemoteUrl = syntheticRemoteUrlForDetectedPr(pr);
-            if (!prRemoteUrl) continue;
-            // A PR in another repo is not this chat's PR. The detector's own
-            // repo scoping already drops these; this is the second guard that
-            // matches the client's `unionAssociations`.
-            const prOriginId = resolveCanonicalOriginId({ workspaceId, remoteUrl: prRemoteUrl });
-            if (prOriginId !== chatOriginId) continue;
-
-            const prId = String(pr.number);
-            if (bound.includes(prId)) continue;
-            bindingStore.bind(chatOriginId, prId, taskId);
-            bound.push(prId);
+        const seen = new Set<string>();
+        for (const member of members) {
+            if (member.stale) continue;
+            const repo = workspaces.find(ws => ws.id === member.workspaceId);
+            if (!repo) continue;
+            const remoteUrl = await resolveWorkspaceRemoteUrl(repo, store);
+            if (!remoteUrl) continue;
+            const originId = await resolveWorkspaceOriginId({ id: repo.id, remoteUrl, rootPath: repo.rootPath });
+            for (const pr of detectPullRequestsInToolGroup(toolCalls, { remoteUrl })) {
+                const prRemoteUrl = syntheticRemoteUrlForDetectedPr(pr);
+                if (!prRemoteUrl || resolveCanonicalOriginId({ workspaceId: repo.id, remoteUrl: prRemoteUrl }) !== originId) continue;
+                const prId = String(pr.number);
+                const key = `${originId}:${prId}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                bindingStore.bind(originId, prId, taskId);
+                bound.push(prId);
+            }
         }
 
         if (bound.length > 0) {
             logger.debug(
                 LogCategory.AI,
-                `[PrChatBinding] Bound PR(s) ${bound.join(', ')} to ${taskId} under ${chatOriginId}`,
+                `[PrChatBinding] Bound PR(s) ${bound.join(', ')} to ${taskId} for workspace ${workspaceId}`,
             );
         }
         return bound;

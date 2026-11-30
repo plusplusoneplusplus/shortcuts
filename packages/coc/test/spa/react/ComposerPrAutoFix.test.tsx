@@ -393,6 +393,24 @@ describe('ComposerPrChip CI auto-fix controls (AC-05)', () => {
         expect(indicator.getAttribute('data-enabled')).toBe('true');
     });
 
+    it('keeps group repair ownership while toggling auto-merge in the member repository', async () => {
+        mocks.getCocClientForWorkspace.mockReturnValue({
+            pullRequests: mocks.pullRequests, triggers: mocks.triggers, processes: mocks.processes,
+            request: vi.fn().mockResolvedValue({ members: [{ workspaceId: 'member', stale: false }] }),
+            workspaces: { gitInfo: vi.fn().mockResolvedValue({ remoteUrl: GH_REMOTE }) },
+        });
+        const view = render(<ChatComposerPrChips turns={[turnWithPrCreate(GH_URL)]}
+            workspaceId="group-coc" remoteUrl={null} taskId="t1" processId="proc-1" />);
+        await view.findByText('Fix the thing');
+        await waitFor(() => expect(view.getByTestId('composer-pr-chip-checks').getAttribute('data-failing')).toBe('1'));
+        fireEvent.click(view.getByTestId('composer-pr-chip-checks'));
+        await act(async () => { fireEvent.click(view.getByTestId(`composer-pr-chip-autofix-toggle-${ITEM_KEY}`)); });
+        expect(mocks.triggers.create).toHaveBeenCalledWith('group-coc', expect.objectContaining({ processId: 'proc-1' }));
+        await act(async () => { fireEvent.click(view.getByTestId(`composer-pr-chip-automerge-${ITEM_KEY}`)); });
+        expect(mocks.pullRequests.setAutoMergeForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42', true, { workspaceId: 'member' });
+        expect(mocks.getCocClientForWorkspace.mock.calls.every(([id]) => id === 'group-coc')).toBe(true);
+    });
+
     it('auto-merge toggle calls setAutoMergeForOrigin via the workspace-scoped client', async () => {
         mocks.pullRequests.getForOrigin.mockResolvedValue({
             number: 42,

@@ -1,4 +1,5 @@
 import { useUnifiedPanelHost } from '../../repo-detail/unified-right-panel/unifiedPanelHost';
+import { getWorkspaceIdFromSelectionId } from '../../../repos/cloneIdentity';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 /**
  * ComposerPrChip — the compact, in-composer pull-request chip (design 01·B,
@@ -448,6 +449,7 @@ export function ComposerPrChip({ item, onDismiss, onRetry, onRefresh, refreshing
 
     const autoMergeState = usePrAutoMergeMutation({
         workspaceId: autoFix?.workspaceId,
+        repositoryWorkspaceId: getWorkspaceIdFromSelectionId(item.repoId),
         originId: item.originId,
         prId: item.prId,
         currentEnabled: item.pr?.autoMerge?.enabled ?? false,
