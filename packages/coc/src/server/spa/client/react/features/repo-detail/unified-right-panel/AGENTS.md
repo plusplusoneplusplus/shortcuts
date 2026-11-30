@@ -10,7 +10,7 @@ The workspace's only right panel. Work Items, Pull Requests, files, chat diffs, 
 - `work-items | pull-requests | note | html-page | browser` are workspace-owned. `file | diff | external | paste` belong to the selected chat (`scopeForKind`). Notes and Git are one workspace page each (`browserChatId` unset, resource ids `coc-notes` and `coc-git`). Canvas stays with its chat.
 - Selected chat is `selectedTaskIdByRepo[workspaceId]`, never global `selectedTaskId`. `unifiedTabId` uses the concrete route when one exists.
 - Draft `@workspace` tabs copy into the new chat in strip order and stay available for the next draft.
-- `external` is an opaque capability, never persisted, and has no `+` entry. `paste` is an in-memory snapshot keyed by content hash, pruned when no tab references it. Ordinary `browser` tabs are session-only. `coc://` pages persist. `html-page` persists its view id and reopens from disk.
+- `external` is an opaque capability, never persisted, and has no `+` entry. `paste` is an in-memory snapshot keyed by content hash, pruned when no tab references it. A `mermaid:` resource id holds one chat Mermaid diagram (toolbar "Open in panel", shown only when the panel shows that chat) and renders through `MarkdownView`. Ordinary `browser` tabs are session-only. `coc://` pages persist. `html-page` persists its view id and reopens from disk.
 - Editable opens resolve filesystem spelling before publication. Failures offer Retry and do not open another buffer.
 
 ## State

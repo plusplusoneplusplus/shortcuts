@@ -1,12 +1,14 @@
 import { unifiedPanelStorageKey, type OpenUnifiedTabInput, type UnifiedPanelState } from './unifiedPanelTabsModel';
 
+const MERMAID_RESOURCE_PREFIX = 'mermaid:';
+
 /** Stable FNV-1a hash over UTF-16 code units, without putting paste text in ids. */
-export function pasteResourceId(content: string): string {
+export function pasteResourceId(content: string, prefix = 'paste:'): string {
     let hash = 0xcbf29ce484222325n;
     for (let index = 0; index < content.length; index += 1) {
         hash = BigInt.asUintN(64, (hash ^ BigInt(content.charCodeAt(index))) * 0x100000001b3n);
     }
-    return `paste:${content.length}:${hash.toString(16).padStart(16, '0')}`;
+    return `${prefix}${content.length}:${hash.toString(16).padStart(16, '0')}`;
 }
 
 /** Descriptor only: the raw snapshot stays in client memory, outside panel state. */
@@ -20,6 +22,23 @@ export function pasteOpenInput(
         resourceId: pasteResourceId(content),
         label: `Pasted text (${content.length} chars)`,
     };
+}
+
+/** A chat Mermaid diagram shown by itself in a temporary `paste` tab. */
+export function mermaidOpenInput(
+    source: string,
+    context: Pick<OpenUnifiedTabInput, 'ownerWorkspaceId' | 'ownerRoutingRef' | 'chatId' | 'repoLabel'>,
+): OpenUnifiedTabInput {
+    return {
+        ...context,
+        kind: 'paste',
+        resourceId: pasteResourceId(source, MERMAID_RESOURCE_PREFIX),
+        label: 'Mermaid diagram',
+    };
+}
+
+export function isMermaidPasteResource(resourceId: string): boolean {
+    return resourceId.startsWith(MERMAID_RESOURCE_PREFIX);
 }
 
 // A panel scope owns its snapshots; draft inheritance can share one snapshot

@@ -41,14 +41,22 @@ function installFakeMermaid(): void {
 
 let viewportWidth = 0;
 
-async function renderDiagram(): Promise<HTMLElement> {
+const SOURCE = 'sequenceDiagram\n  A->>B: hi';
+
+async function renderDiagram(onOpen: ((source: string) => void) | null = null) {
     const root = document.createElement('div');
-    root.innerHTML = containerHtml('sequenceDiagram\n  A->>B: hi');
+    root.innerHTML = containerHtml(SOURCE);
     document.body.appendChild(root);
-    renderHook(() => useMermaid({ current: root }));
+    const hook = renderHook(({ open }) => useMermaid({ current: root }, 'key', open), {
+        initialProps: { open: onOpen },
+    });
     const container = root.querySelector('.mermaid-container') as HTMLElement;
     await waitFor(() => expect(container.getAttribute('data-mermaid-ready')).toBe('1'));
-    return container;
+    return Object.assign(container, { rerenderOpen: (open: ((source: string) => void) | null) => hook.rerender({ open }) });
+}
+
+function openButton(container: HTMLElement): HTMLButtonElement {
+    return container.querySelector('.task-mermaid-open-panel') as HTMLButtonElement;
 }
 
 function svgOf(container: HTMLElement): SVGSVGElement {
@@ -183,5 +191,28 @@ describe('useMermaid', () => {
         click(container, '.task-mermaid-fullscreen-toggle');
         click(container, '.task-mermaid-fullscreen-toggle');
         expect(container.classList.contains('task-mermaid-fullscreen')).toBe(false);
+    });
+
+    it('hides "Open in panel" when no handler is given', async () => {
+        const container = await renderDiagram();
+        expect(openButton(container).hidden).toBe(true);
+    });
+
+    it('opens the diagram source through the handler and follows handler changes', async () => {
+        const first = vi.fn();
+        const container = await renderDiagram(first);
+        expect(openButton(container).hidden).toBe(false);
+
+        click(container, '.task-mermaid-open-panel');
+        expect(first).toHaveBeenCalledWith(SOURCE);
+
+        const second = vi.fn();
+        container.rerenderOpen(second);
+        click(container, '.task-mermaid-open-panel');
+        expect(second).toHaveBeenCalledWith(SOURCE);
+        expect(first).toHaveBeenCalledTimes(1);
+
+        container.rerenderOpen(null);
+        expect(openButton(container).hidden).toBe(true);
     });
 });

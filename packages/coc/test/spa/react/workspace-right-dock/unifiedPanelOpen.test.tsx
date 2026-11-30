@@ -18,6 +18,7 @@ import {
     inheritDraftPanelTabs,
     openUnifiedPanelPreviewTab,
     openUnifiedPanelTab,
+    openUnifiedMermaidTab,
     openUnifiedPasteTab,
     unifiedTabIdFor,
     updateUnifiedPanelState,
@@ -340,6 +341,19 @@ describe('paste snapshot lifecycle', () => {
         expect(stored).not.toContain(content);
         expect(stored).not.toContain(resourceId);
         expect(stored).not.toContain(id);
+    });
+
+    it('opens a Mermaid diagram as its own temporary tab, separate from an equal paste', () => {
+        const source = 'graph TD\n  A --> B';
+        const id = openUnifiedMermaidTab(WS, source, context);
+        const tab = readUnifiedPanelState(WS).chatTabs[CHAT]?.find(entry => entry.id === id);
+        expect(tab).toMatchObject({ kind: 'paste', label: 'Mermaid diagram' });
+        expect(tab!.resourceId.startsWith('mermaid:')).toBe(true);
+        expect(readPasteSnapshot(WS, tab!.resourceId)).toBe(source);
+        expect(isDockOpen(WS)).toBe(true);
+        expect(openUnifiedMermaidTab(WS, source, context)).toBe(id);
+        expect(openUnifiedPasteTab(WS, source, context)).not.toBe(id);
+        expect(localStorage.getItem(unifiedPanelStorageKey(WS))).not.toContain(source);
     });
 
     it('keeps equal pastes separate by chat and concrete owner in a repo group', () => {

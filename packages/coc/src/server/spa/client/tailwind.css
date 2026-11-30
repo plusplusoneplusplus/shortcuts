@@ -2295,6 +2295,12 @@
     max-height: none;
 }
 
+/* A diagram opened as a right-panel tab uses the panel height, not 70vh. */
+.unified-mermaid-tab .task-mermaid-viewport {
+    max-height: none;
+    height: calc(100vh - 220px);
+}
+
 .task-mermaid-source-view {
     padding: 12px 14px;
     overflow: auto;

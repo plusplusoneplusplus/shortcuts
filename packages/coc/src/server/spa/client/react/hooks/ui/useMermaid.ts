@@ -22,6 +22,7 @@ function buildToolbarHTML(): string {
         '<button class="task-mermaid-btn task-mermaid-zoom-actual" title="Actual size (100%)">1:1</button>' +
         '<button class="task-mermaid-btn task-mermaid-zoom-fit" title="Fit to width">Fit</button>' +
         '<button class="task-mermaid-btn task-mermaid-fullscreen-toggle" title="Full screen">⤢</button>' +
+        '<button class="task-mermaid-btn task-mermaid-open-panel" title="Open in side panel" hidden>Open in panel ↗</button>' +
         '<button class="task-mermaid-btn task-mermaid-collapse" title="Collapse">▼</button>' +
         '</div>';
 }
@@ -233,11 +234,30 @@ function setupCollapse(container: HTMLElement): void {
     });
 }
 
-async function initMermaid(root: HTMLElement): Promise<void> {
+/** Opens one diagram's source elsewhere (the right panel); null hides the button. */
+export type MermaidOpenHandler = (source: string) => void;
+
+function syncOpenButtons(root: HTMLElement, visible: boolean): void {
+    root.querySelectorAll<HTMLElement>('.task-mermaid-open-panel').forEach((btn) => {
+        btn.hidden = !visible;
+    });
+}
+
+function setupOpenInPanel(container: HTMLElement, getOpenHandler: () => MermaidOpenHandler | null): void {
+    const btn = container.querySelector('.task-mermaid-open-panel') as HTMLElement | null;
+    const source = container.querySelector('.task-mermaid-source-view code')?.textContent ?? '';
+    btn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        getOpenHandler()?.(source);
+    });
+}
+
+async function initMermaid(root: HTMLElement, getOpenHandler: () => MermaidOpenHandler | null = () => null): Promise<void> {
     const containers = root.querySelectorAll('.mermaid-container:not([data-mermaid-ready])');
     if (containers.length === 0) return;
 
     containers.forEach((c) => transformContainer(c as HTMLElement));
+    syncOpenButtons(root, getOpenHandler() !== null);
 
     try {
         await ensureMermaid();
@@ -264,23 +284,37 @@ async function initMermaid(root: HTMLElement): Promise<void> {
         setupZoomPan(el);
         setupSourceToggle(el);
         setupCollapse(el);
+        setupOpenInPanel(el, getOpenHandler);
     });
 }
 
 // ── Hook ───────────────────────────────────────────────────────────────
 
-export function useMermaid(rootRef: React.RefObject<HTMLElement | null>, contentKey?: unknown): void {
+export function useMermaid(
+    rootRef: React.RefObject<HTMLElement | null>,
+    contentKey?: unknown,
+    onOpenInPanel: MermaidOpenHandler | null = null,
+): void {
     const initDone = useRef(false);
+    const openHandlerRef = useRef(onOpenInPanel);
+    openHandlerRef.current = onOpenInPanel;
+    const getOpenHandler = () => openHandlerRef.current;
+    const canOpen = onOpenInPanel !== null;
 
     useEffect(() => {
         const el = rootRef.current;
         if (!el) return;
         initDone.current = false;
 
-        initMermaid(el).then(() => {
+        initMermaid(el, getOpenHandler).then(() => {
             initDone.current = true;
         }).catch(() => { /* error already shown in container */ });
     }, [rootRef.current, contentKey]);
+
+    // The panel host can appear or go away without a content change.
+    useEffect(() => {
+        if (rootRef.current) syncOpenButtons(rootRef.current, canOpen);
+    }, [rootRef.current, contentKey, canOpen]);
 
     // Theme change observer
     useEffect(() => {
@@ -294,7 +328,7 @@ export function useMermaid(rootRef: React.RefObject<HTMLElement | null>, content
                             c.removeAttribute('data-mermaid-ready');
                             c.removeAttribute('data-mermaid-transformed');
                         });
-                        initMermaid(el).catch(() => {});
+                        initMermaid(el, getOpenHandler).catch(() => {});
                     }
                     break;
                 }

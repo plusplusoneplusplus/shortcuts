@@ -1,25 +1,38 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import { RichEditorCore } from '../../notes/editor/RichEditorCore';
 import { markdownToHtml } from '../../notes/editor/noteMarkdown';
 import { copyToClipboard } from '../../../utils/format';
-import { readPasteSnapshot } from './unifiedPasteTabs';
+import { MarkdownView } from '../../../shared/MarkdownView';
+import { chatMarkdownToHtml } from '../../chat/conversation/markdownHtml';
+import { isMermaidPasteResource, readPasteSnapshot } from './unifiedPasteTabs';
 
 export interface UnifiedPasteTabProps {
     scopeWorkspaceId: string;
     resourceId: string;
 }
 
+function MermaidDiagramTab({ source }: { source: string }) {
+    const html = useMemo(() => chatMarkdownToHtml('```mermaid\n' + source + '\n```'), [source]);
+    return (
+        <div className="unified-mermaid-tab h-full min-h-0 overflow-auto p-3" data-testid="unified-mermaid-tab">
+            <MarkdownView html={html} />
+        </div>
+    );
+}
+
 export function UnifiedPasteTab({ scopeWorkspaceId, resourceId }: UnifiedPasteTabProps) {
     const content = readPasteSnapshot(scopeWorkspaceId, resourceId);
+    const isMermaid = isMermaidPasteResource(resourceId);
     const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
     const hydrate = useCallback((editor: Editor) => {
         editor.commands.setContent(markdownToHtml(content ?? ''), { emitUpdate: false });
     }, [content]);
 
     if (content === undefined) {
-        return <div className="p-4 text-sm">This pasted text is no longer available.</div>;
+        return <div className="p-4 text-sm">{isMermaid ? 'This diagram' : 'This pasted text'} is no longer available.</div>;
     }
+    if (isMermaid) return <MermaidDiagramTab source={content} />;
 
     const copy = async () => {
         try {
