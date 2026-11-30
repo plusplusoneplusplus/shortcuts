@@ -11,6 +11,8 @@ import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 
 export interface PrAutoMergeMutationContext {
     workspaceId?: string;
+    /** Concrete repository when the conversation belongs to a repo group. */
+    repositoryWorkspaceId?: string;
     originId?: string;
     prId?: string;
     currentEnabled: boolean;
@@ -24,7 +26,7 @@ export interface UsePrAutoMergeMutationResult {
 }
 
 export function usePrAutoMergeMutation(ctx: PrAutoMergeMutationContext): UsePrAutoMergeMutationResult {
-    const { workspaceId, originId, prId, currentEnabled } = ctx;
+    const { workspaceId, repositoryWorkspaceId, originId, prId, currentEnabled } = ctx;
     const [optimistic, setOptimistic] = useState<boolean | null>(null);
     const [busy, setBusy] = useState(false);
     const mountedRef = useRef(true);
@@ -56,14 +58,14 @@ export function usePrAutoMergeMutation(ctx: PrAutoMergeMutationContext): UsePrAu
                 originId,
                 prId,
                 next,
-                { workspaceId },
+                { workspaceId: repositoryWorkspaceId ?? workspaceId },
             );
         } catch {
             if (mountedRef.current) setOptimistic(currentEnabledRef.current);
         } finally {
             if (mountedRef.current) setBusy(false);
         }
-    }, [available, workspaceId, originId, prId]);
+    }, [available, workspaceId, repositoryWorkspaceId, originId, prId]);
 
     const disabledReason = !available ? 'Auto-merge toggle needs a resolved pull request.' : null;
 

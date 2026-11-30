@@ -36,6 +36,8 @@ export interface PrChatBindingLike {
 
 /** A pull request associated with the current chat, after the union. */
 export interface PrAssociation {
+    /** Concrete repository used for provider execution; the chat may belong to a group. */
+    workspaceId?: string;
     /** Stable React key / identity, `${originId}:${prId}`. */
     key: string;
     /** Canonical origin scoping the PR and its binding. */

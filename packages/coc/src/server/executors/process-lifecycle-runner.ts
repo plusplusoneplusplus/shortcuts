@@ -1330,6 +1330,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 this.store,
                 processId,
                 (task.payload as any)?.workspaceId as string | undefined,
+                this.dataDir,
             );
         }
     }

@@ -27,6 +27,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
+import { getWorkspaceIdFromSelectionId, parseRemoteCloneKey, buildRemoteCloneKey } from '../../../repos/cloneIdentity';
+import type { RepoGroupDetails } from '../../../repos/repoGroupService';
 import { resolveCanonicalOriginId } from '../../../repos/originScope';
 import { runWhenIdle } from '../../../utils/runWhenIdle';
 import { buildCheckRowsFromChecks } from '../../pull-requests/pr-derived-data';
@@ -184,9 +186,14 @@ function detailCreatedAt(detail: unknown): string | undefined {
 
 /** Seeds a freshly-unioned association as a loading row. */
 function associationToLoadingItem(association: PrAssociation, repoId: string): PrStatusCardItem {
+    const remoteOwner = parseRemoteCloneKey(repoId);
     return {
         key: association.key,
-        repoId,
+        repoId: association.workspaceId
+            ? (remoteOwner
+                ? buildRemoteCloneKey(remoteOwner.serverId, association.workspaceId)
+                : association.workspaceId)
+            : repoId,
         originId: association.originId,
         prId: association.prId,
         number: association.number,
@@ -223,12 +230,12 @@ export function clearAuthoredPrCommitsCache(): void {
 }
 
 /** Reads a PR's commit list through {@link prCommitsCache}. */
-function loadPrCommits(repoId: string, originId: string, prId: string): Promise<PrCommitLike[]> {
-    const cacheKey = `${originId}:${prId}`;
+function loadPrCommits(repoId: string, originId: string, prId: string, repositoryWorkspaceId = repoId): Promise<PrCommitLike[]> {
+    const cacheKey = `${repoId}:${repositoryWorkspaceId}:${originId}:${prId}`;
     const cached = prCommitsCache.get(cacheKey);
     if (cached) return cached;
     const pending = getCocClientForWorkspace(repoId)
-        .pullRequests.getCommitsForOrigin(originId, prId, { workspaceId: repoId })
+        .pullRequests.getCommitsForOrigin(originId, prId, { workspaceId: repositoryWorkspaceId })
         .then(body => ((body.commits ?? []) as PrCommitLike[]))
         .catch((err: unknown) => {
             prCommitsCache.delete(cacheKey);
@@ -265,6 +272,7 @@ async function findAuthoredPr(
     repoId: string,
     originId: string,
     isCurrent: () => boolean,
+    repositoryWorkspaceId = repoId,
 ): Promise<string | undefined> {
     for (const candidate of candidates) {
         if (!isCurrent()) return undefined;
@@ -274,7 +282,7 @@ async function findAuthoredPr(
         }
         let prCommits: PrCommitLike[];
         try {
-            prCommits = await loadPrCommits(repoId, originId, candidate.prId);
+            prCommits = await loadPrCommits(repoId, originId, candidate.prId, repositoryWorkspaceId);
         } catch {
             continue; // A PR we cannot read simply does not match.
         }
@@ -318,20 +326,46 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         (association: PrAssociation, repoId: string, generation: number, opts?: FetchOptions) => Promise<void>
     >(() => Promise.resolve());
 
-    // `remoteUrl === undefined` means the chat's remote identity is not known yet
-    // (the workspace list is still loading), NOT that the workspace has no remote.
-    // Resolving an origin from it yields `local_<workspaceId>`, which reads and
-    // writes bindings under an origin the chat's PRs do not live under and makes
-    // `unionAssociations` drop every detected PR as "another repo's". Hold the
-    // origin empty until it is known — the effect below already clears on `''`
-    // and re-runs once the real origin arrives.
-    const chatOriginId = useMemo(
-        () => (workspaceId && remoteUrl !== undefined ? resolveCanonicalOriginId({ workspaceId, remoteUrl }) : ''),
-        [workspaceId, remoteUrl],
-    );
-    // Scope detection to the chat's own repo: a PR URL from any other repo that
-    // shows up in this chat's tool output is not this chat's PR.
-    const detected = useMemo(() => gatherDetectedPrsFromTurns(turns, remoteUrl ?? null), [turns, remoteUrl]);
+    // A group has no remote of its own. Resolve only its live members on the
+    // chat's owning server; keep raw execution ids separate from routing refs.
+    const rawWorkspaceId = workspaceId ? getWorkspaceIdFromSelectionId(workspaceId) : undefined;
+    const isGroup = rawWorkspaceId?.startsWith('group-') === true;
+    const [groupScopes, setGroupScopes] = useState<{
+        owner: string;
+        scopes: Array<{ workspaceId: string; remoteUrl: string; originId: string }>;
+    }>();
+    useEffect(() => {
+        if (!isGroup || !workspaceId || !rawWorkspaceId) return;
+        let cancelled = false;
+        const client = getCocClientForWorkspace(workspaceId);
+        void client.request<RepoGroupDetails>(`/repo-groups/${encodeURIComponent(rawWorkspaceId)}`)
+            .then(async group => {
+                const scopes = await Promise.all(group.members.filter(member => !member.stale).map(async member => {
+                    try {
+                        const info = await client.workspaces.gitInfo(member.workspaceId);
+                        if (!info.remoteUrl) return undefined;
+                        return { workspaceId: member.workspaceId, remoteUrl: info.remoteUrl,
+                            originId: resolveCanonicalOriginId({ workspaceId: member.workspaceId, remoteUrl: info.remoteUrl }) };
+                    } catch { return undefined; }
+                }));
+                if (cancelled) return;
+                const byOrigin = new Map<string, NonNullable<(typeof scopes)[number]>>();
+                for (const scope of scopes) if (scope && !byOrigin.has(scope.originId)) byOrigin.set(scope.originId, scope);
+                setGroupScopes({ owner: workspaceId, scopes: [...byOrigin.values()] });
+            })
+            .catch(() => { if (!cancelled) setGroupScopes({ owner: workspaceId, scopes: [] }); });
+        return () => { cancelled = true; };
+    }, [workspaceId, rawWorkspaceId, isGroup]);
+    const scopes = useMemo(() => {
+        if (isGroup) return groupScopes?.owner === workspaceId ? groupScopes.scopes : [];
+        return rawWorkspaceId && remoteUrl !== undefined
+            ? [{ workspaceId: rawWorkspaceId, remoteUrl, originId: resolveCanonicalOriginId({ workspaceId: rawWorkspaceId, remoteUrl }) }]
+            : [];
+    }, [isGroup, groupScopes, workspaceId, rawWorkspaceId, remoteUrl]);
+    const scopeKey = JSON.stringify(scopes);
+    const scopesRef = useRef(scopes);
+    scopesRef.current = scopes;
+    const detected = useMemo(() => gatherDetectedPrsFromTurns(turns, isGroup ? null : remoteUrl ?? null), [turns, remoteUrl, isGroup]);
     // Only re-run the fetch pipeline when the *set* of detected PRs changes,
     // not on every streaming turn update.
     const detectedKey = useMemo(() => detected.map(pr => pr.url).sort().join('|'), [detected]);
@@ -372,7 +406,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
             }
             return getCocClientForWorkspace(repoId)
                 .pullRequests.getReviewersForOrigin(association.originId, association.prId, {
-                    workspaceId: repoId,
+                    workspaceId: association.workspaceId ?? repoId,
                     ...(force ? { force: true } : {}),
                 })
                 .then(body => {
@@ -424,7 +458,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
             }
             return getCocClientForWorkspace(repoId)
                 .pullRequests.getForOrigin(association.originId, association.prId, {
-                    workspaceId: repoId,
+                    workspaceId: association.workspaceId ?? repoId,
                     ...(force ? { force: true } : {}),
                 })
                 .then(detail => {
@@ -490,7 +524,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
             }
             return getCocClientForWorkspace(repoId)
                 .pullRequests.getChecksForOrigin(association.originId, association.prId, {
-                    workspaceId: repoId,
+                    workspaceId: association.workspaceId ?? repoId,
                     ...(force ? { force: true } : {}),
                 })
                 .then(body => {
@@ -528,7 +562,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
     useEffect(() => {
         // A dep change rebuilds the association set — abandon any in-flight refresh.
         setRefreshingKeys(new Set());
-        if (!workspaceId || !chatOriginId) {
+        if (!workspaceId || scopesRef.current.length === 0) {
             associationsRef.current = [];
             setItems([]);
             return;
@@ -544,42 +578,40 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         const cancelIdle = runWhenIdle(() => {
             if (generationRef.current !== generation) return;
             void (async () => {
-            const detected = detectedRef.current;
-            let bindings: PrChatBindingLike[] = [];
-            try {
-                const response = await client.pullRequests.listChatBindingsForOrigin(
-                    chatOriginId,
-                    taskId ? { taskId } : undefined,
-                );
-                bindings = bindingsFromResponse(response.bindings);
-            } catch {
-                // Bindings unavailable — detected PRs still surface.
-                bindings = [];
-            }
-            if (generationRef.current !== generation) return;
+                const detected = detectedRef.current;
+                const associations: PrAssociation[] = [];
+                for (const scope of scopesRef.current) {
+                    const { originId: chatOriginId } = scope;
+                    let bindings: PrChatBindingLike[] = [];
+                    try {
+                        const response = await client.pullRequests.listChatBindingsForOrigin(
+                            chatOriginId,
+                            taskId ? { taskId } : undefined,
+                        );
+                        bindings = bindingsFromResponse(response.bindings);
+                    } catch {
+                        // Bindings unavailable — detected PRs still surface.
+                    }
+                    if (generationRef.current !== generation) return;
+                    associations.push(...unionAssociations({ detected, bindings, workspaceId: scope.workspaceId, chatOriginId })
+                        .map(association => ({ ...association, workspaceId: scope.workspaceId })));
 
-            const associations = unionAssociations({ detected, bindings, workspaceId, chatOriginId });
-            associationsRef.current = associations;
-            // New association set → drop stale per-key subresource fetch status.
-            checksStatusRef.current.clear();
-            reviewersStatusRef.current.clear();
-
-            // Persist freshly-detected PRs so they survive a reload with the
-            // creating turn collapsed (AC-01 DoD #2). Best-effort.
-            if (taskId) {
-                for (const pending of detectedPrsNeedingBinding(detected, bindings, workspaceId, chatOriginId)) {
-                    client.pullRequests
-                        .createChatBindingForOrigin(pending.originId, pending.prId, taskId)
-                        .catch(() => {
-                            /* best-effort persistence */
-                        });
+                    // Persist newly detected member PRs so trimmed history can recover them.
+                    if (taskId) {
+                        for (const pending of detectedPrsNeedingBinding(detected, bindings, scope.workspaceId, chatOriginId)) {
+                            client.pullRequests.createChatBindingForOrigin(pending.originId, pending.prId, taskId)
+                                .catch(() => { /* best-effort persistence */ });
+                        }
+                    }
                 }
-            }
-
-            setItems(associations.map(association => associationToLoadingItem(association, workspaceId)));
-            for (const association of associations) {
-                fetchDetailForAssociation(association, workspaceId, generation);
-            }
+                if (generationRef.current !== generation) return;
+                associationsRef.current = associations;
+                checksStatusRef.current.clear();
+                reviewersStatusRef.current.clear();
+                setItems(associations.map(association => associationToLoadingItem(association, workspaceId)));
+                for (const association of associations) {
+                    void fetchDetailForAssociation(association, workspaceId, generation);
+                }
             })();
         });
 
@@ -589,7 +621,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
             generationRef.current++;
             cancelIdle();
         };
-    }, [workspaceId, chatOriginId, taskId, detectedKey, fetchDetailForAssociation]);
+    }, [workspaceId, scopeKey, taskId, detectedKey, fetchDetailForAssociation]);
 
     // Authored-commit scan: surface the PR that ships this chat's commits even
     // though a different chat opened it (and owns the one binding row the PR is
@@ -597,7 +629,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
     // the association set, appends rather than replaces, and never persists a
     // binding — `detectedPrsNeedingBinding` stays the only POST path.
     useEffect(() => {
-        if (!workspaceId || !chatOriginId) return undefined;
+        if (!workspaceId || scopesRef.current.length === 0) return undefined;
         const commits = authoredCommitsRef.current;
         const { subjects, shortHashes } = authoredJoinKeys(commits);
         // No commits of our own → nothing to join against, so no I/O at all.
@@ -614,62 +646,67 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         const cancelIdle = runWhenIdle(() => {
             if (!isCurrent()) return;
             void (async () => {
-                const alreadyAssociated = new Set(associationsRef.current.map(association => association.prId));
-                const take = (candidates: AuthoredCandidate[]): AuthoredCandidate[] =>
-                    candidates.filter(candidate => !alreadyAssociated.has(candidate.prId)).slice(0, MAX_AUTHORED_CANDIDATES);
+                for (const scope of scopesRef.current) {
+                    const { originId: chatOriginId } = scope;
+                    const alreadyAssociated = new Set(associationsRef.current.filter(association => association.originId === chatOriginId).map(association => association.prId));
+                    const take = (candidates: AuthoredCandidate[]): AuthoredCandidate[] =>
+                        candidates.filter(candidate => !alreadyAssociated.has(candidate.prId)).slice(0, MAX_AUTHORED_CANDIDATES);
 
-                // Round 1: every PR some chat in this repo opened. Cheapest and
-                // highest precision — a coc-submitted PR is always in here.
-                let candidates: AuthoredCandidate[] = [];
-                try {
-                    const response = await client.pullRequests.listChatBindingsForOrigin(chatOriginId);
-                    candidates = Object.entries(response.bindings ?? {})
-                        .sort((a, b) => String(b[1]?.createdAt ?? '').localeCompare(String(a[1]?.createdAt ?? '')))
-                        .map(([prId]) => ({ prId }));
-                } catch {
-                    candidates = [];
-                }
-                if (!isCurrent()) return;
-
-                let matchedPrId = await findAuthoredPr(take(candidates), commits, workspaceId, chatOriginId, isCurrent);
-
-                // Round 2: PRs opened outside coc have no binding to find them by.
-                if (!matchedPrId && isCurrent()) {
-                    let openCandidates: AuthoredCandidate[] = [];
+                    // Round 1: every PR some chat in this repo opened. Cheapest and
+                    // highest precision — a coc-submitted PR is always in here.
+                    let candidates: AuthoredCandidate[] = [];
                     try {
-                        const response = await client.pullRequests.listForOrigin(chatOriginId, {
-                            workspaceId,
-                            status: 'open',
-                            top: MAX_AUTHORED_CANDIDATES,
-                        });
-                        openCandidates = (response.pullRequests ?? [])
-                            .map(item => candidateFromListItem(item as Record<string, unknown>))
-                            .filter((candidate): candidate is AuthoredCandidate => candidate !== undefined);
+                        const response = await client.pullRequests.listChatBindingsForOrigin(chatOriginId);
+                        candidates = Object.entries(response.bindings ?? {})
+                            .sort((a, b) => String(b[1]?.createdAt ?? '').localeCompare(String(a[1]?.createdAt ?? '')))
+                            .map(([prId]) => ({ prId }));
                     } catch {
-                        openCandidates = [];
+                        candidates = [];
                     }
                     if (!isCurrent()) return;
-                    matchedPrId = await findAuthoredPr(take(openCandidates), commits, workspaceId, chatOriginId, isCurrent);
-                }
 
-                if (!matchedPrId || !isCurrent()) return;
-                const key = `${chatOriginId}:${matchedPrId}`;
-                if (associationsRef.current.some(association => association.key === key)) return;
-                const parsed = Number.parseInt(matchedPrId, 10);
-                const association: PrAssociation = {
-                    key,
-                    originId: chatOriginId,
-                    prId: matchedPrId,
-                    number: Number.isNaN(parsed) ? 0 : parsed,
-                    sources: ['authored'],
-                };
-                associationsRef.current = [...associationsRef.current, association];
-                setItems(prev =>
-                    prev.some(item => item.key === key)
-                        ? prev
-                        : [...prev, associationToLoadingItem(association, workspaceId)],
-                );
-                fetchDetailForAssociation(association, workspaceId, generation);
+                    let matchedPrId = await findAuthoredPr(take(candidates), commits, workspaceId, chatOriginId, isCurrent, scope.workspaceId);
+
+                    // Round 2: PRs opened outside coc have no binding to find them by.
+                    if (!matchedPrId && isCurrent()) {
+                        let openCandidates: AuthoredCandidate[] = [];
+                        try {
+                            const response = await client.pullRequests.listForOrigin(chatOriginId, {
+                                workspaceId: scope.workspaceId,
+                                status: 'open',
+                                top: MAX_AUTHORED_CANDIDATES,
+                            });
+                            openCandidates = (response.pullRequests ?? [])
+                                .map(item => candidateFromListItem(item as Record<string, unknown>))
+                                .filter((candidate): candidate is AuthoredCandidate => candidate !== undefined);
+                        } catch {
+                            openCandidates = [];
+                        }
+                        if (!isCurrent()) return;
+                        matchedPrId = await findAuthoredPr(take(openCandidates), commits, workspaceId, chatOriginId, isCurrent, scope.workspaceId);
+                    }
+
+                    if (!isCurrent()) return;
+                    if (!matchedPrId) continue;
+                    const key = `${chatOriginId}:${matchedPrId}`;
+                    if (associationsRef.current.some(association => association.key === key)) continue;
+                    const parsed = Number.parseInt(matchedPrId, 10);
+                    const association: PrAssociation = {
+                        key,
+                        originId: chatOriginId,
+                        prId: matchedPrId,
+                        number: Number.isNaN(parsed) ? 0 : parsed,
+                        sources: ['authored'],
+                        workspaceId: scope.workspaceId,
+                    };
+                    associationsRef.current = [...associationsRef.current, association];
+                    setItems(prev =>
+                        prev.some(item => item.key === key)
+                            ? prev
+                            : [...prev, associationToLoadingItem(association, workspaceId)],
+                    );
+                    fetchDetailForAssociation(association, workspaceId, generation);
+                }
             })();
         });
 
@@ -679,7 +716,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         };
         // `authoredKey` gates on the commit set; the rest mirror the main effect
         // so this rescans whenever that pipeline rebuilds its associations.
-    }, [workspaceId, chatOriginId, taskId, detectedKey, authoredKey, fetchDetailForAssociation]);
+    }, [workspaceId, scopeKey, taskId, detectedKey, authoredKey, fetchDetailForAssociation]);
 
     const retry = useCallback(
         (key: string) => {
