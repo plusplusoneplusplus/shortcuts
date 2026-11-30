@@ -974,7 +974,7 @@ export interface NativeMessagingEvent {
   message?: NativeMessagingMessage
   status?: MessagingConnectorStatus
   pairing?: MessagingPairingChallenge
-  error?: string
+  error?: MessagingFailure
 }
 
 export interface NativeMessagingMessage {

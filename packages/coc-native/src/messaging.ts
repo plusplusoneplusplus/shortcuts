@@ -29,7 +29,7 @@ export interface MessagingConnectorOptions {
     onMessage(message: MessagingInboundMessage): Promise<void>;
     onStatusChange?(status: ConnectorStatus): void;
     onPairing?(challenge: MessagingPairingChallenge): void;
-    onError?(error: string): void;
+    onError?(error: MessagingError): void | Promise<void>;
 }
 export interface MessagingRequestOptions { signal?: AbortSignal; timeoutMs?: number }
 
@@ -78,20 +78,25 @@ function isErrorCode(value: unknown): value is MessagingErrorCode {
 function isDelivery(value: unknown): value is MessagingDelivery {
     return value === 'NotAttempted' || value === 'Rejected' || value === 'Unknown';
 }
+/** Project only generated failure evidence, shared by requests and observers. */
+function projectFailure(value: unknown): MessagingError {
+    if (value && typeof value === 'object') {
+        const data = value as Record<string, unknown>;
+        if (isErrorCode(data.code) && isDelivery(data.delivery) && typeof data.retryable === 'boolean'
+            && (data.retryAfterMs == null || (typeof data.retryAfterMs === 'number'
+                && Number.isInteger(data.retryAfterMs) && data.retryAfterMs >= 0 && data.retryAfterMs <= 0xffff_ffff))) {
+            return new MessagingError(data.code, data.delivery, data.retryable, (data.retryAfterMs ?? undefined) as number | undefined);
+        }
+    }
+    return new MessagingError('Connection', 'Unknown');
+}
 function decode(error: unknown): never {
     if (error instanceof NativeAddonLoadError || error instanceof MessagingError) throw error;
     const message = error instanceof Error ? error.message : '';
     if (message.startsWith('[messaging]')) {
         let value: unknown;
         try { value = JSON.parse(message.slice('[messaging]'.length)); } catch { /* Fail closed below. */ }
-        if (value && typeof value === 'object') {
-            const data = value as Record<string, unknown>;
-            if (isErrorCode(data.code) && isDelivery(data.delivery) && typeof data.retryable === 'boolean'
-                && (data.retryAfterMs == null || (typeof data.retryAfterMs === 'number'
-                    && Number.isInteger(data.retryAfterMs) && data.retryAfterMs >= 0 && data.retryAfterMs <= 0xffff_ffff))) {
-                throw new MessagingError(data.code, data.delivery, data.retryable, (data.retryAfterMs ?? undefined) as number | undefined);
-            }
-        }
+        throw projectFailure(value);
     }
     // Accept the original safe envelope while older local binaries are rebuilt.
     const match = /^\[messaging:([A-Za-z]+):(NotAttempted|Unknown)\]/.exec(message);
@@ -131,7 +136,12 @@ export class WhatsAppConnector implements MessagingConnector {
             const connector = owner.deref();
             if (!connector || !connector.active || event.generation !== connector.native.generation) return;
             try { await connector.deliver(event); }
-            catch { try { connector.options.onError?.('Messaging callback failed.'); } catch {} }
+            catch {
+                // A failing error observer must not be called recursively.
+                if (event.kind !== 'error' && connector.active && event.generation === connector.native.generation) {
+                    try { await connector.options.onError?.(new MessagingError('Connection', 'Unknown')); } catch {}
+                }
+            }
         });
     }
 
@@ -151,7 +161,7 @@ export class WhatsAppConnector implements MessagingConnector {
         try { await this.native.stop(); }
         catch (error) { decode(error); }
         if (epoch === this.epoch) {
-            try { this.options.onStatusChange?.('disconnected'); } catch {}
+            try { await this.options.onStatusChange?.('disconnected'); } catch {}
         }
     }
     send(target: string, text: string, options?: MessagingSendOptions, request?: MessagingRequestOptions): Promise<string> {
@@ -184,9 +194,9 @@ export class WhatsAppConnector implements MessagingConnector {
     }
 
     private async deliver(event: Bindings.NativeMessagingEvent): Promise<void> {
-        if (event.kind === 'status' && event.status) this.options.onStatusChange?.(event.status);
-        if (event.kind === 'pairing' && event.pairing) this.options.onPairing?.(event.pairing);
-        if (event.kind === 'error' && event.error) this.options.onError?.(event.error);
+        if (event.kind === 'status' && event.status) await this.options.onStatusChange?.(event.status);
+        if (event.kind === 'pairing' && event.pairing) await this.options.onPairing?.(event.pairing);
+        if (event.kind === 'error') await this.options.onError?.(projectFailure(event.error));
         const value = event.message;
         if (event.kind !== 'message' || !value) return;
         const lifetime = this.lifetime.signal;
