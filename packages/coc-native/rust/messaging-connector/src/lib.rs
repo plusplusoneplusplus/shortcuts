@@ -112,10 +112,17 @@ pub trait MessagingObserver: Send + Sync + 'static {
 }
 
 #[cfg_attr(feature = "napi", napi_derive::napi(string_enum, js_name = "MessagingErrorCode"))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ErrorCode {
     Disconnected,
     Configuration,
+    Authentication,
+    Permission,
+    NotFound,
+    RateLimited,
+    Rejected,
+    Protocol,
+    Network,
     Invalid,
     SizeLimit,
     Unsupported,
@@ -129,24 +136,37 @@ pub enum ErrorCode {
     Download,
 }
 #[cfg_attr(feature = "napi", napi_derive::napi(string_enum, js_name = "MessagingDelivery"))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Delivery {
     NotAttempted,
+    Rejected,
     Unknown,
 }
 
-/// A safe code and delivery outcome. Never retains a provider response or URL.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Safe failure evidence; never contains provider responses, URLs, or credentials.
+#[cfg_attr(feature = "napi", napi_derive::napi(object, js_name = "MessagingFailure"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MessagingError {
     pub code: ErrorCode,
     pub delivery: Delivery,
+    pub retryable: bool,
+    pub retry_after_ms: Option<u32>,
 }
 impl MessagingError {
     pub fn new(code: ErrorCode) -> Self {
-        Self { code, delivery: Delivery::NotAttempted }
+        Self { code, delivery: Delivery::NotAttempted, retryable: false, retry_after_ms: None }
+    }
+    /// Unknown writes can never gain replay permission from retry metadata.
+    pub fn safe(self) -> Self {
+        if self.delivery == Delivery::Unknown {
+            Self { retryable: false, retry_after_ms: None, ..self }
+        } else {
+            self
+        }
     }
     pub fn unknown(code: ErrorCode) -> Self {
-        Self { code, delivery: Delivery::Unknown }
+        Self { code, delivery: Delivery::Unknown, retryable: false, retry_after_ms: None }
     }
 }
 impl std::fmt::Display for MessagingError {

@@ -106,3 +106,42 @@ fn send_options_preserve_neutral_mention_ids_and_reply_ids() {
     assert!(defaults.reply_to_id.is_none());
     assert!(defaults.mentions.is_none());
 }
+
+#[test]
+fn failure_evidence_survives_serialization_without_provider_details() {
+    let failure = MessagingError {
+        code: ErrorCode::RateLimited,
+        delivery: Delivery::Rejected,
+        retryable: true,
+        retry_after_ms: Some(1500),
+    };
+    let json = serde_json::to_value(failure.safe()).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "code": "RateLimited", "delivery": "Rejected", "retryable": true, "retryAfterMs": 1500
+        })
+    );
+    assert_eq!(serde_json::from_value::<MessagingError>(json).unwrap(), failure);
+    assert_eq!(failure.to_string(), "Messaging operation failed: RateLimited (Rejected)");
+    assert!(serde_json::from_value::<MessagingError>(serde_json::json!({
+        "code": "Network", "delivery": "Unknown", "retryable": false,
+        "retryAfterMs": null, "providerBody": "credential"
+    }))
+    .is_err());
+}
+
+#[test]
+fn unknown_delivery_cannot_authorize_replay() {
+    let failure = MessagingError {
+        retryable: true,
+        retry_after_ms: Some(1000),
+        ..MessagingError::unknown(ErrorCode::Timeout)
+    }
+    .safe();
+    assert_eq!(failure, MessagingError::unknown(ErrorCode::Timeout));
+    let cancelled = MessagingError::new(ErrorCode::Cancelled);
+    assert!(!cancelled.retryable);
+    assert_eq!(cancelled.retry_after_ms, None);
+    assert_eq!(cancelled.delivery, Delivery::NotAttempted);
+}

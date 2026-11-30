@@ -1650,12 +1650,20 @@ export declare const enum MessagingConnectorStatus {
 
 export declare const enum MessagingDelivery {
   NotAttempted = 'NotAttempted',
+  Rejected = 'Rejected',
   Unknown = 'Unknown'
 }
 
 export declare const enum MessagingErrorCode {
   Disconnected = 'Disconnected',
   Configuration = 'Configuration',
+  Authentication = 'Authentication',
+  Permission = 'Permission',
+  NotFound = 'NotFound',
+  RateLimited = 'RateLimited',
+  Rejected = 'Rejected',
+  Protocol = 'Protocol',
+  Network = 'Network',
   Invalid = 'Invalid',
   SizeLimit = 'SizeLimit',
   Unsupported = 'Unsupported',
@@ -1667,6 +1675,14 @@ export declare const enum MessagingErrorCode {
   Send = 'Send',
   Read = 'Read',
   Download = 'Download'
+}
+
+/** Safe failure evidence; never contains provider responses, URLs, or credentials. */
+export interface MessagingFailure {
+  code: MessagingErrorCode
+  delivery: MessagingDelivery
+  retryable: boolean
+  retryAfterMs?: number
 }
 
 export interface MessagingMention {
