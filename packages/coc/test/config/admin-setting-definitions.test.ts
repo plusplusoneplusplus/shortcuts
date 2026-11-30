@@ -1183,6 +1183,7 @@ describe('feature toggle settings-tab placement', () => {
         'features.browserTabShortcuts': 'browser',
         'features.chatScopedBrowserTabs': 'browser',
         'features.browserFavorites': 'browser',
+        'features.browserSearchEngine': 'browser',
         'scratchpad.layout': 'appearance',
         // Editors (functional editor behavior only)
         'features.arxivPaperIngest': 'editors',
@@ -1353,6 +1354,7 @@ describe('feature toggle settings-tab placement', () => {
             ['features.browserTabShortcuts', 'browserPages', true, undefined, 'live', 'browserTabShortcutsEnabled', 'experimental', 'toggle-browser-tab-shortcuts-enabled'],
             ['features.chatScopedBrowserTabs', 'browserPages', false, undefined, 'live', 'chatScopedBrowserTabsEnabled', 'experimental', 'toggle-chat-scoped-browser-tabs-enabled'],
             ['features.browserFavorites', 'browserPages', false, undefined, 'live', 'browserFavoritesEnabled', 'experimental', 'toggle-browser-favorites-enabled'],
+            ['features.browserSearchEngine', 'browserPages', 'off', undefined, 'live', 'browserSearchEngine', undefined, 'select-browser-search-engine'],
             ['features.sensitiveInput', 'browserAutomation', false, undefined, 'live', undefined, 'experimental', 'toggle-sensitive-input-enabled'],
         ]);
         expect(getFeatureCardSettings('browserAutomation').map(d => d.key)).toEqual(['browserControl.enabled', 'browserControl.framesEnabled', 'browserControl.richPasteEnabled', 'browserControl.backgroundEnabled', 'browserControl.navigationApprovalEnabled', 'browserControl.humanTakeoverEnabled', 'browserControl.cursorOverlayEnabled', 'browserControl.demoRecordingEnabled', 'browserControl.annotationEnabled', 'features.sensitiveInput']);
@@ -1363,7 +1365,7 @@ describe('feature toggle settings-tab placement', () => {
         // Demo recording is human-driven, so it does not depend on AI browser control.
         expect(getAdminSettingDefinition('browserControl.demoRecordingEnabled')?.ui?.dependsOn).toBeUndefined();
         expect(getAdminSettingDefinition('browserControl.annotationEnabled')?.ui?.dependsOn).toBeUndefined();
-        expect(getFeatureCardSettings('browserPages').map(d => d.key)).toEqual(['features.htmlPageTab', 'features.browserTabShortcuts', 'features.chatScopedBrowserTabs', 'features.browserFavorites']);
+        expect(getFeatureCardSettings('browserPages').map(d => d.key)).toEqual(['features.htmlPageTab', 'features.browserTabShortcuts', 'features.chatScopedBrowserTabs', 'features.browserFavorites', 'features.browserSearchEngine']);
         expect(buildRuntimeFeatureFlags({ features: { panelReopenClosedTab: false } } as never)).not.toHaveProperty('panelReopenClosedTabEnabled');
         expect(FEATURE_CARD_GROUPS.filter(g => g.id.startsWith('browser')).map(g => g.heading)).toEqual(['AI Browser Control', 'Pages & Previews']);
         expect(uiDefs.filter(d => getFeatureSettingTab(d) !== 'browser' && /browser/i.test(`${d.key} ${d.ui!.label}`)).map(d => d.key)).toEqual([]);

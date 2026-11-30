@@ -388,6 +388,8 @@ export interface RuntimeDashboardConfig {
     chatScopedBrowserTabsEnabled: boolean;
     /** Desktop browser toolbar favorites and most-visited menu (`features.browserFavorites`); defaults off. */
     browserFavoritesEnabled: boolean;
+    /** Search engine for non-URL text typed in the browser address bar (`features.browserSearchEngine`); defaults off. */
+    browserSearchEngine: 'off' | 'google' | 'bing' | 'duckduckgo';
     /** Desktop: open local .html/.htm chat links as a rendered page tab (`features.htmlPageTab`). */
     htmlPageTabEnabled: boolean;
     /**

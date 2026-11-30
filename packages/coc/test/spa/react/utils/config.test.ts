@@ -24,6 +24,7 @@ import {
     isBrowserTabShortcutsEnabled,
     isChatScopedBrowserTabsEnabled,
     isBrowserFavoritesEnabled,
+    getBrowserSearchEngine,
     isFileBlameEnabled,
     isFileHistoryEnabled,
     isPullRequestsAutoClassifyTeamEnabled,
@@ -351,6 +352,18 @@ describe('conversation browser tabs runtime flag', () => {
         expect(isChatScopedBrowserTabsEnabled()).toBe(true);
         applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: false });
         expect(isChatScopedBrowserTabsEnabled()).toBe(false);
+    });
+});
+
+describe('browser search engine runtime value', () => {
+    it('defaults off, accepts only known engines and follows live updates', () => {
+        expect(getBrowserSearchEngine()).toBe('off');
+        applyRuntimeConfigPatch({ browserSearchEngine: 'google' });
+        expect(getBrowserSearchEngine()).toBe('google');
+        applyRuntimeConfigPatch({ browserSearchEngine: 'yahoo' });
+        expect(getBrowserSearchEngine()).toBe('off');
+        applyRuntimeConfigPatch({ browserSearchEngine: 'off' });
+        expect(getBrowserSearchEngine()).toBe('off');
     });
 });
 

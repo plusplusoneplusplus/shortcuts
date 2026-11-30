@@ -1,7 +1,7 @@
 /**
  * unifiedBrowserTabs — URL normalization and the descriptor a browser tab opens
  * with: http(s) only, `https://` for a bare domain (`http://` for loopback),
- * no search fallback, a fresh tab per open, and no persistence.
+ * a search fallback only for typed text, a fresh tab per open, and no persistence.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -13,6 +13,7 @@ import {
     hasExplicitUrlScheme,
     normalizeBrowserUrl,
     openCocPageTab,
+    resolveTypedBrowserAddress,
 } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedBrowserTabs';
 import {
     EMPTY_UNIFIED_PANEL,
@@ -86,6 +87,37 @@ describe('normalizeBrowserUrl', () => {
         expect(rejected('mailto:a@example.com')).toMatch(/not supported/);
         expect(rejected('http://')).toBeTruthy();
         expect(rejected('https://exa mple.com')).toBeTruthy();
+    });
+});
+
+describe('resolveTypedBrowserAddress', () => {
+    it('searches plain text with the selected engine and encodes it', () => {
+        expect(resolveTypedBrowserAddress('whatsapp-rust github', 'google'))
+            .toEqual({ ok: true, url: 'https://www.google.com/search?q=whatsapp-rust%20github' });
+        expect(resolveTypedBrowserAddress('  a&b #c?  ', 'bing'))
+            .toEqual({ ok: true, url: 'https://www.bing.com/search?q=a%26b%20%23c%3F' });
+        expect(resolveTypedBrowserAddress('rust', 'duckduckgo'))
+            .toEqual({ ok: true, url: 'https://duckduckgo.com/?q=rust' });
+        expect(resolveTypedBrowserAddress('todo: fix', 'google'))
+            .toEqual({ ok: true, url: 'https://www.google.com/search?q=todo%3A%20fix' });
+    });
+
+    it('opens web addresses directly whatever the engine', () => {
+        expect(resolveTypedBrowserAddress('example.com/a', 'google')).toEqual({ ok: true, url: 'https://example.com/a' });
+        expect(resolveTypedBrowserAddress('localhost:4000', 'bing')).toEqual({ ok: true, url: 'http://localhost:4000/' });
+        expect(resolveTypedBrowserAddress('https://x.test/?q=1', 'duckduckgo')).toEqual({ ok: true, url: 'https://x.test/?q=1' });
+    });
+
+    it('keeps the strict errors when search is off, the text is empty, or it names a scheme', () => {
+        expect(resolveTypedBrowserAddress('whatsapp-rust github', 'off')).toEqual(normalizeBrowserUrl('whatsapp-rust github'));
+        expect(resolveTypedBrowserAddress('   ', 'google')).toEqual({ ok: false, reason: 'Enter a URL.' });
+        expect(resolveTypedBrowserAddress('javascript:alert(1)', 'google')).toEqual({ ok: false, reason: 'javascript: URLs are not supported. Use http or https.' });
+        expect(resolveTypedBrowserAddress('file:///etc/passwd', 'google').ok).toBe(false);
+    });
+
+    it('rejects a search URL past the length limit instead of truncating it', () => {
+        const result = resolveTypedBrowserAddress('a b'.repeat(3000), 'google');
+        expect(result).toEqual({ ok: false, reason: 'That URL is too long (maximum 8192 characters).' });
     });
 });
 

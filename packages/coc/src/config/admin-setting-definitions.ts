@@ -1544,6 +1544,27 @@ export const ADMIN_SETTING_DEFINITIONS: readonly AdminSettingDefinition[] = [
             testId: 'toggle-browser-favorites-enabled',
         },
     }),
+    {
+        key: 'features.browserSearchEngine',
+        value: { kind: 'enum', values: ['off', 'google', 'bing', 'duckduckgo'], message: "features.browserSearchEngine must be 'off', 'google', 'bing', or 'duckduckgo'" },
+        default: 'off',
+        runtime: 'live',
+        runtimeFlag: 'browserSearchEngine',
+        ui: {
+            tab: 'browser', group: 'browserPages', order: 50, label: 'Address bar search',
+            hint: 'Text typed in the browser address bar that is not a web address opens a search with this engine. Off shows an error instead. Links from chats and restored tabs never become searches. Off by default.',
+            control: {
+                type: 'select',
+                options: [
+                    { value: 'off', label: 'Off' },
+                    { value: 'google', label: 'Google' },
+                    { value: 'bing', label: 'Bing' },
+                    { value: 'duckduckgo', label: 'DuckDuckGo' },
+                ],
+            },
+            testId: 'select-browser-search-engine',
+        },
+    },
 
     bool({
         key: 'features.sensitiveInput', default: false, runtime: 'live',

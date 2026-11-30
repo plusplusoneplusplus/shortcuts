@@ -18,11 +18,13 @@
  * canvas id, so each document keeps its own tab.
  *
  * URL handling is deliberately narrow: only http(s) is accepted, a bare domain
- * gets `https://` (loopback hosts get `http://`), and arbitrary text is rejected
- * rather than turned into a search query.
+ * gets `https://` (loopback hosts get `http://`), and arbitrary text is rejected.
+ * Only text the user types in the address bar may become a web search
+ * (`resolveTypedBrowserAddress`, `features.browserSearchEngine`); stored tabs,
+ * chat links and popups always go through the strict `normalizeBrowserUrl`.
  */
 
-import { isChatScopedBrowserTabsEnabled } from '../../../utils/config';
+import { isChatScopedBrowserTabsEnabled, type BrowserSearchEngine } from '../../../utils/config';
 import { activateTab, openTab, visibleTabs, type OpenUnifiedTabInput, type UnifiedPanelState, type UnifiedPanelTab } from './unifiedPanelTabsModel';
 import { canvasIdOfAddress, canvasPageResourceId, cocAddressLabel, cocPageKindOf, formatCocAddress, isCocAddressText, parseCocAddress } from './unifiedPanelAddresses';
 import type { PersistedGitView } from '../../git/repoGitTab/types';
@@ -109,6 +111,25 @@ export function normalizeBrowserUrl(input: string): BrowserUrlResult {
     }
     if (isLoopbackHost(url.hostname)) url.protocol = 'http:';
     return loadableUrl(url);
+}
+
+const SEARCH_URLS: Record<Exclude<BrowserSearchEngine, 'off'>, string> = {
+    google: 'https://www.google.com/search?q=',
+    bing: 'https://www.bing.com/search?q=',
+    duckduckgo: 'https://duckduckgo.com/?q=',
+};
+
+/**
+ * Resolve text typed in the address bar. A web address loads as with
+ * `normalizeBrowserUrl`; other text becomes a search with `engine`, unless the
+ * engine is off or the text names a scheme (`javascript:`, `file://`, …),
+ * which keeps its error.
+ */
+export function resolveTypedBrowserAddress(input: string, engine: BrowserSearchEngine): BrowserUrlResult {
+    const direct = normalizeBrowserUrl(input);
+    const text = input.trim();
+    if (direct.ok || engine === 'off' || text === '' || hasExplicitUrlScheme(text)) return direct;
+    return normalizeBrowserUrl(SEARCH_URLS[engine] + encodeURIComponent(text));
 }
 
 const URL_LIKE_SCHEME = /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:javascript|data|file|mailto|about|blob|view-source|chrome):)/i;

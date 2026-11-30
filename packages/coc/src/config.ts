@@ -425,6 +425,8 @@ export interface CLIConfig {
         chatScopedBrowserTabs?: boolean;
         /** Desktop browser toolbar star menu with favorites and most-visited sites. Disabled by default. */
         browserFavorites?: boolean;
+        /** Search engine for non-URL text typed in the browser address bar. Off by default. */
+        browserSearchEngine?: 'off' | 'google' | 'bing' | 'duckduckgo';
         /** Desktop: open local .html/.htm chat links as a rendered page tab in the right panel. Enabled by default. */
         htmlPageTab?: boolean;
         /** Style selector in chat composers. Changes presentation only. Enabled by default. */
@@ -888,6 +890,8 @@ export interface ResolvedCLIConfig {
         chatScopedBrowserTabs: boolean;
         /** Desktop browser toolbar star menu with favorites and most-visited sites. Disabled by default. */
         browserFavorites: boolean;
+        /** Search engine for non-URL text typed in the browser address bar. Off by default. */
+        browserSearchEngine: 'off' | 'google' | 'bing' | 'duckduckgo';
         /** Desktop: open local .html/.htm chat links as a rendered page tab in the right panel. Enabled by default. */
         htmlPageTab: boolean;
         /** Style selector in chat composers. Changes presentation only. Enabled by default. */
@@ -1231,6 +1235,7 @@ export const DEFAULT_CONFIG: ResolvedCLIConfig = {
         browserTabShortcuts: true,
         chatScopedBrowserTabs: false,
         browserFavorites: false,
+        browserSearchEngine: 'off',
         htmlPageTab: true,
         chatStyleSelector: true,
         chatProviderSwitching: false,

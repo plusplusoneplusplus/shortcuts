@@ -275,6 +275,13 @@ adds a toolbar star menu: Save current page (committed URL pages only), favorite
 with remove actions, and most-visited domains. Entries open in the current tab
 through the tab's validated `navigateAddress`; owner changes close the menu.
 
+`navigateAddress` resolves typed text with `resolveTypedBrowserAddress`: a web
+address loads as with `normalizeBrowserUrl`; other text becomes a search on the
+`features.browserSearchEngine` engine (read at submit time, so changes apply
+live). Off, empty input and text naming a scheme (`javascript:`, `file://`) keep
+the strict error. Stored tabs, chat links, popups and the Open menu stay on the
+strict `normalizeBrowserUrl` and never search.
+
 ### Windows ClickOnce activation
 
 `packages/coc-desktop/src/browser-clickonce.ts` validates HTTPS deployment URLs and
@@ -1006,6 +1013,7 @@ features default off.
 | `features.fileHistory` | `isFileHistoryEnabled()` | off |
 | `features.fileBlame` | `isFileBlameEnabled()` | off |
 | `features.browserFavorites` | `isBrowserFavoritesEnabled()` | off |
+| `features.browserSearchEngine` | `getBrowserSearchEngine()` (`off`/`google`/`bing`/`duckduckgo`) | off |
 | `features.quickAskSidenotes` | live server flag | — |
 ### Unified right panel
 
