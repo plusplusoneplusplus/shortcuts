@@ -40,6 +40,7 @@ fn failure(error: WhatsAppError, write: bool) -> MessagingError {
         } else {
             Delivery::NotAttempted
         },
+        ..MessagingError::new(code)
     }
 }
 

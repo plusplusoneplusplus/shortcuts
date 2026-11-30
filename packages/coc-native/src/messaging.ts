@@ -50,15 +50,51 @@ export interface MessagingConnector {
 
 export class MessagingError extends Error {
     override readonly name = 'MessagingError';
-    constructor(readonly code: MessagingErrorCode, readonly delivery: MessagingDelivery = 'NotAttempted') {
+    readonly retryable: Bindings.MessagingFailure['retryable'];
+    readonly retryAfterMs: Bindings.MessagingFailure['retryAfterMs'];
+    constructor(
+        readonly code: MessagingErrorCode,
+        readonly delivery: MessagingDelivery = 'NotAttempted',
+        retryable = false,
+        retryAfterMs?: number,
+    ) {
         super(`Messaging operation failed: ${code} (${delivery}).`);
+        this.retryable = delivery !== 'Unknown' && retryable;
+        this.retryAfterMs = delivery === 'Unknown' ? undefined : retryAfterMs;
     }
 }
 
+// Exhaustive against the generated enum so new Rust codes cannot be silently lost.
+const errorCodes = {
+    Disconnected: true, Configuration: true, Authentication: true, Permission: true,
+    NotFound: true, RateLimited: true, Rejected: true, Protocol: true, Network: true,
+    Invalid: true, SizeLimit: true, Unsupported: true, Storage: true, Connection: true,
+    Timeout: true, Cancelled: true, Closed: true, Send: true, Read: true, Download: true,
+} satisfies Record<MessagingErrorCode, true>;
+function isErrorCode(value: unknown): value is MessagingErrorCode {
+    return typeof value === 'string' && Object.hasOwn(errorCodes, value);
+}
+function isDelivery(value: unknown): value is MessagingDelivery {
+    return value === 'NotAttempted' || value === 'Rejected' || value === 'Unknown';
+}
 function decode(error: unknown): never {
     if (error instanceof NativeAddonLoadError || error instanceof MessagingError) throw error;
-    const match = /^\[messaging:([A-Za-z]+):(NotAttempted|Unknown)\]/.exec(error instanceof Error ? error.message : '');
-    if (match) throw new MessagingError(match[1] as MessagingErrorCode, match[2] as MessagingDelivery);
+    const message = error instanceof Error ? error.message : '';
+    if (message.startsWith('[messaging]')) {
+        let value: unknown;
+        try { value = JSON.parse(message.slice('[messaging]'.length)); } catch { /* Fail closed below. */ }
+        if (value && typeof value === 'object') {
+            const data = value as Record<string, unknown>;
+            if (isErrorCode(data.code) && isDelivery(data.delivery) && typeof data.retryable === 'boolean'
+                && (data.retryAfterMs == null || (typeof data.retryAfterMs === 'number'
+                    && Number.isInteger(data.retryAfterMs) && data.retryAfterMs >= 0 && data.retryAfterMs <= 0xffff_ffff))) {
+                throw new MessagingError(data.code, data.delivery, data.retryable, (data.retryAfterMs ?? undefined) as number | undefined);
+            }
+        }
+    }
+    // Accept the original safe envelope while older local binaries are rebuilt.
+    const match = /^\[messaging:([A-Za-z]+):(NotAttempted|Unknown)\]/.exec(message);
+    if (match && isErrorCode(match[1]) && isDelivery(match[2])) throw new MessagingError(match[1], match[2]);
     throw new MessagingError('Connection', 'Unknown');
 }
 

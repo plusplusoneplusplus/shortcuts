@@ -33,7 +33,7 @@ describe('native messaging contract', () => {
         expect(value.isConnected()).toBe(false);
         expect(value.getLastError()).toBeNull();
         expect(existsSync(sessionDir)).toBe(false);
-        await expect(value.send('123@g.us', 'hello', { replyToId: 'previous' })).rejects.toMatchObject({ code: 'Disconnected', delivery: 'NotAttempted' });
+        await expect(value.send('123@g.us', 'hello', { replyToId: 'previous' })).rejects.toMatchObject({ code: 'Disconnected', delivery: 'NotAttempted', retryable: false });
         await expect(value.listTargets()).rejects.toMatchObject({ code: 'Disconnected' });
         await value.stop();
         await value.stop();
@@ -74,10 +74,14 @@ describe('native messaging contract', () => {
             const failure = expect(first).rejects.toThrow();
             native.cancel(10);
             await failure;
-            await expect(native.listTargets(10)).rejects.toThrow(/\[messaging:Disconnected:NotAttempted\]/);
+            await expect(native.listTargets(10)).rejects.toThrow('[messaging]' + JSON.stringify({
+                code: 'Disconnected', delivery: 'NotAttempted', retryable: false, retryAfterMs: null,
+            }));
             await native.stop();
             native.dispose();
-            expect(() => native.send(11, '123@g.us', 'hello')).toThrow(/\[messaging:Closed:NotAttempted\]/);
+            expect(() => native.send(11, '123@g.us', 'hello')).toThrow('[messaging]' + JSON.stringify({
+                code: 'Closed', delivery: 'NotAttempted', retryable: false, retryAfterMs: null,
+            }));
         } finally { native.dispose(); }
     });
 });
@@ -113,6 +117,51 @@ describe('messaging event and cancellation boundary', () => {
         const value = connector('unused', { onMessage });
         return { value, onMessage, native: instance, emit: (event: Partial<Bindings.NativeMessagingEvent>) => callback({ generation: instance.generation, kind: 'message', ...event } as Bindings.NativeMessagingEvent) };
     }
+    it('preserves definite rejection and retry evidence without exposing provider details', async () => {
+        const { value, native } = synthetic();
+        native.send.mockRejectedValue(new Error('[messaging]' + JSON.stringify({
+            code: 'RateLimited', delivery: 'Rejected', retryable: true, retryAfterMs: 1500,
+            providerBody: 'private-token https://private.example/account',
+        })));
+        const error = await value.send('target', 'hello').catch(error => error as MessagingError);
+        expect(error).toBeInstanceOf(MessagingError);
+        expect(error).toMatchObject({ code: 'RateLimited', delivery: 'Rejected', retryable: true, retryAfterMs: 1500 });
+        expect(String(error)).not.toContain('private');
+        expect(error).not.toHaveProperty('providerBody');
+        expect(native.send).toHaveBeenCalledOnce();
+    });
+    it('discards retry evidence for unknown delivery and never replays the write', async () => {
+        const { value, native } = synthetic();
+        native.send.mockRejectedValue(new Error('[messaging]' + JSON.stringify({
+            code: 'Timeout', delivery: 'Unknown', retryable: true, retryAfterMs: 1000,
+        })));
+        await expect(value.send('target', 'hello')).rejects.toMatchObject({
+            code: 'Timeout', delivery: 'Unknown', retryable: false, retryAfterMs: undefined,
+        });
+        expect(native.send).toHaveBeenCalledOnce();
+    });
+    it.each([
+        'provider secret https://private.example/account',
+        '[messaging]{bad-json',
+        '[messaging]{"code":"privateToken","delivery":"Rejected","retryable":true}',
+        '[messaging]{"code":"Send","delivery":"Rejected","retryable":"true"}',
+        '[messaging]{"code":"Send","delivery":"Rejected","retryable":true,"retryAfterMs":-1}',
+        '[messaging]{"code":"Send","delivery":"Rejected","retryable":true,"retryAfterMs":4294967296}',
+        '[messaging:privateToken:Unknown]',
+    ])('fails closed on malformed error evidence: %s', async message => {
+        const { value, native } = synthetic();
+        native.send.mockRejectedValue(new Error(message));
+        const error = await value.send('target', 'hello').catch(error => error as MessagingError);
+        expect(error).toMatchObject({ code: 'Connection', delivery: 'Unknown', retryable: false, retryAfterMs: undefined });
+        expect(String(error)).toBe('MessagingError: Messaging operation failed: Connection (Unknown).');
+    });
+    it('decodes the original safe native envelope while rebuilding local addons', async () => {
+        const { value, native } = synthetic();
+        native.send.mockRejectedValue(new Error('[messaging:Unsupported:NotAttempted] safe failure'));
+        await expect(value.send('target', 'hello')).rejects.toMatchObject({
+            code: 'Unsupported', delivery: 'NotAttempted', retryable: false,
+        });
+    });
     it('keeps image acquisition lazy and rejects stale queued messages', async () => {
         const { value, onMessage, native, emit } = synthetic();
         const download = vi.fn(async () => Buffer.from('image'));

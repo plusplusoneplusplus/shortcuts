@@ -21,10 +21,8 @@ use std::{
 };
 
 fn error(value: MessagingError) -> Error {
-    Error::from_reason(format!(
-        "[messaging:{:?}:{:?}] Messaging operation failed.",
-        value.code, value.delivery
-    ))
+    // Serialize only the allowlisted neutral DTO, never a provider error source.
+    Error::from_reason(format!("[messaging]{}", serde_json::to_string(&value.safe()).unwrap()))
 }
 
 #[napi(object)]
@@ -221,6 +219,7 @@ impl Pending {
             error(MessagingError {
                 code: ErrorCode::Cancelled,
                 delivery: if write { Delivery::Unknown } else { Delivery::NotAttempted },
+                ..MessagingError::new(ErrorCode::Cancelled)
             })
         };
         tokio::select! {
