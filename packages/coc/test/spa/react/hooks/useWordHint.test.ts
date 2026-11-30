@@ -23,6 +23,17 @@ describe('useWordHint', () => {
         expect(result.current.accept()).toBe('see you tomorrow');
     });
 
+    it('hints software terms from the cspell list', async () => {
+        const { result } = renderHook(() => useWordHint({ text: 'add a webho', cursorPos: 11, enabled: true }));
+        await waitFor(() => expect(result.current.completion).toBe('ok'));
+    });
+
+    it('ranks English words above software terms', async () => {
+        // `feedbabe` (tech) sorts before `feedback` (English); rank must win.
+        const { result } = renderHook(() => useWordHint({ text: 'feedb', cursorPos: 5, enabled: true }));
+        await waitFor(() => expect(result.current.completion).toBe('ack'));
+    });
+
     it('returns empty when disabled', async () => {
         const { result, rerender } = renderHook(
             ({ enabled }) => useWordHint({ text: 'tomo', cursorPos: 4, enabled }),

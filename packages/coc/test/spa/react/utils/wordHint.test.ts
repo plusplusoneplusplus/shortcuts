@@ -11,6 +11,7 @@ import {
     MIN_WORD_HINT_PREFIX,
 } from '../../../../src/server/spa/client/react/utils/wordHint';
 import { ENGLISH_WORDS } from '../../../../src/server/spa/client/react/data/english-words';
+import { TECH_WORDS } from '../../../../src/server/spa/client/react/data/tech-words';
 
 // Frequency order: earlier = more common.
 const dict = buildWordHintDictionary([
@@ -103,5 +104,23 @@ describe('bundled English word list', () => {
         expect(computeWordHint('the', 3, real)).toBe('');
         expect(computeWordHint('con', 3, real)).toBe('');
         expect(computeWordHint('Impl', 4, real)).toBe(''); // 7 matches
+    });
+});
+
+describe('bundled tech word list', () => {
+    const english = buildWordHintDictionary(ENGLISH_WORDS);
+    const tech = buildWordHintDictionary(TECH_WORDS);
+
+    it('holds hintable lowercase words not already in the English list', () => {
+        expect(tech.sorted.length).toBeGreaterThan(3000);
+        expect(tech.sorted.every(w => /^[a-z]{5,}$/.test(w))).toBe(true);
+        expect(tech.sorted.filter(w => english.rank.has(w))).toEqual([]);
+    });
+
+    it('ranks after every English word when appended', () => {
+        const merged = buildWordHintDictionary(`${ENGLISH_WORDS}\n${TECH_WORDS}`);
+        expect(merged.rank.get('the')).toBe(0);
+        expect(merged.rank.get('kubernetes')).toBeGreaterThanOrEqual(english.sorted.length);
+        expect(computeWordHint('deploy to kuberne', 17, merged)).toBe('tes');
     });
 });

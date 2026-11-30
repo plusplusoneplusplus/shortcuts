@@ -26,6 +26,8 @@ import { createPortal } from 'react-dom';
 import { CopySectionBtn } from '../ui/CopySectionBtn';
 import { useCodeBlockActions } from '../hooks/ui/useCodeBlockActions';
 import { useMermaid } from '../hooks/ui/useMermaid';
+import { useUnifiedPanelHostForChat } from '../features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { openUnifiedMermaidTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { useSvgFences } from './svg/useSvgFences';
 import { extractTablesFromHtml, type ExtractedTable } from './extractTablesFromHtml';
 import { InteractiveTable } from './InteractiveTable';
@@ -104,7 +106,18 @@ export function MarkdownView({ html, sectionMarkdown, fullMarkdown, hideSectionC
     const { lightboxSrc, openFromTarget, closeLightbox } = useInlineImageLightbox();
 
     useCodeBlockActions(containerRef, [html, conversationOwnerKey, wsId, chatId]);
-    useMermaid(containerRef, html);
+    // A chat diagram can open in the right panel only when that panel shows this chat.
+    const panelHost = useUnifiedPanelHostForChat(chatId);
+    const openMermaidInPanel = React.useMemo(
+        () => panelHost === null ? null : (source: string) => {
+            openUnifiedMermaidTab(panelHost.workspaceId, source, {
+                ownerWorkspaceId: wsId ?? panelHost.workspaceId,
+                chatId: panelHost.chatId,
+            });
+        },
+        [panelHost, wsId],
+    );
+    useMermaid(containerRef, html, openMermaidInPanel);
     useSvgFences(containerRef, html);
 
     useEffect(() => {

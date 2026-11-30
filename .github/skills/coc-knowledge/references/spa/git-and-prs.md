@@ -206,7 +206,10 @@ Commit and branch review use `GitFileReview`; inline PR files use `PrFilesPanel`
 a chat's captured changes use `WhisperDiffPanel` (no transport; see
 [chat-conversation.md](chat-conversation.md)). All adapt to `ReviewFiles`, which owns search, kind/status/viewed filters,
 selection, directory/tree/flat layouts, overview, progress and the narrow drawer.
-`reviewFileTree` supplies sorted compact directory trees. Typed render, row metadata
+`reviewFileTree` supplies sorted compact directory trees. The directory layout
+shows the folder prefix shared by all groups once (`commonReviewDirectory`),
+labels headers relative to it, and drops the repeated folder subline from rows
+(renames keep `old → new`; flat rows keep their folder). Typed render, row metadata
 and drag capabilities keep Git revision attachments and PR classification/visited
 markers consumer-owned. Optional file IDs separate selection from displayed paths;
 mutable hosts can guard navigation and retain selection while an editor is dirty.

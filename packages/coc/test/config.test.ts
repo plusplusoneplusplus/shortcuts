@@ -1278,6 +1278,7 @@ timeout: 300
                 '  browserTabShortcuts: false',
                 '  chatScopedBrowserTabs: true',
                 '  browserFavorites: true',
+                '  browserSearchEngine: bing',
                 '  htmlPageTab: false',
                 '  chatStyleSelector: true',
                 '  defaultChatStyle: direct',
@@ -1325,6 +1326,7 @@ timeout: 300
             expect(result.resolved.features.browserTabShortcuts).toBe(false);
             expect(result.resolved.features.chatScopedBrowserTabs).toBe(true);
             expect(result.resolved.features.browserFavorites).toBe(true);
+            expect(result.resolved.features.browserSearchEngine).toBe('bing');
             expect(result.resolved.features.fileHistory).toBe(true);
             expect(result.resolved.features.fileBlame).toBe(true);
             expect(result.resolved.browserControl.navigationApprovalEnabled).toBe(false);
@@ -1644,6 +1646,7 @@ timeout: 300
                     "binaryFileReveal": true,
                     "botManagedConversations": false,
                     "browserFavorites": false,
+                    "browserSearchEngine": "off",
                     "browserTabShortcuts": true,
                     "chatFolders": false,
                     "chatHistoryPaging": true,
@@ -1917,6 +1920,7 @@ timeout: 300
                   "features.binaryFileReveal": "default",
                   "features.botManagedConversations": "default",
                   "features.browserFavorites": "default",
+                  "features.browserSearchEngine": "default",
                   "features.browserTabShortcuts": "default",
                   "features.chatFolders": "default",
                   "features.chatHistoryPaging": "default",

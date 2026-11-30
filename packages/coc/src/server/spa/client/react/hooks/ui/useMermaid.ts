@@ -7,37 +7,24 @@ import { useEffect, useRef } from 'react';
 import { escapeHtmlText as escapeHtmlForMermaid } from '@plusplusoneplusplus/tiptap-kit/html';
 import { applyMermaidTheme, ensureMermaid, getMermaidRuntime } from '@plusplusoneplusplus/tiptap-kit/mermaid';
 
-const MIN_ZOOM = 0.25;
+const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
+/** Horizontal padding of `.task-mermaid-svg-wrapper` (16px each side). */
+const WRAPPER_PADDING = 32;
 
 function buildToolbarHTML(): string {
     return '<div class="task-mermaid-toolbar">' +
         '<button class="task-mermaid-btn task-mermaid-toggle" title="Toggle source/preview">Source</button>' +
-        '<button class="task-mermaid-btn task-mermaid-zoom-out" title="Zoom out">\u2212</button>' +
+        '<button class="task-mermaid-btn task-mermaid-zoom-out" title="Zoom out">−</button>' +
         '<span class="task-mermaid-zoom-level">100%</span>' +
         '<button class="task-mermaid-btn task-mermaid-zoom-in" title="Zoom in">+</button>' +
-        '<button class="task-mermaid-btn task-mermaid-zoom-reset" title="Reset view">\u27F2</button>' +
-        '<button class="task-mermaid-btn task-mermaid-collapse" title="Collapse">\u25BC</button>' +
+        '<button class="task-mermaid-btn task-mermaid-zoom-actual" title="Actual size (100%)">1:1</button>' +
+        '<button class="task-mermaid-btn task-mermaid-zoom-fit" title="Fit to width">Fit</button>' +
+        '<button class="task-mermaid-btn task-mermaid-fullscreen-toggle" title="Full screen">⤢</button>' +
+        '<button class="task-mermaid-btn task-mermaid-open-panel" title="Open in side panel" hidden>Open in panel ↗</button>' +
+        '<button class="task-mermaid-btn task-mermaid-collapse" title="Collapse">▼</button>' +
         '</div>';
-}
-
-interface ZoomState {
-    scale: number;
-    translateX: number;
-    translateY: number;
-    isDragging: boolean;
-    dragStartX: number;
-    dragStartY: number;
-    lastTX: number;
-    lastTY: number;
-}
-
-function applyTransform(svgWrapper: HTMLElement, state: ZoomState, container: Element): void {
-    svgWrapper.style.transform =
-        'translate(' + state.translateX + 'px, ' + state.translateY + 'px) scale(' + state.scale + ')';
-    const display = container.querySelector('.task-mermaid-zoom-level');
-    if (display) display.textContent = Math.round(state.scale * 100) + '%';
 }
 
 function transformContainer(container: HTMLElement): void {
@@ -68,128 +55,141 @@ function transformContainer(container: HTMLElement): void {
         '</div>';
 }
 
+/**
+ * Natural (unscaled) size of a rendered diagram. Mermaid emits `width="100%"`
+ * plus `max-width` for most diagram types, which collapses to the 300px SVG
+ * fallback inside a shrink-to-fit wrapper, so the viewBox is the source of truth.
+ */
+export function getMermaidNaturalSize(svg: SVGSVGElement): { width: number; height: number } | null {
+    const parts = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+        return { width: parts[2], height: parts[3] };
+    }
+    const width = parseFloat(svg.getAttribute('width') || '');
+    const height = parseFloat(svg.getAttribute('height') || '');
+    if (width > 0 && height > 0 && !/%/.test(svg.getAttribute('width') || '')) {
+        return { width, height };
+    }
+    return null;
+}
+
+/** Scale that fits `naturalWidth` into the viewport; never enlarges. 1 when the viewport has no width yet. */
+export function getMermaidFitScale(naturalWidth: number, viewportWidth: number): number {
+    const available = viewportWidth - WRAPPER_PADDING;
+    if (naturalWidth <= 0 || available <= 0) return 1;
+    return Math.max(MIN_ZOOM, Math.min(1, available / naturalWidth));
+}
+
+/**
+ * Zoom resizes the SVG itself (not a CSS transform), so the viewport grows with
+ * the diagram up to its max-height and scrolls past it.
+ */
 function setupZoomPan(container: HTMLElement): void {
     const viewport = container.querySelector('.task-mermaid-viewport') as HTMLElement | null;
-    const svgWrapper = container.querySelector('.task-mermaid-svg-wrapper') as HTMLElement | null;
-    if (!viewport || !svgWrapper) return;
+    const svg = container.querySelector('.task-mermaid-svg-wrapper svg') as SVGSVGElement | null;
+    if (!viewport || !svg) return;
+    const natural = getMermaidNaturalSize(svg);
+    if (!natural) return;
 
-    // Prevent browser default pinch-zoom on mermaid content
-    const mermaidContent = container.querySelector('.mermaid-content') as HTMLElement | null;
-    if (mermaidContent) {
-        mermaidContent.style.touchAction = 'none';
-    }
+    svg.removeAttribute('width');
+    svg.removeAttribute('height');
+    svg.style.maxWidth = 'none';
 
-    const state: ZoomState = {
-        scale: 1, translateX: 0, translateY: 0,
-        isDragging: false, dragStartX: 0, dragStartY: 0, lastTX: 0, lastTY: 0,
+    // One-finger scroll stays native; two-finger pinch zooms the diagram.
+    viewport.style.touchAction = 'pan-x pan-y';
+
+    let scale = 1;
+    const setScale = (next: number, anchor?: { x: number; y: number }) => {
+        next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next));
+        const ratio = next / scale;
+        const ax = anchor?.x ?? viewport.clientWidth / 2;
+        const ay = anchor?.y ?? viewport.clientHeight / 2;
+        const left = (viewport.scrollLeft + ax) * ratio - ax;
+        const top = (viewport.scrollTop + ay) * ratio - ay;
+        scale = next;
+        svg.style.width = natural.width * scale + 'px';
+        svg.style.height = natural.height * scale + 'px';
+        viewport.scrollLeft = left;
+        viewport.scrollTop = top;
+        const display = container.querySelector('.task-mermaid-zoom-level');
+        if (display) display.textContent = Math.round(scale * 100) + '%';
     };
+    const fit = () => setScale(getMermaidFitScale(natural.width, viewport.clientWidth));
+    fit();
 
-    container.querySelector('.task-mermaid-zoom-in')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        state.scale = Math.min(MAX_ZOOM, state.scale + ZOOM_STEP);
-        applyTransform(svgWrapper, state, container);
-    });
+    const onClick = (selector: string, handler: () => void) => {
+        container.querySelector(selector)?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            handler();
+        });
+    };
+    onClick('.task-mermaid-zoom-in', () => setScale(scale + ZOOM_STEP));
+    onClick('.task-mermaid-zoom-out', () => setScale(scale - ZOOM_STEP));
+    onClick('.task-mermaid-zoom-actual', () => setScale(1));
+    onClick('.task-mermaid-zoom-fit', fit);
 
-    container.querySelector('.task-mermaid-zoom-out')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        state.scale = Math.max(MIN_ZOOM, state.scale - ZOOM_STEP);
-        applyTransform(svgWrapper, state, container);
-    });
-
-    container.querySelector('.task-mermaid-zoom-reset')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        state.scale = 1;
-        state.translateX = 0;
-        state.translateY = 0;
-        applyTransform(svgWrapper, state, container);
-    });
+    const fullscreenBtn = container.querySelector('.task-mermaid-fullscreen-toggle') as HTMLElement | null;
+    const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') setFullscreen(false);
+    };
+    const setFullscreen = (on: boolean) => {
+        container.classList.toggle('task-mermaid-fullscreen', on);
+        if (fullscreenBtn) {
+            fullscreenBtn.textContent = on ? '✕' : '⤢';
+            fullscreenBtn.title = on ? 'Exit full screen (Esc)' : 'Full screen';
+        }
+        if (on) document.addEventListener('keydown', onKeyDown);
+        else document.removeEventListener('keydown', onKeyDown);
+        fit();
+    };
+    onClick('.task-mermaid-fullscreen-toggle', () =>
+        setFullscreen(!container.classList.contains('task-mermaid-fullscreen')));
 
     viewport.addEventListener('wheel', (e: WheelEvent) => {
         if (!e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
         e.stopPropagation();
-        const delta = e.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP;
-        const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, state.scale + delta));
-        if (newScale !== state.scale) {
-            const rect = viewport.getBoundingClientRect();
-            const mx = e.clientX - rect.left;
-            const my = e.clientY - rect.top;
-            const px = (mx - state.translateX) / state.scale;
-            const py = (my - state.translateY) / state.scale;
-            state.scale = newScale;
-            state.translateX = mx - px * state.scale;
-            state.translateY = my - py * state.scale;
-            applyTransform(svgWrapper, state, container);
-        }
+        const rect = viewport.getBoundingClientRect();
+        setScale(scale + (e.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP), {
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top,
+        });
     }, { passive: false });
 
+    // Mouse drag scrolls the viewport.
+    let drag: { x: number; y: number; left: number; top: number } | null = null;
     viewport.addEventListener('mousedown', (e: MouseEvent) => {
         if (e.button !== 0) return;
-        state.isDragging = true;
-        state.dragStartX = e.clientX;
-        state.dragStartY = e.clientY;
-        state.lastTX = state.translateX;
-        state.lastTY = state.translateY;
+        drag = { x: e.clientX, y: e.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
         viewport.classList.add('task-mermaid-dragging');
         e.preventDefault();
     });
-
     document.addEventListener('mousemove', (e: MouseEvent) => {
-        if (!state.isDragging) return;
-        state.translateX = state.lastTX + (e.clientX - state.dragStartX);
-        state.translateY = state.lastTY + (e.clientY - state.dragStartY);
-        applyTransform(svgWrapper, state, container);
+        if (!drag) return;
+        viewport.scrollLeft = drag.left - (e.clientX - drag.x);
+        viewport.scrollTop = drag.top - (e.clientY - drag.y);
     });
-
     document.addEventListener('mouseup', () => {
-        if (!state.isDragging) return;
-        state.isDragging = false;
+        if (!drag) return;
+        drag = null;
         viewport.classList.remove('task-mermaid-dragging');
     });
 
-    // Touch: single-finger pan, two-finger pinch-to-zoom
-    let touchStartDistance = 0;
-    let touchStartScale = 1;
-    let singleTouchStart: { x: number; y: number } | null = null;
-
-    function getTouchDistance(e: TouchEvent): number {
-        const t = e.touches;
-        return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-    }
-
+    let pinch: { distance: number; scale: number } | null = null;
+    const touchDistance = (t: TouchList) =>
+        Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
     viewport.addEventListener('touchstart', (e: TouchEvent) => {
-        if (e.touches.length === 2) {
-            e.preventDefault();
-            touchStartDistance = getTouchDistance(e);
-            touchStartScale = state.scale;
-            singleTouchStart = null;
-        } else if (e.touches.length === 1) {
-            singleTouchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-            state.lastTX = state.translateX;
-            state.lastTY = state.translateY;
-        }
+        if (e.touches.length !== 2) return;
+        e.preventDefault();
+        pinch = { distance: touchDistance(e.touches), scale };
     }, { passive: false });
-
     viewport.addEventListener('touchmove', (e: TouchEvent) => {
-        if (e.touches.length === 2) {
-            e.preventDefault();
-            const dist = getTouchDistance(e);
-            const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, touchStartScale * (dist / touchStartDistance)));
-            if (newScale !== state.scale) {
-                state.scale = newScale;
-                applyTransform(svgWrapper, state, container);
-            }
-        } else if (e.touches.length === 1 && singleTouchStart) {
-            const dx = e.touches[0].clientX - singleTouchStart.x;
-            const dy = e.touches[0].clientY - singleTouchStart.y;
-            state.translateX = state.lastTX + dx;
-            state.translateY = state.lastTY + dy;
-            applyTransform(svgWrapper, state, container);
-        }
+        if (e.touches.length !== 2 || !pinch || pinch.distance === 0) return;
+        e.preventDefault();
+        setScale(pinch.scale * (touchDistance(e.touches) / pinch.distance));
     }, { passive: false });
-
     viewport.addEventListener('touchend', () => {
-        singleTouchStart = null;
+        pinch = null;
     });
 }
 
@@ -224,21 +224,40 @@ function setupCollapse(container: HTMLElement): void {
         const collapsed = contentDiv.style.display === 'none';
         if (collapsed) {
             contentDiv.style.display = '';
-            collapseBtn.textContent = '\u25BC';
+            collapseBtn.textContent = '▼';
             collapseBtn.title = 'Collapse';
         } else {
             contentDiv.style.display = 'none';
-            collapseBtn.textContent = '\u25B6';
+            collapseBtn.textContent = '▶';
             collapseBtn.title = 'Expand';
         }
     });
 }
 
-async function initMermaid(root: HTMLElement): Promise<void> {
+/** Opens one diagram's source elsewhere (the right panel); null hides the button. */
+export type MermaidOpenHandler = (source: string) => void;
+
+function syncOpenButtons(root: HTMLElement, visible: boolean): void {
+    root.querySelectorAll<HTMLElement>('.task-mermaid-open-panel').forEach((btn) => {
+        btn.hidden = !visible;
+    });
+}
+
+function setupOpenInPanel(container: HTMLElement, getOpenHandler: () => MermaidOpenHandler | null): void {
+    const btn = container.querySelector('.task-mermaid-open-panel') as HTMLElement | null;
+    const source = container.querySelector('.task-mermaid-source-view code')?.textContent ?? '';
+    btn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        getOpenHandler()?.(source);
+    });
+}
+
+async function initMermaid(root: HTMLElement, getOpenHandler: () => MermaidOpenHandler | null = () => null): Promise<void> {
     const containers = root.querySelectorAll('.mermaid-container:not([data-mermaid-ready])');
     if (containers.length === 0) return;
 
     containers.forEach((c) => transformContainer(c as HTMLElement));
+    syncOpenButtons(root, getOpenHandler() !== null);
 
     try {
         await ensureMermaid();
@@ -265,23 +284,37 @@ async function initMermaid(root: HTMLElement): Promise<void> {
         setupZoomPan(el);
         setupSourceToggle(el);
         setupCollapse(el);
+        setupOpenInPanel(el, getOpenHandler);
     });
 }
 
 // ── Hook ───────────────────────────────────────────────────────────────
 
-export function useMermaid(rootRef: React.RefObject<HTMLElement | null>, contentKey?: unknown): void {
+export function useMermaid(
+    rootRef: React.RefObject<HTMLElement | null>,
+    contentKey?: unknown,
+    onOpenInPanel: MermaidOpenHandler | null = null,
+): void {
     const initDone = useRef(false);
+    const openHandlerRef = useRef(onOpenInPanel);
+    openHandlerRef.current = onOpenInPanel;
+    const getOpenHandler = () => openHandlerRef.current;
+    const canOpen = onOpenInPanel !== null;
 
     useEffect(() => {
         const el = rootRef.current;
         if (!el) return;
         initDone.current = false;
 
-        initMermaid(el).then(() => {
+        initMermaid(el, getOpenHandler).then(() => {
             initDone.current = true;
         }).catch(() => { /* error already shown in container */ });
     }, [rootRef.current, contentKey]);
+
+    // The panel host can appear or go away without a content change.
+    useEffect(() => {
+        if (rootRef.current) syncOpenButtons(rootRef.current, canOpen);
+    }, [rootRef.current, contentKey, canOpen]);
 
     // Theme change observer
     useEffect(() => {
@@ -295,7 +328,7 @@ export function useMermaid(rootRef: React.RefObject<HTMLElement | null>, content
                             c.removeAttribute('data-mermaid-ready');
                             c.removeAttribute('data-mermaid-transformed');
                         });
-                        initMermaid(el).catch(() => {});
+                        initMermaid(el, getOpenHandler).catch(() => {});
                     }
                     break;
                 }

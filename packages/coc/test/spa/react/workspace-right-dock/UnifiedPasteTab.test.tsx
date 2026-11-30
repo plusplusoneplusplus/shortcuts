@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { Editor } from '@tiptap/core';
 import { RichEditorCore } from '../../../../src/server/spa/client/react/features/notes/editor/RichEditorCore';
 import { UnifiedTabView } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedTabView';
-import { clearPasteSnapshots, pasteOpenInput, storePasteSnapshot } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPasteTabs';
+import { clearPasteSnapshots, mermaidOpenInput, pasteOpenInput, storePasteSnapshot } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPasteTabs';
 
 vi.mock('../../../../src/server/spa/client/react/hooks/useLinkHandlers', () => ({ useLinkHandlers: () => [{}] }));
 const copy = vi.fn().mockResolvedValue(undefined);
@@ -84,5 +84,37 @@ describe('paste tab read-only markdown', () => {
         await waitFor(() => expect(container.querySelector('.ProseMirror')).toHaveAttribute('contenteditable', 'true'));
         act(() => { editor!.commands.setContent('<p>editable note</p>'); });
         expect(change).toHaveBeenCalled();
+    });
+});
+
+describe('Mermaid diagram tab', () => {
+    afterEach(() => { delete (globalThis as any).mermaid; });
+
+    it('renders the stored diagram with the Mermaid toolbar and no paste actions', async () => {
+        (globalThis as any).mermaid = {
+            initialize: vi.fn(),
+            run: vi.fn(async ({ nodes }: { nodes: NodeListOf<Element> }) => {
+                nodes.forEach(node => { node.innerHTML = '<svg viewBox="0 0 400 200"></svg>'; });
+            }),
+        };
+        const source = 'graph TD\n  A --> B';
+        const descriptor = mermaidOpenInput(source, { ownerWorkspaceId: 'member', chatId: 'chat-1' });
+        storePasteSnapshot('group', descriptor.resourceId, source);
+        const { container } = render(<UnifiedTabView tab={{ ...descriptor, id: 'mermaid-tab' }}
+            scopeWorkspaceId="group" onClose={vi.fn()} />);
+        const tab = screen.getByTestId('unified-mermaid-tab');
+        await waitFor(() => expect(tab.querySelector('.mermaid-container[data-mermaid-ready]')).toBeTruthy());
+        expect(tab.querySelector('.task-mermaid-source-view code')?.textContent).toBe(source);
+        expect(tab.querySelector('.task-mermaid-svg-wrapper svg')).toBeTruthy();
+        // No chat panel host here, so the diagram cannot reopen itself.
+        expect((tab.querySelector('.task-mermaid-open-panel') as HTMLButtonElement).hidden).toBe(true);
+        expect(screen.queryByRole('button', { name: 'Copy full content' })).toBeNull();
+        expect(container.querySelector('.ProseMirror')).toBeNull();
+    });
+
+    it('reports a missing diagram snapshot', () => {
+        const descriptor = mermaidOpenInput('graph TD', { ownerWorkspaceId: 'member', chatId: 'chat' });
+        render(<UnifiedTabView tab={{ ...descriptor, id: 'mermaid-tab' }} scopeWorkspaceId="group" onClose={vi.fn()} />);
+        expect(screen.getByText('This diagram is no longer available.')).toBeTruthy();
     });
 });

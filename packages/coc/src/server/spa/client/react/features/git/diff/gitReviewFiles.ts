@@ -34,3 +34,12 @@ export function groupReviewFiles(files: FileChange[]) {
         directory, files: [...entries].sort((a, b) => a.path.localeCompare(b.path)),
     }));
 }
+/** Folder prefix shared by every directory, leaving at least one segment for each group header ('' when none). */
+export function commonReviewDirectory(directories: string[]): string {
+    const parts = directories.map(directory => directory === '.' ? [] : directory.split('/'));
+    if (!parts.length) return '';
+    const limit = Math.min(...parts.map(segments => segments.length)) - 1;
+    let shared = 0;
+    while (shared < limit && parts.every(segments => segments[shared] === parts[0][shared])) shared++;
+    return parts[0].slice(0, shared).join('/');
+}

@@ -27,7 +27,7 @@
  * without revealing the dock, so submitting a collapsed draft keeps it collapsed.
  */
 
-import { pasteOpenInput, storePasteSnapshot } from './unifiedPasteTabs';
+import { mermaidOpenInput, pasteOpenInput, storePasteSnapshot } from './unifiedPasteTabs';
 import { openWorkspaceDock } from '../WorkspaceDockToggle';
 import { readUnifiedPanelState, writeUnifiedPanelState } from './unifiedPanelStore';
 import {
@@ -93,6 +93,17 @@ export function openUnifiedPasteTab(
 ): string {
     const input = pasteOpenInput(content, context);
     storePasteSnapshot(workspaceId, input.resourceId, content);
+    return openUnifiedPanelTab(workspaceId, input);
+}
+
+/** Open one Mermaid diagram source as a temporary, closable panel tab. */
+export function openUnifiedMermaidTab(
+    workspaceId: string,
+    source: string,
+    context: Pick<OpenUnifiedTabInput, 'ownerWorkspaceId' | 'ownerRoutingRef' | 'chatId' | 'repoLabel'>,
+): string {
+    const input = mermaidOpenInput(source, context);
+    storePasteSnapshot(workspaceId, input.resourceId, source);
     return openUnifiedPanelTab(workspaceId, input);
 }
 

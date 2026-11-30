@@ -15,7 +15,8 @@ import { BrowserDemoReview } from '../../../shared/file-path/BrowserDemoReview';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { BrowserControlBadge } from '../../../shared/file-path/BrowserControlBadge';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
-import { normalizeBrowserUrl } from './unifiedBrowserTabs';
+import { resolveTypedBrowserAddress } from './unifiedBrowserTabs';
+import { getBrowserSearchEngine } from '../../../utils/config';
 import { formatCocAddress, isCocAddressText, parseCocAddress, type CocAddress, type CocPage } from './unifiedPanelAddresses';
 import { UnifiedCocPage } from './UnifiedCocPage';
 import { NativeViewNavButtons, NativeViewTab, nativeViewToolbar, nativeViewToolbarButton as toolbarButton } from './NativeViewTab';
@@ -372,7 +373,7 @@ export function UnifiedBrowserTab({
             return formatCocAddress(entry.address);
         }
         initialPending.current = false;
-        const result = normalizeBrowserUrl(address);
+        const result = resolveTypedBrowserAddress(address, getBrowserSearchEngine());
         if (!result.ok) {
             setError(result.reason);
             return;

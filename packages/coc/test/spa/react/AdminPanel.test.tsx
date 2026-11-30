@@ -1757,6 +1757,7 @@ describe('AdminPanel', () => {
                 'features.browserTabShortcuts': true,
                 'features.chatScopedBrowserTabs': false,
                 'features.browserFavorites': false,
+                'features.browserSearchEngine': 'off',
                 'features.sensitiveInput': false,
             });
             await waitFor(() => expect((screen.getByTestId('settings-tab-features-browser-save') as HTMLButtonElement).disabled).toBe(true));

@@ -152,6 +152,8 @@ interface DashboardConfig {
     chatScopedBrowserTabsEnabled?: boolean;
     /** Whether the desktop browser toolbar shows the favorites star menu. Default false. */
     browserFavoritesEnabled?: boolean;
+    /** Search engine for non-URL text typed in the browser address bar. Default off. */
+    browserSearchEngine?: 'off' | 'google' | 'bing' | 'duckduckgo';
     /** Whether the owning server allows confirmed permanent Explorer deletion. Default true. */
     explorerDeleteEnabled?: boolean;
     /** Desktop: whether local .html/.htm chat links open as a rendered page tab. Default true. */
@@ -403,6 +405,14 @@ export function isChatScopedBrowserTabsEnabled(): boolean {
 /** Desktop browser favorites and most-visited star menu (`features.browserFavorites`); off unless the server says on. */
 export function isBrowserFavoritesEnabled(): boolean {
     return getConfig().browserFavoritesEnabled === true;
+}
+
+export type BrowserSearchEngine = 'off' | 'google' | 'bing' | 'duckduckgo';
+
+/** Engine for non-URL text typed in the browser address bar (`features.browserSearchEngine`); off unless the server names one. */
+export function getBrowserSearchEngine(): BrowserSearchEngine {
+    const engine = getConfig().browserSearchEngine;
+    return engine === 'google' || engine === 'bing' || engine === 'duckduckgo' ? engine : 'off';
 }
 
 /** Rendered Markdown in unified right-panel file tabs (`features.markdownPanelPreview`); on unless the server says off. */

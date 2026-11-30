@@ -4,7 +4,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { GitFileReview, NAV_WIDTH_STORAGE_KEY } from '../../../../src/server/spa/client/react/features/git/diff/GitFileReview';
-import { filterReviewFiles, groupReviewFiles, reviewFileKind } from '../../../../src/server/spa/client/react/features/git/diff/gitReviewFiles';
+import { commonReviewDirectory, filterReviewFiles, groupReviewFiles, reviewFileKind } from '../../../../src/server/spa/client/react/features/git/diff/gitReviewFiles';
 import type { DiffSource } from '../../../../src/server/spa/client/react/features/git/diff/diffSource';
 import { gitReviewFileControl, openGitReviewFileMenu } from '../../helpers/gitReviewFileMenu';
 
@@ -56,6 +56,29 @@ describe('compact focused Git review', () => {
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'OLD/NAME' } });
         expect(nav().querySelectorAll('[data-file-path]')).toHaveLength(1);
         expect(panel.mock.calls.at(-1)![0].filePath).toBe('src/a.ts');
+    });
+    it('shows the shared folder once and group headers relative to it, without repeating folders on rows', () => {
+        const nested = [
+            { path: 'packages/conn/src/shared/messaging/index.ts', status: 'M' },
+            { path: 'packages/conn/src/whatsapp/connector.ts', status: 'A' },
+            { path: 'packages/conn/test/shared/messaging.test.ts', status: 'M' },
+            { path: 'packages/conn/src/whatsapp/new.ts', oldPath: 'packages/conn/src/old.ts', status: 'R100' },
+        ];
+        render(<GitFileReview {...props} files={nested} />);
+        expect(screen.getByTestId('git-review-group-root')).toHaveTextContent('packages/conn/');
+        const headers = Array.from(nav().querySelectorAll('.git-review-directory'));
+        expect(headers.map(header => header.querySelector('span[title]')?.textContent)).toEqual(['src/shared/messaging', 'src/whatsapp', 'test/shared']);
+        expect(headers.map(header => header.getAttribute('aria-label'))).toContain('packages/conn/src/whatsapp 2 files');
+        expect(nav().querySelector('[data-file-path="packages/conn/src/whatsapp/connector.ts"] small')).toBeNull();
+        expect(nav().querySelector('[data-file-path="packages/conn/src/whatsapp/new.ts"] small')?.textContent).toBe('packages/conn/src/old.ts → packages/conn/src/whatsapp');
+        fireEvent.click(screen.getByRole('button', { name: 'Flat', exact: true }));
+        expect(screen.queryByTestId('git-review-group-root')).toBeNull();
+        expect(nav().querySelector('[data-file-path="packages/conn/src/whatsapp/connector.ts"] small')?.textContent).toBe('packages/conn/src/whatsapp');
+    });
+    it('omits the shared folder line when groups share no folder', () => {
+        render(<GitFileReview {...props} />);
+        expect(screen.queryByTestId('git-review-group-root')).toBeNull();
+        expect(within(nav()).getByRole('button', { name: /src 2/ }).querySelector('span[title]')?.textContent).toBe('src');
     });
     it('applies kind/status filters to the diff and cross-file navigation', () => {
         render(<GitFileReview {...props} />);
@@ -517,6 +540,15 @@ describe('review metadata model', () => {
         expect(reviewFileKind('README.md')).toBe('docs');
         expect(reviewFileKind('src/a.ts')).toBe('source');
         expect(groupReviewFiles([{ path: 'z.ts', status: 'M' }])[0].directory).toBe('.');
+    });
+    it('finds the shared folder by whole segments and keeps one segment per header', () => {
+        expect(commonReviewDirectory(['a/b/c', 'a/b/d/e'])).toBe('a/b');
+        expect(commonReviewDirectory(['a/bc', 'a/bd'])).toBe('a');
+        expect(commonReviewDirectory(['a/b', 'a/b/c'])).toBe('a');
+        expect(commonReviewDirectory(['a/b/c'])).toBe('a/b');
+        expect(commonReviewDirectory(['.', 'a/b'])).toBe('');
+        expect(commonReviewDirectory(['src', 'test'])).toBe('');
+        expect(commonReviewDirectory([])).toBe('');
     });
     it('preserves rename/deletion metadata and does not mutate input ordering', () => {
         const before = files.map(file => file.path);

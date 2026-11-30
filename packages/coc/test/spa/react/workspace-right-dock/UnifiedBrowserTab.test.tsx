@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UnifiedBrowserTab } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab';
 import { useNativeViewPlacement } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/useNativeViewPlacement';
 import type { BrowserDemoState, BrowserHistoryResult, DesktopBrowserBridge } from '../../../../src/server/spa/client/react/shared/file-path/browser-bridge';
+import { applyRuntimeConfigPatch } from '../../../../src/server/spa/client/react/utils/config';
 import { resetBrowserDemosForTest } from '../../../../src/server/spa/client/react/shared/file-path/browser-demo';
 
 const mocks = vi.hoisted(() => ({ bridge: undefined as DesktopBrowserBridge | undefined }));
@@ -210,6 +211,28 @@ describe('browser tab engine-neutral controls', () => {
         expect(screen.getByRole('alert')).toHaveTextContent('not supported');
         expect(address.value).toBe('javascript:alert(1)');
         expect(onNavigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('searches typed text with the configured engine and rejects it when search is off', async () => {
+        const onNavigate = vi.fn();
+        render(<UnifiedBrowserTab tabId="blank" viewId="blank-view" sessionKey="workspace-a" active visible
+            onNavigate={onNavigate} onPageState={vi.fn()} />);
+        const address = screen.getByLabelText('Address') as HTMLInputElement;
+        await userEvent.keyboard('whatsapp-rust github{Enter}');
+        expect(screen.getByRole('alert')).toHaveTextContent('Not a URL');
+        expect(onNavigate).not.toHaveBeenCalled();
+        applyRuntimeConfigPatch({ browserSearchEngine: 'bing' });
+        try {
+            await userEvent.clear(address);
+            await userEvent.type(address, 'whatsapp-rust github{Enter}');
+            expect(onNavigate).toHaveBeenCalledExactlyOnceWith('blank', 'https://www.bing.com/search?q=whatsapp-rust%20github');
+            await userEvent.clear(address);
+            await userEvent.type(address, 'javascript:alert(1){Enter}');
+            expect(screen.getByRole('alert')).toHaveTextContent('not supported');
+            expect(onNavigate).toHaveBeenCalledTimes(1);
+        } finally {
+            applyRuntimeConfigPatch({ browserSearchEngine: 'off' });
+        }
     });
 
     it.each(['electron', 'webview2'])('selects the complete editable URL on a matching %s request and replaces it on typing/Enter', async engine => {
