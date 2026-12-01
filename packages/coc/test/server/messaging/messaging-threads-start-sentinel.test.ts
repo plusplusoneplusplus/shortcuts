@@ -297,7 +297,7 @@ describe('phone threads start chats in sentinel mode', () => {
             const continuation = teamsDeps.relayQueue.getAll().find((task: any) => task.payload.prompt === 'continue');
             expect(continuation?.processId).toBe(teamsParent);
             for (const [owner, connector] of [[GLOBAL, 'whatsapp'], [teamsWorkspace, 'teams']]) {
-                const ledger = JSON.parse(fs.readFileSync(path.join(dataDir!, 'repos', owner, 'messaging-job-notices.json'), 'utf8'));
+                const ledger = JSON.parse(fs.readFileSync(path.join(dataDir!, 'repos', owner, 'messaging-job-notices-native.json'), 'utf8'));
                 expect(ledger).toHaveLength(1);
                 expect(ledger[0].origin.connector).toBe(connector);
             }
@@ -318,7 +318,7 @@ describe('phone threads start chats in sentinel mode', () => {
         const body = await res.json() as { task?: { payload?: Record<string, unknown> } };
         expect(body.task?.payload).toMatchObject({ mode: 'autopilot', prompt: 'fix it',
             context: { spawnedFromProcessId: toQueueProcessId(sentinelId), messagingOrigin: origin } });
-        const ledger = JSON.parse(fs.readFileSync(path.join(dataDir!, 'repos', GLOBAL, 'messaging-job-notices.json'), 'utf8'));
+        const ledger = JSON.parse(fs.readFileSync(path.join(dataDir!, 'repos', GLOBAL, 'messaging-job-notices-native.json'), 'utf8'));
         expect(ledger).toEqual([expect.objectContaining({ processId: jobId, origin })]);
     });
 });

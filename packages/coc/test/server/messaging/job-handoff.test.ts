@@ -41,7 +41,7 @@ let jobs: DelegatedJobStore;
 /** Queue tasks the hand-off created (they carry a `messagingOrigin`). */
 const handedOff = () => queue.getAll().filter(task => (task.payload as { context?: { messagingOrigin?: unknown } }).context?.messagingOrigin);
 const ledger = (workspaceId: string) => {
-    const file = path.join(dir, 'repos', workspaceId, 'messaging-job-notices.json');
+    const file = path.join(dir, 'repos', workspaceId, 'messaging-job-notices-native.json');
     return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) as Array<{ processId: string; origin: unknown }> : [];
 };
 
