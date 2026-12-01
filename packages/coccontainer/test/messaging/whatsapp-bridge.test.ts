@@ -34,6 +34,7 @@ vi.mock('@plusplusoneplusplus/coc-connector/whatsapp', async (importOriginal) =>
     };
 });
 
+import { MessagingStore } from '../../src/messaging/messaging-store';
 import { WhatsAppBridge, type WhatsAppBridgeOptions } from '../../src/messaging/whatsapp-bridge';
 
 function createMockAgentStore() {
@@ -118,6 +119,48 @@ describe('WhatsAppBridge', () => {
         await bridge.stop();
         expect(wsRelay.listenerCount('message')).toBe(0);
         expect(lastBot().stop).toHaveBeenCalledOnce();
+    });
+
+    it('ignores archived bindings and global selection, then keeps fresh selection on restart', async () => {
+        const archived = new MessagingStore(tmpDir);
+        archived.bindMessage('old-quote', 'old-process', 'agent-a', 'old', 'ws-old');
+        archived.setGlobalSession('group@g.us', 'old-global', 'agent-a');
+        archived.setWatermark('old-process', 8);
+        archived.close();
+        const archivePath = path.join(tmpDir, 'messaging.db');
+        const archiveBytes = fs.readFileSync(archivePath);
+        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        const bridge = new WhatsAppBridge(opts);
+        try {
+            await bridge.start();
+            fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ id: 'fresh-global' })));
+            await lastBot().opts.onMessage({
+                senderJid: 'group@g.us', messageId: 'fresh-inbound',
+                text: '[global] Fresh setup', quotedMessageId: 'old-quote',
+            });
+            expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+                'http://localhost:4000/api/queue',
+                expect.objectContaining({ body: JSON.stringify({
+                    type: 'chat', payload: { workspaceId: 'ws-global', prompt: 'Fresh setup', mode: 'ask' },
+                }) }),
+            );
+            for (let restart = 0; restart < 2; restart++) {
+                await bridge.stop();
+                await bridge.start();
+                fetchSpy.mockClear().mockResolvedValueOnce(new Response('{}'));
+                await lastBot().opts.onMessage({
+                    senderJid: 'group@g.us', messageId: `restart-${restart}`, text: '[global] Continue',
+                });
+                expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+                    'http://localhost:4000/api/processes/fresh-global/message',
+                    expect.objectContaining({ method: 'POST' }),
+                );
+            }
+            expect(fs.readFileSync(archivePath)).toEqual(archiveBytes);
+        } finally {
+            await bridge.stop();
+            fetchSpy.mockRestore();
+        }
     });
 
     describe('outbound (CoC → WA)', () => {

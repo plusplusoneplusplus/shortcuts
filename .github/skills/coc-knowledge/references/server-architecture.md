@@ -482,7 +482,10 @@ process owner and Sentinel mode at binding and admission. The owning dashboard o
 own-user Teams command configures the binding. Admission serializes with rebinding; receipts
 retain their original owner and thread. The fixed grammar rejects Teams repo/topic selection
 and explicit chat IDs. Missing bindings never fall back to Global. The separate container
-bridge and WhatsApp routing stay independent.
+bridge and WhatsApp routing stay independent. Container WhatsApp mappings, global
+sessions and push watermarks use `messaging/whatsapp/native/messaging.db` under its
+data directory. The original `messaging.db` remains untouched by WhatsApp and serves
+Teams; native routing starts empty and persists across restarts.
 Channel bindings are machine-local, excluded from snapshots and cleared by data wipe.
 Accepted Teams channel-thread follow-ups acknowledge durable admission directly
 without a confirmation post; new chats retain confirmations. Upstream Like admission
