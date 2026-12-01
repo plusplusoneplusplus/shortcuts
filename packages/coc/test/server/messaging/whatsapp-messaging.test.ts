@@ -51,9 +51,69 @@ describe('WhatsAppMessagingManager', () => {
         expect(fs.existsSync(path.join(dir, 'messaging', 'whatsapp'))).toBe(false);
     });
 
+    it.each(['enabled', 'corrupt'])('archives %s Baileys setup in place while preserving fresh setup across restarts and repair', async saved => {
+        const dir = directory();
+        const archived = new Map([
+            [path.join(dir, 'messaging', 'whatsapp', 'config.json'), saved === 'enabled'
+                ? JSON.stringify({ enabled: true, deviceName: 'Old device', groupJid: 'old@g.us', groupName: 'Old group' })
+                : '{invalid'],
+            [path.join(dir, 'messaging', 'whatsapp', 'auth', 'creds.json'), '{"registered":true}'],
+            [path.join(dir, 'messaging', 'whatsapp', 'state.json'), '{"selectedRepoId":"old-repo"}'],
+            [path.join(dir, 'teams-messaging.json'), '{"enabled":true,"accountId":"teams-account"}'],
+            [path.join(dir, 'teams-auth', 'other-account', 'keep'), 'other credentials'],
+            ...['repo-a', 'repo-b'].map(id => [path.join(dir, 'repos', id, 'whatsapp-bindings.json'), '{"bindings":[]}'] as const),
+        ]);
+        for (const [file, contents] of archived) {
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, contents);
+        }
+        const expectArchiveIntact = () => {
+            for (const [file, contents] of archived) expect(fs.readFileSync(file, 'utf8')).toBe(contents);
+        };
+        const fake = fakeBot();
+        let manager = new WhatsAppMessagingManager(dir, { createBot: fake.createBot });
+        expect(manager.getStatus()).toMatchObject({ enabled: false, groupJid: null, groupName: null, deviceName: 'CoC' });
+        await expect(manager.connect()).rejects.toThrow('disabled');
+        expect(fake.createBot).not.toHaveBeenCalled();
+        expect(fs.existsSync(path.join(dir, 'messaging', 'whatsapp', 'native'))).toBe(false);
+        await manager.disconnectForShutdown();
+        manager = new WhatsAppMessagingManager(dir, { createBot: fake.createBot });
+        fake.bot.start.mockImplementationOnce(async () => { fake.options().onQR?.('fresh-pairing'); });
+        await manager.updateConfig({ enabled: true, deviceName: 'New device' });
+        expect(manager.getStatus()).toMatchObject({ status: 'qr-pending', qr: 'fresh-pairing', groupJid: null });
+        const auth = path.join(dir, 'messaging', 'whatsapp', 'native', 'auth');
+        expect(fake.options().sessionDir).toBe(auth);
+        expect(fs.existsSync(auth)).toBe(false);
+        // Stand in for native-owned SQLite bytes: ordinary manager lifecycles must leave them alone.
+        fs.mkdirSync(auth, { recursive: true });
+        const session = path.join(auth, 'whatsapp.db');
+        fs.writeFileSync(session, 'native session');
+        fake.options().onStatusChange?.('connected');
+        await expect(manager.send('no old destination')).rejects.toThrow('not configured');
+        await manager.updateConfig({ groupJid: 'new@g.us', groupName: 'New group' });
+        for (let restart = 0; restart < 2; restart++) {
+            await manager.disconnectForShutdown();
+            manager = new WhatsAppMessagingManager(dir, { createBot: fake.createBot });
+            expect(manager.getStatus()).toMatchObject({ enabled: true, deviceName: 'New device', groupJid: 'new@g.us' });
+            await manager.connect();
+            await manager.connect();
+            expect(fs.readFileSync(session, 'utf8')).toBe('native session');
+            await manager.send('new destination');
+            expect(fake.bot.send).toHaveBeenLastCalledWith('new@g.us', 'new destination', undefined);
+            expectArchiveIntact();
+        }
+        await manager.disconnect();
+        expect(fs.readFileSync(session, 'utf8')).toBe('native session');
+        await manager.connect(true);
+        expect(fs.existsSync(auth)).toBe(false);
+        expect(manager.getStatus()).toMatchObject({ enabled: true, groupJid: 'new@g.us', groupName: 'New group' });
+        expectArchiveIntact();
+        await manager.disconnectForShutdown();
+    });
+
     it('surfaces corrupt saved configuration rather than silently enabling a different account', () => {
         const dir = directory();
-        const config = path.join(dir, 'messaging', 'whatsapp', 'config.json');
+        const config = path.join(dir, 'messaging', 'whatsapp', 'native', 'config.json');
         fs.mkdirSync(path.dirname(config), { recursive: true });
         fs.writeFileSync(config, '{"enabled":"unexpected"}');
         expect(() => new WhatsAppMessagingManager(dir)).toThrow('Invalid WhatsApp configuration');
@@ -69,7 +129,7 @@ describe('WhatsAppMessagingManager', () => {
         manager.setConnectedHandler(reconnected);
         await manager.updateConfig({ enabled: true, deviceName: 'Test device' });
         expect(new WhatsAppMessagingManager(dir).getStatus()).toMatchObject({ enabled: true, deviceName: 'Test device' });
-        expect(fake.options().sessionDir).toBe(path.join(dir, 'messaging', 'whatsapp', 'auth'));
+        expect(fake.options().sessionDir).toBe(path.join(dir, 'messaging', 'whatsapp', 'native', 'auth'));
         expect(fake.options().receiveImages).toBe(true);
         expect(manager.getStatus()).toMatchObject({ status: 'connected', qr: null });
         await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce());
@@ -237,7 +297,7 @@ describe('WhatsAppMessagingManager', () => {
         const fake = fakeBot();
         const manager = new WhatsAppMessagingManager(dir, { createBot: fake.createBot });
         await manager.updateConfig({ enabled: true });
-        const auth = path.join(dir, 'messaging', 'whatsapp', 'auth');
+        const auth = path.join(dir, 'messaging', 'whatsapp', 'native', 'auth');
         fs.mkdirSync(auth);
         fs.writeFileSync(path.join(auth, 'creds.json'), 'session');
         const stop = fake.bot.stop;
@@ -268,7 +328,7 @@ describe('WhatsAppMessagingManager', () => {
         fake.bot.start.mockImplementationOnce(async () => { await pending; });
         const manager = new WhatsAppMessagingManager(dir, { createBot: fake.createBot });
         const first = manager.updateConfig({ enabled: true });
-        const auth = path.join(dir, 'messaging', 'whatsapp', 'auth');
+        const auth = path.join(dir, 'messaging', 'whatsapp', 'native', 'auth');
         fs.mkdirSync(auth);
         fs.writeFileSync(path.join(auth, 'creds.json'), 'session');
         await vi.waitFor(() => expect(fake.bot.start).toHaveBeenCalledOnce());

@@ -470,7 +470,10 @@ Account/connection settings are server-global; accepted requests and answer rece
 are workspace-scoped. WhatsApp uses explicit repo/topic bindings: account selection
 lives at `messaging/whatsapp/native/state.json` and receipts at
 `repos/<workspaceId>/whatsapp-native-bindings.json`. Separate native paths keep
-Baileys routing files inactive and preserved, without import or repeated resets.
+Baileys files inactive and preserved, without import or repeated resets. Account
+config/auth use `messaging/whatsapp/native/config.json` and
+`messaging/whatsapp/native/auth/`. Missing native config defaults off with an unset group;
+ordinary restarts preserve native setup, and repair clears only native auth.
 Relays deliver the captured conversation's final answer to its original destination despite selection changes.
 Receipts preserve progress; uncertain sends require reconciliation rather than automatic replay.
 `teams-channel-binding.ts` persists one
