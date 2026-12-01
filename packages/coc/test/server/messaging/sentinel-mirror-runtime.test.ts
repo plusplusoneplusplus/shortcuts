@@ -843,7 +843,7 @@ describe.each(['whatsapp', 'teams'] as const)('durable Sentinel mirror runtime (
                     expect(post).not.toHaveBeenCalled();
                     expect(f.sends).toHaveLength(sent);
                     const pending = JSON.parse(fs.readFileSync(
-                        getRepoDataPath(f.directory, user.workspaceId, 'messaging-job-notices.json'), 'utf8'));
+                        getRepoDataPath(f.directory, user.workspaceId, 'messaging-job-notices-native.json'), 'utf8'));
                     expect(pending[0].pending).toHaveLength(1);
                     expect(pending[0].resultAttemptedPartCount ?? 0).toBe(0);
                 }
@@ -1061,7 +1061,7 @@ describe.each(['whatsapp', 'teams'] as const)('durable Sentinel mirror runtime (
             await notices.reconcile();
             expect(f.sends).toEqual([]);
             const result = JSON.parse(fs.readFileSync(
-                getRepoDataPath(f.directory, user.workspaceId, 'messaging-job-notices.json'), 'utf8'))[0];
+                getRepoDataPath(f.directory, user.workspaceId, 'messaging-job-notices-native.json'), 'utf8'))[0];
             expect(result.pending).toHaveLength(1);
             expect(result.resultAttemptedPartCount ?? 0).toBe(0);
             fail = false;
@@ -1102,7 +1102,7 @@ describe.each(['whatsapp', 'teams'] as const)('durable Sentinel mirror runtime (
             await notices.reconcile();
             expect(f.sends).toHaveLength(lostPart);
             const ledger = JSON.parse(fs.readFileSync(
-                getRepoDataPath(f.directory, user.workspaceId, 'messaging-job-notices.json'), 'utf8'));
+                getRepoDataPath(f.directory, user.workspaceId, 'messaging-job-notices-native.json'), 'utf8'));
             const result = ledger.find((row: { taskId: string }) => row.taskId === receiptId);
             expect(result.resultAttemptedPartCount).toBe(lostPart);
             expect(result.resultChunks.length).toBeGreaterThan(lostPart);

@@ -16,6 +16,12 @@ import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-
 import { TeamsMessageNotSentError } from '../../../src/server/messaging/teams-messaging-manager';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { getRepoDataPath } from '../../../src/server/paths';
+import { atomicWriteJsonUnique } from '../../../src/server/shared/fs-utils';
+
+vi.mock('../../../src/server/shared/fs-utils', async importOriginal => {
+    const actual = await importOriginal<typeof import('../../../src/server/shared/fs-utils')>();
+    return { ...actual, atomicWriteJsonUnique: vi.fn(actual.atomicWriteJsonUnique) };
+});
 
 const WS = 'ws-a';
 const JOB = toQueueProcessId('job-task');
@@ -123,7 +129,7 @@ describe('MessagingJobNotices', () => {
             await flush();
             expect(posted).toHaveLength(1);
             expect(posted[0].processId).toBe('sentinel');
-            expect(JSON.parse(fs.readFileSync(getRepoDataPath(dataDir, WS, 'messaging-job-notices.json'), 'utf8'))[0].done).toEqual(['job-task']);
+            expect(JSON.parse(fs.readFileSync(getRepoDataPath(dataDir, WS, 'messaging-job-notices-native.json'), 'utf8'))[0].done).toEqual(['job-task']);
             terminal(queue, 'later-child-turn', 'completed');
             await flush();
             expect(posted.map(row => row.processId)).toEqual(['sentinel', JOB]);
@@ -182,7 +188,7 @@ describe('MessagingJobNotices', () => {
             receiptId: 'review-receipt', repo: 'Child', title: 'Job', body: 'Reviewed result', status: 'completed' as const };
         hub.queueResult(result);
         hub.queueResult({ ...result, body: 'Duplicate content' });
-        const file = getRepoDataPath(dataDir, WS, 'messaging-job-notices.json');
+        const file = getRepoDataPath(dataDir, WS, 'messaging-job-notices-native.json');
         expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject([{ processId: 'sentinel', result: { body: 'Reviewed result' } }]);
         hub.dispose();
         const restarted = makeHub();
@@ -204,7 +210,7 @@ describe('MessagingJobNotices', () => {
             receiptId: 'review-receipt', repo: 'Child', title: 'Job', body: 'Result', status: 'completed' });
         terminal(queue, 'later-parent-turn', 'completed');
         await flush();
-        const rows = JSON.parse(fs.readFileSync(getRepoDataPath(dataDir, WS, 'messaging-job-notices.json'), 'utf8'));
+        const rows = JSON.parse(fs.readFileSync(getRepoDataPath(dataDir, WS, 'messaging-job-notices-native.json'), 'utf8'));
         expect(rows[0].pending).toEqual([{ taskId: 'review-receipt', status: 'completed' }]);
     });
 
@@ -262,7 +268,7 @@ describe('MessagingJobNotices', () => {
         terminal(queue, 'job-task', 'completed');
         await flush();
         expect(posted).toEqual([]);
-        expect(fs.existsSync(getRepoDataPath(dataDir, WS, 'messaging-job-notices.json'))).toBe(false);
+        expect(fs.existsSync(getRepoDataPath(dataDir, WS, 'messaging-job-notices-native.json'))).toBe(false);
     });
 
     it('never double-sends a task, including after a restart', async () => {
@@ -306,7 +312,7 @@ describe('MessagingJobNotices', () => {
     });
 
     it('does not resend a notice whose send a restart interrupted', async () => {
-        const file = getRepoDataPath(dataDir, WS, 'messaging-job-notices.json');
+        const file = getRepoDataPath(dataDir, WS, 'messaging-job-notices-native.json');
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, JSON.stringify([{
             processId: JOB, workspaceId: WS, origin: { connector: 'whatsapp', chatKey: GROUP },
@@ -318,6 +324,119 @@ describe('MessagingJobNotices', () => {
         await flush();
         expect(posted).toEqual([]);
         expect(JSON.parse(fs.readFileSync(file, 'utf8'))[0]).toMatchObject({ done: ['job-task'] });
+    });
+
+    it.each(['pending', 'sending', 'done'] as const)(
+        'archives WhatsApp notices and preserves Teams %s evidence across two workspaces and restarts', async state => {
+            const workspaces = [WS, 'ws-b'];
+            vi.mocked(store.getWorkspaces).mockResolvedValue(workspaces.map(id => ({ id, name: id })) as never);
+            const archives = new Map<string, string>();
+            const row = (workspaceId: string, connector: 'whatsapp' | 'teams', processId: string) => ({
+                workspaceId, processId, origin: { connector, chatKey: `${workspaceId}-${connector}`,
+                    ...(connector === 'teams' ? { threadId: 'original-thread' } : {}) },
+                createdAt: new Date().toISOString(), done: state === 'done' ? ['job-task'] : [],
+                pending: state === 'pending' ? [{ taskId: 'job-task', status: 'completed' }] : [],
+                ...(state === 'sending' ? { sending: 'job-task' } : {}), noticeIds: [],
+            });
+            for (const workspaceId of workspaces) {
+                const oldWhatsApp = row(workspaceId, 'whatsapp', `old-wa-${workspaceId}`);
+                const rows = [oldWhatsApp, row(workspaceId, 'teams', `teams-${workspaceId}`),
+                    { ...oldWhatsApp, processId: `old-result-${workspaceId}`, taskId: 'review',
+                        result: { repo: 'Repo', title: 'Result', body: 'Old result', status: 'completed' } },
+                    { ...oldWhatsApp, processId: `old-compact-${workspaceId}`, taskId: 'compact', autoCompact: { turnIndex: 1 } }];
+                const file = getRepoDataPath(dataDir, workspaceId, 'messaging-job-notices.json');
+                fs.mkdirSync(path.dirname(file), { recursive: true });
+                const bytes = JSON.stringify(rows, null, 2) + '\n';
+                fs.writeFileSync(file, bytes);
+                archives.set(file, bytes);
+                for (const record of rows) processes.set(record.processId, {
+                    id: record.processId, status: 'completed', title: 'Job',
+                    metadata: { workspaceId, queueTaskId: 'job-task' },
+                });
+            }
+            online = false;
+            const hub = makeHub();
+            await hub.restore();
+            expect(posted).toEqual([]);
+            for (const workspaceId of workspaces) {
+                const file = getRepoDataPath(dataDir, workspaceId, 'messaging-job-notices-native.json');
+                expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject([
+                    { processId: `teams-${workspaceId}`, origin: { connector: 'teams', threadId: 'original-thread' } },
+                ]);
+                // A newly configured native destination keeps its owner and pending receipt.
+                hub.queueResult({ workspaceId, processId: `native-${workspaceId}`, receiptId: `native-review-${workspaceId}`,
+                    origin: { connector: 'whatsapp', chatKey: `native-group-${workspaceId}` },
+                    repo: workspaceId, title: 'Native', body: 'Fresh result', status: 'completed' });
+            }
+            hub.dispose();
+            const restarted = makeHub();
+            await restarted.restore();
+            online = true;
+            await restarted.reconcile();
+            expect(posted.filter(p => p.chatKey.endsWith('-teams')).map(p => p.processId).sort())
+                .toEqual(state === 'pending' ? workspaces.map(id => `teams-${id}`).sort() : []);
+            expect(posted.filter(p => p.chatKey.startsWith('native-group-'))).toEqual(workspaces.map(id => ({
+                chatKey: `native-group-${id}`, text: `${id} · Native · ✅`, processId: `native-${id}`,
+            })));
+            expect(posted.some(p => p.processId.startsWith('old-'))).toBe(false);
+            restarted.dispose();
+            const count = posted.length;
+            await makeHub().restore();
+            expect(posted).toHaveLength(count);
+            for (const [file, bytes] of archives) expect(fs.readFileSync(file, 'utf8')).toBe(bytes);
+        });
+
+    it('keeps an empty native ledger authoritative over archived WhatsApp rows on every restart', async () => {
+        const file = getRepoDataPath(dataDir, WS, 'messaging-job-notices.json');
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        // Discarded WhatsApp rows do not require valid provider-specific delivery data.
+        const bytes = JSON.stringify([{ origin: { connector: 'whatsapp' }, pending: 'invalid old data' }]);
+        fs.writeFileSync(file, bytes);
+        await makeHub().restore();
+        const active = getRepoDataPath(dataDir, WS, 'messaging-job-notices-native.json');
+        expect(JSON.parse(fs.readFileSync(active, 'utf8'))).toEqual([]);
+        await makeHub().restore();
+        expect(posted).toEqual([]);
+        expect(fs.readFileSync(file, 'utf8')).toBe(bytes);
+        fs.writeFileSync(active, '{corrupt');
+        await expect(makeHub().restore()).rejects.toThrow();
+        expect(posted).toEqual([]); // Never fall back to the archived ledger on read failure.
+    });
+
+    it.each(['{unreadable', '{}', JSON.stringify([
+        { origin: { connector: 'teams', chatKey: 'channel' }, workspaceId: 'another-workspace' },
+    ])])('fails closed on invalid Teams import data without publishing an empty ledger: %s', async bytes => {
+        const file = getRepoDataPath(dataDir, WS, 'messaging-job-notices.json');
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, bytes);
+        await expect(makeHub().restore()).rejects.toThrow();
+        expect(posted).toEqual([]);
+        expect(fs.existsSync(getRepoDataPath(dataDir, WS, 'messaging-job-notices-native.json'))).toBe(false);
+        expect(fs.readFileSync(file, 'utf8')).toBe(bytes);
+    });
+
+    it('retries a failed Teams import without caching or overwriting archived delivery evidence', async () => {
+        const file = getRepoDataPath(dataDir, WS, 'messaging-job-notices.json');
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        const bytes = JSON.stringify([{
+            workspaceId: WS, processId: JOB, origin: { connector: 'teams', chatKey: 'teams-chat' },
+            createdAt: new Date().toISOString(), done: [],
+            pending: [{ taskId: 'job-task', status: 'completed' }], noticeIds: [],
+        }]);
+        fs.writeFileSync(file, bytes);
+        job([]);
+        vi.mocked(atomicWriteJsonUnique).mockImplementationOnce(() => { throw new Error('import unavailable'); });
+        const hub = makeHub();
+        await expect(hub.restore()).rejects.toThrow('import unavailable');
+        expect(posted).toEqual([]);
+        expect(fs.existsSync(getRepoDataPath(dataDir, WS, 'messaging-job-notices-native.json'))).toBe(false);
+        await hub.restore();
+        expect(posted).toHaveLength(1);
+        expect(posted[0].chatKey).toBe('teams-chat');
+        hub.dispose();
+        await makeHub().restore();
+        expect(posted).toHaveLength(1);
+        expect(fs.readFileSync(file, 'utf8')).toBe(bytes);
     });
 
     it('locates an origin only for connector-started turns', async () => {

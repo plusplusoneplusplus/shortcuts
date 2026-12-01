@@ -1047,9 +1047,13 @@ jobs use direct notices immediately. Failures use fixed text or a recognized usa
 
 The executor's per-turn `sendToConversationRuntimeFor` resolves the origin through
 `AskUserQuestionRelayHub.locateOrigin`; the tool calls `track`. The ledger lives at
-`repos/<workspaceId>/messaging-job-notices.json`: terminal turns persist as `pending`,
+`repos/<workspaceId>/messaging-job-notices-native.json`: terminal turns persist as `pending`,
 sends persist as `sending`, and sent/suppressed tasks become `done`. Interrupted sends are
-quarantined. Restore recovers first-turn terminals; reconnect calls `reconcile(platform)`.
+quarantined. First access atomically copies only Teams rows from an existing
+`messaging-job-notices.json` when the native ledger is absent; the mixed archive stays
+untouched and its WhatsApp rows stay inactive. An existing native ledger is authoritative,
+including an empty ledger; read/import failures propagate without fallback. Restore
+recovers first-turn terminals; reconnect calls `reconcile(platform)`.
 Transports:
 `createWhatsAppNoticeTransport` sends unquoted plain text and binds the notice as a
 `WhatsAppBinding` with `notice: true`, so a quote-reply follows up the job (mode kept by the

@@ -8,7 +8,7 @@
  * {@link JobNoticeTransport} that formats and posts a notice and binds the
  * posted message to the job, so a reply to the notice continues that job.
  *
- * Ledger rules (`messaging-job-notices.json` per job workspace, written with
+ * Ledger rules (`messaging-job-notices-native.json` per job workspace, written with
  * `atomicWriteJsonUnique`): a terminal turn is recorded as pending before it
  * is sent, so a disconnected connector or a restart only delays it; a send in
  * flight is marked `sending`, and a crash there leaves the notice done (never
@@ -128,7 +128,8 @@ interface NoticeJob {
     resultAttemptedPartCount?: number;
 }
 
-const FILE = 'messaging-job-notices.json';
+const FILE = 'messaging-job-notices-native.json';
+const ARCHIVED_FILE = 'messaging-job-notices.json';
 const MAX_JOBS = 500;
 const MAX_DONE = 50;
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
@@ -583,7 +584,13 @@ export class MessagingJobNotices {
         const existing = this.jobs.get(workspaceId);
         if (existing) return existing;
         const file = getRepoDataPath(this.deps.dataDir, workspaceId, FILE);
-        const rows: NoticeJob[] = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) as NoticeJob[] : [];
+        const archivedFile = getRepoDataPath(this.deps.dataDir, workspaceId, ARCHIVED_FILE);
+        const importingTeams = !fs.existsSync(file) && fs.existsSync(archivedFile);
+        const source = importingTeams ? archivedFile : file;
+        let rows: NoticeJob[] = fs.existsSync(source) ? JSON.parse(fs.readFileSync(source, 'utf8')) as NoticeJob[] : [];
+        // Keep the mixed provider archive untouched. Only Teams receipts retain authority
+        // across the WhatsApp transport reset, including pending and uncertain sends.
+        if (importingTeams && Array.isArray(rows)) rows = rows.filter(row => row?.origin?.connector === 'teams');
         if (!Array.isArray(rows) || rows.some(row => !row || row.workspaceId !== workspaceId
             || typeof row.processId !== 'string' || !row.processId || !isMessagingJobOrigin(row.origin)
             || typeof row.createdAt !== 'string' || !Array.isArray(row.done) || !Array.isArray(row.pending)
@@ -601,6 +608,9 @@ export class MessagingJobNotices {
                 || row.resultAttemptedPartCount < 0 || row.resultAttemptedPartCount > (row.resultChunks?.length ?? 0))))) {
             throw new Error(`Invalid messaging job notices for workspace ${workspaceId}`);
         }
+        // Publish the import before caching it. Failure must not let a later save or
+        // restart re-import stale Teams delivery evidence from the archive.
+        if (importingTeams) atomicWriteJsonUnique(file, rows);
         this.jobs.set(workspaceId, rows);
         return rows;
     }
