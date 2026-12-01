@@ -21,7 +21,7 @@ export interface InboundWAMessage {
 }
 
 export interface BotOptions {
-    /** Directory for Baileys multi-file auth state. */
+    /** Directory for native SQLite authentication; pair afresh, never use Baileys credentials. */
     sessionDir: string;
     /** Device name shown in WhatsApp's "Linked Devices" (default: "CoC"). */
     deviceName?: string;

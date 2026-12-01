@@ -1,5 +1,5 @@
 /**
- * WhatsApp connector — via Baileys (lazy-loaded).
+ * WhatsApp connector — native transport with the existing bot API.
  */
 
 export { WhatsAppBot } from './bot';

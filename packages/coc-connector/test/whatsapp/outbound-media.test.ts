@@ -1,17 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     WhatsAppBot, WhatsAppMediaError, WHATSAPP_MEDIA_MAX_BYTES, validateWhatsAppMedia,
-    type WhatsAppOutboundMedia, type WASocket,
+    type WhatsAppOutboundMedia,
 } from '../../src/whatsapp';
-import { createBaileysConnection, type ConnectionOptions } from '../../src/whatsapp/connection';
-
-vi.mock('../../src/whatsapp/connection', () => ({ createBaileysConnection: vi.fn() }));
+import { MessagingError } from '@plusplusoneplusplus/coc-native';
+import { instances } from './native-fixture';
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    const { nativeStub, instances } = await import('./native-fixture');
+    return { ...actual, WhatsAppConnector: vi.fn(function(options) {
+        const stub = nativeStub(options); instances.push(stub); return stub;
+    }) };
+});
 
 describe('WhatsApp outbound media (stub transport)', () => {
     let bot: WhatsAppBot;
-    let sock: WASocket;
-    let connection: ConnectionOptions;
-    let inbound: (...args: unknown[]) => void;
+    let native: ReturnType<typeof import('./native-fixture').nativeStub>;
     let onMessage: ReturnType<typeof vi.fn>;
     const document: WhatsAppOutboundMedia = {
         bytes: Buffer.from('synthetic document'),
@@ -22,20 +26,10 @@ describe('WhatsApp outbound media (stub transport)', () => {
 
     beforeEach(async () => {
         onMessage = vi.fn().mockResolvedValue(undefined);
-        sock = {
-            ev: { on: (_event, handler) => { inbound = handler; } },
-            sendMessage: vi.fn().mockResolvedValue({ key: { id: 'media-id' } }),
-            groupCreate: vi.fn(),
-            groupFetchAllParticipating: vi.fn(),
-            end: vi.fn(),
-        };
-        vi.mocked(createBaileysConnection).mockImplementation(async opts => {
-            connection = opts;
-            opts.onConnected(sock);
-            return sock;
-        });
+        instances.length = 0;
         bot = new WhatsAppBot({ sessionDir: 'synthetic-session', onMessage, printQR: false });
         await bot.start();
+        native = instances[0];
     });
 
     afterEach(async () => {
@@ -51,62 +45,34 @@ describe('WhatsApp outbound media (stub transport)', () => {
         ['image/webp', 'capture.webp', Buffer.from('RIFF0000WEBP')],
     ])('sends %s as a native image preserving bytes and metadata', async (mimeType, filename, bytes) => {
         expect(await bot.sendMedia('group@g.us', { bytes, filename, mimeType, caption: 'Capture' })).toBe('media-id');
-        expect(sock.sendMessage).toHaveBeenCalledExactlyOnceWith('group@g.us', {
-            image: bytes, mimetype: mimeType, fileName: filename, caption: 'Capture',
-        }, undefined);
-        expect(vi.mocked(sock.sendMessage).mock.calls[0][1]).toHaveProperty('image', bytes);
+        expect(native.sendMedia).toHaveBeenCalledExactlyOnceWith('group@g.us', {
+            bytes, mimeType, filename, caption: 'Capture',
+        }, undefined, expect.objectContaining({ signal: expect.any(AbortSignal) }));
     });
 
     it.each(['application/pdf', 'application/octet-stream', 'audio/mpeg', 'video/mp4', 'image/svg+xml', 'text/plain'])(
         'sends %s as a document without special audio/video handling', async mimeType => {
             await bot.sendMedia('group@g.us', { ...document, mimeType });
-            expect(sock.sendMessage).toHaveBeenCalledExactlyOnceWith('group@g.us', {
-                document: document.bytes, mimetype: mimeType, fileName: document.filename, caption: document.caption,
-            }, undefined);
+            expect(native.sendMedia).toHaveBeenCalledExactlyOnceWith('group@g.us', {
+                ...document, mimeType,
+            }, undefined, expect.objectContaining({ signal: expect.any(AbortSignal) }));
         },
     );
 
     it('allows an absent or empty caption and normalizes MIME case', async () => {
         await bot.sendMedia('group@g.us', { ...document, caption: undefined, mimeType: 'APPLICATION/PDF' });
-        expect(vi.mocked(sock.sendMessage).mock.calls[0][1]).toEqual({
-            document: document.bytes, mimetype: 'application/pdf', fileName: document.filename,
+        expect(vi.mocked(native.sendMedia).mock.calls[0][1]).toEqual({
+            bytes: document.bytes, mimeType: 'application/pdf', filename: document.filename,
         });
         await bot.sendMedia('group@g.us', { ...document, caption: '' });
-        expect(vi.mocked(sock.sendMessage).mock.calls[1][1]).toHaveProperty('caption', '');
+        expect(vi.mocked(native.sendMedia).mock.calls[1][1]).toHaveProperty('caption', '');
     });
 
-    it('quotes cached text, inbound bodies and the empty fallback exactly like text sends', async () => {
-        await bot.send('group@g.us', 'Original text');
-        await bot.sendMedia('group@g.us', document, { replyToId: 'media-id' });
-        expect(vi.mocked(sock.sendMessage).mock.calls[1][2]?.quoted).toEqual({
-            key: { remoteJid: 'group@g.us', id: 'media-id', fromMe: true },
-            message: { conversation: 'Original text' },
-        });
-        const body = { extendedTextMessage: { text: 'Inbound text' } };
-        await inbound({
-            type: 'notify',
-            messages: [{ key: { remoteJid: 'group@g.us', id: 'incoming-id' }, message: body }],
-        });
-        await bot.sendMedia('group@g.us', document, { replyToId: 'incoming-id' });
-        expect(vi.mocked(sock.sendMessage).mock.calls[2][2]?.quoted?.message).toEqual(body);
-        await bot.sendMedia('group@g.us', document, { replyToId: 'missing-id' });
-        expect(vi.mocked(sock.sendMessage).mock.calls[3][2]?.quoted).toEqual({
-            key: { remoteJid: 'group@g.us', id: 'missing-id', fromMe: true },
-            message: { conversation: '' },
-        });
-    });
-
-    it('caches the encoded receipt for subsequent quotes and suppresses the sent echo', async () => {
-        const encoded = { documentMessage: { caption: 'Encoded caption', mimetype: 'application/pdf' } };
-        vi.mocked(sock.sendMessage).mockResolvedValueOnce({ key: { id: 'encoded-id' }, message: encoded });
-        await bot.sendMedia('group@g.us', document);
-        await bot.send('group@g.us', 'Reply', { replyToId: 'encoded-id' });
-        expect(vi.mocked(sock.sendMessage).mock.calls[1][2]?.quoted?.message).toEqual(encoded);
-        await inbound({
-            type: 'notify',
-            messages: [{ key: { remoteJid: 'group@g.us', id: 'encoded-id', fromMe: true }, message: { conversation: 'echo' } }],
-        });
-        expect(onMessage).not.toHaveBeenCalled();
+    it('passes quote IDs to Rust for text, inbound and media receipts without retaining provider bodies', async () => {
+        for (const replyToId of ['text-id', 'incoming-id', 'media-id', 'missing-id']) {
+            await bot.sendMedia('group@g.us', document, { replyToId });
+            expect(native.sendMedia).toHaveBeenLastCalledWith('group@g.us', document, { replyToId }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+        }
     });
 
     it.each([
@@ -128,15 +94,15 @@ describe('WhatsApp outbound media (stub transport)', () => {
     ])('rejects invalid attachments before transport: %j', async overrides => {
         await expect(bot.sendMedia('group@g.us', { ...document, ...overrides } as WhatsAppOutboundMedia))
             .rejects.toMatchObject({ name: 'WhatsAppMediaError', code: 'invalid', outcome: 'not-attempted' });
-        expect(sock.sendMessage).not.toHaveBeenCalled();
+        expect(native.sendMedia).not.toHaveBeenCalled();
     });
 
     it('rejects oversized decoded bytes but accepts the exact 10 MiB limit', async () => {
         await expect(bot.sendMedia('group@g.us', { ...document, bytes: Buffer.alloc(WHATSAPP_MEDIA_MAX_BYTES + 1) }))
             .rejects.toMatchObject({ code: 'size-limit', outcome: 'not-attempted' });
-        expect(sock.sendMessage).not.toHaveBeenCalled();
+        expect(native.sendMedia).not.toHaveBeenCalled();
         await bot.sendMedia('group@g.us', { ...document, bytes: Buffer.alloc(WHATSAPP_MEDIA_MAX_BYTES) });
-        expect(sock.sendMessage).toHaveBeenCalledOnce();
+        expect(native.sendMedia).toHaveBeenCalledOnce();
     });
 
     it('validates synchronously without network, timers or mutating decoded bytes', () => {
@@ -144,7 +110,7 @@ describe('WhatsApp outbound media (stub transport)', () => {
         const original = Buffer.from(document.bytes);
         expect(validateWhatsAppMedia(document)).toBeUndefined();
         expect(document.bytes.equals(original)).toBe(true);
-        expect(sock.sendMessage).not.toHaveBeenCalled();
+        expect(native.sendMedia).not.toHaveBeenCalled();
         expect(vi.getTimerCount()).toBe(0);
         expect(() => validateWhatsAppMedia({ ...document, mimeType: 'image/png' })).toThrow(WhatsAppMediaError);
         try {
@@ -160,52 +126,33 @@ describe('WhatsApp outbound media (stub transport)', () => {
         if (state === 'before-start') {
             bot = new WhatsAppBot({ sessionDir: 'synthetic-session', onMessage, printQR: false });
         } else if (state === 'closed-socket') {
-            connection.onDisconnected(false);
+            native.options.onStatusChange?.('disconnected');
         } else {
             await bot.stop();
         }
         await expect(bot.sendMedia('group@g.us', document))
             .rejects.toMatchObject({ code: 'disconnected', outcome: 'not-attempted' });
-        expect(sock.sendMessage).not.toHaveBeenCalled();
+        expect(native.sendMedia).not.toHaveBeenCalled();
     });
 
-    it.each([undefined, {}, { key: {} }, { key: { id: '' } }, { key: { id: ' ' } }, { key: { id: 42 } }])(
-        'rejects an unknown receipt without retry for %j', async result => {
-            vi.mocked(sock.sendMessage).mockResolvedValueOnce(result as Awaited<ReturnType<WASocket['sendMessage']>>);
-            await expect(bot.sendMedia('group@g.us', document)).rejects.toMatchObject({
-                code: 'send', outcome: 'unknown',
-            });
-            expect(sock.sendMessage).toHaveBeenCalledOnce();
-        },
-    );
-
-    it.each(['reject', 'throw'])('sanitizes uncertain transport %s without retries or changing connectivity', async mode => {
-        const unsafe = new Error('provider body with private-path and credentials');
-        if (mode === 'reject') vi.mocked(sock.sendMessage).mockRejectedValueOnce(unsafe);
-        else vi.mocked(sock.sendMessage).mockImplementationOnce(() => { throw unsafe; });
-        const error = await bot.sendMedia('group@g.us', document).catch(e => e);
-        expect(error).toBeInstanceOf(WhatsAppMediaError);
-        expect(error).toMatchObject({ code: 'send', outcome: 'unknown' });
-        expect(error.message).not.toContain(unsafe.message);
-        expect(error.cause).toBeUndefined();
-        expect(sock.sendMessage).toHaveBeenCalledOnce();
+    it('preserves safe native failure and delivery evidence without retry', async () => {
+        const failure = new MessagingError('Send', 'Unknown', true, 500);
+        native.sendMedia.mockRejectedValueOnce(failure);
+        await expect(bot.sendMedia('group@g.us', document)).rejects.toBe(failure);
+        expect(failure.retryable).toBe(false);
+        expect(failure.retryAfterMs).toBeUndefined();
+        expect(native.sendMedia).toHaveBeenCalledOnce();
         expect(bot.isConnected()).toBe(true);
     });
 
-    it('times out after thirty seconds, never retries and ignores a late receipt', async () => {
-        vi.useFakeTimers();
-        let resolve!: (result: { key: { id: string } }) => void;
-        vi.mocked(sock.sendMessage).mockImplementationOnce(() => new Promise(r => { resolve = r; }));
-        const sending = bot.sendMedia('group@g.us', document);
-        const rejection = expect(sending).rejects.toMatchObject({ code: 'timeout', outcome: 'unknown' });
-        await vi.advanceTimersByTimeAsync(29_999);
-        expect(sock.sendMessage).toHaveBeenCalledOnce();
-        await vi.advanceTimersByTimeAsync(1);
-        await rejection;
-        expect(vi.getTimerCount()).toBe(0);
-        resolve({ key: { id: 'late-id' } });
-        await Promise.resolve();
-        await bot.send('group@g.us', 'Reply', { replyToId: 'late-id' });
-        expect(vi.mocked(sock.sendMessage).mock.calls[1][2]?.quoted?.message).toEqual({ conversation: '' });
+    it('passes a per-request signal without stopping the shared connector', async () => {
+        const controller = new AbortController();
+        const request = { signal: controller.signal, timeoutMs: 500 };
+        await bot.sendMedia('group@g.us', document, undefined, request);
+        expect(native.sendMedia).toHaveBeenCalledWith('group@g.us', document, undefined, expect.objectContaining({ timeoutMs: 500, signal: expect.any(AbortSignal) }));
+        const signal = native.sendMedia.mock.calls[0][3].signal;
+        controller.abort();
+        expect(signal.aborted).toBe(true);
+        expect(native.stop).not.toHaveBeenCalled();
     });
 });

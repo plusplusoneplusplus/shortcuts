@@ -1,611 +1,290 @@
-/**
- * Tests for WhatsAppBot — mocks Baileys via the connection module.
- */
-
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MessagingError, WhatsAppConnector } from '@plusplusoneplusplus/coc-native';
+import type { MessagingInboundMessage } from '@plusplusoneplusplus/coc-native';
 import { WhatsAppBot } from '../../src/whatsapp/bot';
-import type { InboundWAMessage, WASocket } from '../../src/whatsapp/types';
+import { instances, nativeStub } from './native-fixture';
 
-// Mock the connection module so Baileys is never loaded
-vi.mock('../../src/whatsapp/connection', () => ({
-    createBaileysConnection: vi.fn(),
-}));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    const { nativeStub, instances } = await import('./native-fixture');
+    return { ...actual, WhatsAppConnector: vi.fn(function(options) {
+        const stub = nativeStub(options); instances.push(stub); return stub;
+    }) };
+});
+const inbound = (overrides: Partial<MessagingInboundMessage> = {}): MessagingInboundMessage => ({
+    conversationId: 'group@g.us', messageId: 'inbound', text: 'hello',
+    raw: { chatJid: 'group@g.us', senderJid: 'group@g.us', participantJid: 'person@s.whatsapp.net', fromMe: true },
+    ...overrides,
+});
+const setup = (options: Partial<ConstructorParameters<typeof WhatsAppBot>[0]> = {}) => {
+    const onMessage = vi.fn().mockResolvedValue(undefined);
+    const bot = new WhatsAppBot({ sessionDir: 'native-auth', printQR: false, onMessage, ...options });
+    return { bot, onMessage };
+};
+beforeEach(() => { vi.clearAllMocks(); instances.length = 0; });
 
-import { createBaileysConnection } from '../../src/whatsapp/connection';
-const mockCreateConnection = vi.mocked(createBaileysConnection);
-
-function createMockSocket(): WASocket & { handlers: Map<string, Function> } {
-    const handlers = new Map<string, Function>();
-    return {
-        handlers,
-        ev: {
-            on: (event: string, handler: Function) => {
-                handlers.set(event, handler);
-            },
-            off: (event: string) => {
-                handlers.delete(event);
-            },
-        },
-        sendMessage: vi.fn().mockResolvedValue({ key: { id: 'wamid.test123' } }),
-        end: vi.fn(),
-    };
-}
-
-describe('WhatsAppBot', () => {
-    let mockSocket: ReturnType<typeof createMockSocket>;
-    let receivedMessages: InboundWAMessage[];
-
-    beforeEach(() => {
-        vi.clearAllMocks();
-        mockSocket = createMockSocket();
-        receivedMessages = [];
-
-        mockCreateConnection.mockImplementation(async (opts) => {
-            // Simulate connected state — pass socket back as Baileys does on reconnect
-            setTimeout(() => opts.onConnected(mockSocket as any), 0);
-            return mockSocket;
-        });
-    });
-
-    it('should start and connect', async () => {
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async (msg) => { receivedMessages.push(msg); },
-            printQR: false,
-        });
-
-        await bot.start();
-        // Allow the setTimeout(onConnected) to fire
-        await new Promise(r => setTimeout(r, 10));
-
-        expect(mockCreateConnection).toHaveBeenCalledOnce();
-        expect(bot.isConnected()).toBe(true);
-
-        await bot.stop();
-        expect(bot.isConnected()).toBe(false);
-        expect(mockSocket.end).toHaveBeenCalled();
-    });
-
-    it('exposes only an opaque paired-account pin stable across device suffixes', async () => {
-        const bot = new WhatsAppBot({ sessionDir: 'session', onMessage: async () => {}, printQR: false });
-        expect(bot.getMirrorAccountKey()).toBeUndefined();
-        mockSocket.user = { id: 'synthetic-account:1@s.whatsapp.net' };
-        await bot.start();
-        const pin = bot.getMirrorAccountKey();
-        expect(pin).toMatch(/^[a-f0-9]{64}$/);
-        mockSocket.user = { id: 'synthetic-account:2@s.whatsapp.net' };
-        expect(bot.getMirrorAccountKey()).toBe(pin);
-        mockSocket.user = { id: 'different-account:1@s.whatsapp.net' };
-        expect(bot.getMirrorAccountKey()).not.toBe(pin);
-        await bot.stop();
-        expect(bot.getMirrorAccountKey()).toBeUndefined();
-    });
-
-    it('should cancel the connection and ignore late connection callbacks after stop', async () => {
-        let connected: ((sock: WASocket) => void) | undefined;
-        let signal: AbortSignal | undefined;
-        mockCreateConnection.mockImplementation(async (opts) => {
-            signal = opts.signal;
-            connected = opts.onConnected;
-            return mockSocket;
-        });
-        const bot = new WhatsAppBot({ sessionDir: 'session', onMessage: async () => {}, printQR: false });
-        await bot.start();
-        await bot.stop();
-        expect(signal?.aborted).toBe(true);
-        connected?.(mockSocket);
-        expect(bot.getNativeStatus()).toBe('disconnected');
-        expect(mockSocket.handlers.has('messages.upsert')).toBe(false);
-    });
-
-    it('should send messages and return message ID', async () => {
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async () => {},
-            printQR: false,
-        });
-        await bot.start();
-
-        const msgId = await bot.send('group@g.us', 'Hello world');
-        expect(msgId).toBe('wamid.test123');
-        expect(mockSocket.sendMessage).toHaveBeenCalledWith('group@g.us', { text: 'Hello world' }, undefined);
-    });
-
-    it('should throw when sending before start', async () => {
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async () => {},
-            printQR: false,
-        });
-        await expect(bot.send('jid', 'text')).rejects.toThrow('WhatsAppBot is not started');
-        await expect(bot.react('jid', 'msg', '👍')).rejects.toThrow('WhatsAppBot is not started');
-    });
-
-    it('should react to a message and propagate send failures', async () => {
-        const bot = new WhatsAppBot({ sessionDir: 'session', onMessage: async () => {}, printQR: false });
-        await bot.start();
-        await bot.react('group@g.us', 'incoming-id', '👍');
-        expect(mockSocket.sendMessage).toHaveBeenCalledWith('group@g.us', {
-            react: { text: '👍', key: { remoteJid: 'group@g.us', id: 'incoming-id', fromMe: true } },
-        });
-
-        vi.mocked(mockSocket.sendMessage).mockRejectedValueOnce(new Error('reaction rejected'));
-        await expect(bot.react('group@g.us', 'incoming-id', '👍')).rejects.toThrow('reaction rejected');
-    });
-
-    it('should time out a stalled reaction after five seconds', async () => {
-        const bot = new WhatsAppBot({ sessionDir: 'session', onMessage: async () => {}, printQR: false });
-        await bot.start();
-        vi.mocked(mockSocket.sendMessage).mockImplementationOnce(() => new Promise(() => {}));
-        vi.useFakeTimers();
-        try {
-            const reaction = bot.react('group@g.us', 'incoming-id', '👍');
-            const rejected = expect(reaction).rejects.toThrow('WhatsApp reaction timed out');
-            await vi.advanceTimersByTimeAsync(5_000);
-            await rejected;
-        } finally {
-            vi.useRealTimers();
-        }
-    });
-
-    it('should send with quoted message for reply threading', async () => {
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async () => {},
-            printQR: false,
-        });
-        await bot.start();
-
-        const msgId = await bot.send('group@g.us', 'Reply text', { replyToId: 'wamid.original' });
-        expect(msgId).toBe('wamid.test123');
-        expect(mockSocket.sendMessage).toHaveBeenCalledWith(
-            'group@g.us',
-            { text: 'Reply text' },
-            {
-                quoted: {
-                    key: { remoteJid: 'group@g.us', id: 'wamid.original', fromMe: true },
-                    message: { conversation: '' },
-                },
-            },
-        );
-    });
-
-    it('should quote the cached body of inbound and previously sent messages', async () => {
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async () => {},
-            printQR: false,
-        });
-        await bot.start();
-        await new Promise(r => setTimeout(r, 10));
-        const inbound = { extendedTextMessage: { text: 'list repos', contextInfo: { stanzaId: 'older' } } };
-        await mockSocket.handlers.get('messages.upsert')!({
-            type: 'notify',
-            messages: [{ key: { remoteJid: 'group@g.us', id: 'wamid.in', fromMe: true }, message: inbound }],
-        });
-
-        await bot.send('group@g.us', 'First reply', { replyToId: 'wamid.in' });
-        expect(vi.mocked(mockSocket.sendMessage).mock.calls[0][2]?.quoted?.message).toEqual(inbound);
-
-        await bot.send('group@g.us', 'Second reply', { replyToId: 'wamid.test123' });
-        expect(vi.mocked(mockSocket.sendMessage).mock.calls[1][2]?.quoted?.message)
-            .toEqual({ conversation: 'First reply' });
-    });
-
-    // Regression: a key-only quote made Baileys throw
-    // "Cannot read properties of undefined (reading 'undefined')", so no reply was ever sent.
-    it('should build quoted options that real Baileys can turn into a reply', async () => {
-        const { generateWAMessageFromContent } = await import('@whiskeysockets/baileys');
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async () => {},
-            printQR: false,
-        });
-        await bot.start();
-        await new Promise(r => setTimeout(r, 10));
-        await mockSocket.handlers.get('messages.upsert')!({
-            type: 'notify',
-            messages: [{ key: { remoteJid: 'group@g.us', id: 'wamid.in', fromMe: true }, message: { conversation: 'test' } }],
-        });
-
-        await bot.send('group@g.us', 'Cached reply', { replyToId: 'wamid.in' });
-        await bot.send('group@g.us', 'Uncached reply', { replyToId: 'wamid.unknown' });
-
-        for (const [jid, content, options] of vi.mocked(mockSocket.sendMessage).mock.calls) {
-            const built = generateWAMessageFromContent(jid, { extendedTextMessage: content as { text: string } },
-                { userJid: 'me@s.whatsapp.net', quoted: options!.quoted as any });
-            expect(built.message?.extendedTextMessage?.contextInfo?.stanzaId).toBe(options!.quoted!.key.id);
-        }
-        expect(generateWAMessageFromContent('group@g.us', { extendedTextMessage: { text: 'x' } }, {
-            userJid: 'me@s.whatsapp.net',
-            quoted: vi.mocked(mockSocket.sendMessage).mock.calls[0][2]!.quoted as any,
-        }).message?.extendedTextMessage?.contextInfo?.quotedMessage?.conversation).toBe('test');
-    });
-
-    it('should handle inbound text messages', async () => {
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async (msg) => { receivedMessages.push(msg); },
-            printQR: false,
-        });
-        await bot.start();
-        // Wait for onConnected to fire and register message handler
-        await new Promise(r => setTimeout(r, 10));
-
-        const handler = mockSocket.handlers.get('messages.upsert');
-        expect(handler).toBeDefined();
-
-        await handler!({
-            type: 'notify',
-            messages: [{
-                key: { remoteJid: 'alice@s.whatsapp.net', id: 'msg-001', fromMe: false },
-                message: { conversation: 'Hello from WA' },
-                pushName: 'Alice',
-            }],
-        });
-
-        // Wait for async onMessage
-        await new Promise(r => setTimeout(r, 10));
-
-        expect(receivedMessages).toHaveLength(1);
-        expect(receivedMessages[0]).toEqual({
-            chatJid: 'alice@s.whatsapp.net',
-            participantJid: undefined,
-            fromMe: false,
-            senderJid: 'alice@s.whatsapp.net',
-            messageId: 'msg-001',
-            text: 'Hello from WA',
-            senderName: 'Alice',
-        });
-    });
-
-    it('should handle quoted messages (extendedTextMessage)', async () => {
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async (msg) => { receivedMessages.push(msg); },
-            printQR: false,
-        });
-        await bot.start();
-        await new Promise(r => setTimeout(r, 10));
-
-        const handler = mockSocket.handlers.get('messages.upsert');
-        await handler!({
-            type: 'notify',
-            messages: [{
-                key: { remoteJid: 'group@g.us', participant: 'bob@s.whatsapp.net', id: 'msg-002', fromMe: false },
-                message: {
-                    extendedTextMessage: {
-                        text: 'Reply to agent',
-                        contextInfo: { stanzaId: 'original-msg-id' },
-                    },
-                },
-                pushName: 'Bob',
-            }],
-        });
-
-        await new Promise(r => setTimeout(r, 10));
-
-        expect(receivedMessages).toHaveLength(1);
-        expect(receivedMessages[0].quotedMessageId).toBe('original-msg-id');
-        expect(receivedMessages[0].chatJid).toBe('group@g.us');
-        expect(receivedMessages[0].participantJid).toBe('bob@s.whatsapp.net');
-        expect(receivedMessages[0].fromMe).toBe(false);
-        expect(receivedMessages[0].text).toBe('Reply to agent');
-    });
-
-    it('should skip bot-sent messages but allow user-typed fromMe messages', async () => {
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async (msg) => { receivedMessages.push(msg); },
-            printQR: false,
-        });
-        await bot.start();
-        await new Promise(r => setTimeout(r, 10));
-
-        // Bot sends a message — this ID gets tracked
-        const sentId = await bot.send('group@g.us', 'Bot message');
-
-        const handler = mockSocket.handlers.get('messages.upsert');
-
-        // Echo of bot-sent message should be skipped
-        await handler!({
-            type: 'notify',
-            messages: [{
-                key: { remoteJid: 'group@g.us', id: sentId, fromMe: true },
-                message: { conversation: 'Bot message' },
-            }],
-        });
-        await new Promise(r => setTimeout(r, 10));
-        expect(receivedMessages).toHaveLength(0);
-
-        // User typing on phone (fromMe but not bot-sent) should be delivered
-        await handler!({
-            type: 'notify',
-            messages: [{
-                key: { remoteJid: 'group@g.us', id: 'user-typed-001', fromMe: true },
-                message: { conversation: 'User typed on phone' },
-                pushName: 'Me',
-            }],
-        });
-        await new Promise(r => setTimeout(r, 10));
-        expect(receivedMessages).toHaveLength(1);
-        expect(receivedMessages[0].text).toBe('User typed on phone');
-        expect(receivedMessages[0].chatJid).toBe('group@g.us');
-        expect(receivedMessages[0].fromMe).toBe(true);
-    });
-
-    it('should skip status broadcasts', async () => {
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async (msg) => { receivedMessages.push(msg); },
-            printQR: false,
-        });
-        await bot.start();
-        await new Promise(r => setTimeout(r, 10));
-
-        const handler = mockSocket.handlers.get('messages.upsert');
-        await handler!({
-            type: 'notify',
-            messages: [{
-                key: { remoteJid: 'status@broadcast', id: 'msg-004', fromMe: false },
-                message: { conversation: 'Status update' },
-            }],
-        });
-
-        await new Promise(r => setTimeout(r, 10));
-        expect(receivedMessages).toHaveLength(0);
-    });
-
-    it('should skip non-notify upserts', async () => {
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async (msg) => { receivedMessages.push(msg); },
-            printQR: false,
-        });
-        await bot.start();
-        await new Promise(r => setTimeout(r, 10));
-
-        const handler = mockSocket.handlers.get('messages.upsert');
-        await handler!({
-            type: 'append',
-            messages: [{
-                key: { remoteJid: 'alice@s.whatsapp.net', id: 'msg-005', fromMe: false },
-                message: { conversation: 'Appended message' },
-            }],
-        });
-
-        await new Promise(r => setTimeout(r, 10));
-        expect(receivedMessages).toHaveLength(0);
-    });
-
-    it('should skip messages without text', async () => {
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async (msg) => { receivedMessages.push(msg); },
-            printQR: false,
-        });
-        await bot.start();
-        await new Promise(r => setTimeout(r, 10));
-
-        const handler = mockSocket.handlers.get('messages.upsert');
-        await handler!({
-            type: 'notify',
-            messages: [{
-                key: { remoteJid: 'alice@s.whatsapp.net', id: 'msg-006', fromMe: false },
-                message: { imageMessage: { url: 'http://example.com/img.jpg' } },
-            }],
-        });
-
-        await new Promise(r => setTimeout(r, 10));
-        expect(receivedMessages).toHaveLength(0);
-    });
-
-    it('delivers opted-in captioned and captionless images with sender and quote routing', async () => {
-        mockCreateConnection.mockImplementation(async opts => {
-            opts.onConnected(mockSocket);
-            return mockSocket;
-        });
-        const bot = new WhatsAppBot({
-            sessionDir: 'session', printQR: false, receiveImages: true,
-            onMessage: async msg => { receivedMessages.push(msg); },
-        });
-        await bot.start();
-        const imageMessage = {
-            mimetype: 'image/png', directPath: '/v/image.enc', mediaKey: Buffer.alloc(32),
-            caption: '[chat-123] /ask explain this', contextInfo: { stanzaId: 'answer-123' },
-        };
-        const upsert = mockSocket.handlers.get('messages.upsert')!;
-        await upsert({ type: 'notify', messages: [
-            { key: { remoteJid: 'group@g.us', participant: 'alice@s.whatsapp.net', id: 'image-1' },
-                message: { imageMessage }, pushName: 'Alice' },
-            { key: { remoteJid: 'group@g.us', id: 'image-2', fromMe: true },
-                message: { ephemeralMessage: { message: { imageMessage: { ...imageMessage, caption: '' } } } } },
-        ] });
-        expect(receivedMessages).toHaveLength(2);
-        expect(receivedMessages[0]).toMatchObject({
-            chatJid: 'group@g.us', senderJid: 'group@g.us', participantJid: 'alice@s.whatsapp.net',
-            fromMe: false, messageId: 'image-1', text: '[chat-123] /ask explain this',
-            senderName: 'Alice', quotedMessageId: 'answer-123',
-            images: [{ mimeType: 'image/png', download: expect.any(Function) }],
-        });
-        expect(receivedMessages[1]).toMatchObject({ text: '', fromMe: true, images: [{ mimeType: 'image/png' }] });
-        await bot.send('group@g.us', 'Reply', { replyToId: 'image-1' });
-        expect(vi.mocked(mockSocket.sendMessage).mock.calls[0][2]?.quoted?.message).toEqual({ imageMessage });
-
-        // A retained descriptor cannot download after stop or a new start.
-        await bot.stop();
-        await expect(receivedMessages[0].images![0].download({ maxBytes: 100 }))
-            .rejects.toMatchObject({ code: 'cancelled' });
-        await upsert({ type: 'notify', messages: [{ key: { remoteJid: 'group@g.us', id: 'late-image' },
-            message: { imageMessage } }] });
-        expect(receivedMessages).toHaveLength(2);
-    });
-
-    it('keeps replay, broadcast and own-message suppression ahead of image delivery', async () => {
-        mockCreateConnection.mockImplementation(async opts => { opts.onConnected(mockSocket); return mockSocket; });
-        const bot = new WhatsAppBot({
-            sessionDir: 'session', printQR: false, receiveImages: true,
-            onMessage: async msg => { receivedMessages.push(msg); },
-        });
-        await bot.start();
-        const sentId = await bot.send('group@g.us', 'sent');
-        const upsert = mockSocket.handlers.get('messages.upsert')!;
-        const message = { imageMessage: { mimetype: 'image/png', caption: 'instructions' } };
-        await upsert({ type: 'append', messages: [{ key: { remoteJid: 'group@g.us', id: 'history' }, message }] });
-        await upsert({ type: 'notify', messages: [
-            { key: { remoteJid: 'status@broadcast', id: 'status' }, message },
-            { key: { remoteJid: 'group@g.us', id: sentId, fromMe: true }, message },
-            { key: { remoteJid: 'group@g.us', id: 'audio' }, message: { audioMessage: {} } },
-            { key: { remoteJid: 'group@g.us', id: 'video' }, message: { videoMessage: { caption: 'video' } } },
-            { key: { remoteJid: 'group@g.us', id: 'document' }, message: { documentMessage: { caption: 'document' } } },
-        ] });
-        expect(receivedMessages).toHaveLength(0);
-        await bot.stop();
-    });
-
-    it('keeps images opt-in, including image captions, and leaves text unchanged', async () => {
-        mockCreateConnection.mockImplementation(async opts => { opts.onConnected(mockSocket); return mockSocket; });
-        const bot = new WhatsAppBot({
-            sessionDir: 'session', printQR: false,
-            onMessage: async msg => { receivedMessages.push(msg); },
-        });
-        await bot.start();
-        await mockSocket.handlers.get('messages.upsert')!({ type: 'notify', messages: [
-            { key: { remoteJid: 'group@g.us', id: 'caption' }, message: { imageMessage: { caption: 'caption' } } },
-            { key: { remoteJid: 'group@g.us', id: 'text' }, message: { conversation: '/ask ordinary text' } },
-        ] });
-        expect(receivedMessages).toHaveLength(1);
-        expect(receivedMessages[0].text).toBe('/ask ordinary text');
-        expect(receivedMessages[0]).not.toHaveProperty('images');
-        await bot.stop();
-    });
-
-    it('should handle onMessage errors gracefully', async () => {
-        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async () => { throw new Error('handler failure'); },
-            printQR: false,
-        });
-        await bot.start();
-        await new Promise(r => setTimeout(r, 10));
-
-        const handler = mockSocket.handlers.get('messages.upsert');
-        await handler!({
-            type: 'notify',
-            messages: [{
-                key: { remoteJid: 'alice@s.whatsapp.net', id: 'msg-007', fromMe: false },
-                message: { conversation: 'Trigger error' },
-            }],
-        });
-
-        await new Promise(r => setTimeout(r, 10));
-        expect(consoleSpy).toHaveBeenCalledWith(
-            '[whatsapp-bot] Error handling message:',
-            expect.any(Error),
-        );
-        consoleSpy.mockRestore();
-    });
-
-    it('should track status transitions', async () => {
-        const statuses: string[] = [];
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async () => {},
-            printQR: false,
-            onStatusChange: (s) => { statuses.push(s); },
-        });
-
+describe('native WhatsApp bot', () => {
+    it('constructs lazily, delegates native storage/device/image options and disposes on stop', async () => {
+        const { bot } = setup({ deviceName: 'CoC test', receiveImages: true });
+        expect(WhatsAppConnector).not.toHaveBeenCalled();
         expect(bot.getStatus()).toBe('disconnected');
-
-        await bot.start();
-        await new Promise(r => setTimeout(r, 10));
-
-        expect(statuses).toContain('connecting');
-        expect(statuses).toContain('connected');
-        expect(bot.getStatus()).toBe('connected');
-
-        await bot.stop();
-        expect(bot.getStatus()).toBe('disconnected');
-        expect(statuses).toContain('disconnected');
-    });
-
-    it('should notify the restored status after creating a group', async () => {
-        const statuses: string[] = [];
-        (mockSocket as any).groupCreate = vi.fn().mockResolvedValue({ id: '456@g.us' });
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async () => {},
-            printQR: false,
-            onStatusChange: (s) => { statuses.push(s); },
-        });
-        await bot.start();
-        await new Promise(r => setTimeout(r, 10));
-        statuses.length = 0;
-
-        expect(await bot.createGroup('CoC')).toBe('456@g.us');
-        expect(statuses).toEqual(['creating-group', 'connected']);
-        expect(bot.getNativeStatus()).toBe('connected');
-
-        // A failed creation must also notify the restore.
-        statuses.length = 0;
-        (mockSocket as any).groupCreate.mockRejectedValueOnce(new Error('rate limited'));
-        await expect(bot.createGroup('CoC')).rejects.toThrow('rate limited');
-        expect(statuses).toEqual(['creating-group', 'connected']);
-    });
-
-    it('should not revive a connection that dropped while creating a group', async () => {
-        let disconnect!: (loggedOut: boolean) => void;
-        mockCreateConnection.mockImplementation(async (opts) => {
-            disconnect = opts.onDisconnected;
-            setTimeout(() => opts.onConnected(mockSocket as any), 0);
-            return mockSocket;
-        });
-        (mockSocket as any).groupCreate = vi.fn(async () => {
-            disconnect(false);
-            return { id: '456@g.us' };
-        });
-        const bot = new WhatsAppBot({ sessionDir: '/tmp/test-session', onMessage: async () => {}, printQR: false });
-        await bot.start();
-        await new Promise(r => setTimeout(r, 10));
-
-        await bot.createGroup('CoC');
-        expect(bot.getNativeStatus()).toBe('disconnected');
-    });
-
-    it('should track QR code and clear on connect', async () => {
-        mockCreateConnection.mockImplementation(async (opts) => {
-            // Simulate QR then connect
-            setTimeout(() => {
-                opts.onQR('test-qr-string');
-                setTimeout(() => opts.onConnected(mockSocket as any), 5);
-            }, 0);
-            return mockSocket;
-        });
-
-        let receivedQR: string | null = null;
-        const bot = new WhatsAppBot({
-            sessionDir: '/tmp/test-session',
-            onMessage: async () => {},
-            printQR: false,
-            onQR: (qr) => { receivedQR = qr; },
-        });
-
         expect(bot.getLastQR()).toBeNull();
-
+        expect(bot.getLastError()).toBeNull();
+        expect(bot.getMirrorAccountKey()).toBeUndefined();
         await bot.start();
-        await new Promise(r => setTimeout(r, 5));
+        expect(instances[0].options).toMatchObject({ sessionDir: 'native-auth', deviceName: 'CoC test', receiveImages: true, printQr: false });
+        expect(bot.isConnected()).toBe(true);
+        expect(bot.getMirrorAccountKey()).toBe('opaque-account-pin');
+        await bot.stop();
+        expect(instances[0].stop).toHaveBeenCalledOnce();
+        expect(instances[0].dispose).toHaveBeenCalledOnce();
+        expect(bot.getMirrorAccountKey()).toBeUndefined();
+        expect(bot.isConnected()).toBe(false);
+    });
 
-        expect(receivedQR).toBe('test-qr-string');
-        expect(bot.getLastQR()).toBe('test-qr-string');
-        // getStatus() is normalized; the native 'qr-pending' maps to 'pairing'.
+    it('maps QR, reconnect, busy and failure status without observer exceptions escaping', async () => {
+        const onQR = vi.fn(() => { throw Error('private observer'); });
+        const onStatusChange = vi.fn(() => { throw Error('private observer'); });
+        const { bot } = setup({ onQR, onStatusChange });
+        await bot.start();
+        const events = instances[0].options;
+        events.onPairing?.({ kind: 'other', code: 'ignored' });
+        expect(onQR).not.toHaveBeenCalled();
+        events.onPairing?.({ kind: 'qr', code: 'qr-code' });
         expect(bot.getStatus()).toBe('pairing');
         expect(bot.getNativeStatus()).toBe('qr-pending');
-
-        // Wait for connect
-        await new Promise(r => setTimeout(r, 15));
+        expect(bot.getLastQR()).toBe('qr-code');
+        expect(onQR).toHaveBeenCalledWith('qr-code');
+        events.onStatusChange?.('connecting');
+        expect(bot.getStatus()).toBe('connecting');
+        events.onStatusChange?.('connected');
         expect(bot.getLastQR()).toBeNull();
-        expect(bot.getStatus()).toBe('connected');
+        events.onStatusChange?.('busy');
+        expect(bot.getStatus()).toBe('busy');
+        expect(bot.getNativeStatus()).toBe('creating-group');
+        events.onError?.(new MessagingError('Connection', 'Unknown'));
+        expect(bot.getLastError()).toBe('Messaging operation failed: Connection (Unknown).');
+        events.onStatusChange?.('connected');
+        expect(bot.getLastError()).toBeNull();
+        await bot.stop();
+    });
+
+    it('delegates text, quotes, mentions, groups and reactions with per-request cancellation', async () => {
+        const { bot } = setup();
+        await bot.start();
+        const native = instances[0];
+        const request = { signal: new AbortController().signal, timeoutMs: 1_000 };
+        const options = { replyToId: 'quoted', mentions: [{ id: 'person', displayName: 'Person' }] };
+        expect(await bot.send('group@g.us', 'hello', options, request)).toBe('text-id');
+        expect(native.send).toHaveBeenCalledWith('group@g.us', 'hello', options, expect.objectContaining({ timeoutMs: 1_000, signal: expect.any(AbortSignal) }));
+        await bot.react('group@g.us', 'inbound', '👍');
+        expect(native.react).toHaveBeenCalledWith('group@g.us', 'inbound', '👍', expect.objectContaining({ timeoutMs: 5_000, signal: expect.any(AbortSignal) }));
+        expect(await bot.listGroups(request)).toEqual([{ jid: 'group@g.us', name: 'Group' }]);
+        expect(await bot.listTargets(request)).toEqual([{ id: 'group@g.us', name: 'Group' }]);
+        expect(await bot.resolveTarget('New group', request)).toBe('created@g.us');
+        expect(native.createGroup).toHaveBeenCalledWith('New group', expect.objectContaining({ timeoutMs: 1_000, signal: expect.any(AbortSignal) }));
+        expect(bot.getNativeStatus()).toBe('connected');
+        await bot.stop();
+    });
+
+    it.each(['send', 'createGroup'] as const)('preserves structured unknown %s failures without replay', async method => {
+        const { bot } = setup();
+        await bot.start();
+        const failure = new MessagingError('Network', 'Unknown', true, 500);
+        instances[0][method].mockRejectedValueOnce(failure);
+        const result = method === 'send' ? bot.send('group@g.us', 'hello') : bot.createGroup('Group');
+        await expect(result).rejects.toBe(failure);
+        expect(failure.retryable).toBe(false);
+        expect(failure.retryAfterMs).toBeUndefined();
+        expect(instances[0][method]).toHaveBeenCalledOnce();
+        await bot.stop();
+    });
+
+    it('projects typed chat/participant/own/quote metadata and keeps phone-typed own messages', async () => {
+        const { bot, onMessage } = setup();
+        await bot.start();
+        await instances[0].options.onMessage(inbound({ replyToId: 'quote', senderName: 'Person' }));
+        expect(onMessage).toHaveBeenCalledExactlyOnceWith({
+            chatJid: 'group@g.us', senderJid: 'group@g.us', participantJid: 'person@s.whatsapp.net', fromMe: true,
+            messageId: 'inbound', quotedMessageId: 'quote', senderName: 'Person', text: 'hello',
+        });
+        await bot.stop();
+    });
+
+    it.each([
+        undefined, {}, { chatJid: 'other@g.us', senderJid: 'other@g.us', fromMe: true },
+        { chatJid: 'group@g.us', senderJid: 'different', fromMe: true },
+        { chatJid: 'group@g.us', senderJid: 'group@g.us', fromMe: 'true' },
+    ])('rejects missing or inconsistent metadata: %j', async raw => {
+        const { bot, onMessage } = setup(); await bot.start();
+        await instances[0].options.onMessage(inbound({ raw }));
+        expect(onMessage).not.toHaveBeenCalled(); await bot.stop();
+    });
+
+    it('normalizes nullable direct-chat participant metadata and rejects status broadcasts', async () => {
+        const { bot, onMessage } = setup(); await bot.start();
+        await instances[0].options.onMessage(inbound({ raw: { chatJid: 'group@g.us', senderJid: 'group@g.us', participantJid: null, fromMe: false } }));
+        expect(onMessage.mock.calls[0][0]).toMatchObject({ fromMe: false, participantJid: undefined });
+        await instances[0].options.onMessage(inbound({ conversationId: 'status@broadcast', raw: { chatJid: 'status@broadcast', senderJid: 'status@broadcast', fromMe: true } }));
+        expect(onMessage).toHaveBeenCalledOnce(); await bot.stop();
+    });
+
+    it.each([false, true])('contains synchronous and asynchronous message observer failures (async=%s)', async asyncFailure => {
+        const onMessage = vi.fn(() => { if (asyncFailure) return Promise.reject(Error('private')); throw Error('private'); });
+        const { bot } = setup({ onMessage }); await bot.start();
+        await expect(instances[0].options.onMessage(inbound())).resolves.toBeUndefined();
+        await instances[0].options.onMessage(inbound({ messageId: 'next' }));
+        expect(onMessage).toHaveBeenCalledTimes(2); await bot.stop();
+    });
+
+    it('revokes all old callbacks and images synchronously on stop and restart', async () => {
+        const { bot, onMessage } = setup({ receiveImages: true }); await bot.start();
+        const old = instances[0];
+        const download = vi.fn().mockResolvedValue(Buffer.from('GIF89a'));
+        await old.options.onMessage(inbound({ images: [{ mimeType: 'image/gif', download }] }));
+        const image = onMessage.mock.calls[0][0].images[0];
+        onMessage.mockClear();
+        await bot.start();
+        expect(old.stop).toHaveBeenCalledOnce(); expect(old.dispose).toHaveBeenCalledOnce();
+        old.options.onPairing?.({ kind: 'qr', code: 'stale' });
+        old.options.onStatusChange?.('disconnected');
+        old.options.onError?.(new MessagingError('Network'));
+        await old.options.onMessage(inbound());
+        expect(onMessage).not.toHaveBeenCalled(); expect(bot.isConnected()).toBe(true);
+        expect(bot.getLastQR()).toBeNull(); expect(bot.getLastError()).toBeNull();
+        await expect(image.download({ maxBytes: 100 })).rejects.toMatchObject({ code: 'cancelled' });
+        expect(download).not.toHaveBeenCalled(); await bot.stop();
+    });
+
+    it('waits for the old native store to close before restart and coalesces superseded starts', async () => {
+        const { bot } = setup(); await bot.start();
+        let finish!: () => void;
+        instances[0].stop.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+        const first = bot.start();
+        await vi.waitFor(() => expect(finish).toBeDefined());
+        const second = bot.start();
+        expect(instances).toHaveLength(1);
+        finish(); await Promise.all([first, second]);
+        expect(instances).toHaveLength(2);
+        expect(instances[0].dispose).toHaveBeenCalledOnce(); await bot.stop();
+    });
+
+    it('stops during QR status observation without delivering the QR after revocation', async () => {
+        let stopping: Promise<void> | undefined;
+        const onQR = vi.fn();
+        const { bot } = setup({ onQR, onStatusChange: status => { if (status === 'qr-pending') stopping = bot.stop(); } });
+        await bot.start();
+        instances[0].options.onPairing?.({ kind: 'qr', code: 'revoked' });
+        await stopping;
+        expect(onQR).not.toHaveBeenCalled(); expect(bot.getLastQR()).toBeNull();
+    });
+});
+
+describe('native bot lifecycle regression coverage', () => {
+    it('contains rejected async QR and status observers', async () => {
+        const onQR = vi.fn(async () => { throw Error('private'); });
+        const onStatusChange = vi.fn(async () => { throw Error('private'); });
+        const { bot } = setup({ onQR, onStatusChange }); await bot.start();
+        instances[0].options.onPairing?.({ kind: 'qr', code: 'qr' });
+        await bot.stop();
+        expect(onQR).toHaveBeenCalledOnce();
+        expect(onStatusChange).toHaveBeenCalled();
+    });
+
+    it('projects constructor/start failures and releases resources for the next start', async () => {
+        vi.mocked(WhatsAppConnector).mockImplementationOnce(function() { throw new MessagingError('Configuration'); });
+        const { bot } = setup();
+        await expect(bot.start()).rejects.toMatchObject({ code: 'Configuration' });
+        expect(bot.getStatus()).toBe('disconnected');
+        expect(bot.getLastError()).toContain('Configuration');
+        vi.mocked(WhatsAppConnector).mockImplementationOnce(function(options) {
+            const stub = nativeStub(options); instances.push(stub);
+            stub.start.mockRejectedValueOnce(new MessagingError('Storage'));
+            stub.stop.mockRejectedValueOnce(new MessagingError('Connection'));
+            return stub as unknown as WhatsAppConnector;
+        });
+        await expect(bot.start()).rejects.toMatchObject({ code: 'Storage' });
+        expect(instances[0].stop).toHaveBeenCalledOnce();
+        expect(instances[0].dispose).toHaveBeenCalledOnce();
+        expect(bot.getLastError()).toContain('Storage');
+        await bot.start(); expect(bot.isConnected()).toBe(true); await bot.stop();
+    });
+
+    it('cancels pending startup before stop closes and disposes it once', async () => {
+        vi.mocked(WhatsAppConnector).mockImplementationOnce(function(options) {
+            const stub = nativeStub(options); instances.push(stub);
+            stub.start.mockImplementationOnce(request => new Promise<void>((_, reject) => {
+                request!.signal!.addEventListener('abort', () => reject(new MessagingError('Cancelled')), { once: true });
+            }));
+            return stub as unknown as WhatsAppConnector;
+        });
+        const { bot } = setup();
+        const starting = bot.start();
+        const rejection = expect(starting).rejects.toMatchObject({ code: 'Cancelled' });
+        await vi.waitFor(() => expect(instances[0]?.start).toHaveBeenCalledOnce());
+        await bot.stop(); await rejection;
+        expect(instances[0].stop).toHaveBeenCalledOnce();
+        expect(instances[0].dispose).toHaveBeenCalledOnce();
+        expect(bot.getStatus()).toBe('disconnected');
+    });
+
+    it('does not let one account shutdown revoke another account callbacks or identity', async () => {
+        const first = setup({ sessionDir: 'account-a' });
+        const second = setup({ sessionDir: 'account-b' });
+        await first.bot.start(); await second.bot.start();
+        instances[0].getMirrorAccountKey.mockReturnValue('account-a-pin');
+        instances[1].getMirrorAccountKey.mockReturnValue('account-b-pin');
+        await first.bot.stop();
+        expect(second.bot.getMirrorAccountKey()).toBe('account-b-pin');
+        expect(instances[1].dispose).not.toHaveBeenCalled();
+        await instances[1].options.onMessage(inbound());
+        expect(second.onMessage).toHaveBeenCalledOnce();
+        await second.bot.stop();
+    });
+
+    it.each([false, true])('keeps captionless images opt-in and lazy (enabled=%s)', async receiveImages => {
+        const { bot, onMessage } = setup({ receiveImages }); await bot.start();
+        const download = vi.fn().mockResolvedValue(Buffer.from('GIF89a'));
+        await instances[0].options.onMessage(inbound({ text: '', images: [{ mimeType: 'image/gif', download }] }));
+        expect(download).not.toHaveBeenCalled();
+        expect(onMessage).toHaveBeenCalledTimes(receiveImages ? 1 : 0);
+        if (receiveImages) expect(await onMessage.mock.calls[0][0].images[0].download({ maxBytes: 100 })).toEqual(Buffer.from('GIF89a'));
+        await bot.stop();
+    });
+});
+
+describe('bot request revocation', () => {
+    it('revokes every accepted operation on stop before asynchronous native shutdown', async () => {
+        const { bot } = setup(); await bot.start();
+        const native = instances[0];
+        await bot.send('group@g.us', 'hello');
+        await bot.sendMedia('group@g.us', { bytes: Buffer.from('document'), filename: 'report.txt', mimeType: 'text/plain' });
+        await bot.listGroups(); await bot.listTargets(); await bot.createGroup('Group');
+        await bot.react('group@g.us', 'inbound', '👍');
+        const signals = [native.send.mock.calls[0][3].signal, native.sendMedia.mock.calls[0][3].signal,
+            native.listGroups.mock.calls[0][0].signal, native.listTargets.mock.calls[0][0].signal,
+            native.createGroup.mock.calls[0][1].signal, native.react.mock.calls[0][3].signal];
+        expect(signals.every(signal => !signal.aborted)).toBe(true);
+        const stopping = bot.stop();
+        expect(signals.every(signal => signal.aborted)).toBe(true);
+        expect(native.stop).not.toHaveBeenCalled();
+        await stopping;
+        expect(native.dispose).toHaveBeenCalledOnce();
+    });
+});
+
+describe('restart cleanup failures', () => {
+    it('disposes failed shutdown, reports disconnection and does not open a second store', async () => {
+        const { bot } = setup(); await bot.start();
+        instances[0].stop.mockRejectedValueOnce(new MessagingError('Storage'));
+        const restarting = bot.start();
+        expect(bot.getStatus()).toBe('connecting');
+        await expect(restarting).rejects.toMatchObject({ code: 'Storage' });
+        expect(instances[0].dispose).toHaveBeenCalledOnce();
+        expect(instances).toHaveLength(1);
+        expect(bot.getStatus()).toBe('disconnected');
+        expect(bot.getMirrorAccountKey()).toBeUndefined();
+        expect(bot.getLastError()).toContain('Storage');
+        await bot.stop();
     });
 });

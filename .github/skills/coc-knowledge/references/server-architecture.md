@@ -466,6 +466,10 @@ registered members supply execution roots and access policy.
 ### Routing and durable delivery
 
 `messaging/` owns independent Teams and WhatsApp managers over `coc-connector`.
+The shared `WhatsAppBot` delegates to native `WhatsAppConnector`; Rust owns
+reconnect, quote bodies, programmatic echo suppression and authenticated media.
+The bot revokes callbacks/images on stop, serializes native store closure before
+restart, and preserves structured delivery/retry failures.
 Account/connection settings are server-global; accepted requests and answer receipts
 are workspace-scoped. WhatsApp uses explicit repo/topic bindings: account selection
 lives at `messaging/whatsapp/native/state.json` and receipts at
