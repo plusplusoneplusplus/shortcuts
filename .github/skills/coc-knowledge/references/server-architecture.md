@@ -509,6 +509,9 @@ abort inbound/outbound HTTP and sends. Inbound creation captures its store and b
 late results cannot bind a replacement store. Failed queue responses never become
 global sessions. Shutdown retires callbacks synchronously and closes its captured
 store even when bot cleanup fails; interrupted startup cannot attach relay listeners.
+Replacement startup and repair wait for every prior native shutdown before opening
+or removing auth. Failed shutdown blocks reuse of that bridge; overlapping lifecycle
+requests admit only the latest replacement and retain one store and relay listener.
 Channel bindings are machine-local, excluded from snapshots and cleared by data wipe.
 Accepted Teams channel-thread follow-ups acknowledge durable admission directly
 without a confirmation post; new chats retain confirmations. Upstream Like admission

@@ -156,11 +156,113 @@ describe('WhatsAppBridge', () => {
         let finish!: () => void;
         lastBot().stop.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
         const repairing = bridge.reconnect();
-        await bridge.stop();
+        const stopping = bridge.stop();
         finish();
-        await repairing;
+        await Promise.all([repairing, stopping]);
         expect(botInstances).toHaveLength(1);
         expect(wsRelay.listenerCount('message')).toBe(0);
+        expect((bridge as any).store).toBeNull();
+    });
+
+    it('waits for native shutdown before concurrent starts reopen the auth database', async () => {
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        const retired = lastBot();
+        const store = (bridge as any).store as MessagingStore;
+        const close = vi.spyOn(store, 'close');
+        let finish!: () => void;
+        retired.stop.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+        const stopping = bridge.stop();
+        const firstStart = bridge.start();
+        const secondStart = bridge.start();
+        await Promise.resolve();
+        expect(botInstances).toHaveLength(1);
+        expect(close).not.toHaveBeenCalled();
+        expect(wsRelay.listenerCount('message')).toBe(0);
+        finish();
+        await Promise.all([stopping, firstStart, secondStart]);
+        expect(close).toHaveBeenCalledOnce();
+        expect(botInstances).toHaveLength(2);
+        expect(lastBot().opts.sessionDir).toBe(retired.opts.sessionDir);
+        expect(wsRelay.listenerCount('message')).toBe(1);
+        await bridge.stop();
+    });
+
+    it('waits for every earlier shutdown before the latest repair removes auth', async () => {
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        const auth = lastBot().opts.sessionDir;
+        fs.mkdirSync(auth, { recursive: true });
+        const credentials = path.join(auth, 'whatsapp.db');
+        fs.writeFileSync(credentials, 'still-open');
+        let finish!: () => void;
+        lastBot().stop.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+        const firstRepair = bridge.reconnect();
+        const secondRepair = bridge.reconnect();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(botInstances).toHaveLength(1);
+        expect(fs.readFileSync(credentials, 'utf8')).toBe('still-open');
+        expect(opts.config.groupJid).toBe('group@g.us');
+        finish();
+        await Promise.all([firstRepair, secondRepair]);
+        expect(botInstances).toHaveLength(2);
+        expect(fs.existsSync(credentials)).toBe(false);
+        expect(opts.config.groupJid).toBeUndefined();
+        expect(wsRelay.listenerCount('message')).toBe(1);
+        await bridge.stop();
+    });
+
+    it('lets shutdown cancel a start waiting for an earlier native owner', async () => {
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        let finish!: () => void;
+        lastBot().stop.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+        const firstStop = bridge.stop();
+        const starting = bridge.start();
+        const finalStop = bridge.stop();
+        finish();
+        await Promise.all([firstStop, starting, finalStop]);
+        expect(botInstances).toHaveLength(1);
+        expect((bridge as any).store).toBeNull();
+        expect(wsRelay.listenerCount('message')).toBe(0);
+    });
+
+    it('keeps one store and listener when start supersedes a pending repair', async () => {
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        const store = (bridge as any).store;
+        let finish!: () => void;
+        lastBot().stop.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+        const repairing = bridge.reconnect();
+        const starting = bridge.start();
+        expect(wsRelay.listenerCount('message')).toBe(0);
+        finish();
+        await Promise.all([repairing, starting]);
+        expect(botInstances).toHaveLength(2);
+        expect((bridge as any).store).toBe(store);
+        expect(opts.config.groupJid).toBe('group@g.us');
+        expect(wsRelay.listenerCount('message')).toBe(1);
+        const close = vi.spyOn(store, 'close');
+        await bridge.stop();
+        expect(close).toHaveBeenCalledOnce();
+        expect(wsRelay.listenerCount('message')).toBe(0);
+    });
+
+    it('blocks replacement and auth removal after native shutdown fails', async () => {
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        const auth = lastBot().opts.sessionDir;
+        fs.mkdirSync(auth, { recursive: true });
+        const credentials = path.join(auth, 'whatsapp.db');
+        fs.writeFileSync(credentials, 'uncertain-owner');
+        lastBot().stop.mockRejectedValue(new Error('shutdown failure'));
+        await expect(bridge.stop()).rejects.toThrow('shutdown failure');
+        await expect(bridge.start()).rejects.toThrow('shutdown failure');
+        await expect(bridge.reconnect()).rejects.toThrow('shutdown failure');
+        expect(botInstances).toHaveLength(1);
+        expect(fs.readFileSync(credentials, 'utf8')).toBe('uncertain-owner');
+        expect(opts.config.groupJid).toBe('group@g.us');
         expect((bridge as any).store).toBeNull();
     });
 
