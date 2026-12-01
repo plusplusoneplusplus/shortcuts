@@ -70,3 +70,17 @@ describe('RalphWorkflowNode — narrow card layout', () => {
         expect(line.className).toContain('[@container_(max-width:359px)]:line-clamp-2');
     });
 });
+
+describe('RalphWorkflowNode — selected', () => {
+    it('marks the selected iteration as current and highlights it', () => {
+        render(<RalphWorkflowNode iteration={1} record={record} section={section} isSelected />);
+        const node = screen.getByTestId('ralph-workflow-node-1');
+        expect(node.getAttribute('aria-current')).toBe('true');
+        expect(node.className).toContain('border-[#0078d4]');
+    });
+
+    it('is not marked when not selected', () => {
+        render(<RalphWorkflowNode iteration={2} record={{ ...record, iteration: 2 }} section={section} />);
+        expect(screen.getByTestId('ralph-workflow-node-2').getAttribute('aria-current')).toBeNull();
+    });
+});

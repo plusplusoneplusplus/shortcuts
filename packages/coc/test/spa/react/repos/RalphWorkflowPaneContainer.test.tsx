@@ -43,7 +43,7 @@ vi.mock('../../../../src/server/spa/client/react/shared/ModalJobAiControls', () 
     ),
 }));
 
-import { RalphWorkflowPaneContainer } from '../../../../src/server/spa/client/react/features/chat/RalphWorkflowPaneContainer';
+import { RalphWorkflowPaneContainer, selectedIterationFor } from '../../../../src/server/spa/client/react/features/chat/RalphWorkflowPaneContainer';
 
 beforeEach(() => {
     ralphSessionMock.mockReset();
@@ -432,5 +432,41 @@ describe('RalphWorkflowPaneContainer submit PR (AC-05)', () => {
 
         fireEvent.click(screen.getByTestId('ralph-submit-node-1'));
         expect(onSelectIteration).toHaveBeenCalledWith('submit-proc-7');
+    });
+});
+
+describe('RalphWorkflowPaneContainer — selected iteration highlight', () => {
+    it('highlights the iteration whose chat the main pane shows, and follows a new selection', async () => {
+        ralphSessionMock.mockResolvedValue({ record: makeRecord(), sections: [] });
+        const { rerender } = render(
+            <RalphWorkflowPaneContainer workspaceId="ws-1" sessionId="sess-1" selectedProcessId="proc-1" />,
+        );
+        await waitFor(() => expect(screen.getByTestId('ralph-workflow-pane')).toBeTruthy());
+        expect(screen.getByTestId('ralph-workflow-node-1').getAttribute('aria-current')).toBe('true');
+        expect(screen.getByTestId('ralph-workflow-node-2').getAttribute('aria-current')).toBeNull();
+
+        rerender(<RalphWorkflowPaneContainer workspaceId="ws-1" sessionId="sess-1" selectedProcessId="t-2" />);
+        expect(screen.getByTestId('ralph-workflow-node-1').getAttribute('aria-current')).toBeNull();
+        expect(screen.getByTestId('ralph-workflow-node-2').getAttribute('aria-current')).toBe('true');
+
+        rerender(<RalphWorkflowPaneContainer workspaceId="ws-1" sessionId="sess-1" selectedProcessId="other-chat" />);
+        expect(screen.getByTestId('ralph-workflow-pane').querySelector('[aria-current="true"][data-testid^="ralph-workflow-node-"]')).toBeNull();
+    });
+});
+
+describe('selectedIterationFor', () => {
+    const iterations = [{ iteration: 1, processId: 'proc-1', taskId: 't-1' }, { iteration: 2, processId: 'proc-2', taskId: 't-2' }];
+    it('matches a recorded process or task id', () => {
+        expect(selectedIterationFor(iterations, 'sess-1', 'proc-2')).toBe(2);
+        expect(selectedIterationFor(iterations, 'sess-1', 't-1')).toBe(1);
+    });
+    it('falls back to the bridge id of this session only', () => {
+        expect(selectedIterationFor(iterations, 'sess-1', 'ralph:sess-1:3')).toBe(3);
+        expect(selectedIterationFor(iterations, 'sess-1', 'ralph:sess-9:3')).toBeNull();
+    });
+    it('is null for no selection or an unrelated chat', () => {
+        expect(selectedIterationFor(iterations, 'sess-1', null)).toBeNull();
+        expect(selectedIterationFor(undefined, 'sess-1', 'proc-1')).toBeNull();
+        expect(selectedIterationFor(iterations, 'sess-1', 'chat-x')).toBeNull();
     });
 });

@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('../../../../src/server/spa/client/react/features/chat/RalphWorkflowPaneContainer', () => ({
-    RalphWorkflowPaneContainer: (props: { workspaceId: string; sessionId: string; onClose?: () => void; onSelectIteration?: (id: string) => void }) => (
-        <div data-testid="ralph-pane" data-workspace={props.workspaceId} data-session={props.sessionId}>
+    RalphWorkflowPaneContainer: (props: { workspaceId: string; sessionId: string; selectedProcessId?: string | null; onClose?: () => void; onSelectIteration?: (id: string) => void }) => (
+        <div data-testid="ralph-pane" data-workspace={props.workspaceId} data-session={props.sessionId} data-selected={props.selectedProcessId ?? ''}>
             <button onClick={props.onClose}>Close</button>
             <button onClick={() => props.onSelectIteration?.('queue_iter-2')}>Iteration 2</button>
         </div>
@@ -53,5 +53,17 @@ describe('UnifiedCocPage ralph', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Iteration 2' }));
         window.removeEventListener(RALPH_SELECT_ITERATION_EVENT, listener);
         expect(events).toEqual([{ ownerWorkspaceId: 'member-1', sessionId: 'ralph-1', processId: 'queue_iter-2' }]);
+    });
+
+    it('passes the main pane chat so the pane can highlight its iteration', () => {
+        render(<UnifiedCocPage
+            page={{ kind: 'ralph', ownerWorkspaceId: 'member-1', ownerRoutingRef: null, sessionId: 'ralph-1' }}
+            active
+            terminalOpenRequest={0}
+            selectItemRequest={null}
+            onTodoSelectionChange={() => {}}
+            selectedChatId="queue_iter-2"
+        />);
+        expect(screen.getByTestId('ralph-pane').dataset.selected).toBe('queue_iter-2');
     });
 });

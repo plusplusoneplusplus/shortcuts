@@ -13,7 +13,7 @@ import type { CocPage } from './unifiedPanelAddresses';
  * The body of a `coc://` page inside a web tab. Each page reuses an existing
  * view; nothing here is re-implemented.
  */
-export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRequest, reloadNonce = 0, onTodoSelectionChange, onTerminalSessionsChange, onClose, onDirtyChange, onRegisterSave, canvasSwitcher, onCanvasTitle, notePath = null, onNotesSelectionChange }: {
+export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRequest, reloadNonce = 0, onTodoSelectionChange, onTerminalSessionsChange, onClose, onDirtyChange, onRegisterSave, canvasSwitcher, onCanvasTitle, notePath = null, onNotesSelectionChange, selectedChatId = null }: {
     page: CocPage;
     active: boolean;
     /** Bumped on each navigation to `coc://terminal`, as the "+" menu does. */
@@ -34,6 +34,8 @@ export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRe
     /** The note a `coc://notes/…` address currently shows. */
     notePath?: string | null;
     onNotesSelectionChange?: (notePath: string | null) => void;
+    /** The chat the main pane shows; a Ralph page highlights its iteration. */
+    selectedChatId?: string | null;
 }) {
     switch (page.kind) {
         case 'settings':
@@ -75,6 +77,7 @@ export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRe
                 key={page.sessionId}
                 workspaceId={page.ownerWorkspaceId}
                 sessionId={page.sessionId}
+                selectedProcessId={selectedChatId}
                 onClose={onClose}
                 onSelectIteration={processId => dispatchRalphIterationSelect({
                     ownerWorkspaceId: page.ownerWorkspaceId, sessionId: page.sessionId, processId,

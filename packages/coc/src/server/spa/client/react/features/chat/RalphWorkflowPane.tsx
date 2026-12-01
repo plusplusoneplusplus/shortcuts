@@ -54,6 +54,8 @@ export interface RalphWorkflowPaneProps {
     /** Click handler for an iteration node — wired to the chat detail
      *  switch in commit 7. */
     onSelectIteration?: (iteration: number) => void;
+    /** The iteration whose chat the main pane shows; highlighted in the list. */
+    selectedIteration?: number | null;
     /** Click handler for a final-check node — called with the recorded
      *  final-check `processId` so the host can open that chat process. */
     onSelectFinalCheck?: (processId: string) => void;
@@ -345,6 +347,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
         sessionId,
         view,
         onSelectIteration,
+        selectedIteration = null,
         onSelectFinalCheck,
         onSelectSubmit,
         onSubmitPr,
@@ -1188,6 +1191,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                                             record={recordByIter.get(iter)}
                                             section={sectionByIter.get(iter)}
                                             isCurrent={record.phase === 'executing' && iter === record.currentIteration}
+                                            isSelected={iter === selectedIteration}
                                             onClick={onSelectIteration}
                                         />
                                     </li>

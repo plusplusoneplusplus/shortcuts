@@ -69,12 +69,18 @@ vi.mock('../../../../src/server/spa/client/react/features/repo-detail/unified-ri
     ),
 }));
 
+vi.mock('../../../../src/server/spa/client/react/features/chat/RalphWorkflowPaneContainer', () => ({
+    RalphWorkflowPaneContainer: ({ sessionId, selectedProcessId }: { sessionId: string; selectedProcessId?: string | null }) => (
+        <div data-testid="mock-ralph" data-session={sessionId} data-selected={selectedProcessId ?? ''} />
+    ),
+}));
+
 import { UnifiedRightPanel } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedRightPanel';
 import { WorkspaceSettingsProvider } from '../../../../src/server/spa/client/react/features/repo-settings/WorkspaceSettingsHost';
 import { _resetRuntimeConfig } from '../../../../src/server/spa/client/react/utils/config';
 import { clearUnifiedPanelState, readUnifiedPanelState, writeUnifiedPanelState } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import { EMPTY_UNIFIED_PANEL, openTab, unifiedTabId } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
-import { browserOpenInput, gitPageInput } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedBrowserTabs';
+import { browserOpenInput, gitPageInput, ralphPageInput } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedBrowserTabs';
 import { openPanelWorkspaceResource } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { clearUnifiedTreeState } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelTree';
 import { clearSentinelTodoChats, publishSentinelTodoChat } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/sentinelTodoChats';
@@ -547,5 +553,20 @@ describe('UnifiedRightPanel Terminal, Settings and To-do entry points', () => {
         expect(screen.getByText('To-do · Release')).toBeTruthy();
         // The pinned tab is layered on read, never stored.
         expect(browserTabs()).toHaveLength(0);
+    });
+});
+
+describe('UnifiedRightPanel — coc://ralph follows the main pane chat', () => {
+    it('hands the selected chat to the Ralph page so it can highlight that iteration', () => {
+        seed(WS, ralphPageInput({ ownerWorkspaceId: WS, chatId: null }, 'ralph-1'));
+        const view = renderPanel({ chatId: 'proc-2' });
+        expect(screen.getByTestId('mock-ralph').dataset.selected).toBe('proc-2');
+        // The tab is workspace-global: it stays and follows a new main-pane chat.
+        view.rerender(
+            <WorkspaceSettingsProvider ownerKey={WS} renderPage={() => <div data-testid="settings-page" />}>
+                <UnifiedRightPanel workspaceId={WS} chatId="proc-1" dock={dockStub()} />
+            </WorkspaceSettingsProvider>,
+        );
+        expect(screen.getByTestId('mock-ralph').dataset.selected).toBe('proc-1');
     });
 });

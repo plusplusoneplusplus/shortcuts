@@ -41,6 +41,8 @@ export interface UnifiedBrowserTabProps {
     sessionKey: string;
     /** The conversation a demo recorded in this tab belongs to; null when there is none. */
     chatId?: string | null;
+    /** The chat the main pane shows, for `coc://` pages that follow it (Ralph). */
+    selectedChatId?: string | null;
     /** The tab's current URL; absent for a blank tab. */
     url?: string;
     relatedEngine?: BrowserEngine;
@@ -117,7 +119,7 @@ function cocEntry(text: string, resolve: (address: CocAddress) => CocPage | stri
  * The web app offers Open in system browser instead.
  */
 export function UnifiedBrowserTab({
-    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, favoritesEnabled, resolveCocPage, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, canvasSwitcher, onCanvasTitle,
+    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, favoritesEnabled, resolveCocPage, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, canvasSwitcher, onCanvasTitle, selectedChatId = null,
 }: UnifiedBrowserTabProps) {
     const bridge = desktopBrowserBridge();
     // A tab opened (or reopened) at a `coc://` address resolves it once.
@@ -569,6 +571,7 @@ export function UnifiedBrowserTab({
                         onCanvasTitle={onCanvasTitle}
                         notePath={cocPage.address.kind === 'notes' ? cocPage.address.notePath ?? null : null}
                         onNotesSelectionChange={followNotesSelection}
+                        selectedChatId={selectedChatId}
                     />
                 </div>
             ) : bridge ? (

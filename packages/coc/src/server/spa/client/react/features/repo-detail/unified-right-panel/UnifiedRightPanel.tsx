@@ -2612,6 +2612,7 @@ export function UnifiedRightPanel({
                                         viewId={tab.resourceId}
                                         sessionKey={browserSessionKey(tab)}
                                         chatId={tab.browserChatId ?? (tab.ownerWorkspaceId === demoWorkspaceId && browserSessionKey(tab) === demoRoutingRef ? demoProcessId ?? null : null)}
+                                        selectedChatId={demoProcessId ?? null}
                                         url={tab.browserUrl}
                                         relatedEngine={tab.browserEngine}
                                         active={tab.id === activeId}
