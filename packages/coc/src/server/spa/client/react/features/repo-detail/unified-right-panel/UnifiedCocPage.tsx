@@ -5,6 +5,7 @@ import { WorkspaceSettingsSlot } from '../../repo-settings/WorkspaceSettingsHost
 import { UnifiedCanvasTab } from './UnifiedCanvasTab';
 import { UnifiedTodoTab } from './UnifiedTodoTab';
 import { UnifiedGitTab } from './UnifiedGitTab';
+import { RalphWorkflowPaneContainer } from '../../chat/RalphWorkflowPaneContainer';
 import type { CocPage } from './unifiedPanelAddresses';
 
 /**
@@ -23,7 +24,7 @@ export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRe
     onTodoSelectionChange(itemId: string | null): void;
     /** Live terminal sessions, so the panel can confirm before a close kills them. */
     onTerminalSessionsChange?: (sessions: readonly TerminalSessionSummary[]) => void;
-    /** Canvas page close, dirty mark and flush, owned by the web tab. */
+    /** Canvas and Ralph page close; canvas dirty mark and flush. All owned by the web tab. */
     onClose?: () => void;
     onDirtyChange?: (isDirty: boolean) => void;
     onRegisterSave?: (save: (() => Promise<boolean>) | null) => void;
@@ -67,6 +68,13 @@ export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRe
                 onDirtyChange={onDirtyChange}
                 onRegisterSave={onRegisterSave}
                 onTitleChange={onCanvasTitle}
+            />;
+        case 'ralph':
+            return <RalphWorkflowPaneContainer
+                key={page.sessionId}
+                workspaceId={page.ownerWorkspaceId}
+                sessionId={page.sessionId}
+                onClose={onClose}
             />;
         case 'git':
             return <UnifiedGitTab

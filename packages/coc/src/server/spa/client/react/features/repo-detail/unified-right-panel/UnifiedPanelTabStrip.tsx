@@ -149,6 +149,14 @@ const NOTES_ICON = (
     </svg>
 );
 
+const RALPH_ICON = (
+    // A loop arrow: Ralph runs its goal as repeated iterations.
+    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-icon="ralph">
+        <path d="M13 8a5 5 0 1 1-1.5-3.6" />
+        <polyline points="12,2.2 12,4.8 9.4,4.8" />
+    </svg>
+);
+
 const COC_PAGE_ICONS: Readonly<Record<CocAddress['kind'], JSX.Element>> = {
     settings: SETTINGS_ICON,
     terminal: TERMINAL_ICON,
@@ -156,6 +164,7 @@ const COC_PAGE_ICONS: Readonly<Record<CocAddress['kind'], JSX.Element>> = {
     canvas: CANVAS_ICON,
     notes: NOTES_ICON,
     git: GIT_ICON,
+    ralph: RALPH_ICON,
 };
 
 const KIND_ICONS: Readonly<Record<UnifiedTabKind, JSX.Element>> = {

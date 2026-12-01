@@ -2262,6 +2262,9 @@ export function UnifiedRightPanel({
                 notePath: address.notePath ?? null,
             };
         }
+        if (address.kind === 'ralph') {
+            return { kind: 'ralph', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef, sessionId: address.sessionId };
+        }
         if (address.kind === 'git') {
             return {
                 kind: 'git', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef,

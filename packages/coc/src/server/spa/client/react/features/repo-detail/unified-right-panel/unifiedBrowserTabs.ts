@@ -12,10 +12,10 @@
  * its view; a tab opened with no conversation stays workspace-global. Copies
  * of a tab (duplicate, popup, reopen) keep the source's owner exactly.
  *
- * A tab may also show a `coc://` page (Terminal, Settings, To-do, Canvas, Notes).
+ * A tab may also show a `coc://` page (Terminal, Settings, To-do, Canvas, Notes, Git, Ralph).
  * Such a tab is persisted, and opening a page focuses a visible tab already
  * showing it for the same owner (`openCocPageTab`). Canvas pages match by
- * canvas id, so each document keeps its own tab.
+ * canvas id and Ralph pages by session id, so each keeps its own tab.
  *
  * URL handling is deliberately narrow: only http(s) is accepted, a bare domain
  * gets `https://` (loopback hosts get `http://`), and arbitrary text is rejected.
@@ -26,7 +26,7 @@
 
 import { isChatScopedBrowserTabsEnabled, type BrowserSearchEngine } from '../../../utils/config';
 import { activateTab, openTab, visibleTabs, type OpenUnifiedTabInput, type UnifiedPanelState, type UnifiedPanelTab } from './unifiedPanelTabsModel';
-import { canvasIdOfAddress, canvasPageResourceId, cocAddressLabel, cocPageKindOf, formatCocAddress, isCocAddressText, parseCocAddress } from './unifiedPanelAddresses';
+import { canvasIdOfAddress, canvasPageResourceId, cocAddressLabel, cocPageKindOf, formatCocAddress, isCocAddressText, parseCocAddress, ralphSessionIdOfAddress } from './unifiedPanelAddresses';
 import type { PersistedGitView } from '../../git/repoGitTab/types';
 
 export type BrowserUrlResult =
@@ -279,6 +279,20 @@ export function gitPageInput(context: BrowserOpenContext, address?: { gitMemberI
     };
 }
 
+/**
+ * The status page of one Ralph session: `coc://ralph/<sessionId>`, owned by the
+ * workspace whose server runs the session. Workspace-global (no owning chat),
+ * so it stays while the main pane moves between the session's iteration chats.
+ * The resource id is stable, so the tab id is keyed by owner plus session.
+ */
+export function ralphPageInput(context: Omit<BrowserOpenContext, 'browserChatId'>, sessionId: string): OpenUnifiedTabInput {
+    return {
+        ...browserOpenInput({ ...context, browserChatId: null }, formatCocAddress({ kind: 'ralph', sessionId })),
+        resourceId: `coc-ralph:${sessionId}`,
+        label: 'Ralph',
+    };
+}
+
 /** Whether `tab` is a web tab showing `input`'s `coc://` page for the same owner. */
 export function isSameCocPageTab(tab: UnifiedPanelTab, input: OpenUnifiedTabInput): boolean {
     const kind = cocPageKindOf(input.browserUrl);
@@ -286,6 +300,7 @@ export function isSameCocPageTab(tab: UnifiedPanelTab, input: OpenUnifiedTabInpu
     if (tab.ownerWorkspaceId !== input.ownerWorkspaceId) return false;
     if ((tab.ownerRoutingRef ?? null) !== (input.ownerRoutingRef ?? null)) return false;
     if (kind === 'canvas') return canvasIdOfAddress(tab.browserUrl) === canvasIdOfAddress(input.browserUrl);
+    if (kind === 'ralph') return ralphSessionIdOfAddress(tab.browserUrl) === ralphSessionIdOfAddress(input.browserUrl);
     return true;
 }
 

@@ -366,7 +366,8 @@ export function UnifiedBrowserTab({
             // The same page again replaces its entry (a new item request) instead of stacking.
             // Two canvases are different pages, so moving between them is a step.
             const samePage = here.kind === 'coc' && here.page.kind === entry.page.kind
-                && (here.page.kind !== 'canvas' || entry.page.kind !== 'canvas' || here.page.canvasId === entry.page.canvasId);
+                && (here.page.kind !== 'canvas' || entry.page.kind !== 'canvas' || here.page.canvasId === entry.page.canvasId)
+                && (here.page.kind !== 'ralph' || entry.page.kind !== 'ralph' || here.page.sessionId === entry.page.sessionId);
             if (samePage && here.kind === 'coc') {
                 showEntry(entries.map((candidate, at) => at === index ? entry : candidate), index);
             } else showEntry([...entries.slice(0, index + 1), entry], index + 1);
@@ -550,6 +551,7 @@ export function UnifiedBrowserTab({
                     <UnifiedCocPage
                         key={cocPage.page.kind === 'terminal' ? `${tabHistory.index}:${cocReload}`
                             : cocPage.page.kind === 'canvas' ? `${tabHistory.index}:${cocPage.page.canvasId}`
+                            : cocPage.page.kind === 'ralph' ? `${tabHistory.index}:${cocPage.page.sessionId}`
                             // Git steps share one mount; the page follows the tab's address.
                             : cocPage.page.kind === 'git' ? 'git'
                             : String(tabHistory.index)}
