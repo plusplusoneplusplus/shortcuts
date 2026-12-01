@@ -1,9 +1,12 @@
 /**
  * WhatsAppBridge — glue between WS relay / agent proxy and WhatsAppBot.
  *
- * Only imported via dynamic import when messaging.whatsapp.enabled is true.
+ * Only imported via dynamic import when resolved native WhatsApp setup is enabled.
  */
 
+import * as fs from 'fs';
+import * as path from 'path';
+import * as jsYaml from 'js-yaml';
 import type { InboundWAMessage, BotStatus } from '@plusplusoneplusplus/coc-connector/whatsapp';
 import { WhatsAppBot, formatWhatsAppOutbound, chunkWhatsAppText, stripWhatsAppGlobalPrefix } from '@plusplusoneplusplus/coc-connector/whatsapp';
 import type { WebSocketRelay, WSRelayMessage } from '../proxy/ws-relay';
@@ -39,10 +42,31 @@ export class WhatsAppBridge {
 
     constructor(private opts: WhatsAppBridgeOptions) {}
 
+    private get authPath(): string {
+        return path.join(this.opts.dataDir, 'messaging', 'whatsapp', 'native', 'auth');
+    }
+
+    /** Refuse redirected native storage before starting or removing credentials. */
+    private checkAuthPath(): void {
+        let current = this.opts.dataDir;
+        for (const segment of ['', 'messaging', 'whatsapp', 'native', 'auth']) {
+            current = path.join(current, segment);
+            try {
+                const stat = fs.lstatSync(current);
+                if (stat.isSymbolicLink() || !stat.isDirectory()) {
+                    throw new Error('WhatsApp native auth path is not a directory');
+                }
+            } catch (err) {
+                if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+            }
+        }
+    }
+
     async start(): Promise<void> {
+        this.checkAuthPath();
         this.store = new MessagingStore(this.opts.dataDir, 'whatsapp');
         this.bot = new WhatsAppBot({
-            sessionDir: this.opts.config.sessionDir,
+            sessionDir: this.authPath,
             deviceName: this.opts.config.userName,
             printQR: false,
             onMessage: (msg) => this.onInboundMessage(msg),
@@ -87,22 +111,26 @@ export class WhatsAppBridge {
         return this.bot.listGroups();
     }
 
-    /** Update mutable config fields and persist to config.yaml. */
+    /** Persist native settings without activating or changing archived Baileys settings. */
     async updateConfig(patch: { userName?: string; groupJid?: string }): Promise<void> {
+        await this.persistWhatsAppConfig(Object.fromEntries(
+            Object.entries(patch).filter(([, value]) => value !== undefined),
+        ));
         if (patch.userName !== undefined) this.opts.config.userName = patch.userName;
         if (patch.groupJid !== undefined) this.opts.config.groupJid = patch.groupJid;
-        await this.persistWhatsAppConfig(patch);
     }
 
     /** Stop the current bot, clear session, and reconnect (for re-pairing). */
     async reconnect(): Promise<void> {
         await this.bot?.stop();
-        // Clear groupJid so ensureGroup creates a fresh one after re-pairing
+        this.bot = null;
+        this.checkAuthPath();
+        // Persist the reset before reconnecting so a restart cannot restore the old group.
+        await this.persistWhatsAppConfig({ groupJid: undefined });
         this.opts.config.groupJid = undefined;
-        const fs = await import('fs');
-        try { fs.rmSync(this.opts.config.sessionDir, { recursive: true, force: true }); } catch { /* ignore */ }
+        fs.rmSync(this.authPath, { recursive: true, force: true });
         this.bot = new WhatsAppBot({
-            sessionDir: this.opts.config.sessionDir,
+            sessionDir: this.authPath,
             deviceName: this.opts.config.userName,
             printQR: false,
             onMessage: (msg) => this.onInboundMessage(msg),
@@ -151,7 +179,12 @@ export class WhatsAppBridge {
                     const jid = await this.bot.createGroup(groupName);
                     this.opts.config.groupJid = jid;
                     console.log(`[whatsapp-bridge] Group created: ${jid}`);
-                    await this.persistWhatsAppConfig({ groupJid: jid });
+                    // A persistence failure must not repeat an already successful creation.
+                    try {
+                        await this.persistWhatsAppConfig({ groupJid: jid });
+                    } catch (err) {
+                        console.error('[whatsapp-bridge] Failed to persist created group:', err);
+                    }
                     return;
                 } catch (err: any) {
                     console.warn(`[whatsapp-bridge] Attempt ${i + 1} failed: ${err.message}`);
@@ -165,28 +198,27 @@ export class WhatsAppBridge {
 
     /** Save WhatsApp config fields to the config file so they persist across restarts. */
     private async persistWhatsAppConfig(fields: Record<string, string | undefined>): Promise<void> {
+        const configPath = path.join(this.opts.dataDir, 'config.yaml');
+        let doc: Record<string, any> = {};
         try {
-            const fs = await import('fs');
-            const path = await import('path');
-            const jsYaml = await import('js-yaml');
-            const configPath = path.join(this.opts.dataDir, 'config.yaml');
-            let doc: Record<string, any> = {};
-            try {
-                const raw = fs.readFileSync(configPath, 'utf8');
-                doc = (jsYaml.load(raw) as Record<string, any>) ?? {};
-            } catch { /* file doesn't exist yet */ }
-            if (!doc.messaging) doc.messaging = {};
-            if (!doc.messaging.whatsapp) doc.messaging.whatsapp = {};
-            for (const [key, value] of Object.entries(fields)) {
-                if (value !== undefined) {
-                    doc.messaging.whatsapp[key] = value;
-                }
-            }
-            fs.writeFileSync(configPath, jsYaml.dump(doc), 'utf8');
-            console.log(`[whatsapp-bridge] Saved config to ${configPath}`);
+            doc = (jsYaml.load(fs.readFileSync(configPath, 'utf8')) as Record<string, any>) ?? {};
         } catch (err) {
-            console.error('[whatsapp-bridge] Failed to persist config:', err);
+            if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
         }
+        if (!doc.messaging) doc.messaging = {};
+        if (!doc.messaging.whatsapp) doc.messaging.whatsapp = {};
+        const native = {
+            ...doc.messaging.whatsapp.native,
+            enabled: this.opts.config.enabled,
+            userName: this.opts.config.userName,
+            defaultAgentId: this.opts.config.defaultAgentId,
+        };
+        for (const [key, value] of Object.entries(fields)) {
+            if (value === undefined) delete native[key];
+            else native[key] = value;
+        }
+        doc.messaging.whatsapp.native = native;
+        fs.writeFileSync(configPath, jsYaml.dump(doc), { encoding: 'utf8', mode: 0o600 });
     }
 
     // ── Outbound: CoC process update → WhatsApp ────────────
