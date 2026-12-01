@@ -12,13 +12,15 @@ const CONNECTOR_STATUSES: ConnectorStatus[] = [
     'disconnected', 'connecting', 'authenticating', 'pairing', 'connected', 'busy', 'error',
 ];
 
-// Mock the WhatsApp connection module so Baileys is never loaded.
-vi.mock('../../src/whatsapp/connection', () => ({
-    createBaileysConnection: vi.fn(),
-}));
-
-import { createBaileysConnection } from '../../src/whatsapp/connection';
-const mockCreateConnection = vi.mocked(createBaileysConnection);
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    const { nativeStub } = await import('../whatsapp/native-fixture');
+    return { ...actual, WhatsAppConnector: vi.fn(function(options) {
+        const stub = nativeStub(options);
+        stub.start.mockImplementation(async () => { options.onPairing?.({ kind: 'qr', code: 'qr-code' }); });
+        return stub;
+    }) };
+});
 
 describe('MessagingConnector conformance', () => {
     beforeEach(() => {
@@ -49,16 +51,12 @@ describe('MessagingConnector conformance', () => {
     it('normalizes WhatsApp native status through getStatus()', async () => {
         const bot = new WhatsAppBot({ sessionDir: '/tmp/conformance', onMessage: async () => {}, printQR: false });
 
-        // Drive the connection into the QR (pairing) state via the mocked hook.
-        mockCreateConnection.mockImplementation(async (opts) => {
-            opts.onQR('qr-code');
-            return { ev: { on: vi.fn() }, sendMessage: vi.fn(), end: vi.fn() } as any;
-        });
         await bot.start();
 
         expect(bot.getNativeStatus()).toBe('qr-pending');
         expect(bot.getStatus()).toBe('pairing');
         // getStatus() only ever emits normalized values.
         expect(CONNECTOR_STATUSES).toContain(bot.getStatus());
+        await bot.stop();
     });
 });
