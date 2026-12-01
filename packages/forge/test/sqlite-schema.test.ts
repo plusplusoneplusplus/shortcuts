@@ -95,6 +95,66 @@ describe('sqlite-schema', () => {
         expect(indexes).toHaveLength(expected.length);
     });
 
+    describe('native WhatsApp mirror migration', () => {
+        const tables = ['requests', 'deliveries', 'receipts'].map(suffix => `sentinel_mirror_${suffix}`);
+        const rows = (table: string) => db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all();
+        const existingInstallation = () => {
+            initializeDatabase(db);
+            db.exec('DROP TABLE sentinel_mirror_migrations');
+            for (const table of tables) db.exec(`DROP TABLE ${table}_baileys_archive`);
+            for (const workspace of ['repo-a', 'repo-b']) {
+                for (const connector of ['whatsapp', 'teams']) {
+                    const key = `${workspace}-${connector}`;
+                    db.prepare(`INSERT INTO sentinel_mirror_requests VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+                        .run(workspace, 'sentinel', key, connector, 'chat', 'thread', 'binding', 'accepted', 'awaiting', 1, 'date');
+                    db.prepare(`INSERT INTO sentinel_mirror_deliveries
+                        (event_id, workspace_id, process_id, request_id, role, connector, chat_key, thread_id, binding_id,
+                        destination_key, content, attachments, chunks, state, attempt_id, attempted_part_count, seq, created_at)
+                        VALUES (?, ?, ?, ?, 'user', ?, 'chat', 'thread', 'binding', 'destination', ?, ?, ?, 'sending', 'attempt', 1, 1, 'date')`)
+                        .run(key, workspace, 'sentinel', key, connector, 'Private content', '["attachment"]', '["part"]');
+                    db.prepare(`INSERT INTO sentinel_mirror_receipts VALUES (?, 0, ?, ?, 'chat', 'thread', 'date')`)
+                        .run(key, `outbound-${key}`, connector);
+                }
+            }
+            db.prepare('INSERT INTO sentinel_mirror_imports VALUES (?, ?, ?)').run('repo-a', 'date', 4);
+        };
+
+        it('atomically archives only WhatsApp rows across workspaces, preserving all values and Teams', () => {
+            existingInstallation();
+            const before = tables.map(rows);
+            initializeDatabase(db);
+            for (const [index, table] of tables.entries()) {
+                expect(rows(`${table}_baileys_archive`)).toEqual(before[index].filter(row => row.connector === 'whatsapp'));
+                expect(rows(table)).toEqual(before[index].filter(row => row.connector === 'teams'));
+            }
+            expect(rows('sentinel_mirror_imports')).toEqual([{ workspace_id: 'repo-a', imported_at: 'date', row_count: 4 }]);
+            expect(getSchemaVersion(db)).toBe(42);
+
+            // Newly configured native state is authoritative on every later initialization.
+            db.exec(`INSERT INTO sentinel_mirror_requests SELECT * FROM sentinel_mirror_requests_baileys_archive`);
+            const native = rows('sentinel_mirror_requests');
+            initializeDatabase(db);
+            initializeDatabase(db);
+            expect(rows('sentinel_mirror_requests')).toEqual(native);
+            expect(rows('sentinel_mirror_requests_baileys_archive')).toEqual(before[0].filter(row => row.connector === 'whatsapp'));
+        });
+
+        it('rolls back every archive, deletion and marker on failure and retries safely', () => {
+            existingInstallation();
+            const before = tables.map(rows);
+            db.exec(`CREATE TRIGGER fail_archive BEFORE DELETE ON sentinel_mirror_receipts
+                WHEN OLD.connector = 'whatsapp' BEGIN SELECT RAISE(ABORT, 'archive failure'); END`);
+            expect(() => initializeDatabase(db)).toThrow('archive failure');
+            expect(tables.map(rows)).toEqual(before);
+            expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%baileys_archive' OR name = 'sentinel_mirror_migrations'").all()).toEqual([]);
+            expect(getSchemaVersion(db)).toBe(42);
+            db.exec('DROP TRIGGER fail_archive');
+            initializeDatabase(db);
+            expect(rows('sentinel_mirror_migrations')).toEqual([{ id: 'native-whatsapp-v1' }]);
+            expect(rows('sentinel_mirror_receipts_baileys_archive')).toHaveLength(2);
+        });
+    });
+
     describe('seen-state index', () => {
         const SEEN_MAP_SQL = `SELECT id, seen_at FROM processes
             WHERE workspace_id = ? AND seen_at IS NOT NULL`;

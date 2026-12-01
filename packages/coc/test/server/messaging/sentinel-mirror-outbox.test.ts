@@ -80,6 +80,53 @@ describe('SentinelMirrorOutbox', () => {
         try { db.prepare(statement).run(...args); } finally { db.close(); }
     };
 
+    it('archives existing SQLite WhatsApp obligations and receipts before recovery, preserving Teams and fresh native state', () => {
+        for (const workspaceId of ['workspace-a', 'workspace-b']) {
+            for (const connector of ['whatsapp', 'teams'] as const) {
+                for (const state of ['pending', 'sending', 'delivered'] as const) {
+                    const identity = admitted(intent({ workspaceId, requestId: `${connector}-${state}`,
+                        destination: { connector, chatKey: `${workspaceId}-${connector}-${state}`, bindingId: 'old-binding' },
+                    }), ['one', 'two']);
+                    if (state === 'pending') continue;
+                    const attempt = begin(identity, workspaceId);
+                    outbox.acknowledgePart(workspaceId, identity, attempt, `${workspaceId}-${connector}-${state}-one`);
+                    const second = begin(identity, workspaceId);
+                    if (state === 'delivered') {
+                        outbox.acknowledgePart(workspaceId, identity, second, `${workspaceId}-${connector}-${state}-two`);
+                    }
+                }
+            }
+        }
+        const teams = ['workspace-a', 'workspace-b'].map(workspace => outbox.list(workspace).filter(row => row.destination.connector === 'teams'));
+        // Remove only the new bookkeeping to represent a pre-migration V42 installation.
+        const db = new NativeDatabase(path.join(dataDir, 'processes.db'));
+        try {
+            db.exec('DROP TABLE sentinel_mirror_migrations');
+            for (const suffix of ['requests', 'deliveries', 'receipts']) db.exec(`DROP TABLE sentinel_mirror_${suffix}_baileys_archive`);
+        } finally { db.close(); }
+        reopen();
+        expect(outbox.unfinished('whatsapp')).toEqual([]);
+        expect(outbox.receipts(0, 100).every(row => row.destination.connector === 'teams')).toBe(true);
+        expect(outbox.activeRequests(0, 100).every(row => row.destination.connector === 'teams')).toBe(true);
+        for (const [index, workspace] of ['workspace-a', 'workspace-b'].entries()) {
+            expect(outbox.list(workspace)).toEqual(teams[index]);
+            expect(outbox.requestState(workspace, 'sentinel', 'whatsapp-delivered')).toBeUndefined();
+            outbox.recover(workspace);
+        }
+        expect(outbox.sending()).toEqual([]);
+        const fresh = admitted(intent({ requestId: 'fresh-native', destination: {
+            connector: 'whatsapp', chatKey: 'native-group', bindingId: 'native-binding',
+        } }));
+        const attempt = begin(fresh);
+        outbox.acknowledgePart('workspace-a', fresh, attempt, 'native-outbound');
+        reopen();
+        reopen();
+        expect(outbox.get('workspace-a', fresh).destination.chatKey).toBe('native-group');
+        expect(outbox.get('workspace-a', fresh).outboundIds).toEqual(['native-outbound']);
+        expect(outbox.unfinished('whatsapp').map(row => row.eventId)).toEqual([fresh]);
+        expect(outbox.list('workspace-b').every(row => row.destination.connector === 'teams')).toBe(true);
+    });
+
     it.each(['teams', 'whatsapp'] as const)('captures immutable %s destination and deduplicates stable user/answer identities', connector => {
         const input = intent({ destination: { connector, chatKey: 'conversation', threadId: 'root', bindingId: 'binding' } });
         const row = outbox.stage(input);
