@@ -277,7 +277,15 @@ export class WhatsAppMessagingManager {
     }
 
     async createGroup(name: string): Promise<{ jid: string; name: string }> {
-        const jid = await this.connectedBot().createGroup(name);
+        const bot = this.connectedBot();
+        const lifetime = this.inboundLifetime.signal;
+        const generation = this.generation;
+        const jid = await bot.createGroup(name, { signal: lifetime });
+        // Creation can succeed after a reconnect or a newer group selection. Never
+        // let that result replace the current setup, or replay the provider write.
+        if (lifetime.aborted || generation !== this.generation || bot !== this.bot) {
+            throw new Error('WhatsApp group was created after setup changed; select the existing group to continue');
+        }
         await this.updateConfig({ groupJid: jid, groupName: name });
         return { jid, name };
     }

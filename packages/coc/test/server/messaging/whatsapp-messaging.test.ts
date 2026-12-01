@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { MessagingRequestOptions } from '@plusplusoneplusplus/coc-native';
 import type { BotOptions } from '@plusplusoneplusplus/coc-connector/whatsapp';
 import type { Route } from '../../../src/server/types';
 import { WhatsAppMessagingManager, WhatsAppNotConnectedError } from '../../../src/server/messaging/whatsapp-messaging-manager';
@@ -26,7 +27,7 @@ function fakeBot() {
         sendMedia: vi.fn(async () => 'media-1'),
         react: vi.fn(async () => {}),
         listGroups: vi.fn(async () => [{ jid: '123@g.us', name: 'General' }]),
-        createGroup: vi.fn(async () => '456@g.us'),
+        createGroup: vi.fn(async (_name: string, _request?: MessagingRequestOptions) => '456@g.us'),
     };
     const createBot = vi.fn(async (opts: BotOptions) => { options = opts; return bot; });
     return { bot, createBot, options: () => options };
@@ -167,6 +168,60 @@ describe('WhatsAppMessagingManager', () => {
         await expect(manager.sendMediaTo('123@g.us', media)).rejects.toBeInstanceOf(WhatsAppNotConnectedError);
         expect(fake.bot.sendMedia).toHaveBeenCalledTimes(3);
         expect(fake.bot.send).toHaveBeenCalledTimes(3);
+    });
+
+    it.each(['selection', 'selection-round-trip', 'disconnect', 'disable', 'reconnect', 'repair', 'transport', 'dispose'])(
+        'does not activate late group creation after %s', async change => {
+            const dir = directory();
+            const fake = fakeBot();
+            const manager = new WhatsAppMessagingManager(dir, { createBot: fake.createBot });
+            await manager.updateConfig({ enabled: true, groupJid: 'original@g.us', groupName: 'Original' });
+            let finish!: (jid: string) => void;
+            fake.bot.createGroup.mockImplementationOnce(() => new Promise<string>(resolve => { finish = resolve; }));
+            const creating = manager.createGroup('Late group');
+            expect(fake.bot.createGroup).toHaveBeenCalledWith('Late group', { signal: expect.any(AbortSignal) });
+            const signal = fake.bot.createGroup.mock.lastCall?.[1]?.signal;
+            const rejected = expect(creating).rejects.toThrow('select the existing group');
+            if (change === 'selection' || change === 'selection-round-trip') {
+                await manager.updateConfig({ groupJid: 'selected@g.us', groupName: 'Selected' });
+                if (change === 'selection-round-trip') {
+                    await manager.updateConfig({ groupJid: 'original@g.us', groupName: 'Original' });
+                }
+            } else if (change === 'disconnect') await manager.disconnect();
+            else if (change === 'disable') await manager.updateConfig({ enabled: false });
+            else if (change === 'reconnect' || change === 'repair') await manager.connect(change === 'repair');
+            else if (change === 'transport') {
+                fake.options().onStatusChange?.('connecting');
+                fake.options().onStatusChange?.('connected');
+            } else manager.dispose();
+            expect(signal?.aborted).toBe(true);
+            const expected = manager.getStatus();
+            finish('late@g.us');
+            await rejected;
+            expect(manager.getStatus()).toEqual(expected);
+            expect(new WhatsAppMessagingManager(dir).getStatus()).toMatchObject({
+                enabled: expected.enabled, groupJid: expected.groupJid, groupName: expected.groupName,
+            });
+            expect(fake.bot.createGroup).toHaveBeenCalledOnce();
+            await manager.disconnectForShutdown();
+        },
+    );
+
+    it('preserves a failed creation outcome without retrying or replacing setup across reconnect and restart', async () => {
+        const dir = directory();
+        const fake = fakeBot();
+        const manager = new WhatsAppMessagingManager(dir, { createBot: fake.createBot });
+        await manager.updateConfig({ enabled: true, groupJid: 'selected@g.us', groupName: 'Selected' });
+        const unknown = new Error('unknown provider outcome');
+        fake.bot.createGroup.mockRejectedValueOnce(unknown);
+        await expect(manager.createGroup('Uncertain group')).rejects.toBe(unknown);
+        await manager.connect();
+        await manager.disconnectForShutdown();
+        const restarted = new WhatsAppMessagingManager(dir, { createBot: fake.createBot });
+        await restarted.connect();
+        expect(restarted.getStatus()).toMatchObject({ groupJid: 'selected@g.us', groupName: 'Selected' });
+        expect(fake.bot.createGroup).toHaveBeenCalledOnce();
+        await restarted.disconnectForShutdown();
     });
 
     it('returns to connected after group creation without firing the reconnect handler again', async () => {

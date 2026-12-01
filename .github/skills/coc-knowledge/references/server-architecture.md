@@ -478,6 +478,9 @@ Baileys files inactive and preserved, without import or repeated resets. Account
 config/auth use `messaging/whatsapp/native/config.json` and
 `messaging/whatsapp/native/auth/`. Missing native config defaults off with an unset group;
 ordinary restarts preserve native setup, and repair clears only native auth.
+Server group creation saves its result only while its connection and selection lifetime
+remain current; a superseded success requires selecting the existing group. Creation
+failures pass through without automatic replay.
 Relays deliver the captured conversation's final answer to its original destination despite selection changes.
 Receipts preserve progress; uncertain sends require reconciliation rather than automatic replay.
 `teams-channel-binding.ts` persists one
