@@ -50,8 +50,14 @@ endpoint_error_re='audit endpoint returned an error|Service Unavailable|Internal
 #   compiles repository patterns, not untrusted input. Excalidraw's Sass override
 #   (1.79.4, before the optional @parcel/watcher) keeps picomatch out of the
 #   production graph.
+# Reviewed 2026-12-01; the only patched tar is the 8.x rewrite, and every
+# parent (app-builder-lib, node-gyp) still pins ^7.5.7:
+# - GHSA-25mm-r35j-6hgm (tar): UnpackSync can hang after a failing entry. tar
+#   is reached only through electron-builder packaging and node-gyp header
+#   installs, which extract trusted Electron/Node archives at build time. tar
+#   is not in the production graph.
 # Advisory details: https://github.com/advisories/<GHSA-ID>.
-AUDIT_ALLOWLIST="${AUDIT_ALLOWLIST-GHSA-vfj7-8cjw-p6xm GHSA-fc5q-39xc-vjpf}"
+AUDIT_ALLOWLIST="${AUDIT_ALLOWLIST-GHSA-vfj7-8cjw-p6xm GHSA-fc5q-39xc-vjpf GHSA-25mm-r35j-6hgm}"
 
 # Exit 0 iff `npm audit` reports at least one blocking (>= high) advisory AND
 # every blocking advisory is in AUDIT_ALLOWLIST. Any non-allowlisted blocking
