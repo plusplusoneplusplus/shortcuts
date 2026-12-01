@@ -482,22 +482,26 @@ describe('SentinelMirrorOutbox', () => {
 
     describe('legacy JSON import', () => {
         const ledger = () => getRepoDataPath(dataDir, 'workspace-a', SENTINEL_MIRROR_OUTBOX_FILE);
-        const legacyRows = (): SentinelMirrorEntry[] => {
+        const legacyRows = (connector: 'teams' | 'whatsapp' = 'teams', workspaceId = 'workspace-a'): SentinelMirrorEntry[] => {
             const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'sentinel-mirror-legacy-'));
             const builder = new SentinelMirrorOutbox(scratch);
             try {
-                const user = builder.stage(intent({ requestId: 'delivered-no-answer' }));
-                builder.accept('workspace-a', user.eventId);
-                builder.prepare('workspace-a', user.eventId, ['one']);
-                builder.acknowledgePart('workspace-a', user.eventId, builder.beginPart('workspace-a', user.eventId)!, 'out-1');
-                const answered = builder.stage(intent({ requestId: 'answered' }));
-                builder.accept('workspace-a', answered.eventId);
-                builder.prepare('workspace-a', answered.eventId, ['two']);
-                builder.acknowledgePart('workspace-a', answered.eventId, builder.beginPart('workspace-a', answered.eventId)!, 'out-2');
-                const answer = builder.materializeAnswer(builder.get('workspace-a', answered.eventId), 'Reply');
-                builder.prepare('workspace-a', answer.eventId, ['three']);
-                builder.beginPart('workspace-a', answer.eventId);
-                return builder.list('workspace-a');
+                const legacyIntent = (requestId: string) => intent({
+                    workspaceId, processId: connector === 'teams' ? 'sentinel' : 'whatsapp-sentinel', requestId,
+                    destination: { connector, chatKey: 'group', bindingId: 'binding' },
+                });
+                const user = builder.stage(legacyIntent('delivered-no-answer'));
+                builder.accept(workspaceId, user.eventId);
+                builder.prepare(workspaceId, user.eventId, ['one']);
+                builder.acknowledgePart(workspaceId, user.eventId, builder.beginPart(workspaceId, user.eventId)!, 'out-1');
+                const answered = builder.stage(legacyIntent('answered'));
+                builder.accept(workspaceId, answered.eventId);
+                builder.prepare(workspaceId, answered.eventId, ['two']);
+                builder.acknowledgePart(workspaceId, answered.eventId, builder.beginPart(workspaceId, answered.eventId)!, 'out-2');
+                const answer = builder.materializeAnswer(builder.get(workspaceId, answered.eventId), 'Reply');
+                builder.prepare(workspaceId, answer.eventId, ['three']);
+                builder.beginPart(workspaceId, answer.eventId);
+                return builder.list(workspaceId);
             } finally {
                 builder.close();
                 fs.rmSync(scratch, { recursive: true, force: true });
@@ -528,6 +532,62 @@ describe('SentinelMirrorOutbox', () => {
             fs.writeFileSync(ledger(), 'not json');
             expect(outbox.importLegacy('workspace-a')).toBe(0);
             expect(outbox.list('workspace-a')).toHaveLength(3);
+        });
+
+        it('leaves mixed WhatsApp archives inactive across workspaces and preserves fresh native mirrors on restart', () => {
+            const archives = new Map<string, string>();
+            for (const workspaceId of ['workspace-a', 'workspace-b']) {
+                const teams = legacyRows('teams', workspaceId);
+                const raw = JSON.stringify([...teams, ...legacyRows('whatsapp', workspaceId)]);
+                const file = getRepoDataPath(dataDir, workspaceId, SENTINEL_MIRROR_OUTBOX_FILE);
+                fs.mkdirSync(path.dirname(file), { recursive: true });
+                fs.writeFileSync(file, raw);
+                archives.set(file, raw);
+                expect(outbox.importLegacy(workspaceId)).toBe(3);
+                expect(outbox.list(workspaceId).every(row => row.destination.connector === 'teams')).toBe(true);
+                expect(outbox.activeRequests(0, 32).filter(row => row.workspaceId === workspaceId))
+                    .toMatchObject([{ requestId: 'delivered-no-answer', destination: { connector: 'teams' } }]);
+                const fresh = admitted(intent({ workspaceId, requestId: 'fresh-native' }), ['new']);
+                outbox.acknowledgePart(workspaceId, fresh, begin(fresh, workspaceId), `native-${workspaceId}`);
+            }
+            reopen();
+            for (const workspaceId of ['workspace-a', 'workspace-b']) {
+                expect(outbox.importLegacy(workspaceId)).toBe(0);
+                const native = outbox.list(workspaceId).filter(row => row.destination.connector === 'whatsapp');
+                expect(native).toMatchObject([{ requestId: 'fresh-native', state: 'delivered', outboundIds: [`native-${workspaceId}`] }]);
+            }
+            for (const [file, raw] of archives) expect(fs.readFileSync(file, 'utf8')).toBe(raw);
+            expect(outbox.receipts(0, 32).filter(row => row.destination.connector === 'whatsapp')
+                .map(row => row.outboundId).sort()).toEqual(['native-workspace-a', 'native-workspace-b']);
+        });
+
+        it('rolls back a failed mixed import and retries only the Teams rows', () => {
+            const raw = JSON.stringify([...legacyRows(), ...legacyRows('whatsapp')]);
+            fs.mkdirSync(path.dirname(ledger()), { recursive: true });
+            fs.writeFileSync(ledger(), raw);
+            failNextWrite(outbox);
+            expect(() => outbox.importLegacy('workspace-a')).toThrow('disk failure');
+            expect(outbox.isImported('workspace-a')).toBe(false);
+            expect(outbox.list('workspace-a')).toEqual([]);
+            expect(outbox.receipts(0, 32)).toEqual([]);
+            reopen();
+            expect(outbox.importLegacy('workspace-a')).toBe(3);
+            expect(outbox.list('workspace-a').every(row => row.destination.connector === 'teams')).toBe(true);
+            expect(fs.readFileSync(ledger(), 'utf8')).toBe(raw);
+        });
+
+        it('marks a WhatsApp-only archive complete without restoring requests, attempts or receipts', () => {
+            const raw = JSON.stringify(legacyRows('whatsapp'));
+            fs.mkdirSync(path.dirname(ledger()), { recursive: true });
+            fs.writeFileSync(ledger(), raw);
+            expect(outbox.importLegacy('workspace-a')).toBe(0);
+            expect(outbox.isImported('workspace-a')).toBe(true);
+            expect(outbox.list('workspace-a')).toEqual([]);
+            expect(outbox.activeRequests(0, 32)).toEqual([]);
+            expect(outbox.receipts(0, 32)).toEqual([]);
+            reopen();
+            expect(outbox.importLegacy('workspace-a')).toBe(0);
+            expect(fs.readFileSync(ledger(), 'utf8')).toBe(raw);
         });
 
         it('marks a workspace without a legacy ledger as imported', () => {
