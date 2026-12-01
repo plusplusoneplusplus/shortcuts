@@ -57,7 +57,10 @@ Run from the repository root unless noted:
 Package `test` scripts run Vitest watch mode; `test:run` is non-watch.
 The root test chain excludes `coc-connector` and `coccontainer`; test them explicitly
 with `npm run test:run -w packages/<name>`. Native integration tests require binaries.
-Root lint/coverage covers selected packages; `package.json` is authoritative.
+The three-platform `forge-test` CI job builds both consumers, runs the connector
+contract/type suite and container messaging/config/routing regressions against the
+matching native artifact. Root lint/coverage covers selected packages;
+`package.json` is authoritative.
 CoC CI shards have a one-hour job limit. macOS runs one test-file worker per shard
 to bound concurrent native/jsdom resource use. The test wrapper's opt-in
 `COC_VITEST_TIMEOUT_MS` stops its owned POSIX process group with TERM/KILL after

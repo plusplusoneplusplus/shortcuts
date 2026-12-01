@@ -139,6 +139,16 @@ jobs:
           name: coc-native-${{ matrix.os }}
           path: packages/coc-native
 
+      # These consumers share the platform addon and Forge build above.
+      - name: Build messaging consumers
+        run: npm run build -w packages/coc-connector -w packages/coccontainer
+
+      - name: Run connector contracts and regressions
+        run: npm run test:run -w packages/coc-connector
+
+      - name: Run container messaging regressions
+        run: npm run test:run -w packages/coccontainer -- test/messaging test/server/messaging-config.test.ts test/server/messaging-routes.test.ts test/config.test.ts
+
       - name: Run forge tests
         if: matrix.os != 'ubuntu-latest'
         run: npm run test:run
