@@ -9,9 +9,11 @@ import yaml from 'js-yaml';
 import { isIc3DirectMessageRegion, type Ic3DirectMessageRegion } from '@plusplusoneplusplus/coc-connector/teams';
 
 export interface WhatsAppConfig {
+    /** Native setup is independent of archived top-level Baileys settings. */
+    native?: Omit<WhatsAppConfig, 'native' | 'sessionDir'>;
     /** Enable WhatsApp bridge (default: false) */
     enabled?: boolean;
-    /** Directory for Baileys auth state (default: ~/.coccontainer/whatsapp-session) */
+    /** Inactive Baileys auth path, retained for config compatibility. */
     sessionDir?: string;
     /** WA group JID for broadcast (optional) */
     groupJid?: string;
@@ -125,7 +127,7 @@ const DEFAULTS: ResolvedContainerConfig = {
     messaging: {
         whatsapp: {
             enabled: false,
-            sessionDir: path.join(DEFAULT_DATA_DIR, 'whatsapp-session'),
+            sessionDir: path.join(DEFAULT_DATA_DIR, 'messaging', 'whatsapp', 'native', 'auth'),
             userName: 'CoC',
         },
         teams: {
@@ -151,9 +153,11 @@ export function getDefaultDataDir(): string {
  * Resolve configuration by merging file config with defaults.
  */
 export function resolveConfig(overrides?: Partial<ContainerConfig>): ResolvedContainerConfig {
-    const fileConfig = loadConfigFile();
-    const waFile = fileConfig.messaging?.whatsapp;
-    const waOver = overrides?.messaging?.whatsapp;
+    const fileConfig = loadConfigFile(overrides?.serve?.dataDir ?? DEFAULT_DATA_DIR);
+    const dataDir = overrides?.serve?.dataDir ?? fileConfig.serve?.dataDir ?? DEFAULT_DATA_DIR;
+    const waFile = fileConfig.messaging?.whatsapp?.native;
+    // Programmatic overrides represent fresh, explicit setup. Saved Baileys fields never do.
+    const waOver = overrides?.messaging?.whatsapp?.native ?? overrides?.messaging?.whatsapp;
     const teamsFile = fileConfig.messaging?.teams;
     const teamsOver = overrides?.messaging?.teams;
     let ic3Region = teamsOver?.ic3Region !== undefined ? teamsOver.ic3Region : teamsFile?.ic3Region;
@@ -165,14 +169,14 @@ export function resolveConfig(overrides?: Partial<ContainerConfig>): ResolvedCon
         serve: {
             port: overrides?.serve?.port ?? fileConfig.serve?.port ?? DEFAULTS.serve.port,
             host: overrides?.serve?.host ?? fileConfig.serve?.host ?? DEFAULTS.serve.host,
-            dataDir: overrides?.serve?.dataDir ?? fileConfig.serve?.dataDir ?? DEFAULTS.serve.dataDir,
+            dataDir,
         },
         healthCheckIntervalMs: overrides?.healthCheckIntervalMs ?? fileConfig.healthCheckIntervalMs ?? DEFAULTS.healthCheckIntervalMs,
         tunnelBridgeBasePort: overrides?.tunnelBridgeBasePort ?? fileConfig.tunnelBridgeBasePort ?? DEFAULTS.tunnelBridgeBasePort,
         messaging: {
             whatsapp: {
                 enabled: waOver?.enabled ?? waFile?.enabled ?? DEFAULTS.messaging.whatsapp.enabled,
-                sessionDir: waOver?.sessionDir ?? waFile?.sessionDir ?? DEFAULTS.messaging.whatsapp.sessionDir,
+                sessionDir: path.join(dataDir, 'messaging', 'whatsapp', 'native', 'auth'),
                 groupJid: waOver?.groupJid ?? waFile?.groupJid ?? DEFAULTS.messaging.whatsapp.groupJid,
                 userName: waOver?.userName ?? waFile?.userName ?? DEFAULTS.messaging.whatsapp.userName,
                 defaultAgentId: waOver?.defaultAgentId ?? waFile?.defaultAgentId ?? DEFAULTS.messaging.whatsapp.defaultAgentId,
@@ -195,8 +199,8 @@ export function resolveConfig(overrides?: Partial<ContainerConfig>): ResolvedCon
     };
 }
 
-function loadConfigFile(): ContainerConfig {
-    const configPath = path.join(DEFAULT_DATA_DIR, 'config.yaml');
+function loadConfigFile(dataDir: string): ContainerConfig {
+    const configPath = path.join(dataDir, 'config.yaml');
     try {
         if (!fs.existsSync(configPath)) {
             return {};

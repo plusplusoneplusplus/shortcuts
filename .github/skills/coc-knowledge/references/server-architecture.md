@@ -485,7 +485,12 @@ and explicit chat IDs. Missing bindings never fall back to Global. The separate 
 bridge and WhatsApp routing stay independent. Container WhatsApp mappings, global
 sessions and push watermarks use `messaging/whatsapp/native/messaging.db` under its
 data directory. The original `messaging.db` remains untouched by WhatsApp and serves
-Teams; native routing starts empty and persists across restarts.
+Teams; native routing starts empty and persists across restarts. Container saved
+setup lives under `messaging.whatsapp.native` in `config.yaml`; top-level WhatsApp
+settings stay inactive. Explicit programmatic overrides can configure fresh setup.
+Auth is fixed to `messaging/whatsapp/native/auth` under the resolved data directory;
+repair clears that directory and the native group only, rejecting redirected storage.
+Config updates preserve archived WhatsApp fields and Teams settings.
 Channel bindings are machine-local, excluded from snapshots and cleared by data wipe.
 Accepted Teams channel-thread follow-ups acknowledge durable admission directly
 without a confirmation post; new chats retain confirmations. Upstream Like admission

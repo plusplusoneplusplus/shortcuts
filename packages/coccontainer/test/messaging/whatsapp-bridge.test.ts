@@ -7,6 +7,8 @@ import { EventEmitter } from 'events';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import * as yaml from 'js-yaml';
+import { resolveConfig } from '../../src/config';
 
 // Track all created bot instances
 let botInstances: Array<{
@@ -26,6 +28,9 @@ vi.mock('@plusplusoneplusplus/coc-connector/whatsapp', async (importOriginal) =>
             stop = vi.fn();
             send = vi.fn().mockResolvedValue('wamid.out-001');
             getStatus = vi.fn().mockReturnValue('connected');
+            getNativeStatus = vi.fn().mockReturnValue('qr-pending');
+            getLastQR = vi.fn().mockReturnValue('fresh-qr');
+            getLastError = vi.fn().mockReturnValue(null);
             constructor(opts: any) {
                 this.opts = opts;
                 botInstances.push(this as any);
@@ -119,6 +124,94 @@ describe('WhatsAppBridge', () => {
         await bridge.stop();
         expect(wsRelay.listenerCount('message')).toBe(0);
         expect(lastBot().stop).toHaveBeenCalledOnce();
+    });
+
+    it('isolates auth and persisted setup, preserves archives and Teams on repair and restart', async () => {
+        const oldAuth = opts.config.sessionDir;
+        fs.mkdirSync(oldAuth);
+        fs.writeFileSync(path.join(oldAuth, 'creds.json'), 'archived-account');
+        const configPath = path.join(tmpDir, 'config.yaml');
+        const archived = { enabled: true, sessionDir: oldAuth, groupJid: 'archived@g.us' };
+        const teams = { enabled: true, channelId: 'teams-channel' };
+        fs.writeFileSync(configPath, yaml.dump({ messaging: { whatsapp: archived, teams } }));
+        const oldConfigBytes = fs.readFileSync(configPath);
+        const nativeAuth = path.join(tmpDir, 'messaging', 'whatsapp', 'native', 'auth');
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        try {
+            expect(lastBot().opts.sessionDir).toBe(nativeAuth);
+            expect(fs.readFileSync(configPath)).toEqual(oldConfigBytes);
+            expect(bridge.getWhatsAppStatus()).toMatchObject({ status: 'qr-pending', qr: 'fresh-qr' });
+            fs.mkdirSync(nativeAuth);
+            fs.writeFileSync(path.join(nativeAuth, 'whatsapp.db'), 'fresh-account');
+            await bridge.updateConfig({ groupJid: 'fresh@g.us', userName: 'Initial' });
+            await bridge.updateConfig({ groupJid: undefined, userName: 'Fresh' });
+            for (let restart = 0; restart < 2; restart++) {
+                await bridge.stop();
+                opts.config = resolveConfig({ serve: { dataDir: tmpDir } }).messaging.whatsapp;
+                expect(opts.config).toMatchObject({ enabled: true, groupJid: 'fresh@g.us', userName: 'Fresh' });
+                await bridge.start();
+                expect(fs.readFileSync(path.join(nativeAuth, 'whatsapp.db'), 'utf8')).toBe('fresh-account');
+            }
+            await bridge.reconnect();
+            expect(fs.existsSync(nativeAuth)).toBe(false);
+            expect(resolveConfig({ serve: { dataDir: tmpDir } }).messaging.whatsapp.groupJid).toBeUndefined();
+            expect(fs.readFileSync(path.join(oldAuth, 'creds.json'), 'utf8')).toBe('archived-account');
+            const saved = yaml.load(fs.readFileSync(configPath, 'utf8')) as any;
+            expect(saved.messaging.whatsapp).toEqual({ ...archived, native: { enabled: true, userName: 'Fresh' } });
+            expect(saved.messaging.teams).toEqual(teams);
+        } finally {
+            await bridge.stop();
+        }
+    });
+
+    it.each(['native', 'auth'])('refuses redirected %s storage before starting or repairing', async segment => {
+        const bridge = new WhatsAppBridge(opts);
+        const native = path.join(tmpDir, 'messaging', 'whatsapp', 'native');
+        const target = path.join(tmpDir, 'unrelated-account');
+        fs.mkdirSync(target);
+        fs.writeFileSync(path.join(target, 'keep'), 'unrelated');
+        fs.mkdirSync(segment === 'native' ? path.dirname(native) : native, { recursive: true });
+        const link = segment === 'native' ? native : path.join(native, 'auth');
+        fs.symlinkSync(target, link, 'junction');
+        await expect(bridge.start()).rejects.toThrow('native auth path');
+        await expect(bridge.reconnect()).rejects.toThrow('native auth path');
+        expect(botInstances).toHaveLength(0);
+        expect(fs.readFileSync(path.join(target, 'keep'), 'utf8')).toBe('unrelated');
+        fs.unlinkSync(link);
+    });
+
+    it('does not recreate a successful group when saving native setup fails', async () => {
+        vi.useFakeTimers();
+        opts.config.groupJid = undefined;
+        fs.writeFileSync(path.join(tmpDir, 'config.yaml'), 'messaging: [broken');
+        const bridge = new WhatsAppBridge(opts);
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            await bridge.start();
+            const createGroup = vi.fn().mockResolvedValue('created@g.us');
+            (lastBot() as any).createGroup = createGroup;
+            const ensure = (bridge as any).ensureGroup();
+            await vi.advanceTimersByTimeAsync(60_000);
+            await ensure;
+            expect(createGroup).toHaveBeenCalledOnce();
+            expect(opts.config.groupJid).toBe('created@g.us');
+            await (bridge as any).ensureGroup();
+            expect(createGroup).toHaveBeenCalledOnce();
+            expect(error).toHaveBeenCalledWith('[whatsapp-bridge] Failed to persist created group:', expect.any(Error));
+        } finally {
+            await bridge.stop();
+            vi.useRealTimers();
+            error.mockRestore();
+        }
+    });
+
+    it('does not publish settings or overwrite malformed saved configuration', async () => {
+        fs.writeFileSync(path.join(tmpDir, 'config.yaml'), 'messaging: [broken');
+        const bridge = new WhatsAppBridge(opts);
+        await expect(bridge.updateConfig({ groupJid: 'fresh@g.us' })).rejects.toThrow();
+        expect(opts.config.groupJid).toBe('group@g.us');
+        expect(fs.readFileSync(path.join(tmpDir, 'config.yaml'), 'utf8')).toBe('messaging: [broken');
     });
 
     it('ignores archived bindings and global selection, then keeps fresh selection on restart', async () => {
