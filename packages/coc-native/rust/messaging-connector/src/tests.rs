@@ -47,6 +47,7 @@ fn object_safe_contract_preserves_provider_and_supported_operations() {
     assert_eq!(connector.provider(), "text-fixture");
     assert!(connector.is_connected());
     assert_eq!(connector.last_error(), None);
+    assert_eq!(connector.mirror_account_key(), None);
     ready(connector.start()).unwrap();
     assert_eq!(
         ready(connector.send("target", "hello", SendOptions::default())).unwrap(),

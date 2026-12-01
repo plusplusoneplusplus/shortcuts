@@ -233,6 +233,11 @@ pub trait MessagingConnector: Send + Sync {
         self.status() == ConnectorStatus::Connected
     }
     fn last_error(&self) -> Option<String>;
+    /// Opaque paired-account identity for account-bound receipts. Providers
+    /// without verified identity fail closed; never substitute a device/session ID.
+    fn mirror_account_key(&self) -> Option<String> {
+        None
+    }
 }
 
 #[cfg(test)]

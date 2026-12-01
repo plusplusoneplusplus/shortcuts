@@ -32,6 +32,7 @@ describe('native messaging contract', () => {
         expect(value.getStatus()).toBe('disconnected');
         expect(value.isConnected()).toBe(false);
         expect(value.getLastError()).toBeNull();
+        expect(value.getMirrorAccountKey()).toBeUndefined();
         expect(existsSync(sessionDir)).toBe(false);
         await expect(value.send('123@g.us', 'hello', { replyToId: 'previous' })).rejects.toMatchObject({ code: 'Disconnected', delivery: 'NotAttempted', retryable: false });
         await expect(value.listTargets()).rejects.toMatchObject({ code: 'Disconnected' });
@@ -70,6 +71,7 @@ describe('native messaging contract', () => {
         const file = path.join(fixture(), 'file'); writeFileSync(file, 'fixture');
         const native = new (loadNativeMessaging().NativeMessagingConnector)({ sessionDir: file }, async () => {});
         try {
+            expect(native.getMirrorAccountKey()).toBeNull();
             const first = native.start(10);
             const failure = expect(first).rejects.toThrow();
             native.cancel(10);
@@ -78,7 +80,9 @@ describe('native messaging contract', () => {
                 code: 'Disconnected', delivery: 'NotAttempted', retryable: false, retryAfterMs: null,
             }));
             await native.stop();
+            expect(native.getMirrorAccountKey()).toBeNull();
             native.dispose();
+            expect(native.getMirrorAccountKey()).toBeNull();
             expect(() => native.send(11, '123@g.us', 'hello')).toThrow('[messaging]' + JSON.stringify({
                 code: 'Closed', delivery: 'NotAttempted', retryable: false, retryAfterMs: null,
             }));
@@ -103,11 +107,12 @@ describe('messaging event and cancellation boundary', () => {
             getStatus = () => 'connected';
             isConnected = () => true;
             getLastError = () => null;
+            getMirrorAccountKey = vi.fn((): string | null => 'account-a');
             cancel = vi.fn();
             dispose = vi.fn();
         }
         // Match native class prototypes while retaining per-instance spy methods.
-        for (const method of ['start', 'stop', 'send', 'listTargets', 'resolveTarget', 'sendMedia', 'react', 'getStatus', 'isConnected', 'getLastError', 'cancel', 'dispose']) {
+        for (const method of ['start', 'stop', 'send', 'listTargets', 'resolveTarget', 'sendMedia', 'react', 'getStatus', 'isConnected', 'getLastError', 'getMirrorAccountKey', 'cancel', 'dispose']) {
             Object.defineProperty(Native.prototype, method, { value() {}, configurable: true, writable: true });
         }
         let instance!: Native;
@@ -117,6 +122,35 @@ describe('messaging event and cancellation boundary', () => {
         const value = connector('unused', { onMessage, ...extra });
         return { value, onMessage, native: instance, emit: (event: Partial<Bindings.NativeMessagingEvent>) => callback({ generation: instance.generation, kind: 'message', ...event } as Bindings.NativeMessagingEvent) };
     }
+    it('exposes only the active paired account and revokes identity synchronously on stop and disposal', async () => {
+        const { value, native } = synthetic();
+        expect(value.getMirrorAccountKey()).toBeUndefined();
+        await value.start();
+        expect(value.getMirrorAccountKey()).toBe('account-a');
+        native.getMirrorAccountKey.mockReturnValue(null);
+        expect(value.getMirrorAccountKey()).toBeUndefined();
+        native.getMirrorAccountKey.mockReturnValue('account-a');
+        const stopping = value.stop();
+        expect(value.getMirrorAccountKey()).toBeUndefined();
+        await stopping;
+        native.getMirrorAccountKey.mockReturnValue('account-b');
+        await value.start();
+        expect(value.getMirrorAccountKey()).toBe('account-b');
+        value.dispose();
+        expect(value.getMirrorAccountKey()).toBeUndefined();
+    });
+    it('hides account identity after failed startup', async () => {
+        const { value, native } = synthetic();
+        native.start.mockRejectedValue(new Error('[messaging:Storage:NotAttempted]'));
+        await expect(value.start()).rejects.toMatchObject({ code: 'Storage' });
+        expect(value.getMirrorAccountKey()).toBeUndefined();
+    });
+    it('rejects an addon missing paired-account identity support', () => {
+        synthetic();
+        const addon = loader.loadNativeAddon() as unknown as { NativeMessagingConnector: { prototype: object } };
+        Reflect.deleteProperty(Object.getPrototypeOf(addon.NativeMessagingConnector.prototype), 'getMirrorAccountKey');
+        expect(() => connector('unused')).toThrow(loader.NativeAddonLoadError);
+    });
     it('projects structured observer failures and discards provider details', async () => {
         const onError = vi.fn(async (_error: MessagingError) => {});
         const { value, emit } = synthetic({ onError });

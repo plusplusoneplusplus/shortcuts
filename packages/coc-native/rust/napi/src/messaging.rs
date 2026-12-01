@@ -300,6 +300,18 @@ impl NativeMessagingConnector {
         self.connector.last_error()
     }
 
+    /// Opaque paired-account identity, revoked synchronously on stop/disposal.
+    #[napi]
+    pub fn get_mirror_account_key(&self) -> Option<String> {
+        if self.lifetime.closed.load(Ordering::Acquire)
+            || !self.lifetime.events_enabled.load(Ordering::Acquire)
+        {
+            None
+        } else {
+            self.connector.mirror_account_key()
+        }
+    }
+
     #[napi]
     pub fn start<'env>(&self, env: &'env Env, request_id: u32) -> Result<PromiseRaw<'env, ()>> {
         let pending = self.begin(request_id)?;
