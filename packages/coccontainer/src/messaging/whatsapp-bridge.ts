@@ -39,6 +39,7 @@ export class WhatsAppBridge {
     private wsHandler: ((msg: WSRelayMessage) => void) | null = null;
     private groupCreation: AbortController | null = null;
     private outboundLifetime = new AbortController();
+    private lifecycleVersion = 0;
     private _processingLocks = new Set<string>();
     private _workspaceNameCache = new Map<string, string>();
 
@@ -65,38 +66,56 @@ export class WhatsAppBridge {
     }
 
     async start(): Promise<void> {
+        if (this.bot) return;
+        ++this.lifecycleVersion;
         this.outboundLifetime = new AbortController();
+        const signal = this.outboundLifetime.signal;
         this.checkAuthPath();
         this.store = new MessagingStore(this.opts.dataDir, 'whatsapp');
         const bot = new WhatsAppBot({
             sessionDir: this.authPath,
             deviceName: this.opts.config.userName,
             printQR: false,
-            onMessage: (msg) => this.onInboundMessage(msg),
+            onMessage: async (msg) => {
+                if (!signal.aborted && this.bot === bot) return this.onInboundMessage(msg);
+            },
             onStatusChange: (status) => {
-                if (status === 'connected' && this.bot === bot) {
+                if (status === 'connected' && !signal.aborted && this.bot === bot) {
                     void this.ensureGroup();
                 }
             },
         });
         this.bot = bot;
-        await bot.start();
+        try {
+            await bot.start();
+        } catch (err) {
+            if (this.bot === bot) await this.stop();
+            throw err;
+        }
+        if (signal.aborted || this.bot !== bot) return;
 
         this.wsHandler = (msg) => this.onWsMessage(msg);
         this.opts.wsRelay.on('message', this.wsHandler);
     }
 
     async stop(): Promise<void> {
+        ++this.lifecycleVersion;
         this.outboundLifetime.abort();
         this.groupCreation?.abort();
+        this.groupCreation = null;
         if (this.wsHandler) {
             this.opts.wsRelay.off('message', this.wsHandler);
             this.wsHandler = null;
         }
-        await this.bot?.stop();
+        const bot = this.bot;
+        const store = this.store;
         this.bot = null;
-        this.store?.close();
         this.store = null;
+        try {
+            await bot?.stop();
+        } finally {
+            store?.close();
+        }
     }
 
     /** Get current WhatsApp bridge status for REST API. */
@@ -130,23 +149,31 @@ export class WhatsAppBridge {
 
     /** Stop the current bot, clear session, and reconnect (for re-pairing). */
     async reconnect(): Promise<void> {
+        const version = ++this.lifecycleVersion;
         this.outboundLifetime.abort();
         this.groupCreation?.abort();
-        await this.bot?.stop();
+        this.groupCreation = null;
+        const previousBot = this.bot;
         this.bot = null;
+        await previousBot?.stop();
+        if (version !== this.lifecycleVersion) return;
         this.outboundLifetime = new AbortController();
+        const signal = this.outboundLifetime.signal;
         this.checkAuthPath();
         // Persist the reset before reconnecting so a restart cannot restore the old group.
         await this.persistWhatsAppConfig({ groupJid: undefined });
+        if (version !== this.lifecycleVersion) return;
         this.opts.config.groupJid = undefined;
         fs.rmSync(this.authPath, { recursive: true, force: true });
         const bot = new WhatsAppBot({
             sessionDir: this.authPath,
             deviceName: this.opts.config.userName,
             printQR: false,
-            onMessage: (msg) => this.onInboundMessage(msg),
+            onMessage: async (msg) => {
+                if (!signal.aborted && this.bot === bot) return this.onInboundMessage(msg);
+            },
             onStatusChange: (status) => {
-                if (status === 'connected' && this.bot === bot) {
+                if (status === 'connected' && !signal.aborted && this.bot === bot) {
                     void this.ensureGroup();
                 }
             },
@@ -402,75 +429,81 @@ export class WhatsAppBridge {
 
     // ── Inbound: WhatsApp message → CoC session ──────────
     private async onInboundMessage(msg: InboundWAMessage): Promise<void> {
-        if (!this.store) return;
-
-        // Only process messages from our configured group
-        const groupJid = this.opts.config.groupJid;
-        if (!groupJid || msg.senderJid !== groupJid) return;
-
-        let processId: string | undefined;
-        let agentId: string | undefined;
-        let workspaceId: string | undefined;
-        let isFollowUp = false;
-        const text = msg.text.trim();
-
-        // Check if replying to a specific bot message → continue that session
-        if (msg.quotedMessageId) {
-            const entry = this.store.lookupMessage(msg.quotedMessageId);
-            if (entry) {
-                processId = entry.processId;
-                agentId = entry.agentId;
-                workspaceId = entry.workspaceId;
-                isFollowUp = true;
-            }
-        }
-
-        // [global] prefix → switch to global session
-        const globalMessage = stripWhatsAppGlobalPrefix(text);
-        if (!isFollowUp && globalMessage !== null) {
-            const stripped = globalMessage;
-            const existing = this.store.getGlobalSession(msg.senderJid);
-            if (existing) {
-                processId = existing.processId;
-                agentId = existing.agentId;
-                isFollowUp = true;
-                msg = { ...msg, text: stripped };
-            } else {
-                msg = { ...msg, text: stripped };
-                ({ processId, agentId } = await this.resolveGlobalSession(msg.senderJid, stripped));
-                isFollowUp = false;
-            }
-        }
-
-        // No reply, no [global] → continue the last active session
-        if (!isFollowUp && !processId) {
-            const last = this.store.getLastActiveSession();
-            if (last) {
-                processId = last.processId;
-                agentId = last.agentId;
-                workspaceId = last.workspaceId;
-                isFollowUp = true;
-            }
-        }
-
-        // Still nothing → create a new chat via global session
-        if (!isFollowUp || !processId || !agentId) {
-            ({ processId, agentId } = await this.resolveGlobalSession(msg.senderJid, msg.text));
-            isFollowUp = false;
-        }
-
-        const agentAddr = this.getAgentAddress(agentId);
-        if (!agentAddr) {
-            console.error(`[whatsapp-bridge] No address for agent ${agentId}`);
-            return;
-        }
+        const store = this.store;
+        const bot = this.bot;
+        const signal = this.outboundLifetime.signal;
+        const active = () => !signal.aborted && this.store === store && this.bot === bot;
+        if (!store || !bot || !active()) return;
 
         try {
+            // Only process messages from our configured group
+            const groupJid = this.opts.config.groupJid;
+            if (!groupJid || msg.senderJid !== groupJid) return;
+
+            let processId: string | undefined;
+            let agentId: string | undefined;
+            let workspaceId: string | undefined;
+            let isFollowUp = false;
+            const text = msg.text.trim();
+
+            // Check if replying to a specific bot message → continue that session
+            if (msg.quotedMessageId) {
+                const entry = store.lookupMessage(msg.quotedMessageId);
+                if (entry) {
+                    processId = entry.processId;
+                    agentId = entry.agentId;
+                    workspaceId = entry.workspaceId;
+                    isFollowUp = true;
+                }
+            }
+
+            // [global] prefix → switch to global session
+            const globalMessage = stripWhatsAppGlobalPrefix(text);
+            if (!isFollowUp && globalMessage !== null) {
+                const stripped = globalMessage;
+                const existing = store.getGlobalSession(msg.senderJid);
+                if (existing) {
+                    processId = existing.processId;
+                    agentId = existing.agentId;
+                    isFollowUp = true;
+                    msg = { ...msg, text: stripped };
+                } else {
+                    msg = { ...msg, text: stripped };
+                    ({ processId, agentId } = await this.resolveGlobalSession(msg.senderJid, stripped, store, signal, active));
+                    isFollowUp = false;
+                }
+            }
+
+            // No reply, no [global] → continue the last active session
+            if (!isFollowUp && !processId) {
+                const last = store.getLastActiveSession();
+                if (last) {
+                    processId = last.processId;
+                    agentId = last.agentId;
+                    workspaceId = last.workspaceId;
+                    isFollowUp = true;
+                }
+            }
+
+            // Still nothing → create a new chat via global session
+            if (!isFollowUp || !processId || !agentId) {
+                ({ processId, agentId } = await this.resolveGlobalSession(msg.senderJid, msg.text, store, signal, active));
+                isFollowUp = false;
+            }
+
+            if (!active()) return;
+            const agentAddr = this.getAgentAddress(agentId);
+            if (!agentAddr) {
+                console.error(`[whatsapp-bridge] No address for agent ${agentId}`);
+                return;
+            }
+
             if (isFollowUp) {
                 const wsParam = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : '';
                 const url = `${agentAddr}/api/processes/${processId}/message${wsParam}`;
                 console.log(`[whatsapp-bridge] Sending follow-up to ${url}`);
                 const res = await fetch(url, {
+                    signal,
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ content: msg.text }),
@@ -483,15 +516,16 @@ export class WhatsAppBridge {
                 console.log(`[whatsapp-bridge] New chat created: ${processId}`);
             }
         } catch (err) {
-            console.error('[whatsapp-bridge] Failed to send inbound message:', err);
+            if (active()) console.error('[whatsapp-bridge] Failed to send inbound message:', err);
         }
     }
 
     // ── Global session ────────────────────────────────────
-    private async resolveGlobalSession(senderJid: string, text: string): Promise<{ processId: string; agentId: string }> {
-        if (!this.store) throw new Error('Store not initialized');
-
-        const existing = this.store.getGlobalSession(senderJid);
+    private async resolveGlobalSession(
+        senderJid: string, text: string, store: MessagingStore, signal: AbortSignal, active: () => boolean,
+    ): Promise<{ processId: string; agentId: string }> {
+        signal.throwIfAborted();
+        const existing = store.getGlobalSession(senderJid);
         if (existing) return existing;
 
         const agentId = this.opts.config.defaultAgentId
@@ -502,6 +536,7 @@ export class WhatsAppBridge {
         if (!agentAddr) throw new Error(`No address for agent ${agentId}`);
 
         const res = await fetch(`${agentAddr}/api/queue`, {
+            signal,
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -509,8 +544,11 @@ export class WhatsAppBridge {
                 payload: { workspaceId: 'ws-global', prompt: text, mode: 'ask' },
             }),
         });
-        const { id: processId } = await res.json() as { id: string };
-        this.store.setGlobalSession(senderJid, processId, agentId);
+        if (!res.ok) throw new Error(`Global session creation failed: ${res.status}`);
+        const { id: processId } = await res.json() as { id?: string };
+        if (!active()) throw new Error('WhatsApp request cancelled');
+        if (typeof processId !== 'string' || !processId.trim()) throw new Error('Missing global session ID');
+        store.setGlobalSession(senderJid, processId, agentId);
         return { processId, agentId };
     }
 

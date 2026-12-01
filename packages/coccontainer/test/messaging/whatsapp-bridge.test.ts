@@ -128,6 +128,42 @@ describe('WhatsAppBridge', () => {
         expect(lastBot().stop).toHaveBeenCalledOnce();
     });
 
+    it('does not attach a relay listener after shutdown interrupts startup', async () => {
+        const bridge = new WhatsAppBridge(opts);
+        const starting = bridge.start();
+        // The mock start resolves on a microtask, after stop revokes this lifetime.
+        await bridge.stop();
+        await starting;
+        expect(wsRelay.listenerCount('message')).toBe(0);
+        expect((bridge as any).store).toBeNull();
+    });
+
+    it('closes the captured store even when native shutdown fails', async () => {
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        const store = (bridge as any).store as MessagingStore;
+        const close = vi.spyOn(store, 'close');
+        lastBot().stop.mockRejectedValue(new Error('shutdown failure'));
+        await expect(bridge.stop()).rejects.toThrow('shutdown failure');
+        expect(close).toHaveBeenCalledOnce();
+        expect((bridge as any).store).toBeNull();
+        expect(wsRelay.listenerCount('message')).toBe(0);
+    });
+
+    it('does not reopen pairing after shutdown interrupts repair', async () => {
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        let finish!: () => void;
+        lastBot().stop.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+        const repairing = bridge.reconnect();
+        await bridge.stop();
+        finish();
+        await repairing;
+        expect(botInstances).toHaveLength(1);
+        expect(wsRelay.listenerCount('message')).toBe(0);
+        expect((bridge as any).store).toBeNull();
+    });
+
     it('isolates auth and persisted setup, preserves archives and Teams on repair and restart', async () => {
         const oldAuth = opts.config.sessionDir;
         fs.mkdirSync(oldAuth);
@@ -762,6 +798,85 @@ describe('WhatsAppBridge', () => {
     });
 
     describe('inbound (WA → CoC)', () => {
+        it.each(['stop', 'reconnect'] as const)('revokes pending global creation and retired callbacks on %s', async action => {
+            const bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            const retired = lastBot();
+            const store = (bridge as any).store as MessagingStore;
+            const save = vi.spyOn(store, 'setGlobalSession');
+            let finish!: (value: { id: string }) => void;
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+                ok: true, json: () => new Promise(resolve => { finish = resolve; }),
+            } as any);
+            try {
+                const pending = retired.opts.onMessage({ senderJid: 'group@g.us', text: '[global] old', messageId: 'old' });
+                await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+                const signal = fetchSpy.mock.calls[0][1]?.signal as AbortSignal;
+                await bridge[action]();
+                expect(signal.aborted).toBe(true);
+                if (action === 'stop') await bridge.start();
+                await bridge.updateConfig({ groupJid: 'group@g.us' });
+                finish({ id: 'retired-process' });
+                await expect(pending).resolves.toBeUndefined();
+                expect(save).not.toHaveBeenCalled();
+                expect((bridge as any).store.getGlobalSession('group@g.us')).toBeNull();
+                await retired.opts.onMessage({ senderJid: 'group@g.us', text: 'stale callback', messageId: 'stale' });
+                retired.opts.onStatusChange('connected');
+                expect(fetchSpy).toHaveBeenCalledOnce();
+                fetchSpy.mockResolvedValue(new Response(JSON.stringify({ id: 'fresh-process' })));
+                await lastBot().opts.onMessage({ senderJid: 'group@g.us', text: 'fresh', messageId: 'fresh' });
+                expect((bridge as any).store.getGlobalSession('group@g.us').processId).toBe('fresh-process');
+            } finally {
+                await bridge.stop();
+                fetchSpy.mockRestore();
+            }
+        });
+
+        it.each(['stop', 'reconnect'] as const)('aborts accepted replies on %s without changing their repository', async action => {
+            const bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            const store = (bridge as any).store as MessagingStore;
+            store.bindMessage('quote-a', 'process-a', 'agent-a', 'A', 'repo-a');
+            store.bindMessage('quote-b', 'process-b', 'agent-a', 'B', 'repo-b');
+            let finish!: (value: Response) => void;
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+            try {
+                const pending = lastBot().opts.onMessage({ senderJid: 'group@g.us', text: 'reply', messageId: 'reply', quotedMessageId: 'quote-a' });
+                expect(fetchSpy.mock.calls[0][0]).toBe('http://localhost:4000/api/processes/process-a/message?workspaceId=repo-a');
+                const signal = fetchSpy.mock.calls[0][1]?.signal as AbortSignal;
+                await bridge.updateConfig({ groupJid: 'replacement@g.us' });
+                await bridge[action]();
+                expect(signal.aborted).toBe(true);
+                finish(new Response('{}'));
+                await pending;
+                expect(fetchSpy).toHaveBeenCalledOnce();
+            } finally {
+                await bridge.stop();
+                fetchSpy.mockRestore();
+            }
+        });
+
+        it.each([
+            new Response(JSON.stringify({ id: 'error-process' }), { status: 503 }),
+            new Response('{}'),
+            new Response(JSON.stringify({ id: '' })),
+        ])('contains failed queue admission without persisting an invalid session', async response => {
+            const bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
+            const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+            try {
+                await expect(lastBot().opts.onMessage({ senderJid: 'group@g.us', text: 'new chat', messageId: 'new' })).resolves.toBeUndefined();
+                expect((bridge as any).store.getGlobalSession('group@g.us')).toBeNull();
+                expect(fetchSpy).toHaveBeenCalledOnce();
+                expect(error).toHaveBeenCalled();
+            } finally {
+                await bridge.stop();
+                fetchSpy.mockRestore();
+                error.mockRestore();
+            }
+        });
+
         it('should ignore messages from non-configured groups', async () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
