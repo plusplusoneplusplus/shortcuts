@@ -766,7 +766,7 @@ describe('sentinel dispatcher directive', () => {
         expect(directive).toContain('Prefer a follow-up to an existing chat with relevant context for the same task and owner.');
         expect(directive).toContain('Preserve tracking and authorization.');
         expect(directive).toContain('Follow-ups retain their existing provider.');
-        expect(directive).toContain('For new chats, prefer `provider: "auto"` unless the user requests a particular provider/model.');
+        expect(directive).toContain('For new chats, prefer `provider: "auto"` unless the user requests a particular provider/model;');
         for (const mode of ['ask', 'autopilot', 'ralph'] as const) {
             expect(buildChatModeDirective({ mode }) ?? '').not.toContain(rule);
         }

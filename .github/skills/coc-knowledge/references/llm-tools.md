@@ -264,16 +264,18 @@ overtures (one-shot wake-ups); PR URLs arm PR-merged overtures. A live-gated eve
 date/time overtures, and shared service admission rechecks the date flag. Overtures never launch
 jobs or change item status; manual items and native verdict-only tools cannot author them.
 
-The addon's `<sentinel_todo_ledger>` guidance tracks concrete intended outcomes
-with final-deliverable completion conditions, reuses one item across grilling/implementation/review,
-and records phase milestones/spec links in notes. Successful intermediate phases remain pending
-(`todo` awaiting approval, `in_progress` during authorized work), not Done or failure.
-Successful grilling returns feature work to `todo` awaiting implementation approval;
-only explicitly design-only/interview-only overall requests finish at an artifact;
-Ask mode and phase-specific design handoffs never redefine coding completion conditions.
-Result checks are shallow by default: job/repo, outcome and commit/artifact against the completion
-condition, gaps noted; code-detail review or review delegation only when the user asks.
-Tracking grants no implementation/retry authority; bookkeeping failures are reported, not repaired by relaunch.
+Sentinel prompt rules have one home per delivery context. Every Sentinel turn's system
+message carries `SENTINEL_JOB_REVIEW_INSTRUCTIONS`, the single home of the shared To-do
+status rules: final-deliverable completion, one item reused across grilling/implementation/review
+with milestones/spec links in notes, intermediate phases pending (`todo` awaiting approval,
+`in_progress` during authorized work), successful grilling back to `todo`, design-only limits,
+shallow result checks, Deferred preservation, and no implementation/retry authority from tracking.
+The addon's `<sentinel_todo_ledger>` guidance and the user-turn `<coc-sentinel-dispatcher>` only
+reach those turns, so they add ledger- and dispatch-specific rules without repeating the shared
+set; review-only guidance (`SENTINEL_PR_OUTCOME_REVIEW_RULES`) likewise omits the completion rules.
+Tool descriptions stay self-contained contracts (refrain listing lives only there).
+`sentinel-todos/tools.test.ts` asserts each shared rule appears exactly once per prompt variant.
+Bookkeeping failures are reported, not repaired by relaunch.
 Manual guidance requires clarification before execution and prohibits delegation, job links,
 automatic result reviews, normal-item copies, conversion and handoff. AI may maintain manual
 items; Done reasons explain available evidence against Done when, or title/notes if omitted.

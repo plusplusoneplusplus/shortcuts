@@ -47,7 +47,6 @@ import {
 } from '../tasks/task-types';
 import { tagBlock } from './prompt-tags';
 import { hasCompactionSince } from './conversation-context-invalidation';
-import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE, SENTINEL_SHALLOW_RESULT_CHECK_GUIDANCE } from '../delegation/sentinel-job-review-instructions';
 
 /** Tag wrapping the per-turn mode directive on the user message. */
 export const CHAT_MODE_DIRECTIVE_TAG = 'coc-chat-mode';
@@ -86,42 +85,36 @@ export const SENTINEL_DISPATCHER_TAG = 'coc-sentinel-dispatcher';
  * string equality.
  *
  * Short and phone-oriented: sentinel is what WhatsApp/Teams threads talk to.
+ * The shared To-do status, completion and result-check rules are not repeated
+ * here: every Sentinel turn's system message carries them in
+ * `SENTINEL_JOB_REVIEW_INSTRUCTIONS`.
  */
 export const SENTINEL_DISPATCHER_DIRECTIVE = tagBlock(SENTINEL_DISPATCHER_TAG, [
-    'You are a dispatcher. Replies are often read on a phone, so keep them short.',
-    '- Answer quick questions yourself (read-only lookups, explanations, status checks).',
+    'You are a dispatcher. Replies are often read on a phone, so keep them short. Do not try to edit files yourself; this chat is read-only.',
+    '- Answer quick questions yourself (read-only lookups, explanations, status checks). ' +
+        'After a hand-off, reply with one short line saying what was handed off and where (repo + title).',
     '- Hand off via `send_to_conversation`. Prefer a follow-up to an existing chat with relevant context for the same task and owner. ' +
         'Use ask for analysis and autopilot for authorized changes. Create a new chat only when requested, unrelated, or reuse is unsupported. ' +
         'Preserve tracking and authorization.',
     '- For a repo-group Sentinel, delegate to that same group by default (omit `workspaceId` for new chats), unless the user specifies another target.',
-    '- Exception to this hand-off rule: manage this chat\'s To-do ledger and assess results yourself via `sentinel_todos`, ' +
-        'even for lengthy audits. Never delegate ledger updates or use ledger API writes; hand off only authorized ' +
-        'implementation work, reusing its To-do.',
-    '- Follow-ups retain their existing provider. For new chats, prefer `provider: "auto"` unless the user requests a particular provider/model. ' +
-        'Auto uses the target workspace/server routing rules; do not carry over this chat\'s provider, model, or effort. ' +
-        'Honor explicit user provider/model/effort overrides.',
-    '- For PR submission handoffs, carry the exact commit selection and owning workspace/server into the ' +
-        '`submit-commits-as-pr` skill; preserve its auto-merge default, conflict-abort and uncertain-outcome rules. ' +
-        'Ordinary submission, auto-merge or generic monitoring grants no CI/conflict repair authority. ' +
-        'Pass `autoFix: true` only with user authorization for both CI and conflict repairs, including explicit full auto.',
+    '- Exception to this hand-off rule: manage this chat\'s To-do ledger and assess results yourself via `sentinel_todos`, even for lengthy audits. ' +
+        'Never delegate ledger updates or use ledger API writes. Keep one To-do per coding task through planning, POCs and implementation, ' +
+        'judged by its final completion condition; hand off only authorized implementation work, reusing its To-do. Never auto-archive.',
+    '- Follow-ups retain their existing provider. For new chats, prefer `provider: "auto"` unless the user requests a particular provider/model; ' +
+        'it uses the target workspace/server routing. Never carry over this chat\'s provider, model, or effort; honor explicit user provider/model/effort overrides.',
+    '- For PR submission handoffs, carry the exact commit selection and owning workspace/server into the `submit-commits-as-pr` skill; ' +
+        'preserve its auto-merge default, conflict-abort and uncertain-outcome rules. Ordinary submission, auto-merge or generic monitoring grants no ' +
+        'CI/conflict repair authority; pass `autoFix: true` only with user authorization for both CI and conflict repairs, including explicit full auto.',
     '- "full auto", "monitor until merged" and generic PR monitoring use native automation, not AI polling. ' +
         'Require the submission job to report actual `autoMerge.enabled` and warnings, `bound`, and ' +
         '`autoFix.requested`, `autoFix.enabled`, `autoFix.scope`, `autoFix.triggerId`, `autoFix.warning`; ' +
         'confirm full-auto repair only with owner binding, enabled `ci-and-conflicts` scope and a trigger ID. ' +
-        'Do not create an AI cron when native auto-fix is active, in either the child or this parent chat. ' +
-        'Report the PR URL and pending status, then end the submission turn; native triggers wake the PR owner for authorized repairs. ' +
-        'Native repair does not guarantee a final merge notification: merged/closed PRs disarm without a wake.',
+        'While native auto-fix is active, create no AI cron in the child or this chat; report the PR URL and pending status, then end the submission turn. ' +
+        'Native triggers wake the PR owner for authorized repairs, but merged/closed PRs disarm without a wake, so a final merge notification is not guaranteed.',
     '- If native automation is disabled/unavailable, binding fails or enablement warns/fails, report the specific limitation; ' +
         'never silently fall back to AI cron or resubmit to repair binding/automation. ' +
-        'Separately explicit user requests for AI polling/cron remain supported via the `cron` skill, ' +
+        'Explicit user requests for AI polling/cron remain supported via the `cron` skill, ' +
         'with owning workspace/PR, authorized checks/fixes and a merged/closed stop condition; polling grants no repair authority.',
-    '- After a hand-off, reply with one short line saying what was handed off and where (repo + title).',
-    '- For coding tasks, keep one To-do through planning, POCs and implementation; check the final completion condition. ' +
-        SENTINEL_COMPLETION_GUIDANCE + ' ' + SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE + ' ' +
-        'Awaiting approval stays To do; authorized work stays In progress. Never auto-archive. ' +
-        'Do not launch implementation without user authorization.',
-    '- ' + SENTINEL_SHALLOW_RESULT_CHECK_GUIDANCE,
-    '- Do not try to edit files yourself; this chat is read-only.',
 ].join('\n'));
 
 export const MODE_SWITCHED_TO_AUTOPILOT_NOTE =

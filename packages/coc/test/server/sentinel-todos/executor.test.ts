@@ -114,6 +114,8 @@ describe('sentinel to-do ledger executor wiring', () => {
         expect(toolNames(call)).not.toContain('create_pull_request');
         expect(call.mode).toBe('interactive');
         expect(call.systemMessage?.content).toContain(SENTINEL_TODO_LEDGER_GUIDANCE);
+        // The ledger guidance and dispatcher omit the shared To-do rules; they must ride with them.
+        expect(call.systemMessage?.content).toContain(SENTINEL_JOB_REVIEW_INSTRUCTIONS);
         expect(call.prompt).toContain(SENTINEL_DISPATCHER_DIRECTIVE);
 
         const tool = call.tools.find((t: any) => t.name === SENTINEL_TODOS_TOOL_NAME);
@@ -154,6 +156,7 @@ describe('sentinel to-do ledger executor wiring', () => {
         const call = lastCall();
         expect(call.mode).toBe('interactive');
         expect(call.systemMessage?.content).toContain(SENTINEL_TODO_LEDGER_GUIDANCE);
+        expect(call.systemMessage?.content).toContain(SENTINEL_JOB_REVIEW_INSTRUCTIONS);
         const tool = call.tools.find((t: any) => t.name === SENTINEL_TODOS_TOOL_NAME);
         expect(tool).toBeDefined();
         await tool.handler({ action: 'list' }, {});

@@ -161,7 +161,8 @@ describe('To-do list Refrain summaries', () => {
     it('keeps listing useful on native read failure and carries separate read-only response guidance', async () => {
         vi.spyOn(commands, 'list').mockRejectedValue(new Error('Server read failed'));
         expect(await list()).toMatchObject({ items: [], refrains: { availability: 'unavailable', items: [] } });
-        expect(SENTINEL_TODO_LEDGER_GUIDANCE).toContain(SENTINEL_REFRAIN_LIST_GUIDANCE);
+        // The listing rule rides the tool contract the model reads to call `list`; the system guidance does not repeat it.
+        expect(SENTINEL_TODO_LEDGER_GUIDANCE).not.toContain(SENTINEL_REFRAIN_LIST_GUIDANCE);
         expect(tool().description).toContain(SENTINEL_REFRAIN_LIST_GUIDANCE);
         expect(SENTINEL_REFRAIN_LIST_GUIDANCE).toContain('compact separate latest-run section');
         expect(SENTINEL_REFRAIN_LIST_GUIDANCE).toContain('Listing never authorizes');
