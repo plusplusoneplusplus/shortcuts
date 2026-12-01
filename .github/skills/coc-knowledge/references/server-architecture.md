@@ -502,6 +502,10 @@ creation claims a durable marker before dispatch. Only native retryable failures
 `NotAttempted`/`Rejected` evidence permit replay; provider backoff applies. Uncertain
 or interrupted creation survives restart/repair as a group-picker requirement.
 Shutdown cancels the request/backoff, and retired callbacks cannot replace setup.
+Container outbound watermarks and locks qualify agent, workspace and process IDs.
+Each turn retains its destination, and each chunk claims durable admission before
+sending; interrupted or unknown sends never replay after restart. Stop/repair
+abort outbound fetches/sends and reject late callbacks before binding or dispatch.
 Channel bindings are machine-local, excluded from snapshots and cleared by data wipe.
 Accepted Teams channel-thread follow-ups acknowledge durable admission directly
 without a confirmation post; new chats retain confirmations. Upstream Like admission

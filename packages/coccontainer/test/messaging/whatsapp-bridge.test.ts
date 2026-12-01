@@ -432,6 +432,135 @@ describe('WhatsAppBridge', () => {
     });
 
     describe('outbound (CoC → WA)', () => {
+        function update(workspaceId = 'ws-a', agentId = 'agent-a') {
+            return {
+                agentId, agentName: agentId,
+                data: JSON.stringify({ type: 'process-updated', process: {
+                    id: 'same-process', workspaceId, workspaceName: workspaceId, status: 'running',
+                } }),
+            };
+        }
+
+        function turns() {
+            return new Response(JSON.stringify({ process: { conversationTurns: [
+                { role: 'assistant', content: 'Reply' },
+            ] } }));
+        }
+
+        it('keeps equal process IDs independent across agents and repositories', async () => {
+            const bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => turns());
+            opts.tunnelBridge.getLocalUrl = vi.fn().mockReturnValue('http://agent');
+            await Promise.all([
+                (bridge as any).onWsMessage(update('ws-a')),
+                (bridge as any).onWsMessage(update('ws-b')),
+                (bridge as any).onWsMessage(update('ws-a', 'agent-b')),
+            ]);
+            expect(lastBot().send).toHaveBeenCalledTimes(3);
+            await (bridge as any).onWsMessage(update('ws-a'));
+            expect(lastBot().send).toHaveBeenCalledTimes(3);
+            await bridge.stop();
+            fetchSpy.mockRestore();
+        });
+
+        it.each(['confirmed', 'unknown'])('does not replay a %s send when watermark persistence fails or after restart', async outcome => {
+            let bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => turns());
+            if (outcome === 'unknown') lastBot().send.mockRejectedValue(new Error('unknown delivery'));
+            const watermark = vi.spyOn((bridge as any).store, 'setWatermark').mockImplementation(() => {
+                throw new Error('disk failure');
+            });
+            await (bridge as any).onWsMessage(update());
+            expect(lastBot().send).toHaveBeenCalledOnce();
+            watermark.mockRestore();
+            await bridge.stop();
+            bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            await (bridge as any).onWsMessage(update());
+            expect(lastBot().send).not.toHaveBeenCalled();
+            await bridge.stop();
+            fetchSpy.mockRestore();
+        });
+
+        it('does not dispatch if durable admission cannot be stored', async () => {
+            const bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => turns());
+            vi.spyOn((bridge as any).store, 'claimWhatsAppDelivery').mockImplementation(() => {
+                throw new Error('disk unavailable');
+            });
+            await (bridge as any).onWsMessage(update());
+            expect(lastBot().send).not.toHaveBeenCalled();
+            await bridge.stop();
+            fetchSpy.mockRestore();
+        });
+
+        it.each(['stop', 'reconnect'] as const)('revokes outbound fetches on %s', async action => {
+            const bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            let finish!: (response: Response) => void;
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+            const oldBot = lastBot();
+            const pending = (bridge as any).onWsMessage(update());
+            const signal = (fetchSpy.mock.calls[0][1] as RequestInit).signal!;
+            await bridge[action]();
+            expect(signal.aborted).toBe(true);
+            finish(turns()); // A transport ignoring abort still cannot dispatch into the new bot.
+            await pending;
+            expect(oldBot.send).not.toHaveBeenCalled();
+            expect(lastBot().send).not.toHaveBeenCalled();
+            if (action === 'reconnect') await bridge.stop();
+            fetchSpy.mockRestore();
+        });
+
+        it('pins the group and quote ownership while selection changes during fetch', async () => {
+            const bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            let finish!: (response: Response) => void;
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+            const pending = (bridge as any).onWsMessage(update('ws-original'));
+            await bridge.updateConfig({ groupJid: 'replacement@g.us' });
+            finish(turns());
+            await pending;
+            expect(lastBot().send).toHaveBeenCalledWith('group@g.us', expect.any(String), undefined,
+                { signal: expect.any(AbortSignal) });
+            expect((bridge as any).store.lookupMessage('wamid.out-001')).toMatchObject({
+                workspaceId: 'ws-original', agentId: 'agent-a', processId: 'same-process',
+            });
+            await bridge.stop();
+            fetchSpy.mockRestore();
+        });
+
+        it('stops chunk dispatch after shutdown with a send in flight and never replays its claim', async () => {
+            let bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({
+                process: { conversationTurns: [{ role: 'assistant', content: 'x'.repeat(12000) }] },
+            })));
+            let finish!: (id: string) => void;
+            const bot = lastBot();
+            bot.send.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+            const pending = (bridge as any).onWsMessage(update());
+            await vi.waitFor(() => expect(bot.send).toHaveBeenCalledOnce());
+            const signal = bot.send.mock.calls[0][3].signal;
+            await bridge.stop();
+            expect(signal.aborted).toBe(true);
+            finish('late-receipt');
+            await pending;
+            opts.config.groupJid = 'replacement@g.us';
+            expect(bot.send).toHaveBeenCalledOnce();
+            bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            await (bridge as any).onWsMessage(update());
+            // Only the chunks that were never attempted may be sent.
+            expect(lastBot().send).toHaveBeenCalledTimes(2);
+            for (const call of lastBot().send.mock.calls) expect(call[0]).toBe('group@g.us');
+            await bridge.stop();
+            fetchSpy.mockRestore();
+        });
+
         it('should forward new turns with structured format', async () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
@@ -457,18 +586,21 @@ describe('WhatsAppBridge', () => {
             await new Promise(r => setTimeout(r, 50));
 
             expect(fetchSpy).toHaveBeenCalledWith(
-                'http://localhost:4000/api/processes/proc-001?workspaceId=ws-frontend'
+                'http://localhost:4000/api/processes/proc-001?workspaceId=ws-frontend',
+                { signal: expect.any(AbortSignal) },
             );
             expect(lastBot().send).toHaveBeenCalledTimes(2);
             // User turn — shows configured userName
             expect(lastBot().send).toHaveBeenCalledWith(
                 'group@g.us',
                 '*CoC*\nAgent: Agent-A\nRepo: frontend\nTitle: Fix bug XYZ\n\n*Message:*\nFix the bug',
+                undefined, { signal: expect.any(AbortSignal) },
             );
             // Assistant turn — shows "CoC Agent"
             expect(lastBot().send).toHaveBeenCalledWith(
                 'group@g.us',
                 '*CoC Agent*\nAgent: Agent-A\nRepo: frontend\nTitle: Fix bug XYZ\n\n*Message:*\nFixed the bug on line 42',
+                undefined, { signal: expect.any(AbortSignal) },
             );
 
             fetchSpy.mockRestore();
@@ -499,6 +631,7 @@ describe('WhatsAppBridge', () => {
             expect(lastBot().send).toHaveBeenCalledWith(
                 'group@g.us',
                 '*You*\nAgent: Agent-A\nRepo: test\n\n*Message:*\nHello',
+                undefined, { signal: expect.any(AbortSignal) },
             );
 
             vi.restoreAllMocks();
@@ -528,6 +661,7 @@ describe('WhatsAppBridge', () => {
             expect(lastBot().send).toHaveBeenCalledWith(
                 'group@g.us',
                 '*CoC Agent*\nAgent: Agent-A\nRepo: test\n\n*Message:*\nDone',
+                undefined, { signal: expect.any(AbortSignal) },
             );
 
             vi.restoreAllMocks();
