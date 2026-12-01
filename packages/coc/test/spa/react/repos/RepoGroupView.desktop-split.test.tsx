@@ -13,6 +13,8 @@ import { createPortal } from 'react-dom';
 import { useGitPageTabAddress, useSplitGitPanel } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/useSplitGitPanel';
 import { UnifiedGitTab } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedGitTab';
 import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { dispatchRalphIterationSelect } from '../../../../src/server/spa/client/react/features/chat/ralphIterationSelect';
+import { activeTabId } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import { openPanelGitCommit } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/panelGitCommit';
 
 const mockDispatch = vi.fn();
@@ -400,5 +402,60 @@ describe('RepoGroupView — desktop split Workspace panel', () => {
         click('stub-chat-row');
         expect(host.querySelector('[data-testid="stub-chat-detail"]')).toBeTruthy();
         expect(screen.getByTestId('unified-git-tab').querySelector('[data-testid="stub-git-detail"]')).toBeTruthy();
+    });
+});
+
+describe('RepoGroupView — member Ralph sessions in the right panel', () => {
+    const iteration = (ownerWorkspaceId: string, id: string, n: number) => ({
+        key: `local|${ownerWorkspaceId}|${id}`, ownerWorkspaceId, canonicalId: id, queueTaskId: id,
+        section: 'history', ownerRole: ownerWorkspaceId === GROUP_ID ? 'group' : 'member', ownerName: ownerWorkspaceId,
+        item: { id, type: 'chat', status: 'completed', ralph: { sessionId: 'sess-1', iteration: n } },
+    });
+    const ralphTabs = () => readUnifiedPanelState(GROUP_ID).workspaceTabs
+        .filter((tab: any) => tab.browserUrl === 'coc://ralph/sess-1');
+
+    function renderGroup(remote = false) {
+        applyRuntimeConfigPatch({ repoGroupAggregatedChatsEnabled: true });
+        window.matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+        const selectionId = remote ? `remote:server-remote:${GROUP_ID}` : GROUP_ID;
+        if (remote) mockRemoteGroupWorkspaces = [{
+            id: GROUP_ID, name: 'Remote group', baseUrl: 'http://remote:3000',
+            remote: { serverId: 'server-remote', cloneKey: selectionId },
+        }];
+        mockUnreadFeed = { status: 'ready', refresh: vi.fn(), loadMore: vi.fn(), model: {
+            history: [iteration('r1', 'queue_it2', 2), iteration('r1', 'queue_it1', 1)],
+            membershipKey: 'members-a', running: [], queued: [],
+            sources: [{ workspaceId: 'r1', available: true, stale: false }],
+            counts: { unread: 0, total: 2, partial: false }, hasMore: false,
+        } };
+        location.hash = `#repos/${encodeURIComponent(selectionId)}/chats/member/r1/queue_it2`;
+        render(<RepoGroupView workspaceId={GROUP_ID} selectionId={selectionId} />);
+        return selectionId;
+    }
+
+    it('opens the member-owned Ralph tab when a member iteration chat is selected', () => {
+        renderGroup();
+        expect(ralphTabs()).toHaveLength(1);
+        expect(ralphTabs()[0]).toMatchObject({ ownerWorkspaceId: 'r1', ownerRoutingRef: 'r1', label: 'Ralph' });
+        expect(activeTabId(readUnifiedPanelState(GROUP_ID), null)).toBe(ralphTabs()[0].id);
+    });
+
+    it('swaps the main pane to the clicked member iteration and keeps the tab', () => {
+        const selectionId = renderGroup();
+        act(() => { dispatchRalphIterationSelect({ ownerWorkspaceId: 'r1', sessionId: 'sess-1', processId: 'queue_it1' }); });
+        expect(location.hash).toBe(`#repos/${selectionId}/chats/member/r1/queue_it1`);
+        expect(ralphTabs()).toHaveLength(1);
+    });
+
+    it('leaves group-owned and non-member iteration clicks to their own owner', () => {
+        const selectionId = renderGroup();
+        act(() => { dispatchRalphIterationSelect({ ownerWorkspaceId: GROUP_ID, sessionId: 'sess-1', processId: 'queue_x' }); });
+        act(() => { dispatchRalphIterationSelect({ ownerWorkspaceId: 'other-repo', sessionId: 'sess-1', processId: 'queue_y' }); });
+        expect(location.hash).toBe(`#repos/${selectionId}/chats/member/r1/queue_it2`);
+    });
+
+    it('does not open a member Ralph tab for a remote group', () => {
+        renderGroup(true);
+        expect(ralphTabs()).toHaveLength(0);
     });
 });
