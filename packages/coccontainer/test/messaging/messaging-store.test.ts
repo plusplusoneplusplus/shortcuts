@@ -18,6 +18,36 @@ describe('MessagingStore', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
+    it('persists the verified account without resetting routes or uncertain admissions', () => {
+        let native = new MessagingStore(tmpDir, 'whatsapp');
+        try {
+            expect(native.acceptsWhatsAppAccount('')).toBe(false);
+            expect(native.acceptsWhatsAppAccount('account-one')).toBe(true);
+            for (const workspace of ['ws-one', 'ws-two']) {
+                native.bindMessage(workspace, workspace, 'agent', workspace, workspace);
+            }
+            native.setGlobalSession('group', 'global', 'agent');
+            native.claimGroupCreation();
+            native.claimWhatsAppDelivery('owner', 0, 0);
+            native.getWhatsAppDeliveryTarget('owner', 0, 'original-group');
+            native.close();
+            native = new MessagingStore(tmpDir, 'whatsapp');
+            expect(native.acceptsWhatsAppAccount('account-two')).toBe(false);
+            expect(native.acceptsWhatsAppAccount('account-one')).toBe(true);
+            expect(native.hasGroupCreation()).toBe(true);
+            expect(native.claimWhatsAppDelivery('owner', 0, 0)).toBe(false);
+            expect(native.getWhatsAppDeliveryTarget('owner', 0, 'new-group')).toBe('original-group');
+            expect(native.getGlobalSession('group')?.processId).toBe('global');
+            for (const workspace of ['ws-one', 'ws-two']) {
+                expect(native.lookupMessage(workspace)?.workspaceId).toBe(workspace);
+            }
+            // Independent provider storage can bind a different identity.
+            expect(store.acceptsWhatsAppAccount('account-two')).toBe(true);
+        } finally {
+            native.close();
+        }
+    });
+
     it('persists exclusive group admission across opens and isolates providers and installations', () => {
         let native = new MessagingStore(tmpDir, 'whatsapp');
         const independentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-independent-'));

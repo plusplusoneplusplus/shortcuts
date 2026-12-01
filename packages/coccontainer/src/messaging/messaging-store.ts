@@ -47,6 +47,15 @@ export class MessagingStore {
         this.ensureTables();
     }
 
+    /** Pin routing and delivery records to one verified native account, including after repair. */
+    acceptsWhatsAppAccount(accountKey: string): boolean {
+        if (!accountKey.trim()) return false;
+        this.db.prepare('INSERT OR IGNORE INTO wa_account (id, account_key) VALUES (1, ?)').run(accountKey);
+        return (this.db.prepare('SELECT account_key FROM wa_account WHERE id = 1').get() as {
+            account_key: string;
+        }).account_key === accountKey;
+    }
+
     /** Durable admission before a non-idempotent group creation. */
     claimGroupCreation(): boolean {
         return this.db.prepare('INSERT OR IGNORE INTO wa_group_creation (id) VALUES (1)').run().changes === 1;
@@ -238,6 +247,11 @@ export class MessagingStore {
 
     private ensureTables(): void {
         this.db.exec(`
+            CREATE TABLE IF NOT EXISTS wa_account (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                account_key TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS wa_outbound_turns (
                 owner TEXT NOT NULL,
                 turn_index INTEGER NOT NULL,
