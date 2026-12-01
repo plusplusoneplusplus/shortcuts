@@ -15,7 +15,7 @@ import { WhatsAppNotConnectedError, type WhatsAppMessagingManager } from '../../
 import { ProcessMessageDeliveryService, type FollowUpMessageInput } from '../../../src/server/processes/process-message-delivery-service';
 import { ProcessOperationAdmission } from '../../../src/server/processes/process-operation-admission';
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { MessagingError, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 
 vi.mock('node:fs', async importOriginal => {
     const actual = await importOriginal<typeof import('node:fs')>();
@@ -154,6 +154,35 @@ async function fixture() {
         },
     };
 }
+
+describe('native WhatsApp attachment retry evidence', () => {
+    it.each([
+        ['NotAttempted', true, 'not-attempted'], ['Rejected', true, 'rejected'],
+        ['Rejected', false, 'rejected'], ['Unknown', true, 'unknown'],
+    ] as const)('preserves confirmed text and gates media replay for %s (retryable=%s)', async (delivery, retryable, failure) => {
+        const f = await fixture();
+        let now = Date.now();
+        vi.spyOn(Date, 'now').mockImplementation(() => now);
+        const error = new MessagingError('Network', delivery, retryable, 5000);
+        f.sendMediaTo.mockRejectedValueOnce(error);
+        await f.admit();
+        expect(f.row()).toMatchObject({
+            state: error.retryable ? 'retryable' : 'ambiguous', failure, nextPart: 1, outboundIds: ['sent-1'],
+        });
+        expect(f.sendTo).toHaveBeenCalledTimes(1);
+        expect(f.sendMediaTo).toHaveBeenCalledTimes(1);
+        if (error.retryable) expect(Date.parse(f.row().nextAttemptAt!)).toBe(now + 5000);
+        await f.restart();
+        expect(f.sendMediaTo).toHaveBeenCalledTimes(1);
+        now += 100_000;
+        await f.mirror.flush();
+        await f.restart();
+        expect(f.sendTo).toHaveBeenCalledTimes(1);
+        expect(f.sendMediaTo).toHaveBeenCalledTimes(error.retryable ? 2 : 1);
+        expect(f.row().state).toBe(error.retryable ? 'delivered' : 'ambiguous');
+        expect(f.mirror.outbox.list('workspace-b')).toEqual([]);
+    });
+});
 
 describe('Sentinel attachment fixture cleanup', () => {
     it.each([false, true])('closes owned databases before directory removal with restart (%s)', async restart => {

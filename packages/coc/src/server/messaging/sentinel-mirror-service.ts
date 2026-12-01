@@ -8,7 +8,7 @@ import { onTaskTerminal } from './chat-target';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import { isTerminalStatus, RELAY_ANSWER_TEXT, relayFailureText } from './relay-answer';
 import { mirrorAttachmentPartIndex, mirrorDestinationKey, SentinelMirrorOutbox, type SentinelMirrorEntry, type SentinelMirrorHeader } from './sentinel-mirror-outbox';
-import { mirrorChunkEchoMatches, mirrorEchoText, mirrorRetryAfterMs, mirrorSendOutcome, sameMirrorDestination, type SentinelMirrorAdapter } from './sentinel-mirror-adapters';
+import { mirrorChunkEchoMatches, mirrorEchoText, mirrorRetryAfterMs, mirrorRetryAllowed, mirrorSendOutcome, sameMirrorDestination, type SentinelMirrorAdapter } from './sentinel-mirror-adapters';
 import type { QuestionRelayLocation } from './ask-user-relay';
 import type { MessagingJobOrigin, MessagingOriginAuthority } from './job-notices';
 import { captureMirrorUploads, MirrorAttachmentError, type MirrorUploadSource } from './sentinel-mirror-attachments';
@@ -640,6 +640,7 @@ export class SentinelMirrorService {
             : row.failure === 'attachment-invalid' ? 'Stored attachment bytes are unavailable or invalid. Delivery stopped; already confirmed parts were not resent.'
             : row.failure === 'unbound' ? 'Delivery stopped because the captured messaging binding is unavailable.'
                 : row.failure === 'cancelled' ? 'Pending delivery cancelled.'
+                    : row.state === 'ambiguous' ? 'Delivery failed without retry permission. Automatic replay is paused; review the messaging setup manually.'
                     : 'Delivery was not confirmed. The unsent part will retry with bounded backoff while the captured binding remains active.';
         await this.deps.store.appendConversationTurn(row.processId, turnIndex => ({
             role: 'assistant', content: `Sentinel mirror: ${detail}`, timestamp: new Date(), turnIndex,
@@ -824,7 +825,7 @@ export class SentinelMirrorService {
                     : await adapter.send(current.destination, current.chunks[current.nextPart]);
                 if (!id?.trim()) throw new Error('Missing send receipt');
             } catch (error) {
-                this.outbox.failPart(current.workspaceId, current.eventId, attempt, mirrorSendOutcome(error), mirrorRetryAfterMs(error));
+                this.outbox.failPart(current.workspaceId, current.eventId, attempt, mirrorSendOutcome(error), mirrorRetryAfterMs(error), mirrorRetryAllowed(error));
                 break;
             }
             // A send already issued finishes durably even if the worker was paused or disposed meanwhile.

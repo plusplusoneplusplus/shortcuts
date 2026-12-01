@@ -482,13 +482,15 @@ export class SentinelMirrorOutbox {
 
     failPart(
         workspaceId: string, identity: string, attempt: string,
-        outcome: 'not-attempted' | 'rejected' | 'unknown', retryAfterMs?: number,
+        outcome: 'not-attempted' | 'rejected' | 'unknown', retryAfterMs?: number, retryAllowed = true,
     ): boolean {
         return this.change(workspaceId, identity, row => {
             if (row.state !== 'sending' || row.attemptId !== attempt) return false;
             row.attemptId = undefined;
             row.failure = outcome;
-            row.state = outcome === 'unknown' ? 'ambiguous' : row.cancelRequested ? 'cancelled' : 'retryable';
+            // Quarantine permanent failures while retaining their known delivery certainty.
+            row.state = outcome === 'unknown' ? 'ambiguous' : row.cancelRequested ? 'cancelled'
+                : retryAllowed ? 'retryable' : 'ambiguous';
             if (row.state === 'retryable' && retryAfterMs !== undefined) {
                 if (!Number.isFinite(retryAfterMs) || retryAfterMs < 0) throw new Error('Invalid Sentinel mirror retry delay');
                 row.retryCount = (row.retryCount ?? 0) + 1;
