@@ -161,7 +161,7 @@ describe('WhatsApp ask_user question relay', () => {
             '*Which database?*\n1. Postgres\n2. SQLite\n\nReply: 1-2, your own answer, or "skip"', 'request'));
         await vi.waitFor(() => expect(hub.pendingCount()).toBe(1));
         expect(bindings.isKnownMessage('sent-1')).toBe(true);
-        const receipts = JSON.parse(fs.readFileSync(getRepoDataPath(dir, 'ws-a', 'whatsapp-bindings.json'), 'utf8'));
+        const receipts = JSON.parse(fs.readFileSync(getRepoDataPath(dir, 'ws-a', 'whatsapp-native-bindings.json'), 'utf8'));
         expect(receipts[0].questionIds).toEqual(['sent-1']);
 
         await router.handle(inbound('sqlite', 'answer', 'sent-1'));

@@ -68,7 +68,7 @@ describe('WhatsApp authoritative binding removal', () => {
     const failBindingWrites = (state: string, inboundId?: string) => {
         const write = vi.mocked(fs.writeFileSync).getMockImplementation()!;
         return vi.mocked(fs.writeFileSync).mockImplementation((file, data, options) => {
-            if (String(file).includes('whatsapp-bindings.json')) {
+            if (String(file).includes('whatsapp-native-bindings.json')) {
                 const rows: WhatsAppBinding[] = JSON.parse(String(data));
                 if (rows.some(row => row.releaseState === state && (inboundId === undefined || row.inboundId === inboundId))) {
                     throw new Error('binding write rejected');
@@ -116,13 +116,90 @@ describe('WhatsApp authoritative binding removal', () => {
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
+    it.each(['valid', 'malformed'])('starts fresh without activating or changing archived Baileys routing (%s)', async format => {
+        const selection = path.join(dir, 'messaging', 'whatsapp', 'state.json');
+        const archived = new Map<string, string>([
+            [selection, JSON.stringify({ selectedRepo: 'ws-b', topics: { 'ws-a': processId }, outboundIds: ['old-outbound'] })],
+            [getRepoDataPath(dir, 'ws-a', 'whatsapp-bindings.json'), JSON.stringify([
+                receipt({ status: 'sending' }), receipt({ inboundId: 'pending-admission', admissionPending: true }),
+            ])],
+            [getRepoDataPath(dir, 'ws-b', 'whatsapp-bindings.json'), JSON.stringify([
+                receipt({ workspaceId: 'ws-b', inboundId: 'other-old-inbound', releaseState: 'releasing' }),
+            ])],
+            [path.join(dir, 'messaging', 'whatsapp', 'auth', 'creds.json'), '{"registered":true}'],
+            [path.join(dir, 'messaging', 'whatsapp', 'config.json'), '{"groupJid":"old-group@g.us"}'],
+            [getRepoDataPath(dir, 'ws-a', 'teams-bindings.json'), '[{"threadId":"teams-thread"}]'],
+        ]);
+        if (format === 'malformed') {
+            for (const file of archived.keys()) {
+                if (file === selection || file.endsWith('whatsapp-bindings.json')) archived.set(file, '{invalid archived JSON');
+            }
+        }
+        for (const [file, contents] of archived) {
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, contents);
+        }
+        const getProcess = vi.spyOn(store, 'getProcess');
+        for (let restart = 0; restart < 2; restart++) {
+            const fresh = new WhatsAppBindings(dir, { store, queue: queue.createAggregateQueueFacade() });
+            await fresh.restore(store);
+            expect(fresh.selectedRepo).toBeNull();
+            expect(fresh.topic('ws-a')).toBeNull();
+            expect(fresh.topic('ws-b')).toBeNull();
+            expect(fresh.entries()).toEqual([]);
+            expect(fresh.isKnownMessage('old-outbound')).toBe(false);
+            expect(fresh.sentinelMirrorBindings('ws-a', processId)).toEqual([]);
+            expect(fresh.sentinelMirrorBindings('ws-b', processId)).toEqual([]);
+        }
+        // Pending admissions and releases from either archived workspace never reconcile.
+        expect(getProcess).not.toHaveBeenCalled();
+        const configured = new WhatsAppBindings(dir);
+        configured.selectRepo('ws-a');
+        configured.selectTopic('ws-a', 'native-process');
+        configured.add(receipt({ processId: 'native-process', inboundId: 'native-inbound', status: 'queued' }));
+        const resumed = new WhatsAppBindings(dir);
+        await resumed.restore(store);
+        expect(resumed.selectedRepo).toBe('ws-a');
+        expect(resumed.findMessage('native-inbound')?.processId).toBe('native-process');
+        expect(resumed.entries()).toHaveLength(1);
+        for (const [file, contents] of archived) expect(fs.readFileSync(file, 'utf8')).toBe(contents);
+    });
+
+    it('preserves fresh native routing and original receipt ownership across repeated restarts', async () => {
+        bindings.selectRepo('ws-a');
+        bindings.selectTopic('ws-a', processId);
+        const accepted = receipt({ status: 'queued', nextPart: 0, outboundIds: [] });
+        expect(bindings.add(accepted)).toBe(true);
+        bindings.selectRepo('ws-b');
+        bindings.selectTopic('ws-b', 'other-process');
+        const other = receipt({ workspaceId: 'ws-b', processId: 'other-process',
+            inboundId: 'native-other', groupJid: 'other-group@g.us' });
+        expect(bindings.add(other)).toBe(true);
+        bindings.recordOutbound('native-outbound');
+        for (let count = 0; count < 2; count++) {
+            await restart();
+            expect(bindings.selectedRepo).toBe('ws-b');
+            expect(bindings.topic('ws-a')).toBe(processId);
+            expect(bindings.topic('ws-b')).toBe('other-process');
+            expect(bindings.findMessage(accepted.inboundId)).toEqual(accepted);
+            expect(bindings.findMessage(other.inboundId)).toEqual(other);
+            expect(bindings.isKnownMessage('native-outbound')).toBe(true);
+            expect(bindings.sentinelMirrorBindings('ws-a', processId)).toEqual([accepted]);
+            expect(bindings.sentinelMirrorBindings('ws-b', 'other-process')).toEqual([other]);
+        }
+        expect(fs.existsSync(path.join(dir, 'messaging', 'whatsapp', 'state.json'))).toBe(false);
+        for (const id of ['ws-a', 'ws-b']) {
+            expect(fs.existsSync(getRepoDataPath(dir, id, 'whatsapp-bindings.json'))).toBe(false);
+        }
+    });
+
     it('reports malformed receipt and selection JSON without exposing stored content', async () => {
-        const file = getRepoDataPath(dir, 'ws-a', 'whatsapp-bindings.json');
+        const file = getRepoDataPath(dir, 'ws-a', 'whatsapp-native-bindings.json');
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, '{private stored diagnostic');
         const restored = new WhatsAppBindings(dir);
         await expect(restored.restore(store)).rejects.toThrow('Invalid WhatsApp binding receipts');
-        const selection = path.join(dir, 'messaging', 'whatsapp', 'state.json');
+        const selection = path.join(dir, 'messaging', 'whatsapp', 'native', 'state.json');
         fs.mkdirSync(path.dirname(selection), { recursive: true });
         fs.writeFileSync(selection, '{private selection diagnostic');
         expect(() => new WhatsAppBindings(dir)).toThrow('Invalid WhatsApp selection state');
@@ -189,7 +266,7 @@ describe('WhatsApp authoritative binding removal', () => {
         const write = vi.mocked(fs.writeFileSync).getMockImplementation()!;
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         vi.mocked(fs.writeFileSync).mockImplementation((file, data, options) => {
-            if (String(file).includes('whatsapp-bindings.json')) {
+            if (String(file).includes('whatsapp-native-bindings.json')) {
                 const rows: WhatsAppBinding[] = JSON.parse(String(data));
                 if (rows.some(row => row.inboundId === binding.inboundId && !row.admissionPending)) {
                     throw new Error('private promotion storage diagnostic');
@@ -488,10 +565,10 @@ describe('WhatsApp authoritative binding removal', () => {
         const failed = receipt({ releaseState: 'releasing' });
         const other = receipt({ workspaceId: 'ws-b', processId: 'queue_other', taskId: 'other',
             inboundId: 'inbound-other', releaseState: 'releasing' });
-        const file = getRepoDataPath(dir, 'ws-a', 'whatsapp-bindings.json');
+        const file = getRepoDataPath(dir, 'ws-a', 'whatsapp-native-bindings.json');
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, JSON.stringify([failed]));
-        const otherFile = getRepoDataPath(dir, 'ws-b', 'whatsapp-bindings.json');
+        const otherFile = getRepoDataPath(dir, 'ws-b', 'whatsapp-native-bindings.json');
         fs.mkdirSync(path.dirname(otherFile), { recursive: true });
         fs.writeFileSync(otherFile, JSON.stringify([other]));
         await queue.enqueue({
@@ -685,7 +762,7 @@ describe('WhatsApp authoritative binding removal', () => {
     it('rejects malformed persisted release state', async () => {
         const binding = receipt();
         bindings.add(binding);
-        const file = getRepoDataPath(dir, 'ws-a', 'whatsapp-bindings.json');
+        const file = getRepoDataPath(dir, 'ws-a', 'whatsapp-native-bindings.json');
         fs.writeFileSync(file, JSON.stringify([{ ...binding, releaseState: 'invalid' }]));
         const restored = new WhatsAppBindings(dir, { store, queue: queue.createAggregateQueueFacade() });
         await expect(restored.restore(store)).rejects.toThrow('Invalid WhatsApp binding receipts');

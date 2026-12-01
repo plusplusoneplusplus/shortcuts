@@ -55,7 +55,11 @@ export class WhatsAppBindingAdmissionError extends Error {
     }
 }
 
-/** Account selection is global; per-conversation receipts remain workspace-scoped. */
+/**
+ * Account selection is global; per-conversation receipts remain workspace-scoped.
+ * Native routing uses separate files: Baileys selection and receipts stay inactive
+ * in their original locations and are never imported or overwritten.
+ */
 export class WhatsAppBindings {
     private readonly receipts = new Map<string, WhatsAppBinding[]>();
     private readonly removalAdmission = new ProcessOperationAdmission();
@@ -65,7 +69,7 @@ export class WhatsAppBindings {
     private state: { selectedRepo: string | null; topics: Record<string, string | null>; outboundIds: string[] };
 
     constructor(private readonly dataDir: string, private readonly lifecycle?: BindingLifecycle) {
-        this.stateFile = path.join(dataDir, 'messaging', 'whatsapp', 'state.json');
+        this.stateFile = path.join(dataDir, 'messaging', 'whatsapp', 'native', 'state.json');
         try {
             this.state = fs.existsSync(this.stateFile)
                 ? JSON.parse(fs.readFileSync(this.stateFile, 'utf8')) as typeof this.state
@@ -328,7 +332,7 @@ export class WhatsAppBindings {
     private load(workspaceId: string): WhatsAppBinding[] {
         const existing = this.receipts.get(workspaceId);
         if (existing) return existing;
-        const file = getRepoDataPath(this.dataDir, workspaceId, 'whatsapp-bindings.json');
+        const file = getRepoDataPath(this.dataDir, workspaceId, 'whatsapp-native-bindings.json');
         let rows: WhatsAppBinding[];
         try { rows = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) as WhatsAppBinding[] : []; }
         catch { throw new Error('Invalid WhatsApp binding receipts'); }
@@ -353,6 +357,6 @@ export class WhatsAppBindings {
     }
 
     private save(workspaceId: string): void {
-        atomicWriteJsonUnique(getRepoDataPath(this.dataDir, workspaceId, 'whatsapp-bindings.json'), this.load(workspaceId));
+        atomicWriteJsonUnique(getRepoDataPath(this.dataDir, workspaceId, 'whatsapp-native-bindings.json'), this.load(workspaceId));
     }
 }

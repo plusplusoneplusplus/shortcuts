@@ -202,7 +202,7 @@ describe('WhatsApp durable existing-topic control admission', () => {
     });
 
     it('does not keep an in-memory receipt when binding persistence fails, and permits retry', async () => {
-        const receiptPath = path.join(dir, 'repos', 'ws-a', 'whatsapp-bindings.json');
+        const receiptPath = path.join(dir, 'repos', 'ws-a', 'whatsapp-native-bindings.json');
         fs.mkdirSync(receiptPath, { recursive: true });
         await router.handle(inbound('question', 'failed-receipt'));
         expect(enqueue).not.toHaveBeenCalled();
