@@ -53,7 +53,9 @@ export class WhatsAppMessagingManager {
     private readonly pendingStarts = new Set<Promise<void>>();
 
     constructor(dataDir: string, options: { createBot?: BotFactory } = {}) {
-        this.directory = path.join(dataDir, 'messaging', 'whatsapp');
+        // Keep Baileys credentials and configuration archived in their original paths.
+        // This namespace is shared with native routing, and is never imported or reset on startup.
+        this.directory = path.join(dataDir, 'messaging', 'whatsapp', 'native');
         this.configPath = path.join(this.directory, 'config.json');
         this.authPath = path.join(this.directory, 'auth');
         this.createBot = options.createBot ?? (async botOptions => {
