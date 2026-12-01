@@ -314,8 +314,9 @@ describe('unified panel reopen-closed-tab shortcut', () => {
     });
 
     it('restores a remote group member tab on its own route, never another owner', () => {
+        // No chat shown, so a hand-opened tab belongs to the dock target member.
         const props = {
-            workspaceId: 'group-acme', routingRef: 'remote:server-1:group-acme', chatId: 'chat-1',
+            workspaceId: 'group-acme', routingRef: 'remote:server-1:group-acme', chatId: null,
         } as const;
         const view = render(<UnifiedRightPanel {...props}
             dock={dockStub({ target: 'ws-member', targets: [{ workspaceId: 'ws-member', label: 'api' }] })} />);

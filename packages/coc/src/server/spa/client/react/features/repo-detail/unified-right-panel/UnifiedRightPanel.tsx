@@ -462,19 +462,21 @@ export function UnifiedRightPanel({
         () => routingRefForPanelOwner(routingRef, target),
         [routingRef, target],
     );
-    // A web tab opened by hand belongs to the shown member chat's owner when a group
-    // panel shows one: the session that chat's AI browser control is bound to, so the
-    // agent can list it. Otherwise it belongs to the dock target.
+    // A web tab opened by hand belongs to the shown chat's owner: the session that chat's
+    // AI browser control is bound to, so the agent can list it. That is the member chat's
+    // owner in a group, else the panel scope itself (a group-root chat). With no chat
+    // shown, or a member chat whose owner is unavailable, it belongs to the dock target.
     const browserOwner = useMemo(() => {
-        const ownerWorkspaceId = viewingChatOwner ? viewingChatOwner.workspaceId : target;
-        const ownerRoutingRef = viewingChatOwner ? routingRefForPanelOwner(routingRef, ownerWorkspaceId) : targetRoutingRef;
+        const ownerWorkspaceId = viewingChatOwner?.workspaceId
+            ?? (viewingChatOwner === undefined && chatId ? workspaceId : target);
+        const ownerRoutingRef = routingRefForPanelOwner(routingRef, ownerWorkspaceId);
         const label = targetOptions.find(option => option.workspaceId === ownerWorkspaceId)?.label;
         return {
             ownerWorkspaceId,
             ...(ownerRoutingRef === undefined ? {} : { ownerRoutingRef }),
             ...(ownerWorkspaceId !== workspaceId && label ? { repoLabel: label } : {}),
         };
-    }, [viewingChatOwner, target, routingRef, targetRoutingRef, targetOptions, workspaceId]);
+    }, [viewingChatOwner, chatId, target, routingRef, targetOptions, workspaceId]);
     // The "+" menu's Git entry opens the target repo's branch changes. A
     // group's own root names no repository, so it opens the group's Git page,
     // which shows its remembered member.
@@ -2260,6 +2262,9 @@ export function UnifiedRightPanel({
                 notePath: address.notePath ?? null,
             };
         }
+        if (address.kind === 'ralph') {
+            return { kind: 'ralph', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef, sessionId: address.sessionId };
+        }
         if (address.kind === 'git') {
             return {
                 kind: 'git', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef,
@@ -2607,6 +2612,7 @@ export function UnifiedRightPanel({
                                         viewId={tab.resourceId}
                                         sessionKey={browserSessionKey(tab)}
                                         chatId={tab.browserChatId ?? (tab.ownerWorkspaceId === demoWorkspaceId && browserSessionKey(tab) === demoRoutingRef ? demoProcessId ?? null : null)}
+                                        selectedChatId={demoProcessId ?? null}
                                         url={tab.browserUrl}
                                         relatedEngine={tab.browserEngine}
                                         active={tab.id === activeId}

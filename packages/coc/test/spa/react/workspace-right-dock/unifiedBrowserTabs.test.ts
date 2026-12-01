@@ -13,6 +13,7 @@ import {
     hasExplicitUrlScheme,
     normalizeBrowserUrl,
     openCocPageTab,
+    ralphPageInput,
     resolveTypedBrowserAddress,
 } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedBrowserTabs';
 import {
@@ -21,6 +22,7 @@ import {
     openTab,
     parseUnifiedPanelState,
     serializeUnifiedPanelState,
+    unifiedTabId,
     updateBrowserTab,
     visibleTabs,
 } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
@@ -230,6 +232,30 @@ describe('gitPageInput', () => {
         expect(state.workspaceTabs).toHaveLength(2);
         expect(activeTabId(state, 'chat-a')).toBe(id);
         expect(state.workspaceTabs.filter(tab => tab.resourceId === 'coc-git')).toHaveLength(1);
+    });
+});
+
+describe('ralphPageInput', () => {
+    const context = { ownerWorkspaceId: 'member-1', ownerRoutingRef: null, chatId: 'iter-1' };
+
+    it('keys the workspace-global Ralph tab by owner and session, not by the opening chat', () => {
+        const input = ralphPageInput(context, 'ralph-1');
+        expect(input).toMatchObject({ kind: 'browser', ownerWorkspaceId: 'member-1', resourceId: 'coc-ralph:ralph-1', label: 'Ralph', browserUrl: 'coc://ralph/ralph-1' });
+        expect(input.browserChatId).toBeUndefined();
+        const id = unifiedTabId(input);
+        expect(unifiedTabId(ralphPageInput({ ...context, chatId: 'iter-2' }, 'ralph-1'))).toBe(id);
+        expect(unifiedTabId(ralphPageInput(context, 'ralph-2'))).not.toBe(id);
+        expect(unifiedTabId(ralphPageInput({ ...context, ownerWorkspaceId: 'member-2' }, 'ralph-1'))).not.toBe(id);
+    });
+
+    it('focuses the existing tab for the session, stays visible in every chat, and keeps sessions apart', () => {
+        let state = openCocPageTab(EMPTY_UNIFIED_PANEL, ralphPageInput(context, 'ralph-1'));
+        const id = activeTabId(state, 'iter-1');
+        state = openCocPageTab(state, ralphPageInput(context, 'ralph-2'));
+        state = openCocPageTab(state, ralphPageInput({ ...context, chatId: 'iter-2' }, 'ralph-1'));
+        expect(state.workspaceTabs.map(tab => tab.browserUrl)).toEqual(['coc://ralph/ralph-1', 'coc://ralph/ralph-2']);
+        expect(activeTabId(state, 'iter-2')).toBe(id);
+        expect(visibleTabs(state, 'other-chat').map(tab => tab.id)).toContain(id);
     });
 });
 

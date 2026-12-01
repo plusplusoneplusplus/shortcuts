@@ -20,6 +20,8 @@ export interface RalphWorkflowNodeProps {
     section?: ParsedProgressSection;
     /** True when this is the iteration that is currently running. */
     isCurrent?: boolean;
+    /** True when this iteration's chat is the one the main pane shows. */
+    isSelected?: boolean;
     onClick?: (iteration: number) => void;
 }
 
@@ -85,6 +87,7 @@ export function RalphWorkflowNode({
     record,
     section,
     isCurrent,
+    isSelected,
     onClick,
 }: RalphWorkflowNodeProps): React.ReactElement {
     const status: string = record?.status ?? (isCurrent ? 'running' : 'pending');
@@ -97,6 +100,7 @@ export function RalphWorkflowNode({
             type="button"
             onClick={onClick ? () => onClick(iteration) : undefined}
             data-testid={`ralph-workflow-node-${iteration}`}
+            aria-current={isSelected ? 'true' : undefined}
             className={cn(
                 // Own inline-size container: the card's width, not the
                 // viewport's, decides whether its lines can afford to truncate.
@@ -104,6 +108,7 @@ export function RalphWorkflowNode({
                 'shadow-sm hover:bg-zinc-50',
                 'dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800',
                 isCurrent && 'ring-1 ring-[#0078d4]/40',
+                isSelected && 'border-[#0078d4] bg-[#e8f3fc] dark:border-[#3794ff] dark:bg-[#0e2a44]',
             )}
         >
             <span

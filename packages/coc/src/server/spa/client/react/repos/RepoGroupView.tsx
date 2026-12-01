@@ -57,12 +57,15 @@ import type { VirtualWorkspaceHeaderConfig } from '../features/remote-shell/virt
 import { getRemoteCloneKey, getWorkspaceSelectionId, parseRemoteCloneKey } from './cloneIdentity';
 import { useRepoGroupAggregatedChatsEnabled } from '../hooks/feature-flags/useRepoGroupAggregatedChatsEnabled';
 import { useRepoGroupChatFeed } from './useRepoGroupChatFeed';
-import { LOCAL_CHAT_FEED_SERVER_KEY, repoGroupChatKey } from './repoGroupChatFeed';
+import { LOCAL_CHAT_FEED_SERVER_KEY, repoGroupChatKey, type RepoGroupChatRow } from './repoGroupChatFeed';
 import { useRepoGroupChatSelection } from './useRepoGroupChatSelection';
 import { RepoGroupMemberChatDetail } from './RepoGroupMemberChatDetail';
 import { allRepoGroupChatRows } from './repoGroupChatFeed';
 import { RepoGroupChatList } from './RepoGroupChatList';
 import { RailUnreadChats } from '../features/chat/RailUnreadChats';
+import { getRalphSessionId } from '../features/chat/ralph-session-grouping';
+import { RALPH_SELECT_ITERATION_EVENT, type RalphSelectIterationDetail } from '../features/chat/ralphIterationSelect';
+import { openRalphSessionPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { markGroupRowRead, markGroupUnreadRead } from '../features/chat/unreadMarkAllRead';
 import { getChatRowTitle } from '../features/chat/latestSentinelChat';
 import { isUnseenGroupChat } from './repoGroupChatRowLabels';
@@ -335,6 +338,47 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
     // `useQueueOptional` because this read is cosmetic to the group view: with
     // no provider (a focused test host) the panel simply has no chat scope.
     const panelChatId = useQueueOptional()?.state.selectedTaskIdByRepo[selectionId] ?? null;
+    // Desktop: a member's Ralph chat opens (or focuses) that session's Ralph
+    // tab in the group panel, owned by the member. Group-owned Ralph chats go
+    // through RepoChatTab. Remote groups keep the chat only: the tab would
+    // resolve the member's raw id against the registry, not the group's server.
+    const memberRalphTabsEnabled = !isMobile && aggregatedChats && !parseRemoteCloneKey(selectionId);
+    const memberRalphTabForRef = useRef<string | null>(null);
+    const memberSelection = memberChat.selection;
+    useEffect(() => {
+        const key = memberChat.selectedKey;
+        if (!memberRalphTabsEnabled || !key || !memberSelection) {
+            memberRalphTabForRef.current = null;
+            return;
+        }
+        if (!memberRow || memberRalphTabForRef.current === key) return;
+        memberRalphTabForRef.current = key;
+        const sessionId = getRalphSessionId(memberRow.item);
+        if (sessionId) {
+            openRalphSessionPanelTab(workspaceId, {
+                ownerWorkspaceId: memberSelection.ownerWorkspaceId,
+                ownerRoutingRef: memberSelection.ownerSelectionId,
+                chatId: panelChatId,
+            }, sessionId);
+        }
+    }, [memberRalphTabsEnabled, memberChat.selectedKey, memberSelection, memberRow, workspaceId, panelChatId]);
+    // An iteration clicked in a member-owned Ralph tab swaps the main pane to
+    // that member chat; group-owned sessions are RepoChatTab's to handle.
+    const chatFeedModel = chatFeed.model;
+    const selectMember = memberChat.selectMember;
+    useEffect(() => {
+        if (!memberRalphTabsEnabled) return;
+        const handler = (event: Event) => {
+            const detail = (event as CustomEvent<RalphSelectIterationDetail>).detail;
+            if (!detail || detail.ownerWorkspaceId === workspaceId || !chatFeedModel
+                || !chatFeedModel.sources.some(source => source.workspaceId === detail.ownerWorkspaceId)) return;
+            const row = allRepoGroupChatRows(chatFeedModel).find(row => row.ownerWorkspaceId === detail.ownerWorkspaceId
+                && [row.canonicalId, row.queueTaskId, row.item?.id, row.item?.processId].includes(detail.processId));
+            selectMember(row ?? { ownerWorkspaceId: detail.ownerWorkspaceId, canonicalId: detail.processId } as RepoGroupChatRow);
+        };
+        window.addEventListener(RALPH_SELECT_ITERATION_EVENT, handler);
+        return () => window.removeEventListener(RALPH_SELECT_ITERATION_EVENT, handler);
+    }, [memberRalphTabsEnabled, workspaceId, chatFeedModel, selectMember]);
     const openSearchMatch = useCallback((match: ContentSearchOverlayMatch, signal: AbortSignal) => {
         return openContentSearchMatch({
             panelWorkspaceId: workspaceId,

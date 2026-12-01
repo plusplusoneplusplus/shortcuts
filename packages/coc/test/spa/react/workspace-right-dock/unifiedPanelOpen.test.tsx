@@ -20,6 +20,7 @@ import {
     openUnifiedPanelTab,
     openUnifiedMermaidTab,
     openUnifiedPasteTab,
+    openRalphSessionPanelTab,
     unifiedTabIdFor,
     updateUnifiedPanelState,
 } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
@@ -170,6 +171,27 @@ describe('unifiedPanelOpen', () => {
         expect(screen.getByTestId('labels')).toHaveTextContent('');
         // ...and the tab is waiting in chat A, where it was asked for.
         expect(readUnifiedPanelState(WS).chatTabs[CHAT]?.map(tab => tab.resourceId)).toEqual(['src/app.ts']);
+    });
+
+    it('opens a Ralph session tab once per owner and session, active, owned by the member, and reveals the dock', () => {
+        setDockOpen('group-acme', false);
+        render(<DockProbe workspaceId="group-acme" />);
+        const context = { ownerWorkspaceId: 'member-1', ownerRoutingRef: null, chatId: 'iter-1' };
+        let id = '';
+        act(() => { id = openRalphSessionPanelTab('group-acme', context, 'ralph-1'); });
+        expect(screen.getByTestId('dock-open')).toHaveTextContent('open');
+        const state = readUnifiedPanelState('group-acme');
+        expect(state.workspaceTabs).toHaveLength(1);
+        expect(state.workspaceTabs[0]).toMatchObject({ id, ownerWorkspaceId: 'member-1', browserUrl: 'coc://ralph/ralph-1', label: 'Ralph' });
+        expect(state.activeByScope['iter-1']).toBe(id);
+
+        // Another tab becomes active, then re-opening from a later iteration chat focuses the same tab.
+        act(() => { openUnifiedPanelTab('group-acme', fileInput('src/app.ts', 'iter-2', 'member-1')); });
+        let again = '';
+        act(() => { again = openRalphSessionPanelTab('group-acme', { ...context, chatId: 'iter-2' }, 'ralph-1'); });
+        expect(again).toBe(id);
+        expect(readUnifiedPanelState('group-acme').workspaceTabs).toHaveLength(1);
+        expect(readUnifiedPanelState('group-acme').activeByScope['iter-2']).toBe(id);
     });
 
     it('keeps a repo-group member tab owned by its member repo', () => {

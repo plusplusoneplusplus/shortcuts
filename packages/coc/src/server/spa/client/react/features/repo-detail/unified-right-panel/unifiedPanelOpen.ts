@@ -27,11 +27,13 @@
  * without revealing the dock, so submitting a collapsed draft keeps it collapsed.
  */
 
+import { openCocPageTab, ralphPageInput, type BrowserOpenContext } from './unifiedBrowserTabs';
 import { mermaidOpenInput, pasteOpenInput, storePasteSnapshot } from './unifiedPasteTabs';
 import { openWorkspaceDock } from '../WorkspaceDockToggle';
 import { readUnifiedPanelState, writeUnifiedPanelState } from './unifiedPanelStore';
 import {
     activateTab,
+    activeTabId,
     inheritDraftTabs,
     openPreviewTab,
     openTab,
@@ -105,6 +107,23 @@ export function openUnifiedMermaidTab(
     const input = mermaidOpenInput(source, context);
     storePasteSnapshot(workspaceId, input.resourceId, source);
     return openUnifiedPanelTab(workspaceId, input);
+}
+
+/**
+ * Open the status page of a Ralph session (`coc://ralph/<sessionId>`) in
+ * `workspaceId`'s panel, or focus the tab already showing it, and reveal the
+ * panel. `context.ownerWorkspaceId` is the workspace whose server runs the
+ * session; in a repo group that is the member, not the group scope.
+ */
+export function openRalphSessionPanelTab(
+    workspaceId: string,
+    context: Omit<BrowserOpenContext, 'browserChatId'>,
+    sessionId: string,
+): string {
+    const input = ralphPageInput(context, sessionId);
+    updateUnifiedPanelState(workspaceId, prev => openCocPageTab(prev, input));
+    openWorkspaceDock(workspaceId);
+    return activeTabId(readUnifiedPanelState(workspaceId), input.chatId) ?? unifiedTabIdFor(input);
 }
 
 /**

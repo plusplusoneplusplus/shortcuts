@@ -30,6 +30,8 @@ describe('parseCocAddress', () => {
         ['coc://canvas/plan-1', { kind: 'canvas', canvasId: 'plan-1' }],
         ['COC://Canvas/Plan-1/', { kind: 'canvas', canvasId: 'Plan-1' }],
         ['coc://notes', { kind: 'notes' }],
+        ['coc://ralph/ralph-1-abc', { kind: 'ralph', sessionId: 'ralph-1-abc' }],
+        ['COC://Ralph/ralph%201/', { kind: 'ralph', sessionId: 'ralph 1' }],
         ['coc://notes/Plans/Release.md', { kind: 'notes', notePath: 'Plans/Release.md' }],
         ['coc://notes/My%20Note.md/', { kind: 'notes', notePath: 'My Note.md' }],
         ['coc://git', { kind: 'git' }],
@@ -61,6 +63,7 @@ describe('parseCocAddress', () => {
         'coc://notes/../secret', 'coc://notes//Plans', 'coc://notes/./here',
         'coc://git/abc123/path/extra', 'coc://git/member/repo-2/abc123/path/extra',
         'coc://git/member//abc123', 'coc://git/%E0%A4%A',
+        'coc://ralph', 'coc://ralph/a/b', 'coc://ralph/%E0%A4%A',
     ])('rejects %j', text => {
         expect(parseCocAddress(text)).toEqual({ error: COC_ADDRESS_INVALID });
     });
@@ -97,6 +100,7 @@ describe('parseCocAddress', () => {
             'coc://git', 'coc://git/member/repo-2', 'coc://git/abc123', 'coc://git/abc123/src%2Findex.ts',
             'coc://git/branch-range', 'coc://git/branch-range/src%2Findex.ts', 'coc://git/working-changes',
             'coc://git/member/repo-2/abc123', 'coc://git/member/repo-2/branch-range/src%2Findex.ts',
+            'coc://ralph/ralph-1-abc', 'coc://ralph/ralph%201',
         ]) {
             const parsed = parseCocAddress(text);
             expect('error' in parsed).toBe(false);
@@ -116,6 +120,8 @@ describe('coc:// labels', () => {
         expect(browserLabelForUrl('coc://notes/Plans/Release.md')).toBe('Notes');
         expect(browserLabelForUrl('coc://todo/item-1')).toBe('To-do');
         expect(cocAddressLabel({ kind: 'git' })).toBe('Git');
+        expect(cocAddressLabel({ kind: 'ralph', sessionId: 's-1' })).toBe('Ralph');
+        expect(browserLabelForUrl('coc://ralph/s-1')).toBe('Ralph');
         expect(browserLabelForUrl('coc://git')).toBe('Git');
         expect(browserLabelForUrl('coc://git/member/repo-2/abc123')).toBe('Git');
         expect(browserLabelForUrl('https://example.com/a')).toBe('example.com');

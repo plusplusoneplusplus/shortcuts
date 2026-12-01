@@ -33,6 +33,8 @@ export interface RalphWorkflowPaneContainerProps {
     /** Called with the queue process id of the clicked iteration so the
      *  host can swap the right pane to the chat detail view. */
     onSelectIteration?: (processId: string) => void;
+    /** The chat process the main pane shows; its iteration is highlighted. */
+    selectedProcessId?: string | null;
     /** Optional file name decoded from a Ralph session deep-link. */
     selectedFileName?: string;
     /** Called when the user selects a session file. */
@@ -48,6 +50,7 @@ export function RalphWorkflowPaneContainer(
         sessionId,
         onClose,
         onSelectIteration,
+        selectedProcessId = null,
         selectedFileName,
         onSelectFile,
         now,
@@ -138,6 +141,7 @@ export function RalphWorkflowPaneContainer(
             view={view}
             onClose={onClose}
             onSelectIteration={onSelectIteration ? handleSelectIteration : undefined}
+            selectedIteration={selectedIterationFor(view?.record.iterations, sessionId, selectedProcessId)}
             onSelectFinalCheck={onSelectIteration}
             onSelectSubmit={onSelectIteration}
             onSubmitPr={handleSubmitPr}
@@ -151,4 +155,21 @@ export function RalphWorkflowPaneContainer(
             now={now}
         />
     );
+}
+
+/**
+ * The iteration a selected chat belongs to. The chat list selects by task or
+ * process id, so either recorded id matches; the bridge's synthesised
+ * `ralph:<sessionId>:<n>` id is the fallback.
+ */
+export function selectedIterationFor(
+    iterations: ReadonlyArray<{ iteration: number; processId?: string; taskId?: string }> | undefined,
+    sessionId: string,
+    processId: string | null,
+): number | null {
+    if (!processId) return null;
+    const recorded = iterations?.find((rec) => rec.processId === processId || rec.taskId === processId);
+    if (recorded) return recorded.iteration;
+    const match = /^ralph:(.+):(\d+)$/.exec(processId);
+    return match && match[1] === sessionId ? Number(match[2]) : null;
 }

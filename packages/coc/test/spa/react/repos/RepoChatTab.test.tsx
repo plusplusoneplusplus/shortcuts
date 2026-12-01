@@ -152,6 +152,12 @@ vi.mock('../../../../src/server/spa/client/react/contexts/ChatPreferencesContext
     }),
 }));
 
+const mockOpenRalphSessionPanelTab = vi.fn(() => 'ralph-tab');
+vi.mock('../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelOpen', async importOriginal => ({
+    ...await importOriginal<object>(),
+    openRalphSessionPanelTab: (...args: unknown[]) => mockOpenRalphSessionPanelTab(...(args as [])),
+}));
+
 // ── Mock hooks ─────────────────────────────────────────────────────────
 
 let mockBreakpoint = { isMobile: false, isTablet: false };
@@ -275,6 +281,8 @@ vi.mock('../../../../src/server/spa/client/react/layout/DockedStatusFooter', () 
 // ── Import component under test (after mocks) ─────────────────────────
 
 import { RepoChatTab } from '../../../../src/server/spa/client/react/features/chat/RepoChatTab';
+import { UnifiedPanelHostProvider } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { dispatchRalphIterationSelect } from '../../../../src/server/spa/client/react/features/chat/ralphIterationSelect';
 import { RailControlsContext } from '../../../../src/server/spa/client/react/features/repo-detail/RailHoverPreview';
 import { RailJobOpenerContext, type RailJobOpener } from '../../../../src/server/spa/client/react/features/repo-detail/RailJobStatuses';
 
@@ -2148,6 +2156,109 @@ describe('RepoChatTab: Ralph session and new chat', () => {
             expect(screen.queryByTestId('mock-ralph-pane')).toBeNull();
             expect(screen.getByTestId('mock-detail-pane')).toBeTruthy();
         });
+    });
+});
+
+describe('RepoChatTab: Ralph session with a unified right panel (desktop)', () => {
+    const ralph = (iteration: number, phase = 'executing') => ({ sessionId: 'ralph-session-1', phase, currentIteration: iteration });
+    const iter1 = () => makeHistoryTask('queue_it1', { ralph: ralph(1) });
+    const iter2Running = () => makeRunningTask('it2', { payload: { context: { ralph: ralph(2) } } });
+
+    async function renderWithPanel(opts: { routingRef?: string | null } = {}) {
+        await act(async () => {
+            renderWithProviders(
+                React.createElement(UnifiedPanelHostProvider, { host: { workspaceId: 'ws-1', chatId: null, routingRef: opts.routingRef ?? null } },
+                    React.createElement(RepoChatTab, { workspaceId: 'ws-1' })),
+            );
+        });
+        await waitFor(() => expect(screen.queryByText('Loading queue...')).not.toBeInTheDocument());
+    }
+
+    it('selecting a session opens its running iteration in main and the Ralph tab, not the workflow pane', async () => {
+        setupFetchMock({ running: [iter2Running()], history: [iter1()] });
+        await renderWithPanel();
+
+        await act(async () => { fireEvent.click(screen.getByTestId('select-ralph-btn')); });
+
+        await waitFor(() => expect(screen.getByTestId('mock-detail-pane').getAttribute('data-selected')).toBe('proc-it2'));
+        expect(screen.queryByTestId('mock-ralph-pane')).toBeNull();
+        expect(mockRalphPane).not.toHaveBeenCalled();
+        expect(mockOpenRalphSessionPanelTab).toHaveBeenCalledWith(
+            'ws-1', { ownerWorkspaceId: 'ws-1', ownerRoutingRef: null, chatId: 'proc-it2' }, 'ralph-session-1');
+    });
+
+    it('falls back to the latest iteration when none is running', async () => {
+        setupFetchMock({ history: [iter1(), makeHistoryTask('queue_it3', { ralph: ralph(3, 'complete') })] });
+        await renderWithPanel();
+
+        await act(async () => { fireEvent.click(screen.getByTestId('select-ralph-btn')); });
+
+        await waitFor(() => expect(screen.getByTestId('mock-detail-pane').getAttribute('data-selected')).toBe('queue_it3'));
+        expect(screen.queryByTestId('mock-ralph-pane')).toBeNull();
+    });
+
+    it('a Ralph deep link opens the iteration chat and the Ralph tab', async () => {
+        location.hash = '#repos/ws-1/activity/ralph/ralph-session-1';
+        setupFetchMock({ history: [iter1()] });
+        await renderWithPanel();
+
+        await waitFor(() => expect(screen.getByTestId('mock-detail-pane').getAttribute('data-selected')).toBe('queue_it1'));
+        expect(screen.queryByTestId('mock-ralph-pane')).toBeNull();
+        expect(mockOpenRalphSessionPanelTab).toHaveBeenCalledWith(
+            'ws-1', expect.objectContaining({ chatId: 'queue_it1' }), 'ralph-session-1');
+    });
+
+    it('a session with no loaded chats still opens the Ralph tab without the workflow pane', async () => {
+        setupFetchMock();
+        await renderWithPanel({ routingRef: 'remote-ref' });
+
+        await act(async () => { fireEvent.click(screen.getByTestId('select-ralph-btn')); });
+
+        await waitFor(() => expect(mockOpenRalphSessionPanelTab).toHaveBeenCalledWith(
+            'ws-1', { ownerWorkspaceId: 'ws-1', ownerRoutingRef: 'remote-ref', chatId: null }, 'ralph-session-1'));
+        expect(screen.queryByTestId('mock-ralph-pane')).toBeNull();
+    });
+
+    it('selecting an iteration chat opens the Ralph tab once; plain chats do not', async () => {
+        setupFetchMock({ history: [iter1(), makeHistoryTask('queue_plain')] });
+        await renderWithPanel();
+
+        await act(async () => { fireEvent.click(screen.getByTestId('task-queue_plain')); });
+        expect(mockOpenRalphSessionPanelTab).not.toHaveBeenCalled();
+
+        await act(async () => { fireEvent.click(screen.getByTestId('task-queue_it1')); });
+        await waitFor(() => expect(mockOpenRalphSessionPanelTab).toHaveBeenCalledTimes(1));
+        expect(mockOpenRalphSessionPanelTab).toHaveBeenCalledWith(
+            'ws-1', expect.objectContaining({ chatId: 'queue_it1' }), 'ralph-session-1');
+    });
+
+    it('an iteration clicked in the Ralph tab swaps the main chat', async () => {
+        setupFetchMock({ running: [iter2Running()], history: [iter1()] });
+        await renderWithPanel();
+        await act(async () => { fireEvent.click(screen.getByTestId('select-ralph-btn')); });
+        await waitFor(() => expect(screen.getByTestId('mock-detail-pane').getAttribute('data-selected')).toBe('proc-it2'));
+
+        await act(async () => {
+            dispatchRalphIterationSelect({ ownerWorkspaceId: 'other-ws', sessionId: 'ralph-session-1', processId: 'queue_it1' });
+        });
+        expect(screen.getByTestId('mock-detail-pane').getAttribute('data-selected')).toBe('proc-it2');
+
+        await act(async () => {
+            dispatchRalphIterationSelect({ ownerWorkspaceId: 'ws-1', sessionId: 'ralph-session-1', processId: 'queue_it1' });
+        });
+        await waitFor(() => expect(screen.getByTestId('mock-detail-pane').getAttribute('data-selected')).toBe('queue_it1'));
+        expect(screen.queryByTestId('mock-ralph-pane')).toBeNull();
+    });
+
+    it('mobile keeps the full-screen workflow pane even with a panel host', async () => {
+        mockBreakpoint = { isMobile: true, isTablet: false };
+        setupFetchMock({ history: [iter1()] });
+        await renderWithPanel();
+
+        await act(async () => { fireEvent.click(screen.getByTestId('select-ralph-btn')); });
+
+        await waitFor(() => expect(screen.getByTestId('mock-ralph-pane').getAttribute('data-session-id')).toBe('ralph-session-1'));
+        expect(mockOpenRalphSessionPanelTab).not.toHaveBeenCalled();
     });
 });
 

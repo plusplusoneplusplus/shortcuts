@@ -1,7 +1,7 @@
 /**
  * unifiedPanelAddresses — the `coc://` pages a web tab can show.
  *
- * To-do, Settings, Terminal, Canvas and Notes exist only as these pages; there is no
+ * To-do, Settings, Terminal, Canvas, Notes, Git and Ralph exist only as these pages; there is no
  * dedicated tab kind for them. An address names a page only, never an owner:
  * the panel resolves the owner from the tab and the selected chat, so text can
  * never route a repo group or remote clone to the wrong repo.
@@ -21,7 +21,8 @@ export type CocAddress =
     | { kind: 'todo'; itemId?: string }
     | { kind: 'canvas'; canvasId: string }
     | { kind: 'notes'; notePath?: string }
-    | { kind: 'git'; gitMemberId?: string; view?: PersistedGitView };
+    | { kind: 'git'; gitMemberId?: string; view?: PersistedGitView }
+    | { kind: 'ralph'; sessionId: string };
 
 /** Canvas ids, matching `canvas://` embeds: 1–128 letters, digits or hyphens. */
 const CANVAS_ID = /^[a-z0-9][a-z0-9-]{0,127}$/i;
@@ -120,6 +121,10 @@ export function parseCocAddress(text: string): CocAddress | { error: string } {
         try { canvasId = decodeURIComponent(parts[1]); } catch { return { error: COC_ADDRESS_INVALID }; }
         return CANVAS_ID.test(canvasId) ? { kind: 'canvas', canvasId } : { error: COC_ADDRESS_INVALID };
     }
+    if (host === 'ralph') {
+        if (parts.length !== 2) return { error: COC_ADDRESS_INVALID };
+        try { return { kind: 'ralph', sessionId: decodeURIComponent(parts[1]) }; } catch { return { error: COC_ADDRESS_INVALID }; }
+    }
     if (host === 'notes') {
         if (parts.length === 1) return { kind: 'notes' };
         let notePath: string;
@@ -172,7 +177,15 @@ export function formatCocAddress(address: CocAddress): string {
     if (address.kind === 'canvas') return `coc://canvas/${encodeURIComponent(address.canvasId)}`;
     if (address.kind === 'notes' && address.notePath) return `coc://notes/${encodePath(address.notePath)}`;
     if (address.kind === 'git') return `coc://git${gitAddressSuffix(address)}`;
+    if (address.kind === 'ralph') return `coc://ralph/${encodeURIComponent(address.sessionId)}`;
     return `coc://${address.kind}`;
+}
+
+/** The Ralph session id a `coc://ralph/…` address names, or null. */
+export function ralphSessionIdOfAddress(url: string | undefined): string | null {
+    if (!url || !isCocAddressText(url)) return null;
+    const address = parseCocAddress(url);
+    return 'error' in address || address.kind !== 'ralph' ? null : address.sessionId;
 }
 
 /** The canvas id a `coc://canvas/…` address names, or null. */
@@ -189,6 +202,7 @@ export function cocAddressLabel(address: CocAddress): string {
     if (address.kind === 'canvas') return 'Canvas';
     if (address.kind === 'notes') return 'Notes';
     if (address.kind === 'git') return 'Git';
+    if (address.kind === 'ralph') return 'Ralph';
     return 'To-do';
 }
 
@@ -227,4 +241,11 @@ export type CocPage =
         ownerRoutingRef?: string | null;
         gitMemberId?: string;
         view?: PersistedGitView;
+    }
+    | {
+        kind: 'ralph';
+        /** The workspace whose server runs this Ralph session. */
+        ownerWorkspaceId: string;
+        ownerRoutingRef?: string | null;
+        sessionId: string;
     };

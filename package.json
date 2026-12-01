@@ -54,6 +54,9 @@
   "overrides": {
     "@github/copilot": "1.0.78",
     "@azure/msal-node": "7.1.1",
+    "@opencode-ai/sdk": {
+      "cross-spawn": "7.1.2"
+    },
     "@excalidraw/excalidraw": {
       "nanoid@3": "3.3.18",
       "sass": "1.79.4",
