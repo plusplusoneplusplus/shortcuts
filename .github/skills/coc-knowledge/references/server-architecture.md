@@ -466,7 +466,7 @@ registered members supply execution roots and access policy.
 ### Routing and durable delivery
 
 `messaging/` owns independent Teams and WhatsApp managers over `coc-connector`.
-The shared `WhatsAppBot` delegates to native `WhatsAppConnector`; Rust owns
+The shared `WhatsAppBot` uses only native `WhatsAppConnector`; Rust owns
 reconnect, quote bodies, programmatic echo suppression and authenticated media.
 The bot revokes callbacks/images on stop, serializes native store closure before
 restart, and preserves structured delivery/retry failures.

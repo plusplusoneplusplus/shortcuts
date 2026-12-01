@@ -7,7 +7,7 @@ One `MessagingConnector` contract. No CoC or forge dependencies. Teams OAuth and
 - `src/core/` — types re-exported or selected from the native contract, plus shared image acquisition helpers; exported from `@plusplusoneplusplus/coc-connector`.
 - `src/teams/` — `TeamsBot`, transports, auth. Hybrid `mode: mcp, channelReadBackend: graph` uses the ID/thread scanner, not standalone Graph timestamp admission. Public exports stay in `src/teams/index.ts`. Subpath: `@plusplusoneplusplus/coc-connector/teams`.
 - `src/teams/graph/`, `ic3/`, `mcp/` — Graph (beta reads, stable v1.0 writes), IC3, MCP.
-- `src/whatsapp/` — `WhatsAppBot` over the native `WhatsAppConnector`. Subpath: `@plusplusoneplusplus/coc-connector/whatsapp`.
+- `src/whatsapp/` — `WhatsAppBot` over the native `WhatsAppConnector`; transport and media acquisition are native-only. Subpath: `@plusplusoneplusplus/coc-connector/whatsapp`.
 - `teams/` and `whatsapp/` proxy `package.json` files exist for `moduleResolution: node10`. Keep them aligned with `exports`.
 
 ## Rules

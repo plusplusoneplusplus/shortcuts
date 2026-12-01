@@ -10,12 +10,8 @@ import { WhatsAppCommandRouter } from '../../../src/server/messaging/whatsapp-co
 import { WhatsAppAnswerRelay } from '../../../src/server/messaging/whatsapp-answer-relay';
 import { WhatsAppMessagingManager } from '../../../src/server/messaging/whatsapp-messaging-manager';
 
-vi.mock('@whiskeysockets/baileys', () => {
-    throw new Error('Baileys was loaded while WhatsApp is disabled');
-});
-
 describe('disabled WhatsApp server startup', () => {
-    it.each(['enabled', 'corrupt'])('starts with %s archived setup, serves fresh status, and shuts down without loading Baileys', { timeout: 20_000 }, async saved => {
+    it.each(['enabled', 'corrupt'])('starts with %s archived setup, serves fresh status, and shuts down without opening native auth', { timeout: 20_000 }, async saved => {
         const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'whatsapp-disabled-startup-'));
         const config = path.join(dataDir, 'messaging', 'whatsapp', 'config.json');
         const contents = saved === 'enabled'

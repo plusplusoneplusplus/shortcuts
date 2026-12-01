@@ -1,5 +1,5 @@
 import { hasRasterImageSignature, isRasterImageMimeType } from '../core/inbound-image';
-import type { WhatsAppMediaContent, WhatsAppOutboundMedia } from './types';
+import type { WhatsAppOutboundMedia } from './types';
 
 export const WHATSAPP_MEDIA_MAX_BYTES = 10 * 1024 * 1024;
 
@@ -38,14 +38,4 @@ export function validateWhatsAppMedia(media: WhatsAppOutboundMedia): void {
     if (isRasterImageMimeType(mimeType) && !hasRasterImageSignature(mimeType, media.bytes)) {
         throw new WhatsAppMediaError('invalid');
     }
-}
-
-export function prepareWhatsAppMedia(media: WhatsAppOutboundMedia): WhatsAppMediaContent {
-    validateWhatsAppMedia(media);
-    const mimetype = media.mimeType.toLowerCase();
-    const metadata = { mimetype, fileName: media.filename, ...(media.caption === undefined ? {} : { caption: media.caption }) };
-    if (isRasterImageMimeType(mimetype)) {
-        return { image: media.bytes, ...metadata };
-    }
-    return { document: media.bytes, ...metadata };
 }
