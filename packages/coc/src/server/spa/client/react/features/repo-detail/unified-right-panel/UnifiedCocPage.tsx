@@ -6,6 +6,7 @@ import { UnifiedCanvasTab } from './UnifiedCanvasTab';
 import { UnifiedTodoTab } from './UnifiedTodoTab';
 import { UnifiedGitTab } from './UnifiedGitTab';
 import { RalphWorkflowPaneContainer } from '../../chat/RalphWorkflowPaneContainer';
+import { dispatchRalphIterationSelect } from '../../chat/ralphIterationSelect';
 import type { CocPage } from './unifiedPanelAddresses';
 
 /**
@@ -75,6 +76,9 @@ export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRe
                 workspaceId={page.ownerWorkspaceId}
                 sessionId={page.sessionId}
                 onClose={onClose}
+                onSelectIteration={processId => dispatchRalphIterationSelect({
+                    ownerWorkspaceId: page.ownerWorkspaceId, sessionId: page.sessionId, processId,
+                })}
             />;
         case 'git':
             return <UnifiedGitTab

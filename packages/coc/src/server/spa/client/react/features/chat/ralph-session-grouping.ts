@@ -242,3 +242,17 @@ export function groupByRalphSession(
 
     return entries;
 }
+
+/**
+ * The chat a Ralph session opens in the main pane: the running iteration, else
+ * the latest iteration, else the grilling (parent) chat. `undefined` when none
+ * of `items` belongs to the session.
+ */
+export function pickRalphSessionMainChat(items: any[], sessionId: string): any | undefined {
+    const entry = groupByRalphSession(items.filter(item => getRalphSessionId(item) === sessionId))
+        .find((e): e is RalphSession => e.kind === 'ralph-session');
+    if (!entry) {return undefined;}
+    return entry.iterations.find(t => t?.status === 'running')
+        ?? entry.iterations[entry.iterations.length - 1]
+        ?? entry.grillingProcess;
+}

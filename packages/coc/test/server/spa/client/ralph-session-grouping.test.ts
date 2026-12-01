@@ -4,6 +4,7 @@ import {
     getRalphSessionId,
     getRalphPhase,
     isRalphTask,
+    pickRalphSessionMainChat,
     type RalphSession,
 } from '../../../../src/server/spa/client/react/features/chat/ralph-session-grouping';
 
@@ -666,5 +667,27 @@ describe('groupByRalphSession', () => {
         const g = makeGrillingTask('sess-nogoal', { createdAt: 1000 });
         const session = groupByRalphSession([g])[0] as RalphSession;
         expect(session.title).toBe('Ralph Session');
+    });
+});
+
+describe('pickRalphSessionMainChat', () => {
+    it('prefers the running iteration', () => {
+        const g = makeGrillingTask('s1', { id: 'g' });
+        const i1 = makeIterationTask('s1', 1, { id: 'i1', status: 'running' });
+        const i2 = makeIterationTask('s1', 2, { id: 'i2' });
+        expect(pickRalphSessionMainChat([i2, g, i1], 's1')?.id).toBe('i1');
+    });
+
+    it('falls back to the latest iteration, then the grilling chat', () => {
+        const g = makeGrillingTask('s1', { id: 'g' });
+        const i1 = makeIterationTask('s1', 1, { id: 'i1' });
+        const i2 = makeIterationTask('s1', 2, { id: 'i2' });
+        expect(pickRalphSessionMainChat([i2, g, i1], 's1')?.id).toBe('i2');
+        expect(pickRalphSessionMainChat([g], 's1')?.id).toBe('g');
+    });
+
+    it('ignores other sessions and returns undefined when none match', () => {
+        const other = makeIterationTask('s2', 1, { id: 'o1' });
+        expect(pickRalphSessionMainChat([other, makeTask()], 's1')).toBeUndefined();
     });
 });

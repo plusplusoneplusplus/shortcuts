@@ -29,6 +29,10 @@ import { ScheduleMainPane, parseScheduleMainPaneRoute, isSchedulesRoute } from '
 import type { ScheduleMainPaneRoute } from '../schedules/ScheduleMainPane';
 import { useSchedulesInScheduledSlideEnabled } from '../../hooks/feature-flags/useSchedulesInScheduledSlideEnabled';
 import { RalphWorkflowPaneContainer } from './RalphWorkflowPaneContainer';
+import { getRalphSessionId, pickRalphSessionMainChat } from './ralph-session-grouping';
+import { RALPH_SELECT_ITERATION_EVENT, type RalphSelectIterationDetail } from './ralphIterationSelect';
+import { useUnifiedPanelHost } from '../repo-detail/unified-right-panel/unifiedPanelHost';
+import { openRalphSessionPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { ForEachRunPane } from './ForEachRunPane';
 import { MapReduceRunPane } from './MapReduceRunPane';
 import { useUnseenChat } from './hooks/useUnseenChat';
@@ -1159,6 +1163,66 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         if (isMobile) setMobileShowDetail(true);
     }, [queueDispatch, routeId, isMobile]);
 
+    // Desktop with a unified right panel: a Ralph session's status lives in a
+    // "Ralph" panel tab and the main pane shows one of its chats. Without a
+    // panel (mobile, or hosts such as My Work) the workflow pane stays in main.
+    const panelHost = useUnifiedPanelHost();
+    const ralphInPanel = !isMobile && panelHost !== null;
+    const findListTask = useCallback((id: string) => [...mergedRunning, ...queued, ...mergedHistory]
+        .find(t => t.id === id || t.processId === id || toQueueProcessId(t.id) === id), [mergedRunning, queued, mergedHistory]);
+    const openRalphPanelTab = useCallback((sessionId: string, chatId: string | null) => {
+        if (!panelHost) return;
+        openRalphSessionPanelTab(panelHost.workspaceId, {
+            ownerWorkspaceId: workspaceId,
+            ownerRoutingRef: panelHost.routingRef ?? null,
+            chatId,
+        }, sessionId);
+    }, [panelHost, workspaceId]);
+
+    // A selected session (list click or `/ralph/<id>` deep link) resolves to its
+    // running iteration, else the latest iteration, else the grilling chat. The
+    // chat selection then opens the Ralph tab (below).
+    useEffect(() => {
+        if (!ralphInPanel || !selectedRalphSessionId || loading) return;
+        const target = pickRalphSessionMainChat([...mergedRunning, ...queued, ...mergedHistory], selectedRalphSessionId);
+        if (target) selectTask(target.id, target);
+        else openRalphPanelTab(selectedRalphSessionId, selectedTaskId);
+        setSelectedRalphSessionId(null);
+        setSelectedRalphFileName(null);
+    }, [ralphInPanel, selectedRalphSessionId, loading, mergedRunning, queued, mergedHistory, selectTask, openRalphPanelTab, selectedTaskId]);
+
+    // Selecting any chat of a Ralph session opens (or focuses) its Ralph tab,
+    // once per selection so closing the tab sticks while the chat stays open.
+    const ralphTabOpenedForRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (!ralphInPanel || !selectedTaskId) {
+            ralphTabOpenedForRef.current = null;
+            return;
+        }
+        if (ralphTabOpenedForRef.current === selectedTaskId) return;
+        const task = findListTask(selectedTaskId)
+            ?? (selectedTask && (selectedTask.processId === selectedTaskId || selectedTask.id === selectedTaskId) ? selectedTask : null);
+        if (!task) return;
+        ralphTabOpenedForRef.current = selectedTaskId;
+        const sessionId = getRalphSessionId(task);
+        if (sessionId) openRalphPanelTab(sessionId, selectedTaskId);
+    }, [ralphInPanel, selectedTaskId, selectedTask, findListTask, openRalphPanelTab]);
+
+    // An iteration clicked inside this workspace's Ralph panel tab swaps the
+    // main pane to that iteration's chat.
+    useEffect(() => {
+        if (!ralphInPanel) return;
+        const handler = (event: Event) => {
+            const detail = (event as CustomEvent<RalphSelectIterationDetail>).detail;
+            if (!detail || detail.ownerWorkspaceId !== workspaceId) return;
+            const task = findListTask(detail.processId);
+            if (task) selectTask(task.id, task);
+            else handleSelectRalphIteration(detail.processId);
+        };
+        window.addEventListener(RALPH_SELECT_ITERATION_EVENT, handler);
+        return () => window.removeEventListener(RALPH_SELECT_ITERATION_EVENT, handler);
+    }, [ralphInPanel, workspaceId, findListTask, selectTask, handleSelectRalphIteration]);
+
     const handleSelectForEachChildProcess = useCallback((processId: string) => {
         setSelectedForEachRunId(null);
         selectTask(processId);
@@ -1359,7 +1423,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     // active + flag on (AC-02/03); otherwise the existing chat routing applies.
     const detailPaneContent = (schedulesInSlideEnabled && scheduleRoute) ? (
         <ScheduleMainPane workspaceId={workspaceId} route={scheduleRoute} />
-    ) : selectedRalphSessionId ? (
+    ) : selectedRalphSessionId && !ralphInPanel ? (
         <RalphWorkflowPaneContainer
             workspaceId={workspaceId}
             sessionId={selectedRalphSessionId}
