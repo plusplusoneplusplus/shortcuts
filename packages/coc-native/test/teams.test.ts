@@ -105,8 +105,8 @@ describe('built IC3 session and credential provider', () => {
         await vi.waitFor(() => expect(getCredential).toHaveBeenCalledTimes(3));
         controller.abort();
         await firstFailure;
-        expect(getCredential.mock.calls[1][0].signal.aborted).toBe(true);
-        expect(getCredential.mock.calls[2][0].signal.aborted).toBe(false);
+        // Native threads invoke the credential callback, so the two request calls may arrive in either order.
+        expect(getCredential.mock.calls.slice(1).map(([options]) => options.signal.aborted).sort()).toEqual([false, true]);
         value.dispose();
         await secondFailure;
     });

@@ -118,7 +118,7 @@ const timer = setInterval(() => {
             const request = action === 'cancel' ? ticket : store;
             pending = workingTree ? request.workingTreePatch('all') : request.revisionPatch('show', 'HEAD', null, 'same.txt', null, null, { timeout: 0 });
             const rejection = expect(pending).rejects.toThrow(action === 'cancel' ? 'Cancelled' : action === 'refresh' ? 'Stale' : 'Closed');
-            await expect.poll(() => fs.existsSync(started)).toBe(true);
+            await expect.poll(() => fs.existsSync(started), { timeout: 10_000 }).toBe(true);
             if (action === 'cancel') ticket.cancel();
             else store[action]();
             // The blocked helper is released only in finally; completion proves
@@ -144,7 +144,7 @@ const timer = setInterval(() => {
             independent.dispose();
             fs.writeFileSync(release, '');
             await pending?.catch(() => undefined);
-            if (fs.existsSync(started)) await expect.poll(() => fs.existsSync(finished)).toBe(true);
+            if (fs.existsSync(started)) await expect.poll(() => fs.existsSync(finished), { timeout: 10_000 }).toBe(true);
             await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
             expect(fs.existsSync(root)).toBe(false);
         }

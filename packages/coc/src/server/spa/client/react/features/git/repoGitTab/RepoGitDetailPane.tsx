@@ -10,6 +10,7 @@
  * subtree renders inline and portaled into the split-workspace detail region.
  */
 
+import type { ReactNode } from 'react';
 import { CommitReviewChat } from '../commits/CommitReviewChat';
 import { useCommitChatPresentation } from '../hooks/useCommitChatPresentation';
 import type { GitCommitItem } from '../commits/CommitList';
@@ -22,6 +23,7 @@ import { BranchRangeOverview } from '../branches/BranchRangeOverview';
 import { BranchRangeAllComments } from '../branches/BranchRangeAllComments';
 import { WorkingTreeAllComments } from '../working-tree/WorkingTreeAllComments';
 import { WorkingTreeAllFilesDiff } from '../working-tree/WorkingTreeAllFilesDiff';
+import { WorkingChangesSummary } from '../working-tree/WorkingChangesSummary';
 import type { BranchRangeInfo } from '../branches/BranchChanges';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
 import type { HunkTarget, RightPanelView, WorkingTreeStage } from './types';
@@ -85,7 +87,8 @@ export function RepoGitDetailPane({
     const switcher: CommitPickerOptions | undefined = onSelectCommit && {
         commits, loading: commitsLoading, error: commitsError, onRefresh: onRefreshCommits, onSelect: onSelectCommit, contextDrag,
         upstream: commitsUpstream ? { name: commitsUpstream, localCount: unpushedCount } : undefined,
-        views: pickerViews(branchRangeData, onSelectBranchRange, onSelectWorkingChanges),
+        views: pickerViews(branchRangeData, onSelectBranchRange, onSelectWorkingChanges,
+            <WorkingChangesSummary workspaceId={workspaceId} attachmentDestinationId={attachmentDestinationId} />),
     };
     if (view?.type === 'commit' || view?.type === 'commit-file') {
         const hash = view.type === 'commit' ? view.commit.hash : view.hash;
@@ -201,6 +204,7 @@ function pickerViews(
     branchRangeData: BranchRangeInfo | null,
     onSelectBranchRange: (() => void) | undefined,
     onSelectWorkingChanges: (() => void) | undefined,
+    workingChangesDetail: ReactNode,
 ): CommitPickerView[] {
     const views: CommitPickerView[] = [];
     if (branchRangeData && onSelectBranchRange) {
@@ -210,7 +214,9 @@ function pickerViews(
             detail: `${count} ${count === 1 ? 'commit' : 'commits'} vs ${branchRangeData.baseRef}`,
         });
     }
-    if (onSelectWorkingChanges) views.push({ id: 'working-changes', label: 'Uncommitted changes', onSelect: onSelectWorkingChanges });
+    if (onSelectWorkingChanges) views.push({
+        id: 'working-changes', label: 'Uncommitted changes', onSelect: onSelectWorkingChanges, detail: workingChangesDetail,
+    });
     return views;
 }
 

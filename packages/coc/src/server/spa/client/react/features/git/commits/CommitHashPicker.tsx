@@ -14,7 +14,8 @@ const RECENT_LIMIT = 20;
 export interface CommitPickerView {
     id: string;
     label: string;
-    detail?: string;
+    /** Short muted hint; a node may load its own text when the menu opens. */
+    detail?: ReactNode;
     onSelect: () => void;
 }
 
@@ -168,6 +169,11 @@ export function CommitHashPicker({ hash = '', currentViewId, picker }: { hash?: 
                         onChange={event => { setSha(event.target.value); if (lookup.status === 'error') setLookup({ status: 'idle' }); }}
                         data-testid="commit-hash-picker-input" />
                     <button type="submit" disabled={busy || !sha.trim()} data-testid="commit-hash-picker-submit">Open</button>
+                    {picker.onRefresh && <button type="button" className="git-review-commit-picker-refresh"
+                        onClick={picker.onRefresh} disabled={picker.loading || busy}
+                        aria-label="Refresh recent commits" title="Refresh recent commits" data-testid="commit-hash-picker-refresh">
+                        <CommitDetailIcon name="refresh" />
+                    </button>}
                 </form>
                 {busy && <p id={`${id}-lookup`} role="status" className="git-review-muted px-1 py-1">Looking up commit…</p>}
                 {lookup.status === 'error' && <p id={`${id}-lookup`} role="alert" className="px-1 py-1 text-red-600 dark:text-red-400"
@@ -176,7 +182,7 @@ export function CommitHashPicker({ hash = '', currentViewId, picker }: { hash?: 
                     {picker.views.map(view => <li key={view.id}>
                         <button type="button" data-commit-option disabled={busy} className="git-review-menu-item"
                             aria-current={view.id === currentViewId ? 'true' : undefined}
-                            onClick={() => chooseView(view)} title={view.detail ? `${view.label} · ${view.detail}` : view.label}
+                            onClick={() => chooseView(view)} title={typeof view.detail === 'string' ? `${view.label} · ${view.detail}` : view.label}
                             data-testid={`commit-hash-picker-view-${view.id}`}>
                             <span className="git-review-commit-picker-check">{view.id === currentViewId && <CommitDetailIcon name="check" />}</span>
                             <span className="git-review-commit-picker-subject">{view.label}</span>
@@ -184,11 +190,6 @@ export function CommitHashPicker({ hash = '', currentViewId, picker }: { hash?: 
                         </button>
                     </li>)}
                 </ul>}
-                {picker.onRefresh && <button type="button" className="git-review-menu-item"
-                    onClick={picker.onRefresh} disabled={picker.loading || busy}
-                    aria-label="Refresh recent commits" title="Refresh recent commits">
-                    Refresh recent commits
-                </button>}
                 {listState}
                 {recent.length > 0 && <ul aria-label="Recent commits" className="git-review-commit-picker-list">
                     {recent.map((commit, index) => {

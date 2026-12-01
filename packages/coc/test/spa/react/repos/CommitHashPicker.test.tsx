@@ -153,6 +153,10 @@ describe('CommitHashPicker', () => {
         const { picker, view, onSelect } = renderPicker({ onRefresh });
         await open();
         const refresh = screen.getByRole('button', { name: 'Refresh recent commits' }) as HTMLButtonElement;
+        // An icon button in the SHA row, right after Open; it must not submit the lookup form.
+        expect(refresh.previousElementSibling).toBe(screen.getByTestId('commit-hash-picker-submit'));
+        expect(refresh.type).toBe('button');
+        expect(refresh.textContent).toBe('');
         refresh.focus();
         await user.keyboard('{Enter}');
         expect(onRefresh).toHaveBeenCalledTimes(1);

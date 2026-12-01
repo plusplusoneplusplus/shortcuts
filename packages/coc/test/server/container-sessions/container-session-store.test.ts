@@ -3,7 +3,7 @@
  * Uses in-memory SQLite databases (no file I/O, cross-platform safe).
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { ContainerSessionStore } from '../../../src/server/container-sessions/container-session-store';
 import type { ContainerSessionTurn } from '../../../src/server/container-sessions/container-session-types';
@@ -82,15 +82,36 @@ describe('ContainerSessionStore', () => {
 
     describe('list', () => {
         it('returns sessions ordered by most recent', () => {
-            store.create('csess_old');
+            const old = store.create('csess_old');
             store.create('csess_new');
-            // Update csess_new to have a later timestamp
-            store.addTurn('csess_new', makeTurn({ timestamp: '2026-12-01T00:00:00.000Z' }));
+            // Derive the later timestamp from creation time: a fixed date
+            // goes stale once the wall clock passes it.
+            const later = new Date(Date.parse(old.updatedAt) + 60_000).toISOString();
+            store.addTurn('csess_new', makeTurn({ timestamp: later }));
 
             const sessions = store.list();
             expect(sessions.length).toBe(2);
             // Most recent first (csess_new has later updatedAt)
             expect(sessions[0].id).toBe('csess_new');
+        });
+
+        describe('with a clock far past any fixture date', () => {
+            beforeEach(() => {
+                vi.useFakeTimers({ toFake: ['Date'] });
+                vi.setSystemTime(new Date('2099-06-01T12:00:00.000Z'));
+            });
+            afterEach(() => {
+                vi.useRealTimers();
+            });
+
+            it('still orders a session updated after creation first', () => {
+                const old = store.create('csess_old');
+                store.create('csess_new');
+                const later = new Date(Date.parse(old.updatedAt) + 60_000).toISOString();
+                store.addTurn('csess_new', makeTurn({ timestamp: later }));
+
+                expect(store.list().map(s => s.id)).toEqual(['csess_new', 'csess_old']);
+            });
         });
 
         it('respects limit and offset', () => {

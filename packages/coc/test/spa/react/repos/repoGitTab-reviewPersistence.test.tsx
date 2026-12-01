@@ -67,6 +67,7 @@ vi.mock('../../../../src/server/spa/client/react/features/git/working-tree/Worki
 vi.mock('../../../../src/server/spa/client/react/features/git/working-tree/WorkingTreeAllComments', () => ({ WorkingTreeAllComments: () => null }));
 
 import { RepoGitDetailPane } from '../../../../src/server/spa/client/react/features/git/repoGitTab/RepoGitDetailPane';
+import { WorkingChangesSummary } from '../../../../src/server/spa/client/react/features/git/working-tree/WorkingChangesSummary';
 
 const commit: GitCommitItem = { hash: 'abc123', shortHash: 'abc123', subject: 'Review me', author: 'Author', date: '2026-10-07', parentHashes: [] };
 function props(view: RepoGitDetailPaneProps['view'], workspaceId = 'ws-a'): RepoGitDetailPaneProps {
@@ -172,10 +173,14 @@ describe('commit switcher views', () => {
         render(<RepoGitDetailPane {...props({ type: 'commit', commit })} branchRangeData={range}
             onSelectCommit={vi.fn()} onSelectBranchRange={onSelectBranchRange} onSelectWorkingChanges={onSelectWorkingChanges} />);
         const views = lastCommitDetailProps.commitPicker.views;
-        expect(views.map((view: any) => [view.id, view.label, view.detail])).toEqual([
-            ['branch-range', 'Branch changes', '3 commits vs origin/main'],
-            ['working-changes', 'Uncommitted changes', undefined],
+        expect(views.map((view: any) => [view.id, view.label])).toEqual([
+            ['branch-range', 'Branch changes'],
+            ['working-changes', 'Uncommitted changes'],
         ]);
+        expect(views[0].detail).toBe('3 commits vs origin/main');
+        // The uncommitted row loads its own file count from the owning workspace when the menu opens.
+        expect(views[1].detail.type).toBe(WorkingChangesSummary);
+        expect(views[1].detail.props.workspaceId).toBe('ws-a');
         views[0].onSelect();
         views[1].onSelect();
         expect(onSelectBranchRange).toHaveBeenCalledTimes(1);
