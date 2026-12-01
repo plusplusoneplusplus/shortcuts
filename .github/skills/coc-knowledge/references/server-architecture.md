@@ -544,8 +544,9 @@ Every transition is one SQLite transaction with its precondition checked inside
 it; failed writes never advance state.
 
 Legacy `repos/<workspaceId>/sentinel-mirror-outbox.json` ledgers
-import once per workspace (`sentinel_mirror_imports` marker) before scheduling:
-unresolved sends become ambiguous, delivered users without answers stay active,
+import only Teams rows once per workspace (`sentinel_mirror_imports` marker) before scheduling.
+WhatsApp JSON rows remain inactive in the untouched archive.
+Unresolved Teams sends become ambiguous, delivered users without answers stay active,
 and staged assistants require a matching captured user. Indexed recovery batches
 atomically admit their durable answer after user acceptance, retaining receipts and quarantining
 attempt evidence. Corrupt files fail visibly and stay intact; JSON is never read
