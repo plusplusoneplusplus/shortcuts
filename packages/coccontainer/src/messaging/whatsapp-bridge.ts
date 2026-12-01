@@ -40,7 +40,7 @@ export class WhatsAppBridge {
     constructor(private opts: WhatsAppBridgeOptions) {}
 
     async start(): Promise<void> {
-        this.store = new MessagingStore(this.opts.dataDir);
+        this.store = new MessagingStore(this.opts.dataDir, 'whatsapp');
         this.bot = new WhatsAppBot({
             sessionDir: this.opts.config.sessionDir,
             deviceName: this.opts.config.userName,

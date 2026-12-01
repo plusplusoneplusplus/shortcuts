@@ -1,7 +1,8 @@
 /**
  * MessagingStore — SQLite persistence for WhatsApp ↔ CoC message mapping.
  *
- * Stored at {dataDir}/messaging.db. Only instantiated when messaging is enabled.
+ * Teams uses {dataDir}/messaging.db; WhatsApp uses a separate native namespace.
+ * Only instantiated when messaging is enabled.
  */
 
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
@@ -33,9 +34,14 @@ export class MessagingStore {
     private static readonly CACHE_MAX = 50;
     private _cache: Map<string, MessageBinding> = new Map();
 
-    constructor(dataDir: string) {
-        fs.mkdirSync(dataDir, { recursive: true });
-        const dbPath = path.join(dataDir, 'messaging.db');
+    constructor(dataDir: string, provider: 'teams' | 'whatsapp' = 'teams') {
+        // Keep the shared Baileys-era store inactive for WhatsApp without touching
+        // Teams state. The native file itself is authoritative on every restart.
+        const storeDir = provider === 'whatsapp'
+            ? path.join(dataDir, 'messaging', 'whatsapp', 'native')
+            : dataDir;
+        fs.mkdirSync(storeDir, { recursive: true });
+        const dbPath = path.join(storeDir, 'messaging.db');
         this.db = new NativeDatabase(dbPath);
         this.db.pragma('journal_mode = WAL');
         this.ensureTables();
