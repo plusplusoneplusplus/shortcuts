@@ -169,6 +169,11 @@ export function CommitHashPicker({ hash = '', currentViewId, picker }: { hash?: 
                         onChange={event => { setSha(event.target.value); if (lookup.status === 'error') setLookup({ status: 'idle' }); }}
                         data-testid="commit-hash-picker-input" />
                     <button type="submit" disabled={busy || !sha.trim()} data-testid="commit-hash-picker-submit">Open</button>
+                    {picker.onRefresh && <button type="button" className="git-review-commit-picker-refresh"
+                        onClick={picker.onRefresh} disabled={picker.loading || busy}
+                        aria-label="Refresh recent commits" title="Refresh recent commits" data-testid="commit-hash-picker-refresh">
+                        <CommitDetailIcon name="refresh" />
+                    </button>}
                 </form>
                 {busy && <p id={`${id}-lookup`} role="status" className="git-review-muted px-1 py-1">Looking up commit…</p>}
                 {lookup.status === 'error' && <p id={`${id}-lookup`} role="alert" className="px-1 py-1 text-red-600 dark:text-red-400"
@@ -185,11 +190,6 @@ export function CommitHashPicker({ hash = '', currentViewId, picker }: { hash?: 
                         </button>
                     </li>)}
                 </ul>}
-                {picker.onRefresh && <button type="button" className="git-review-menu-item"
-                    onClick={picker.onRefresh} disabled={picker.loading || busy}
-                    aria-label="Refresh recent commits" title="Refresh recent commits">
-                    Refresh recent commits
-                </button>}
                 {listState}
                 {recent.length > 0 && <ul aria-label="Recent commits" className="git-review-commit-picker-list">
                     {recent.map((commit, index) => {
