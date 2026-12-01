@@ -545,7 +545,12 @@ it; failed writes never advance state.
 
 Legacy `repos/<workspaceId>/sentinel-mirror-outbox.json` ledgers
 import only Teams rows once per workspace (`sentinel_mirror_imports` marker) before scheduling.
-WhatsApp JSON rows remain inactive in the untouched archive.
+WhatsApp JSON rows remain inactive in the untouched archive. SQLite initialization
+atomically moves WhatsApp requests, deliveries and receipts to matching
+`sentinel_mirror_*_baileys_archive` tables once, using the `native-whatsapp-v1`
+row in `sentinel_mirror_migrations`. Teams rows and import markers stay intact.
+The additive migration keeps schema V42 compatible with native readers. Wipe clears
+archive contents and retains the migration marker; ordinary restarts preserve native rows.
 Unresolved Teams sends become ambiguous, delivered users without answers stay active,
 and staged assistants require a matching captured user. Indexed recovery batches
 atomically admit their durable answer after user acceptance, retaining receipts and quarantining

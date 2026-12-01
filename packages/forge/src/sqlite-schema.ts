@@ -589,10 +589,30 @@ export function initializeDatabase(db: NativeDatabase): void {
                 WHERE role = 'assistant' AND state = 'admitting';
         `);
 
+        archiveBaileysMirrors(db);
         db.pragma(`user_version = ${SCHEMA_VERSION}`);
     });
 
     migrate();
+}
+
+/** Additive, one-time data migration; the process reader's V42 layout stays intact. */
+function archiveBaileysMirrors(db: NativeDatabase): void {
+    db.exec(`CREATE TABLE IF NOT EXISTS sentinel_mirror_migrations (id TEXT PRIMARY KEY)`);
+    const migration = 'native-whatsapp-v1';
+    if (db.prepare('SELECT 1 FROM sentinel_mirror_migrations WHERE id = ?').get(migration)) return;
+
+    // Called inside initializeDatabase's transaction: archive, removal and marker
+    // either all commit or all roll back. Copy every column, including uncertain
+    // attempt evidence and receipt ownership; archived tables are never scheduled.
+    for (const suffix of ['requests', 'deliveries', 'receipts']) {
+        const table = `sentinel_mirror_${suffix}`;
+        db.exec(`
+            CREATE TABLE ${table}_baileys_archive AS SELECT * FROM ${table} WHERE connector = 'whatsapp';
+            DELETE FROM ${table} WHERE connector = 'whatsapp';
+        `);
+    }
+    db.prepare('INSERT INTO sentinel_mirror_migrations (id) VALUES (?)').run(migration);
 }
 
 function createHistoryRevisionTriggers(db: NativeDatabase): void {
