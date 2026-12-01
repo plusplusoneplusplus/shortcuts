@@ -66,6 +66,8 @@ export interface ReviewFilesProps {
     isFileDimmed?: (path: string) => boolean;
 }
 
+const KIND_OPTIONS = [['all', 'All'], ['source', 'Source'], ['tests', 'Tests'], ['docs', 'Docs']] as const;
+
 export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onRetry, reviewedFiles, onToggleReviewed,
     identity, contentSearch, beforeNavigate, retainSelection = false, reviewEnabled = true, compactNavigator = false, defaultView = 'groups', header, initialHunkTarget, renderFile, renderEmpty, rowDetails, rowDrag, rowMenu, isFileDimmed }: ReviewFilesProps) {
     const contentSearchEnabled = useDiffContentSearchEnabled();
@@ -263,7 +265,6 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
             </button>;
         })}
     </div>;
-    const statusControl = <select aria-label="Change status filter" value={status} onChange={event => setStatus(event.target.value)}><option value="all">All statuses</option>{['A', 'M', 'D', 'R', 'C', 'T'].map(code => <option key={code} value={code}>{STATUS_LABELS[code] ?? code}</option>)}</select>;
     const indexText = selected && !overview ? `${index + 1}/${ordered.length}` : `${visible.length} files`;
     return <div ref={reviewRef} className="git-file-review" data-testid="git-file-review" data-review-content-search={canSearch ? 'true' : undefined}>
         <GitReviewToolbar header={header} progress={reviewEnabled ? { viewed: viewedCount, total: files.length } : undefined}>
@@ -342,9 +343,13 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
                     </div>
                     {!compactNavigator && viewControls}
                     <input ref={searchRef} aria-label="Search changed files by name or path" placeholder="Search files or path…" value={query} onChange={event => setQuery(event.target.value)} />
-                    <div className="git-review-filter-row git-review-kind-filters"><div role="group" aria-label="File kind filter">{(['all', 'source', 'tests', 'docs'] as const).map(value => <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{value === 'all' ? 'All' : value === 'source' ? 'Source' : value === 'tests' ? 'Tests' : 'Docs'} <span className="git-review-muted">{kindCounts[value]}</span></button>)}</div>{compactNavigator && statusControl}</div>
-                    {(reviewEnabled || !compactNavigator) && <div className="git-review-filter-row">{reviewEnabled && <label><input type="checkbox" checked={hideViewed} onChange={event => setHideViewed(event.target.checked)} /> Hide viewed</label>}
-                        {!compactNavigator && statusControl}</div>}
+                    <div className="git-review-filter-row git-review-type-filters">
+                        <select aria-label="File type filter" value={kind} onChange={event => setKind(event.target.value as ReviewFileKind)}>
+                            {KIND_OPTIONS.map(([value, label]) => <option key={value} value={value}>{`Type: ${label} (${kindCounts[value]})`}</option>)}</select>
+                        <select aria-label="Change status filter" value={status} onChange={event => setStatus(event.target.value)}><option value="all">Status: All</option>
+                            {['A', 'M', 'D', 'R', 'C', 'T'].map(code => <option key={code} value={code}>{`Status: ${STATUS_LABELS[code] ?? code}`}</option>)}</select>
+                    </div>
+                    {reviewEnabled && <div className="git-review-filter-row"><label><input type="checkbox" checked={hideViewed} onChange={event => setHideViewed(event.target.checked)} /> Hide viewed</label></div>}
                 </div>
                 {selected && !overview && index < 0 && <div className="git-review-muted" role="status" data-testid="git-review-hidden-selection">
                     {reviewFileParts(selected.path).name} is hidden by the current filters <button type="button" onClick={clear}>Clear filters</button></div>}

@@ -75,7 +75,9 @@
 .git-review-filter-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px;font-size:11px;margin-top:3px}
 .git-review-filter-row label{display:flex;align-items:center;gap:3px;min-height:26px;white-space:nowrap}
 .git-review-filter-row select{background:transparent;min-height:26px;max-width:112px}
-.git-review-kind-filters>[role=group]{display:contents}
+.git-review-type-filters{flex-wrap:nowrap;gap:4px}
+/* Type and Status share one row and shrink with ellipsis rather than wrapping. */
+.git-review-type-filters select{flex:1 1 0;min-width:0;max-width:none;text-overflow:ellipsis}
 .git-review-nav-compact{container:changed-files / inline-size}
 /* Working changes opts in; layout, filtering and row actions stay shared with review hosts. */
 .git-review-nav-compact .git-review-filters{padding:8px}
@@ -92,19 +94,13 @@
     .git-review-nav-compact .git-review-layout-icon{display:block}
     .git-review-nav-compact .git-review-layout-label{display:none}
     .git-review-nav-compact .git-review-layouts button{width:24px;padding:2px}
-    .git-review-nav-compact .git-review-kind-filters>[role=group]{width:100%;justify-content:space-between}
-    .git-review-nav-compact .git-review-kind-filters button{padding:2px 3px}
-    .git-review-nav-compact .git-review-kind-filters select{flex:1 1 100%;width:100%;margin-left:0}
 }
 .git-review-nav-compact .git-review-filters>input{height:28px;border-radius:6px;background:#ffffff60;color:inherit}
 .dark .git-review-nav-compact .git-review-filters>input{background:#0002}
-.git-review-nav-compact .git-review-kind-filters{justify-content:flex-start;gap:4px;margin-top:6px}
-.git-review-nav-compact .git-review-kind-filters>[role=group]{display:flex;flex-wrap:wrap;gap:1px}
-.git-review-nav-compact .git-review-kind-filters button{min-height:24px;padding:2px 4px;border-radius:5px;font-size:10px}
-.git-review-nav-compact .git-review-kind-filters .git-review-muted{font-size:10px}
-.git-review-nav-compact .git-review-kind-filters button[aria-pressed=true]{font-weight:600}
+.git-review-nav-compact .git-review-type-filters{margin-top:6px}
 .dark .git-review-nav-compact button[aria-pressed=true]{color:#75bfff}
 .git-review-nav-compact select{flex:0 1 auto;min-width:0;max-width:100%;margin-left:auto;padding:3px 4px;border:1px solid var(--review-border);border-radius:5px;color:inherit;background:var(--review-panel);font-size:10px}
+.git-review-nav-compact .git-review-type-filters select{flex:1 1 0;margin-left:0}
 .git-review-nav-compact .git-review-file-list{padding:3px 0}
 .git-review-nav-compact .git-review-directory{min-height:25px}
 .git-review-nav-compact .git-review-file{min-height:36px;flex-wrap:wrap;gap:5px;padding-top:4px;padding-bottom:4px}
@@ -148,6 +144,6 @@
 @container git-review (max-width:599px){.git-review-md{display:none!important}}
 @container git-review (max-width:479px){.git-review-label-sm{display:none!important}}
 @container git-review (max-width:700px){.git-review-nav,.git-review-resizer{display:none}.git-review-nav.open{display:flex;position:absolute;inset:0 auto 0 0;z-index:30;width:min(290px,90%);box-shadow:4px 0 12px #0003}.git-review-drawer-trigger{display:inline-flex;align-items:center;min-height:28px;padding:2px 6px}.git-review-scrim{display:block;position:absolute;inset:0;z-index:29;background:#0003}}
-@media(pointer:coarse){.git-review-nav-compact .git-review-layouts button,.git-review-nav-compact .git-review-kind-filters button,.git-file-review button,.git-review-filter-row label,.git-review-filters>input,.git-review-filter-row select{min-height:36px}}
+@media(pointer:coarse){.git-review-nav-compact .git-review-layouts button,.git-file-review button,.git-review-filter-row label,.git-review-filters>input,.git-review-filter-row select{min-height:36px}}
 
 .git-review-file[draggable="true"], .git-review-commit-picker-list .git-review-menu-item[draggable="true"] { cursor: copy; }
