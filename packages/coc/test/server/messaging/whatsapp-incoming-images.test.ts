@@ -36,7 +36,7 @@ describe('WhatsApp admitted captioned-image delivery', () => {
     const image = (): InboundImage & { download: ReturnType<typeof vi.fn> } => ({
         mimeType: 'image/png', download: vi.fn(async () => {
             // The receipt must be durable before acquiring media.
-            const receipt = getRepoDataPath(dir, bindings.entries()[0].workspaceId, 'whatsapp-bindings.json');
+            const receipt = getRepoDataPath(dir, bindings.entries()[0].workspaceId, 'whatsapp-native-bindings.json');
             expect(fs.readFileSync(receipt, 'utf8')).toContain('image-message');
             return PNG;
         }),

@@ -290,7 +290,7 @@ describe('WhatsApp trusted new and pending conversation admission', () => {
     );
 
     it('does not enqueue after a receipt write failure and permits retry', async () => {
-        const file = path.join(dir, 'repos', 'ws-a', 'whatsapp-bindings.json');
+        const file = path.join(dir, 'repos', 'ws-a', 'whatsapp-native-bindings.json');
         fs.mkdirSync(file, { recursive: true });
         await router.handle(inbound('retry'));
         expect(deps.enqueue).not.toHaveBeenCalled();
