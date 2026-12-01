@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createPortal } from 'react-dom';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { RepoGroupGitTab } from '../../../../src/server/spa/client/react/repos/RepoGroupGitTab';
 import { UnifiedGitTab } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedGitTab';
 import { useGitPageTabAddress } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/useSplitGitPanel';
@@ -11,6 +11,10 @@ import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../../src/s
 import { updateUnifiedPanelState } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { closeTab } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import type { RepoGitTab } from '../../../../src/server/spa/client/react/features/git/RepoGitTab';
+import { UnifiedPanelTabStrip } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip';
+import { gitTabSwitchSource } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedPanelGitSwitchSubmenu';
+import { useUnifiedPanelState } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { useRepoGroupGitMemberPreference } from '../../../../src/server/spa/client/react/repos/repoGroupGitMemberSelection';
 
 const group = 'group-example';
 const dispatch = vi.fn();
@@ -23,7 +27,8 @@ vi.mock('../../../../src/server/spa/client/react/contexts/AppContext', () => ({
 vi.mock('../../../../src/server/spa/client/react/repos/useRepoGroupMemberGitInfo', () => ({
     useRepoGroupMemberGitInfo: () => ({}),
 }));
-vi.mock('../../../../src/server/spa/client/react/repos/RepoGroupGitMemberPicker', () => ({
+vi.mock('../../../../src/server/spa/client/react/repos/RepoGroupGitMemberPicker', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../../src/server/spa/client/react/repos/RepoGroupGitMemberPicker')>(),
     RepoGroupGitMemberPicker: () => <select data-testid="member-picker" />,
 }));
 vi.mock('../../../../src/server/spa/client/react/features/git/RepoGitTab', () => ({
@@ -45,8 +50,8 @@ vi.mock('../../../../src/server/spa/client/react/features/git/RepoGitTab', () =>
 }));
 
 const members = [
-    { workspaceId: 'repo-a', name: 'A', rootPath: 'repo-a', stale: false },
-    { workspaceId: 'repo-b', name: 'B', rootPath: 'repo-b', stale: false },
+    { workspaceId: 'repo-a', name: 'A', rootPath: 'repo-a', readOnly: false, stale: false },
+    { workspaceId: 'repo-b', name: 'B', rootPath: 'repo-b', readOnly: false, stale: false },
 ];
 
 function GroupPanel({ availableMembers = members }: { availableMembers?: typeof members }) {
@@ -61,6 +66,17 @@ function GroupPanel({ availableMembers = members }: { availableMembers?: typeof 
 /** The panel's `coc://git` page body, mounted while the page tab exists. */
 function GitTabSurface() {
     return useGitPageTabAddress(group, null) ? <UnifiedGitTab scopeWorkspaceId={group} /> : null;
+}
+
+/** The panel's tab strip, wired to the Switch repository submenu like `UnifiedRightPanel`. */
+function SwitchStrip({ availableMembers = members }: { availableMembers?: typeof members }) {
+    const [state] = useUnifiedPanelState(group);
+    const [preferred, setPreferred] = useRepoGroupGitMemberPreference(group);
+    const tabs = state.workspaceTabs;
+    if (tabs.length === 0) return null;
+    return <UnifiedPanelTabStrip tabs={tabs} activeId={tabs[0].id} onActivate={vi.fn()} onClose={vi.fn()}
+        onCloseMany={vi.fn()} onMove={vi.fn()}
+        gitSwitchSource={tab => gitTabSwitchSource(tab, availableMembers, preferred, setPreferred)} />;
 }
 
 /** The group's one `coc://git` page tab. */
@@ -125,6 +141,42 @@ describe('repo group desktop Git panel', () => {
         expect(screen.queryByTestId('member-git')).toBeNull();
         expect(screen.getByTestId('repo-group-git-unavailable-member')).toBeTruthy();
         expect(screen.queryByTestId('member-detail')).toBeNull();
+    });
+
+    it('switches the hosted Git panel from the Git tab\'s Switch repository submenu', () => {
+        const withStale = [...members, { workspaceId: 'repo-gone', name: 'Gone', rootPath: 'repo-gone', readOnly: false, stale: true, staleReason: 'path-missing' as const }];
+        render(<><GroupPanel availableMembers={withStale} /><SwitchStrip availableMembers={withStale} /></>);
+        fireEvent.click(screen.getByText('commit'));
+        expect(gitPage()?.browserUrl).toBe('coc://git/member/repo-a/abc1234');
+        dispatch.mockClear();
+
+        const openFlyout = () => {
+            fireEvent.contextMenu(screen.getByTestId(`unified-panel-tab-${gitPage()!.id}`), { clientX: 10, clientY: 10 });
+            fireEvent.click(screen.getByRole('menuitem', { name: 'Switch repository' }));
+        };
+        openFlyout();
+        expect(screen.getByTestId('unified-panel-git-switch-member-repo-a').getAttribute('aria-checked')).toBe('true');
+
+        // The stale row is inert.
+        fireEvent.click(screen.getByTestId('unified-panel-git-switch-member-repo-gone'));
+        expect(gitPage()?.browserUrl).toBe('coc://git/member/repo-a/abc1234');
+
+        // The current member just closes the menu.
+        fireEvent.click(screen.getByTestId('unified-panel-git-switch-member-repo-a'));
+        expect(screen.queryByTestId('unified-panel-tab-menu')).toBeNull();
+        expect(gitPage()?.browserUrl).toBe('coc://git/member/repo-a/abc1234');
+        expect(dispatch).not.toHaveBeenCalled();
+
+        openFlyout();
+        fireEvent.click(screen.getByTestId('unified-panel-git-switch-member-repo-b'));
+        expect(screen.queryByTestId('unified-panel-tab-menu')).toBeNull();
+        expect(gitPage()?.browserUrl).toBe('coc://git/member/repo-b');
+        expect(dispatch).toHaveBeenCalledWith({ type: 'SET_REPO_GROUP_GIT_MEMBER', groupId: group, memberId: 'repo-b' });
+        expect(screen.getByTestId('member-git').getAttribute('data-member')).toBe('repo-b');
+        expect(lastGitProps?.workspaceId).toBe('repo-b');
+        expect(lastGitProps?.restoreView).toBeUndefined();
+        // The toolbar picker handed to the hosted panel names the new member.
+        expect((lastGitProps?.repositorySelector as ReactElement<{ selectedId?: string }>).props.selectedId).toBe('repo-b');
     });
 
     it('clears selection when the right-panel Git tab is closed', () => {

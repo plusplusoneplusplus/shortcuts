@@ -51,6 +51,7 @@ import { FileNameIcon } from '../explorer/FileTypeIcon';
 import { displayGroupForKind, scopeForKind, type UnifiedPanelTab, type UnifiedTabKind } from './unifiedPanelTabsModel';
 import { UnifiedPanelTabContextMenu } from './UnifiedPanelTabContextMenu';
 import type { UnifiedPanelGitOpenSource } from './panelGitCommit';
+import type { UnifiedPanelGitSwitchSource } from './UnifiedPanelGitSwitchSubmenu';
 import { compressedCanvasTabs, UnifiedPanelCanvasStack } from './UnifiedPanelCanvasStack';
 import { groupStripTabs, isGroupBoundaryMove, stripGroupForTab, type UnifiedTabStripGroup } from './unifiedPanelTabGroups';
 import { TAB_GROUP_LABELS, UnifiedPanelTabGroupLabel } from './UnifiedPanelTabGroupLabel';
@@ -308,6 +309,8 @@ export interface UnifiedPanelTabStripProps {
     fileActionAvailability?: (tab: UnifiedPanelTab) => UnifiedPanelFileActionAvailability;
     /** A Git tab's Open submenu source, or null when its owner cannot be named. */
     gitOpenSource?: (tab: UnifiedPanelTab) => UnifiedPanelGitOpenSource | null;
+    /** A repo group Git tab's member list for its Switch repository submenu; null hides it. */
+    gitSwitchSource?: (tab: UnifiedPanelTab) => UnifiedPanelGitSwitchSource | null;
     /** Context-menu command selected for a tab. */
     onMenuAction?: (action: UnifiedPanelTabMenuAction, tabId: string) => void;
     /** The tab a native drag carries, and `null` once it drops, ends or is cancelled. */
@@ -358,6 +361,7 @@ export function UnifiedPanelTabStrip({
     onPromote,
     fileActionAvailability,
     gitOpenSource,
+    gitSwitchSource,
     onMenuAction,
     onTabDragChange,
     contextDragPayload,
@@ -1135,7 +1139,9 @@ export function UnifiedPanelTabStrip({
             {contextMenu && (() => {
                 const tab = tabs.find(candidate => candidate.id === contextMenu.tabId);
                 if (!tab) return null;
-                const gitOpen = cocPageKindOf(tab.browserUrl) === 'git' ? gitOpenSource?.(tab) ?? null : null;
+                const isGit = cocPageKindOf(tab.browserUrl) === 'git';
+                const gitOpen = isGit ? gitOpenSource?.(tab) ?? null : null;
+                const gitSwitch = isGit ? gitSwitchSource?.(tab) ?? null : null;
                 const items = unifiedPanelTabMenuItems(
                     tab,
                     tabs,
@@ -1144,6 +1150,7 @@ export function UnifiedPanelTabStrip({
                     reorderEnabled ? sectionOf(tab).map(entry => entry.id) : undefined,
                     groupsEnabled,
                     gitOpen !== null,
+                    gitSwitch !== null,
                 );
                 return (
                     <UnifiedPanelTabContextMenu
@@ -1151,6 +1158,7 @@ export function UnifiedPanelTabStrip({
                         y={contextMenu.y}
                         items={items}
                         gitOpen={gitOpen}
+                        gitSwitch={gitSwitch}
                         onDismiss={dismissContextMenu}
                         onAction={action => {
                             dismissContextMenu();

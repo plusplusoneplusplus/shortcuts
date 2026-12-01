@@ -126,7 +126,7 @@ test("fails on an unreviewed blocking advisory", { skip }, () => {
     assert.notEqual(status, 0);
 });
 
-const reviewedAdvisories = ["GHSA-vfj7-8cjw-p6xm", "GHSA-fc5q-39xc-vjpf"];
+const reviewedAdvisories = ["GHSA-vfj7-8cjw-p6xm", "GHSA-fc5q-39xc-vjpf", "GHSA-25mm-r35j-6hgm"];
 
 test("uses the same JSON report for the gate and reviewed exceptions without another endpoint request", { skip }, () => {
     const { status, calls } = runAudit({
@@ -166,6 +166,30 @@ test("locks http-cache-semantics outside the affected range", () => {
         }
     }
     assert.ok(found);
+});
+
+test("locks ws outside the pong memory-exhaustion range", () => {
+    const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
+    let found = false;
+    for (const [path, pkg] of Object.entries(lock.packages)) {
+        if (/(^|\/)node_modules\/ws$/.test(path)) {
+            found = true;
+            const [major, minor] = pkg.version.split(".").map(Number);
+            assert.ok(major !== 8 || minor >= 23, `${path}: GHSA-37g9-w4hg-h9qr`);
+        }
+    }
+    assert.ok(found);
+});
+
+// GHSA-25mm-r35j-6hgm is only patched in the tar 8 rewrite, so tar 7 may only
+// be accepted while it stays development-only.
+test("keeps tar 7 out of the production lock graph", () => {
+    const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
+    for (const [path, pkg] of Object.entries(lock.packages)) {
+        if (/(^|\/)node_modules\/tar$/.test(path) && pkg.version.startsWith("7.")) {
+            assert.equal(pkg.dev, true, `${path}: production tar 7`);
+        }
+    }
 });
 
 // GHSA-fc5q-39xc-vjpf has no patched picomatch, so it may only be accepted

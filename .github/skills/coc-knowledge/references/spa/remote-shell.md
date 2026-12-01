@@ -326,7 +326,9 @@ to isolate panel state. `RepoGroupGitMemberPicker` is a searchable, portaled
 listbox passed through `RepoGitTab.repositorySelector` into `GitPanelHeader`; the
 selector also stays available during loading and errors. Rows separate the repo
 name, path, branch and Git status from `useRepoGroupMemberGitInfo`; stale members
-stay visible but disabled with a reason. Git calls use the selected member's
+stay visible but disabled with a reason; the Git page tab's Switch repository
+context submenu reuses those row helpers and the selection rules in
+`repoGroupGitMemberSelection.ts`. Git calls use the selected member's
 clone-routed workspace id.
 
 **The group owns the page, the member owns the data.** `RepoGitTab` takes
