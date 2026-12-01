@@ -147,6 +147,33 @@ fn mirror_key_ignores_device_suffix_and_keeps_account_identity() {
     );
 }
 
+#[tokio::test]
+async fn shared_contract_preserves_paired_identity_and_stop_revokes_old_run() {
+    use messaging_connector::MessagingConnector;
+    let dir = tempfile::tempdir().unwrap();
+    let connector =
+        WhatsAppConnector::new(ConnectorOptions::new(dir.path()), Arc::new(Observer::default()));
+    let shared: &dyn MessagingConnector = &connector;
+    assert_eq!(shared.mirror_account_key(), None);
+    let old_run = connector.run();
+    let key = account_key(&"123:4@s.whatsapp.net".parse().unwrap());
+    assert_eq!(key.len(), 64);
+    assert!(key.bytes().all(|c| c.is_ascii_hexdigit()));
+    old_run.state.lock().unwrap().account_key = Some(key.clone());
+    assert_eq!(shared.mirror_account_key(), Some(key));
+    shared.stop().await.unwrap();
+    assert_eq!(shared.mirror_account_key(), None);
+    // A later run belongs to its newly paired account; old callbacks cannot restore it.
+    let new_run = Arc::new(Run::new(&connector.options, connector.observer.clone()));
+    let next_key = account_key(&"456@s.whatsapp.net".parse().unwrap());
+    new_run.state.lock().unwrap().account_key = Some(next_key.clone());
+    *connector.current.write().unwrap() = new_run;
+    old_run.disconnect();
+    assert_eq!(shared.mirror_account_key(), Some(next_key));
+    shared.stop().await.unwrap();
+    assert_eq!(shared.mirror_account_key(), None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn write_deadline_does_not_replay_and_cancellation_revokes_results() {
     use std::sync::atomic::{AtomicUsize, Ordering};

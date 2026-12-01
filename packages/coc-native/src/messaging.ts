@@ -46,6 +46,8 @@ export interface MessagingConnector {
     getStatus(): ConnectorStatus;
     isConnected(): boolean;
     getLastError(): string | null;
+    /** Opaque paired-account identity; unavailable outside the active lifetime. */
+    getMirrorAccountKey(): string | undefined;
     dispose(): void;
 }
 
@@ -110,7 +112,7 @@ export function loadNativeMessaging(): MessagingAddon {
     const connector = addon.NativeMessagingConnector;
     if (typeof connector !== 'function' || ![
         'start', 'stop', 'send', 'sendMedia', 'react', 'listTargets', 'resolveTarget',
-        'getStatus', 'isConnected', 'getLastError', 'cancel', 'dispose',
+        'getStatus', 'isConnected', 'getLastError', 'getMirrorAccountKey', 'cancel', 'dispose',
     ].every(method => typeof Reflect.get(connector.prototype, method) === 'function')) {
         throw new NativeAddonLoadError('@plusplusoneplusplus/coc-native: missing messaging connector capability. Rebuild with `npm run build:native -w packages/coc-native`.');
     }
@@ -184,6 +186,9 @@ export class WhatsAppConnector implements MessagingConnector {
     getStatus(): ConnectorStatus { return this.closed ? 'disconnected' : this.native.getStatus(); }
     isConnected(): boolean { return this.getStatus() === 'connected'; }
     getLastError(): string | null { return this.native.getLastError() ?? null; }
+    getMirrorAccountKey(): string | undefined {
+        return this.active && !this.closed ? this.native.getMirrorAccountKey() ?? undefined : undefined;
+    }
     dispose(): void {
         if (this.closed) return;
         this.closed = true;

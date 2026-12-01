@@ -173,6 +173,9 @@ impl MessagingConnector for WhatsAppConnector {
     fn last_error(&self) -> Option<String> {
         self.get_last_error()
     }
+    fn mirror_account_key(&self) -> Option<String> {
+        self.get_mirror_account_key()
+    }
 }
 
 #[cfg(test)]

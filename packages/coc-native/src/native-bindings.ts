@@ -82,6 +82,8 @@ export declare class NativeMessagingConnector {
   getStatus(): MessagingConnectorStatus
   isConnected(): boolean
   getLastError(): string | null
+  /** Opaque paired-account identity, revoked synchronously on stop/disposal. */
+  getMirrorAccountKey(): string | null
   start(requestId: number): Promise<undefined>
   stop(): Promise<undefined>
   send(requestId: number, target: string, text: string, options?: MessagingSendOptions | undefined | null): Promise<string>
