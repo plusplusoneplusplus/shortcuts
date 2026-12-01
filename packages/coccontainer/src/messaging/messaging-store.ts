@@ -60,6 +60,23 @@ export class MessagingStore {
         this.db.prepare('DELETE FROM wa_group_creation WHERE id = 1').run();
     }
 
+    /** Retain the admitted turn destination across selection changes and restarts. */
+    getWhatsAppDeliveryTarget(owner: string, turn: number, target: string): string {
+        this.db.prepare(
+            'INSERT OR IGNORE INTO wa_outbound_turns (owner, turn_index, target) VALUES (?, ?, ?)',
+        ).run(owner, turn, target);
+        return (this.db.prepare(
+            'SELECT target FROM wa_outbound_turns WHERE owner = ? AND turn_index = ?',
+        ).get(owner, turn) as { target: string }).target;
+    }
+
+    /** Claim one outbound chunk before dispatch; uncertain attempts remain claimed. */
+    claimWhatsAppDelivery(owner: string, turn: number, chunk: number): boolean {
+        return this.db.prepare(
+            'INSERT OR IGNORE INTO wa_outbound_admissions (owner, turn_index, chunk_index) VALUES (?, ?, ?)',
+        ).run(owner, turn, chunk).changes === 1;
+    }
+
     bindMessage(waMessageId: string, processId: string, agentId: string, sessionLabel: string, workspaceId?: string): void {
         this.db.prepare(
             `INSERT OR REPLACE INTO wa_message_map (wa_message_id, process_id, agent_id, session_label, workspace_id) VALUES (?, ?, ?, ?, ?)`
@@ -221,6 +238,20 @@ export class MessagingStore {
 
     private ensureTables(): void {
         this.db.exec(`
+            CREATE TABLE IF NOT EXISTS wa_outbound_turns (
+                owner TEXT NOT NULL,
+                turn_index INTEGER NOT NULL,
+                target TEXT NOT NULL,
+                PRIMARY KEY (owner, turn_index)
+            );
+
+            CREATE TABLE IF NOT EXISTS wa_outbound_admissions (
+                owner TEXT NOT NULL,
+                turn_index INTEGER NOT NULL,
+                chunk_index INTEGER NOT NULL,
+                PRIMARY KEY (owner, turn_index, chunk_index)
+            );
+
             CREATE TABLE IF NOT EXISTS wa_group_creation (
                 id INTEGER PRIMARY KEY CHECK (id = 1)
             );

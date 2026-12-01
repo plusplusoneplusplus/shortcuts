@@ -38,6 +38,7 @@ export class WhatsAppBridge {
     private bot: WhatsAppBot | null = null;
     private wsHandler: ((msg: WSRelayMessage) => void) | null = null;
     private groupCreation: AbortController | null = null;
+    private outboundLifetime = new AbortController();
     private _processingLocks = new Set<string>();
     private _workspaceNameCache = new Map<string, string>();
 
@@ -64,6 +65,7 @@ export class WhatsAppBridge {
     }
 
     async start(): Promise<void> {
+        this.outboundLifetime = new AbortController();
         this.checkAuthPath();
         this.store = new MessagingStore(this.opts.dataDir, 'whatsapp');
         const bot = new WhatsAppBot({
@@ -85,6 +87,7 @@ export class WhatsAppBridge {
     }
 
     async stop(): Promise<void> {
+        this.outboundLifetime.abort();
         this.groupCreation?.abort();
         if (this.wsHandler) {
             this.opts.wsRelay.off('message', this.wsHandler);
@@ -127,9 +130,11 @@ export class WhatsAppBridge {
 
     /** Stop the current bot, clear session, and reconnect (for re-pairing). */
     async reconnect(): Promise<void> {
+        this.outboundLifetime.abort();
         this.groupCreation?.abort();
         await this.bot?.stop();
         this.bot = null;
+        this.outboundLifetime = new AbortController();
         this.checkAuthPath();
         // Persist the reset before reconnecting so a restart cannot restore the old group.
         await this.persistWhatsAppConfig({ groupJid: undefined });
@@ -234,6 +239,12 @@ export class WhatsAppBridge {
         if (!this.bot) { console.log('[whatsapp-bridge] WS event ignored: bot not started'); return; }
         if (!this.store) { console.log('[whatsapp-bridge] WS event ignored: store not ready'); return; }
 
+        const bot = this.bot;
+        const store = this.store;
+        const signal = this.outboundLifetime.signal;
+        const active = () => !signal.aborted && this.bot === bot && this.store === store;
+        if (!active()) return;
+
         let parsed: Record<string, unknown>;
         try {
             parsed = JSON.parse(msg.data);
@@ -251,31 +262,33 @@ export class WhatsAppBridge {
 
         if (status !== 'completed' && status !== 'running') return;
 
-        // Per-process concurrency guard to prevent duplicate sends
-        if (this._processingLocks.has(processId)) {
+        const workspaceId = (proc.workspaceId ?? proc.workspace) as string || '';
+        const owner = JSON.stringify([msg.agentId, workspaceId, processId]);
+        const lock = this._processingLocks;
+        // Per-owner concurrency guard to prevent duplicate sends
+        if (lock.has(owner)) {
             return;
         }
-        this._processingLocks.add(processId);
+        lock.add(owner);
 
         const target = this.opts.config.groupJid;
-        if (!target) { this._processingLocks.delete(processId); return; }
+        if (!target) { lock.delete(owner); return; }
 
         // Skip if WhatsApp is not connected (e.g. qr-pending, disconnected)
         if (!this.bot || this.bot.getStatus() !== 'connected') {
             console.log(`[whatsapp-bridge] Not connected (status=${this.bot?.getStatus() ?? 'no-bot'}) — skipping outbound for ${processId}`);
-            this._processingLocks.delete(processId);
+            lock.delete(owner);
             return;
         }
 
         const agentId = msg.agentId;
         const agentAddr = this.getAgentAddress(agentId);
-        if (!agentAddr) { console.log(`[whatsapp-bridge] No address for agent ${agentId}`); this._processingLocks.delete(processId); return; }
+        if (!agentAddr) { console.log(`[whatsapp-bridge] No address for agent ${agentId}`); lock.delete(owner); return; }
 
         try {
-            const workspaceId = (proc.workspaceId ?? proc.workspace) as string || '';
             const url = `${agentAddr}/api/processes/${processId}?workspaceId=${encodeURIComponent(workspaceId)}`;
             console.log(`[whatsapp-bridge] Fetching turns from ${url}`);
-            const res = await fetch(url);
+            const res = await fetch(url, { signal });
             if (!res.ok) { console.log(`[whatsapp-bridge] Fetch failed: ${res.status}`); return; }
             const body = await res.json() as Record<string, unknown>;
             const processData = (body.process ?? body) as Record<string, unknown>;
@@ -283,7 +296,8 @@ export class WhatsAppBridge {
             console.log(`[whatsapp-bridge] Got ${turns?.length ?? 0} turns`);
             if (!turns || turns.length === 0) return;
 
-            const lastSeen = this.store!.getWatermark(processId);
+            if (!active()) return;
+            const lastSeen = store.getWatermark(owner);
 
             // Skip streaming turns to avoid advancing watermark past incomplete content
             let sendableEnd = turns.length;
@@ -302,10 +316,12 @@ export class WhatsAppBridge {
                 (processData.metadata as Record<string, unknown> | undefined)?.workspaceName as string | undefined,
                 workspaceId,
                 agentAddr,
+                signal,
             );
+            if (!active()) return;
             const title = (processData.title ?? proc.title ?? '') as string;
 
-            for (const turn of newTurns) {
+            for (const [offset, turn] of newTurns.entries()) {
                 const content = (turn.content ?? turn.text ?? '') as string;
                 if (!content.trim()) continue;
 
@@ -319,10 +335,16 @@ export class WhatsAppBridge {
                 });
 
                 try {
-                    console.log(`[whatsapp-bridge] Sending to WA group ${target}, bot status=${this.bot!.getStatus()}`);
-                    for (const part of chunkWhatsAppText(waText)) {
-                        const waMessageId = await this.bot!.send(target, part);
-                        this.store!.bindMessage(waMessageId, processId, agentId, `${msg.agentName}:${repoName}`, workspaceId);
+                    console.log(`[whatsapp-bridge] Sending to WA group ${target}, bot status=${bot.getStatus()}`);
+                    if (!active()) return;
+                    const destination = store.getWhatsAppDeliveryTarget(owner, lastSeen + offset, target);
+                    for (const [chunk, part] of chunkWhatsAppText(waText).entries()) {
+                        if (!active()) return;
+                        // Persist before dispatch: crashes and unknown results must never replay.
+                        if (!store.claimWhatsAppDelivery(owner, lastSeen + offset, chunk)) continue;
+                        const waMessageId = await bot.send(destination, part, undefined, { signal });
+                        if (!active()) return;
+                        store.bindMessage(waMessageId, processId, agentId, `${msg.agentName}:${repoName}`, workspaceId);
                         console.log(`[whatsapp-bridge] Sent to WA: ${waMessageId}`);
                     }
                 } catch (err) {
@@ -331,17 +353,13 @@ export class WhatsAppBridge {
             }
 
             // Persist watermark after all sends so restarts don't re-push
-            if (sendableEnd > lastSeen) {
-                this.store!.setWatermark(processId, sendableEnd);
+            if (active() && sendableEnd > lastSeen) {
+                store.setWatermark(owner, sendableEnd);
             }
         } catch (err) {
             console.error('[whatsapp-bridge] Failed to fetch process turns:', err);
         } finally {
-            // Only release lock for running processes (may get new turns later)
-            // Keep lock for completed processes — no more turns will come
-            if (status !== 'completed') {
-                this._processingLocks.delete(processId);
-            }
+            lock.delete(owner);
         }
     }
 
@@ -356,23 +374,25 @@ export class WhatsAppBridge {
         metadataName: string | undefined,
         workspaceId: string,
         agentAddr: string,
+        signal?: AbortSignal,
     ): Promise<string> {
         // Prefer names already available
         if (wsEventName) return wsEventName;
         if (metadataName) return metadataName;
         if (!workspaceId) return 'unknown';
 
-        const cached = this._workspaceNameCache.get(workspaceId);
+        const cacheKey = JSON.stringify([agentAddr, workspaceId]);
+        const cached = this._workspaceNameCache.get(cacheKey);
         if (cached) return cached;
 
         try {
-            const res = await fetch(`${agentAddr}/api/workspaces`);
+            const res = await fetch(`${agentAddr}/api/workspaces`, { signal });
             if (res.ok) {
                 const data = await res.json() as { workspaces?: Array<{ id: string; name: string }> };
                 for (const ws of data.workspaces ?? []) {
-                    if (ws.name) this._workspaceNameCache.set(ws.id, ws.name);
+                    if (ws.name) this._workspaceNameCache.set(JSON.stringify([agentAddr, ws.id]), ws.name);
                 }
-                const name = this._workspaceNameCache.get(workspaceId);
+                const name = this._workspaceNameCache.get(cacheKey);
                 if (name) return name;
             }
         } catch { /* ignore — fall through to workspaceId */ }
