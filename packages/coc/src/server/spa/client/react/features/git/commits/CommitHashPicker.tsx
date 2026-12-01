@@ -14,7 +14,8 @@ const RECENT_LIMIT = 20;
 export interface CommitPickerView {
     id: string;
     label: string;
-    detail?: string;
+    /** Short muted hint; a node may load its own text when the menu opens. */
+    detail?: ReactNode;
     onSelect: () => void;
 }
 
@@ -176,7 +177,7 @@ export function CommitHashPicker({ hash = '', currentViewId, picker }: { hash?: 
                     {picker.views.map(view => <li key={view.id}>
                         <button type="button" data-commit-option disabled={busy} className="git-review-menu-item"
                             aria-current={view.id === currentViewId ? 'true' : undefined}
-                            onClick={() => chooseView(view)} title={view.detail ? `${view.label} · ${view.detail}` : view.label}
+                            onClick={() => chooseView(view)} title={typeof view.detail === 'string' ? `${view.label} · ${view.detail}` : view.label}
                             data-testid={`commit-hash-picker-view-${view.id}`}>
                             <span className="git-review-commit-picker-check">{view.id === currentViewId && <CommitDetailIcon name="check" />}</span>
                             <span className="git-review-commit-picker-subject">{view.label}</span>
