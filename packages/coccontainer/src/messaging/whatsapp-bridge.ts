@@ -40,6 +40,7 @@ export class WhatsAppBridge {
     private groupCreation: AbortController | null = null;
     private outboundLifetime = new AbortController();
     private lifecycleVersion = 0;
+    private nativeCleanup: Promise<void> | null = null;
     private _processingLocks = new Set<string>();
     private _workspaceNameCache = new Map<string, string>();
 
@@ -67,11 +68,13 @@ export class WhatsAppBridge {
 
     async start(): Promise<void> {
         if (this.bot) return;
-        ++this.lifecycleVersion;
+        const version = ++this.lifecycleVersion;
+        if (this.nativeCleanup) await this.nativeCleanup;
+        if (version !== this.lifecycleVersion) return;
         this.outboundLifetime = new AbortController();
         const signal = this.outboundLifetime.signal;
         this.checkAuthPath();
-        this.store = new MessagingStore(this.opts.dataDir, 'whatsapp');
+        this.store ??= new MessagingStore(this.opts.dataDir, 'whatsapp');
         const bot = new WhatsAppBot({
             sessionDir: this.authPath,
             deviceName: this.opts.config.userName,
@@ -111,11 +114,25 @@ export class WhatsAppBridge {
         const store = this.store;
         this.bot = null;
         this.store = null;
-        try {
-            await bot?.stop();
-        } finally {
-            store?.close();
-        }
+        await this.closeNativeBot(bot, store);
+    }
+
+    /** Keep the auth database closed to replacements until every prior owner retires. */
+    private closeNativeBot(bot: WhatsAppBot | null, store?: MessagingStore | null): Promise<void> {
+        const closing = (async () => {
+            try {
+                await bot?.stop();
+            } finally {
+                store?.close();
+            }
+        })();
+        const cleanup = Promise.all([this.nativeCleanup, closing]).then(() => {});
+        this.nativeCleanup = cleanup;
+        // A failed shutdown remains a barrier: reopening may race a live native owner.
+        void cleanup.then(() => {
+            if (this.nativeCleanup === cleanup) this.nativeCleanup = null;
+        }, () => {});
+        return cleanup;
     }
 
     /** Get current WhatsApp bridge status for REST API. */
@@ -153,33 +170,21 @@ export class WhatsAppBridge {
         this.outboundLifetime.abort();
         this.groupCreation?.abort();
         this.groupCreation = null;
+        if (this.wsHandler) {
+            this.opts.wsRelay.off('message', this.wsHandler);
+            this.wsHandler = null;
+        }
         const previousBot = this.bot;
         this.bot = null;
-        await previousBot?.stop();
+        await this.closeNativeBot(previousBot);
         if (version !== this.lifecycleVersion) return;
-        this.outboundLifetime = new AbortController();
-        const signal = this.outboundLifetime.signal;
         this.checkAuthPath();
         // Persist the reset before reconnecting so a restart cannot restore the old group.
         await this.persistWhatsAppConfig({ groupJid: undefined });
         if (version !== this.lifecycleVersion) return;
         this.opts.config.groupJid = undefined;
         fs.rmSync(this.authPath, { recursive: true, force: true });
-        const bot = new WhatsAppBot({
-            sessionDir: this.authPath,
-            deviceName: this.opts.config.userName,
-            printQR: false,
-            onMessage: async (msg) => {
-                if (!signal.aborted && this.bot === bot) return this.onInboundMessage(msg);
-            },
-            onStatusChange: (status) => {
-                if (status === 'connected' && !signal.aborted && this.bot === bot) {
-                    void this.ensureGroup();
-                }
-            },
-        });
-        this.bot = bot;
-        await bot.start();
+        await this.start();
     }
 
     /** Create only with durable admission; uncertain outcomes require group selection. */
