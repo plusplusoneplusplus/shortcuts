@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FileProcessStore, toQueueProcessId, type AIProcess, type CreateTaskInput, type QueuedTask } from '@plusplusoneplusplus/forge';
+import { MessagingError } from '@plusplusoneplusplus/coc-native';
 import { decodeGraphHtmlEntities, TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { ProcessOperationAdmission } from '../../../src/server/processes/process-operation-admission';
@@ -14,7 +15,7 @@ import { WhatsAppCommandRouter } from '../../../src/server/messaging/whatsapp-co
 import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-router';
 import { registerTeamsMessagingRoutes } from '../../../src/server/messaging/teams-messaging-handler';
 import { formatTeamsOutbound } from '../../../src/server/messaging/teams-outbound-format';
-import { createTeamsMirrorAdapter, createWhatsAppMirrorAdapter, mirrorRetryAfterMs } from '../../../src/server/messaging/sentinel-mirror-adapters';
+import { createTeamsMirrorAdapter, createWhatsAppMirrorAdapter, mirrorRetryAfterMs, mirrorRetryAllowed, mirrorSendOutcome } from '../../../src/server/messaging/sentinel-mirror-adapters';
 import { WhatsAppBindings } from '../../../src/server/messaging/whatsapp-bindings';
 import { WhatsAppMessagingManager, WhatsAppNotConnectedError } from '../../../src/server/messaging/whatsapp-messaging-manager';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
@@ -71,14 +72,25 @@ afterEach(async () => {
 });
 
 describe('Sentinel mirror typed retry hints', () => {
+    it.each([
+        ['NotAttempted', 'not-attempted'], ['Rejected', 'rejected'], ['Unknown', 'unknown'],
+    ] as const)('preserves native %s delivery certainty', (delivery, outcome) => {
+        expect(mirrorSendOutcome(new MessagingError('Network', delivery))).toBe(outcome);
+    });
+
     it.each([undefined, -1, Number.NaN, Number.POSITIVE_INFINITY])('defaults invalid typed hints to zero (%s)', delay => {
         expect(mirrorRetryAfterMs(new TeamsOperationError('safe test error', 'graph', 'unavailable', 'not-attempted', delay))).toBe(0);
+        expect(mirrorRetryAfterMs(new MessagingError('Network', 'NotAttempted', true, delay))).toBe(0);
     });
 
     it('honors typed provider hints but ignores arbitrary error properties', () => {
         expect(mirrorRetryAfterMs(new TeamsOperationError('safe test error', 'graph', 'rate-limited', 'rejected', 5000))).toBe(5000);
         expect(mirrorRetryAfterMs({ retryAfterMs: 5000 })).toBe(0);
         expect(mirrorRetryAfterMs(new WhatsAppNotConnectedError())).toBe(0);
+        expect(mirrorRetryAfterMs(new MessagingError('RateLimited', 'Rejected', true, 5000))).toBe(5000);
+        expect(mirrorRetryAfterMs(new MessagingError('Permission', 'Rejected', false, 5000))).toBe(0);
+        expect(mirrorRetryAfterMs(new MessagingError('Timeout', 'Unknown', true, 5000))).toBe(0);
+        expect(mirrorSendOutcome({ delivery: 'NotAttempted', retryable: true })).toBe('unknown');
     });
 });
 
@@ -415,6 +427,66 @@ describe('desktop upload admission wiring', () => {
         expect(await invoke(route, url, { content: 'must not forward', attachments: [{ ...upload, dataUrl: 'missing' }] })).toBe(400);
         expect(f.mirror.outbox.list('workspace-a')).toHaveLength(1);
         expect(f.sends).toEqual([]);
+    });
+});
+
+describe('native WhatsApp mirror delivery evidence', () => {
+    it.each(['NotAttempted', 'Rejected'] as const)('retries explicitly permitted %s failures after the durable provider delay', async delivery => {
+        const f = await fixture('whatsapp');
+        let now = Date.now();
+        vi.spyOn(Date, 'now').mockImplementation(() => now);
+        const error = new MessagingError('RateLimited', delivery, true, 5000);
+        f.setFailure(error);
+        await f.deliver('native retry evidence');
+        await f.mirror.flush();
+        const row = f.mirror.outbox.list('workspace-a')[0];
+        expect(row).toMatchObject({ state: 'retryable', failure: mirrorSendOutcome(error), retryCount: 1 });
+        expect(Date.parse(row.nextAttemptAt!)).toBe(now + 5000);
+        expect(f.send).toHaveBeenCalledTimes(1);
+        f.setFailure(undefined);
+        await f.restart();
+        now += 4999;
+        await f.mirror.flush();
+        expect(f.send).toHaveBeenCalledTimes(1);
+        now++;
+        await f.mirror.flush();
+        expect(f.send).toHaveBeenCalledTimes(2);
+        expect(f.mirror.outbox.list('workspace-a')[0]).toMatchObject({ state: 'delivered', outboundIds: ['sent-1'] });
+        expect(f.sends[0]).toMatchObject({ chatKey: 'bound@g.us', threadId: 'root' });
+        expect(f.mirror.outbox.list('workspace-b')).toEqual([]);
+    });
+
+    it.each([
+        new MessagingError('Permission', 'NotAttempted'),
+        new MessagingError('Rejected', 'Rejected'),
+        new MessagingError('Timeout', 'Unknown', true, 5000),
+        new MessagingError('Network', 'Unknown'),
+    ])('blocks native failure without retry permission across reconnect and restart: %s', async error => {
+        const f = await fixture('whatsapp');
+        let now = Date.now();
+        vi.spyOn(Date, 'now').mockImplementation(() => now);
+        expect(mirrorRetryAllowed(error)).toBe(false);
+        f.setFailure(error);
+        await f.deliver('native blocked evidence');
+        await f.mirror.flush();
+        const row = f.mirror.outbox.list('workspace-a')[0];
+        expect(row).toMatchObject({ state: 'ambiguous', failure: mirrorSendOutcome(error), nextPart: 0, outboundIds: [] });
+        expect(row.nextAttemptAt).toBeUndefined();
+        const process = (await f.store.getProcess(f.processId))!;
+        const notice = process.conversationTurns?.find(turn => turn.displayOnly && turn.content.includes('Automatic replay is paused'));
+        expect(notice?.content).toContain(error.delivery === 'Unknown' ? 'Delivery is uncertain' : 'without retry permission');
+        expect(notice?.content).not.toContain(error.message);
+        f.setFailure(undefined);
+        f.setConnected(false);
+        await f.mirror.flush();
+        f.setConnected(true);
+        now += 100_000;
+        await f.mirror.flush();
+        await f.restart();
+        await f.restart();
+        expect(f.send).toHaveBeenCalledTimes(1);
+        expect(f.sends).toEqual([]);
+        expect(f.mirror.outbox.list('workspace-a')[0]).toMatchObject({ state: 'ambiguous', failure: mirrorSendOutcome(error) });
     });
 });
 

@@ -234,6 +234,18 @@ describe('SentinelMirrorOutbox', () => {
         expect(outbox.acknowledgePart('workspace-a', identity, retry, 'one')).toBe(true);
     });
 
+    it.each(['not-attempted', 'rejected'] as const)('preserves definite %s failure without retry permission across restart', outcome => {
+        const identity = admitted();
+        const attempt = begin(identity);
+        expect(outbox.failPart('workspace-a', identity, attempt, outcome, 5000, false)).toBe(true);
+        reopen();
+        outbox.recover('workspace-a');
+        expect(outbox.list('workspace-a')[0]).toMatchObject({ state: 'ambiguous', failure: outcome, nextPart: 0 });
+        expect(outbox.list('workspace-a')[0].nextAttemptAt).toBeUndefined();
+        expect(outbox.beginPart('workspace-a', identity)).toBeUndefined();
+        expect(outbox.acknowledgePart('workspace-a', identity, attempt, 'stale')).toBe(false);
+    });
+
     it('persists retry backoff and honors the provider cooldown across restart', () => {
         const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01T00:00:00.000Z'));
         const identity = admitted();
@@ -342,6 +354,19 @@ describe('SentinelMirrorOutbox', () => {
         expect(() => outbox.cancel('workspace-a', 'sentinel', 'unbound')).toThrow('disk failure');
         expect(outbox.list('workspace-a')[0]).toMatchObject({ state: 'pending', cancelRequested: false });
         expect(outbox.requestState('workspace-a', 'sentinel', 'accepted-request')?.answer).toBe('awaiting');
+    });
+
+    it.each(['not-attempted', 'rejected', 'unknown'] as const)('preserves cancellation and %s certainty without retry permission', outcome => {
+        const identity = admitted();
+        const attempt = begin(identity);
+        outbox.cancel('workspace-a', 'sentinel', 'cancelled');
+        expect(outbox.failPart('workspace-a', identity, attempt, outcome, 5000, false)).toBe(true);
+        reopen();
+        outbox.recover('workspace-a');
+        expect(outbox.list('workspace-a')[0]).toMatchObject({
+            state: outcome === 'unknown' ? 'ambiguous' : 'cancelled', cancelRequested: true, failure: outcome,
+        });
+        expect(outbox.beginPart('workspace-a', identity)).toBeUndefined();
     });
 
     it('records an unknown outcome even if cancellation raced the send', () => {

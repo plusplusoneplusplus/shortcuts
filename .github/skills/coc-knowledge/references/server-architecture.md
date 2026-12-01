@@ -595,7 +595,9 @@ each physical dispatch.
 
 Restore pages receipts into connector echo guards; a failed guard re-arms from the
 index on the next drain. Definite failures use durable exponential
-backoff/Retry-After; unknown or unrecorded sends quarantine. Fixed display-only
+backoff/Retry-After. Native WhatsApp failures additionally require explicit retry
+permission; permanent failures quarantine with their known delivery certainty retained.
+Unknown or unrecorded sends quarantine. Fixed display-only
 notices report known-owner failures once (`reported_failure`).
 
 The mirror receives only the narrow `SentinelMirrorProcessStore` capabilities:
