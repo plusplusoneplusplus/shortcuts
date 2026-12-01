@@ -524,9 +524,9 @@ describe('unified panel new-browser shortcut', () => {
         expect(readUnifiedPanelState('ws-2').workspaceTabs.map(tab => tab.ownerWorkspaceId)).toEqual(['ws-2']);
     });
 
-    it('retains the selected remote group member route and workspace scope', () => {
+    it('retains the selected remote group member route and workspace scope when no chat is shown', () => {
         renderPanel({
-            workspaceId: 'group-acme', routingRef: 'remote:server-1:group-acme', chatId: 'chat-1',
+            workspaceId: 'group-acme', routingRef: 'remote:server-1:group-acme', chatId: null,
             dock: dockStub({ target: 'ws-member', targets: [{ workspaceId: 'ws-member', label: 'api' }] }),
         });
         pressAddTab();

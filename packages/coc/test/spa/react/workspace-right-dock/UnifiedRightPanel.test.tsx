@@ -862,8 +862,8 @@ describe('UnifiedRightPanel', () => {
         it.each([
             ['work-items', 'https://github.com/example/repo/issues'],
             ['pull-requests', 'https://github.com/example/repo/pulls'],
-        ] as const)('opens the %s provider page in a member-owned browser tab', async (kind, url) => {
-            renderPanel({ chatId: 'chat-1', routingRef: 'remote:server-a:ws-1', dock: dockStub({ target: 'member-a' }) });
+        ] as const)('opens the %s provider page in a member-owned browser tab when no chat is shown', async (kind, url) => {
+            renderPanel({ chatId: null, routingRef: 'remote:server-a:ws-1', dock: dockStub({ target: 'member-a' }) });
             await act(async () => { fireEvent.click(screen.getByTestId('unified-panel-open-menu')); });
             const row = screen.getByTestId(`unified-panel-open-${kind}`) as HTMLButtonElement;
             await waitFor(() => expect(row.disabled).toBe(false));
@@ -898,6 +898,22 @@ describe('UnifiedRightPanel', () => {
             const link = readUnifiedPanelState('group-g').workspaceTabs[1];
             expect(link.ownerWorkspaceId).toBe('member-b');
             await waitFor(() => expect(bridge.open).toHaveBeenCalledWith(link.resourceId, 'https://docs.example.com/', ownerRef, undefined));
+        });
+
+        // Regression: with a group-root chat on screen (no member chat), a hand-opened web
+        // tab took a member dock target's session, while that chat binds AI browser control
+        // to the group itself, so `tabs` from it listed nothing.
+        it.each([
+            { routingRef: undefined, ownerRef: 'group-g' },
+            { routingRef: 'remote:server-a:group-g', ownerRef: 'remote:server-a:group-g' },
+        ])('opens a hand-opened web tab in the shown group-root chat\'s browser session (%j)', async ({ routingRef, ownerRef }) => {
+            const targets = [{ workspaceId: 'group-g', label: 'Group' }, { workspaceId: 'member-a', label: 'Repo A' }];
+            renderPanel({ workspaceId: 'group-g', routingRef, chatId: 'chat-g', dock: dockStub({ target: 'member-a', targets }) });
+            await openUrlTab('example.com');
+            const tab = readUnifiedPanelState('group-g').workspaceTabs[0];
+            expect(tab).toMatchObject({ kind: 'browser', ownerWorkspaceId: 'group-g' });
+            expect(tab.repoLabel).toBeUndefined();
+            await waitFor(() => expect(bridge.open).toHaveBeenCalledWith(tab.resourceId, 'https://example.com/', ownerRef, undefined));
         });
 
         it('keeps the dock target as a group web tab\'s owner when no member chat is shown', async () => {
