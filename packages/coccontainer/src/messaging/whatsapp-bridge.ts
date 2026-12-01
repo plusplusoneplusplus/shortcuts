@@ -7,6 +7,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as jsYaml from 'js-yaml';
+import { MessagingError } from '@plusplusoneplusplus/coc-native';
 import type { InboundWAMessage, BotStatus } from '@plusplusoneplusplus/coc-connector/whatsapp';
 import { WhatsAppBot, formatWhatsAppOutbound, chunkWhatsAppText, stripWhatsAppGlobalPrefix } from '@plusplusoneplusplus/coc-connector/whatsapp';
 import type { WebSocketRelay, WSRelayMessage } from '../proxy/ws-relay';
@@ -36,7 +37,7 @@ export class WhatsAppBridge {
     private store: MessagingStore | null = null;
     private bot: WhatsAppBot | null = null;
     private wsHandler: ((msg: WSRelayMessage) => void) | null = null;
-    private _creatingGroup = false;
+    private groupCreation: AbortController | null = null;
     private _processingLocks = new Set<string>();
     private _workspaceNameCache = new Map<string, string>();
 
@@ -65,24 +66,26 @@ export class WhatsAppBridge {
     async start(): Promise<void> {
         this.checkAuthPath();
         this.store = new MessagingStore(this.opts.dataDir, 'whatsapp');
-        this.bot = new WhatsAppBot({
+        const bot = new WhatsAppBot({
             sessionDir: this.authPath,
             deviceName: this.opts.config.userName,
             printQR: false,
             onMessage: (msg) => this.onInboundMessage(msg),
             onStatusChange: (status) => {
-                if (status === 'connected') {
+                if (status === 'connected' && this.bot === bot) {
                     void this.ensureGroup();
                 }
             },
         });
-        await this.bot.start();
+        this.bot = bot;
+        await bot.start();
 
         this.wsHandler = (msg) => this.onWsMessage(msg);
         this.opts.wsRelay.on('message', this.wsHandler);
     }
 
     async stop(): Promise<void> {
+        this.groupCreation?.abort();
         if (this.wsHandler) {
             this.opts.wsRelay.off('message', this.wsHandler);
             this.wsHandler = null;
@@ -99,7 +102,9 @@ export class WhatsAppBridge {
             enabled: true,
             status: this.bot?.getNativeStatus() ?? 'disconnected',
             qr: this.bot?.getLastQR() ?? null,
-            error: this.bot?.getLastError() ?? null,
+            error: this.bot?.getLastError() ?? (!this.opts.config.groupJid && !this.groupCreation
+                && this.store?.hasGroupCreation()
+                ? 'Group creation outcome needs review. Select an existing WhatsApp group.' : null),
             groupJid: this.opts.config.groupJid,
             userName: this.opts.config.userName,
         };
@@ -122,6 +127,7 @@ export class WhatsAppBridge {
 
     /** Stop the current bot, clear session, and reconnect (for re-pairing). */
     async reconnect(): Promise<void> {
+        this.groupCreation?.abort();
         await this.bot?.stop();
         this.bot = null;
         this.checkAuthPath();
@@ -129,70 +135,72 @@ export class WhatsAppBridge {
         await this.persistWhatsAppConfig({ groupJid: undefined });
         this.opts.config.groupJid = undefined;
         fs.rmSync(this.authPath, { recursive: true, force: true });
-        this.bot = new WhatsAppBot({
+        const bot = new WhatsAppBot({
             sessionDir: this.authPath,
             deviceName: this.opts.config.userName,
             printQR: false,
             onMessage: (msg) => this.onInboundMessage(msg),
             onStatusChange: (status) => {
-                if (status === 'connected') {
+                if (status === 'connected' && this.bot === bot) {
                     void this.ensureGroup();
                 }
             },
         });
-        await this.bot.start();
+        this.bot = bot;
+        await bot.start();
     }
 
-    /**
-     * Ensure a WhatsApp group exists for messaging.
-     * If a groupJid is configured, trust it (skip verification to avoid init timeout).
-     * If none is set, create a new one after a short stabilization delay.
-     * Called automatically when the bot connects.
-     */
+    /** Create only with durable admission; uncertain outcomes require group selection. */
     private async ensureGroup(): Promise<void> {
-        if (this._creatingGroup) return;
-        if (!this.bot) return;
-
-        // If a group is already configured, trust it — avoid calling listGroups
-        // right after connect as Baileys' init queries may not have finished yet.
-        if (this.opts.config.groupJid) {
-            console.log(`[whatsapp-bridge] Using configured group ${this.opts.config.groupJid}`);
-            return;
-        }
-
-        this._creatingGroup = true;
+        const bot = this.bot;
+        const store = this.store;
+        if (this.groupCreation || !bot || !store || this.opts.config.groupJid) return;
+        const request = new AbortController();
+        this.groupCreation = request;
+        const active = () => !request.signal.aborted && this.bot === bot && this.store === store
+            && !this.opts.config.groupJid;
         const groupName = `${this.opts.config.userName || 'CoC'} CoC Chat Group`;
-        // Wait for Baileys init queries to settle, then retry with delays
-        const retryDelays = [10_000, 15_000, 25_000];
         try {
-            for (let i = 0; i < retryDelays.length; i++) {
-                if (retryDelays[i] > 0) {
-                    console.log(`[whatsapp-bridge] Retrying in ${retryDelays[i] / 1000}s...`);
-                    await new Promise(resolve => setTimeout(resolve, retryDelays[i]));
-                }
-                if (!this.bot || this.bot.getStatus() !== 'connected') {
-                    console.log('[whatsapp-bridge] Not connected, will retry on next connect');
-                    return;
-                }
+            for (let attempt = 0; attempt < 3; attempt++) {
+                if (!active() || bot.getStatus() !== 'connected') return;
+                // Leave admission durable across crashes, shutdown and unknown outcomes.
+                if (!store.claimGroupCreation()) return;
                 try {
-                    console.log(`[whatsapp-bridge] Creating group "${groupName}" (attempt ${i + 1}/${retryDelays.length})...`);
-                    const jid = await this.bot.createGroup(groupName);
+                    const jid = await bot.createGroup(groupName, { signal: request.signal });
+                    if (!active()) return;
                     this.opts.config.groupJid = jid;
-                    console.log(`[whatsapp-bridge] Group created: ${jid}`);
-                    // A persistence failure must not repeat an already successful creation.
                     try {
                         await this.persistWhatsAppConfig({ groupJid: jid });
+                        store.clearGroupCreation();
                     } catch (err) {
                         console.error('[whatsapp-bridge] Failed to persist created group:', err);
                     }
                     return;
-                } catch (err: any) {
-                    console.warn(`[whatsapp-bridge] Attempt ${i + 1} failed: ${err.message}`);
+                } catch (err) {
+                    if (!active()) return;
+                    const retry = err instanceof MessagingError && err.retryable
+                        && (err.delivery === 'NotAttempted' || err.delivery === 'Rejected');
+                    if (!retry) return;
+                    store.clearGroupCreation();
+                    if (attempt < 2) {
+                        await new Promise<void>(resolve => {
+                            const finish = () => {
+                                clearTimeout(timer);
+                                request.signal.removeEventListener('abort', finish);
+                                resolve();
+                            };
+                            const timer = setTimeout(finish,
+                                Math.max([10_000, 15_000][attempt], err.retryAfterMs ?? 0));
+                            request.signal.addEventListener('abort', finish, { once: true });
+                        });
+                    }
                 }
             }
-            console.error('[whatsapp-bridge] All group creation attempts failed. Will retry on next connect.');
+        } catch {
+            // Failed durable admission must prevent dispatch.
+            console.error('[whatsapp-bridge] Could not persist group creation admission.');
         } finally {
-            this._creatingGroup = false;
+            if (this.groupCreation === request) this.groupCreation = null;
         }
     }
 

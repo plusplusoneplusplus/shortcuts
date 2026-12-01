@@ -494,7 +494,11 @@ setup lives under `messaging.whatsapp.native` in `config.yaml`; top-level WhatsA
 settings stay inactive. Explicit programmatic overrides can configure fresh setup.
 Auth is fixed to `messaging/whatsapp/native/auth` under the resolved data directory;
 repair clears that directory and the native group only, rejecting redirected storage.
-Config updates preserve archived WhatsApp fields and Teams settings.
+Config updates preserve archived WhatsApp fields and Teams settings. Container group
+creation claims a durable marker before dispatch. Only native retryable failures with
+`NotAttempted`/`Rejected` evidence permit replay; provider backoff applies. Uncertain
+or interrupted creation survives restart/repair as a group-picker requirement.
+Shutdown cancels the request/backoff, and retired callbacks cannot replace setup.
 Channel bindings are machine-local, excluded from snapshots and cleared by data wipe.
 Accepted Teams channel-thread follow-ups acknowledge durable admission directly
 without a confirmation post; new chats retain confirmations. Upstream Like admission

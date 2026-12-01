@@ -18,6 +18,31 @@ describe('MessagingStore', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
+    it('persists exclusive group admission across opens and isolates providers and installations', () => {
+        let native = new MessagingStore(tmpDir, 'whatsapp');
+        const independentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-independent-'));
+        const independent = new MessagingStore(independentDir, 'whatsapp');
+        const concurrent = new MessagingStore(tmpDir, 'whatsapp');
+        try {
+            expect(native.hasGroupCreation()).toBe(false);
+            expect(native.claimGroupCreation()).toBe(true);
+            expect(concurrent.claimGroupCreation()).toBe(false);
+            native.close();
+            native = new MessagingStore(tmpDir, 'whatsapp');
+            expect(native.hasGroupCreation()).toBe(true);
+            expect(native.claimGroupCreation()).toBe(false);
+            expect(store.hasGroupCreation()).toBe(false);
+            expect(independent.claimGroupCreation()).toBe(true);
+            native.clearGroupCreation();
+            expect(concurrent.claimGroupCreation()).toBe(true);
+        } finally {
+            concurrent.close();
+            independent.close();
+            native.close();
+            fs.rmSync(independentDir, { recursive: true, force: true });
+        }
+    });
+
     describe('native WhatsApp storage isolation', () => {
         it('archives old routes in place, preserves Teams, and keeps native routes across restarts', () => {
             for (const workspace of ['ws-one', 'ws-two']) {

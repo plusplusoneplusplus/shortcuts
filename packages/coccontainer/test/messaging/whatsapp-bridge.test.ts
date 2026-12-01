@@ -9,6 +9,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as yaml from 'js-yaml';
 import { resolveConfig } from '../../src/config';
+import { MessagingError } from '@plusplusoneplusplus/coc-native';
 
 // Track all created bot instances
 let botInstances: Array<{
@@ -27,6 +28,7 @@ vi.mock('@plusplusoneplusplus/coc-connector/whatsapp', async (importOriginal) =>
             start = vi.fn();
             stop = vi.fn();
             send = vi.fn().mockResolvedValue('wamid.out-001');
+            createGroup = vi.fn().mockResolvedValue('created@g.us');
             getStatus = vi.fn().mockReturnValue('connected');
             getNativeStatus = vi.fn().mockReturnValue('qr-pending');
             getLastQR = vi.fn().mockReturnValue('fresh-qr');
@@ -203,6 +205,179 @@ describe('WhatsAppBridge', () => {
             await bridge.stop();
             vi.useRealTimers();
             error.mockRestore();
+        }
+    });
+
+    it.each([
+        new MessagingError('Timeout', 'Unknown', true),
+        new MessagingError('Permission', 'Rejected', false),
+        new Error('unstructured failure'),
+        Object.assign(new Error('untrusted evidence'), { delivery: 'NotAttempted', retryable: true }),
+    ])('does not replay unsafe group creation after reconnect, repair or restart (%s)', async failure => {
+        opts.config.groupJid = undefined;
+        let bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        const first = lastBot() as any;
+        first.createGroup.mockRejectedValue(failure);
+        await (bridge as any).ensureGroup();
+        expect(first.createGroup).toHaveBeenCalledOnce();
+        for (let connect = 0; connect < 2; connect++) {
+            first.opts.onStatusChange('connected');
+            await (bridge as any).ensureGroup();
+        }
+        expect(first.createGroup).toHaveBeenCalledOnce();
+        expect(bridge.getWhatsAppStatus().error).toContain('Select an existing WhatsApp group');
+        await bridge.reconnect();
+        const repaired = lastBot() as any;
+        await (bridge as any).ensureGroup();
+        expect(repaired.createGroup).not.toHaveBeenCalled();
+        await bridge.stop();
+        bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        const restarted = lastBot() as any;
+        await (bridge as any).ensureGroup();
+        expect(restarted.createGroup).not.toHaveBeenCalled();
+        await bridge.updateConfig({ groupJid: 'chosen@g.us' });
+        expect(bridge.getWhatsAppStatus()).toMatchObject({ groupJid: 'chosen@g.us', error: null });
+        await bridge.stop();
+    });
+
+    it.each(['NotAttempted', 'Rejected'] as const)('retries explicit safe %s failures after provider backoff', async delivery => {
+        vi.useFakeTimers();
+        opts.config.groupJid = undefined;
+        const bridge = new WhatsAppBridge(opts);
+        try {
+            await bridge.start();
+            const bot = lastBot() as any;
+            bot.createGroup.mockRejectedValueOnce(new MessagingError('RateLimited', delivery, true, 20_000));
+            const creating = (bridge as any).ensureGroup();
+            await vi.advanceTimersByTimeAsync(19_999);
+            expect(bot.createGroup).toHaveBeenCalledOnce();
+            await vi.advanceTimersByTimeAsync(1);
+            await creating;
+            expect(bot.createGroup).toHaveBeenCalledTimes(2);
+            expect(opts.config.groupJid).toBe('created@g.us');
+            expect(resolveConfig({ serve: { dataDir: tmpDir } }).messaging.whatsapp.groupJid).toBe('created@g.us');
+        } finally {
+            await bridge.stop();
+            vi.useRealTimers();
+        }
+    });
+
+    it('bounds safe retries and coalesces repeated connected events', async () => {
+        vi.useFakeTimers();
+        opts.config.groupJid = undefined;
+        const bridge = new WhatsAppBridge(opts);
+        try {
+            await bridge.start();
+            const bot = lastBot() as any;
+            bot.createGroup.mockRejectedValue(new MessagingError('Network', 'NotAttempted', true));
+            bot.opts.onStatusChange('connected');
+            bot.opts.onStatusChange('connected');
+            await vi.advanceTimersByTimeAsync(60_000);
+            expect(bot.createGroup).toHaveBeenCalledTimes(3);
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            await bridge.stop();
+            vi.useRealTimers();
+        }
+    });
+
+    it('blocks replay after a successful creation whose config save failed, including a new bridge', async () => {
+        opts.config.groupJid = undefined;
+        let bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        const persist = vi.spyOn(bridge as any, 'persistWhatsAppConfig').mockRejectedValue(new Error('disk unavailable'));
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            await (bridge as any).ensureGroup();
+            expect((lastBot() as any).createGroup).toHaveBeenCalledOnce();
+            expect(opts.config.groupJid).toBe('created@g.us');
+            await bridge.stop();
+            opts.config.groupJid = undefined;
+            bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            await (bridge as any).ensureGroup();
+            expect((lastBot() as any).createGroup).not.toHaveBeenCalled();
+            expect(bridge.getWhatsAppStatus().error).toContain('Select an existing WhatsApp group');
+        } finally {
+            persist.mockRestore();
+            error.mockRestore();
+            await bridge.stop();
+        }
+    });
+
+    it('cancels group backoff on shutdown and ignores retired connect callbacks', async () => {
+        vi.useFakeTimers();
+        opts.config.groupJid = undefined;
+        const bridge = new WhatsAppBridge(opts);
+        try {
+            await bridge.start();
+            const bot = lastBot() as any;
+            bot.createGroup.mockRejectedValue(new MessagingError('Disconnected', 'NotAttempted', true));
+            const creating = (bridge as any).ensureGroup();
+            await vi.advanceTimersByTimeAsync(0);
+            await bridge.stop();
+            await creating;
+            expect(vi.getTimerCount()).toBe(0);
+            await bridge.start();
+            bot.opts.onStatusChange('connected');
+            await vi.advanceTimersByTimeAsync(60_000);
+            expect((lastBot() as any).createGroup).not.toHaveBeenCalled();
+            expect(bot.createGroup).toHaveBeenCalledOnce();
+        } finally {
+            await bridge.stop();
+            vi.useRealTimers();
+        }
+    });
+
+    it('revokes pending group requests and prevents stale success from replacing selected setup', async () => {
+        opts.config.groupJid = undefined;
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        const bot = lastBot() as any;
+        let complete!: (jid: string) => void;
+        bot.createGroup.mockImplementation(() => new Promise<string>(resolve => { complete = resolve; }));
+        const creating = (bridge as any).ensureGroup();
+        const signal = bot.createGroup.mock.calls[0][1].signal as AbortSignal;
+        await bridge.stop();
+        expect(signal.aborted).toBe(true);
+        await bridge.start();
+        await bridge.updateConfig({ groupJid: 'selected@g.us' });
+        complete('stale@g.us');
+        await creating;
+        expect(opts.config.groupJid).toBe('selected@g.us');
+        expect(resolveConfig({ serve: { dataDir: tmpDir } }).messaging.whatsapp.groupJid).toBe('selected@g.us');
+        await bridge.stop();
+    });
+
+    it('keeps a selected destination when group creation settles in the same lifetime', async () => {
+        opts.config.groupJid = undefined;
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        let complete!: (jid: string) => void;
+        (lastBot() as any).createGroup.mockImplementation(() => new Promise<string>(resolve => { complete = resolve; }));
+        const creating = (bridge as any).ensureGroup();
+        await bridge.updateConfig({ groupJid: 'selected@g.us' });
+        complete('unselected@g.us');
+        await creating;
+        expect(opts.config.groupJid).toBe('selected@g.us');
+        await bridge.stop();
+    });
+
+    it('does not dispatch if durable group admission fails', async () => {
+        opts.config.groupJid = undefined;
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        const claim = vi.spyOn(MessagingStore.prototype, 'claimGroupCreation').mockImplementation(() => {
+            throw new Error('storage unavailable');
+        });
+        try {
+            await (bridge as any).ensureGroup();
+            expect((lastBot() as any).createGroup).not.toHaveBeenCalled();
+        } finally {
+            claim.mockRestore();
+            await bridge.stop();
         }
     });
 

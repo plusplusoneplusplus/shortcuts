@@ -47,6 +47,19 @@ export class MessagingStore {
         this.ensureTables();
     }
 
+    /** Durable admission before a non-idempotent group creation. */
+    claimGroupCreation(): boolean {
+        return this.db.prepare('INSERT OR IGNORE INTO wa_group_creation (id) VALUES (1)').run().changes === 1;
+    }
+
+    hasGroupCreation(): boolean {
+        return this.db.prepare('SELECT id FROM wa_group_creation WHERE id = 1').get() !== undefined;
+    }
+
+    clearGroupCreation(): void {
+        this.db.prepare('DELETE FROM wa_group_creation WHERE id = 1').run();
+    }
+
     bindMessage(waMessageId: string, processId: string, agentId: string, sessionLabel: string, workspaceId?: string): void {
         this.db.prepare(
             `INSERT OR REPLACE INTO wa_message_map (wa_message_id, process_id, agent_id, session_label, workspace_id) VALUES (?, ?, ?, ?, ?)`
@@ -208,6 +221,10 @@ export class MessagingStore {
 
     private ensureTables(): void {
         this.db.exec(`
+            CREATE TABLE IF NOT EXISTS wa_group_creation (
+                id INTEGER PRIMARY KEY CHECK (id = 1)
+            );
+
             CREATE TABLE IF NOT EXISTS wa_message_map (
                 wa_message_id   TEXT PRIMARY KEY,
                 process_id      TEXT NOT NULL,
