@@ -31,8 +31,7 @@ import { createCanvasTools } from '../llm-tools/canvas-tools';
 import { createKustoTools } from '../llm-tools/kusto-tools';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import { createSystemOneTool, type SystemOneToolDeps } from '../llm-tools/system-one-tool';
-import { createSentinelTodosTool, createSentinelTodoTracking, MANUAL_TRACKING_GUIDANCE, SENTINEL_PR_OUTCOME_REVIEW_GUIDANCE, SENTINEL_REFRAIN_LIST_GUIDANCE, type SentinelTodosToolDeps } from '../llm-tools/sentinel-todos-tool';
-import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE, SENTINEL_SHALLOW_RESULT_CHECK_GUIDANCE } from '../delegation/sentinel-job-review-instructions';
+import { createSentinelTodosTool, createSentinelTodoTracking, MANUAL_TRACKING_GUIDANCE, SENTINEL_PR_OUTCOME_REVIEW_RULES, type SentinelTodosToolDeps } from '../llm-tools/sentinel-todos-tool';
 import { createSendToConversationTool, type EnqueueChatFn, type SendMessageFn, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { createListWorkspacesTool } from '../llm-tools/list-workspaces-tool';
 import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/workspace-directory';
@@ -800,29 +799,25 @@ export function buildSentinelTodosAddon(
     }
     const { tool } = createSentinelTodosTool(deps);
     const suffix = tagGuidanceSuffix('sentinel_todo_ledger',
-        deps.reviewOnly ? SENTINEL_PR_OUTCOME_REVIEW_GUIDANCE : SENTINEL_TODO_LEDGER_GUIDANCE);
+        deps.reviewOnly ? SENTINEL_PR_OUTCOME_REVIEW_RULES : SENTINEL_TODO_LEDGER_GUIDANCE);
     return { tools: [tool], suffix };
 }
 
+/**
+ * Ledger-only rules. Only Sentinel turns receive this guidance, and every
+ * Sentinel turn's system message also carries `SENTINEL_JOB_REVIEW_INSTRUCTIONS`
+ * with the shared To-do status rules, so they are not repeated here. Rules that
+ * apply only while calling a specific action (refrain listing) live in the
+ * `sentinel_todos` tool description.
+ */
 export const SENTINEL_TODO_LEDGER_GUIDANCE = [
-    'This chat keeps a to-do ledger through `sentinel_todos` (bookkeeping only; it never runs or controls jobs).',
-    '- ' + SENTINEL_REFRAIN_LIST_GUIDANCE,
-    '- Track concrete work requests and agreed next actions. Do not track quick questions or uncommitted brainstorm ideas.',
-    '- Before creating an item, `list` the ledger and update a matching item instead of adding a duplicate.',
-    '- For normal items, track the intended feature/outcome, with a completion condition covering the final deliverable, not just ' +
-        'the next phase. Reuse the same item across grilling, implementation, and review; record phase milestones ' +
-        'and spec/artifact links in `notes` (preserve existing notes). Pass its `todoItemId` to `send_to_conversation` ' +
-        'for every new chat or Ralph handoff; one item may link several jobs and retries.',
-    '- A linked job finishing is evidence, not a verdict: choose status from the overall outcome, not job completion. ' +
-        'Successful intermediate phases are neither `done` nor failures: use `todo` for pending next steps or approval, ' +
-        'and `in_progress` while authorized work continues. `deferred` means intentionally postponed and nonterminal, with no scheduling or execution implied. Preserve a user-set Deferred verdict until the user changes it. Unless Deferred, after successful grilling leave/return the feature item ' +
-        'to `todo` with reason "Spec ready; awaiting implementation approval". Do not launch implementation without ' +
-        'user authorization. Remote jobs show no status here; inspect their owning chat and record the reviewed state explicitly.',
-    '- ' + SENTINEL_COMPLETION_GUIDANCE + ' Check evidence against the completion condition and give a short reason; ' +
-        'use `needs_attention` with a reason for failed, cancelled, blocked, or incomplete final work, not a successful ' +
-        'intermediate phase. ' + SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE + ' ' + SENTINEL_SHALLOW_RESULT_CHECK_GUIDANCE,
-    '- Before a review update, re-read the item and honor manual user verdicts and latest instructions; use its current ' +
-        '`expectedRevision`, and reconcile conflicts rather than overwriting user edits. Ledger changes grant no authority to act or retry.',
+    'This chat keeps a to-do ledger through `sentinel_todos` (bookkeeping only; it never runs or controls jobs). ' +
+        'The To-do rules in <coc-sentinel-job-review> apply to every ledger update.',
+    '- Track concrete work requests and agreed next actions, not quick questions or uncommitted brainstorm ideas. ' +
+        'Before creating an item, `list` the ledger and update a matching item instead of adding a duplicate.',
+    '- A normal item tracks the intended feature/outcome; its completion condition covers the final deliverable, not just ' +
+        'the next phase. Pass its `todoItemId` to `send_to_conversation` for every new chat or Ralph handoff; one item may link several jobs and retries.',
+    '- Remote jobs show no status here; inspect their owning chat and record the reviewed state explicitly.',
     '- If a ledger call fails, say the work is not tracked; never relaunch a job to repair tracking.',
     '- ' + MANUAL_TRACKING_GUIDANCE + ' Create with `type: manual`; Notes and Done when are optional.',
 ].join('\n');

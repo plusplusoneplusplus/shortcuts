@@ -82,7 +82,7 @@ describe('compact focused Git review', () => {
     });
     it('applies kind/status filters to the diff and cross-file navigation', () => {
         render(<GitFileReview {...props} />);
-        fireEvent.click(within(nav()).getByRole('button', { name: 'Source 2', exact: true }));
+        fireEvent.change(screen.getByLabelText('File type filter'), { target: { value: 'source' } });
         expect(panel.mock.calls.at(-1)![0].source.files).toEqual(['src/a.ts', 'src/z.ts']);
         fireEvent.change(screen.getByLabelText('Change status filter'), { target: { value: 'R' } });
         expect(panel.mock.calls.at(-1)![0].source.files).toEqual(['src/a.ts']);
@@ -138,7 +138,7 @@ describe('compact focused Git review', () => {
     });
     it('reveals a routed or priority-selected file outside the current filters', () => {
         const view = render(<GitFileReview {...props} selectedPath="src/a.ts" />);
-        fireEvent.click(within(nav()).getByRole('button', { name: 'Docs 1', exact: true }));
+        fireEvent.change(screen.getByLabelText('File type filter'), { target: { value: 'docs' } });
         view.rerender(<GitFileReview {...props} selectedPath="test/a.test.ts" />);
         expect(screen.getByTestId('focused-diff').textContent).toContain('test/a.test.ts');
         expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('');
@@ -149,14 +149,14 @@ describe('compact focused Git review', () => {
             return <GitFileReview {...props} selectedPath={selected} onSelect={setSelected} />;
         };
         render(<Host />);
-        fireEvent.click(within(nav()).getByRole('button', { name: 'Source 2', exact: true }));
+        fireEvent.change(screen.getByLabelText('File type filter'), { target: { value: 'source' } });
         const filtered = panel.mock.calls.at(-1)![0];
         expect(filtered.source.files).toEqual(['src/a.ts', 'src/z.ts']);
         expect(filtered.definitionFiles).toEqual(files.map(file => file.path));
         // A definition jump selects a file the Source filter hides; the host echoes it back.
         act(() => { filtered.onNavigateToFile('docs/README.md', 'first'); });
         expect(screen.getByTestId('focused-diff').textContent).toContain('docs/README.md');
-        expect(within(nav()).getByRole('button', { name: 'Source 2', exact: true }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByLabelText('File type filter')).toHaveValue('source');
         expect(nav().querySelector('[data-file-path="docs/README.md"]')).toBeNull();
         expect(screen.getByTestId('git-review-hidden-selection').textContent).toContain('README.md');
         // Back to a visible file clears the notice; filters still hold.
@@ -241,11 +241,12 @@ describe('mark viewed navigation', () => {
 });
 
 describe('changed-file category counts', () => {
+    const typeSelect = () => within(nav()).getByRole('combobox', { name: 'File type filter' }) as HTMLSelectElement;
+    const pick = (label: string) => fireEvent.change(typeSelect(), { target: { value: label.toLowerCase() } });
     function expectCounts(counts: number[], selected = 'All') {
-        ['All', 'Source', 'Tests', 'Docs'].forEach((label, index) => {
-            const button = within(nav()).getByRole('button', { name: `${label} ${counts[index]}`, exact: true });
-            expect(button.getAttribute('aria-pressed')).toBe(String(label === selected));
-        });
+        expect(Array.from(typeSelect().options, option => option.textContent)).toEqual(
+            ['All', 'Source', 'Tests', 'Docs'].map((label, index) => `Type: ${label} (${counts[index]})`));
+        expect(typeSelect().selectedOptions[0].textContent).toBe(`Type: ${selected} (${counts[['All', 'Source', 'Tests', 'Docs'].indexOf(selected)]})`);
     }
     it('shows a plain heading and all four totals using existing category precedence', () => {
         const changed = [files[0], files[2], { path: 'tests/README.md', status: 'M' }, files[3], { path: 'AGENTS.md', status: 'A' }];
@@ -259,21 +260,21 @@ describe('changed-file category counts', () => {
     it('keeps all totals when switching categories and preserves a still-visible selection', () => {
         render(<GitFileReview {...props} />);
         open('src/z.ts');
-        fireEvent.click(within(nav()).getByRole('button', { name: 'Source 2' }));
+        pick('Source');
         expectCounts([4, 2, 1, 1], 'Source');
         expect(screen.getByTestId('focused-diff').textContent).toContain('src/z.ts');
         for (const [label, paths] of [
             ['Tests', ['test/a.test.ts']], ['Docs', ['docs/README.md']],
             ['All', ['docs/README.md', 'src/a.ts', 'src/z.ts', 'test/a.test.ts']],
         ] as const) {
-            fireEvent.click(within(nav()).getByRole('button', { name: new RegExp(`^${label} `) }));
+            pick(label);
             expectCounts([4, 2, 1, 1], label);
             expect(panel.mock.calls.at(-1)![0].source.files).toEqual(paths);
         }
     });
     it('keeps full-comparison totals through search, status and hide-viewed filters', () => {
         render(<GitFileReview {...props} reviewedFiles={new Set(['src/a.ts'])} />);
-        fireEvent.click(within(nav()).getByRole('button', { name: 'Source 2' }));
+        pick('Source');
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'OLD/NAME' } });
         fireEvent.change(screen.getByLabelText('Change status filter'), { target: { value: 'R' } });
         expect(panel.mock.calls.at(-1)![0].source.files).toEqual(['src/a.ts']);
@@ -287,7 +288,7 @@ describe('changed-file category counts', () => {
     it('refreshes totals with changed data without resetting category or selection and includes zeros', () => {
         const view = render(<GitFileReview {...props} />);
         open('src/z.ts');
-        fireEvent.click(within(nav()).getByRole('button', { name: 'Source 2' }));
+        pick('Source');
         view.rerender(<GitFileReview {...props} files={[files[0], { path: 'notes/new.md', status: 'A' }]} />);
         expectCounts([2, 1, 0, 1], 'Source');
         expect(screen.getByTestId('focused-diff').textContent).toContain('src/z.ts');
@@ -298,6 +299,21 @@ describe('changed-file category counts', () => {
     it('allows filter controls to wrap within narrow drawers and resized sidebars', () => {
         const css = readFileSync(join(__dirname, '../../../../src/server/spa/client/react/features/git/diff/git-file-review.css'), 'utf8');
         expect(css).toMatch(/\.git-review-filter-row\{[^}]*flex-wrap:wrap/);
+    });
+    it('puts the type and status dropdowns on one keyboard-operable row in place of the type tabs', () => {
+        render(<GitFileReview {...props} />);
+        const status = within(nav()).getByRole('combobox', { name: 'Change status filter' }) as HTMLSelectElement;
+        expect(typeSelect().parentElement).toBe(status.parentElement);
+        expect(typeSelect().compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(within(nav()).queryByRole('group', { name: 'File kind filter' })).toBeNull();
+        expect(within(nav()).queryByRole('button', { name: /^(All|Source|Tests|Docs) \d/ })).toBeNull();
+        expect(status.selectedOptions[0].textContent).toBe('Status: All');
+        expect(Array.from(status.options, option => option.textContent)).toContain('Status: Renamed');
+        typeSelect().focus();
+        expect(document.activeElement).toBe(typeSelect());
+        const css = readFileSync(join(__dirname, '../../../../src/server/spa/client/react/features/git/diff/git-file-review.css'), 'utf8');
+        expect(css).toMatch(/\.git-review-type-filters\{[^}]*flex-wrap:nowrap/);
+        expect(css).toMatch(/\.git-review-type-filters select\{[^}]*min-width:0[^}]*text-overflow:ellipsis/);
     });
 });
 

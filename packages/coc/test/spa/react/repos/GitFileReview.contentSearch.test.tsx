@@ -86,7 +86,7 @@ describe('commit and branch full-content review search', () => {
         const onSelect = vi.fn();
         render(<GitFileReview {...props()} onSelect={onSelect} reviewedFiles={new Set(['src/renamed.ts'])} />);
         fireEvent.change(screen.getByLabelText('Search changed files by name or path'), { target: { value: 'absent' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Docs 1' }));
+        fireEvent.change(screen.getByLabelText('File type filter'), { target: { value: 'docs' } });
         fireEvent.change(screen.getByLabelText('Change status filter'), { target: { value: 'D' } });
         fireEvent.click(screen.getByLabelText('Hide viewed'));
         search(); await settle();

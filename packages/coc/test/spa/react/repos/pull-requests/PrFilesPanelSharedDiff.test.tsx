@@ -583,7 +583,7 @@ describe('PR shared navigator regressions', () => {
     it('uses kind and hide-viewed filters for mark-to-next, retaining the last selected file', () => {
         const files = ['src/a.ts', 'src/b.ts', 'test/a.test.ts'].map(path => ({ path, status: 'M' }));
         render(<PrFilesPanel files={files} workspaceId="ws-1" diffSource={{ ...makeSource(), fetchFileList: vi.fn() }} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Source 2', exact: true }));
+        fireEvent.change(screen.getByLabelText('File type filter'), { target: { value: 'source' } });
         fireEvent.click(screen.getByLabelText('Hide viewed'));
         act(() => lastPanelProps.onToggleReviewed());
         expect(lastPanelProps.filePath).toBe('src/b.ts');

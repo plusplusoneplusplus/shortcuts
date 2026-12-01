@@ -30,11 +30,14 @@ import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE,
 import { sentinelTodoRecentList } from '../sentinel-todos/sentinel-todo-list';
 
 export const SENTINEL_TODOS_TOOL_NAME = 'sentinel_todos';
-export const SENTINEL_PR_OUTCOME_REVIEW_GUIDANCE =
+/** PR-outcome review limits; the turn's system message already carries the shared To-do rules. */
+export const SENTINEL_PR_OUTCOME_REVIEW_RULES =
     'PR outcome review only: list the current ledger and, when supported, record an evidence-backed done or needs_attention verdict ' +
     'using update with the current expectedRevision, reason and optional outcome/reviewedJobs. Respect the ENTIRE ' +
     'completionCondition and latest user verdict. Skip manual, Done or archived items. Never create items, rewrite ' +
-    'completion conditions, arm overtures, delegate, retry, implement or deploy work. ' + SENTINEL_COMPLETION_GUIDANCE;
+    'completion conditions, arm overtures, delegate, retry, implement or deploy work.';
+/** Review-only tool description: the rules plus the completion rules, self-contained. */
+export const SENTINEL_PR_OUTCOME_REVIEW_GUIDANCE = SENTINEL_PR_OUTCOME_REVIEW_RULES + ' ' + SENTINEL_COMPLETION_GUIDANCE;
 
 export const MANUAL_TRACKING_GUIDANCE =
     'Manual items (`type: manual`) are tracking only: never execute or delegate them, link jobs, or automatically ' +

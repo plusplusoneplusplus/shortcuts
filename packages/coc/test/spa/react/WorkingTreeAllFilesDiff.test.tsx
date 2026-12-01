@@ -139,20 +139,19 @@ describe('WorkingTreeAllFilesDiff shared review', () => {
         expect(within(header as HTMLElement).getByRole('group', { name: 'File list view' })).toBeTruthy();
         const badge = () => nav().querySelector('.git-review-file-count');
         expect(badge()).toHaveTextContent('4');
-        const kinds = within(nav()).getByRole('group', { name: 'File kind filter' });
+        const kinds = within(nav()).getByRole('combobox', { name: 'File type filter' }) as HTMLSelectElement;
         expect(kinds.parentElement).toBe(screen.getByLabelText('Change status filter').parentElement);
-        for (const label of ['All 4', 'Source 2', 'Tests 1', 'Docs 1']) {
-            expect(within(kinds).getByRole('button', { name: label })).toBeTruthy();
-        }
-        fireEvent.click(within(kinds).getByRole('button', { name: 'Source 2' }));
+        const kindLabels = () => Array.from(kinds.options, option => option.textContent);
+        expect(kindLabels()).toEqual(['Type: All (4)', 'Type: Source (2)', 'Type: Tests (1)', 'Type: Docs (1)']);
+        fireEvent.change(kinds, { target: { value: 'source' } });
         expect(badge()).toHaveTextContent('2');
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'src/' } });
         fireEvent.change(screen.getByLabelText('Change status filter'), { target: { value: 'D' } });
         expect(badge()).toHaveTextContent('0');
-        expect(within(kinds).getByRole('button', { name: 'All 4' })).toBeTruthy();
+        expect(kindLabels()[0]).toBe('Type: All (4)');
         fireEvent.click(within(nav()).getByRole('button', { name: 'Clear filters' }));
         expect(badge()).toHaveTextContent('4');
-        fireEvent.click(within(kinds).getByRole('button', { name: 'Tests 1' }));
+        fireEvent.change(kinds, { target: { value: 'tests' } });
         expect(current()).toMatchObject({ stage: 'untracked', filePath: '/repo/tests/a.test.ts' });
         expect(badge()).toHaveAttribute('aria-label', '1 matching file');
     });

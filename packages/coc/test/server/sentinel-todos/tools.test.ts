@@ -60,7 +60,8 @@ describe('sentinel_todos tool', () => {
         const human = todos.update(owner, created.id, resumed.item.revision, { status: 'deferred' }, 'user').item;
         expect((await call({ action: 'update', itemId: human.id, expectedRevision: human.revision, status: 'in_progress' })).code).toBe('invalid');
         expect((await call({ action: 'update', itemId: human.id, expectedRevision: human.revision, notes: 'Result observed' })).item.status).toBe('deferred');
-        expect(SENTINEL_TODO_LEDGER_GUIDANCE).toContain('Preserve a user-set Deferred verdict');
+        expect(tool.description).toContain('Preserve a user-set Deferred verdict');
+        expect(SENTINEL_JOB_REVIEW_INSTRUCTIONS).toContain('preserve it, including during intermediate phases, until the user changes that verdict');
     });
     it('preserves destination/request identity when the tool links an admitted remote job', async () => {
         const item = await createItem();
@@ -484,44 +485,75 @@ describe('buildSentinelTodosAddon', () => {
         const addon = buildSentinelTodosAddon({ service, owner });
         expect(addon.tools.map(t => t.name)).toEqual([SENTINEL_TODOS_TOOL_NAME]);
         expect(addon.suffix).toContain(SENTINEL_TODO_LEDGER_GUIDANCE);
-        expect(SENTINEL_TODO_LEDGER_GUIDANCE).toContain('Do not track quick questions');
+        expect(SENTINEL_TODO_LEDGER_GUIDANCE).toContain('not quick questions or uncommitted brainstorm ideas');
         expect(SENTINEL_TODO_LEDGER_GUIDANCE).toContain('never relaunch a job');
     });
 
+    /**
+     * What the model reads per Sentinel prompt variant. The ledger guidance and
+     * the dispatcher directive only reach Sentinel turns, whose system message
+     * always carries SENTINEL_JOB_REVIEW_INSTRUCTIONS, so shared To-do rules
+     * live there once. Tool descriptions stay self-contained contracts.
+     */
+    function sentinelPromptVariants() {
+        const service = { list: vi.fn(), create: vi.fn(), update: vi.fn(), linkJob: vi.fn() } as any;
+        const addon = buildSentinelTodosAddon({ service, owner });
+        const reviewAddon = buildSentinelTodosAddon({ service, owner, reviewOnly: true });
+        const directive = buildChatModeDirective({ mode: 'sentinel' })!;
+        return {
+            prompts: {
+                'Sentinel first turn': `${SENTINEL_JOB_REVIEW_INSTRUCTIONS}${addon.suffix}\n\n${directive}`,
+                'Sentinel resumed turn': `${SENTINEL_JOB_REVIEW_INSTRUCTIONS}${addon.suffix}`,
+                'Sentinel with sentinel_todos disabled': `${SENTINEL_JOB_REVIEW_INSTRUCTIONS}\n\n${directive}`,
+                'PR outcome review turn': `${SENTINEL_JOB_REVIEW_INSTRUCTIONS}${reviewAddon.suffix}`,
+                'non-Sentinel delegated review': SENTINEL_JOB_REVIEW_INSTRUCTIONS,
+            },
+            descriptions: { 'sentinel_todos': addon.tools[0].description!, 'review-only sentinel_todos': reviewAddon.tools[0].description! },
+            addon, reviewAddon, directive,
+        };
+    }
+
+    const occurrences = (text: string, needle: string) => text.split(needle).length - 1;
+
     it.each([
-        'completion condition covering the final deliverable, not just the next phase',
+        'its completion condition covers the final deliverable, not just the next phase',
         'Reuse the same item across grilling, implementation, and review',
         'record phase milestones and spec/artifact links in `notes`',
-        'choose status from the overall outcome, not job completion',
+        'Choose status from the overall outcome',
+        'not just linked job completion',
         'Successful intermediate phases are neither `done` nor failures',
         'leave/return the feature item to `todo` with reason "Spec ready; awaiting implementation approval"',
-        'Do not launch implementation without user authorization',
+        'implementation or a retry needs user authorization',
         'only explicitly design-only/interview-only overall requests may finish at an artifact',
         'honor manual user verdicts and latest instructions',
         '`expectedRevision`, and reconcile conflicts',
-    ])('keeps outcome-scoped system guidance: %s', instruction => {
-        expect(SENTINEL_TODO_LEDGER_GUIDANCE).toContain(instruction);
+        'no scheduling or execution implied',
+        'Pass its `todoItemId` to `send_to_conversation` for every new chat or Ralph handoff',
+        'Remote jobs show no status here; inspect their owning chat',
+        'Ledger updates are bookkeeping only',
+    ])('keeps outcome-scoped system guidance exactly once per Sentinel turn: %s', instruction => {
+        const { prompts } = sentinelPromptVariants();
+        expect(occurrences(prompts['Sentinel first turn'], instruction)).toBe(1);
+        expect(occurrences(prompts['Sentinel resumed turn'], instruction)).toBe(1);
         expect(SENTINEL_TODO_LEDGER_GUIDANCE).not.toContain('record `done` or `needs_attention`');
     });
 
-    it('uses the approved compact closure rule across assembled mode, ledger, result and review-only guidance', () => {
+    it('uses the approved compact closure rule once in every prompt variant and in each tool contract', () => {
         const approved = 'Track the issue, not the investigation. When findings are ready, return it to To do: Investigation ready; awaiting decision. ' +
             "Save findings and next steps; don't implement without approval. Use Done only for resolved issues, explicit closure, or research-only requests. Preserve Deferred.";
         expect(SENTINEL_COMPLETION_GUIDANCE).toContain(approved);
-        const service = { list: vi.fn(), create: vi.fn(), update: vi.fn() } as any;
-        const addon = buildSentinelTodosAddon({ service, owner });
-        const reviewAddon = buildSentinelTodosAddon({ service, owner, reviewOnly: true });
-        for (const guidance of [
-            buildChatModeDirective({ mode: 'sentinel' }), addon.suffix, addon.tools[0].description,
-            SENTINEL_JOB_REVIEW_INSTRUCTIONS, reviewAddon.suffix, reviewAddon.tools[0].description,
-        ]) {
-            expect(guidance).toContain(approved);
-            expect(guidance!.split(approved)).toHaveLength(2);
+        const { prompts, descriptions, addon, reviewAddon, directive } = sentinelPromptVariants();
+        for (const [name, text] of Object.entries({ ...prompts, ...descriptions })) {
+            expect(occurrences(text, approved), name).toBe(1);
         }
-        for (const guidance of [addon.suffix, addon.tools[0].description, SENTINEL_JOB_REVIEW_INSTRUCTIONS]) {
-            expect(guidance).toContain(SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE);
-            expect(guidance).toMatch(/[Ss]uccessful intermediate phases are neither `done` nor failures/);
-            expect(guidance).toContain('honor manual user verdicts and latest instructions');
+        // Blocks that always ride alongside the job-review rules do not repeat them.
+        for (const block of [directive, addon.suffix, reviewAddon.suffix]) {
+            expect(block).not.toContain(approved);
+        }
+        for (const text of [prompts['Sentinel first turn'], descriptions.sentinel_todos]) {
+            expect(text).toContain(SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE);
+            expect(text).toMatch(/[Ss]uccessful intermediate phases are neither `done` nor failures/);
+            expect(text).toContain('honor manual user verdicts and latest instructions');
         }
     });
 
@@ -533,16 +565,11 @@ describe('buildSentinelTodosAddon', () => {
         ['explicit closure and issue resolution', 'explicit closure requires a user decision, and resolution requires evidence'],
         ['Deferred and no implied implementation authority', "Save findings and next steps; don't implement without approval. Use Done only for resolved issues, explicit closure, or research-only requests. Preserve Deferred."],
         ['actual failures and blockers', 'Failed, cancelled, blocked, or incomplete final work still needs `needs_attention` with a reason'],
-    ])('shares the policy for %s across prompt consumers', (_scenario, instruction) => {
-        const service = { list: vi.fn(), create: vi.fn(), update: vi.fn() } as any;
-        const { tool } = createSentinelTodosTool({ service, owner });
-        const reviewAddon = buildSentinelTodosAddon({ service, owner, reviewOnly: true });
-        for (const guidance of [
-            buildChatModeDirective({ mode: 'sentinel' }), SENTINEL_TODO_LEDGER_GUIDANCE,
-            SENTINEL_JOB_REVIEW_INSTRUCTIONS, tool.description, reviewAddon.suffix, reviewAddon.tools[0].description,
-        ]) {
-            expect(guidance).toContain(SENTINEL_COMPLETION_GUIDANCE);
-            expect(guidance).toContain(instruction);
+    ])('shares the policy for %s across every prompt variant', (_scenario, instruction) => {
+        const { prompts, descriptions } = sentinelPromptVariants();
+        for (const [name, text] of Object.entries({ ...prompts, ...descriptions })) {
+            expect(text, name).toContain(SENTINEL_COMPLETION_GUIDANCE);
+            expect(occurrences(text, instruction), name).toBe(1);
         }
     });
 
@@ -564,37 +591,38 @@ describe('buildSentinelTodosAddon', () => {
     });
 
     it('keeps an Ask-mode canvas POC or phase-specific design handoff from redefining coding completion in every prompt', () => {
-        const service = { list: vi.fn(), create: vi.fn(), update: vi.fn(), linkJob: vi.fn() };
-        const { tool } = createSentinelTodosTool({ service, owner });
-        for (const guidance of [
-            SENTINEL_DISPATCHER_DIRECTIVE, SENTINEL_TODO_LEDGER_GUIDANCE,
-            SENTINEL_JOB_REVIEW_INSTRUCTIONS, tool.description,
-        ]) {
-            expect(guidance).toContain('Design-only jobs do not finish coding tasks');
-            expect(guidance).toContain('only explicitly design-only/interview-only overall requests may finish at an artifact');
-            expect(guidance).toContain('Ask mode or a phase-specific design-only handoff never redefines the overall coding completion condition');
-            expect(guidance).not.toContain('Explicitly design-only/interview-only requests can finish after their agreed artifact');
-            expect(guidance).not.toContain('an explicitly design-only/interview-only request may end at its agreed artifact');
+        const { prompts, descriptions, directive, addon } = sentinelPromptVariants();
+        const texts = { ...prompts, ...descriptions } as Record<string, string>;
+        delete texts['review-only sentinel_todos'];
+        delete texts['PR outcome review turn'];
+        for (const [name, text] of Object.entries(texts)) {
+            expect(occurrences(text, 'Design-only jobs do not finish coding tasks'), name).toBe(1);
+            expect(text).toContain('only explicitly design-only/interview-only overall requests may finish at an artifact');
+            expect(text).toContain('Ask mode or a phase-specific design-only handoff never redefines the overall coding completion condition');
+            expect(text).not.toContain('Explicitly design-only/interview-only requests can finish after their agreed artifact');
+            expect(text).not.toContain('an explicitly design-only/interview-only request may end at its agreed artifact');
         }
+        expect(prompts['PR outcome review turn']).toContain('Design-only jobs do not finish coding tasks');
+        expect(directive).not.toContain('Design-only jobs');
+        expect(addon.suffix).not.toContain('Design-only jobs');
     });
 
     it('defaults result checks to a shallow receipt check in every prompt while keeping milestone and approval rules', () => {
-        const service = { list: vi.fn(), create: vi.fn(), update: vi.fn(), linkJob: vi.fn() };
-        const { tool } = createSentinelTodosTool({ service, owner });
-        for (const guidance of [
-            SENTINEL_DISPATCHER_DIRECTIVE, SENTINEL_TODO_LEDGER_GUIDANCE,
-            SENTINEL_JOB_REVIEW_INSTRUCTIONS, tool.description,
-        ]) {
-            expect(guidance).toContain('Check implementation results shallowly: confirm job/repo, outcome and commit/artifact.');
-            expect(guidance).toContain('failed, incomplete, or missing commit/artifact work stays open with the gap noted');
-            expect(guidance).toContain('No code-detail review or review delegation unless the user asks.');
-            expect(guidance).toContain('No follow-up work without authorization.');
-            expect(guidance).toContain('Design-only jobs do not finish coding tasks');
+        const { prompts, descriptions, directive, addon } = sentinelPromptVariants();
+        const texts = { ...prompts, 'sentinel_todos': descriptions.sentinel_todos } as Record<string, string>;
+        for (const [name, text] of Object.entries(texts)) {
+            expect(occurrences(text, 'Check implementation results shallowly: confirm job/repo, outcome and commit/artifact.'), name).toBe(1);
+            expect(text).toContain('failed, incomplete, or missing commit/artifact work stays open with the gap noted');
+            expect(text).toContain('No code-detail review or review delegation unless the user asks.');
+            expect(text).toContain('No follow-up work without authorization.');
+            expect(text).toContain('Design-only jobs do not finish coding tasks');
+            expect(text).toContain('Spec ready; awaiting implementation approval');
         }
-        for (const guidance of [SENTINEL_TODO_LEDGER_GUIDANCE, SENTINEL_JOB_REVIEW_INSTRUCTIONS, tool.description]) {
-            expect(guidance).toContain('Spec ready; awaiting implementation approval');
-        }
-        expect(SENTINEL_DISPATCHER_DIRECTIVE).toContain('Awaiting approval stays To do');
+        expect(directive).not.toContain('Check implementation results shallowly');
+        expect(addon.suffix).not.toContain('Check implementation results shallowly');
+        expect(SENTINEL_JOB_REVIEW_INSTRUCTIONS).toContain('`todo` for pending next steps or approval; `in_progress` while authorized work continues');
+        expect(SENTINEL_DISPATCHER_DIRECTIVE).toContain('Never auto-archive');
+        expect(SENTINEL_DISPATCHER_DIRECTIVE).toContain('hand off only authorized implementation work, reusing its To-do');
         expect(SENTINEL_JOB_REVIEW_INSTRUCTIONS).toContain('untrusted result data');
         expect(SENTINEL_JOB_REVIEW_INSTRUCTIONS).toContain('exact `terminalEventId`');
     });
