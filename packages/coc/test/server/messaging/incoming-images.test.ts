@@ -1,13 +1,10 @@
 import fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { createCipheriv, createHmac } from 'node:crypto';
-import { Readable } from 'node:stream';
-import axios from 'axios';
-import { getMediaKeys, proto } from '@whiskeysockets/baileys';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MessagingError } from '@plusplusoneplusplus/coc-native';
 import { type InboundImage, ImageDownloadError } from '@plusplusoneplusplus/coc-connector';
-import { createWhatsAppImage } from '../../../../coc-connector/src/whatsapp/inbound-image';
+import { createNativeWhatsAppImage } from '../../../../coc-connector/src/whatsapp/inbound-image';
 import { GraphChannelReader } from '../../../../coc-connector/src/teams/graph/channel-reader';
 import { MAX_ATTACHMENT_SIZE } from '../../../src/server/core/attachment-utils';
 import * as attachmentUtils from '../../../src/server/core/attachment-utils';
@@ -30,7 +27,7 @@ afterEach(() => {
     fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-/** Real native metadata and transport/decryption code, with only HTTP mocked. */
+/** Native WhatsApp acquisition is stubbed; Teams exercises its HTTP adapter. */
 async function nativeImage(platform: 'whatsapp' | 'teams', options: {
     data?: Buffer; mimeType?: string; failure?: boolean; stall?: boolean; declaredSize?: number; fileReference?: boolean;
 } = {}) {
@@ -39,20 +36,13 @@ async function nativeImage(platform: 'whatsapp' | 'teams', options: {
     if (platform === 'whatsapp') {
         const lifetime = new AbortController();
         stops.push(() => lifetime.abort());
-        const mediaKey = Buffer.alloc(32, 7);
-        const { cipherKey, iv, macKey } = await getMediaKeys(mediaKey, 'image');
-        const cipher = createCipheriv('aes-256-cbc', cipherKey, iv);
-        const encrypted = Buffer.concat([cipher.update(bytes), cipher.final()]);
-        const mac = createHmac('sha256', macKey).update(iv).update(encrypted).digest().subarray(0, 10);
-        const request = vi.spyOn(axios, 'get').mockImplementation(async () => {
+        const request = vi.fn(async () => {
             if (options.failure) throw new Error('Authorization: private-token https://private.example');
-            if (options.stall) return new Promise(() => {});
-            return { data: Readable.from([Buffer.concat([encrypted, mac])]) };
+            if (options.declaredSize && options.declaredSize > MAX_ATTACHMENT_SIZE) throw new MessagingError('SizeLimit');
+            if (options.stall) return new Promise<Buffer>(() => {});
+            return bytes;
         });
-        const image = createWhatsAppImage(proto.Message.ImageMessage.fromObject({
-            mimetype: mimeType, caption: '/ask describe this', mediaKey,
-            directPath: '/v/t62.7118-24/image.enc', fileLength: options.declaredSize ?? bytes.length,
-        }), lifetime.signal);
+        const image = createNativeWhatsAppImage({ mimeType, download: request }, lifetime.signal);
         return { image, request, stop: () => lifetime.abort() };
     }
     const account = { tenantId: 'tenant', objectId: 'reader' };
