@@ -505,7 +505,10 @@ Shutdown cancels the request/backoff, and retired callbacks cannot replace setup
 Container outbound watermarks and locks qualify agent, workspace and process IDs.
 Each turn retains its destination, and each chunk claims durable admission before
 sending; interrupted or unknown sends never replay after restart. Stop/repair
-abort outbound fetches/sends and reject late callbacks before binding or dispatch.
+abort inbound/outbound HTTP and sends. Inbound creation captures its store and bot;
+late results cannot bind a replacement store. Failed queue responses never become
+global sessions. Shutdown retires callbacks synchronously and closes its captured
+store even when bot cleanup fails; interrupted startup cannot attach relay listeners.
 Channel bindings are machine-local, excluded from snapshots and cleared by data wipe.
 Accepted Teams channel-thread follow-ups acknowledge durable admission directly
 without a confirmation post; new chats retain confirmations. Upstream Like admission
