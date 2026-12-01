@@ -50,6 +50,15 @@ ref. The "+" menu's Git entry opens a concrete repo's branch range, or a group
 root's page (focusing it when already open), which then shows the group's
 remembered member.
 
+A repo group's Git page tab (members loaded) also offers Switch repository ›:
+every member in group order with the toolbar picker's branch/dirty/ahead-behind
+badges (one `useRepoGroupMemberGitInfo` batch, read when the flyout opens), the
+shown member as a checked `menuitemradio`, and stale members disabled with
+their reason. `gitTabSwitchSource` (`UnifiedPanelGitSwitchSubmenu.tsx`) applies
+the same `repos/repoGroupGitMemberSelection.ts` rules as the toolbar picker: a
+pick of another healthy member updates `repoGroupGitMemberState` and rewrites
+the page's address to `coc://git/member/<id>` in place (`setGitPageMember`).
+
 Group previews read member repositories, never a group range; their
 compact cards skip history reads and empty subsections only when a successful,
 resolved upstream comparison explicitly reports zero ahead. Pending, failed and

@@ -176,6 +176,10 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
         return typeof url === 'string' && url.length > 0 ? url : undefined;
     }, [remoteGroup]);
     const groupRoutingRef = getRemoteCloneKey(remoteGroup) ?? null;
+    // The Git tab's Switch repository submenu remembers its pick like the toolbar picker.
+    const preferGitMember = useCallback((memberId: string) => {
+        appDispatch({ type: 'SET_REPO_GROUP_GIT_MEMBER', groupId: selectionId, memberId });
+    }, [appDispatch, selectionId]);
     const groupOwner = useMemo(() => ({
         workspaceId, selectionId, baseUrl: groupBaseUrl,
         rootPath: remoteGroup?.rootPath ?? (!parseRemoteCloneKey(selectionId)
@@ -537,6 +541,9 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                             name: groupName,
                             liveRepoCount: members?.filter(member => !member.stale).length ?? 0,
                             baseUrl: groupBaseUrl,
+                            members,
+                            preferredGitMemberId: state.repoGroupGitMemberState?.[selectionId] ?? null,
+                            onPreferGitMember: preferGitMember,
                         }}
                         appDispatch={appDispatch}
                     />

@@ -9,6 +9,7 @@ import type {
 } from './unifiedPanelTabMenuModel';
 import { UnifiedPanelGitOpenSubmenu } from './UnifiedPanelGitOpenSubmenu';
 import type { UnifiedPanelGitOpenSource } from './panelGitCommit';
+import { UnifiedPanelGitSwitchSubmenu, type UnifiedPanelGitSwitchSource } from './UnifiedPanelGitSwitchSubmenu';
 
 const VIEWPORT_MARGIN = 4;
 export const CLOSE_OTHER_LABEL = 'Close Other';
@@ -16,8 +17,10 @@ const MENU_CLASS = 'fixed z-50 min-w-[190px] rounded border border-[#e0e0e0] bg-
 const ENABLED_ITEM_CLASS = 'cursor-pointer hover:bg-[#e8e8e8] focus:bg-[#e8e8e8] focus:outline-none dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]';
 const DISABLED_ITEM_CLASS = 'cursor-default text-[#a0a0a0] dark:text-[#666]';
 const ENABLED_ITEMS = '[role="menuitem"]:not([disabled])';
+/** Submenus may also hold radio items (the Switch repository list). */
+const ENABLED_SUBMENU_ITEMS = `${ENABLED_ITEMS}, [role="menuitemradio"]:not([disabled])`;
 
-type SubmenuId = 'close-other' | 'open-git';
+type SubmenuId = 'close-other' | 'open-git' | 'switch-git-repo';
 
 type Row =
     | { kind: 'item'; item: UnifiedPanelTabMenuItem }
@@ -99,7 +102,7 @@ function SubmenuRow({
     useLayoutEffect(() => {
         if (!open || !focusOnOpen) return;
         onFocusHandled();
-        panelRef.current?.querySelector<HTMLButtonElement>(ENABLED_ITEMS)?.focus();
+        panelRef.current?.querySelector<HTMLButtonElement>(ENABLED_SUBMENU_ITEMS)?.focus();
     }, [open, focusOnOpen, onFocusHandled]);
 
     const closeAndRefocus = () => {
@@ -159,7 +162,7 @@ function SubmenuRow({
                             closeAndRefocus();
                             return;
                         }
-                        const items = Array.from(panelRef.current?.querySelectorAll<HTMLButtonElement>(ENABLED_ITEMS) ?? []);
+                        const items = Array.from(panelRef.current?.querySelectorAll<HTMLButtonElement>(ENABLED_SUBMENU_ITEMS) ?? []);
                         if (handleMenuKey(event, items)) event.stopPropagation();
                     }}
                     style={{
@@ -187,6 +190,8 @@ export interface UnifiedPanelTabContextMenuProps {
     onDismiss: () => void;
     /** Content of a Git tab's Open submenu; required for its `open-git` item. */
     gitOpen?: UnifiedPanelGitOpenSource | null;
+    /** Content of a group Git tab's Switch repository submenu; required for its `switch-git-repo` item. */
+    gitSwitch?: UnifiedPanelGitSwitchSource | null;
 }
 
 export function UnifiedPanelTabContextMenu({
@@ -196,6 +201,7 @@ export function UnifiedPanelTabContextMenu({
     onAction,
     onDismiss,
     gitOpen,
+    gitSwitch,
 }: UnifiedPanelTabContextMenuProps) {
     const menuRef = useRef<HTMLDivElement>(null);
     const [position, setPosition] = useState({ x, y });
@@ -208,6 +214,9 @@ export function UnifiedPanelTabContextMenu({
     const rows: Row[] = items.flatMap((item): Row[] => {
         if (item.action === 'open-git') {
             return [{ kind: 'submenu', id: 'open-git', label: item.label, disabled: item.disabled || !gitOpen, group: item.group }];
+        }
+        if (item.action === 'switch-git-repo') {
+            return [{ kind: 'submenu', id: 'switch-git-repo', label: item.label, disabled: item.disabled || !gitSwitch, group: item.group }];
         }
         if (item.group !== 'close-other') return [{ kind: 'item', item }];
         return item === closeOther[0]
@@ -310,9 +319,13 @@ export function UnifiedPanelTabContextMenu({
                             >
                                 {relayout => (row.id === 'close-other'
                                     ? closeOther.map(item => <div key={item.action}>{renderItem(item)}</div>)
-                                    : gitOpen && (
-                                        <UnifiedPanelGitOpenSubmenu source={gitOpen} onDone={onDismiss} onLayoutChange={relayout} />
-                                    ))}
+                                    : row.id === 'switch-git-repo'
+                                        ? gitSwitch && (
+                                            <UnifiedPanelGitSwitchSubmenu source={gitSwitch} onDone={onDismiss} onLayoutChange={relayout} />
+                                        )
+                                        : gitOpen && (
+                                            <UnifiedPanelGitOpenSubmenu source={gitOpen} onDone={onDismiss} onLayoutChange={relayout} />
+                                        ))}
                             </SubmenuRow>
                         )}
                     </div>

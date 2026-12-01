@@ -14,7 +14,9 @@
  * the same repository even after the remembered member changes.
  *
  * A dropdown in the Git toolbar lists every member with its git status, so the
- * user switches repos inside the group without leaving the tab. Stale members
+ * user switches repos inside the group without leaving the tab. The Git page
+ * tab's right-click "Switch repository" submenu offers the same choice with the
+ * same rules (`canSwitchRepoGroupGitMember`). Stale members
  * (`workspace-removed` / `path-missing`) are listed but disabled and are never
  * selected: they have no usable root path, so the host falls back to the first
  * healthy member.
@@ -25,33 +27,22 @@
  * member in the page's address always wins over that preference.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useAppOptional } from '../contexts/AppContext';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { RepoGitTab } from '../features/git/RepoGitTab';
 import { RepoGroupGitMemberPicker } from './RepoGroupGitMemberPicker';
 import { setGitPageMember, useGitPageTabAddress, useSplitGitPanel } from '../features/repo-detail/unified-right-panel/useSplitGitPanel';
 import type { RepoGroupMember } from './repoGroupService';
 import { routingRefForPanelOwner } from '../features/repo-detail/unified-right-panel/unifiedPanelOwnerRouting';
 import { useRepoGroupMemberGitInfo } from './useRepoGroupMemberGitInfo';
+import {
+    canSwitchRepoGroupGitMember,
+    healthyRepoGroupMembers,
+    resolveRepoGroupGitMember,
+    selectedRepoGroupGitMember,
+    useRepoGroupGitMemberPreference,
+} from './repoGroupGitMemberSelection';
 
-/** Members that can actually back a git panel: registered and present on disk. */
-export function healthyRepoGroupMembers(members: readonly RepoGroupMember[]): RepoGroupMember[] {
-    return members.filter(member => !member.stale);
-}
-
-/**
- * Resolve which member the git panel should show. `preferred` is honoured only
- * when it is still a healthy member of the group; otherwise the first healthy
- * member wins, and `undefined` means "nothing to show".
- */
-export function resolveRepoGroupGitMember(
-    members: readonly RepoGroupMember[] | undefined,
-    preferred: string | null | undefined,
-): string | undefined {
-    const healthy = healthyRepoGroupMembers(members ?? []);
-    if (preferred && healthy.some(member => member.workspaceId === preferred)) return preferred;
-    return healthy[0]?.workspaceId;
-}
+export { healthyRepoGroupMembers, resolveRepoGroupGitMember } from './repoGroupGitMemberSelection';
 
 export interface RepoGroupGitTabProps {
     /** The `group-<slug>` workspace id whose Git tab this is. */
@@ -79,23 +70,6 @@ export interface RepoGroupGitTabProps {
     headerToolbarContainer?: HTMLElement | null;
     /** Whether the Git tab is displayed; forwarded to pause its timed refresh. */
     active?: boolean;
-}
-
-/**
- * The remembered member pick for a group, backed by AppContext when it is
- * mounted and by local state otherwise (pop-out shells and unit tests render
- * this panel standalone, and a forgotten pick there is harmless).
- */
-function useRepoGroupGitMemberPreference(groupId: string): [string | null, (memberId: string) => void] {
-    const app = useAppOptional();
-    const [localPreferredId, setLocalPreferredId] = useState<string | null>(null);
-    const dispatch = app?.dispatch;
-    const persisted = app?.state.repoGroupGitMemberState?.[groupId] ?? null;
-    const setPreferred = useCallback((memberId: string) => {
-        setLocalPreferredId(memberId);
-        dispatch?.({ type: 'SET_REPO_GROUP_GIT_MEMBER', groupId, memberId });
-    }, [dispatch, groupId]);
-    return [app ? persisted : localPreferredId, setPreferred];
 }
 
 export function RepoGroupGitTab({
@@ -138,10 +112,10 @@ export function RepoGroupGitTab({
      * and say so). With no explicit member, the remembered preference decides,
      * and the effect below writes it into the page's address.
      */
-    const selectedId = useMemo(() => {
-        if (explicitMemberId) return explicitMemberIsHealthy ? explicitMemberId : undefined;
-        return resolveRepoGroupGitMember(members, preferredId);
-    }, [explicitMemberId, explicitMemberIsHealthy, members, preferredId]);
+    const selectedId = useMemo(
+        () => selectedRepoGroupGitMember(members, explicitMemberId, preferredId),
+        [explicitMemberId, members, preferredId],
+    );
     const splitGitPanel = useSplitGitPanel({
         scopeWorkspaceId: workspaceId,
         ownerRoutingRef: rightPanel?.ownerRoutingRef,
@@ -195,11 +169,10 @@ export function RepoGroupGitTab({
      * and file before the keyed panel mounts.
      */
     const handleSelect = useCallback((memberId: string) => {
-        if (memberId === selectedId) return;
-        if (!healthyIds.includes(memberId)) return;
+        if (!canSwitchRepoGroupGitMember(members, selectedId, memberId)) return;
         setPreferredId(memberId);
         if (rightPanel) canonicalizeToMember(memberId);
-    }, [selectedId, healthyIds, setPreferredId, rightPanel, canonicalizeToMember]);
+    }, [members, selectedId, setPreferredId, rightPanel, canonicalizeToMember]);
 
     const selectorRef = useRef<HTMLButtonElement | null>(null);
     const restoreSelectorFocus = useRef(false);

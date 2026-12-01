@@ -38,17 +38,17 @@ function optionId(listboxId: string, memberId: string): string {
     return `${listboxId}-option-${encodeURIComponent(memberId)}`;
 }
 
-function staleReason(member: RepoGroupMember): string {
+export function repoGroupMemberStaleReason(member: RepoGroupMember): string {
     return member.staleReason === 'workspace-removed' ? 'Workspace removed' : 'Folder not found';
 }
 
-function memberLabel(member: RepoGroupMember): string {
+export function repoGroupMemberLabel(member: RepoGroupMember): string {
     return member.name || member.workspaceId;
 }
 
 function memberSearchText(member: RepoGroupMember, gitInfo: RepoGroupMemberGitInfo): string {
     const info = gitInfo[member.workspaceId];
-    return [memberLabel(member), member.rootPath, info?.branch].filter(Boolean).join(' ').toLowerCase();
+    return [repoGroupMemberLabel(member), member.rootPath, info?.branch].filter(Boolean).join(' ').toLowerCase();
 }
 
 function RepoIcon() {
@@ -59,7 +59,7 @@ function RepoIcon() {
     );
 }
 
-function BranchIcon() {
+export function BranchIcon() {
     return (
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="h-2.5 w-2.5 shrink-0">
             <path d="M4 1a2 2 0 11-1 3.73v6.54A2 2 0 114 15a2 2 0 01-1-3.73V4.73A2 2 0 014 1zm7.5 0a2 2 0 11-1 3.73V6A2.5 2.5 0 018 8.5H6.5A1.5 1.5 0 005 10v1H4v-1a2.5 2.5 0 012.5-2.5H8A1.5 1.5 0 009.5 6V4.73A2 2 0 0111.5 1zM4 2a1 1 0 100 2 1 1 0 000-2zm7.5 0a1 1 0 100 2 1 1 0 000-2zM4 12a1 1 0 100 2 1 1 0 000-2z" />
@@ -67,7 +67,7 @@ function BranchIcon() {
     );
 }
 
-function GitStatus({ memberId, gitInfo }: { memberId: string; gitInfo: RepoGroupMemberGitInfo }) {
+export function RepoGroupMemberGitStatus({ memberId, gitInfo }: { memberId: string; gitInfo: RepoGroupMemberGitInfo }) {
     const info = gitInfo[memberId];
     if (!info?.isGitRepo) {
         return null;
@@ -238,7 +238,7 @@ export function RepoGroupGitMemberPicker({
         setCursor(current => (current + step + filteredSelectable.length) % filteredSelectable.length);
     };
 
-    const selectedLabel = selected ? memberLabel(selected) : 'No usable repositories';
+    const selectedLabel = selected ? repoGroupMemberLabel(selected) : 'No usable repositories';
     const activeOptionId = open && filteredSelectable[cursor]
         ? optionId(listboxId, filteredSelectable[cursor].workspaceId)
         : undefined;
@@ -275,7 +275,7 @@ export function RepoGroupGitMemberPicker({
                 <span className="min-w-0 truncate font-medium" data-testid="repo-group-git-member-label">
                     {selectedLabel}
                 </span>
-                {selected && <GitStatus memberId={selected.workspaceId} gitInfo={gitInfo} />}
+                {selected && <RepoGroupMemberGitStatus memberId={selected.workspaceId} gitInfo={gitInfo} />}
                 <svg viewBox="0 0 8 6" fill="none" aria-hidden="true" className="h-1.5 w-2 shrink-0 opacity-60">
                     <path d="M1 1l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
@@ -351,7 +351,7 @@ export function RepoGroupGitMemberPicker({
                                     aria-selected={isSelected}
                                     aria-disabled={member.stale}
                                     disabled={member.stale}
-                                    title={member.stale ? `${memberLabel(member)} — ${staleReason(member)}` : member.rootPath || memberLabel(member)}
+                                    title={member.stale ? `${repoGroupMemberLabel(member)} — ${repoGroupMemberStaleReason(member)}` : member.rootPath || repoGroupMemberLabel(member)}
                                     data-testid={`repo-group-git-member-${memberId}`}
                                     onClick={() => choose(member)}
                                     className={cn(
@@ -368,7 +368,7 @@ export function RepoGroupGitMemberPicker({
                                     <span className="shrink-0 text-[#616161] dark:text-[#999]"><RepoIcon /></span>
                                     <span className="min-w-0 flex-1">
                                         <span className="flex min-w-0 items-center gap-1.5">
-                                            <span className="truncate font-medium">{memberLabel(member)}</span>
+                                            <span className="truncate font-medium">{repoGroupMemberLabel(member)}</span>
                                             {member.stale && (
                                                 <span className="shrink-0 rounded-full bg-[#b86400]/10 px-1.5 py-0.5 text-[9px] text-[#9a5200] dark:text-[#d19a66]">
                                                     Unavailable
@@ -377,7 +377,7 @@ export function RepoGroupGitMemberPicker({
                                         </span>
                                         <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[10px] text-[#848484] dark:text-[#999]">
                                             {member.stale ? (
-                                                <span className="truncate">{staleReason(member)}{member.rootPath ? ` · ${member.rootPath}` : ''}</span>
+                                                <span className="truncate">{repoGroupMemberStaleReason(member)}{member.rootPath ? ` · ${member.rootPath}` : ''}</span>
                                             ) : (
                                                 <>
                                                     {info?.isGitRepo && info.branch && (
@@ -392,7 +392,7 @@ export function RepoGroupGitMemberPicker({
                                             )}
                                         </span>
                                     </span>
-                                    {!member.stale && <GitStatus memberId={memberId} gitInfo={gitInfo} />}
+                                    {!member.stale && <RepoGroupMemberGitStatus memberId={memberId} gitInfo={gitInfo} />}
                                 </button>
                             );
                         })}

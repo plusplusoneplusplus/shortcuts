@@ -19,6 +19,7 @@ export type UnifiedPanelTabMenuAction =
     | 'move-left'
     | 'move-right'
     | 'open-git'
+    | 'switch-git-repo'
     | 'keep-open'
     | 'duplicate'
     | 'close'
@@ -83,6 +84,8 @@ export function unifiedPanelTabMenuItems(
     groupsEnabled = false,
     /** The Git tab's owner is known to the menu: offer the Open submenu. */
     gitOpenAvailable = false,
+    /** A repo group's Git tab with loaded members: offer the Switch repository submenu. */
+    gitSwitchAvailable = false,
 ): UnifiedPanelTabMenuItem[] {
     const items: UnifiedPanelTabMenuItem[] = [];
     if (movableIds) {
@@ -97,6 +100,9 @@ export function unifiedPanelTabMenuItems(
     }
     if (cocPageKindOf(tab.browserUrl) === 'git' && gitOpenAvailable) {
         items.push({ action: 'open-git', label: 'Open', group: 'git', disabled: false });
+    }
+    if (cocPageKindOf(tab.browserUrl) === 'git' && gitSwitchAvailable) {
+        items.push({ action: 'switch-git-repo', label: 'Switch repository', group: 'git', disabled: false });
     }
     if (tab.preview) {
         items.push({ action: 'keep-open', label: 'Keep Open', group: 'keep-open', disabled: false });

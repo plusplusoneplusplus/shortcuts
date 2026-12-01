@@ -209,7 +209,8 @@ import {
     type UnifiedPanelTab,
 } from './unifiedPanelTabsModel';
 import { openUnifiedPanelTab, updateUnifiedPanelState } from './unifiedPanelOpen';
-import { getRepoGroup } from '../../../repos/repoGroupService';
+import { getRepoGroup, type RepoGroupMember } from '../../../repos/repoGroupService';
+import { gitTabSwitchSource, type UnifiedPanelGitSwitchSource } from './UnifiedPanelGitSwitchSubmenu';
 import {
     activateWorkspaceRouteForBaseUrl,
     hasWorkspaceRouteForBaseUrl,
@@ -253,6 +254,11 @@ export interface UnifiedRightPanelProps {
         name: string;
         liveRepoCount: number;
         baseUrl?: string;
+        /** Members in group order; undefined while loading. Feeds the Git tab's Switch repository submenu. */
+        members?: readonly RepoGroupMember[];
+        /** The group's remembered Git member (`repoGroupGitMemberState`), and its setter. */
+        preferredGitMemberId?: string | null;
+        onPreferGitMember?: (memberId: string) => void;
     };
     /** The host's app dispatch; Git tab "Open" publishes Git routes with it and is hidden without it. */
     appDispatch?: (action: AppAction) => void;
@@ -454,6 +460,13 @@ export function UnifiedRightPanel({
         // An unchanged view does not refocus the Git tab, so show it explicitly.
         return { ...source, open: (owner, commit) => { activate(tab.id); source.open(owner, commit); } };
     }, [activate, appDispatch, repoGroup, targetOptions, workspaceId, workspaceOwner]);
+    // A group's Git tab switches member in place from its context menu, with the
+    // same rules and remembered preference as the Git toolbar's member picker.
+    const gitSwitchSourceFor = useCallback((tab: UnifiedPanelTab): UnifiedPanelGitSwitchSource | null => (
+        tab.ownerWorkspaceId === workspaceId && repoGroup?.onPreferGitMember
+            ? gitTabSwitchSource(tab, repoGroup.members, repoGroup.preferredGitMemberId ?? null, repoGroup.onPreferGitMember)
+            : null
+    ), [repoGroup?.members, repoGroup?.preferredGitMemberId, repoGroup?.onPreferGitMember, workspaceId]);
     const targetLabel = useMemo(
         () => targetOptions.find(option => option.workspaceId === target)?.label,
         [targetOptions, target],
@@ -2416,6 +2429,7 @@ export function UnifiedRightPanel({
                         openToSide: splitEnabled,
                     })}
                     gitOpenSource={gitOpenSourceFor}
+                    gitSwitchSource={gitSwitchSourceFor}
                     onMenuAction={handleTabMenuAction}
                     onTabDragChange={handleTabDragChange}
                     contextDragPayload={tab => tab.kind === 'file' && isSessionContextAttachmentsEnabled()
