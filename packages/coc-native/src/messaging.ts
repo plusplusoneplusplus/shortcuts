@@ -172,6 +172,14 @@ export class WhatsAppConnector implements MessagingConnector {
     listTargets(options?: MessagingRequestOptions): Promise<MessagingTarget[]> {
         return this.request(this.native, id => this.native.listTargets(id), options);
     }
+    /** Participating WhatsApp groups, using the existing bot's public shape. */
+    async listGroups(options?: MessagingRequestOptions): Promise<Array<{ jid: string; name: string }>> {
+        return (await this.listTargets(options)).map(({ id, name }) => ({ jid: id, name }));
+    }
+    /** Creates a group once. An unknown outcome must never be automatically retried. */
+    createGroup(name: string, options?: MessagingRequestOptions): Promise<string> {
+        return this.resolveTarget(name, options);
+    }
     resolveTarget(spec: unknown, options?: MessagingRequestOptions): Promise<string> {
         const json = JSON.stringify(spec);
         if (json === undefined) return Promise.reject(new MessagingError('Invalid'));

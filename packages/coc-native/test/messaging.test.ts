@@ -36,6 +36,9 @@ describe('native messaging contract', () => {
         expect(existsSync(sessionDir)).toBe(false);
         await expect(value.send('123@g.us', 'hello', { replyToId: 'previous' })).rejects.toMatchObject({ code: 'Disconnected', delivery: 'NotAttempted', retryable: false });
         await expect(value.listTargets()).rejects.toMatchObject({ code: 'Disconnected' });
+        await expect(value.listGroups()).rejects.toMatchObject({ code: 'Disconnected', delivery: 'NotAttempted' });
+        await expect(value.createGroup('CoC')).rejects.toMatchObject({ code: 'Disconnected', delivery: 'NotAttempted' });
+        await expect(value.createGroup('  ')).rejects.toMatchObject({ code: 'Invalid', delivery: 'NotAttempted' });
         await value.stop();
         await value.stop();
     });
@@ -100,8 +103,8 @@ describe('messaging event and cancellation boundary', () => {
             start = vi.fn(async () => { this.generation++; });
             stop = vi.fn(async () => { this.generation++; });
             send = vi.fn(async () => 'sent');
-            listTargets = vi.fn(async () => []);
-            resolveTarget = vi.fn(async () => '123@g.us');
+            listTargets = vi.fn(async (): Promise<Bindings.MessagingTarget[]> => []);
+            resolveTarget = vi.fn(async (_requestId: number, _specJson: string) => '123@g.us');
             sendMedia = vi.fn(async () => 'media');
             react = vi.fn(async () => {});
             getStatus = () => 'connected';
@@ -122,6 +125,70 @@ describe('messaging event and cancellation boundary', () => {
         const value = connector('unused', { onMessage, ...extra });
         return { value, onMessage, native: instance, emit: (event: Partial<Bindings.NativeMessagingEvent>) => callback({ generation: instance.generation, kind: 'message', ...event } as Bindings.NativeMessagingEvent) };
     }
+    it('preserves explicit group listing and creation APIs through the shared native contract', async () => {
+        const { value, native } = synthetic();
+        await value.start();
+        native.listTargets.mockResolvedValue([
+            { id: '123@g.us', name: 'CoC' }, { id: '456@g.us', name: 'Other repository' },
+        ]);
+        await expect(value.listGroups()).resolves.toEqual([
+            { jid: '123@g.us', name: 'CoC' }, { jid: '456@g.us', name: 'Other repository' },
+        ]);
+        await expect(value.createGroup('New group')).resolves.toBe('123@g.us');
+        expect(native.listTargets).toHaveBeenCalledOnce();
+        expect(native.resolveTarget).toHaveBeenCalledExactlyOnceWith(expect.any(Number), JSON.stringify('New group'));
+    });
+    it('discards retry permission and never replays group creation with an unknown outcome', async () => {
+        const { value, native } = synthetic();
+        await value.start();
+        native.resolveTarget.mockRejectedValue(new Error('[messaging]' + JSON.stringify({
+            code: 'Send', delivery: 'Unknown', retryable: true, retryAfterMs: 1000,
+        })));
+        await expect(value.createGroup('CoC')).rejects.toMatchObject({
+            code: 'Send', delivery: 'Unknown', retryable: false, retryAfterMs: undefined,
+        });
+        expect(native.resolveTarget).toHaveBeenCalledOnce();
+    });
+    it('cancels only the pending group creation and ignores its late result', async () => {
+        const { value, native } = synthetic();
+        await value.start();
+        const controller = new AbortController();
+        controller.abort();
+        await expect(value.createGroup('Before dispatch', { signal: controller.signal })).rejects.toMatchObject({
+            code: 'Cancelled', delivery: 'NotAttempted', retryable: false,
+        });
+        expect(native.resolveTarget).not.toHaveBeenCalled();
+        let release!: (id: string) => void;
+        native.resolveTarget.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+        const pending = new AbortController();
+        const creating = value.createGroup('CoC', { signal: pending.signal });
+        const failure = expect(creating).rejects.toMatchObject({ code: 'Cancelled', delivery: 'Unknown', retryable: false });
+        const requestId = native.resolveTarget.mock.calls[0][0];
+        pending.abort();
+        await failure;
+        expect(native.cancel).toHaveBeenCalledExactlyOnceWith(requestId);
+        release('late-group@g.us');
+        await expect(value.listGroups()).resolves.toEqual([]);
+        await expect(value.send('original@g.us', 'still connected')).resolves.toBe('sent');
+        expect(native.resolveTarget).toHaveBeenCalledOnce();
+    });
+    it('times out group creation without retrying and suppresses late success', async () => {
+        const { value, native } = synthetic();
+        await value.start();
+        vi.useFakeTimers();
+        try {
+            let release!: (id: string) => void;
+            native.resolveTarget.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+            const creating = value.createGroup('CoC', { timeoutMs: 100 });
+            const failure = expect(creating).rejects.toMatchObject({ code: 'Timeout', delivery: 'Unknown', retryable: false });
+            await vi.advanceTimersByTimeAsync(100);
+            await failure;
+            release('late-group@g.us');
+            await vi.runAllTimersAsync();
+            expect(native.resolveTarget).toHaveBeenCalledOnce();
+            expect(native.cancel).toHaveBeenCalledExactlyOnceWith(native.resolveTarget.mock.calls[0][0]);
+        } finally { vi.useRealTimers(); }
+    });
     it('exposes only the active paired account and revokes identity synchronously on stop and disposal', async () => {
         const { value, native } = synthetic();
         expect(value.getMirrorAccountKey()).toBeUndefined();
