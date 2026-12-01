@@ -21,6 +21,7 @@ const ralphSessionMock = vi.fn();
 const resumeRalphSessionMock = vi.fn();
 const continueRalphSessionMock = vi.fn();
 const submitRalphPrMock = vi.fn();
+const stopRalphSessionMock = vi.fn();
 const { mockModalSelection } = vi.hoisted(() => ({
     mockModalSelection: vi.fn(),
 }));
@@ -32,6 +33,7 @@ vi.mock('../../../../src/server/spa/client/react/api/cocClient', () => ({
             resumeRalphSession: resumeRalphSessionMock,
             continueRalphSession: continueRalphSessionMock,
             submitRalphPr: submitRalphPrMock,
+            stopRalphSession: stopRalphSessionMock,
         },
     }),
 }));
@@ -236,6 +238,32 @@ describe('RalphWorkflowPaneContainer', () => {
         await waitFor(() => expect(screen.getByTestId('ralph-workflow-pane')).toBeTruthy());
         fireEvent.click(screen.getByTestId('ralph-workflow-close'));
         expect(onClose).toHaveBeenCalled();
+    });
+
+    it('Stop session from the status view stops the owner workspace session and refreshes', async () => {
+        stopRalphSessionMock.mockReset();
+        stopRalphSessionMock.mockResolvedValue({ stopped: true });
+        const record = makeRecord({
+            workspaceId: 'member-1',
+            phase: 'awaiting-input',
+            completedAt: undefined,
+            terminalReason: undefined,
+            pendingInput: {
+                iteration: 2,
+                requestedAt: new Date().toISOString(),
+                request: { context: 'Proceed?', questions: [{ question: 'Proceed?', type: 'confirm', recommendation: 'yes' }] },
+            },
+        });
+        ralphSessionMock.mockResolvedValue({ record, sections: [] });
+        render(<RalphWorkflowPaneContainer workspaceId="member-1" sessionId="sess-1" onClose={() => {}} />);
+        await waitFor(() => expect(screen.getByTestId('ralph-awaiting-input-stop')).toBeTruthy());
+        const fetchesBefore = ralphSessionMock.mock.calls.length;
+
+        fireEvent.click(screen.getByTestId('ralph-awaiting-input-stop'));
+
+        await waitFor(() => expect(stopRalphSessionMock).toHaveBeenCalledWith('member-1', 'sess-1'));
+        await waitFor(() => expect(ralphSessionMock.mock.calls.length).toBeGreaterThan(fetchesBefore));
+        expect(ralphSessionMock).toHaveBeenLastCalledWith('member-1', 'sess-1');
     });
 
     it('passes the resolved Resume AI selection to the coc-client request', async () => {
