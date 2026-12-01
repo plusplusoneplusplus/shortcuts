@@ -398,3 +398,48 @@ test('Teams SDK shares the native workspace, lockfile, and release validation', 
     assert.match(jobBlock(release, 'build-native'),
         /cargo test --locked --manifest-path packages\/coc-native\/rust\/Cargo\.toml[^\n]* -p teams\b/);
 });
+
+// Native WhatsApp consumers must be checked on the same target runners as the
+// addon. Root test:packages omits these workspaces, so smoke startup alone does
+// not exercise migration, ownership or uncertain-delivery regressions.
+test('messaging consumer regressions run on all three native platforms', () => {
+    const job = jobBlock(ci, 'forge-test');
+    assert.match(job, /runs-on: \$\{\{ matrix\.os \}\}/);
+    assert.match(job, /os: \[ubuntu-latest, macos-15, windows-latest\]/);
+    assert.match(job, /needs: \[coc-native\]/);
+    const gate = jobBlock(ci, 'ci');
+    assert.match(gate, /needs: \[[^\n]*\bforge-test\b/);
+    assert.ok(gate.includes('[forge-test]="${{ needs.forge-test.result }}"'));
+});
+
+test('messaging consumer builds and tests follow the matching addon and dependencies', () => {
+    const job = jobBlock(ci, 'forge-test');
+    const steps = job.split(/(?=^      - name: )/m);
+    const findStep = (name) => {
+        const index = steps.findIndex(step => step.startsWith(`      - name: ${name}\n`));
+        assert.notEqual(index, -1, `missing step: ${name}`);
+        return index;
+    };
+    const forge = findStep('Build forge package');
+    const download = findStep('Download the addon');
+    const build = findStep('Build messaging consumers');
+    const connector = findStep('Run connector contracts and regressions');
+    const container = findStep('Run container messaging regressions');
+    assert.match(steps[download], /uses: actions\/download-artifact@v4/);
+    assert.ok(steps[download].includes('name: coc-native-${{ matrix.os }}'));
+    assert.match(steps[download], /path: packages\/coc-native/);
+    assert.ok(forge < build && download < build && build < connector && build < container);
+    assert.match(steps[build], /run: npm run build -w packages\/coc-connector -w packages\/coccontainer\n/);
+    assert.match(steps[connector], /run: npm run test:run -w packages\/coc-connector\n/);
+    assert.match(steps[container], /run: npm run test:run -w packages\/coccontainer -- test\/messaging test\/server\/messaging-config\.test\.ts test\/server\/messaging-routes\.test\.ts test\/config\.test\.ts\n/);
+    for (const index of [forge, download, build, connector, container]) {
+        assert.doesNotMatch(steps[index], /^        (?:if|continue-on-error):/m,
+            'consumer validation and its prerequisites must run and fail normally on every platform');
+    }
+});
+
+test('messaging workflow guard and connector type contract stay in required checks', () => {
+    assert.match(jobBlock(ci, 'workflow-policy-test'), /node --test [^\n]*scripts\/native-addon-workflow\.test\.mjs/);
+    const pkg = JSON.parse(readFileSync(new URL('../packages/coc-connector/package.json', import.meta.url), 'utf8'));
+    assert.equal(pkg.scripts['test:run'], 'npm run test:types && vitest run');
+});
