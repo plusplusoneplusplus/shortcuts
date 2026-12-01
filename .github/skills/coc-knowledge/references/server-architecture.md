@@ -492,7 +492,11 @@ and explicit chat IDs. Missing bindings never fall back to Global. The separate 
 bridge and WhatsApp routing stay independent. Container WhatsApp mappings, global
 sessions and push watermarks use `messaging/whatsapp/native/messaging.db` under its
 data directory. The original `messaging.db` remains untouched by WhatsApp and serves
-Teams; native routing starts empty and persists across restarts. Container saved
+Teams; native routing starts empty and persists across restarts. The first verified
+native account pins the routing store. Missing identity, storage failures or a different
+paired account pause inbound/outbound routing and group creation; the status surface
+explains the failure. Repair retains the account pin and uncertain delivery admissions,
+so only the original account resumes that store. Container saved
 setup lives under `messaging.whatsapp.native` in `config.yaml`; top-level WhatsApp
 settings stay inactive. Explicit programmatic overrides can configure fresh setup.
 Auth is fixed to `messaging/whatsapp/native/auth` under the resolved data directory;

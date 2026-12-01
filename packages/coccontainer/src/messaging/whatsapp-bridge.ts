@@ -40,6 +40,7 @@ export class WhatsAppBridge {
     private groupCreation: AbortController | null = null;
     private outboundLifetime = new AbortController();
     private lifecycleVersion = 0;
+    private accountError: string | null = null;
     private nativeCleanup: Promise<void> | null = null;
     private _processingLocks = new Set<string>();
     private _workspaceNameCache = new Map<string, string>();
@@ -66,12 +67,34 @@ export class WhatsAppBridge {
         }
     }
 
+    /** Missing identity, persistence failure or a different account cannot activate saved routes. */
+    private acceptsAccount(): boolean {
+        if (!this.bot || !this.store || this.bot.getStatus() !== 'connected') return false;
+        try {
+            const key = this.bot.getMirrorAccountKey();
+            if (!key?.trim()) {
+                this.accountError = 'WhatsApp account identity is unavailable. Routing is paused.';
+                return false;
+            }
+            if (!this.store.acceptsWhatsAppAccount(key)) {
+                this.accountError = 'WhatsApp account differs from saved routing. Re-pair the original account to resume.';
+                return false;
+            }
+            this.accountError = null;
+            return true;
+        } catch {
+            this.accountError = 'WhatsApp account verification failed. Routing is paused.';
+            return false;
+        }
+    }
+
     async start(): Promise<void> {
         if (this.bot) return;
         const version = ++this.lifecycleVersion;
         if (this.nativeCleanup) await this.nativeCleanup;
         if (version !== this.lifecycleVersion) return;
         this.outboundLifetime = new AbortController();
+        this.accountError = null;
         const signal = this.outboundLifetime.signal;
         this.checkAuthPath();
         this.store ??= new MessagingStore(this.opts.dataDir, 'whatsapp');
@@ -83,7 +106,7 @@ export class WhatsAppBridge {
                 if (!signal.aborted && this.bot === bot) return this.onInboundMessage(msg);
             },
             onStatusChange: (status) => {
-                if (status === 'connected' && !signal.aborted && this.bot === bot) {
+                if (status === 'connected' && !signal.aborted && this.bot === bot && this.acceptsAccount()) {
                     void this.ensureGroup();
                 }
             },
@@ -97,6 +120,7 @@ export class WhatsAppBridge {
         }
         if (signal.aborted || this.bot !== bot) return;
 
+        if (bot.getStatus() === 'connected') this.acceptsAccount();
         this.wsHandler = (msg) => this.onWsMessage(msg);
         this.opts.wsRelay.on('message', this.wsHandler);
     }
@@ -141,7 +165,7 @@ export class WhatsAppBridge {
             enabled: true,
             status: this.bot?.getNativeStatus() ?? 'disconnected',
             qr: this.bot?.getLastQR() ?? null,
-            error: this.bot?.getLastError() ?? (!this.opts.config.groupJid && !this.groupCreation
+            error: this.accountError ?? this.bot?.getLastError() ?? (!this.opts.config.groupJid && !this.groupCreation
                 && this.store?.hasGroupCreation()
                 ? 'Group creation outcome needs review. Select an existing WhatsApp group.' : null),
             groupJid: this.opts.config.groupJid,
@@ -191,11 +215,11 @@ export class WhatsAppBridge {
     private async ensureGroup(): Promise<void> {
         const bot = this.bot;
         const store = this.store;
-        if (this.groupCreation || !bot || !store || this.opts.config.groupJid) return;
+        if (this.groupCreation || !bot || !store || this.opts.config.groupJid || !this.acceptsAccount()) return;
         const request = new AbortController();
         this.groupCreation = request;
         const active = () => !request.signal.aborted && this.bot === bot && this.store === store
-            && !this.opts.config.groupJid;
+            && !this.opts.config.groupJid && this.acceptsAccount();
         const groupName = `${this.opts.config.userName || 'CoC'} CoC Chat Group`;
         try {
             for (let attempt = 0; attempt < 3; attempt++) {
@@ -274,7 +298,7 @@ export class WhatsAppBridge {
         const bot = this.bot;
         const store = this.store;
         const signal = this.outboundLifetime.signal;
-        const active = () => !signal.aborted && this.bot === bot && this.store === store;
+        const active = () => !signal.aborted && this.bot === bot && this.store === store && this.acceptsAccount();
         if (!active()) return;
 
         let parsed: Record<string, unknown>;
@@ -437,7 +461,7 @@ export class WhatsAppBridge {
         const store = this.store;
         const bot = this.bot;
         const signal = this.outboundLifetime.signal;
-        const active = () => !signal.aborted && this.store === store && this.bot === bot;
+        const active = () => !signal.aborted && this.store === store && this.bot === bot && this.acceptsAccount();
         if (!store || !bot || !active()) return;
 
         try {

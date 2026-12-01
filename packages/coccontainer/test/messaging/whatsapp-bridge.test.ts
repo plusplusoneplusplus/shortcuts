@@ -30,6 +30,7 @@ vi.mock('@plusplusoneplusplus/coc-connector/whatsapp', async (importOriginal) =>
             send = vi.fn().mockResolvedValue('wamid.out-001');
             createGroup = vi.fn().mockResolvedValue('created@g.us');
             getStatus = vi.fn().mockReturnValue('connected');
+            getMirrorAccountKey = vi.fn().mockReturnValue('account-one');
             getNativeStatus = vi.fn().mockReturnValue('qr-pending');
             getLastQR = vi.fn().mockReturnValue('fresh-qr');
             getLastError = vi.fn().mockReturnValue(null);
@@ -113,6 +114,105 @@ describe('WhatsAppBridge', () => {
     afterEach(async () => {
         await new Promise(r => setTimeout(r, 50));
         try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* Windows EBUSY */ }
+    });
+
+    it.each(['missing', 'different', 'storage failure'])('blocks inbound routes and group creation with %s identity evidence', async reason => {
+        const bridge = new WhatsAppBridge(opts);
+        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        try {
+            await bridge.start();
+            const store = (bridge as any).store as MessagingStore;
+            for (const workspace of ['ws-one', 'ws-two']) {
+                store.bindMessage(workspace, workspace, 'agent-a', workspace, workspace);
+            }
+            store.setGlobalSession('group@g.us', 'old-global', 'agent-a');
+            const bot = lastBot() as any;
+            if (reason === 'storage failure') {
+                vi.spyOn(store, 'acceptsWhatsAppAccount').mockImplementation(() => { throw new Error('private storage details'); });
+            } else {
+                bot.getMirrorAccountKey.mockReturnValue(reason === 'missing' ? undefined : 'account-two');
+            }
+            for (const workspace of ['ws-one', 'ws-two']) {
+                await bot.opts.onMessage({ senderJid: 'group@g.us', messageId: workspace, text: 'Continue', quotedMessageId: workspace });
+            }
+            await bot.opts.onMessage({ senderJid: 'group@g.us', messageId: 'global', text: '[global] Continue' });
+            opts.config.groupJid = undefined;
+            bot.opts.onStatusChange('connected');
+            await (bridge as any).ensureGroup();
+            expect(fetchSpy).not.toHaveBeenCalled();
+            expect(bot.createGroup).not.toHaveBeenCalled();
+            expect(bridge.getWhatsAppStatus().error).toMatch(/account/);
+            expect(bridge.getWhatsAppStatus().error).not.toContain('private');
+            expect(store.hasGroupCreation()).toBe(false);
+        } finally {
+            await bridge.stop();
+            fetchSpy.mockRestore();
+        }
+    });
+
+    it('rejects a late global-session result after paired identity changes', async () => {
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        let finish!: (response: Response) => void;
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+        try {
+            const pending = lastBot().opts.onMessage({ senderJid: 'group@g.us', messageId: 'new', text: '[global] Start' });
+            (lastBot() as any).getMirrorAccountKey.mockReturnValue('account-two');
+            finish(new Response(JSON.stringify({ id: 'late-global' })));
+            await pending;
+            expect((bridge as any).store.getGlobalSession('group@g.us')).toBeNull();
+            expect(fetchSpy).toHaveBeenCalledOnce();
+        } finally {
+            await bridge.stop();
+            fetchSpy.mockRestore();
+        }
+    });
+
+    it('retains uncertain group admission when identity changes during creation', async () => {
+        opts.config.groupJid = undefined;
+        const bridge = new WhatsAppBridge(opts);
+        await bridge.start();
+        try {
+            const bot = lastBot() as any;
+            let finish!: (jid: string) => void;
+            bot.createGroup.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+            const pending = (bridge as any).ensureGroup();
+            bot.getMirrorAccountKey.mockReturnValue('account-two');
+            finish('late-group@g.us');
+            await pending;
+            expect(opts.config.groupJid).toBeUndefined();
+            expect((bridge as any).store.hasGroupCreation()).toBe(true);
+            bot.getMirrorAccountKey.mockReturnValue('account-one');
+            await (bridge as any).ensureGroup();
+            expect(bot.createGroup).toHaveBeenCalledOnce();
+        } finally {
+            await bridge.stop();
+        }
+    });
+
+    it('preserves the account pin and uncertain admissions through repair and restart', async () => {
+        let bridge = new WhatsAppBridge(opts);
+        try {
+            await bridge.start();
+            const store = (bridge as any).store as MessagingStore;
+            store.claimGroupCreation();
+            store.claimWhatsAppDelivery('owner', 0, 0);
+            await bridge.reconnect();
+            (lastBot() as any).getMirrorAccountKey.mockReturnValue('account-two');
+            await (bridge as any).ensureGroup();
+            expect((lastBot() as any).createGroup).not.toHaveBeenCalled();
+            expect(bridge.getWhatsAppStatus().error).toContain('Re-pair the original account');
+            await bridge.stop();
+            bridge = new WhatsAppBridge(opts);
+            await bridge.start(); // Original account can resume, without resetting delivery evidence.
+            const restored = (bridge as any).store as MessagingStore;
+            expect(bridge.getWhatsAppStatus().error).toContain('Group creation outcome');
+            expect(restored.claimWhatsAppDelivery('owner', 0, 0)).toBe(false);
+            expect(restored.hasGroupCreation()).toBe(true);
+            expect(restored.acceptsWhatsAppAccount('account-two')).toBe(false);
+        } finally {
+            await bridge.stop();
+        }
     });
 
     it('should start and attach WS listener', async () => {
@@ -584,6 +684,27 @@ describe('WhatsAppBridge', () => {
                 { role: 'assistant', content: 'Reply' },
             ] } }));
         }
+
+        it('rejects a delayed fetch after account replacement and blocks subsequent outbound reads', async () => {
+            const bridge = new WhatsAppBridge(opts);
+            await bridge.start();
+            let finish!: (response: Response) => void;
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+            try {
+                const pending = (bridge as any).onWsMessage(update());
+                (lastBot() as any).getMirrorAccountKey.mockReturnValue('account-two');
+                finish(turns());
+                await pending;
+                await (bridge as any).onWsMessage(update('ws-b'));
+                expect(fetchSpy).toHaveBeenCalledOnce();
+                expect(lastBot().send).not.toHaveBeenCalled();
+                expect((bridge as any).store.getWatermark(JSON.stringify(['agent-a', 'ws-a', 'same-process']))).toBe(0);
+                expect(bridge.getWhatsAppStatus().error).toContain('Re-pair the original account');
+            } finally {
+                await bridge.stop();
+                fetchSpy.mockRestore();
+            }
+        });
 
         it('keeps equal process IDs independent across agents and repositories', async () => {
             const bridge = new WhatsAppBridge(opts);
