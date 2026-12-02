@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
@@ -90,6 +90,16 @@ describe('Chat Pad process routes', () => {
         const retry = await put({ rows: current.rows, note: 'unsaved draft', expectedRevision: current.revision });
         expect(retry.status).toBe(200);
         expect(retry.body).toMatchObject({ note: 'unsaved draft', revision: 3 });
+    });
+
+    it('emits pad-updated for successful user saves only', async () => {
+        const emit = vi.spyOn(store, 'emitProcessEvent');
+        const saved = (await put(input())).body;
+        expect(emit).toHaveBeenCalledTimes(1);
+        expect(emit).toHaveBeenCalledWith('chat-a', { type: 'pad-updated', padUpdate: { ...saved, editor: 'user', changedRowIds: [] } });
+        expect((await put(input('stale', 0))).status).toBe(409);
+        expect((await put({ rows: [{ key: '', value: 'x' }], note: '', expectedRevision: 1 })).status).toBe(400);
+        expect(emit).toHaveBeenCalledTimes(1);
     });
 
     it('scopes access to the owner and isolates chat and repo-group pads', async () => {

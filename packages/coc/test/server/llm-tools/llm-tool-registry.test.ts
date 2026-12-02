@@ -235,7 +235,7 @@ describe('getEffectiveLlmToolRegistry', () => {
         const names = getEffectiveLlmToolRegistry({ cronEnabled: true, canvasEnabled: true, canvasExtensionsEnabled: true, kustoEnabled: true, llmToolSystemOneEnabled: true, browserControlEnabled: true }).map(t => t.name);
         expect(names).toContain('scheduleWakeup');
         // Should equal the full registry length when all flags on
-        expect(getEffectiveLlmToolRegistry({ cronEnabled: true, canvasEnabled: true, canvasExtensionsEnabled: true, kustoEnabled: true, llmToolSystemOneEnabled: true, browserControlEnabled: true, toolScriptingEnabled: true, queryPullRequestToolEnabled: true })).toHaveLength(LLM_TOOL_REGISTRY.length);
+        expect(getEffectiveLlmToolRegistry({ cronEnabled: true, canvasEnabled: true, canvasExtensionsEnabled: true, kustoEnabled: true, llmToolSystemOneEnabled: true, browserControlEnabled: true, toolScriptingEnabled: true, queryPullRequestToolEnabled: true, chatPadEnabled: true })).toHaveLength(LLM_TOOL_REGISTRY.length);
     });
 
     it('no longer advertises the removed excalidraw tools regardless of flags', async () => {
@@ -247,8 +247,8 @@ describe('getEffectiveLlmToolRegistry', () => {
 
     it('returns registry minus feature-gated entries when all off', async () => {
         const { getEffectiveLlmToolRegistry } = await import('../../../src/server/llm-tools/llm-tool-registry');
-        // Wakeup, three canvas tools, three installed-extension tools, three Kusto tools, System One, browser, run_tool_script, mcp_call and query_pull_request are feature-gated.
-        expect(getEffectiveLlmToolRegistry({ cronEnabled: false, canvasEnabled: false, kustoEnabled: false, llmToolSystemOneEnabled: false })).toHaveLength(LLM_TOOL_REGISTRY.length - 15);
+        // Wakeup, three canvas tools, three installed-extension tools, three Kusto tools, System One, browser, run_tool_script, mcp_call, query_pull_request and pad_set are feature-gated.
+        expect(getEffectiveLlmToolRegistry({ cronEnabled: false, canvasEnabled: false, kustoEnabled: false, llmToolSystemOneEnabled: false })).toHaveLength(LLM_TOOL_REGISTRY.length - 16);
     });
 
     it('hides browser by default and includes it only when its live flag is enabled', async () => {

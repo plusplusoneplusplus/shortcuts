@@ -28,6 +28,7 @@ import {
     buildSystemOneToolsAddon,
     type SystemOneAddonDeps,
     buildQueryPullRequestToolsAddon,
+    buildPadToolsAddon,
     buildSendToConversationAddon,
     buildFollowUpSuggestionsAddon,
     buildCronToolsAddon,
@@ -100,6 +101,9 @@ export interface ChatToolBundleOptions {
     includeQueryPullRequestTool?: boolean;
     /** Overrides the `features.queryPullRequestTool` config flag (used by tests). */
     queryPullRequestToolEnabled?: boolean;
+    includePadTool?: boolean;
+    /** Overrides the `features.chatPad` config flag (used by tests). */
+    padToolEnabled?: boolean;
     /**
      * `create_pull_request` wiring. Pass it only for write-capable (autopilot /
      * Ralph) turns — absent → the tool is not offered (ask mode).
@@ -288,6 +292,16 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
             options.workspaceId,
             options.processId,
             options.queryPullRequestToolEnabled !== undefined ? { enabled: options.queryPullRequestToolEnabled } : undefined,
+        ));
+    }
+
+    if (options.includePadTool !== false && !options.sentinelPrOutcomeReview) {
+        addons.push(buildPadToolsAddon(
+            options.dataDir,
+            options.store,
+            options.workspaceId,
+            options.processId,
+            options.padToolEnabled !== undefined ? { enabled: options.padToolEnabled } : undefined,
         ));
     }
 

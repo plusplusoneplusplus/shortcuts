@@ -22,7 +22,7 @@ import {
 } from '../core/api-handler';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { handleAPIError, missingFields, notFound, badRequest, internalError, APIError } from '../errors';
-import { handleProcessStream, emitPendingMessageAdded } from '../streaming/sse-handler';
+import { handleProcessStream, emitPendingMessageAdded, emitPadUpdated } from '../streaming/sse-handler';
 import { saveImagesToTempFiles, isImageDataUrl } from '../core/image-utils';
 import { processMessageAttachments } from '../core/attachment-utils';
 import { MirrorAttachmentError } from '../messaging/sentinel-mirror-attachments';
@@ -253,6 +253,7 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
                     sendJSON(res, 409, { error: 'Chat Pad has changed. Reload before saving.', code: 'revision-conflict', ...result.pad });
                     return;
                 }
+                emitPadUpdated(store, target.processId, { ...result.pad, editor: 'user', changedRowIds: [] });
                 return result.pad;
             } catch (error) {
                 if (error instanceof PadValidationError) return void handleAPIError(res, badRequest(error.message));

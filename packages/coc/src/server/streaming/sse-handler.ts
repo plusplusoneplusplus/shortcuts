@@ -17,6 +17,7 @@ import { backgroundTasksRegistry, type BackgroundTasksRegistry } from './backgro
 import { readActiveProviderSession } from '../processes/active-provider-session';
 import { projectBotControl } from '../processes/bot-control-read-model';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { ChatPad, PadEditor } from '../pad/pad-store';
 
 // ============================================================================
 // SSE Event Payload Types
@@ -72,6 +73,13 @@ export interface CanvasUpdatedPayload {
     title: string;
     revision: number;
     editor: 'ai' | 'user';
+}
+
+/** Fired after every Chat Pad write; carries the whole pad so open views need no refetch. */
+export interface PadUpdatedPayload extends ChatPad {
+    editor: PadEditor;
+    /** Rows the write added or changed (empty for deletes and user saves). */
+    changedRowIds: string[];
 }
 
 /**
@@ -133,6 +141,14 @@ export function emitCanvasUpdated(store: ProcessStore, processId: string, payloa
     } as unknown as ProcessOutputEvent);
 }
 
+/** Emit a `pad-updated` event on a process's SSE channel. */
+export function emitPadUpdated(store: ProcessStore, processId: string, payload: PadUpdatedPayload): void {
+    store.emitProcessEvent(processId, {
+        type: 'pad-updated',
+        padUpdate: payload,
+    } as unknown as ProcessOutputEvent);
+}
+
 /**
  * Emit a `warm-status` event on a process's SSE channel. Relayed to the SPA as a
  * `warm_status` SSE event carrying `{ status }` (AC-01). The {@link WarmStatusBridge}
@@ -166,6 +182,7 @@ export function emitWarmStatus(store: ProcessStore, processId: string, status: W
  *   event: background-tasks  → { backgroundAgents, backgroundShells, backgroundTotalActive, backgroundWaitingForDrain }
  *   event: ralph-grill-planning → { status, depth, agentCount, agents, message, warnings }
  *   event: canvas-updated    → { canvasId, title, revision, editor }
+ *   event: pad-updated       → { rows, note, revision, editor, changedRowIds }
  *   event: warm_status       → { status: 'warming' | 'warm' | 'active' | 'cold' }
  *   event: status             → { status, result?, error?, duration? }
  *   event: done               → { processId }
@@ -399,6 +416,11 @@ export async function handleProcessStream(
             const canvasUpdate = (event as { canvasUpdate?: CanvasUpdatedPayload }).canvasUpdate;
             if (canvasUpdate) {
                 writeNamedEvent(res, 'canvas-updated', canvasUpdate);
+            }
+        } else if (eventType === 'pad-updated') {
+            const padUpdate = (event as { padUpdate?: PadUpdatedPayload }).padUpdate;
+            if (padUpdate) {
+                writeNamedEvent(res, 'pad-updated', padUpdate);
             }
         } else if (eventType === 'warm-status') {
             const warmStatus = (event as { warmStatus?: WarmStatus }).warmStatus;

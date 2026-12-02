@@ -45,6 +45,7 @@ import { createSuggestFollowUpsTool, SENTINEL_NEXT_STEPS_GUIDANCE } from '../llm
 import { createTavilyWebSearchTool } from '../llm-tools/tavily-web-search-tool';
 import { createCreatePullRequestTool, type CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { createQueryPullRequestTool, type QueryPullRequestToolDeps } from '../llm-tools/query-pull-request-tool';
+import { createPadSetTool } from '../llm-tools/pad-tools';
 import { tagBlock, tagGuidanceSuffix } from './prompt-tags';
 import type { ChatMode, ChatPayload, ChatProvider, DreamRunPayload, ForEachGenerationContext, MapReduceGenerationContext, PrClassificationPayload, RunScriptPayload } from '../tasks/task-types';
 import {
@@ -763,6 +764,32 @@ export function buildQueryPullRequestToolsAddon(
     }
 
     const { tool } = createQueryPullRequestTool({ dataDir, workspaceId, processId, createClient: opts?.createClient });
+    // No prose suffix — the tool description carries its own guidance.
+    return { tools: [tool], suffix: '' };
+}
+
+// ============================================================================
+// Chat Pad (write-only; gated by features.chatPad)
+// ============================================================================
+
+export function buildPadToolsAddon(
+    dataDir: string | undefined,
+    store: ProcessStore | undefined,
+    workspaceId: string | undefined,
+    processId: string | undefined,
+    opts?: { enabled?: boolean },
+): { tools: Tool<any>[]; suffix: string } {
+    if (!dataDir || !workspaceId || !processId) {
+        return { tools: [], suffix: '' };
+    }
+
+    const enabled = opts?.enabled
+        ?? resolveConfig(path.join(dataDir, CONFIG_FILE_NAME)).features.chatPad;
+    if (!enabled) {
+        return { tools: [], suffix: '' };
+    }
+
+    const { tool } = createPadSetTool({ dataDir, workspaceId, processId, processStore: store });
     // No prose suffix — the tool description carries its own guidance.
     return { tools: [tool], suffix: '' };
 }
