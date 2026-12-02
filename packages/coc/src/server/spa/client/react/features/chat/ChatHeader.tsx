@@ -125,6 +125,8 @@ export interface ChatHeaderProps {
     pinPending?: boolean;
     /** Toggles the conversation pin; omit to hide the action (no persisted process yet). */
     onTogglePin?: () => void;
+    /** Reopens a hidden or empty Chat Pad; omit when the pad feature is off. */
+    onShowPad?: () => void;
 }
 
 /** Build overflow menu items based on what's hidden at the current container tier */
@@ -163,6 +165,7 @@ export function buildOverflowItems(
         isPinned?: boolean;
         pinPending?: boolean;
         onTogglePin?: () => void;
+        onShowPad?: () => void;
     },
 ): OverflowMenuItem[] {
     // Rows are grouped (conversation → export → CLI → window); the menu draws a
@@ -181,6 +184,16 @@ export function buildOverflowItems(
             icon: props.isPinned ? <UnpinIcon /> : <PinIcon />,
             onClick: props.onTogglePin,
             disabled: props.pinPending,
+        });
+    }
+
+    // Show pad — every tier; reopens a closed or empty Chat Pad.
+    if (props.onShowPad) {
+        conversation.push({
+            key: 'show-pad',
+            label: 'Show pad',
+            icon: <NoteIcon />,
+            onClick: props.onShowPad,
         });
     }
 
@@ -378,6 +391,7 @@ export function ChatHeader({
     isPinned = false,
     pinPending = false,
     onTogglePin,
+    onShowPad,
 }: ChatHeaderProps) {
     const { isMobile } = useBreakpoint();
     const { isFloating } = useFloatingChats();
@@ -468,7 +482,8 @@ export function ChatHeader({
         isPinned,
         pinPending,
         onTogglePin,
-    }), [isPinned, pinPending, onTogglePin, tier, task, loading, turns, isPending, resumeSessionId, planPath, createdFiles, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, onLaunchInteractiveResume, onCopyResumeCommand, isFloating, wsId, onToggleSelecting, isSelecting, showScratchpadButton, onOpenScratchpad, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
+        onShowPad,
+    }), [isPinned, pinPending, onTogglePin, onShowPad, tier, task, loading, turns, isPending, resumeSessionId, planPath, createdFiles, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, onLaunchInteractiveResume, onCopyResumeCommand, isFloating, wsId, onToggleSelecting, isSelecting, showScratchpadButton, onOpenScratchpad, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <div

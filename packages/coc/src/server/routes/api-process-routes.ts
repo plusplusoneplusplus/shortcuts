@@ -22,7 +22,7 @@ import {
 } from '../core/api-handler';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { handleAPIError, missingFields, notFound, badRequest, internalError, APIError } from '../errors';
-import { handleProcessStream, emitPendingMessageAdded } from '../streaming/sse-handler';
+import { handleProcessStream, emitPendingMessageAdded, emitPadUpdated } from '../streaming/sse-handler';
 import { saveImagesToTempFiles, isImageDataUrl } from '../core/image-utils';
 import { processMessageAttachments } from '../core/attachment-utils';
 import { MirrorAttachmentError } from '../messaging/sentinel-mirror-attachments';
@@ -44,6 +44,7 @@ import {
 import type { FollowUpMessageInput } from '../processes/process-message-delivery-service';
 import type { ApiRouteContext } from './api-shared';
 import { createRoute, asString } from './route-utils';
+import { ChatPadStore, PadValidationError, type ReplacePadInput } from '../pad/pad-store';
 import { buildMetadataProcess, buildJobPreviewProcess } from '../processes/process-metadata-read-model';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import { textareaAnswerError } from '../shared/ask-user-textarea';
@@ -215,6 +216,51 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
     const projectProcess = (proc: AIProcess) => projectProcessBotControl(
         proc, ctx.getLiveFeatureFlags?.().botManagedConversationsEnabled === true,
     );
+
+    // Pad ownership comes from the resolved process, never from a client-supplied
+    // storage path. Use the canonical ID so queue_ aliases share one pad.
+    const padStore = dataDir ? new ChatPadStore(dataDir) : undefined;
+    const resolvePadTarget = async (req: http.IncomingMessage, res: http.ServerResponse, rawId: string) => {
+        if (!padStore || ctx.getLiveFeatureFlags?.().chatPadEnabled !== true) {
+            handleAPIError(res, new APIError(404, 'Chat Pad is disabled.', 'CHAT_PAD_DISABLED'));
+            return undefined;
+        }
+        const proc = await resolveProcess(store, decodeURIComponent(rawId), parseQueryParams(req.url || '/').workspaceId);
+        if (!proc || !proc.metadata?.workspaceId) {
+            handleAPIError(res, notFound('Process'));
+            return undefined;
+        }
+        return { processId: proc.id, workspaceId: proc.metadata.workspaceId };
+    };
+    routes.push(createRoute({
+        method: 'GET', pattern: /^\/api\/processes\/([^/]+)\/pad$/,
+        handler: async ({ req, res, match }) => {
+            const target = await resolvePadTarget(req, res, match[1]);
+            if (!target) return;
+            return padStore!.getPad(target.workspaceId, target.processId);
+        },
+    }));
+    routes.push(createRoute({
+        method: 'PUT', pattern: /^\/api\/processes\/([^/]+)\/pad$/,
+        handler: async ({ req, res, match }) => {
+            const target = await resolvePadTarget(req, res, match[1]);
+            if (!target) return;
+            const body = await parseBodyOrReject(req, res);
+            if (res.headersSent) return;
+            try {
+                const result = padStore!.replacePad(target.workspaceId, target.processId, body as ReplacePadInput);
+                if (!result.ok) {
+                    sendJSON(res, 409, { error: 'Chat Pad has changed. Reload before saving.', code: 'revision-conflict', ...result.pad });
+                    return;
+                }
+                emitPadUpdated(store, target.processId, { ...result.pad, editor: 'user', changedRowIds: [] });
+                return result.pad;
+            } catch (error) {
+                if (error instanceof PadValidationError) return void handleAPIError(res, badRequest(error.message));
+                throw error;
+            }
+        },
+    }));
 
     // GET /api/processes/summaries — Lightweight index-only process list (no file I/O per process)
     routes.push(createRoute({

@@ -1216,6 +1216,7 @@ timeout: 300
                 '  autoMemoryPromotion: true',
                 '  botManagedConversations: true',
                 '  focusedDiff: true',
+                '  chatPad: true',
                 '  diffContentSearch: true',
                 '  diffEngineToggle: true',
                 '  diffFilePicker: false',
@@ -1315,6 +1316,7 @@ timeout: 300
             const notFromFile = CONFIG_SOURCE_KEYS.filter((key) => result.sources[key] !== 'file');
             expect(notFromFile).toEqual([]);
             expect(result.resolved.features.diffContentSearch).toBe(true);
+            expect(result.resolved.features.chatPad).toBe(true);
             expect(result.resolved.features.diffEngineToggle).toBe(true);
             expect(result.resolved.canvasExtensions).toEqual({ enabled: true, singletonPerSession: false });
             expect(result.resolved.browserControl.enabled).toBe(true);
@@ -1650,6 +1652,7 @@ timeout: 300
                     "browserTabShortcuts": true,
                     "chatFolders": false,
                     "chatHistoryPaging": true,
+                    "chatPad": false,
                     "chatProviderSwitching": false,
                     "chatScopedBrowserTabs": false,
                     "chatStylePrompts": {},
@@ -1924,6 +1927,7 @@ timeout: 300
                   "features.browserTabShortcuts": "default",
                   "features.chatFolders": "default",
                   "features.chatHistoryPaging": "default",
+                  "features.chatPad": "default",
                   "features.chatProviderSwitching": "default",
                   "features.chatScopedBrowserTabs": "default",
                   "features.chatStylePrompts": "default",

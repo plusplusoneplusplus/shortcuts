@@ -27,6 +27,7 @@ import { createSystemOneTool } from '../../src/server/llm-tools/system-one-tool'
 import { createMcpScriptTools } from '../../src/server/llm-tools/mcp-script-tools';
 import { createRunToolScriptTool } from '../../src/server/llm-tools/run-tool-script-tool';
 import { createCanvasExtensionTools, type CanvasExtensionToolsDeps } from '../../src/server/llm-tools/canvas-extension-tools';
+import { createPadSetTool } from '../../src/server/llm-tools/pad-tools';
 import { createQueryPullRequestTool } from '../../src/server/llm-tools/query-pull-request-tool';
 
 /**
@@ -138,6 +139,7 @@ describe('schema mirror drift guard', () => {
         { name: 'recall_memory', parameters: createMemoryRecallTool({} as any).tool.parameters },
         { name: 'system_one', parameters: createSystemOneTool({} as any).tool.parameters },
         { name: 'run_tool_script', parameters: createRunToolScriptTool({ tools: [] }).tool.parameters },
+        { name: 'pad_set', parameters: createPadSetTool({ dataDir: '', workspaceId: 'workspace', processId: 'conversation' }).tool.parameters },
         { name: 'query_pull_request', parameters: createQueryPullRequestTool({} as any).tool.parameters },
     ];
 

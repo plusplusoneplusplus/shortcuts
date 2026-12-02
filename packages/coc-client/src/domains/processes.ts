@@ -49,6 +49,8 @@ import type {
   TurnArchiveResponse,
   TurnPinResponse,
   TurnRewindResponse,
+  ChatPad,
+  ChatPadUpdateRequest,
 } from '../contracts';
 import { ProcessSseClient } from '../realtime/sse';
 import type { CocRequestOptions, NormalizedCocClientOptions, ProcessStreamOptions, QueryPrimitive, RequestAdapter } from '../types';
@@ -419,6 +421,24 @@ export class ProcessesClient {
       method: 'PUT',
       query,
       body: { text },
+    });
+  }
+
+  /** Read a chat's Chat Pad; a chat without a pad returns an empty pad. */
+  getPad(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): Promise<ChatPad> {
+    return this.transport.request<ChatPad>(`/processes/${encodePathSegment(processId)}/pad`, { query });
+  }
+
+  /**
+   * Replace a chat's Chat Pad. A stale `expectedRevision` rejects with a
+   * `CocApiError` (status 409, code `revision-conflict`) whose `body` holds the
+   * current pad.
+   */
+  updatePad(processId: string, pad: ChatPadUpdateRequest, query?: Pick<ProcessListQuery, 'workspace'>): Promise<ChatPad> {
+    return this.transport.request<ChatPad>(`/processes/${encodePathSegment(processId)}/pad`, {
+      method: 'PUT',
+      query,
+      body: pad,
     });
   }
 

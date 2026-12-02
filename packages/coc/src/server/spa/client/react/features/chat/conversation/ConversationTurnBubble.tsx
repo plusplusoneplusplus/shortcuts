@@ -7,6 +7,7 @@ import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import { MarkdownView } from '../../../shared/MarkdownView';
 import { useInlineImageLightbox } from '../../../shared/useInlineImageLightbox';
 import { ToolCallView } from './tool-calls/ToolCallView';
+import { PadSetLine, isPadSetToolName } from './tool-calls/PadSetLine';
 import { getResponseSize } from './tool-calls/toolCallRenderModel';
 import { JsonResponseView } from '../../../ui/JsonResponseView';
 import { isJsonResponse } from '../../../ui/json-utils';
@@ -1698,6 +1699,10 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
         // Hide suggest_follow_ups — its output is rendered as suggestion chips, not as a tool call.
         if (toolCall.toolName === 'suggest_follow_ups') return null;
 
+        if (isPadSetToolName(toolCall.toolName)) {
+            return <PadSetLine key={toolId} tools={[toolCall]} />;
+        }
+
         if (hasAskUserHistory(toolCall)) {
             return <AskUserHistoryCard key={toolId} toolCall={toolCall} />;
         }
@@ -2159,7 +2164,24 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                                 accKey = '';
                             }
                         };
-                        for (const chunk of displayChunks) {
+                        const isTopLevelPadSetChunk = (c: (typeof displayChunks)[number] | undefined) =>
+                            !!c && c.kind === 'tool' && !!c.toolId
+                            && !assistantRender.toolParentById.has(c.toolId)
+                            && isPadSetToolName(assistantRender.toolById.get(c.toolId)?.toolName);
+                        for (let chunkIndex = 0; chunkIndex < displayChunks.length; chunkIndex++) {
+                            const chunk = displayChunks[chunkIndex];
+                            if (isTopLevelPadSetChunk(chunk)) {
+                                // Consecutive pad_set calls collapse into one "📌 Saved N items to pad" line.
+                                const padTools: RenderToolCall[] = [];
+                                while (isTopLevelPadSetChunk(displayChunks[chunkIndex])) {
+                                    padTools.push(assistantRender.toolById.get((displayChunks[chunkIndex] as { toolId: string }).toolId)!);
+                                    chunkIndex++;
+                                }
+                                chunkIndex--;
+                                flushContent();
+                                nodes.push(<PadSetLine key={chunk.key} tools={padTools} />);
+                                continue;
+                            }
                             if (chunk.kind === 'content' && chunk.html) {
                                 // Content emitted while a sub-task is active should render under that task.
                                 if (chunk.parentToolId && assistantRender.toolById.has(chunk.parentToolId)) continue;

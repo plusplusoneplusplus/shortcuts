@@ -201,6 +201,27 @@ describe('useChatSSE', () => {
         expect(onCanvasUpdated).toHaveBeenCalledWith({ ...payload, ...(refreshOnly === true ? { refreshOnly: true } : {}) });
     });
 
+    it('forwards pad-updated events to the latest handler without reopening the stream', () => {
+        const first = vi.fn();
+        const second = vi.fn();
+        const options = makeOptions({ onPadUpdated: first });
+        const { rerender } = renderHook(({ onPadUpdated }) => useChatSSE({ ...options, onPadUpdated }), { initialProps: { onPadUpdated: first } });
+        const stream = MockEventSource.last;
+        rerender({ onPadUpdated: second });
+        expect(MockEventSource.last).toBe(stream);
+        const payload = { rows: [{ id: 'r1', key: 'Region', value: 'westus', updatedAt: 't', updatedBy: 'ai' }], note: '', revision: 3, editor: 'ai', changedRowIds: ['r1'] };
+        act(() => stream._emit('pad-updated', payload));
+        expect(first).not.toHaveBeenCalled();
+        expect(second).toHaveBeenCalledWith(payload);
+    });
+
+    it('drops malformed pad-updated payloads', () => {
+        const onPadUpdated = vi.fn();
+        renderHook(() => useChatSSE(makeOptions({ onPadUpdated })));
+        act(() => MockEventSource.last._emit('pad-updated', { rows: 'nope', revision: 1 }));
+        expect(onPadUpdated).not.toHaveBeenCalled();
+    });
+
     it('ignores canvas events from an abandoned workspace stream', () => {
         const onCanvasUpdated = vi.fn();
         const options = makeOptions({ onCanvasUpdated });

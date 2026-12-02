@@ -85,6 +85,8 @@ interface DashboardConfig {
     diffContentSearchEnabled?: boolean;
     /** Classic/Editor switch in file diff toolbars (feature flag, default off). */
     diffEngineToggleEnabled?: boolean;
+    /** Chat Pad sticky note in chats (feature flag `features.chatPad`, default off). */
+    chatPadEnabled?: boolean;
     /**
      * Whether opt-in Git worktree execution is enabled (feature flag). Doubles
      * as the target-server capability signal exposed via GET /api/config/runtime.
@@ -676,6 +678,11 @@ export function isDiffFilePickerEnabled(): boolean {
 /** Full-content review search is opt-in (`features.diffContentSearch`). */
 export function isDiffContentSearchEnabled(): boolean {
     return getConfig().diffContentSearchEnabled === true;
+}
+
+/** The Chat Pad card is opt-in (`features.chatPad`). */
+export function isChatPadEnabled(): boolean {
+    return getConfig().chatPadEnabled === true;
 }
 
 /** The Classic/Editor diff engine switch is opt-in (`features.diffEngineToggle`). */

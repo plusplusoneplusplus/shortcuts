@@ -146,6 +146,18 @@ describe('ProcessesClient', () => {
       options: { method: 'PUT', query: { workspace: 'remote/ws' }, body: { text: 'Prefer small PRs' } } });
   });
 
+  it('scopes Chat Pad reads and saves to the owning workspace', async () => {
+    const pad = { rows: [{ id: 'r1', key: 'Region', value: 'westus', updatedAt: 't', updatedBy: 'ai' as const }], note: '', revision: 2 };
+    const adapter = createMockAdapter(pad);
+    const client = new ProcessesClient(adapter, new CocClient().options);
+    await expect(client.getPad('proc/1', { workspace: 'remote/ws' })).resolves.toEqual(pad);
+    await client.updatePad('proc/1', { rows: [{ id: 'r1', key: 'Region', value: 'eastus' }], note: 'n', expectedRevision: 2 }, { workspace: 'remote/ws' });
+    expect(adapter.calls[0]).toEqual({ path: '/processes/proc%2F1/pad', options: { query: { workspace: 'remote/ws' } } });
+    expect(adapter.calls[1]).toMatchObject({ path: '/processes/proc%2F1/pad',
+      options: { method: 'PUT', query: { workspace: 'remote/ws' },
+        body: { rows: [{ id: 'r1', key: 'Region', value: 'eastus' }], note: 'n', expectedRevision: 2 } } });
+  });
+
   it('uses a 700000-token default without enabling auto-compact', async () => {
     const adapter = createMockAdapter({ autoCompact: { enabled: false, thresholdTokens: AUTO_COMPACT_THRESHOLD_DEFAULT } });
     const client = new ProcessesClient(adapter, new CocClient().options);

@@ -41,8 +41,6 @@ export interface ReviewFilesProps {
     retainSelection?: boolean;
     /** Mutable changes do not have persisted review progress. */
     reviewEnabled?: boolean;
-    /** Compact working-changes presentation; other review hosts keep their layout. */
-    compactNavigator?: boolean;
     defaultView?: 'groups' | 'tree' | 'flat';
     files: ReviewFile[];
     selectedPath?: string | null;
@@ -69,7 +67,7 @@ export interface ReviewFilesProps {
 const KIND_OPTIONS = [['all', 'All'], ['source', 'Source'], ['tests', 'Tests'], ['docs', 'Docs']] as const;
 
 export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onRetry, reviewedFiles, onToggleReviewed,
-    identity, contentSearch, beforeNavigate, retainSelection = false, reviewEnabled = true, compactNavigator = false, defaultView = 'groups', header, initialHunkTarget, renderFile, renderEmpty, rowDetails, rowDrag, rowMenu, isFileDimmed }: ReviewFilesProps) {
+    identity, contentSearch, beforeNavigate, retainSelection = false, reviewEnabled = true, defaultView = 'groups', header, initialHunkTarget, renderFile, renderEmpty, rowDetails, rowDrag, rowMenu, isFileDimmed }: ReviewFilesProps) {
     const contentSearchEnabled = useDiffContentSearchEnabled();
     const canSearch = contentSearchEnabled && !!contentSearch;
     const [navigatorMode, setNavigatorMode] = useState<'files' | 'search'>('files');
@@ -256,11 +254,11 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
         {(['groups', 'tree', 'flat'] as const).map(mode => {
             const label = mode === 'groups' ? 'Groups' : mode === 'tree' ? 'Tree' : 'Flat';
             return <button type="button" key={mode} aria-label={label} title={label} aria-pressed={viewMode === mode} onClick={() => setViewMode(mode)}>
-                {compactNavigator && <svg className="git-review-layout-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
+                <svg className="git-review-layout-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
                     {mode === 'groups' ? <><rect x="2" y="2" width="12" height="4" rx="1" /><rect x="2" y="10" width="12" height="4" rx="1" /></>
                         : mode === 'tree' ? <><path d="M3 2v10h4M3 5h4" /><rect x="8" y="3" width="6" height="4" rx="1" /><rect x="8" y="10" width="6" height="4" rx="1" /></>
                         : <><path d="M5 3h9M5 8h9M5 13h9" /><path d="M2 3h1M2 8h1M2 13h1" /></>}
-                </svg>}
+                </svg>
                 <span className="git-review-layout-label">{label}</span>
             </button>;
         })}
@@ -300,7 +298,7 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
         </GitReviewToolbar>
         <div className="git-review-body" ref={bodyRef} style={{ '--git-review-nav-width': `${navWidth}px` } as CSSProperties}>
             {drawer && <button type="button" className="git-review-scrim" aria-label="Close file navigator" onClick={() => setDrawer(false)} />}
-            <aside id={navId} ref={navRef} className={`git-review-nav${compactNavigator ? ' git-review-nav-compact' : ''}${drawer ? ' open' : ''}`} aria-label="Changed files"
+            <aside id={navId} ref={navRef} className={`git-review-nav git-review-nav-compact${drawer ? ' open' : ''}`} aria-label="Changed files"
                 onKeyDown={event => {
                     // Menu items portal to the body but bubble here through React.
                     if (menu) return;
@@ -337,11 +335,10 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
                 <div hidden={searching} style={{ display: searching ? 'none' : 'contents' }}>
                 <div className="git-review-filters">
                     <div className="git-review-filter-title">
-                        <strong><span title="Changed files">Changed files</span>{compactNavigator && <span className="git-review-file-count" aria-label={`${visible.length} matching ${visible.length === 1 ? 'file' : 'files'}`}>{visible.length}</span>}</strong>
-                        {compactNavigator && viewControls}
+                        <strong><span title="Changed files">Changed files</span><span className="git-review-file-count" aria-label={`${visible.length} matching ${visible.length === 1 ? 'file' : 'files'}`}>{visible.length}</span></strong>
+                        {viewControls}
                         <button type="button" className="git-review-drawer-trigger" aria-label="Close file navigator" onClick={() => setDrawer(false)}>×</button>
                     </div>
-                    {!compactNavigator && viewControls}
                     <input ref={searchRef} aria-label="Search changed files by name or path" placeholder="Search files or path…" value={query} onChange={event => setQuery(event.target.value)} />
                     <div className="git-review-filter-row git-review-type-filters">
                         <select aria-label="File type filter" value={kind} onChange={event => setKind(event.target.value as ReviewFileKind)}>

@@ -89,13 +89,17 @@ import { FollowUpInputArea } from './FollowUpInputArea';
 import { buildEffortOptionsForModel } from './EffortPillSelector';
 import type { EffortLevel } from './EffortPillSelector';
 import type { RichTextInputHandle } from '../../shared/RichTextInput';
-import { ConversationMiniMap } from './conversation/ConversationMiniMap';
+import { ConversationMiniMap, CONVERSATION_MINIMAP_WIDTH } from './conversation/ConversationMiniMap';
 import { AgentCanvas, AgentTreeMenu, SubAgentDetailView, buildAgentRunTreeFromTurns, buildSubAgentTurns, findAgentNode, pathToAgent, readAgentNavFromHash, applyAgentNavToHash } from './agent-canvas';
 import type { AgentNav, AgentRunNode } from './agent-canvas';
 import { useConversationSelection } from './hooks/useConversationSelection';
 import { snapshotConversation, embedMathCssForCopy } from '../../utils/snapshot-copy-utils';
 import { copyHtmlToClipboard, copyToClipboard, formatConversationAsText } from '../../utils/format';
 import { useScratchpadEnabled } from '../../hooks/feature-flags/useScratchpadEnabled';
+import { useChatPadEnabled } from '../../hooks/feature-flags/useChatPadEnabled';
+import { useChatPad } from './pad/useChatPad';
+import { useChatPadView } from './pad/chat-pad-view-state';
+import { ChatPadCard } from './pad/ChatPadCard';
 import { useDisplaySettings } from '../../hooks/preferences/useDisplaySettings';
 import { useScratchpadState } from './scratchpad/useScratchpadState';
 import { ScratchpadDivider } from './scratchpad/ScratchpadDivider';
@@ -945,6 +949,23 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         return ps ?? ts;
     })();
     const isActiveGeneration = effectiveStatus === 'running' || effectiveStatus === 'cancelling' || isStreaming;
+
+    // ── Chat Pad: one per chat, loaded from the chat's owning server ──
+    const chatPadEnabled = useChatPadEnabled();
+    const chatPad = useChatPad({
+        processId,
+        workspaceId: scopedOwner?.workspaceId ?? workspaceId,
+        enabled: chatPadEnabled,
+        client,
+    });
+    const chatPadView = useChatPadView(processId, chatPad.aiWriteSeq);
+    // The stream closes with the turn; re-read so late AI writes and edits made
+    // in another view still land.
+    const wasGeneratingRef = useRef(isActiveGeneration);
+    useEffect(() => {
+        if (wasGeneratingRef.current && !isActiveGeneration && chatPadEnabled) chatPad.reload();
+        wasGeneratingRef.current = isActiveGeneration;
+    }, [isActiveGeneration, chatPadEnabled, chatPad.reload]);
     const isCancelling = effectiveStatus === 'cancelling';
     const isPending = effectiveStatus === 'queued';
     const isTerminal = effectiveStatus === 'completed' || effectiveStatus === 'failed' || effectiveStatus === 'cancelled';
@@ -2020,6 +2041,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         },
         onMcpOAuthRequired: mcpOAuth.add,
         onMcpOAuthCompleted: mcpOAuth.completed,
+        onPadUpdated: chatPad.applyUpdate,
         onCanvasUpdated: (data) => {
             // Document updates activate their shared-panel tab. Kusto result
             // updates only reconcile mounted views, preserving selection and
@@ -3090,6 +3112,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         return () => { onHeaderMetadataChangeRef.current?.(null); };
     }, [hideHeader, headerMetadata, taskId]);
 
+    const showMiniMap = !loading && effectiveConversationMode !== 'sentinel' && variant !== 'floating' && !isMobile;
+
     return (
         <div onClickCapture={followSentinelResponseLink} className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
             {chatChangesScopeId !== null && (
@@ -3139,6 +3163,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     isPinned={conversationPin.isPinned}
                     pinPending={conversationPin.pending}
                     onTogglePin={conversationPin.available && !readOnly ? conversationPin.togglePin : undefined}
+                    onShowPad={chatPadEnabled && processId ? chatPadView.reveal : undefined}
                     viewToggle={hasSubAgents && !loading && !isPending && variant !== 'floating'
                         ? (
                             <AgentTreeMenu
@@ -3277,8 +3302,21 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         compactInstructions={compactInstructions}
                         searchHighlightQuery={searchHighlightQuery}
                     />
+                    {chatPadEnabled && processId && !loading && (
+                        <ChatPadCard
+                            pad={chatPad.pad}
+                            aiChangedRowIds={chatPad.aiChangedRowIds}
+                            aiWriteSeq={chatPad.aiWriteSeq}
+                            onSave={chatPad.save}
+                            mode={chatPadView.mode}
+                            onModeChange={chatPadView.setMode}
+                            revealed={chatPadView.revealed}
+                            rightInset={showMiniMap ? CONVERSATION_MINIMAP_WIDTH : 0}
+                            mobile={isMobile}
+                        />
+                    )}
                     {/* Omit the component itself so Sentinel has no rail or minimap effects. */}
-                    {!loading && effectiveConversationMode !== 'sentinel' && variant !== 'floating' && !isMobile && (
+                    {showMiniMap && (
                         <ConversationMiniMap
                             turns={turns}
                             scrollContainerRef={conversationContainerRef}

@@ -28,6 +28,7 @@ const PROCESS_STREAM_EVENT_TYPES = [
   'mcp-oauth-completed',
   'ralph-grill-planning',
   'canvas-updated',
+  'pad-updated',
   'warm_status',
 ] as const;
 

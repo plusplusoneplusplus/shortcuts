@@ -1136,6 +1136,7 @@ describe('feature toggle settings-tab placement', () => {
         'features.chatHistoryPaging': 'chat',
         'features.quickAskSidenotes': 'chat',
         'features.sessionContextAttachments': 'chat',
+        'features.chatPad': 'chat',
         'features.chatStyleSelector': 'chat',
         // Sentinel
         'sentinel.enabled': 'sentinel',

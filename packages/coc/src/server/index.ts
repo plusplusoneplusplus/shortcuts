@@ -91,6 +91,7 @@ import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
 import { CronStore } from './cron/cron-store';
 import { cancelLegacySentinelScanCrons } from './cron/legacy-sentinel-crons';
 import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
+import { ChatPadStore } from './pad/pad-store';
 
 // ============================================================================
 // Close Handler Builder
@@ -1032,6 +1033,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     });
 
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
+    const chatPadStore = new ChatPadStore(dataDir);
     wsServer = createWebSocketInfrastructure(
         server, store, bridge, registry, scheduleManager,
         terminalInfra?.terminalWsServer,
@@ -1046,6 +1048,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             if (typeof workspaceId !== 'string') return;
             browserState?.delete(workspaceId, process.id);
             browserNavigationApprovals.forgetConversation(workspaceId, process.id);
+            chatPadStore.deletePad(workspaceId, process.id);
         },
         event => {
             canvasExtensionHosts.onProcessChange(event);

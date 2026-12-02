@@ -24,7 +24,8 @@ import type { ClientConversationTurn } from '../../../types/dashboard';
 
 const MIN_STRIP_HEIGHT = 4;
 const MAX_STRIP_HEIGHT = 60;
-const MINIMAP_WIDTH = 28;
+export const CONVERSATION_MINIMAP_WIDTH = 28;
+const MINIMAP_WIDTH = CONVERSATION_MINIMAP_WIDTH;
 const MIN_TURNS_TO_SHOW = 5;
 /** Above this many turns the strips get too crowded to be useful, so the
  *  minimap unmounts entirely and gives its width back to the conversation. */

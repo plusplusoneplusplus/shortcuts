@@ -10,7 +10,7 @@ tools per invocation; conversation-level tool data is explicitly owner-qualified
 `llm-tool-registry.ts` owns `LLM_TOOL_REGISTRY`, the list of user-toggleable tools. Each entry
 has `name`, `label`, `description`, `enabledByDefault`, and optional `scriptable` (default true;
 false for `ask_user`, `suggest_follow_ups`, `create_pull_request`, `send_to_conversation`,
-`browser`). Exports: `DEFAULT_DISABLED_LLM_TOOLS`, `getEffectiveDefaultDisabledTools()`,
+`browser`, `pad_set`). Exports: `DEFAULT_DISABLED_LLM_TOOLS`, `getEffectiveDefaultDisabledTools()`,
 `filterDisabledLlmTools()`, `isScriptableLlmTool()` (unregistered tools are never scriptable).
 The folder has no barrel `index.ts`; import each tool module directly.
 
@@ -21,8 +21,8 @@ its corresponding flag is off: `cronEnabled` for `scheduleWakeup`, `canvasEnable
 for `CANVAS_LLM_TOOL_NAMES`, `canvasExtensionsEnabled` for
 `CANVAS_EXTENSION_LLM_TOOL_NAMES`, `kustoEnabled` for `KUSTO_LLM_TOOL_NAMES`,
 `llmToolSystemOneEnabled` for `system_one`, `browserControlEnabled` for `browser`,
-`toolScriptingEnabled` for `run_tool_script` and `mcp_call`, and `queryPullRequestToolEnabled` for
-`query_pull_request`. Installed-extension tools have their own default-off gate,
+`toolScriptingEnabled` for `run_tool_script` and `mcp_call`, `queryPullRequestToolEnabled` for
+`query_pull_request`, and `chatPadEnabled` for `pad_set`. Installed-extension tools have their own default-off gate,
 independent of `canvas.enabled`. Route composition reads `canvasExtensions.enabled`
 from live runtime config (or resolved startup config); both GET and PUT tool settings
 include structural parameter summaries without discovery or process startup.
@@ -74,6 +74,7 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `canvas-extension-tools.ts` | `extension_canvas`, `list_canvas_capabilities`, `manage_canvas`, `invoke_canvas_action` | Live-gated installed-extension factories; persistence and runtime contracts are in [Canvas](spa/canvas.md#copilot-canvas-extension-discovery-and-runtime). Executor capabilities bind the exact conversation and add a discovery-only system catalog. |
 | `kusto-tools.ts` | `kusto_query`, `execute_kusto_query`, `execute_kusto_command` | Kusto/KQL against Azure Data Explorer — see below. |
 | `browser-tools.ts` | `browser` | One validated 14-action desktop-browser tool with compact refs, deltas and saved screenshots with opt-in model viewing. |
+| `pad-tools.ts` | `pad_set` | Writes one key → value row to the chat's Chat Pad — see below. |
 | `system-one-tool.ts` | `system_one` | Quick yes/no, choice, or score judgments over refs to earlier tool results, files, or short text — see below. |
 | `get-conversation-tool.ts` | `get_conversation` | Full transcript by processId, compacted to a token budget via 5 progressive levels. Supports `fromTurn`/`toTurn` paging. |
 | `suggest-follow-ups-tool.ts` | `suggest_follow_ups` | Emits follow-up action suggestions after an AI response. |
@@ -82,6 +83,19 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `submit-coda-findings-tool.ts` | `submit_scrub_findings` | One structured findings batch from an owner-bound Coda child chat. |
 | `sentinel-todos-tool.ts` | `sentinel_todos` | Sentinel chat to-do ledger bookkeeping — see below. |
 | `sentinel-refrains-tool.ts` | `sentinel_jobs` | A Sentinel's own refrains and built-in Coda review, on user instructions — see below. |
+
+### pad_set
+
+Live default-off `features.chatPad` gates `buildPadToolsAddon` (re-read from config per
+turn; needs a processId). `pad_set(key, value)` calls `ChatPadStore.setValue` for the
+chat's owning workspace and process: keys match ignoring case, spaces, `_` and `-`; a new
+key appends a row, an existing key keeps its first label and takes the new value (last
+write wins over user edits), and an empty value deletes the row. Over-long input returns
+`{ success: false, error }`. Every write emits `pad-updated` via `emitPadUpdated` (full pad
+plus `editor` and `changedRowIds`); the user `PUT /api/processes/:id/pad` emits the same
+event. The agent never reads the pad: there is no `pad_get` and no prompt injection.
+`LLM_TOOL_PARAMETER_SCHEMAS` mirrors its required string `key` and `value` fields
+for tool settings; the drift guard compares that summary with the live factory.
 
 ### query_pull_request
 

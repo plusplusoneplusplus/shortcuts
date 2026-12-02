@@ -6,7 +6,7 @@ import { getCocClientFor } from '../../../api/cocClient';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import type { QueuedMessage } from '../../../utils/chatUtils';
 import { readBotControl } from '../../../utils/botControl';
-import type { ConversationSnapshotPayload, ProviderSessionPayload } from '@plusplusoneplusplus/coc-client';
+import type { ChatPadUpdatedEvent, ConversationSnapshotPayload, ProviderSessionPayload } from '@plusplusoneplusplus/coc-client';
 import type { ChatHistoryPage } from './useChatHistoryPaging';
 import { finishBrowserControlActivity } from '../../../shared/file-path/browser-control-activity';
 import { applyAcceptedSteering, reconcileSteering } from '../conversation/reconcileSteering';
@@ -177,6 +177,8 @@ export interface UseChatSSEOptions {
     onMcpOAuthCompleted?: (data: McpOAuthPromptData) => void;
     /** Called when the AI creates or updates a canvas linked to this process. */
     onCanvasUpdated?: (data: CanvasUpdatedEvent) => void;
+    /** Called when the AI or the user writes this chat's Chat Pad. */
+    onPadUpdated?: (data: ChatPadUpdatedEvent) => void;
 }
 
 /** Manages the SSE EventSource for a running process and drives all streaming state updates. */
@@ -206,6 +208,7 @@ export function useChatSSE({
     onMcpOAuthRequired,
     onMcpOAuthCompleted,
     onCanvasUpdated,
+    onPadUpdated,
 }: UseChatSSEOptions): { stopStreaming: () => void } {
     const eventSourceRef = useRef<EventSource | null>(null);
     const snapshotCallback = useRef(onConversationSnapshot);
@@ -213,6 +216,9 @@ export function useChatSSE({
     const askUserBatchesRef = useRef<Map<string, Map<number, AskUserQuestion>>>(new Map());
     const owner = useWorkspaceOwner(workspaceId);
     const client = useCocClient(workspaceId);
+    // Latest handler without reopening the stream when it changes.
+    const onPadUpdatedRef = useRef(onPadUpdated);
+    onPadUpdatedRef.current = onPadUpdated;
 
     const stopStreaming = useCallback(() => {
         eventSourceRef.current?.close();
@@ -643,6 +649,22 @@ export function useChatSSE({
                         title: typeof data.title === 'string' ? data.title : '',
                         revision: data.revision,
                         editor: data.editor === 'user' ? 'user' : 'ai',
+                    });
+                }
+            } catch { /* ignore */ }
+        });
+
+        es.addEventListener('pad-updated', (event: Event) => {
+            if (eventSourceRef.current !== es) return;
+            try {
+                const data = JSON.parse((event as MessageEvent).data);
+                if (Array.isArray(data?.rows) && typeof data?.revision === 'number') {
+                    onPadUpdatedRef.current?.({
+                        rows: data.rows,
+                        note: typeof data.note === 'string' ? data.note : '',
+                        revision: data.revision,
+                        editor: data.editor === 'user' ? 'user' : 'ai',
+                        changedRowIds: Array.isArray(data.changedRowIds) ? data.changedRowIds : [],
                     });
                 }
             } catch { /* ignore */ }
