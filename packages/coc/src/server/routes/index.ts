@@ -890,6 +890,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatHistoryPagingEnabled: (opts.runtimeConfigService!.config.features?.chatHistoryPaging ?? DEFAULT_CONFIG.features.chatHistoryPaging) === true,
             botManagedConversationsEnabled: opts.runtimeConfigService!.config.features?.botManagedConversations === true,
             sentinelAdditionalInstructionsEnabled: (opts.runtimeConfigService!.config.features?.sentinelAdditionalInstructions ?? DEFAULT_CONFIG.features.sentinelAdditionalInstructions) === true,
+            chatPadEnabled: opts.runtimeConfigService!.config.features?.chatPad === true,
             defaultChatStyle: coerceChatStyle(opts.runtimeConfigService!.config.features?.defaultChatStyle),
         })
         : () => ({
@@ -906,6 +907,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatHistoryPagingEnabled: (opts.resolvedConfig?.features?.chatHistoryPaging ?? DEFAULT_CONFIG.features.chatHistoryPaging) === true,
             botManagedConversationsEnabled: opts.resolvedConfig?.features?.botManagedConversations === true,
             sentinelAdditionalInstructionsEnabled: (opts.resolvedConfig?.features?.sentinelAdditionalInstructions ?? DEFAULT_CONFIG.features.sentinelAdditionalInstructions) === true,
+            chatPadEnabled: opts.resolvedConfig?.features?.chatPad === true,
             defaultChatStyle: coerceChatStyle(opts.resolvedConfig?.features?.defaultChatStyle),
         });
     const isKustoEnabled = (): boolean => getLiveFeatureFlags().kustoEnabled;
