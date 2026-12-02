@@ -516,12 +516,17 @@ describe('desktop native WKWebView packaging contract', () => {
             expect(await run.send({ op: 'import-profile-cookies', cookies: [
                 cookie({}),
                 cookie({ name: 'scoped', path: '/app', sameSite: 'strict', expirationDate: Math.floor(Date.now() / 1000) + 3600 }),
-                cookie({ name: 'tls', secure: true, sameSite: 'no_restriction' }),
+                // WebKit can send Secure cookies over loopback HTTP. Keep the TLS
+                // fixture on a distinct HTTPS host so the page assertion is portable.
+                cookie({ url: 'https://secure.example.test/', name: 'tls', secure: true, sameSite: 'no_restriction' }),
                 cookie({ name: 'expired', expirationDate: Math.floor(Date.now() / 1000) - 3600 }),
             ] })).toEqual({ id: 4, ok: true });
             const count = async (url: string) => (await run.send({ op: 'cookie-count', url })).result?.count;
             expect(await count(`${origin}/`)).toBe(1);
             expect(await count(`${origin}/app/page`)).toBe(2);
+            expect(await count('https://secure.example.test/')).toBe(1);
+            expect(await count('http://secure.example.test/')).toBe(0);
+            expect(await count('https://other.test/')).toBe(0);
             expect(await count('http://other.test/')).toBe(0);
             expect(await run.send({ op: 'cookie-count', url: 'file:///tmp' })).toMatchObject({ ok: false, reason: 'invalid' });
             // Pages get imported cookies from the same store.
