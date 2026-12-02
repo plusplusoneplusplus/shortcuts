@@ -117,6 +117,7 @@ export function useMcpServerInspectorController(
     // Generation token — bumped on every workspace change. Async flows capture
     // it at start and drop their result when it no longer matches.
     const genRef = useRef(0);
+    const discoverySeq = useRef(0);
     const oauthRef = useRef<McpOAuthFlowController | null>(null);
     if (oauthRef.current === null) oauthRef.current = new McpOAuthFlowController();
 
@@ -124,6 +125,8 @@ export function useMcpServerInspectorController(
     const fetchTools = useCallback(async (forceReload = false) => {
         if (!workspaceId) return;
         const gen = genRef.current;
+        const seq = ++discoverySeq.current;
+        setDiscovery({});
         setDiscoveryState('loading');
         setDiscoveryError(null);
         try {
@@ -131,11 +134,11 @@ export function useMcpServerInspectorController(
                 workspaceId,
                 forceReload ? { forceReload: true } : undefined,
             );
-            if (genRef.current !== gen) return; // workspace switched mid-flight
+            if (genRef.current !== gen || seq !== discoverySeq.current) return;
             setDiscovery(resp.servers ?? {});
             setDiscoveryState('loaded');
         } catch (e) {
-            if (genRef.current !== gen) return;
+            if (genRef.current !== gen || seq !== discoverySeq.current) return;
             setDiscoveryError(getSpaCocClientErrorMessage(e, 'Failed to discover tools'));
             setDiscoveryState('error');
         }
@@ -275,9 +278,15 @@ export function useMcpServerInspectorController(
             };
             if (genRef.current !== gen) return; // workspace switched during start
 
-            if (result.alreadyAuthenticated) {
-                setFlow(serverName, { phase: 'completed', requestId: '' });
+            const completed = async (requestId: string) => {
+                setFlow(serverName, { phase: 'completed', requestId });
+                await fetchTools(true);
+                if (genRef.current !== gen) return;
+                setFlow(serverName, null);
                 onRefresh?.();
+            };
+            if (result.alreadyAuthenticated) {
+                await completed('');
                 return;
             }
             if (!result.requestId) {
@@ -301,10 +310,7 @@ export function useMcpServerInspectorController(
                     isStale: () => genRef.current !== gen,
                 },
                 {
-                    onCompleted: () => {
-                        setFlow(serverName, { phase: 'completed', requestId });
-                        onRefresh?.();
-                    },
+                    onCompleted: () => { void completed(requestId); },
                     onFailed: (error) => {
                         setFlow(serverName, { phase: 'failed', requestId, error });
                     },
@@ -318,7 +324,7 @@ export function useMcpServerInspectorController(
                 error: err instanceof Error ? err.message : String(err),
             });
         }
-    }, [workspaceId, onRefresh, setFlow]);
+    }, [workspaceId, onRefresh, setFlow, fetchTools]);
 
     // ── Config mutations ─────────────────────────────────────────────────────
     const updateServer = useCallback(async (serverName: string, request: McpServerUpdateRequest) => {

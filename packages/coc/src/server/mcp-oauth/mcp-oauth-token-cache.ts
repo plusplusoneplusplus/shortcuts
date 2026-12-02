@@ -22,10 +22,10 @@ import * as path from 'path';
  *
  * - `authenticated`: A non-expired access token is present in the cache.
  * - `expired`:       A token exists but `expiresAt` has passed.
- * - `required`:      No token cached for this server URL.
+ * - `required`:      The credential owner reports that sign-in is required.
  * - `not-required`:  The server is not a remote (HTTP/SSE) MCP server, so no
  *                    OAuth flow applies.
- * - `unknown`:       The cache directory or files are unreadable.
+ * - `unknown`:       The files contain no usable credential evidence.
  */
 export type McpServerAuthStatus =
     | 'authenticated'
@@ -157,12 +157,12 @@ function readCachedAuth(
     }
 
     if (!found) {
-        return { info: { status: 'required' } };
+        return { info: { status: 'unknown' } };
     }
 
     const tokensPath = path.join(cacheDir, `${found.hash}.tokens.json`);
     if (!fs.existsSync(tokensPath)) {
-        return { info: { status: 'required' } };
+        return { info: { status: 'unknown' } };
     }
 
     let tokens: TokensFile;
@@ -173,7 +173,7 @@ function readCachedAuth(
     }
 
     if (!tokens.accessToken) {
-        return { info: { status: 'required' } };
+        return { info: { status: 'unknown' } };
     }
 
     const expiresAt = typeof tokens.expiresAt === 'number' ? tokens.expiresAt : undefined;

@@ -2,8 +2,8 @@
  * Tests for the MCP OAuth token cache reader.
  *
  * Each test stages a tmp `.copilot/mcp-oauth-config/` directory and exercises
- * the states the panel cares about: not-required (stdio), required (no
- * file), authenticated (valid token), expired (past expiresAt), and unknown.
+ * the available evidence: not-required (stdio), authenticated (valid token),
+ * expired (past expiresAt), and unknown (no readable tokens).
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -65,17 +65,17 @@ describe('readMcpServerAuthInfo', () => {
         expect(readMcpServerAuthInfo(undefined, 'http', tmpHome).status).toBe('not-required');
     });
 
-    it('returns required when no cache directory exists', () => {
+    it('returns unknown when no cache directory exists', () => {
         // No file written; tmpHome has no .copilot dir
-        expect(readMcpServerAuthInfo(TEST_SERVER_URL, 'http', tmpHome).status).toBe('required');
+        expect(readMcpServerAuthInfo(TEST_SERVER_URL, 'http', tmpHome).status).toBe('unknown');
     });
 
-    it('returns required when no metadata matches the server URL', () => {
+    it('returns unknown when no metadata matches the server URL', () => {
         writeTokenPair(tmpHome, OTHER_SERVER_URL, {
             accessToken: 'tok',
             expiresAt: Math.floor(Date.now() / 1000) + 3600,
         });
-        expect(readMcpServerAuthInfo(TEST_SERVER_URL, 'http', tmpHome).status).toBe('required');
+        expect(readMcpServerAuthInfo(TEST_SERVER_URL, 'http', tmpHome).status).toBe('unknown');
     });
 
     it('returns authenticated when tokens are present and not yet expired', () => {
@@ -99,14 +99,14 @@ describe('readMcpServerAuthInfo', () => {
         expect(result.expiresAt).toBe(expiresAt);
     });
 
-    it('returns required when metadata exists but the tokens file is missing', () => {
+    it('returns unknown when metadata exists but the tokens file is missing', () => {
         const cacheDir = path.join(tmpHome, '.copilot', 'mcp-oauth-config');
         fs.mkdirSync(cacheDir, { recursive: true });
         fs.writeFileSync(
             path.join(cacheDir, 'abc.json'),
             JSON.stringify({ serverUrl: TEST_SERVER_URL, clientId: 'cli' }),
         );
-        expect(readMcpServerAuthInfo(TEST_SERVER_URL, 'http', tmpHome).status).toBe('required');
+        expect(readMcpServerAuthInfo(TEST_SERVER_URL, 'http', tmpHome).status).toBe('unknown');
     });
 
     it('returns unknown when the tokens file is unparseable', () => {
@@ -141,7 +141,7 @@ describe('clearMcpServerAuth', () => {
     it('removes both metadata and tokens for a known server URL', () => {
         writeTokenPair(tmpHome, TEST_SERVER_URL, { accessToken: 'tok' });
         expect(clearMcpServerAuth(TEST_SERVER_URL, tmpHome)).toBe(true);
-        expect(readMcpServerAuthInfo(TEST_SERVER_URL, 'http', tmpHome).status).toBe('required');
+        expect(readMcpServerAuthInfo(TEST_SERVER_URL, 'http', tmpHome).status).toBe('unknown');
     });
 
     it('returns false when no metadata matches', () => {
@@ -154,7 +154,7 @@ describe('clearMcpServerAuth', () => {
         writeTokenPair(tmpHome, OTHER_SERVER_URL, { accessToken: 'other' });
 
         expect(clearMcpServerAuth(TEST_SERVER_URL, tmpHome)).toBe(true);
-        expect(readMcpServerAuthInfo(TEST_SERVER_URL, 'http', tmpHome).status).toBe('required');
+        expect(readMcpServerAuthInfo(TEST_SERVER_URL, 'http', tmpHome).status).toBe('unknown');
         expect(readMcpServerAuthInfo(OTHER_SERVER_URL, 'http', tmpHome).status).toBe('authenticated');
     });
 });

@@ -69,7 +69,7 @@ export interface WorkspaceMcpServerEntry {
   effective?: boolean;
   overriddenBy?: WorkspaceMcpServerSource;
   /** Derived server status included in availableServers. */
-  status?: 'ok' | 'auth' | 'off' | 'err';
+  status?: 'ok' | 'auth' | 'off' | 'err' | 'unknown';
   /** Auth state for remote servers; absent on stdio servers. */
   authStatus?: McpServerAuthStatus;
   /** Wall-clock seconds at which the cached access token expires, if known. */
@@ -194,6 +194,7 @@ export interface McpServerToolsResult {
   tools: McpDiscoveredTool[];
   /** Present when `status === 'error'`. */
   error?: string;
+  errorKind?: 'auth' | 'connection' | 'disabled';
   /** Server's self-reported name, when known. */
   serverName?: string;
 }

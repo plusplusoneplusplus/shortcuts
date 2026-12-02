@@ -34,7 +34,7 @@ export type McpServerEntry = {
     effective?: boolean;
     overriddenBy?: McpServerSource;
     /** Derived status from the server response. */
-    status?: 'ok' | 'auth' | 'off' | 'err';
+    status?: ServerStatus;
     /** Auth state for remote servers (absent on stdio). */
     authStatus?: McpServerAuthStatus;
     /** Token expiry (epoch seconds), when known. */
@@ -76,7 +76,7 @@ export type FilterTab = 'all' | 'active' | 'auth' | 'disabled';
 
 export type InspectorTab = 'overview' | 'tools' | 'configuration' | 'source' | 'activity';
 
-export type ServerStatus = 'ok' | 'auth' | 'off' | 'err';
+export type ServerStatus = 'ok' | 'auth' | 'off' | 'err' | 'unknown';
 
 /**
  * Local state for a server's OAuth flow. `starting` → `authorizing` → `completed`
@@ -89,15 +89,9 @@ export type McpAuthFlowState =
     | { phase: 'completed'; requestId: string }
     | { phase: 'failed'; requestId: string; error: string };
 
-/**
- * Resolve the dot color for a row.
- *
- * Trust the server-derived `status` field when present — it already accounts
- * for cached OAuth tokens. The legacy fallback (treat any HTTP/SSE server as
- * "auth") is kept for older responses that pre-date authStatus.
- */
 export function isAuthenticationError(result: McpServerToolsResult | undefined): boolean {
     if (result?.status !== 'error') return false;
+    if (result.errorKind) return result.errorKind === 'auth';
     const message = result.error?.toLowerCase() ?? '';
     return message.includes('oauth')
         || message.includes('authentication')
@@ -112,18 +106,18 @@ export function getServerStatus(
     isEnabled: boolean,
     discoveryResult?: McpServerToolsResult,
 ): ServerStatus {
-    if (!isEnabled) return 'off';
+    if (!isEnabled || discoveryResult?.errorKind === 'disabled') return 'off';
+    if (discoveryResult?.status === 'ok') return 'ok';
     if (discoveryResult?.status === 'error') {
         return isRemote(server) && isAuthenticationError(discoveryResult) ? 'auth' : 'err';
     }
     if (server.status) return server.status;
-    if (server.type === 'http' || server.type === 'sse') return 'auth';
+    if (isRemote(server)) return needsAuth(server) ? 'auth' : 'unknown';
     return 'ok';
 }
 
 export function needsAuth(server: McpServerEntry): boolean {
     if (server.type !== 'http' && server.type !== 'sse') return false;
-    if (!server.authStatus) return true; // legacy response — assume needs auth
     return server.authStatus === 'required' || server.authStatus === 'expired';
 }
 

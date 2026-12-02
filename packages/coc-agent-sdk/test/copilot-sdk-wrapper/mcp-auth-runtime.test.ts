@@ -302,6 +302,15 @@ describe.skipIf(process.env.COC_COPILOT_MCP_AUTH_RUNTIME !== '1')('Copilot MCP h
             await assertHostIsolation();
             for (const workspace of [0, 1]) {
                 client = createClient(workspace);
+                if (workspace === 0 && clientMode === 'copilot-cli') {
+                    // A settings probe must reconnect without an OAuth listener or a login RPC.
+                    const probe = await client.createSession({
+                        configDirectory: config, onPermissionRequest: () => ({ kind: 'reject' }),
+                        mcpServers: { generic: { type: 'http', url: `${baseUrl}${genericPath}`, tools: ['*'] } },
+                    });
+                    try { await waitTools(probe, 'generic'); }
+                    finally { await probe.disconnect(); }
+                }
                 configureClient(client, false);
                 const next = await run(workspace, workspace === 0 && sessionMode === 'resume' ? first.sessionId : undefined);
                 expect(next).toEqual(expect.objectContaining({ success: true, response: 'fixture-success' }));

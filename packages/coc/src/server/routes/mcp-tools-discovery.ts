@@ -16,16 +16,12 @@ import type { MCPServerConfig } from '@plusplusoneplusplus/forge';
 import type { EffectiveMcpServer } from '../workspaces/workspace-mcp-resolver';
 import { listMcpTools, type McpTestRequest, type McpToolInfo } from './mcp-connection-tester';
 import { getTeamsOAuthCredential, TEAMS_NATIVE_MCP_NAME } from '../messaging/teams-native-auth';
+import { SdkMcpConnectionError, withSdkMcpSession, type SdkMcpClient } from '../llm-tools/sdk-mcp-client';
+import { AuthError } from '@plusplusoneplusplus/coc-native';
+import type { McpServerToolsResult } from '@plusplusoneplusplus/coc-client';
 
-/** Per-server discovery result returned to the client. */
-export interface McpServerToolsResult {
-    status: 'ok' | 'error';
-    tools: McpToolInfo[];
-    /** Error message when `status === 'error'`. */
-    error?: string;
-    /** Server's self-reported name, when known. */
-    serverName?: string;
-}
+export type { McpServerToolsResult };
+export type CreateMcpProbeClient = (cwd: string) => Promise<SdkMcpClient>;
 
 /** Default per-server connect/list timeout. */
 const DEFAULT_DISCOVERY_TIMEOUT_MS = 10_000;
@@ -79,7 +75,7 @@ export function resolveEnabledMcpServers(
     for (const [name, server] of Object.entries(servers)) {
         const isEnabled =
             enabledMcpServers === null || enabledMcpServers === undefined || enabledMcpServers.includes(name);
-        if (!isEnabled) continue;
+        if (!isEnabled || server.config.enabled === false) continue;
         const req = configToTestRequest(server.config, server.executionRoot);
         if (req) result[name] = req;
     }
@@ -93,7 +89,7 @@ export function resolveEnabledMcpServers(
  */
 export async function discoverMcpToolsForServers(
     servers: Record<string, McpTestRequest>,
-    opts: DiscoverOptions = {},
+    opts: DiscoverOptions & { probeRemote?: (name: string) => Promise<McpServerToolsResult> } = {},
 ): Promise<Record<string, McpServerToolsResult>> {
     const timeoutMs = opts.timeoutMs ?? DEFAULT_DISCOVERY_TIMEOUT_MS;
     const concurrency = Math.max(1, opts.concurrency ?? DEFAULT_DISCOVERY_CONCURRENCY);
@@ -106,6 +102,10 @@ export async function discoverMcpToolsForServers(
         await Promise.all(batch.map(async (name) => {
             try {
                 let request = servers[name];
+                if (opts.probeRemote && name !== TEAMS_NATIVE_MCP_NAME && request.type !== 'stdio') {
+                    results[name] = await opts.probeRemote(name);
+                    return;
+                }
                 if (opts.dataDir && name === TEAMS_NATIVE_MCP_NAME
                     && (request.type === 'http' || request.type === 'sse') && request.url) {
                     const token = await getTeamsOAuthCredential(opts.dataDir, request.url)
@@ -122,11 +122,13 @@ export async function discoverMcpToolsForServers(
                         ...(res.serverName ? { serverName: res.serverName } : {}),
                     };
                 } else {
-                    results[name] = { status: 'error', tools: [], error: res.message };
+                    results[name] = { status: 'error', tools: [], error: res.message,
+                        ...(request.type !== 'stdio' && /\bHTTP 401\b/.test(res.message) ? { errorKind: 'auth' } : {}) };
                 }
             } catch (err: unknown) {
                 const msg = err instanceof Error ? err.message : String(err);
-                results[name] = { status: 'error', tools: [], error: msg };
+                results[name] = { status: 'error', tools: [], error: msg, ...(err instanceof AuthError
+                    ? { errorKind: err.code === 'InteractionRequired' ? 'auth' : 'connection' } : {}) };
             }
         }));
     }
@@ -140,7 +142,50 @@ export async function discoverMcpToolsForServers(
 export async function discoverWorkspaceMcpTools(
     servers: Record<string, EffectiveMcpServer>,
     enabledMcpServers: string[] | null | undefined,
-    opts: DiscoverOptions = {},
+    opts: DiscoverOptions & { createCopilotClient?: CreateMcpProbeClient } = {},
 ): Promise<Record<string, McpServerToolsResult>> {
-    return discoverMcpToolsForServers(resolveEnabledMcpServers(servers, enabledMcpServers), opts);
+    const createClient = opts.createCopilotClient;
+    return discoverMcpToolsForServers(resolveEnabledMcpServers(servers, enabledMcpServers), {
+        ...opts,
+        probeRemote: createClient && (name => discoverCopilotTools(name, servers[name], createClient,
+            opts.timeoutMs ?? DEFAULT_DISCOVERY_TIMEOUT_MS, Object.keys(servers).filter(other => other !== name))),
+    });
+}
+
+async function discoverCopilotTools(
+    name: string, server: EffectiveMcpServer, createClient: CreateMcpProbeClient, timeoutMs: number, disabledMcpServers: string[],
+): Promise<McpServerToolsResult> {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        // Bound startup, every RPC and teardown, including a late client factory.
+        const tools = await Promise.race([
+            withSdkMcpSession({
+                server: name, config: server.config, signal: controller.signal, timeoutMs, disabledMcpServers,
+                createClient: () => createClient(server.executionRoot),
+            }, async session => {
+                const list = await session.rpc.mcp.listTools({ serverName: name });
+                const metadata = await session.rpc.tools.getCurrentMetadata();
+                const schemas = new Map((metadata.tools ?? []).filter(tool => tool.mcpServerName === name)
+                    .map(tool => [tool.mcpToolName, tool.input_schema]));
+                return list.tools.map(({ name, description }): McpToolInfo => ({ name, description, inputSchema: schemas.get(name) }));
+            }),
+            new Promise<never>((_, reject) => {
+                timer = setTimeout(() => { controller.abort(); reject(new Error('timeout')); }, timeoutMs);
+            }),
+        ]);
+        return { status: 'ok', tools };
+    } catch (error) {
+        // Do not return SDK RPC errors: they can include the full connection config.
+        if (error instanceof SdkMcpConnectionError) {
+            if (error.status === 'needs-auth') return { status: 'error', tools: [], errorKind: 'auth',
+                error: 'Authentication required. Authenticate this MCP server and refresh.' };
+            if (error.status === 'disabled') return { status: 'error', tools: [], errorKind: 'disabled',
+                error: 'MCP server is disabled in Copilot.' };
+        }
+        return { status: 'error', tools: [], errorKind: 'connection', error: controller.signal.aborted
+            ? 'Copilot MCP tool discovery timed out.' : 'Copilot could not connect to the MCP server or list its tools.' };
+    } finally {
+        clearTimeout(timer);
+    }
 }

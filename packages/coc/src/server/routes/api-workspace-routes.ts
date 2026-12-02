@@ -48,7 +48,8 @@ import {
 } from './mcp-config-writer';
 import { testMcpConnection } from './mcp-connection-tester';
 import { discoverWorkspaceMcpTools } from './mcp-tools-discovery';
-import { resolveWorkspaceMcp, type McpDefinitionSource, type McpMemberRef } from '../workspaces/workspace-mcp-resolver';
+import { resolveWorkspaceMcp, mcpConnectionFingerprint, type EffectiveMcpServer, type McpDefinitionSource, type McpMemberRef } from '../workspaces/workspace-mcp-resolver';
+import { createCache } from '../cache/in-memory-cache';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { readMcpServerAuthInfo, type McpServerAuthStatus } from '../mcp-oauth';
 import { getServerLogger } from '../logging/server-logger';
@@ -86,7 +87,7 @@ interface WorkspaceMcpServerEntry {
     /** Members whose distinct same-name definition lost to `member` (first in group order). */
     conflicts?: McpMemberRef[];
     /** Derived server status (added to availableServers only). */
-    status?: 'ok' | 'auth' | 'off' | 'err';
+    status?: 'ok' | 'auth' | 'off' | 'err' | 'unknown';
     /** Auth state for remote servers (added to availableServers only). */
     authStatus?: McpServerAuthStatus;
     /** Token expiry (epoch seconds), when known (added to availableServers only). */
@@ -141,24 +142,13 @@ function toMcpSourceSection(
     };
 }
 
-/**
- * Derive server status for the list view: ok | auth | off | err.
- *
- * `auth` is reserved for remote servers whose OAuth token is missing or
- * expired — a stale token still shows `ok` because the SDK will refresh it
- * silently on first use. Stdio servers are always `ok` when enabled.
- */
-function deriveServerStatus(
-    type: string,
-    isEnabled: boolean,
-    authStatus: McpServerAuthStatus,
-): 'ok' | 'auth' | 'off' | 'err' {
-    if (!isEnabled) return 'off';
-    if (type === 'http' || type === 'sse') {
-        if (authStatus === 'required' || authStatus === 'expired') return 'auth';
-    }
-    return 'ok';
+interface ProbeObservation {
+    sequence: number;
+    status: 'ok' | 'auth' | 'err' | 'off';
 }
+
+const observations = createCache<ProbeObservation>({ namespace: 'mcp-connection-status', ttlMs: 30_000 });
+let nextProbeScope = 0;
 
 function readMemberDescription(rootPath: string, name: string): string | undefined {
     const entry = (readRawWorkspaceConfig(rootPath).servers as Record<string, { description?: unknown }> | undefined)?.[name];
@@ -168,8 +158,10 @@ function readMemberDescription(rootPath: string, name: string): string | undefin
 async function buildMcpConfigResponse(
     store: ProcessStore,
     ws: WorkspaceInfo,
-    forceReload = false,
-    dataDir?: string,
+    forceReload: boolean,
+    dataDir: string | undefined,
+    copilot: boolean,
+    observedStatus: (name: string, server: EffectiveMcpServer) => ProbeObservation['status'] | undefined,
 ) {
     const resolution = await resolveWorkspaceMcp({ store, dataDir, workspace: ws, forceReload });
     const effectiveSource = (name: string) => resolution.servers[name]?.source;
@@ -189,19 +181,26 @@ async function buildMcpConfigResponse(
     const enabledSet = ws.enabledMcpServers;
     const availableServers = Object.entries(resolution.servers).map(([name, server]) => {
         const { config } = server;
-        const isEnabled = enabledSet === null || enabledSet === undefined || enabledSet.includes(name);
+        const isEnabled = config.enabled !== false && (!enabledSet || enabledSet.includes(name));
         const type = config.type ?? 'stdio';
         const entry = toMcpServerEntry(name, config, server.source);
         if (server.member) entry.member = { workspaceId: server.member.workspaceId, ...(server.member.name ? { name: server.member.name } : {}) };
         if (server.sharedWith) entry.sharedWith = server.sharedWith;
         if (server.conflicts) entry.conflicts = server.conflicts;
         const url = 'url' in config ? config.url : undefined;
+        const remote = type === 'http' || type === 'sse';
         const auth = dataDir && url && isTeamsMcpServer(name, config)
             ? { status: teamsNativeAuthStatus(dataDir, url) }
-            : readMcpServerAuthInfo(url, type);
+            : remote && !copilot ? { status: 'unknown' as const } : readMcpServerAuthInfo(url, type);
+        const observed = remote && isEnabled ? observedStatus(name, server) : undefined;
         entry.authStatus = auth.status;
-        if ('expiresAt' in auth && auth.expiresAt !== undefined) entry.authExpiresAt = auth.expiresAt;
-        entry.status = deriveServerStatus(type, isEnabled, auth.status);
+        if (observed === 'auth') entry.authStatus = 'required';
+        // A live connection does not reveal whether OAuth or anonymous access worked.
+        if (observed === 'ok' && auth.status !== 'authenticated') entry.authStatus = 'unknown';
+        if ('expiresAt' in auth && entry.authStatus === auth.status) entry.authExpiresAt = auth.expiresAt;
+        entry.status = !isEnabled ? 'off' : observed
+            ?? (entry.authStatus === 'required' || entry.authStatus === 'expired' ? 'auth'
+                : entry.authStatus === 'unknown' ? 'unknown' : 'ok');
         const desc = server.member ? readMemberDescription(server.member.rootPath, name) : descriptions[name];
         if (desc) entry.description = desc;
         return entry;
@@ -313,8 +312,13 @@ async function fetchOneGitInfo(workspaceId: string, store: ProcessStore) {
 }
 
 
-export function registerApiWorkspaceRoutes(ctx: ApiRouteContext): void {
+export function registerApiWorkspaceRoutes(ctx: Omit<ApiRouteContext, 'gitOpsStore'>): void {
     const { routes, store } = ctx;
+    // Never share credential evidence between hosts or different definitions of a server.
+    const scope = ++nextProbeScope;
+    const probeKey = (workspaceId: string, name: string, server: EffectiveMcpServer) =>
+        JSON.stringify([scope, workspaceId, name, server.executionRoot, mcpConnectionFingerprint(server.config)]);
+    let probeSequence = 0;
 
     // Start the git-info cache background refresh for this server instance.
     // Only workspaces a dashboard client currently has open are proactively
@@ -614,7 +618,8 @@ export function registerApiWorkspaceRoutes(ctx: ApiRouteContext): void {
             const enabledMcpTools = ctx.dataDir
                 ? readRepoPreferences(ctx.dataDir, ws.id).enabledMcpTools ?? null
                 : null;
-            sendJSON(res, 200, { ...(await buildMcpConfigResponse(store, ws, forceReload, ctx.dataDir)), enabledMcpTools });
+            sendJSON(res, 200, { ...(await buildMcpConfigResponse(store, ws, forceReload, ctx.dataDir,
+                !!ctx.createCopilotMcpClient, (name, server) => observations.get(probeKey(ws.id, name, server))?.status)), enabledMcpTools });
         },
     });
 
@@ -627,8 +632,21 @@ export function registerApiWorkspaceRoutes(ctx: ApiRouteContext): void {
             if (!ws) return;
             const parsed = url.parse(req.url || '/', true);
             const forceReload = parsed.query.forceReload === 'true' || parsed.query.refresh === 'true';
+            const sequence = ++probeSequence;
             const resolution = await resolveWorkspaceMcp({ store, dataDir: ctx.dataDir, workspace: ws, forceReload });
-            const servers = await discoverWorkspaceMcpTools(resolution.servers, ws.enabledMcpServers, { dataDir: ctx.dataDir });
+            const servers = await discoverWorkspaceMcpTools(resolution.servers, ws.enabledMcpServers, {
+                dataDir: ctx.dataDir, createCopilotClient: ctx.createCopilotMcpClient,
+            });
+            for (const [name, result] of Object.entries(servers)) {
+                const server = resolution.servers[name];
+                if (server.config.type === 'http' || server.config.type === 'sse') {
+                    const key = probeKey(ws.id, name, server);
+                    if ((observations.get(key)?.sequence ?? 0) > sequence) continue;
+                    const status = result.status === 'ok' ? 'ok' : result.errorKind === 'auth' ? 'auth'
+                        : result.errorKind === 'disabled' ? 'off' : 'err';
+                    observations.set(key, { sequence, status }, { workspaceId: ws.id });
+                }
+            }
             sendJSON(res, 200, { servers });
         },
     });

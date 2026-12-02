@@ -49,9 +49,12 @@ describe('getServerStatus', () => {
         )).toBe('err');
     });
 
-    it('falls back to auth for remote servers without a status', () => {
-        expect(getServerStatus(http, true)).toBe('auth');
-        expect(getServerStatus({ name: 's', type: 'sse' }, true)).toBe('auth');
+    it('keeps unprobed remote servers unknown; live discovery overrides stale auth hints', () => {
+        expect(getServerStatus(http, true)).toBe('unknown');
+        expect(getServerStatus({ name: 's', type: 'sse' }, true)).toBe('unknown');
+        expect(getServerStatus({ ...http, status: 'auth' }, true, { status: 'ok', tools: [] })).toBe('ok');
+        expect(getServerStatus(http, true, { status: 'error', errorKind: 'disabled', tools: [] })).toBe('off');
+        expect(getServerStatus(http, false, { status: 'ok', tools: [] })).toBe('off');
     });
 
     describe('isAuthenticationError', () => {
@@ -75,8 +78,8 @@ describe('needsAuth', () => {
         expect(needsAuth(stdio)).toBe(false);
     });
 
-    it('assumes auth is needed for a remote server with no authStatus (legacy)', () => {
-        expect(needsAuth(http)).toBe(true);
+    it('does not assume auth is needed without evidence', () => {
+        expect(needsAuth(http)).toBe(false);
     });
 
     it('needs auth only when required or expired', () => {
@@ -223,7 +226,7 @@ describe('getToolCountLabel', () => {
 
 const servers: McpServerEntry[] = [
     { name: 'active-stdio', type: 'stdio', status: 'ok' },
-    { name: 'needs-auth', type: 'http' },
+    { name: 'needs-auth', type: 'http', authStatus: 'required' },
     { name: 'disabled-one', type: 'stdio' },
     { name: 'overridden', type: 'stdio', effective: false },
 ];
