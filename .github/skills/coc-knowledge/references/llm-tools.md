@@ -94,6 +94,8 @@ write wins over user edits), and an empty value deletes the row. Over-long input
 `{ success: false, error }`. Every write emits `pad-updated` via `emitPadUpdated` (full pad
 plus `editor` and `changedRowIds`); the user `PUT /api/processes/:id/pad` emits the same
 event. The agent never reads the pad: there is no `pad_get` and no prompt injection.
+`LLM_TOOL_PARAMETER_SCHEMAS` mirrors its required string `key` and `value` fields
+for tool settings; the drift guard compares that summary with the live factory.
 
 ### query_pull_request
 

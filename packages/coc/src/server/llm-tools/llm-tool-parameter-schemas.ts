@@ -35,6 +35,14 @@ import { SENTINEL_REFRAINS_TOOL_PARAMETERS } from './sentinel-refrains-tool';
  */
 export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>> = {
     browser: BROWSER_TOOL_PARAMETERS,
+    pad_set: {
+        type: 'object',
+        properties: {
+            key: { type: 'string' },
+            value: { type: 'string' },
+        },
+        required: ['key', 'value'],
+    },
     suggest_follow_ups: {
         type: 'object',
         properties: {
