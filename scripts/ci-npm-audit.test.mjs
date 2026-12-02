@@ -126,7 +126,25 @@ test("fails on an unreviewed blocking advisory", { skip }, () => {
     assert.notEqual(status, 0);
 });
 
-const reviewedAdvisories = ["GHSA-vfj7-8cjw-p6xm", "GHSA-fc5q-39xc-vjpf", "GHSA-25mm-r35j-6hgm"];
+const reviewedAdvisories = [
+    "GHSA-vfj7-8cjw-p6xm", "GHSA-fc5q-39xc-vjpf",
+    "GHSA-25mm-r35j-6hgm",
+    "GHSA-mhqm-9wj8-w7r4",
+    "GHSA-jmj2-9c5q-vw73",
+    "GHSA-hqgx-p3r3-2cfg",
+    "GHSA-gvrf-jx37-rjv5",
+    "GHSA-6wwr-g865-f46r",
+    "GHSA-4pf9-5fpx-xmr6",
+    "GHSA-3wwj-8j6r-q339",
+    "GHSA-98v3-7xjr-fg83",
+    "GHSA-wpwg-r92p-fjjh",
+    "GHSA-rgjp-p5j7-w36x",
+    "GHSA-qv2w-fc3h-pm27",
+    "GHSA-mpg7-vg3p-wc3m",
+    "GHSA-ffhw-4r4q-5cwv",
+    "GHSA-7c32-79xj-j3jp",
+    "GHSA-72fp-85cc-g945",
+];
 
 test("uses the same JSON report for the gate and reviewed exceptions without another endpoint request", { skip }, () => {
     const { status, calls } = runAudit({
@@ -153,6 +171,7 @@ test("retries a JSON endpoint error before classifying the next report", { skip 
 test("rejects malformed reports and advisories with an available patch", { skip }, () => {
     assert.notEqual(runAudit({ mode: "vuln", json: "invalid JSON" }).status, 0);
     assert.notEqual(runAudit({ mode: "vuln", ghsaIds: ["GHSA-ch52-4w7c-c8xp"] }).status, 0);
+    assert.notEqual(runAudit({ mode: "vuln", ghsaIds: ["GHSA-ph3c-p786-j4rp"] }).status, 0);
 });
 
 test("locks http-cache-semantics outside the affected range", () => {
@@ -181,13 +200,15 @@ test("locks ws outside the pong memory-exhaustion range", () => {
     assert.ok(found);
 });
 
-// GHSA-25mm-r35j-6hgm is only patched in the tar 8 rewrite, so tar 7 may only
-// be accepted while it stays development-only.
-test("keeps tar 7 out of the production lock graph", () => {
+// tar 7 must include the available PAX-size backport and stay dev-only
+// until the build-tool parents support tar 8 streams.
+test("locks tar to the PAX-size backport and keeps tar 7 development-only", () => {
     const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
     for (const [path, pkg] of Object.entries(lock.packages)) {
-        if (/(^|\/)node_modules\/tar$/.test(path) && pkg.version.startsWith("7.")) {
-            assert.equal(pkg.dev, true, `${path}: production tar 7`);
+        if (/(^|\/)node_modules\/tar$/.test(path)) {
+            const [major, minor, patch] = pkg.version.split(".").map(Number);
+            assert.ok(major > 7 || (major === 7 && (minor > 5 || (minor === 5 && patch >= 24))), `${path}: PAX-size validation`);
+            if (major === 7) assert.equal(pkg.dev, true, `${path}: production tar 7`);
         }
     }
 });
