@@ -116,7 +116,7 @@ describe('TopBar responsive behavior', () => {
         render(<TopBar />);
 
         const mobileTitle = document.querySelector('[data-tab-mobile="repos"]') as HTMLAnchorElement;
-        expect(mobileTitle.textContent).toBe('CoC @ very-long-hostname-for-mobile.example');
+        expect(mobileTitle.textContent).toBe('CoC');
         expect(mobileTitle.title).toBe('Copilot of Copilot @ very-long-hostname-for-mobile.example');
         expect(mobileTitle.className).toContain('truncate');
         expect(mobileTitle.className).toContain('min-w-0');
@@ -137,6 +137,19 @@ describe('TopBar responsive behavior', () => {
         expect(desktopTitle.className).toContain('hidden');
         expect(desktopTitle.className).toContain('md:inline');
         expect(desktopTitle.title).toBe('Copilot of Copilot');
+    });
+
+    it('desktop CoC link keeps the host name out of the label and in the tooltip', () => {
+        (window as any).__DASHBOARD_CONFIG__ = {
+            apiBasePath: '/api',
+            wsPath: '/ws',
+            hostname: 'Yihengs-MacBook-Pro',
+        };
+        viewportCleanup = mockViewport(1024);
+        render(<TopBar />);
+        const desktopTitle = document.querySelector('[data-tab="repos"]') as HTMLAnchorElement;
+        expect(desktopTitle.textContent).toBe('CoC');
+        expect(desktopTitle.title).toBe('Copilot of Copilot @ Yihengs-MacBook-Pro');
     });
 
     it('admin link is always present', () => {
