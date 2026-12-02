@@ -5,14 +5,20 @@ import { buildTeamsMcpAuthHandler, isTeamsMcpServer } from '../messaging/teams-n
 
 export type SdkMcpSession = Pick<CopilotSession, 'disconnect'> & {
     rpc: {
-        mcp: Pick<CopilotSession['rpc']['mcp'], 'list'>;
+        mcp: Pick<CopilotSession['rpc']['mcp'], 'list' | 'listTools'>;
         tools: Pick<CopilotSession['rpc']['tools'], 'initializeAndValidate' | 'getCurrentMetadata' | 'execute'>;
     };
 };
 
-interface SdkMcpClient {
+export interface SdkMcpClient {
     createSession: (config: Parameters<CopilotClient['createSession']>[0]) => Promise<SdkMcpSession>;
     stop: () => Promise<unknown>;
+}
+
+export class SdkMcpConnectionError extends Error {
+    constructor(readonly status: string, server: string) {
+        super(`${status === 'needs-auth' ? 'auth-required' : 'connection-failed'}: ${server} (SDK MCP ${status})`);
+    }
 }
 
 export function isSdkToolArguments(
@@ -28,8 +34,10 @@ export function isSdkToolArguments(
 export async function withSdkMcpSession<T>(options: {
     server: string;
     config: MCPServerConfig;
+    disabledMcpServers?: string[];
     signal: AbortSignal;
-    isToolAllowed: (tool: string) => boolean;
+    /** Omit for read-only inspection (no tool executions). */
+    isToolAllowed?: (tool: string) => boolean;
     timeoutMs: number;
     workingDirectory?: string;
     dataDir?: string;
@@ -56,6 +64,7 @@ export async function withSdkMcpSession<T>(options: {
         options.signal.throwIfAborted();
         session = await client.createSession({
             mcpServers: { [options.server]: { ...options.config, tools: options.config.tools ?? ['*'] } },
+            ...(options.disabledMcpServers ? { disabledMcpServers: options.disabledMcpServers } : {}),
             ...(options.dataDir ? {
                 onMcpAuthRequest: buildTeamsMcpAuthHandler(options.dataDir, { [options.server]: options.config }, options.signal),
             } : {}),
@@ -63,7 +72,7 @@ export async function withSdkMcpSession<T>(options: {
                 const tool = request.kind === 'mcp' && request.serverName === options.server
                     ? offeredTools.get(request.toolName) : undefined;
                 return {
-                    kind: tool !== undefined && options.isToolAllowed(tool) && !options.signal.aborted
+                    kind: tool !== undefined && options.isToolAllowed?.(tool) && !options.signal.aborted
                         ? 'approve-once' : 'reject',
                 };
             },
@@ -74,11 +83,12 @@ export async function withSdkMcpSession<T>(options: {
             const list = await session.rpc.mcp.list();
             const status = list.servers.find(server => server.name === options.server)?.status;
             if (status === 'connected') break;
-            if (status && status !== 'pending') throw new Error(
-                `${status === 'needs-auth' ? 'auth-required' : 'connection-failed'}: ${options.server} (SDK MCP ${status})`);
+            if (status && status !== 'pending') throw new SdkMcpConnectionError(status, options.server);
             if (Date.now() >= deadline) throw new Error(`SDK MCP initialization timed out: ${options.server}`);
             await delay(100, undefined, { signal: options.signal });
         }
+        options.signal.throwIfAborted();
+        if (!options.isToolAllowed) return await body(session);
         await session.rpc.tools.initializeAndValidate();
         const metadata = await session.rpc.tools.getCurrentMetadata();
         if (!metadata.tools) throw new Error(`SDK MCP tool metadata is unavailable: ${options.server}`);
@@ -90,8 +100,10 @@ export async function withSdkMcpSession<T>(options: {
         options.signal.throwIfAborted();
         return await body(session);
     } finally {
-        options.signal.removeEventListener('abort', abort);
         try { if (!options.signal.aborted) await session?.disconnect(); }
-        finally { await stop(); }
+        finally {
+            options.signal.removeEventListener('abort', abort);
+            await stop();
+        }
     }
 }

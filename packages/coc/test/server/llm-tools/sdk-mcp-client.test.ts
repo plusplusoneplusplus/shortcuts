@@ -14,7 +14,10 @@ function setup() {
     const session: SdkMcpSession = {
         disconnect: vi.fn(async () => {}),
         rpc: {
-            mcp: { list: vi.fn(async () => ({ servers: [{ name: 'sample', status: 'connected', source: 'workspace' }] })) },
+            mcp: {
+                list: vi.fn(async () => ({ servers: [{ name: 'sample', status: 'connected', source: 'workspace' }] })),
+                listTools: vi.fn(async () => ({ tools: [] })),
+            },
             tools: {
                 initializeAndValidate: vi.fn(async () => ({})),
                 getCurrentMetadata: vi.fn(async () => ({ tools: [

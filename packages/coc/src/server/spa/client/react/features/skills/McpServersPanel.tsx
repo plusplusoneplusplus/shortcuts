@@ -4,7 +4,6 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import type {
     McpServerDetail as ClientMcpServerDetail,
     McpConfigScope,
-    McpServerAuthStatus,
     McpServerToolsResult,
     McpServerCreateRequest,
     McpServerUpdateRequest,
@@ -1082,19 +1081,17 @@ function AddServerCard({ workspaceId, addServer }: { workspaceId?: string; addSe
 function AuthenticateButton({
     serverName,
     flow,
-    authStatus,
+    reauthenticate,
     onClick,
 }: {
     serverName: string;
     flow: McpAuthFlowState | undefined;
-    authStatus: McpServerAuthStatus | undefined;
+    reauthenticate: boolean;
     onClick: () => void;
 }) {
     const label = (() => {
         if (!flow) {
-            return authStatus === 'required' || authStatus === 'expired'
-                ? 'Authenticate'
-                : 'Re-authenticate';
+            return reauthenticate ? 'Re-authenticate' : 'Authenticate';
         }
         switch (flow.phase) {
             case 'starting': return 'Starting…';
@@ -1321,8 +1318,8 @@ export function McpServersPanel({
                                             <AuthenticateButton
                                                 serverName={server.name}
                                                 flow={flow}
-                                                authStatus={server.authStatus}
-                                                onClick={() => controller.authenticate(server.name, true)}
+                                                reauthenticate={status === 'ok'}
+                                                onClick={() => controller.authenticate(server.name, status === 'ok' || status === 'auth')}
                                             />
                                         )}
                                     </div>

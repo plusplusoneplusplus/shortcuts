@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerApiWorkspaceRoutes } from '../../src/server/routes/api-workspace-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
@@ -17,6 +17,8 @@ import { createMockProcessStore } from './helpers/mock-process-store';
 
 const mockLoadDefaultMcpConfig = vi.hoisted(() => vi.fn());
 const mockLoadWorkspaceMcpConfig = vi.hoisted(() => vi.fn());
+const readAuth = vi.hoisted(() => vi.fn());
+vi.mock('../../src/server/mcp-oauth', () => ({ readMcpServerAuthInfo: readAuth }));
 vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
@@ -80,6 +82,7 @@ describe('MCP Config API endpoints', () => {
     let mockStore: ReturnType<typeof createMockProcessStore>;
 
     const WORKSPACE_ID = 'ws-1';
+    const createClient = vi.fn();
 
     beforeAll(async () => {
         mockStore = createMockProcessStore({
@@ -93,7 +96,7 @@ describe('MCP Config API endpoints', () => {
         });
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, mockStore);
+        registerApiWorkspaceRoutes({ routes, store: mockStore, createCopilotMcpClient: createClient });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -106,6 +109,10 @@ describe('MCP Config API endpoints', () => {
 
     beforeEach(() => {
         mockLoadDefaultMcpConfig.mockReset();
+        createClient.mockReset();
+        readAuth.mockImplementation((_: unknown, type: string) => ({
+            status: ['http', 'sse'].includes(type) ? 'unknown' : 'not-required',
+        }));
         mockLoadWorkspaceMcpConfig.mockReset();
         mockReadAllDescriptions.mockReset();
         mockReadAllDescriptions.mockReturnValue({});
@@ -198,7 +205,8 @@ describe('MCP Config API endpoints', () => {
                 url: 'http://localhost:1234/sse',
                 source: 'workspace',
                 effective: true,
-                status: 'auth', // sse → 'auth' when enabled
+                status: 'unknown',
+                authStatus: 'unknown',
             }]);
             expect(data.availableServers[0].env).toBeUndefined();
             expect(data.sources.global.servers).toEqual([]);
@@ -496,7 +504,7 @@ describe('MCP Config API endpoints', () => {
             expect(data.availableServers[0].status).toBe('ok');
         });
 
-        it('includes status:auth for http server that is enabled', async () => {
+        it('does not infer authentication from HTTP transport', async () => {
             mockLoadDefaultMcpConfig.mockReturnValue({
                 configPath: '~/.copilot/mcp-config.json',
                 fileExists: true,
@@ -507,7 +515,7 @@ describe('MCP Config API endpoints', () => {
             ]);
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/mcp-config`);
             const data = res.json();
-            expect(data.availableServers[0].status).toBe('auth');
+            expect(data.availableServers[0]).toMatchObject({ status: 'unknown', authStatus: 'unknown' });
         });
 
         it('includes status:off for server that is disabled in enabledMcpServers', async () => {
@@ -516,12 +524,43 @@ describe('MCP Config API endpoints', () => {
                 fileExists: true,
                 mcpServers: { github: { command: 'npx', type: 'stdio' } },
             });
+
             (mockStore.getWorkspaces as any).mockResolvedValue([
                 { id: WORKSPACE_ID, name: 'My Project', rootPath: '/projects/my', enabledMcpServers: [] },
             ]);
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/mcp-config`);
-            const data = res.json();
-            expect(data.availableServers[0].status).toBe('off');
+            expect(res.json().availableServers[0].status).toBe('off');
+        });
+
+        it('refreshes a cacheless broker connection from the exact SDK server, not a prior auth failure', async () => {
+            const config = { type: 'http', url: 'https://resource.example/mcp', headers: { 'X-Repository': 'one' }, tools: ['read'] };
+            const servers = { remote: config, disabled: { ...config, enabled: false } };
+            mockLoadWorkspaceMcpConfig.mockReturnValue({ mcpServers: servers });
+            const list = vi.fn().mockResolvedValueOnce({ servers: [{ name: 'remote', status: 'needs-auth' }] })
+                .mockResolvedValue({ servers: [{ name: 'remote', status: 'connected' }] });
+            const listTools = vi.fn().mockResolvedValue({ tools: [{ name: 'read' }] });
+            const schema = { type: 'object' };
+            const getCurrentMetadata = vi.fn().mockResolvedValue({ tools: [{ mcpServerName: 'remote', mcpToolName: 'read', input_schema: schema }] });
+            const disconnect = vi.fn(), stop = vi.fn(), login = vi.fn();
+            const createSession = vi.fn().mockResolvedValue({
+                disconnect, rpc: { mcp: { list, listTools, oauth: { login } }, tools: { getCurrentMetadata } },
+            });
+            createClient.mockResolvedValue({ createSession, stop });
+            const endpoint = `${base()}/api/workspaces/${WORKSPACE_ID}/mcp-config`;
+            const tools = async () => (await request(`${endpoint}/tools`)).json().servers;
+            const rows = async () => (await request(`${endpoint}?forceReload=true`)).json().availableServers;
+
+            expect(await tools()).toMatchObject({ remote: { status: 'error', errorKind: 'auth', error: expect.stringMatching(/Authenticate/) } });
+            expect((await rows())[0]).toMatchObject({ status: 'auth', authStatus: 'required' });
+            expect(await tools()).toEqual({ remote: { status: 'ok', tools: [{ name: 'read', inputSchema: schema }] } });
+            expect(await rows()).toMatchObject([{ status: 'ok', authStatus: 'unknown' }, { status: 'off' }]);
+            expect(listTools).toHaveBeenCalledWith({ serverName: 'remote' });
+            expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ mcpServers: { remote: config }, disabledMcpServers: ['disabled'] }));
+            expect(login).not.toHaveBeenCalled();
+            expect(disconnect).toHaveBeenCalledTimes(2);
+            expect(stop).toHaveBeenCalledTimes(2);
+            config.headers['X-Repository'] = 'two';
+            expect((await rows())[0]).toMatchObject({ status: 'unknown' });
         });
 
         it('includes description from readAllDescriptions when present', async () => {

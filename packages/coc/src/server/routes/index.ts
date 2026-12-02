@@ -934,7 +934,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         return browserControl;
     }, new BrowserToolStateStore(dataDir));
     const activeWorkspaceTracker = new ActiveWorkspaceTracker();
-    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, getSentinelMirror, opts.toolInventoryStore);
+    const createCopilotMcpClient = opts.resolvedConfig?.mcpOauth?.enabled && resolvedAiService instanceof CopilotSDKService
+        ? async (cwd: string) => {
+            const availability = await resolvedAiService.isAvailable();
+            if (!availability.available) throw new Error('Copilot SDK unavailable');
+            return resolvedAiService.createClient(cwd);
+        } : undefined;
+    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, getSentinelMirror, opts.toolInventoryStore, createCopilotMcpClient);
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
     registerRepoRoutes(routes, dataDir, repoTreeService, undefined, () =>
