@@ -251,10 +251,11 @@ describe('changed-file category counts', () => {
     it('shows a plain heading and all four totals using existing category precedence', () => {
         const changed = [files[0], files[2], { path: 'tests/README.md', status: 'M' }, files[3], { path: 'AGENTS.md', status: 'A' }];
         render(<GitFileReview {...props} files={changed} />);
-        expect(nav().querySelector('.git-review-filter-title strong')?.textContent).toBe('Changed files');
-        expect(nav()).not.toHaveClass('git-review-nav-compact');
-        expect(nav().querySelector('.git-review-file-count')).toBeNull();
-        expect(nav().querySelector('.git-review-filter-title [aria-label="File list view"]')).toBeNull();
+        // Commit/PR review shares the working-tree navigator header: title, matching count, layout toggles.
+        expect(nav().querySelector('.git-review-filter-title strong > span:first-child')?.textContent).toBe('Changed files');
+        expect(nav()).toHaveClass('git-review-nav-compact');
+        expect(nav().querySelector('.git-review-file-count')).toHaveTextContent('5');
+        expect(nav().querySelector('.git-review-filter-title [aria-label="File list view"]')).toBeTruthy();
         expectCounts([5, 1, 2, 2]);
     });
     it('keeps all totals when switching categories and preserves a still-visible selection', () => {

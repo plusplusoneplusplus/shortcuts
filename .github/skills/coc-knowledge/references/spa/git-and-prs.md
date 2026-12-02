@@ -222,9 +222,9 @@ labels headers relative to it, and drops the repeated folder subline from rows
 and drag capabilities keep Git revision attachments and PR classification/visited
 markers consumer-owned. Optional file IDs separate selection from displayed paths;
 mutable hosts can guard navigation and retain selection while an editor is dirty.
-Working changes opts into `ReviewFiles.compactNavigator`; its badge reflects the
-filtered list while kind totals describe the full comparison. The presentation
-shares all existing filters, tree ordering, row actions and drawer navigation.
+Every host uses one compact navigator header (title, matching-file badge and
+Groups/Tree/Flat toggles in one row); the badge reflects the filtered list while
+kind totals describe the full comparison.
 Named sidebar queries adapt the layout selector independently of the named outer
 review queries that control the drawer and toolbar.
 Each host keys the shell by owner and comparison identity.

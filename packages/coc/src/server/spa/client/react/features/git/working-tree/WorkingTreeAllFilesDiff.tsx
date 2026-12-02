@@ -181,7 +181,7 @@ function WorkingChangesReview(props: WorkingTreeAllFilesDiffProps) {
     return <>
         {/* Mounts again once loaded, so the requested file wins over the default first file. */}
         <ReviewFiles key={String(loaded)} identity={identity}
-            files={files} compactNavigator reviewEnabled={false} retainSelection={dirty}
+            files={files} reviewEnabled={false} retainSelection={dirty}
             selectedPath={requested ? changeKey(requested) : null} initialHunkTarget={initialHunkTarget}
             beforeNavigate={proceed => guard.guard(proceed)()}
             onSelect={(key, target) => {
