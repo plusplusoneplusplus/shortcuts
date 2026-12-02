@@ -589,6 +589,49 @@ export interface AdditionalInstructionsResponse {
   additionalInstructions: ProcessAdditionalInstructions;
 }
 
+/** Who last wrote a Chat Pad row. */
+export type ChatPadEditor = 'ai' | 'user';
+
+/** One key → value row on a chat's Chat Pad. */
+export interface ChatPadRow {
+  id: string;
+  key: string;
+  value: string;
+  updatedAt: string;
+  updatedBy: ChatPadEditor;
+}
+
+/** `GET`/`PUT /processes/:id/pad` response; an unset pad is `{ rows: [], note: '', revision: 0 }`. */
+export interface ChatPad {
+  rows: ChatPadRow[];
+  note: string;
+  revision: number;
+}
+
+/** A row in a user save; keep `id` for rows that already exist. */
+export interface ChatPadRowInput {
+  id?: string;
+  key: string;
+  value: string;
+}
+
+/**
+ * Body of `PUT /processes/:id/pad`. A stale `expectedRevision` rejects with 409
+ * `code: 'revision-conflict'` and the current pad in the error body.
+ */
+export interface ChatPadUpdateRequest {
+  rows: ChatPadRowInput[];
+  note: string;
+  expectedRevision: number;
+}
+
+/** Payload of the process stream `pad-updated` event. */
+export interface ChatPadUpdatedEvent extends ChatPad {
+  editor: ChatPadEditor;
+  /** Rows the write added or changed (empty for deletes and user saves). */
+  changedRowIds: string[];
+}
+
 /**
  * Response from `POST /processes/:id/prewarm`.
  *
