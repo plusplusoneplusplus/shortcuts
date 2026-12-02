@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { ChatPad, ChatPadRowInput } from '@plusplusoneplusplus/coc-client';
 import { copyToClipboard } from '../../../utils/format';
+import { BottomSheet } from '../../../ui/BottomSheet';
 import type { ChatPadSaveResult } from './useChatPad';
 import type { ChatPadViewMode } from './chat-pad-view-state';
 
@@ -31,6 +32,11 @@ export interface ChatPadCardProps {
     revealed?: boolean;
     /** Extra right inset in px, e.g. to clear the conversation minimap. */
     rightInset?: number;
+    /**
+     * Mobile layout: a pill under the chat header that opens the pad as a
+     * bottom sheet with the same controls. The sheet only opens on tap.
+     */
+    mobile?: boolean;
 }
 
 export function isChatPadEmpty(pad: ChatPad): boolean {
@@ -41,8 +47,9 @@ function toInputs(pad: ChatPad): ChatPadRowInput[] {
     return pad.rows.map(r => ({ id: r.id, key: r.key, value: r.value }));
 }
 
-export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, onModeChange, revealed, rightInset = 0 }: ChatPadCardProps) {
+export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, onModeChange, revealed, rightInset = 0, mobile = false }: ChatPadCardProps) {
     const right = 16 + rightInset;
+    const [sheetOpen, setSheetOpen] = useState(false);
     const [draft, setDraft] = useState<RowDraft | null>(null);
     const [noteDraft, setNoteDraft] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
@@ -66,6 +73,11 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
         const pulseTimer = setTimeout(() => setPulse(false), 1200);
         return () => { clearTimeout(flash); clearTimeout(pulseTimer); };
     }, [aiWriteSeq]);
+
+    // Mobile: "Show pad" from the header opens the sheet directly.
+    useEffect(() => {
+        if (mobile && revealed) setSheetOpen(true);
+    }, [mobile, revealed]);
 
     useEffect(() => {
         if (!copiedId) return;
@@ -155,22 +167,22 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
 
     const editing = draft !== null || noteDraft !== null;
     if (mode === 'hidden') return null;
-    if (isChatPadEmpty(pad) && !revealed && !editing) return null;
+    if (isChatPadEmpty(pad) && !revealed && !editing && !sheetOpen) return null;
 
-    if (mode === 'collapsed') {
-        return (
-            <button
-                type="button"
-                className={`chat-pad-pill${pulse ? ' chat-pad-pulse' : ''}`}
-                data-testid="chat-pad-pill"
-                title="Show chat pad"
-                style={{ right }}
-                onClick={() => onModeChange('expanded')}
-            >
-                📌 {pad.rows.length}
-            </button>
-        );
-    }
+    const pill = (onOpen: () => void) => (
+        <button
+            type="button"
+            className={`chat-pad-pill${pulse ? ' chat-pad-pulse' : ''}`}
+            data-testid="chat-pad-pill"
+            title="Show chat pad"
+            style={{ right }}
+            onClick={onOpen}
+        >
+            📌 {pad.rows.length}
+        </button>
+    );
+
+    if (!mobile && mode === 'collapsed') return pill(() => onModeChange('expanded'));
 
     const renderEditor = (field: Field, value: string, autoFocus: boolean) => {
         const common = {
@@ -187,12 +199,17 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
             : <textarea {...common} rows={1} className="chat-pad-input chat-pad-value-input" placeholder="Value" />;
     };
 
-    return (
-        <section className="chat-pad-card" data-testid="chat-pad-card" aria-label="Chat pad" style={{ maxHeight: '50%', right }}>
+    const panel = (
+        <section
+            className={`chat-pad-card${mobile ? ' chat-pad-sheet' : ''}`}
+            data-testid="chat-pad-card"
+            aria-label="Chat pad"
+            style={mobile ? undefined : { maxHeight: '50%', right }}
+        >
             <header className="chat-pad-header">
                 <span className="chat-pad-title">📌 Pad</span>
-                <button type="button" className="chat-pad-icon-btn" data-testid="chat-pad-collapse" title="Collapse" aria-label="Collapse pad" onClick={() => onModeChange('collapsed')}>─</button>
-                <button type="button" className="chat-pad-icon-btn" data-testid="chat-pad-close" title="Close" aria-label="Close pad" onClick={() => { cancelEdits(); onModeChange('hidden'); }}>✕</button>
+                <button type="button" className="chat-pad-icon-btn" data-testid="chat-pad-collapse" title="Collapse" aria-label="Collapse pad" onClick={() => { if (mobile) setSheetOpen(false); else onModeChange('collapsed'); }}>─</button>
+                <button type="button" className="chat-pad-icon-btn" data-testid="chat-pad-close" title="Close" aria-label="Close pad" onClick={() => { cancelEdits(); setSheetOpen(false); onModeChange('hidden'); }}>✕</button>
             </header>
             <div className="chat-pad-body" data-testid="chat-pad-body">
                 {pad.rows.map(row => {
@@ -263,5 +280,15 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
                 </button>
             </footer>
         </section>
+    );
+
+    if (!mobile) return panel;
+    return (
+        <>
+            {pill(() => setSheetOpen(true))}
+            <BottomSheet isOpen={sheetOpen} onClose={() => { setSheetOpen(false); }}>
+                {panel}
+            </BottomSheet>
+        </>
     );
 }

@@ -235,7 +235,11 @@ localStorage key `coc-chat-pad-view`; an AI write reopens a hidden pad, and over
 never shifts messages, caps at 50% height and scrolls. It is hidden while empty, collapses
 to a `📌 N` pill that pulses on AI writes, flashes AI-changed rows green for
 `PAD_FLASH_MS`, copies values, and edits keys/values/note inline (Enter/blur saves, Esc
-cancels, **+ Add**, hover delete). The agent never reads the pad.
+cancels, **+ Add**, hover delete). On mobile (`mobile={isMobile}`) it is always the pill
+under the chat header; tapping it, or **Show pad**, opens the same panel in the shared
+`BottomSheet` (`.chat-pad-sheet`, delete always visible); collapse just closes the sheet.
+The same `ChatDetail` mount serves normal, floating, pop-out and repo-group chats. The
+agent never reads the pad.
 
 ### ConversationMetadataPopover
 

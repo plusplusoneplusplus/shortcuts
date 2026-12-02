@@ -3312,6 +3312,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             onModeChange={chatPadView.setMode}
                             revealed={chatPadView.revealed}
                             rightInset={showMiniMap ? CONVERSATION_MINIMAP_WIDTH : 0}
+                            mobile={isMobile}
                         />
                     )}
                     {/* Omit the component itself so Sentinel has no rail or minimap effects. */}

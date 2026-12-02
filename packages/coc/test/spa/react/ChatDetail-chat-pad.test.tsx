@@ -17,6 +17,7 @@ import { TaskProvider } from '../../../src/server/spa/client/react/contexts/Task
 const { mockState } = vi.hoisted(() => ({
     mockState: {
         padEnabled: true,
+        isMobile: false,
         sseOptions: null as any,
     },
 }));
@@ -100,7 +101,9 @@ vi.mock('../../../src/server/spa/client/react/features/chat/hooks/useFileAttachm
 }));
 
 vi.mock('../../../src/server/spa/client/react/hooks/ui/useBreakpoint', () => ({
-    useBreakpoint: () => ({ isMobile: false, isTablet: false, isDesktop: true, breakpoint: 'desktop' as const }),
+    useBreakpoint: () => mockState.isMobile
+        ? { isMobile: true, isTablet: false, isDesktop: false, breakpoint: 'mobile' as const }
+        : { isMobile: false, isTablet: false, isDesktop: true, breakpoint: 'desktop' as const },
 }));
 
 vi.mock('../../../src/server/spa/client/react/hooks/useModels', () => ({
@@ -241,6 +244,7 @@ function openOverflow() {
 
 beforeEach(() => {
     mockState.padEnabled = true;
+    mockState.isMobile = false;
     mockState.sseOptions = null;
     padRequests = [];
     fetchMock = vi.fn();
@@ -262,6 +266,18 @@ describe('ChatDetail Chat Pad', () => {
         expect(padRequests.some(u => u.includes('/processes/proc-1/pad'))).toBe(true);
         expect(screen.getByTestId('conversation-minimap')).toBeTruthy();
         expect(card.style.right).toBe('44px');
+    });
+
+    it('on mobile shows a pill that opens the pad as a bottom sheet', async () => {
+        mockState.isMobile = true;
+        await renderChat({ rows: [row('r1', 'Request ID', 'abc-123')], note: '', revision: 2 });
+        const pill = await screen.findByTestId('chat-pad-pill');
+        expect(pill.style.right).toBe('16px');
+        expect(screen.queryByTestId('chat-pad-card')).toBeNull();
+        fireEvent.click(pill);
+        const sheet = screen.getByTestId('bottomsheet-panel');
+        expect(sheet.contains(screen.getByTestId('chat-pad-card'))).toBe(true);
+        expect(sheet.textContent).toContain('abc-123');
     });
 
     it('stays hidden while empty and appears on a live AI pad-updated event', async () => {

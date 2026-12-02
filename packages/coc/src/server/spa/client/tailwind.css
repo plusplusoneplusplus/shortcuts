@@ -3893,3 +3893,14 @@
     0% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.7); }
     100% { box-shadow: 0 0 0 10px rgba(234, 179, 8, 0); }
 }
+/* Mobile: the pad opens inside a bottom sheet instead of floating. */
+.chat-pad-card.chat-pad-sheet {
+    position: static;
+    width: auto;
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-size: 14px;
+}
+.chat-pad-sheet .chat-pad-delete { visibility: visible; }

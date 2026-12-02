@@ -21,7 +21,7 @@ interface HarnessApi {
 }
 
 /** Owns pad + view state like ChatDetail will; saves through `save`. */
-function Harness({ initial, save, processId = 'p1', api }: { initial: ChatPad; save: SaveFn; processId?: string; api: Partial<HarnessApi> }) {
+function Harness({ initial, save, processId = 'p1', api, mobile }: { initial: ChatPad; save: SaveFn; processId?: string; api: Partial<HarnessApi>; mobile?: boolean }) {
     const [pad, setPad] = useState(initial);
     const [changed, setChanged] = useState<string[]>([]);
     const [seq, setSeq] = useState(0);
@@ -38,6 +38,7 @@ function Harness({ initial, save, processId = 'p1', api }: { initial: ChatPad; s
                 mode={view.mode}
                 onModeChange={view.setMode}
                 revealed={view.revealed}
+                mobile={mobile}
                 onSave={async (rows, note) => {
                     const result = await save(rows, note);
                     if (result.ok || result.conflict) setPad(result.pad);
@@ -62,9 +63,9 @@ function serverSave(): SaveFn & { calls: Array<{ rows: ChatPadRowInput[]; note: 
     return fn;
 }
 
-function renderPad(initial: ChatPad, save: SaveFn = serverSave(), processId = 'p1') {
+function renderPad(initial: ChatPad, save: SaveFn = serverSave(), processId = 'p1', mobile = false) {
     const api: Partial<HarnessApi> = {};
-    const utils = render(<Harness initial={initial} save={save} processId={processId} api={api} />);
+    const utils = render(<Harness initial={initial} save={save} processId={processId} api={api} mobile={mobile} />);
     return { ...utils, api: api as HarnessApi };
 }
 
@@ -242,6 +243,83 @@ describe('ChatPadCard', () => {
         expect(screen.getByTestId('chat-pad-card').style.maxHeight).toBe('50%');
         expect(screen.getByTestId('chat-pad-body').className).toContain('chat-pad-body');
         expect(screen.getAllByTestId('chat-pad-key')).toHaveLength(60);
+    });
+});
+
+describe('ChatPadCard on mobile', () => {
+    beforeEach(() => {
+        localStorage.clear();
+    });
+    afterEach(() => {
+        cleanup();
+        vi.useRealTimers();
+    });
+
+    const PAD: ChatPad = { rows: [row('r1', 'Region', 'westus2'), row('r2', 'Request ID', 'abc-123')], note: '', revision: 1 };
+
+    it('shows a pill instead of the floating card, and hides while empty', () => {
+        const { api } = renderPad(EMPTY, serverSave(), 'p1', true);
+        expect(screen.queryByTestId('chat-pad-pill')).toBeNull();
+        act(() => api.aiWrite({ ...PAD }, ['r1']));
+        expect(screen.getByTestId('chat-pad-pill').textContent).toContain('2');
+        expect(screen.queryByTestId('chat-pad-card')).toBeNull();
+        expect(screen.queryByTestId('bottomsheet-panel')).toBeNull();
+    });
+
+    it('tapping the pill opens a bottom sheet with the same controls, and saves edits', async () => {
+        const save = serverSave();
+        renderPad(PAD, save, 'p1', true);
+        fireEvent.click(screen.getByTestId('chat-pad-pill'));
+        const sheet = screen.getByTestId('bottomsheet-panel');
+        const card = screen.getByTestId('chat-pad-card');
+        expect(sheet.contains(card)).toBe(true);
+        expect(card.className).toContain('chat-pad-sheet');
+        expect(card.getAttribute('style')).toBeNull();
+        for (const id of ['chat-pad-copy', 'chat-pad-delete']) expect(screen.getAllByTestId(id)).toHaveLength(2);
+        expect(screen.getByTestId('chat-pad-add')).toBeTruthy();
+        expect(screen.getByTestId('chat-pad-note')).toBeTruthy();
+
+        fireEvent.click(screen.getAllByTestId('chat-pad-value')[0]);
+        const input = screen.getByTestId('chat-pad-edit-value');
+        fireEvent.change(input, { target: { value: 'eastus' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        await waitFor(() => expect(save.calls).toHaveLength(1));
+        expect(save.calls[0].rows[0]).toMatchObject({ id: 'r1', key: 'Region', value: 'eastus' });
+        expect(screen.getByTestId('bottomsheet-panel')).toBeTruthy();
+    });
+
+    it('collapse closes the sheet back to the pill; close hides the pad', () => {
+        renderPad(PAD, serverSave(), 'p1', true);
+        fireEvent.click(screen.getByTestId('chat-pad-pill'));
+        fireEvent.click(screen.getByTestId('chat-pad-collapse'));
+        expect(screen.queryByTestId('bottomsheet-panel')).toBeNull();
+        expect(screen.getByTestId('chat-pad-pill')).toBeTruthy();
+
+        fireEvent.click(screen.getByTestId('chat-pad-pill'));
+        fireEvent.click(screen.getByTestId('chat-pad-close'));
+        expect(screen.queryByTestId('bottomsheet-panel')).toBeNull();
+        expect(screen.queryByTestId('chat-pad-pill')).toBeNull();
+        expect(loadChatPadViewMode('p1')).toBe('hidden');
+    });
+
+    it('tapping the backdrop closes the sheet', () => {
+        renderPad(PAD, serverSave(), 'p1', true);
+        fireEvent.click(screen.getByTestId('chat-pad-pill'));
+        fireEvent.click(screen.getByTestId('bottomsheet-backdrop'));
+        expect(screen.queryByTestId('bottomsheet-panel')).toBeNull();
+        expect(screen.getByTestId('chat-pad-pill')).toBeTruthy();
+    });
+
+    it('"Show pad" from the header opens the sheet directly', () => {
+        renderPad(EMPTY, serverSave(), 'p1', true);
+        fireEvent.click(screen.getByTestId('reveal'));
+        expect(screen.getByTestId('bottomsheet-panel').contains(screen.getByTestId('chat-pad-card'))).toBe(true);
+    });
+
+    it('the pill pulses on an AI write', () => {
+        const { api } = renderPad(PAD, serverSave(), 'p1', true);
+        act(() => api.aiWrite({ ...PAD, rows: [...PAD.rows, row('r3', 'Incident', '42')], revision: 2 }, ['r3']));
+        expect(screen.getByTestId('chat-pad-pill').className).toContain('chat-pad-pulse');
     });
 });
 
