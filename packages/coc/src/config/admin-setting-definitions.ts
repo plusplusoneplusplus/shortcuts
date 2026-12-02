@@ -1049,6 +1049,14 @@ export const ADMIN_SETTING_DEFINITIONS: readonly AdminSettingDefinition[] = [
         },
     }),
     bool({
+        key: 'features.chatPad', default: false, runtime: 'live', runtimeFlag: 'chatPadEnabled',
+        ui: {
+            tab: 'chat', group: 'review', order: 35, label: 'Chat Pad', badge: 'experimental',
+            hint: 'A sticky note at the top-right of each chat where the AI saves key facts (IDs, accounts, times) with the pad_set tool. You can copy, edit, add and delete rows. Disabled by default.',
+            testId: 'toggle-chat-pad-enabled',
+        },
+    }),
+    bool({
         key: 'features.commitChatLens', default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'commitChatLensEnabled',
         ui: {
             tab: 'appearance', group: 'uiChat', order: 50, label: 'Review chat lens', badge: 'experimental',

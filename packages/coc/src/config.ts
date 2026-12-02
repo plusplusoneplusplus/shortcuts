@@ -325,6 +325,8 @@ export interface CLIConfig {
         diffEngineToggle?: boolean;
         /** Drag/drop session-context attachments in chat composers. Disabled by default. */
         sessionContextAttachments?: boolean;
+        /** Chat Pad sticky note and the `pad_set` LLM tool. Disabled by default. */
+        chatPad?: boolean;
         /** Commit chat bottom-right lens placement on desktop commit-review surfaces. Disabled by default. */
         commitChatLens?: boolean;
         /** Dormant mode for the lens when the cursor leaves: 'ghost' fades to near-transparent, 'pill' collapses to a compact pill, 'ghost-then-pill' fades then auto-collapses to the pill after 15s. Defaults to 'ghost'. */
@@ -798,6 +800,8 @@ export interface ResolvedCLIConfig {
         diffEngineToggle: boolean;
         /** Drag/drop session-context attachments in chat composers. Disabled by default. */
         sessionContextAttachments: boolean;
+        /** Chat Pad sticky note and the `pad_set` LLM tool. Disabled by default. */
+        chatPad: boolean;
         /** Commit chat bottom-right lens placement on desktop commit-review surfaces. Disabled by default. */
         commitChatLens: boolean;
         /** Dormant mode for the lens when the cursor leaves: 'ghost' fades to near-transparent, 'pill' collapses to a compact pill, 'ghost-then-pill' fades then auto-collapses to the pill after 15s. Defaults to 'ghost'. */
@@ -1179,6 +1183,7 @@ export const DEFAULT_CONFIG: ResolvedCLIConfig = {
         diffContentSearch: false,
         diffEngineToggle: false,
         sessionContextAttachments: true,
+        chatPad: false,
         commitChatLens: true,
         commitChatLensDormantMode: 'ghost',
         autoAgentProviderRouting: false,
