@@ -5,7 +5,7 @@
  * the server's current pad, so the card can keep the user's unsaved draft.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CocApiError, type ChatPad, type ChatPadRowInput, type ChatPadUpdatedEvent } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, type ChatPad, type CocClient, type ChatPadRowInput, type ChatPadUpdatedEvent } from '@plusplusoneplusplus/coc-client';
 import { useCocClient } from '../../../repos/cloneRouting';
 
 export const EMPTY_CHAT_PAD: ChatPad = { rows: [], note: '', revision: 0 };
@@ -32,12 +32,15 @@ function isChatPad(value: unknown): value is ChatPad {
     return !!v && Array.isArray(v.rows) && typeof v.note === 'string' && typeof v.revision === 'number';
 }
 
-export function useChatPad({ processId, workspaceId, enabled }: {
+export function useChatPad({ processId, workspaceId, enabled, client: ownerClient }: {
     processId: string | null | undefined;
     workspaceId?: string;
     enabled: boolean;
+    /** The chat's owning-server client (remote owners); defaults to clone routing. */
+    client?: CocClient;
 }): UseChatPadResult {
-    const client = useCocClient(workspaceId);
+    const routedClient = useCocClient(workspaceId);
+    const client = ownerClient ?? routedClient;
     const [pad, setPad] = useState<ChatPad>(EMPTY_CHAT_PAD);
     const [loaded, setLoaded] = useState(false);
     const [aiChangedRowIds, setAiChangedRowIds] = useState<string[]>([]);

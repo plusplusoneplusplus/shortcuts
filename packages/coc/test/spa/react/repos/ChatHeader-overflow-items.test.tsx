@@ -84,6 +84,15 @@ describe('buildOverflowItems', () => {
         expect(buildOverflowItems('medium', props({ onTogglePin: undefined })).map(i => i.key)).not.toContain('pin-conversation');
     });
 
+    it.each(['wide', 'medium', 'narrow'] as const)('offers Show pad at %s tier only when onShowPad is set', (tier) => {
+        const onShowPad = vi.fn();
+        const item = buildOverflowItems(tier, props({ onShowPad })).find(i => i.key === 'show-pad');
+        expect(item).toMatchObject({ label: 'Show pad' });
+        item!.onClick();
+        expect(onShowPad).toHaveBeenCalledTimes(1);
+        expect(buildOverflowItems(tier, props()).map(i => i.key)).not.toContain('show-pad');
+    });
+
     it.each(['wide', 'medium', 'narrow'] as const)('never adds a context-usage row at %s tier', (tier) => {
         for (const extra of [{}, { isPopOut: true }, { variant: 'floating' as const }, { isMobile: true }]) {
             const items = buildOverflowItems(tier, props(extra));

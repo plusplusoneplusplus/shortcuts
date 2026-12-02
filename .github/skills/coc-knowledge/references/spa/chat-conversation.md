@@ -200,7 +200,7 @@ left identity group is `flex-1 min-w-0 overflow-hidden` with an always `min-w-0 
 title, so the title yields width first and never bleeds under the non-shrinking action
 group. The `ConversationMetadataPopover` trigger stays inline at every tier.
 
-`buildOverflowItems` emits grouped rows — conversation (Pin/Unpin, References, scratchpad,
+`buildOverflowItems` emits grouped rows — conversation (Pin/Unpin, Show pad, References, scratchpad,
 same-context chat, Fork) → export (HTML, Select turns, PDF) → CLI (Resume, copy command)
 → window (narrow-tier Float/Pop out) — with `ChatMenuIcons` SVG glyphs. Duration and
 model/context usage are `info` items rendered as a muted, non-actionable footer.
@@ -219,6 +219,23 @@ closes only the tree, preserving resource tabs and the panel. Repo-group chats
 use the group's panel scope and current dock target. Without a matching panel
 (mobile, pop-outs, embedded chats, or a background chat), the action toggles
 the chat's source-canvas directory tree instead.
+
+### Chat Pad
+
+Behind live, default-off `features.chatPad` (`useChatPadEnabled`), `ChatDetail` owns the
+pad for its process: `useChatPad` loads `GET /api/processes/:id/pad` through the chat's
+owner client and workspace (scoped remote owner or clone routing), takes live
+`pad-updated` events from `useChatSSE`'s `onPadUpdated`, re-reads when a turn stops
+generating, and saves with `PUT` + `expectedRevision` (409 adopts the server pad and keeps
+the open draft). `useChatPadView` keeps per-chat expanded/collapsed/hidden state in
+localStorage key `coc-chat-pad-view`; an AI write reopens a hidden pad, and overflow
+**Show pad** (every tier, only while the flag is on) reveals it even when empty.
+`ChatPadCard` is an absolute 260px sticky note in the thread view's inner row next to
+`ConversationMiniMap`, inset by `CONVERSATION_MINIMAP_WIDTH` when the minimap shows; it
+never shifts messages, caps at 50% height and scrolls. It is hidden while empty, collapses
+to a `📌 N` pill that pulses on AI writes, flashes AI-changed rows green for
+`PAD_FLASH_MS`, copies values, and edits keys/values/note inline (Enter/blur saves, Esc
+cancels, **+ Add**, hover delete). The agent never reads the pad.
 
 ### ConversationMetadataPopover
 

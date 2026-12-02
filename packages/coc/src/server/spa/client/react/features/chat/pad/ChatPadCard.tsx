@@ -29,6 +29,8 @@ export interface ChatPadCardProps {
     onModeChange: (mode: ChatPadViewMode) => void;
     /** Show even when the pad is empty (user reopened it). */
     revealed?: boolean;
+    /** Extra right inset in px, e.g. to clear the conversation minimap. */
+    rightInset?: number;
 }
 
 export function isChatPadEmpty(pad: ChatPad): boolean {
@@ -39,7 +41,8 @@ function toInputs(pad: ChatPad): ChatPadRowInput[] {
     return pad.rows.map(r => ({ id: r.id, key: r.key, value: r.value }));
 }
 
-export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, onModeChange, revealed }: ChatPadCardProps) {
+export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, onModeChange, revealed, rightInset = 0 }: ChatPadCardProps) {
+    const right = 16 + rightInset;
     const [draft, setDraft] = useState<RowDraft | null>(null);
     const [noteDraft, setNoteDraft] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
@@ -161,6 +164,7 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
                 className={`chat-pad-pill${pulse ? ' chat-pad-pulse' : ''}`}
                 data-testid="chat-pad-pill"
                 title="Show chat pad"
+                style={{ right }}
                 onClick={() => onModeChange('expanded')}
             >
                 📌 {pad.rows.length}
@@ -184,7 +188,7 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
     };
 
     return (
-        <section className="chat-pad-card" data-testid="chat-pad-card" aria-label="Chat pad" style={{ maxHeight: '50%' }}>
+        <section className="chat-pad-card" data-testid="chat-pad-card" aria-label="Chat pad" style={{ maxHeight: '50%', right }}>
             <header className="chat-pad-header">
                 <span className="chat-pad-title">📌 Pad</span>
                 <button type="button" className="chat-pad-icon-btn" data-testid="chat-pad-collapse" title="Collapse" aria-label="Collapse pad" onClick={() => onModeChange('collapsed')}>─</button>
