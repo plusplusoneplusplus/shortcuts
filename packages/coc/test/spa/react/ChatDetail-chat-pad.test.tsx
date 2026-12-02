@@ -201,7 +201,7 @@ let padRequests: string[];
 
 const row = (id: string, key: string, value: string) => ({ id, key, value, updatedAt: '2026-12-02T00:00:00Z', updatedBy: 'ai' });
 
-async function renderChat(pad: { rows: unknown[]; note: string; revision: number }) {
+async function renderChat(pad: { rows: unknown[]; note: string; revision: number }, props: Partial<React.ComponentProps<typeof ChatDetail>> = {}) {
     const task = {
         id: 'task-1',
         type: 'chat',
@@ -232,7 +232,7 @@ async function renderChat(pad: { rows: unknown[]; note: string; revision: number
         return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     });
 
-    render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+    render(<Wrap><ChatDetail taskId="task-1" {...props} /></Wrap>);
     await waitFor(() => {
         expect(document.querySelector('.chat-message.user[data-turn-index="0"]')).toBeTruthy();
     });
@@ -266,6 +266,21 @@ describe('ChatDetail Chat Pad', () => {
         expect(padRequests.some(u => u.includes('/processes/proc-1/pad'))).toBe(true);
         expect(screen.getByTestId('conversation-minimap')).toBeTruthy();
         expect(card.style.right).toBe('44px');
+    });
+
+    it('floats at the top-right without the minimap inset in floating chats', async () => {
+        await renderChat({ rows: [row('r1', 'Request ID', 'abc-123')], note: '', revision: 2 }, { variant: 'floating' });
+        const card = await screen.findByTestId('chat-pad-card');
+        expect(screen.queryByTestId('conversation-minimap')).toBeNull();
+        expect(card.style.right).toBe('16px');
+        expect(card.textContent).toContain('abc-123');
+    });
+
+    it('works in pop-out and repo-group member chats, scoped to the given workspace', async () => {
+        await renderChat({ rows: [row('r1', 'Region', 'westus2')], note: '', revision: 1 }, { isPopOut: true, workspaceId: 'ws-member' });
+        const card = await screen.findByTestId('chat-pad-card');
+        expect(card.textContent).toContain('westus2');
+        expect(padRequests.some(u => u.includes('/processes/proc-1/pad') && u.includes('workspace=ws-member'))).toBe(true);
     });
 
     it('on mobile shows a pill that opens the pad as a bottom sheet', async () => {
