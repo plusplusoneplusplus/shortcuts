@@ -144,6 +144,8 @@ const reviewedAdvisories = [
     "GHSA-ffhw-4r4q-5cwv",
     "GHSA-7c32-79xj-j3jp",
     "GHSA-72fp-85cc-g945",
+    "GHSA-xm6h-2993-3ch9",
+    "GHSA-9hmx-4f52-v64x",
 ];
 
 test("uses the same JSON report for the gate and reviewed exceptions without another endpoint request", { skip }, () => {
