@@ -58,7 +58,9 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     const scopeSwitcherEnabled = useScopeSwitcherEnabled();
     const [popoverOpen, setPopoverOpen] = useState(false);
     const hostname = getHostname();
-    const brandLabel = hostname ? `CoC @ ${hostname}` : 'CoC';
+    // Keep the visible label short; the host name lives in the tooltip and
+    // the browser/window title (html-template), not in the header row.
+    const brandLabel = 'CoC';
     const brandTooltip = hostname ? `Copilot of Copilot @ ${hostname}` : 'Copilot of Copilot';
     const myWorkEnabled = useMyWorkEnabled();
     const todayViewEnabled = useMyWorkTodayViewEnabled();

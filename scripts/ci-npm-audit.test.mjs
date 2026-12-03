@@ -127,7 +127,6 @@ test("fails on an unreviewed blocking advisory", { skip }, () => {
 });
 
 const reviewedAdvisories = [
-    "GHSA-vfj7-8cjw-p6xm", "GHSA-fc5q-39xc-vjpf",
     "GHSA-25mm-r35j-6hgm",
     "GHSA-mhqm-9wj8-w7r4",
     "GHSA-jmj2-9c5q-vw73",
@@ -170,10 +169,13 @@ test("retries a JSON endpoint error before classifying the next report", { skip 
     }
 });
 
-test("rejects malformed reports and advisories with an available patch", { skip }, () => {
+test("rejects malformed reports, patched and withdrawn advisories", { skip }, () => {
     assert.notEqual(runAudit({ mode: "vuln", json: "invalid JSON" }).status, 0);
     assert.notEqual(runAudit({ mode: "vuln", ghsaIds: ["GHSA-ch52-4w7c-c8xp"] }).status, 0);
     assert.notEqual(runAudit({ mode: "vuln", ghsaIds: ["GHSA-ph3c-p786-j4rp"] }).status, 0);
+    // Withdrawn braces and picomatch advisories must not return to the allowlist.
+    assert.notEqual(runAudit({ mode: "vuln", ghsaIds: ["GHSA-vfj7-8cjw-p6xm"] }).status, 0);
+    assert.notEqual(runAudit({ mode: "vuln", ghsaIds: ["GHSA-fc5q-39xc-vjpf"] }).status, 0);
 });
 
 test("locks http-cache-semantics outside the affected range", () => {
@@ -215,12 +217,11 @@ test("locks tar to the PAX-size backport and keeps tar 7 development-only", () =
     }
 });
 
-// GHSA-fc5q-39xc-vjpf has no patched picomatch, so it may only be accepted
-// while picomatch stays development-only.
-test("keeps unpatched picomatch out of the production lock graph", () => {
+// Excalidraw's Sass and immutable overrides keep @parcel/watcher out of
+// production and immutable on a release patched for prototype pollution.
+test("keeps Excalidraw's Sass and immutable overrides in the lock graph", () => {
     const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
     for (const [path, pkg] of Object.entries(lock.packages)) {
-        if (/(^|\/)node_modules\/picomatch$/.test(path)) assert.equal(pkg.dev, true, `${path}: production picomatch`);
         if (/(^|\/)node_modules\/sass$/.test(path)) assert.equal(pkg.optionalDependencies?.["@parcel/watcher"], undefined, path);
         if (/(^|\/)node_modules\/immutable$/.test(path)) {
             const [major, minor, patch] = pkg.version.split(".").map(Number);
