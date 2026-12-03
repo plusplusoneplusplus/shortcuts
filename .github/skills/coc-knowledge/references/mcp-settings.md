@@ -29,7 +29,13 @@ All routes are workspace-scoped under `/api/workspaces/:id/mcp-config`.
 
 ### `GET /api/workspaces/:id/mcp-config`
 
-Returns the effective `availableServers` list plus source-separated `sources.global` / `sources.workspace`; groups add `sources.members` (per member: config path/load state, `stale`/`staleReason`, `disabledByMember`, servers with effective/`overriddenBy`) and `sources.membersError`. Each `availableServers` entry carries safe row metadata only — `name`, `type`, optional `url`/`command`, `source` (`global` | `workspace` | `member`) with effective flags, `member`/`sharedWith`/`conflicts` member refs for groups, `description` (from the config file, or empty string), and `status` (`"ok"` | `"auth"` | `"off"` | `"err"`, derived server-side from type + enabled state and overridden by the panel with live discovery failures). It must **not** return secrets such as `env`, headers, or full argument arrays. `?forceReload=true` bypasses the path-keyed MCP config cache.
+Returns the effective `availableServers` plus `sources.global`, `sources.workspace` and group `sources.members` with load errors and member policy. Rows expose name, transport, URL/command, source, effective/overridden flags, member/shared/conflicting owners, description and status, never env, headers or arguments. `?forceReload=true` bypasses the config-file cache.
+
+Config reads are passive. Remote `status` uses a discovery observation for the same workspace, execution root, name and configuration for up to 30 seconds; otherwise it reflects credential-owner evidence or `unknown`. A successful connection does not identify its auth mechanism. Disabled servers are `off`.
+
+### `GET /api/workspaces/:id/mcp-config/tools`
+
+Discovery probes enabled servers. With generic OAuth enabled and Copilot as the installation provider, remote probes use short-lived, read-only SDK sessions and the exact server's live tool catalog. They never call login. Native Teams uses its own credential; other providers use the configured transport without borrowing Copilot credentials. Stdio retains its resolved execution directory.
 
 ### `GET /api/workspaces/:id/mcp-config/:server/detail`
 
@@ -75,7 +81,7 @@ routes are available for native Teams independently of the generic OAuth flag.
 
 The OAuth initiator waits for the SDK session's MCP server to finish loading before calling login and bounds that call to 30 seconds. Without an authorization URL, the exact server's live runtime `connected` state confirms completed broker sign-in; a valid shared-cache token also confirms authentication when no OAuth-required event exists. Empty login responses alone fail. Pending browser flows check runtime connection and cache state, with bounded status RPCs and cancellation-safe completion. OS-vault tokens do not require token JSON files.
 
-The MCP server panel combines configured status with live tool discovery: a live failure overrides a configured `ok`, OAuth/401/token failures render as `auth`, and other initialization failures render as `err`. Every enabled HTTP/SSE server exposes an Authenticate/Re-authenticate action; explicit re-authentication sends `force: true` to start a fresh SDK OAuth flow.
+The panel gives current discovery precedence over config hints for enabled servers: success is `ok`, an auth challenge is `auth` and connection failures are `err`. Completing OAuth repeats discovery before refreshing config. Explicit re-authentication sends `force: true`.
 
 ### Chat authentication prompts
 

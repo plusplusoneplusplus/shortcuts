@@ -243,6 +243,7 @@ export function registerApiRoutes(
     activeWorkspaceTracker?: ActiveWorkspaceTracker,
     getSentinelMirror?: ApiRouteContext['getSentinelMirror'],
     toolInventoryStore?: ApiRouteContext['toolInventoryStore'],
+    createCopilotMcpClient?: ApiRouteContext['createCopilotMcpClient'],
 ): void {
     // Wrap routes.push to automatically log API mutations (POST/PATCH/DELETE).
     const MUTATION_METHODS = new Set(['POST', 'PATCH', 'DELETE']);
@@ -296,6 +297,7 @@ export function registerApiRoutes(
             activeWorkspaceTracker: activeWorkspaceTracker ?? new ActiveWorkspaceTracker(),
             getSentinelMirror,
             toolInventoryStore,
+            createCopilotMcpClient,
             gitOpsStore,
             db: resolvedDb,
             cronEnabled,

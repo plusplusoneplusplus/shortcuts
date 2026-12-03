@@ -10,6 +10,7 @@ import type { GitOpsStore } from '@plusplusoneplusplus/forge';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { ConversationToolInventoryStore } from '../storage/conversation-tool-inventory-store';
 import type { Route } from '../types';
+import type { CreateMcpProbeClient } from './mcp-tools-discovery';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
@@ -27,6 +28,7 @@ export interface ApiRouteContext {
     gitOpsStore: GitOpsStore;
     db?: NativeDatabase;
     toolInventoryStore?: Pick<ConversationToolInventoryStore, 'getForProcess'>;
+    createCopilotMcpClient?: CreateMcpProbeClient;
     /**
      * Whether the cron/recurring follow-up subsystem is enabled.
      * Remains startup-captured because cron infrastructure (executor, timers)

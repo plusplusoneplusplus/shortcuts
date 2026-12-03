@@ -68,7 +68,7 @@ describe('SDK-backed extension HTTP MCP dispatch', () => {
         const session: sdkMcp.SdkMcpSession = {
             disconnect: vi.fn(async () => {}),
             rpc: {
-                mcp: { list: vi.fn(async () => ({ servers: [] })) },
+                mcp: { list: vi.fn(async () => ({ servers: [] })), listTools: vi.fn(async () => ({ tools: [] })) },
                 tools: {
                     initializeAndValidate: vi.fn(async () => ({})),
                     getCurrentMetadata: vi.fn(async () => ({ tools: [

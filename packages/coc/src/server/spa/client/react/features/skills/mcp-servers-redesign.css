@@ -357,6 +357,7 @@
 .mcp-servers-redesign .mcp-dot.ok { background: var(--mcp-success); }
 .mcp-servers-redesign .mcp-dot.auth { background: var(--mcp-attention); }
 .mcp-servers-redesign .mcp-dot.off { background: var(--mcp-fg-muted); }
+.mcp-servers-redesign .mcp-dot.unknown { border: 1px solid var(--mcp-fg-muted); }
 .mcp-servers-redesign .mcp-dot.err { background: var(--mcp-danger); }
 .mcp-servers-redesign .mcp-row-server .mcp-server-name {
   font-weight: 600;

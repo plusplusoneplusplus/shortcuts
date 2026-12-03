@@ -179,12 +179,18 @@ describe('useMcpServerInspectorController — OAuth', () => {
         });
     });
 
-    it('marks the flow completed immediately when already authenticated', async () => {
+    it('rechecks tools after broker login and ignores a late pre-login 401 in the same workspace', async () => {
+        let finishOldProbe!: (result: unknown) => void;
+        discoverMcpTools.mockImplementationOnce(() => new Promise(resolve => { finishOldProbe = resolve; }))
+            .mockResolvedValueOnce({ servers: { srv: okResult } });
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ alreadyAuthenticated: true }) });
         const onRefresh = vi.fn();
         const { result } = renderHook(() => useMcpServerInspectorController('ws-1', { onRefresh }));
         await act(async () => { result.current.authenticate('srv'); await new Promise(r => setTimeout(r, 0)); });
-        expect(result.current.authFlow.srv?.phase).toBe('completed');
+        expect(discoverMcpTools).toHaveBeenLastCalledWith('ws-1', { forceReload: true });
+        await act(async () => { finishOldProbe({ servers: { srv: { status: 'error', tools: [], error: 'HTTP 401' } } }); });
+        expect(result.current.discovery.srv).toEqual(okResult);
+        expect(result.current.authFlow.srv).toBeUndefined();
         expect(onRefresh).toHaveBeenCalledTimes(1);
     });
 

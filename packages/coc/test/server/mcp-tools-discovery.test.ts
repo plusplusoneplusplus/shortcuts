@@ -240,4 +240,25 @@ describe('discoverWorkspaceMcpTools', () => {
         expect(results.g1.status).toBe('ok');
         expect(results.g1.tools).toEqual([{ name: 'tool' }]);
     });
+
+    it('can list an anonymous remote without consulting a provider', async () => {
+        const servers = mergeWorkspaceMcpServers({ workspaceRoot: tmpWorkspace, global: {},
+            workspace: { docs: { type: 'http', url: 'https://example.test/mcp' } } });
+        listMcpToolsMock.mockResolvedValue({ success: true, tools: [{ name: 'search' }] });
+        expect(await discoverWorkspaceMcpTools(servers, null)).toEqual({ docs: { status: 'ok', tools: [{ name: 'search' }] } });
+        expect(listMcpToolsMock).toHaveBeenCalledWith({ type: 'http', url: 'https://example.test/mcp' }, 10000);
+    });
+
+    it('bounds SDK startup and stops a late client without creating a session', async () => {
+        const servers = mergeWorkspaceMcpServers({ workspaceRoot: tmpWorkspace, global: {},
+            workspace: { slow: { type: 'sse', url: 'https://example.test/mcp' } } });
+        const client = { stop: vi.fn().mockResolvedValue([]), createSession: vi.fn() };
+        let ready!: (value: typeof client) => void;
+        const createCopilotClient = () => new Promise<typeof client>(resolve => { ready = resolve; });
+        const result = await discoverWorkspaceMcpTools(servers, null, { createCopilotClient, timeoutMs: 20 });
+        expect(result.slow).toMatchObject({ status: 'error', errorKind: 'connection', error: expect.stringMatching(/timed out/) });
+        ready(client);
+        await vi.waitFor(() => expect(client.stop).toHaveBeenCalledOnce());
+        expect(client.createSession).not.toHaveBeenCalled();
+    });
 });
