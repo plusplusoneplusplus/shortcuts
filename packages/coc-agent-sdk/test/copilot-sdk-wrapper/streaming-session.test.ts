@@ -150,6 +150,150 @@ describe('StreamingSession — state transitions', () => {
 // Cancellation path
 // ─────────────────────────────────────────────────────────────────────────────
 
+describe('StreamingSession - answer left only in thinking before suggest_follow_ups', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    const answer = 'Verdict: APPROVE. All five edits are confirmed.';
+    const followUps = { toolCallId: 'follow-ups', name: 'suggest_follow_ups', arguments: { suggestions: ['a', 'b', 'c'] } };
+
+    it('recovers the empty-message event sequence and streams the answer before the tool', async () => {
+        const { session, emit } = makeMockSession();
+        const timeline: string[] = [];
+        const promise = new StreamingSession().run(session, baseOptions({
+            onStreamingChunk: chunk => timeline.push(chunk),
+            onToolEvent: event => timeline.push(event.type),
+        }));
+        const message = {
+            content: '', reasoningText: answer, reasoningOpaque: 'opaque', toolRequests: [followUps], outputTokens: 1000,
+        };
+        emit({ type: 'assistant.message', data: message });
+        emit({ type: 'tool.execution_start', data: { toolCallId: followUps.toolCallId, toolName: followUps.name } });
+        emit({ type: 'tool.execution_complete', data: { toolCallId: followUps.toolCallId, success: true, result: { content: 'Suggestions sent.' } } });
+        emit({ type: 'assistant.message', data: { content: '', outputTokens: 2 } });
+        emit({ type: 'assistant.turn_end' });
+        emit({ type: 'session.idle' });
+
+        expect((await promise).response).toBe(answer);
+        expect(timeline).toEqual([answer, 'tool-start', 'tool-complete']);
+    });
+
+    it.each(['content', 'delta'] as const)('keeps reasoning hidden when visible %s was written', async source => {
+        const { session, emit } = makeMockSession();
+        const chunks: string[] = [];
+        const promise = new StreamingSession().run(session, baseOptions({
+            onStreamingChunk: chunk => chunks.push(chunk),
+        }));
+        if (source === 'delta') {
+            emit({ type: 'assistant.message_delta', data: { deltaContent: 'Visible answer.' } });
+        }
+        emit({ type: 'assistant.message', data: {
+            content: source === 'content' ? 'Visible answer.' : '',
+            reasoningText: 'Private reasoning.', toolRequests: [followUps],
+        } });
+        emit({ type: 'session.idle' });
+
+        expect((await promise).response).toBe('Visible answer.');
+        expect(chunks).toEqual(['Visible answer.']);
+    });
+
+    it('discards thinking at other tool calls rather than recovering it later', async () => {
+        const { session, emit } = makeMockSession();
+        const onStreamingChunk = vi.fn();
+        const promise = new StreamingSession().run(session, baseOptions({ onStreamingChunk }));
+        emit({ type: 'assistant.message', data: {
+            reasoningText: 'Need to inspect a file.',
+            toolRequests: [{ toolCallId: 'read', name: 'view' }, followUps],
+        } });
+        emit({ type: 'assistant.message', data: { toolRequests: [followUps] } });
+        emit({ type: 'session.idle' });
+
+        expect((await promise).response).toBe('');
+        expect(onStreamingChunk).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, '', ' \n '])('ignores absent or empty reasoningText (%j)', async reasoningText => {
+        const { session, emit } = makeMockSession();
+        const onStreamingChunk = vi.fn();
+        const promise = new StreamingSession().run(session, baseOptions({ onStreamingChunk }));
+        const message = { content: '', reasoningText, reasoningOpaque: 'opaque', toolRequests: [followUps] };
+        emit({ type: 'assistant.message', data: message });
+        emit({ type: 'session.idle' });
+
+        expect((await promise).response).toBe('');
+        expect(onStreamingChunk).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { data: { parentToolCallId: 'task-1' } },
+        { agentId: 'agent-1', data: {} },
+    ])('does not recover subagent messages or reuse their thinking (%j)', async child => {
+        const { session, emit } = makeMockSession();
+        const onStreamingChunk = vi.fn();
+        const promise = new StreamingSession().run(session, baseOptions({ onStreamingChunk }));
+        emit({ ...child, type: 'assistant.message', data: {
+            ...child.data, reasoningText: 'Subagent notes.', toolRequests: [followUps],
+        } });
+        emit({ type: 'assistant.message', data: { toolRequests: [followUps] } });
+        emit({ type: 'session.idle' });
+
+        expect((await promise).response).toBe('');
+        expect(onStreamingChunk).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { data: { parentToolCallId: 'task-1' } },
+        { agentId: 'agent-1', data: {} },
+    ])('does not let subagent deltas, text or tools alter main-agent recovery (%j)', async child => {
+        const { session, emit } = makeMockSession();
+        const chunks: string[] = [];
+        const promise = new StreamingSession().run(session, baseOptions({
+            onStreamingChunk: chunk => chunks.push(chunk),
+        }));
+        emit({ type: 'assistant.message', data: { reasoningText: answer } });
+        emit({ ...child, type: 'assistant.message_delta', data: { ...child.data, deltaContent: 'Child text.' } });
+        emit({ ...child, type: 'assistant.message', data: {
+            ...child.data, content: 'Child text.', reasoningText: 'Child notes.',
+            toolRequests: [{ toolCallId: 'child-read', name: 'view' }],
+        } });
+        emit({ type: 'assistant.message', data: { toolRequests: [followUps] } });
+        emit({ type: 'session.idle' });
+
+        expect((await promise).response).toBe(`Child text.\n\n${answer}`);
+        expect(chunks).toEqual(['Child text.', answer]);
+    });
+
+    it('streams recovery even after earlier deltas and a completed tool call', async () => {
+        const { session, emit } = makeMockSession();
+        const chunks: string[] = [];
+        const promise = new StreamingSession().run(session, baseOptions({
+            onStreamingChunk: chunk => chunks.push(chunk),
+        }));
+        emit({ type: 'assistant.message_delta', data: { deltaContent: 'Inspecting.' } });
+        emit({ type: 'assistant.message', data: {
+            content: 'Inspecting.', toolRequests: [{ toolCallId: 'read', name: 'view' }],
+        } });
+        emit({ type: 'tool.execution_start', data: { toolCallId: 'read', toolName: 'view' } });
+        emit({ type: 'tool.execution_complete', data: { toolCallId: 'read', success: true } });
+        emit({ type: 'assistant.message', data: { content: '', reasoningText: answer, toolRequests: [followUps] } });
+        emit({ type: 'session.idle' });
+
+        expect((await promise).response).toBe(`Inspecting.\n\n${answer}`);
+        expect(chunks).toEqual(['Inspecting.', answer]);
+    });
+
+    it('persists recovery and resets idle time without a streaming callback', async () => {
+        const { session, emit } = makeMockSession();
+        const promise = new StreamingSession().run(session, baseOptions({ idleTimeoutMs: 1000 }));
+        await vi.advanceTimersByTimeAsync(900);
+        emit({ type: 'assistant.message', data: { reasoningText: answer, toolRequests: [followUps] } });
+        await vi.advanceTimersByTimeAsync(900);
+        emit({ type: 'session.idle' });
+
+        expect((await promise).response).toBe(answer);
+    });
+});
+
 describe('StreamingSession — cancellation', () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
