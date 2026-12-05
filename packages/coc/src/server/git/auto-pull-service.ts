@@ -16,11 +16,11 @@
  * the browser timer this feature replaces asked for.
  */
 
-import { BranchService, GitOpsStore, WorkingTreeService } from '@plusplusoneplusplus/forge';
 import { readRepoPreferences } from '../preferences/repository';
 import { AutoPullManager, type AutoPullTimerApi, type AutoPullWorkspace } from './auto-pull-manager';
 import { runAutoPullTick } from './auto-pull-tick';
-import { GitOperationRunner, type GitChangeBroadcaster } from './git-operation-runner';
+import type { GitChangeBroadcaster } from './git-operation-runner';
+import { createSafePullDepsFactory } from './safe-pull';
 
 export interface CreateAutoPullManagerOptions {
     /** Root of the coc data dir — preferences and run state both live under it. */
@@ -39,26 +39,16 @@ export interface CreateAutoPullManagerOptions {
 /** Build a fully wired `AutoPullManager`. Arms nothing until `startAll()`. */
 export function createAutoPullManager(options: CreateAutoPullManagerOptions): AutoPullManager {
     const { dataDir, processStore, getWsServer, timerApi } = options;
-    const gitOpsStore = new GitOpsStore({ dataDir });
-    const runner = new GitOperationRunner({ gitOpsStore, getWsServer });
-    const branchService = new BranchService();
-    const workingTreeService = new WorkingTreeService();
+    const safePullDeps = createSafePullDepsFactory({ dataDir, getWsServer });
 
     return new AutoPullManager({
         dataDir,
         ...(timerApi ? { timerApi } : {}),
         listWorkspaces: () => processStore.getWorkspaces(),
         readAutoPullPreference: workspaceId => readRepoPreferences(dataDir, workspaceId).autoPull,
-        runTick: (workspace) => runAutoPullTick({
+        runTick: workspace => runAutoPullTick({
             dataDir,
-            workspaceId: workspace.id,
-            repoRoot: workspace.rootPath,
-            isPullRunning: async () => (await gitOpsStore.getRunning(workspace.id, 'pull')).length > 0,
-            getChanges: repoRoot => workingTreeService.getAllChanges(repoRoot),
-            getRepoOperation: async repoRoot => (await branchService.getRepoState(repoRoot)).operation,
-            abortRebase: repoRoot => branchService.rebaseAbort(repoRoot),
-            pull: repoRoot => branchService.pullCurrentBranch(repoRoot, true),
-            runner,
+            ...safePullDeps(workspace.id, workspace.rootPath),
         }),
     });
 }

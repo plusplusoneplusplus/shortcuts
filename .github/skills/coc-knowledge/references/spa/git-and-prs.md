@@ -131,7 +131,8 @@ changes replace the host; Classic fallback and explicit retries dispose editors.
 `GitPanelHeader` is one compact row: a `repo ▾ / branch ▾` breadcrumb (the
 borderless `RepoGroupGitMemberPicker` trigger, a `/` separator, then the branch
 button), the ahead/behind badge, one bordered **sync group** holding the Pull
-split button (chevron menu: Fetch / Pull / Push / Rebase autosquash) and the
+split button (chevron menu: Fetch / Pull / Push / Rebase autosquash, plus
+"Pull all N repos" when a repo group passes `pullAll`) and the
 `GitAutoPullControl` interval rendered `embedded` (left divider, no chevron),
 and a refresh button that carries the last-refreshed time. The branch button
 passes its rect to `onBranchClick`; `RepoGitTab` keeps that rect as

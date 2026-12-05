@@ -23,7 +23,7 @@
  * Git, queue and preferences traffic targets the selected clone's server (AC-07).
  */
 
-import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { GitPatchApplyResponse } from '@plusplusoneplusplus/coc-client';
 import { useWebSocket } from '../../hooks/useWebSocket';
@@ -76,6 +76,8 @@ interface RepoGitTabProps {
     sourceSelectionId?: string;
     /** Repo-group selector hosted beside the branch, including during load/error states. */
     repositorySelector?: ReactNode;
+    /** Repo-group "Pull all" action, forwarded to the header's sync dropdown. */
+    pullAll?: ComponentProps<typeof GitPanelHeader>['pullAll'];
     /**
      * When `'split-workspace'`, the tab renders ONLY its git list (commits +
      * working tree + branch changes, including the header stage/commit/push
@@ -156,7 +158,7 @@ export function RepoGitTab(props: RepoGitTabProps) {
     return <RepoGitTabView key={baseUrl ?? 'local'} {...props} />;
 }
 
-function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, layout = 'split-workspace', detailContainer, detailActive, onActivateDetail, onViewChange, detailOpen, restoreView, viewScopeKey, reloadRequest, headerToolbarContainer, active = true, onDetailDirtyChange, onDetailRegisterSave }: RepoGitTabProps) {
+function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pullAll, layout = 'split-workspace', detailContainer, detailActive, onActivateDetail, onViewChange, detailOpen, restoreView, viewScopeKey, reloadRequest, headerToolbarContainer, active = true, onDetailDirtyChange, onDetailRegisterSave }: RepoGitTabProps) {
     const isSplitWorkspace = layout === 'split-workspace';
     // Hoist the toolbar into the split panel's section header when a portal
     // target exists; everything in the list pane then uses the compact skin.
@@ -756,6 +758,7 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, la
             pulling={actions.pulling}
             pushing={actions.pushing}
             rebasing={actions.rebasing}
+            pullAll={pullAll}
             autoPull={autoPull.autoPull}
             onAutoPullChange={autoPull.setAutoPull}
             autoPullStatus={autoPull.autoPullStatus}

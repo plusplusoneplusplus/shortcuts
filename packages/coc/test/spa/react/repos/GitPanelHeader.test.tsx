@@ -459,3 +459,32 @@ describe('compact variant', () => {
         expect(screen.getByTestId('git-push-btn')).toBeTruthy();
     });
 });
+
+// ── Repo-group "Pull all" ──────────────────────────────────────────────────────
+
+describe('pull all (repo group)', () => {
+    it('is hidden without the pullAll prop', () => {
+        renderHeader({ onPull: vi.fn() });
+        fireEvent.click(screen.getByTestId('git-sync-dropdown-toggle'));
+        expect(screen.queryByTestId('git-pull-all-btn')).toBeNull();
+    });
+
+    it('shows the member count and calls onClick', () => {
+        const onClick = vi.fn();
+        renderHeader({ onPull: vi.fn(), pullAll: { count: 9, running: false, onClick } });
+        fireEvent.click(screen.getByTestId('git-sync-dropdown-toggle'));
+        const item = screen.getByTestId('git-pull-all-btn');
+        expect(item.textContent).toContain('Pull all 9 repos');
+        fireEvent.click(item);
+        expect(onClick).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId('git-sync-dropdown')).toBeNull();
+    });
+
+    it('spins the Pull button and disables the menu while running', () => {
+        renderHeader({ onPull: vi.fn(), pullAll: { count: 3, running: true, onClick: vi.fn() } });
+        const primary = screen.getByTestId('git-sync-primary-btn') as HTMLButtonElement;
+        expect(primary.disabled).toBe(true);
+        expect(primary.querySelector('.git-refresh-spin')).toBeTruthy();
+        expect((screen.getByTestId('git-sync-dropdown-toggle') as HTMLButtonElement).disabled).toBe(true);
+    });
+});

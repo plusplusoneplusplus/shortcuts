@@ -41,6 +41,7 @@ import {
     RepoGroupValidationError,
 } from './repo-group-workspace';
 import { getRepoGroupAccess, withRepoGroupMutation } from './repo-group-exclusive-writer';
+import { startSafePull, type SafePullDepsFactory, type SafePullResult } from '../git/safe-pull';
 import {
     buildRepoGroupChatFeed,
     InvalidRepoGroupChatQueryError,
@@ -76,6 +77,18 @@ export interface RepoGroupRouteDeps {
     readQueue?: RepoGroupChatFeedDeps['readQueue'];
     /** Live bot-managed-conversations flag for history row projection. */
     getBotControlEnabled?: () => boolean;
+    /** Binds unattended-pull deps for one member; absent ⇒ Pull all is unavailable. */
+    safePullDeps?: SafePullDepsFactory;
+}
+
+/** Members pulled at once by Pull all — bounds SSH/credential prompts and disk load. */
+export const REPO_GROUP_PULL_ALL_CONCURRENCY = 3;
+
+/** One member's Pull all result, in member order. */
+export interface RepoGroupPullAllResult extends Omit<SafePullResult, 'outcome'> {
+    workspaceId: string;
+    name?: string;
+    outcome: SafePullResult['outcome'] | 'skipped-stale';
 }
 
 export type RepoGroupSearchResult = ExplorerRepoGroupSearchResponse;
@@ -280,6 +293,38 @@ export function registerRepoGroupRoutes(
                         parsed.flags.showIgnored,
                     ),
                 );
+            } catch (err) {
+                handleAPIError(res, err);
+            }
+        },
+    });
+
+    // ------------------------------------------------------------------
+    // POST /api/repo-groups/:id/git/pull-all — unattended pull --rebase of
+    // every live member, current branch only. Waits for every pull to finish.
+    // ------------------------------------------------------------------
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/repo-groups\/([^/]+)\/git\/pull-all$/,
+        handler: async (_req, res, match) => {
+            try {
+                const id = decodeURIComponent(match![1]);
+                if (!readRepoGroup(dataDir, id)) {
+                    return handleAPIError(res, notFound('Repo group'));
+                }
+                const safePullDeps = deps.safePullDeps;
+                if (!safePullDeps) throw new Error('Repo-group pull is unavailable');
+                const members = await resolveRepoGroupMembers(dataDir, store, id);
+                const results = await mapBounded(members, REPO_GROUP_PULL_ALL_CONCURRENCY,
+                    async (member): Promise<RepoGroupPullAllResult> => {
+                        const base = { workspaceId: member.workspaceId, ...(member.name ? { name: member.name } : {}) };
+                        if (member.stale || !member.rootPath) {
+                            return { ...base, outcome: 'skipped-stale', message: member.staleReason ?? 'workspace-removed' };
+                        }
+                        const { result } = await startSafePull(safePullDeps(member.workspaceId, member.rootPath));
+                        return { ...base, ...(await result) };
+                    });
+                sendJSON(res, 200, { results });
             } catch (err) {
                 handleAPIError(res, err);
             }

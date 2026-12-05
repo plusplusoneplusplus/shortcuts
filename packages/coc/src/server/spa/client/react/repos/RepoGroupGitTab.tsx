@@ -25,13 +25,19 @@
  * (`repoGroupGitMemberState`, persisted to localStorage), so a group entry with
  * no member named in the page's address lands on the same member. An explicit
  * member in the page's address always wins over that preference.
+ *
+ * The Pull split button's dropdown adds "Pull all N repos": one request to the
+ * group's owning server pulls --rebase every live member (skipping dirty or
+ * mid-operation trees), then a popover lists one result per repo. Clicking a
+ * row switches the picker to that member.
  */
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RepoGitTab } from '../features/git/RepoGitTab';
 import { RepoGroupGitMemberPicker } from './RepoGroupGitMemberPicker';
 import { setGitPageMember, useGitPageTabAddress, useSplitGitPanel } from '../features/repo-detail/unified-right-panel/useSplitGitPanel';
-import type { RepoGroupMember } from './repoGroupService';
+import { pullAllRepoGroup, type RepoGroupMember, type RepoGroupPullResult } from './repoGroupService';
+import { RepoGroupPullAllResults } from './RepoGroupPullAllResults';
 import { routingRefForPanelOwner } from '../features/repo-detail/unified-right-panel/unifiedPanelOwnerRouting';
 import { useRepoGroupMemberGitInfo } from './useRepoGroupMemberGitInfo';
 import {
@@ -70,6 +76,8 @@ export interface RepoGroupGitTabProps {
     headerToolbarContainer?: HTMLElement | null;
     /** Whether the Git tab is displayed; forwarded to pause its timed refresh. */
     active?: boolean;
+    /** The owning server's base URL for a remote group; omit for a local one. */
+    baseUrl?: string;
 }
 
 export function RepoGroupGitTab({
@@ -83,6 +91,7 @@ export function RepoGroupGitTab({
     rightPanel,
     headerToolbarContainer,
     active,
+    baseUrl,
 }: RepoGroupGitTabProps) {
     // What the user last picked, remembered across reloads. It is a
     // *preference*, not the answer: it only decides a route that never named a
@@ -174,6 +183,30 @@ export function RepoGroupGitTab({
         if (rightPanel) canonicalizeToMember(memberId);
     }, [members, selectedId, setPreferredId, rightPanel, canonicalizeToMember]);
 
+    const [pullAllRunning, setPullAllRunning] = useState(false);
+    const [pullAllResults, setPullAllResults] = useState<readonly RepoGroupPullResult[] | null>(null);
+    const runPullAll = useCallback(async () => {
+        setPullAllRunning(true);
+        setPullAllResults(null);
+        try {
+            setPullAllResults((await pullAllRepoGroup(workspaceId, baseUrl)).results);
+        } catch (err) {
+            setPullAllResults([{
+                workspaceId,
+                name: 'Pull all',
+                outcome: 'failed',
+                message: err instanceof Error ? err.message : String(err),
+            }]);
+        } finally {
+            setPullAllRunning(false);
+        }
+    }, [workspaceId, baseUrl]);
+    const pullAll = useMemo(() => ({
+        count: healthyIds.length,
+        running: pullAllRunning,
+        onClick: () => { void runPullAll(); },
+    }), [healthyIds.length, pullAllRunning, runPullAll]);
+
     const selectorRef = useRef<HTMLButtonElement | null>(null);
     const restoreSelectorFocus = useRef(false);
     // The keyed Git panel and its loading/error views remount the selector.
@@ -209,11 +242,19 @@ export function RepoGroupGitTab({
 
     return (
         <div
-            className="flex flex-col h-full min-h-0 min-w-0 overflow-hidden"
+            className="relative flex flex-col h-full min-h-0 min-w-0 overflow-hidden"
             data-testid="repo-group-git-tab"
             data-group={workspaceId}
             data-member={selectedId ?? ''}
         >
+            {pullAllResults && (
+                <RepoGroupPullAllResults
+                    results={pullAllResults}
+                    gitInfo={gitInfo}
+                    onSelect={handleSelect}
+                    onClose={() => setPullAllResults(null)}
+                />
+            )}
             <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
                 {selectedId ? (
                     <RepoGitTab
@@ -221,6 +262,7 @@ export function RepoGroupGitTab({
                         workspaceId={selectedId}
                         sourceSelectionId={routingRefForPanelOwner(selectionId, selectedId) ?? selectedId}
                         repositorySelector={repositorySelector}
+                        pullAll={pullAll}
                         layout={layout}
                         detailContainer={rightPanel ? splitGitPanel.detailContainer : detailContainer}
                         detailActive={rightPanel ? splitGitPanel.detailActive : detailActive}

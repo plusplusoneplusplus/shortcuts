@@ -329,7 +329,10 @@ name, path, branch and Git status from `useRepoGroupMemberGitInfo`; stale member
 stay visible but disabled with a reason; the Git page tab's Switch repository
 context submenu reuses those row helpers and the selection rules in
 `repoGroupGitMemberSelection.ts`. Git calls use the selected member's
-clone-routed workspace id.
+clone-routed workspace id. "Pull all" (passed as `RepoGitTab.pullAll`) is the
+one group-level call: `pullAllRepoGroup` posts to the group's owning server
+(`baseUrl`), and `RepoGroupPullAllResults` lists one row per member; a row click
+reuses `handleSelect`.
 
 **The group owns the page, the member owns the data.** `RepoGitTab` takes
 `routeWorkspaceId` (the group) alongside `workspaceId` (the member), so its URLs
