@@ -28,6 +28,7 @@ import type { Attachment, DeliveryMode, TokenUsage } from './types';
 import { StreamingStateMachine, StreamingState } from './streaming-state-machine';
 import { SessionTimerManager } from './session-timer-manager';
 import { SessionTelemetry } from './session-telemetry';
+import { createAnswerFallback } from './answer-fallback';
 import type { CapturedToolExecutionResult } from './tool-result-images';
 
 // Re-export for backward compatibility
@@ -76,6 +77,8 @@ export interface IStreamableSession {
 /** SDK event fired by the streaming session. */
 export interface ISessionEvent {
     type: string;
+    /** Sub-agent instance identifier; absent for main-agent events. */
+    agentId?: string;
     /**
      * Unique event identifier (UUID v4) carried on the event itself — not in
      * `data`. Present on persisted session events such as `user.message`; used
@@ -85,6 +88,7 @@ export interface ISessionEvent {
     data?: {
         content?: string;
         deltaContent?: string;
+        reasoningText?: string;
         message?: string;
         stack?: string;
         turnId?: string;
@@ -169,6 +173,7 @@ export class StreamingSession {
     private readonly stateMachine = new StreamingStateMachine();
     private timers!: SessionTimerManager;
     private telemetry!: SessionTelemetry;
+    private readonly answerFallback = createAnswerFallback();
 
     // ── Session subscription ─────────────────────────────────────────────────
     private unsubscribe?: () => void;
@@ -317,7 +322,11 @@ export class StreamingSession {
                         this.sessionLog.debug('Turn-end grace fired but background tasks still active — skipping');
                         return;
                     }
-                    if (this.stateMachine.isStreaming && (this.telemetry.allMessages.length > 0 || this.telemetry.response)) {
+                    if (this.stateMachine.isStreaming && (
+                        this.telemetry.allMessages.length > 0
+                        || this.telemetry.response
+                        || this.answerFallback.hasPending()
+                    )) {
                         this.sessionLog.debug({ turn: this.telemetry.turnCount }, 'Settling after turn_end grace period');
                         this.settleWithResult();
                     }
@@ -374,6 +383,13 @@ export class StreamingSession {
     }
 
     private settleWithResult(): void {
+        if (this.stateMachine.isStreaming) {
+            const recovered = this.answerFallback.takePending();
+            if (recovered) {
+                this.telemetry.allMessages.push(recovered);
+                this.emitStreamingChunk(recovered);
+            }
+        }
         const joinedMessages = this.telemetry.allMessages.length > 0
             ? this.telemetry.allMessages.filter(m => m.trim()).join('\n\n')
             : '';
@@ -454,10 +470,19 @@ export class StreamingSession {
     private handleMessageDelta(event: ISessionEvent): void {
         const delta = event.data?.deltaContent || '';
         this.telemetry.response += delta;
-        if (delta) { this.timers.resetIdleTimer(); }
-        if (this.options.onStreamingChunk && delta) {
+        if (delta) {
+            this.timers.resetIdleTimer();
+            if (!event.agentId && !event.data?.parentToolCallId && delta.trim()) {
+                this.answerFallback.onText();
+            }
+            this.emitStreamingChunk(delta);
+        }
+    }
+
+    private emitStreamingChunk(chunk: string): void {
+        if (this.options.onStreamingChunk) {
             try {
-                this.options.onStreamingChunk(delta);
+                this.options.onStreamingChunk(chunk);
             } catch (cbError) {
                 this.sessionLog.debug({ err: cbError }, 'onStreamingChunk callback error');
             }
@@ -468,6 +493,16 @@ export class StreamingSession {
         const messageContent = event.data?.content || '';
         if (messageContent) {
             this.telemetry.allMessages.push(messageContent);
+        }
+        if (!event.agentId && !event.data?.parentToolCallId) {
+            if (messageContent.trim()) this.answerFallback.onText();
+            if (event.data?.reasoningText) this.answerFallback.onThinking(event.data.reasoningText);
+            for (const request of event.data?.toolRequests ?? []) {
+                const recovered = this.answerFallback.onToolUse(request.name);
+                if (recovered) {
+                    this.timers.resetIdleTimer();
+                }
+            }
         }
         this.sessionLog.debug(
             { messageNum: this.telemetry.allMessages.length, chars: messageContent.length },
@@ -484,11 +519,7 @@ export class StreamingSession {
         // emit the full message as a single chunk so SSE consumers get content.
         if (this.options.onStreamingChunk && messageContent && !this.telemetry.response) {
             this.timers.resetIdleTimer();
-            try {
-                this.options.onStreamingChunk(messageContent);
-            } catch (cbError) {
-                this.sessionLog.debug({ err: cbError }, 'onStreamingChunk callback error');
-            }
+            this.emitStreamingChunk(messageContent);
         }
     }
 

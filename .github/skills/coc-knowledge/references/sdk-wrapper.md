@@ -22,6 +22,7 @@ Forge imports directly from this package.
 | `stream-error-guard.ts` | `StreamErrorGuard` + `isStreamDestroyedError()`/`isConnectionDisposedError()` |
 | `session-manager.ts` | Active session tracking, cancellation, and steer targets (`attachSteerTarget`/`steer`): only the running streaming turn of a session accepts a steer; `CopilotSDKService.steerSession` goes through it |
 | `streaming-session.ts` | Streaming orchestrator (`StreamingSession.run()`). `steer()` sends `mode: 'immediate'` and returns false once settling; while a steered `user.message` is outstanding, `session.idle` defers settle (turn-end grace timer is the fallback), so an accepted steer is answered in the same run |
+| `answer-fallback.ts` | Provider-neutral `createAnswerFallback()` shared by Copilot and Claude; recovers thinking-only answers before normalized `suggest_follow_ups` calls |
 | `streaming-state-machine.ts` | Pure state machine: `Idle → Streaming → Settled \| Cancelled` |
 | `session-timer-manager.ts` | Copilot session timers: delegates overall + idle to `IdleWatchdog`, owns the turn-end grace timer |
 | `idle-watchdog.ts` | `IdleWatchdog` — shared idle + wall-clock timers used by every provider; `idleTimeoutErrorMessage()` is the single error text |
@@ -272,7 +273,7 @@ Backed by the **optional** `@anthropic-ai/claude-agent-sdk` peer dependency. It 
 
 Every turn runs in streaming-input mode: `buildClaudeInputChannel` builds an `AsyncIterable` prompt yielding one initial user message (plain string for text, base64 image blocks with attachments) and staying open until an explicit `close()` EOFs it. A single-shot string prompt EOFs stdin immediately, so the SDK applies a ~5s end-of-session grace and kills longer background work; holding stdin open lets Bash `run_in_background`, native `Agent`/`Task` subagents, and `backgroundTasks()` finish and the SDK re-invoke the model.
 
-Only `text` blocks become response text; `thinking` blocks stay hidden. The one exception is `createClaudeAnswerFallback`: when the main agent calls `suggest_follow_ups` with no text since its previous tool call, the latest non-empty thinking text is emitted as a response chunk, because Claude sometimes leaves the whole answer in thinking. Subagent (`parent_tool_use_id`) messages never trigger it.
+Only `text` blocks become response text; `thinking` blocks stay hidden except for the shared [thinking-only answer recovery](#thinking-only-answer-recovery). Claude feeds main-agent blocks into `createAnswerFallback`, normalizes tool names before `onToolUse`, and appends recovered text to response chunks before tool events. Subagent (`parent_tool_use_id`) messages do not affect recovery.
 
 Chat turns register a `PostToolUse` hook, `stopAfterClaudeFollowUps`, that returns `{ continue: false }` after a main-agent `suggest_follow_ups` call (hook inputs with `agent_id` come from subagents and are ignored). The tool must be the last step, but Claude Code nudges a final step with no text ("Your previous response had no visible output…"), and the model then writes the answer a second time. Ending the turn at the tool result avoids that nudge and the extra model call; the turn still ends with a `success` result.
 
@@ -434,6 +435,12 @@ wall-clock timer covers it) and races `session.prompt` against the controller pl
 - **Background tasks:** settlement deferred until `backgroundTasks` drains to zero
 
 State machine: `Idle → Streaming → Settled | Cancelled`.
+
+### Thinking-only answer recovery
+
+Copilot and Claude share `createAnswerFallback()` from `answer-fallback.ts`. When a main-agent `suggest_follow_ups` call has no visible text since the previous tool call, it returns the latest non-empty readable thinking text, trimmed. Visible text suppresses recovery; every tool call clears the thinking and visible-text state. Callers normalize tool names. Other tools and opaque reasoning never produce recovered text.
+
+Copilot feeds non-whitespace main-agent `content` and text deltas into `onText`, `reasoningText` into `onThinking`, and each `toolRequests[].name` into `onToolUse`. Events with top-level `agentId` or `data.parentToolCallId` do not affect recovery. Recovered text remains pending until settle, then enters `telemetry.allMessages` and streams; later visible text or another tool clears it. This avoids exposing thinking when Copilot emits its visible answer in a post-tool turn. Recovery resets the idle timer.
 
 ## Stream Error Guard
 

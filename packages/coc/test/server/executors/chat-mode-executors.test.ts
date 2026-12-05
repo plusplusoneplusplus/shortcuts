@@ -39,6 +39,9 @@ import { saveImagesToTempFiles } from '../../../src/server/core/image-utils';
 import * as imageStore from '../../../src/server/executors/image-store';
 import { prepareIncomingImages } from '../../../src/server/messaging/incoming-images';
 import { createSubmitCodaFindingsTool } from '../../../src/server/llm-tools/submit-coda-findings-tool';
+import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
+import { StreamingSession, type ISessionEvent, type IStreamableSession } from '../../../../coc-agent-sdk/src/streaming-session';
+import type { SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ============================================================================
 // Mocks
@@ -724,6 +727,98 @@ for (const { label, expectedAgentMode, expectsSystemMessage, makeExecutor, makeT
             expect(result.sessionId).toBe('sess-1');
             expect(Array.isArray(result.timeline)).toBe(true);
             // pendingSuggestions is undefined when no suggestions tool fires
+        });
+
+        it('stores the recovered Copilot answer as assistant content after the follow-up tool', async () => {
+            const answer = 'Verdict: APPROVE. All five edits are confirmed.';
+            sdkMocks.mockSendMessage.mockImplementation(async (options: SendMessageOptions) => {
+                let emit: ((event: ISessionEvent) => void) | undefined;
+                const session: IStreamableSession = {
+                    sessionId: 'recovered-session',
+                    on: handler => {
+                        emit = handler;
+                        return () => { emit = undefined; };
+                    },
+                    send: async () => {
+                        emit?.({ type: 'assistant.message', data: {
+                            content: '', reasoningText: answer,
+                            toolRequests: [{ toolCallId: 'follow-ups', name: 'suggest_follow_ups' }],
+                        } });
+                        emit?.({ type: 'tool.execution_start', data: { toolCallId: 'follow-ups', toolName: 'suggest_follow_ups' } });
+                        emit?.({ type: 'tool.execution_complete', data: { toolCallId: 'follow-ups', success: true } });
+                        emit?.({ type: 'assistant.message', data: { content: '' } });
+                        emit?.({ type: 'assistant.turn_end' });
+                        emit?.({ type: 'session.idle' });
+                    },
+                    disconnect: async () => {},
+                };
+                const result = await new StreamingSession().run(session, {
+                    prompt: options.prompt, timeoutMs: 5000,
+                    onStreamingChunk: options.onStreamingChunk, onToolEvent: options.onToolEvent,
+                });
+                return { ...result, success: true, sessionId: session.sessionId };
+            });
+            const executor = makeExecutor(store);
+            const task = makeTask('recovered-answer');
+            const runner = new ProcessLifecycleRunner(store, undefined, vi.fn());
+            const result = await runner.run(task, {
+                cancelledTasks: new Set<string>(),
+                executeByTypeFn: (queued, prompt) => executor.execute(queued, prompt),
+                executeFollowUpFn: vi.fn(),
+                getWorkingDirectoryFn: () => process.cwd(),
+            });
+
+            expect(result.success).toBe(true);
+            const assistant = store.processes.get(toQueueProcessId(task.id))?.conversationTurns?.find(turn => turn.role === 'assistant');
+            expect(assistant?.content).toBe(answer);
+            expect(assistant?.timeline?.map(item => item.type)).toEqual(['tool-start', 'content']);
+            expect(assistant?.timeline?.[0].toolCall?.name).toBe('suggest_follow_ups');
+            expect(assistant?.timeline?.[1].content).toBe(answer);
+            expect(store.emitProcessOutput).toHaveBeenCalledWith(toQueueProcessId(task.id), answer);
+        });
+
+        it('stores only visible Copilot text when it follows suggest_follow_ups', async () => {
+            const visibleAnswer = 'The latest commit is a469b5a89.';
+            const leakedThinking = "I'm checking the commit hash...";
+            sdkMocks.mockSendMessage.mockImplementation(async (options: SendMessageOptions) => {
+                let emit: ((event: ISessionEvent) => void) | undefined;
+                const session: IStreamableSession = {
+                    sessionId: 'visible-answer-session',
+                    on: handler => {
+                        emit = handler;
+                        return () => { emit = undefined; };
+                    },
+                    send: async () => {
+                        emit?.({ type: 'assistant.message', data: {
+                            content: '', reasoningText: leakedThinking,
+                            toolRequests: [{ toolCallId: 'follow-ups', name: 'suggest_follow_ups' }],
+                        } });
+                        emit?.({ type: 'assistant.message_delta', data: { deltaContent: visibleAnswer } });
+                        emit?.({ type: 'assistant.message', data: { content: visibleAnswer } });
+                        emit?.({ type: 'session.idle' });
+                    },
+                    disconnect: async () => {},
+                };
+                const result = await new StreamingSession().run(session, {
+                    prompt: options.prompt, timeoutMs: 5000,
+                    onStreamingChunk: options.onStreamingChunk, onToolEvent: options.onToolEvent,
+                });
+                return { ...result, success: true, sessionId: session.sessionId };
+            });
+            const executor = makeExecutor(store);
+            const task = makeTask('visible-after-follow-ups');
+            const runner = new ProcessLifecycleRunner(store, undefined, vi.fn());
+            const result = await runner.run(task, {
+                cancelledTasks: new Set<string>(),
+                executeByTypeFn: (queued, prompt) => executor.execute(queued, prompt),
+                executeFollowUpFn: vi.fn(),
+                getWorkingDirectoryFn: () => process.cwd(),
+            });
+
+            expect(result.success).toBe(true);
+            const assistant = store.processes.get(toQueueProcessId(task.id))?.conversationTurns?.find(turn => turn.role === 'assistant');
+            expect(assistant?.content).toBe(visibleAnswer);
+            expect(assistant?.content).not.toContain(leakedThinking);
         });
 
         it('throws when AI SDK is unavailable', async () => {
