@@ -46,6 +46,31 @@ describe('createAnswerFallback', () => {
         expect(first.onToolUse('suggest_follow_ups')).toBe('First answer.');
     });
 
+    it('tracks a pending recovery until visible text or another tool clears it', () => {
+        const fallback = createAnswerFallback();
+        fallback.onThinking('Recovered answer.');
+
+        expect(fallback.onToolUse('suggest_follow_ups')).toBe('Recovered answer.');
+        expect(fallback.hasPending()).toBe(true);
+
+        fallback.onThinking('Trailing empty-turn reasoning.');
+        expect(fallback.hasPending()).toBe(true);
+
+        expect(fallback.takePending()).toBe('Recovered answer.');
+        expect(fallback.hasPending()).toBe(false);
+        expect(fallback.takePending()).toBeUndefined();
+
+        fallback.onThinking('Cleared by text.');
+        fallback.onToolUse('suggest_follow_ups');
+        fallback.onText();
+        expect(fallback.hasPending()).toBe(false);
+
+        fallback.onThinking('Cleared by another tool.');
+        fallback.onToolUse('suggest_follow_ups');
+        fallback.onToolUse('task_complete');
+        expect(fallback.hasPending()).toBe(false);
+    });
+
     it.each(['', ' \n '])('ignores empty thinking (%j)', thinking => {
         const fallback = createAnswerFallback();
         fallback.onThinking(thinking);

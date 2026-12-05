@@ -157,7 +157,7 @@ describe('StreamingSession - answer left only in thinking before suggest_follow_
     const answer = 'Verdict: APPROVE. All five edits are confirmed.';
     const followUps = { toolCallId: 'follow-ups', name: 'suggest_follow_ups', arguments: { suggestions: ['a', 'b', 'c'] } };
 
-    it('recovers the empty-message event sequence and streams the answer before the tool', async () => {
+    it('recovers the empty-message event sequence and streams the answer at settle', async () => {
         const { session, emit } = makeMockSession();
         const timeline: string[] = [];
         const promise = new StreamingSession().run(session, baseOptions({
@@ -175,7 +175,77 @@ describe('StreamingSession - answer left only in thinking before suggest_follow_
         emit({ type: 'session.idle' });
 
         expect((await promise).response).toBe(answer);
-        expect(timeline).toEqual([answer, 'tool-start', 'tool-complete']);
+        expect(timeline).toEqual(['tool-start', 'tool-complete', answer]);
+    });
+
+    it('does not stream recovery when the post-tool turn writes visible text', async () => {
+        const { session, emit } = makeMockSession();
+        const chunks: string[] = [];
+        const promise = new StreamingSession().run(session, baseOptions({
+            onStreamingChunk: chunk => chunks.push(chunk),
+        }));
+        emit({ type: 'assistant.message', data: {
+            toolRequests: [{ toolCallId: 'bash', name: 'bash' }],
+        } });
+        emit({ type: 'assistant.message', data: {
+            content: '', reasoningText: "I'm checking the commit hash...", toolRequests: [followUps],
+        } });
+        emit({ type: 'assistant.message_delta', data: { deltaContent: 'The latest commit is a469b5a89.' } });
+        emit({ type: 'assistant.message', data: { content: 'The latest commit is a469b5a89.' } });
+        emit({ type: 'session.idle' });
+
+        expect((await promise).response).toBe('The latest commit is a469b5a89.');
+        expect(chunks).toEqual(['The latest commit is a469b5a89.']);
+        expect(chunks).not.toContain("I'm checking the commit hash...");
+    });
+
+    it('preserves pending recovery across whitespace-only post-tool output', async () => {
+        const { session, emit } = makeMockSession();
+        const chunks: string[] = [];
+        const promise = new StreamingSession().run(session, baseOptions({
+            onStreamingChunk: chunk => chunks.push(chunk),
+        }));
+        emit({ type: 'assistant.message', data: {
+            content: '', reasoningText: answer, toolRequests: [followUps],
+        } });
+        emit({ type: 'assistant.message_delta', data: { deltaContent: ' \n ' } });
+        emit({ type: 'assistant.message', data: { content: ' \n ' } });
+        emit({ type: 'session.idle' });
+
+        expect((await promise).response).toBe(answer);
+        expect(chunks).toEqual([' \n ', answer]);
+    });
+
+    it('clears pending recovery when a later tool call has no visible text', async () => {
+        const { session, emit } = makeMockSession();
+        const onStreamingChunk = vi.fn();
+        const promise = new StreamingSession().run(session, baseOptions({ onStreamingChunk }));
+        emit({ type: 'assistant.message', data: {
+            content: '', reasoningText: answer, toolRequests: [followUps],
+        } });
+        emit({ type: 'assistant.message', data: {
+            toolRequests: [{ toolCallId: 'complete', name: 'task_complete' }],
+        } });
+        emit({ type: 'session.idle' });
+
+        expect((await promise).response).toBe('');
+        expect(onStreamingChunk).not.toHaveBeenCalled();
+    });
+
+    it('flushes pending recovery after turn_end grace without session.idle', async () => {
+        const { session, emit } = makeMockSession();
+        const chunks: string[] = [];
+        const promise = new StreamingSession().run(session, baseOptions({
+            onStreamingChunk: chunk => chunks.push(chunk),
+        }));
+        emit({ type: 'assistant.message', data: {
+            content: '', reasoningText: answer, toolRequests: [followUps],
+        } });
+        emit({ type: 'assistant.turn_end' });
+        await vi.advanceTimersByTimeAsync(2000);
+
+        expect((await promise).response).toBe(answer);
+        expect(chunks).toEqual([answer]);
     });
 
     it.each(['content', 'delta'] as const)('keeps reasoning hidden when visible %s was written', async source => {

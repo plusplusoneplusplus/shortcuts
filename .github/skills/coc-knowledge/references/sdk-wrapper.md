@@ -438,9 +438,9 @@ State machine: `Idle → Streaming → Settled | Cancelled`.
 
 ### Thinking-only answer recovery
 
-Copilot and Claude share `createAnswerFallback()` from `answer-fallback.ts`. When a main-agent `suggest_follow_ups` call has no visible text since the previous tool call, it returns the latest non-empty readable thinking text, trimmed. Visible text suppresses recovery; every tool call clears both states. Callers normalize tool names. Other tools and opaque reasoning never produce recovered text.
+Copilot and Claude share `createAnswerFallback()` from `answer-fallback.ts`. When a main-agent `suggest_follow_ups` call has no visible text since the previous tool call, it returns the latest non-empty readable thinking text, trimmed. Visible text suppresses recovery; every tool call clears the thinking and visible-text state. Callers normalize tool names. Other tools and opaque reasoning never produce recovered text.
 
-Copilot feeds main-agent `content` and text deltas into `onText`, `reasoningText` into `onThinking`, and each `toolRequests[].name` into `onToolUse`. Events with top-level `agentId` or `data.parentToolCallId` do not affect recovery. Recovered text enters `telemetry.allMessages` for the persisted response and streams before tool execution events, even when earlier deltas exist; recovery also resets the idle timer.
+Copilot feeds non-whitespace main-agent `content` and text deltas into `onText`, `reasoningText` into `onThinking`, and each `toolRequests[].name` into `onToolUse`. Events with top-level `agentId` or `data.parentToolCallId` do not affect recovery. Recovered text remains pending until settle, then enters `telemetry.allMessages` and streams; later visible text or another tool clears it. This avoids exposing thinking when Copilot emits its visible answer in a post-tool turn. Recovery resets the idle timer.
 
 ## Stream Error Guard
 

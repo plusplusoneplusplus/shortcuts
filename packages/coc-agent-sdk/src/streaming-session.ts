@@ -322,7 +322,11 @@ export class StreamingSession {
                         this.sessionLog.debug('Turn-end grace fired but background tasks still active — skipping');
                         return;
                     }
-                    if (this.stateMachine.isStreaming && (this.telemetry.allMessages.length > 0 || this.telemetry.response)) {
+                    if (this.stateMachine.isStreaming && (
+                        this.telemetry.allMessages.length > 0
+                        || this.telemetry.response
+                        || this.answerFallback.hasPending()
+                    )) {
                         this.sessionLog.debug({ turn: this.telemetry.turnCount }, 'Settling after turn_end grace period');
                         this.settleWithResult();
                     }
@@ -379,6 +383,13 @@ export class StreamingSession {
     }
 
     private settleWithResult(): void {
+        if (this.stateMachine.isStreaming) {
+            const recovered = this.answerFallback.takePending();
+            if (recovered) {
+                this.telemetry.allMessages.push(recovered);
+                this.emitStreamingChunk(recovered);
+            }
+        }
         const joinedMessages = this.telemetry.allMessages.length > 0
             ? this.telemetry.allMessages.filter(m => m.trim()).join('\n\n')
             : '';
@@ -461,7 +472,7 @@ export class StreamingSession {
         this.telemetry.response += delta;
         if (delta) {
             this.timers.resetIdleTimer();
-            if (!event.agentId && !event.data?.parentToolCallId) {
+            if (!event.agentId && !event.data?.parentToolCallId && delta.trim()) {
                 this.answerFallback.onText();
             }
             this.emitStreamingChunk(delta);
@@ -484,14 +495,12 @@ export class StreamingSession {
             this.telemetry.allMessages.push(messageContent);
         }
         if (!event.agentId && !event.data?.parentToolCallId) {
-            if (messageContent) this.answerFallback.onText();
+            if (messageContent.trim()) this.answerFallback.onText();
             if (event.data?.reasoningText) this.answerFallback.onThinking(event.data.reasoningText);
             for (const request of event.data?.toolRequests ?? []) {
                 const recovered = this.answerFallback.onToolUse(request.name);
                 if (recovered) {
-                    this.telemetry.allMessages.push(recovered);
                     this.timers.resetIdleTimer();
-                    this.emitStreamingChunk(recovered);
                 }
             }
         }
