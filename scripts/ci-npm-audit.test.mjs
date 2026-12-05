@@ -145,6 +145,7 @@ const reviewedAdvisories = [
     "GHSA-72fp-85cc-g945",
     "GHSA-xm6h-2993-3ch9",
     "GHSA-9hmx-4f52-v64x",
+    "GHSA-9239-v992-p74f",
 ];
 
 test("uses the same JSON report for the gate and reviewed exceptions without another endpoint request", { skip }, () => {
@@ -199,6 +200,19 @@ test("locks ws outside the pong memory-exhaustion range", () => {
             found = true;
             const [major, minor] = pkg.version.split(".").map(Number);
             assert.ok(major !== 8 || minor >= 23, `${path}: GHSA-37g9-w4hg-h9qr`);
+        }
+    }
+    assert.ok(found);
+});
+
+test("locks dompurify outside the SAFE_FOR_TEMPLATES bypass range", () => {
+    const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
+    let found = false;
+    for (const [path, pkg] of Object.entries(lock.packages)) {
+        if (/(^|\/)node_modules\/dompurify$/.test(path)) {
+            found = true;
+            const [major, minor] = pkg.version.split(".").map(Number);
+            assert.ok(major > 3 || (major === 3 && minor >= 5), `${path}: GHSA-hrxw-jjj6-2g2j`);
         }
     }
     assert.ok(found);
