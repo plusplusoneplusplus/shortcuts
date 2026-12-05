@@ -131,7 +131,8 @@ changes replace the host; Classic fallback and explicit retries dispose editors.
 `GitPanelHeader` is one compact row: a `repo ▾ / branch ▾` breadcrumb (the
 borderless `RepoGroupGitMemberPicker` trigger, a `/` separator, then the branch
 button), the ahead/behind badge, one bordered **sync group** holding the Pull
-split button (chevron menu: Fetch / Pull / Push / Rebase autosquash) and the
+split button (chevron menu: Fetch / Pull / Push / Rebase autosquash, plus
+"Pull all N repos" when a repo group passes `pullAll`) and the
 `GitAutoPullControl` interval rendered `embedded` (left divider, no chevron),
 and a refresh button that carries the last-refreshed time. The branch button
 passes its rect to `onBranchClick`; `RepoGitTab` keeps that rect as
@@ -709,11 +710,18 @@ the creating turn collapsed, and fetches detail per row (`getForOrigin`) into pe
 loading/ready/error state with retry. Union and origin logic live in the pure
 `conversation/prChatAssociation.ts`.
 
+Repo-group chats resolve live members from the owning server's group endpoint and
+read each member's Git identity on that same server. Binding lookup, detection and
+authored-commit matching run once per distinct member origin. Associations retain
+the member workspace for PR detail, checks, reviewers, navigation and auto-merge;
+CI repair triggers remain scoped to the group-owned conversation. Async membership
+reads are discarded when the chat owner changes. Stale members are excluded.
+
 The client path only runs while a chat is open, so it is backstopped server-side:
 `ProcessLifecycleRunner`'s `finally` calls
 `processes/bind-detected-pull-requests.ts`, which re-runs the same detector over the
 finished conversation's turns and upserts a binding. It is scoped to the workspace
-remote, keyed by the **bare** task id (no `queue_` prefix, matching what the client
+remote or live group members, keyed by the **bare** task id (no `queue_` prefix, matching what the client
 writes and reads), idempotent (`INSERT OR REPLACE`), and self-swallowing — a binding
 failure never fails the task. Stores without `getDatabase`/`getConversationTurns` (e.g.
 `FileProcessStore`) are a clean no-op.

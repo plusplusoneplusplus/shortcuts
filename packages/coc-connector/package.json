@@ -17,13 +17,13 @@
   "scripts": {
     "build": "tsc",
     "test": "vitest",
-    "test:run": "vitest run"
+    "test:types": "tsc --noEmit --skipLibCheck --esModuleInterop --target ES2022 --module commonjs --types node test/core/native-types.test.ts",
+    "test:run": "npm run test:types && vitest run"
   },
   "dependencies": {
     "@plusplusoneplusplus/coc-native": "*"
   },
   "optionalDependencies": {
-    "@whiskeysockets/baileys": "^6.7.23",
     "qrcode-terminal": "^0.12.0"
   },
   "devDependencies": {

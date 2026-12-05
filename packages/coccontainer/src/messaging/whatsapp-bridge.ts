@@ -1,9 +1,13 @@
 /**
  * WhatsAppBridge — glue between WS relay / agent proxy and WhatsAppBot.
  *
- * Only imported via dynamic import when messaging.whatsapp.enabled is true.
+ * Only imported via dynamic import when resolved native WhatsApp setup is enabled.
  */
 
+import * as fs from 'fs';
+import * as path from 'path';
+import * as jsYaml from 'js-yaml';
+import { MessagingError } from '@plusplusoneplusplus/coc-native';
 import type { InboundWAMessage, BotStatus } from '@plusplusoneplusplus/coc-connector/whatsapp';
 import { WhatsAppBot, formatWhatsAppOutbound, chunkWhatsAppText, stripWhatsAppGlobalPrefix } from '@plusplusoneplusplus/coc-connector/whatsapp';
 import type { WebSocketRelay, WSRelayMessage } from '../proxy/ws-relay';
@@ -33,40 +37,126 @@ export class WhatsAppBridge {
     private store: MessagingStore | null = null;
     private bot: WhatsAppBot | null = null;
     private wsHandler: ((msg: WSRelayMessage) => void) | null = null;
-    private _creatingGroup = false;
+    private groupCreation: AbortController | null = null;
+    private outboundLifetime = new AbortController();
+    private lifecycleVersion = 0;
+    private accountError: string | null = null;
+    private nativeCleanup: Promise<void> | null = null;
     private _processingLocks = new Set<string>();
     private _workspaceNameCache = new Map<string, string>();
 
     constructor(private opts: WhatsAppBridgeOptions) {}
 
+    private get authPath(): string {
+        return path.join(this.opts.dataDir, 'messaging', 'whatsapp', 'native', 'auth');
+    }
+
+    /** Refuse redirected native storage before starting or removing credentials. */
+    private checkAuthPath(): void {
+        let current = this.opts.dataDir;
+        for (const segment of ['', 'messaging', 'whatsapp', 'native', 'auth']) {
+            current = path.join(current, segment);
+            try {
+                const stat = fs.lstatSync(current);
+                if (stat.isSymbolicLink() || !stat.isDirectory()) {
+                    throw new Error('WhatsApp native auth path is not a directory');
+                }
+            } catch (err) {
+                if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+            }
+        }
+    }
+
+    /** Missing identity, persistence failure or a different account cannot activate saved routes. */
+    private acceptsAccount(): boolean {
+        if (!this.bot || !this.store || this.bot.getStatus() !== 'connected') return false;
+        try {
+            const key = this.bot.getMirrorAccountKey();
+            if (!key?.trim()) {
+                this.accountError = 'WhatsApp account identity is unavailable. Routing is paused.';
+                return false;
+            }
+            if (!this.store.acceptsWhatsAppAccount(key)) {
+                this.accountError = 'WhatsApp account differs from saved routing. Re-pair the original account to resume.';
+                return false;
+            }
+            this.accountError = null;
+            return true;
+        } catch {
+            this.accountError = 'WhatsApp account verification failed. Routing is paused.';
+            return false;
+        }
+    }
+
     async start(): Promise<void> {
-        this.store = new MessagingStore(this.opts.dataDir);
-        this.bot = new WhatsAppBot({
-            sessionDir: this.opts.config.sessionDir,
+        if (this.bot) return;
+        const version = ++this.lifecycleVersion;
+        if (this.nativeCleanup) await this.nativeCleanup;
+        if (version !== this.lifecycleVersion) return;
+        this.outboundLifetime = new AbortController();
+        this.accountError = null;
+        const signal = this.outboundLifetime.signal;
+        this.checkAuthPath();
+        this.store ??= new MessagingStore(this.opts.dataDir, 'whatsapp');
+        const bot = new WhatsAppBot({
+            sessionDir: this.authPath,
             deviceName: this.opts.config.userName,
             printQR: false,
-            onMessage: (msg) => this.onInboundMessage(msg),
+            onMessage: async (msg) => {
+                if (!signal.aborted && this.bot === bot) return this.onInboundMessage(msg);
+            },
             onStatusChange: (status) => {
-                if (status === 'connected') {
+                if (status === 'connected' && !signal.aborted && this.bot === bot && this.acceptsAccount()) {
                     void this.ensureGroup();
                 }
             },
         });
-        await this.bot.start();
+        this.bot = bot;
+        try {
+            await bot.start();
+        } catch (err) {
+            if (this.bot === bot) await this.stop();
+            throw err;
+        }
+        if (signal.aborted || this.bot !== bot) return;
 
+        if (bot.getStatus() === 'connected') this.acceptsAccount();
         this.wsHandler = (msg) => this.onWsMessage(msg);
         this.opts.wsRelay.on('message', this.wsHandler);
     }
 
     async stop(): Promise<void> {
+        ++this.lifecycleVersion;
+        this.outboundLifetime.abort();
+        this.groupCreation?.abort();
+        this.groupCreation = null;
         if (this.wsHandler) {
             this.opts.wsRelay.off('message', this.wsHandler);
             this.wsHandler = null;
         }
-        await this.bot?.stop();
+        const bot = this.bot;
+        const store = this.store;
         this.bot = null;
-        this.store?.close();
         this.store = null;
+        await this.closeNativeBot(bot, store);
+    }
+
+    /** Keep the auth database closed to replacements until every prior owner retires. */
+    private closeNativeBot(bot: WhatsAppBot | null, store?: MessagingStore | null): Promise<void> {
+        const closing = (async () => {
+            try {
+                await bot?.stop();
+            } finally {
+                store?.close();
+            }
+        })();
+        const cleanup = Promise.all([this.nativeCleanup, closing]).then(() => {});
+        this.nativeCleanup = cleanup;
+        // A failed shutdown remains a barrier: reopening may race a live native owner.
+        void cleanup.then(() => {
+            if (this.nativeCleanup === cleanup) this.nativeCleanup = null;
+        }, () => {});
+        return cleanup;
     }
 
     /** Get current WhatsApp bridge status for REST API. */
@@ -75,7 +165,9 @@ export class WhatsAppBridge {
             enabled: true,
             status: this.bot?.getNativeStatus() ?? 'disconnected',
             qr: this.bot?.getLastQR() ?? null,
-            error: this.bot?.getLastError() ?? null,
+            error: this.accountError ?? this.bot?.getLastError() ?? (!this.opts.config.groupJid && !this.groupCreation
+                && this.store?.hasGroupCreation()
+                ? 'Group creation outcome needs review. Select an existing WhatsApp group.' : null),
             groupJid: this.opts.config.groupJid,
             userName: this.opts.config.userName,
         };
@@ -87,112 +179,127 @@ export class WhatsAppBridge {
         return this.bot.listGroups();
     }
 
-    /** Update mutable config fields and persist to config.yaml. */
+    /** Persist native settings without activating or changing archived Baileys settings. */
     async updateConfig(patch: { userName?: string; groupJid?: string }): Promise<void> {
+        await this.persistWhatsAppConfig(Object.fromEntries(
+            Object.entries(patch).filter(([, value]) => value !== undefined),
+        ));
         if (patch.userName !== undefined) this.opts.config.userName = patch.userName;
         if (patch.groupJid !== undefined) this.opts.config.groupJid = patch.groupJid;
-        await this.persistWhatsAppConfig(patch);
     }
 
     /** Stop the current bot, clear session, and reconnect (for re-pairing). */
     async reconnect(): Promise<void> {
-        await this.bot?.stop();
-        // Clear groupJid so ensureGroup creates a fresh one after re-pairing
+        const version = ++this.lifecycleVersion;
+        this.outboundLifetime.abort();
+        this.groupCreation?.abort();
+        this.groupCreation = null;
+        if (this.wsHandler) {
+            this.opts.wsRelay.off('message', this.wsHandler);
+            this.wsHandler = null;
+        }
+        const previousBot = this.bot;
+        this.bot = null;
+        await this.closeNativeBot(previousBot);
+        if (version !== this.lifecycleVersion) return;
+        this.checkAuthPath();
+        // Persist the reset before reconnecting so a restart cannot restore the old group.
+        await this.persistWhatsAppConfig({ groupJid: undefined });
+        if (version !== this.lifecycleVersion) return;
         this.opts.config.groupJid = undefined;
-        const fs = await import('fs');
-        try { fs.rmSync(this.opts.config.sessionDir, { recursive: true, force: true }); } catch { /* ignore */ }
-        this.bot = new WhatsAppBot({
-            sessionDir: this.opts.config.sessionDir,
-            deviceName: this.opts.config.userName,
-            printQR: false,
-            onMessage: (msg) => this.onInboundMessage(msg),
-            onStatusChange: (status) => {
-                if (status === 'connected') {
-                    void this.ensureGroup();
-                }
-            },
-        });
-        await this.bot.start();
+        fs.rmSync(this.authPath, { recursive: true, force: true });
+        await this.start();
     }
 
-    /**
-     * Ensure a WhatsApp group exists for messaging.
-     * If a groupJid is configured, trust it (skip verification to avoid init timeout).
-     * If none is set, create a new one after a short stabilization delay.
-     * Called automatically when the bot connects.
-     */
+    /** Create only with durable admission; uncertain outcomes require group selection. */
     private async ensureGroup(): Promise<void> {
-        if (this._creatingGroup) return;
-        if (!this.bot) return;
-
-        // If a group is already configured, trust it — avoid calling listGroups
-        // right after connect as Baileys' init queries may not have finished yet.
-        if (this.opts.config.groupJid) {
-            console.log(`[whatsapp-bridge] Using configured group ${this.opts.config.groupJid}`);
-            return;
-        }
-
-        this._creatingGroup = true;
+        const bot = this.bot;
+        const store = this.store;
+        if (this.groupCreation || !bot || !store || this.opts.config.groupJid || !this.acceptsAccount()) return;
+        const request = new AbortController();
+        this.groupCreation = request;
+        const active = () => !request.signal.aborted && this.bot === bot && this.store === store
+            && !this.opts.config.groupJid && this.acceptsAccount();
         const groupName = `${this.opts.config.userName || 'CoC'} CoC Chat Group`;
-        // Wait for Baileys init queries to settle, then retry with delays
-        const retryDelays = [10_000, 15_000, 25_000];
         try {
-            for (let i = 0; i < retryDelays.length; i++) {
-                if (retryDelays[i] > 0) {
-                    console.log(`[whatsapp-bridge] Retrying in ${retryDelays[i] / 1000}s...`);
-                    await new Promise(resolve => setTimeout(resolve, retryDelays[i]));
-                }
-                if (!this.bot || this.bot.getStatus() !== 'connected') {
-                    console.log('[whatsapp-bridge] Not connected, will retry on next connect');
-                    return;
-                }
+            for (let attempt = 0; attempt < 3; attempt++) {
+                if (!active() || bot.getStatus() !== 'connected') return;
+                // Leave admission durable across crashes, shutdown and unknown outcomes.
+                if (!store.claimGroupCreation()) return;
                 try {
-                    console.log(`[whatsapp-bridge] Creating group "${groupName}" (attempt ${i + 1}/${retryDelays.length})...`);
-                    const jid = await this.bot.createGroup(groupName);
+                    const jid = await bot.createGroup(groupName, { signal: request.signal });
+                    if (!active()) return;
                     this.opts.config.groupJid = jid;
-                    console.log(`[whatsapp-bridge] Group created: ${jid}`);
-                    await this.persistWhatsAppConfig({ groupJid: jid });
+                    try {
+                        await this.persistWhatsAppConfig({ groupJid: jid });
+                        store.clearGroupCreation();
+                    } catch (err) {
+                        console.error('[whatsapp-bridge] Failed to persist created group:', err);
+                    }
                     return;
-                } catch (err: any) {
-                    console.warn(`[whatsapp-bridge] Attempt ${i + 1} failed: ${err.message}`);
+                } catch (err) {
+                    if (!active()) return;
+                    const retry = err instanceof MessagingError && err.retryable
+                        && (err.delivery === 'NotAttempted' || err.delivery === 'Rejected');
+                    if (!retry) return;
+                    store.clearGroupCreation();
+                    if (attempt < 2) {
+                        await new Promise<void>(resolve => {
+                            const finish = () => {
+                                clearTimeout(timer);
+                                request.signal.removeEventListener('abort', finish);
+                                resolve();
+                            };
+                            const timer = setTimeout(finish,
+                                Math.max([10_000, 15_000][attempt], err.retryAfterMs ?? 0));
+                            request.signal.addEventListener('abort', finish, { once: true });
+                        });
+                    }
                 }
             }
-            console.error('[whatsapp-bridge] All group creation attempts failed. Will retry on next connect.');
+        } catch {
+            // Failed durable admission must prevent dispatch.
+            console.error('[whatsapp-bridge] Could not persist group creation admission.');
         } finally {
-            this._creatingGroup = false;
+            if (this.groupCreation === request) this.groupCreation = null;
         }
     }
 
     /** Save WhatsApp config fields to the config file so they persist across restarts. */
     private async persistWhatsAppConfig(fields: Record<string, string | undefined>): Promise<void> {
+        const configPath = path.join(this.opts.dataDir, 'config.yaml');
+        let doc: Record<string, any> = {};
         try {
-            const fs = await import('fs');
-            const path = await import('path');
-            const jsYaml = await import('js-yaml');
-            const configPath = path.join(this.opts.dataDir, 'config.yaml');
-            let doc: Record<string, any> = {};
-            try {
-                const raw = fs.readFileSync(configPath, 'utf8');
-                doc = (jsYaml.load(raw) as Record<string, any>) ?? {};
-            } catch { /* file doesn't exist yet */ }
-            if (!doc.messaging) doc.messaging = {};
-            if (!doc.messaging.whatsapp) doc.messaging.whatsapp = {};
-            for (const [key, value] of Object.entries(fields)) {
-                if (value !== undefined) {
-                    doc.messaging.whatsapp[key] = value;
-                }
-            }
-            fs.writeFileSync(configPath, jsYaml.dump(doc), 'utf8');
-            console.log(`[whatsapp-bridge] Saved config to ${configPath}`);
+            doc = (jsYaml.load(fs.readFileSync(configPath, 'utf8')) as Record<string, any>) ?? {};
         } catch (err) {
-            console.error('[whatsapp-bridge] Failed to persist config:', err);
+            if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
         }
+        if (!doc.messaging) doc.messaging = {};
+        if (!doc.messaging.whatsapp) doc.messaging.whatsapp = {};
+        const native = {
+            ...doc.messaging.whatsapp.native,
+            enabled: this.opts.config.enabled,
+            userName: this.opts.config.userName,
+            defaultAgentId: this.opts.config.defaultAgentId,
+        };
+        for (const [key, value] of Object.entries(fields)) {
+            if (value === undefined) delete native[key];
+            else native[key] = value;
+        }
+        doc.messaging.whatsapp.native = native;
+        fs.writeFileSync(configPath, jsYaml.dump(doc), { encoding: 'utf8', mode: 0o600 });
     }
 
     // ── Outbound: CoC process update → WhatsApp ────────────
     private async onWsMessage(msg: WSRelayMessage): Promise<void> {
         if (!this.bot) { console.log('[whatsapp-bridge] WS event ignored: bot not started'); return; }
         if (!this.store) { console.log('[whatsapp-bridge] WS event ignored: store not ready'); return; }
+
+        const bot = this.bot;
+        const store = this.store;
+        const signal = this.outboundLifetime.signal;
+        const active = () => !signal.aborted && this.bot === bot && this.store === store && this.acceptsAccount();
+        if (!active()) return;
 
         let parsed: Record<string, unknown>;
         try {
@@ -211,31 +318,33 @@ export class WhatsAppBridge {
 
         if (status !== 'completed' && status !== 'running') return;
 
-        // Per-process concurrency guard to prevent duplicate sends
-        if (this._processingLocks.has(processId)) {
+        const workspaceId = (proc.workspaceId ?? proc.workspace) as string || '';
+        const owner = JSON.stringify([msg.agentId, workspaceId, processId]);
+        const lock = this._processingLocks;
+        // Per-owner concurrency guard to prevent duplicate sends
+        if (lock.has(owner)) {
             return;
         }
-        this._processingLocks.add(processId);
+        lock.add(owner);
 
         const target = this.opts.config.groupJid;
-        if (!target) { this._processingLocks.delete(processId); return; }
+        if (!target) { lock.delete(owner); return; }
 
         // Skip if WhatsApp is not connected (e.g. qr-pending, disconnected)
         if (!this.bot || this.bot.getStatus() !== 'connected') {
             console.log(`[whatsapp-bridge] Not connected (status=${this.bot?.getStatus() ?? 'no-bot'}) — skipping outbound for ${processId}`);
-            this._processingLocks.delete(processId);
+            lock.delete(owner);
             return;
         }
 
         const agentId = msg.agentId;
         const agentAddr = this.getAgentAddress(agentId);
-        if (!agentAddr) { console.log(`[whatsapp-bridge] No address for agent ${agentId}`); this._processingLocks.delete(processId); return; }
+        if (!agentAddr) { console.log(`[whatsapp-bridge] No address for agent ${agentId}`); lock.delete(owner); return; }
 
         try {
-            const workspaceId = (proc.workspaceId ?? proc.workspace) as string || '';
             const url = `${agentAddr}/api/processes/${processId}?workspaceId=${encodeURIComponent(workspaceId)}`;
             console.log(`[whatsapp-bridge] Fetching turns from ${url}`);
-            const res = await fetch(url);
+            const res = await fetch(url, { signal });
             if (!res.ok) { console.log(`[whatsapp-bridge] Fetch failed: ${res.status}`); return; }
             const body = await res.json() as Record<string, unknown>;
             const processData = (body.process ?? body) as Record<string, unknown>;
@@ -243,7 +352,8 @@ export class WhatsAppBridge {
             console.log(`[whatsapp-bridge] Got ${turns?.length ?? 0} turns`);
             if (!turns || turns.length === 0) return;
 
-            const lastSeen = this.store!.getWatermark(processId);
+            if (!active()) return;
+            const lastSeen = store.getWatermark(owner);
 
             // Skip streaming turns to avoid advancing watermark past incomplete content
             let sendableEnd = turns.length;
@@ -262,10 +372,12 @@ export class WhatsAppBridge {
                 (processData.metadata as Record<string, unknown> | undefined)?.workspaceName as string | undefined,
                 workspaceId,
                 agentAddr,
+                signal,
             );
+            if (!active()) return;
             const title = (processData.title ?? proc.title ?? '') as string;
 
-            for (const turn of newTurns) {
+            for (const [offset, turn] of newTurns.entries()) {
                 const content = (turn.content ?? turn.text ?? '') as string;
                 if (!content.trim()) continue;
 
@@ -279,10 +391,16 @@ export class WhatsAppBridge {
                 });
 
                 try {
-                    console.log(`[whatsapp-bridge] Sending to WA group ${target}, bot status=${this.bot!.getStatus()}`);
-                    for (const part of chunkWhatsAppText(waText)) {
-                        const waMessageId = await this.bot!.send(target, part);
-                        this.store!.bindMessage(waMessageId, processId, agentId, `${msg.agentName}:${repoName}`, workspaceId);
+                    console.log(`[whatsapp-bridge] Sending to WA group ${target}, bot status=${bot.getStatus()}`);
+                    if (!active()) return;
+                    const destination = store.getWhatsAppDeliveryTarget(owner, lastSeen + offset, target);
+                    for (const [chunk, part] of chunkWhatsAppText(waText).entries()) {
+                        if (!active()) return;
+                        // Persist before dispatch: crashes and unknown results must never replay.
+                        if (!store.claimWhatsAppDelivery(owner, lastSeen + offset, chunk)) continue;
+                        const waMessageId = await bot.send(destination, part, undefined, { signal });
+                        if (!active()) return;
+                        store.bindMessage(waMessageId, processId, agentId, `${msg.agentName}:${repoName}`, workspaceId);
                         console.log(`[whatsapp-bridge] Sent to WA: ${waMessageId}`);
                     }
                 } catch (err) {
@@ -291,17 +409,13 @@ export class WhatsAppBridge {
             }
 
             // Persist watermark after all sends so restarts don't re-push
-            if (sendableEnd > lastSeen) {
-                this.store!.setWatermark(processId, sendableEnd);
+            if (active() && sendableEnd > lastSeen) {
+                store.setWatermark(owner, sendableEnd);
             }
         } catch (err) {
             console.error('[whatsapp-bridge] Failed to fetch process turns:', err);
         } finally {
-            // Only release lock for running processes (may get new turns later)
-            // Keep lock for completed processes — no more turns will come
-            if (status !== 'completed') {
-                this._processingLocks.delete(processId);
-            }
+            lock.delete(owner);
         }
     }
 
@@ -316,23 +430,25 @@ export class WhatsAppBridge {
         metadataName: string | undefined,
         workspaceId: string,
         agentAddr: string,
+        signal?: AbortSignal,
     ): Promise<string> {
         // Prefer names already available
         if (wsEventName) return wsEventName;
         if (metadataName) return metadataName;
         if (!workspaceId) return 'unknown';
 
-        const cached = this._workspaceNameCache.get(workspaceId);
+        const cacheKey = JSON.stringify([agentAddr, workspaceId]);
+        const cached = this._workspaceNameCache.get(cacheKey);
         if (cached) return cached;
 
         try {
-            const res = await fetch(`${agentAddr}/api/workspaces`);
+            const res = await fetch(`${agentAddr}/api/workspaces`, { signal });
             if (res.ok) {
                 const data = await res.json() as { workspaces?: Array<{ id: string; name: string }> };
                 for (const ws of data.workspaces ?? []) {
-                    if (ws.name) this._workspaceNameCache.set(ws.id, ws.name);
+                    if (ws.name) this._workspaceNameCache.set(JSON.stringify([agentAddr, ws.id]), ws.name);
                 }
-                const name = this._workspaceNameCache.get(workspaceId);
+                const name = this._workspaceNameCache.get(cacheKey);
                 if (name) return name;
             }
         } catch { /* ignore — fall through to workspaceId */ }
@@ -342,75 +458,81 @@ export class WhatsAppBridge {
 
     // ── Inbound: WhatsApp message → CoC session ──────────
     private async onInboundMessage(msg: InboundWAMessage): Promise<void> {
-        if (!this.store) return;
-
-        // Only process messages from our configured group
-        const groupJid = this.opts.config.groupJid;
-        if (!groupJid || msg.senderJid !== groupJid) return;
-
-        let processId: string | undefined;
-        let agentId: string | undefined;
-        let workspaceId: string | undefined;
-        let isFollowUp = false;
-        const text = msg.text.trim();
-
-        // Check if replying to a specific bot message → continue that session
-        if (msg.quotedMessageId) {
-            const entry = this.store.lookupMessage(msg.quotedMessageId);
-            if (entry) {
-                processId = entry.processId;
-                agentId = entry.agentId;
-                workspaceId = entry.workspaceId;
-                isFollowUp = true;
-            }
-        }
-
-        // [global] prefix → switch to global session
-        const globalMessage = stripWhatsAppGlobalPrefix(text);
-        if (!isFollowUp && globalMessage !== null) {
-            const stripped = globalMessage;
-            const existing = this.store.getGlobalSession(msg.senderJid);
-            if (existing) {
-                processId = existing.processId;
-                agentId = existing.agentId;
-                isFollowUp = true;
-                msg = { ...msg, text: stripped };
-            } else {
-                msg = { ...msg, text: stripped };
-                ({ processId, agentId } = await this.resolveGlobalSession(msg.senderJid, stripped));
-                isFollowUp = false;
-            }
-        }
-
-        // No reply, no [global] → continue the last active session
-        if (!isFollowUp && !processId) {
-            const last = this.store.getLastActiveSession();
-            if (last) {
-                processId = last.processId;
-                agentId = last.agentId;
-                workspaceId = last.workspaceId;
-                isFollowUp = true;
-            }
-        }
-
-        // Still nothing → create a new chat via global session
-        if (!isFollowUp || !processId || !agentId) {
-            ({ processId, agentId } = await this.resolveGlobalSession(msg.senderJid, msg.text));
-            isFollowUp = false;
-        }
-
-        const agentAddr = this.getAgentAddress(agentId);
-        if (!agentAddr) {
-            console.error(`[whatsapp-bridge] No address for agent ${agentId}`);
-            return;
-        }
+        const store = this.store;
+        const bot = this.bot;
+        const signal = this.outboundLifetime.signal;
+        const active = () => !signal.aborted && this.store === store && this.bot === bot && this.acceptsAccount();
+        if (!store || !bot || !active()) return;
 
         try {
+            // Only process messages from our configured group
+            const groupJid = this.opts.config.groupJid;
+            if (!groupJid || msg.senderJid !== groupJid) return;
+
+            let processId: string | undefined;
+            let agentId: string | undefined;
+            let workspaceId: string | undefined;
+            let isFollowUp = false;
+            const text = msg.text.trim();
+
+            // Check if replying to a specific bot message → continue that session
+            if (msg.quotedMessageId) {
+                const entry = store.lookupMessage(msg.quotedMessageId);
+                if (entry) {
+                    processId = entry.processId;
+                    agentId = entry.agentId;
+                    workspaceId = entry.workspaceId;
+                    isFollowUp = true;
+                }
+            }
+
+            // [global] prefix → switch to global session
+            const globalMessage = stripWhatsAppGlobalPrefix(text);
+            if (!isFollowUp && globalMessage !== null) {
+                const stripped = globalMessage;
+                const existing = store.getGlobalSession(msg.senderJid);
+                if (existing) {
+                    processId = existing.processId;
+                    agentId = existing.agentId;
+                    isFollowUp = true;
+                    msg = { ...msg, text: stripped };
+                } else {
+                    msg = { ...msg, text: stripped };
+                    ({ processId, agentId } = await this.resolveGlobalSession(msg.senderJid, stripped, store, signal, active));
+                    isFollowUp = false;
+                }
+            }
+
+            // No reply, no [global] → continue the last active session
+            if (!isFollowUp && !processId) {
+                const last = store.getLastActiveSession();
+                if (last) {
+                    processId = last.processId;
+                    agentId = last.agentId;
+                    workspaceId = last.workspaceId;
+                    isFollowUp = true;
+                }
+            }
+
+            // Still nothing → create a new chat via global session
+            if (!isFollowUp || !processId || !agentId) {
+                ({ processId, agentId } = await this.resolveGlobalSession(msg.senderJid, msg.text, store, signal, active));
+                isFollowUp = false;
+            }
+
+            if (!active()) return;
+            const agentAddr = this.getAgentAddress(agentId);
+            if (!agentAddr) {
+                console.error(`[whatsapp-bridge] No address for agent ${agentId}`);
+                return;
+            }
+
             if (isFollowUp) {
                 const wsParam = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : '';
                 const url = `${agentAddr}/api/processes/${processId}/message${wsParam}`;
                 console.log(`[whatsapp-bridge] Sending follow-up to ${url}`);
                 const res = await fetch(url, {
+                    signal,
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ content: msg.text }),
@@ -423,15 +545,16 @@ export class WhatsAppBridge {
                 console.log(`[whatsapp-bridge] New chat created: ${processId}`);
             }
         } catch (err) {
-            console.error('[whatsapp-bridge] Failed to send inbound message:', err);
+            if (active()) console.error('[whatsapp-bridge] Failed to send inbound message:', err);
         }
     }
 
     // ── Global session ────────────────────────────────────
-    private async resolveGlobalSession(senderJid: string, text: string): Promise<{ processId: string; agentId: string }> {
-        if (!this.store) throw new Error('Store not initialized');
-
-        const existing = this.store.getGlobalSession(senderJid);
+    private async resolveGlobalSession(
+        senderJid: string, text: string, store: MessagingStore, signal: AbortSignal, active: () => boolean,
+    ): Promise<{ processId: string; agentId: string }> {
+        signal.throwIfAborted();
+        const existing = store.getGlobalSession(senderJid);
         if (existing) return existing;
 
         const agentId = this.opts.config.defaultAgentId
@@ -442,6 +565,7 @@ export class WhatsAppBridge {
         if (!agentAddr) throw new Error(`No address for agent ${agentId}`);
 
         const res = await fetch(`${agentAddr}/api/queue`, {
+            signal,
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -449,8 +573,11 @@ export class WhatsAppBridge {
                 payload: { workspaceId: 'ws-global', prompt: text, mode: 'ask' },
             }),
         });
-        const { id: processId } = await res.json() as { id: string };
-        this.store.setGlobalSession(senderJid, processId, agentId);
+        if (!res.ok) throw new Error(`Global session creation failed: ${res.status}`);
+        const { id: processId } = await res.json() as { id?: string };
+        if (!active()) throw new Error('WhatsApp request cancelled');
+        if (typeof processId !== 'string' || !processId.trim()) throw new Error('Missing global session ID');
+        store.setGlobalSession(senderJid, processId, agentId);
         return { processId, agentId };
     }
 

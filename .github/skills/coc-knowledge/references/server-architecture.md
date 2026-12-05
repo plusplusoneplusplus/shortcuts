@@ -466,8 +466,21 @@ registered members supply execution roots and access policy.
 ### Routing and durable delivery
 
 `messaging/` owns independent Teams and WhatsApp managers over `coc-connector`.
+The shared `WhatsAppBot` uses only native `WhatsAppConnector`; Rust owns
+reconnect, quote bodies, programmatic echo suppression and authenticated media.
+The bot revokes callbacks/images on stop, serializes native store closure before
+restart, and preserves structured delivery/retry failures.
 Account/connection settings are server-global; accepted requests and answer receipts
-are workspace-scoped. WhatsApp uses explicit repo/topic bindings.
+are workspace-scoped. WhatsApp uses explicit repo/topic bindings: account selection
+lives at `messaging/whatsapp/native/state.json` and receipts at
+`repos/<workspaceId>/whatsapp-native-bindings.json`. Separate native paths keep
+Baileys files inactive and preserved, without import or repeated resets. Account
+config/auth use `messaging/whatsapp/native/config.json` and
+`messaging/whatsapp/native/auth/`. Missing native config defaults off with an unset group;
+ordinary restarts preserve native setup, and repair clears only native auth.
+Server group creation saves its result only while its connection and selection lifetime
+remain current; a superseded success requires selecting the existing group. Creation
+failures pass through without automatic replay.
 Relays deliver the captured conversation's final answer to its original destination despite selection changes.
 Receipts preserve progress; uncertain sends require reconciliation rather than automatic replay.
 `teams-channel-binding.ts` persists one
@@ -476,7 +489,33 @@ process owner and Sentinel mode at binding and admission. The owning dashboard o
 own-user Teams command configures the binding. Admission serializes with rebinding; receipts
 retain their original owner and thread. The fixed grammar rejects Teams repo/topic selection
 and explicit chat IDs. Missing bindings never fall back to Global. The separate container
-bridge and WhatsApp routing stay independent.
+bridge and WhatsApp routing stay independent. Container WhatsApp mappings, global
+sessions and push watermarks use `messaging/whatsapp/native/messaging.db` under its
+data directory. The original `messaging.db` remains untouched by WhatsApp and serves
+Teams; native routing starts empty and persists across restarts. The first verified
+native account pins the routing store. Missing identity, storage failures or a different
+paired account pause inbound/outbound routing and group creation; the status surface
+explains the failure. Repair retains the account pin and uncertain delivery admissions,
+so only the original account resumes that store. Container saved
+setup lives under `messaging.whatsapp.native` in `config.yaml`; top-level WhatsApp
+settings stay inactive. Explicit programmatic overrides can configure fresh setup.
+Auth is fixed to `messaging/whatsapp/native/auth` under the resolved data directory;
+repair clears that directory and the native group only, rejecting redirected storage.
+Config updates preserve archived WhatsApp fields and Teams settings. Container group
+creation claims a durable marker before dispatch. Only native retryable failures with
+`NotAttempted`/`Rejected` evidence permit replay; provider backoff applies. Uncertain
+or interrupted creation survives restart/repair as a group-picker requirement.
+Shutdown cancels the request/backoff, and retired callbacks cannot replace setup.
+Container outbound watermarks and locks qualify agent, workspace and process IDs.
+Each turn retains its destination, and each chunk claims durable admission before
+sending; interrupted or unknown sends never replay after restart. Stop/repair
+abort inbound/outbound HTTP and sends. Inbound creation captures its store and bot;
+late results cannot bind a replacement store. Failed queue responses never become
+global sessions. Shutdown retires callbacks synchronously and closes its captured
+store even when bot cleanup fails; interrupted startup cannot attach relay listeners.
+Replacement startup and repair wait for every prior native shutdown before opening
+or removing auth. Failed shutdown blocks reuse of that bridge; overlapping lifecycle
+requests admit only the latest replacement and retain one store and relay listener.
 Channel bindings are machine-local, excluded from snapshots and cleared by data wipe.
 Accepted Teams channel-thread follow-ups acknowledge durable admission directly
 without a confirmation post; new chats retain confirmations. Upstream Like admission
@@ -538,8 +577,14 @@ Every transition is one SQLite transaction with its precondition checked inside
 it; failed writes never advance state.
 
 Legacy `repos/<workspaceId>/sentinel-mirror-outbox.json` ledgers
-import once per workspace (`sentinel_mirror_imports` marker) before scheduling:
-unresolved sends become ambiguous, delivered users without answers stay active,
+import only Teams rows once per workspace (`sentinel_mirror_imports` marker) before scheduling.
+WhatsApp JSON rows remain inactive in the untouched archive. SQLite initialization
+atomically moves WhatsApp requests, deliveries and receipts to matching
+`sentinel_mirror_*_baileys_archive` tables once, using the `native-whatsapp-v1`
+row in `sentinel_mirror_migrations`. Teams rows and import markers stay intact.
+The additive migration keeps schema V42 compatible with native readers. Wipe clears
+archive contents and retains the migration marker; ordinary restarts preserve native rows.
+Unresolved Teams sends become ambiguous, delivered users without answers stay active,
 and staged assistants require a matching captured user. Indexed recovery batches
 atomically admit their durable answer after user acceptance, retaining receipts and quarantining
 attempt evidence. Corrupt files fail visibly and stay intact; JSON is never read
@@ -567,7 +612,9 @@ each physical dispatch.
 
 Restore pages receipts into connector echo guards; a failed guard re-arms from the
 index on the next drain. Definite failures use durable exponential
-backoff/Retry-After; unknown or unrecorded sends quarantine. Fixed display-only
+backoff/Retry-After. Native WhatsApp failures additionally require explicit retry
+permission; permanent failures quarantine with their known delivery certainty retained.
+Unknown or unrecorded sends quarantine. Fixed display-only
 notices report known-owner failures once (`reported_failure`).
 
 The mirror receives only the narrow `SentinelMirrorProcessStore` capabilities:
@@ -1041,9 +1088,13 @@ jobs use direct notices immediately. Failures use fixed text or a recognized usa
 
 The executor's per-turn `sendToConversationRuntimeFor` resolves the origin through
 `AskUserQuestionRelayHub.locateOrigin`; the tool calls `track`. The ledger lives at
-`repos/<workspaceId>/messaging-job-notices.json`: terminal turns persist as `pending`,
+`repos/<workspaceId>/messaging-job-notices-native.json`: terminal turns persist as `pending`,
 sends persist as `sending`, and sent/suppressed tasks become `done`. Interrupted sends are
-quarantined. Restore recovers first-turn terminals; reconnect calls `reconcile(platform)`.
+quarantined. First access atomically copies only Teams rows from an existing
+`messaging-job-notices.json` when the native ledger is absent; the mixed archive stays
+untouched and its WhatsApp rows stay inactive. An existing native ledger is authoritative,
+including an empty ledger; read/import failures propagate without fallback. Restore
+recovers first-turn terminals; reconnect calls `reconcile(platform)`.
 Transports:
 `createWhatsAppNoticeTransport` sends unquoted plain text and binds the notice as a
 `WhatsAppBinding` with `notice: true`, so a quote-reply follows up the job (mode kept by the

@@ -111,6 +111,7 @@ import { registerTurnActionRoutes } from '../processes/turn-actions-handler';
 import { registerProcessHistoryRoutes } from '../processes/process-history-handler';
 import type { AutoPullManager } from '../git/auto-pull-manager';
 import { createAutoPullManager } from '../git/auto-pull-service';
+import { createSafePullDepsFactory } from '../git/safe-pull';
 import { registerGitAutoPullRoutes } from './api-git-auto-pull-routes';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 import { registerWorkspaceHistoryRoutes } from './api-workspace-history-routes';
@@ -1310,6 +1311,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
         }, workspaceId),
         getBotControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
+        safePullDeps: createSafePullDepsFactory({ dataDir, getWsServer }),
         getExclusiveWriterEnabled: () =>
             (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.repoGroupExclusiveWriter === true,
         onGroupRegistered: async (ws) => {

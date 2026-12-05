@@ -139,6 +139,16 @@ jobs:
           name: coc-native-${{ matrix.os }}
           path: packages/coc-native
 
+      # These consumers share the platform addon and Forge build above.
+      - name: Build messaging consumers
+        run: npm run build -w packages/coc-connector -w packages/coccontainer
+
+      - name: Run connector contracts and regressions
+        run: npm run test:run -w packages/coc-connector
+
+      - name: Run container messaging regressions
+        run: npm run test:run -w packages/coccontainer -- test/messaging test/server/messaging-config.test.ts test/server/messaging-routes.test.ts test/config.test.ts
+
       - name: Run forge tests
         if: matrix.os != 'ubuntu-latest'
         run: npm run test:run
@@ -242,6 +252,8 @@ jobs:
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --all-targets -- -D warnings
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --no-default-features --all-targets -- -D warnings
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p whatsapp --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p messaging-connector --all-targets -- -D warnings
 
       - name: Run Rust unit tests
         run: cargo test --no-fail-fast --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core
@@ -289,6 +301,9 @@ jobs:
           cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features
           cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --features cli
           cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --features graph
+
+      - name: Test standalone WhatsApp library
+        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p whatsapp -p messaging-connector
 
       - name: Build Teams crate outside the workspace
         shell: bash

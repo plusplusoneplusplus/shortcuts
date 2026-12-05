@@ -10,13 +10,15 @@ import { WhatsAppCommandRouter } from '../../../src/server/messaging/whatsapp-co
 import { WhatsAppAnswerRelay } from '../../../src/server/messaging/whatsapp-answer-relay';
 import { WhatsAppMessagingManager } from '../../../src/server/messaging/whatsapp-messaging-manager';
 
-vi.mock('@whiskeysockets/baileys', () => {
-    throw new Error('Baileys was loaded while WhatsApp is disabled');
-});
-
 describe('disabled WhatsApp server startup', () => {
-    it('starts, serves status, and shuts down without loading Baileys', { timeout: 20_000 }, async () => {
+    it.each(['enabled', 'corrupt'])('starts with %s archived setup, serves fresh status, and shuts down without opening native auth', { timeout: 20_000 }, async saved => {
         const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'whatsapp-disabled-startup-'));
+        const config = path.join(dataDir, 'messaging', 'whatsapp', 'config.json');
+        const contents = saved === 'enabled'
+            ? JSON.stringify({ enabled: true, deviceName: 'Old device', groupJid: 'old@g.us', groupName: 'Old group' })
+            : '{invalid';
+        fs.mkdirSync(path.dirname(config), { recursive: true });
+        fs.writeFileSync(config, contents);
         const { service } = createMockSDKService();
         let server: Awaited<ReturnType<typeof createExecutionServer>> | undefined;
         try {
@@ -26,7 +28,9 @@ describe('disabled WhatsApp server startup', () => {
             });
             const response = await fetch(`${server.url}/api/messaging/whatsapp/status`);
             expect(response.status).toBe(200);
-            expect(await response.json()).toMatchObject({ enabled: false, status: 'disconnected', qr: null });
+            expect(await response.json()).toMatchObject({ enabled: false, status: 'disconnected', qr: null, groupJid: null });
+            expect(fs.readFileSync(config, 'utf8')).toBe(contents);
+            expect(fs.existsSync(path.join(dataDir, 'messaging', 'whatsapp', 'native', 'auth'))).toBe(false);
             expect(fs.existsSync(path.join(dataDir, 'messaging', 'whatsapp', 'auth'))).toBe(false);
         } finally {
             await server?.close();

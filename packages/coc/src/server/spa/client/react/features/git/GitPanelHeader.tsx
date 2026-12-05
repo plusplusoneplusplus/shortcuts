@@ -31,6 +31,11 @@ interface GitPanelHeaderProps {
     pushing?: boolean;
     rebasing?: boolean;
     /**
+     * Repo-group mode only: adds "Pull all N repos" to the sync dropdown, which
+     * pulls --rebase every healthy member. While `running`, the Pull button spins.
+     */
+    pullAll?: { count: number; running: boolean; onClick: () => void };
+    /**
      * Current per-repo auto-pull setting. When `onAutoPullChange` is also
      * provided, an interval selector (Off / presets / custom) renders next to
      * the Pull split-button. Omit the handler to hide the control entirely.
@@ -51,10 +56,10 @@ interface GitPanelHeaderProps {
 
 const spinKeyframes = `@keyframes gitRefreshSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } } .git-refresh-spin { animation: gitRefreshSpin 1s linear infinite; }`;
 
-export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refreshing, onRefresh, onBranchClick, onFetch, onPull, onPush, onRebaseAutosquash, fetching, pulling, pushing, rebasing, autoPull, onAutoPullChange, autoPullStatus, lastRefreshedAt, compact }: GitPanelHeaderProps) {
+export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refreshing, onRefresh, onBranchClick, onFetch, onPull, onPush, onRebaseAutosquash, fetching, pulling, pushing, rebasing, pullAll, autoPull, onAutoPullChange, autoPullStatus, lastRefreshedAt, compact }: GitPanelHeaderProps) {
     const hasAheadBehind = ahead > 0 || behind > 0;
     const hasAnyAction = onFetch || onPull || onPush || onRebaseAutosquash;
-    const isActioning = fetching || pulling || pushing || rebasing;
+    const isActioning = fetching || pulling || pushing || rebasing || pullAll?.running;
 
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
@@ -215,6 +220,21 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                                 <path fillRule="evenodd" d="M8 1a.5.5 0 01.5.5v11.793l3.146-3.147a.5.5 0 01.708.708l-4 4a.5.5 0 01-.708 0l-4-4a.5.5 0 01.708-.708L7.5 13.293V1.5A.5.5 0 018 1z" />
                                             </svg>
                                             Pull
+                                        </button>
+                                    )}
+                                    {pullAll && (
+                                        <button
+                                            className="flex w-full items-center gap-2 px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#ccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors whitespace-nowrap disabled:opacity-50"
+                                            onClick={() => handleAction(pullAll.onClick)}
+                                            disabled={pullAll.running || pullAll.count === 0}
+                                            title="Pull --rebase every repo in this group (skips dirty repos)"
+                                            data-testid="git-pull-all-btn"
+                                            type="button"
+                                        >
+                                            <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 16 16" fill="currentColor">
+                                                <path fillRule="evenodd" d="M8 1a.5.5 0 01.5.5v11.793l3.146-3.147a.5.5 0 01.708.708l-4 4a.5.5 0 01-.708 0l-4-4a.5.5 0 01.708-.708L7.5 13.293V1.5A.5.5 0 018 1z" />
+                                            </svg>
+                                            Pull all {pullAll.count} repos
                                         </button>
                                     )}
                                     {onPush && (

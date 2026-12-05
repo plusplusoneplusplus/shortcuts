@@ -1,19 +1,10 @@
 import type { Readable } from 'node:stream';
 
-export interface ImageDownloadOptions {
-    /** The consumer's attachment byte limit, enforced on decoded bytes. */
-    maxBytes: number;
-    signal?: AbortSignal;
-    /** Defaults to 30 seconds; shorter deadlines may be supplied. */
-    timeoutMs?: number;
-}
-
-/** A lazy, transport-authenticated image; download only after inbound admission. */
-export interface InboundImage {
-    /** Authenticated response MIME; transports may resolve it during download. */
-    mimeType: string;
-    download(options: ImageDownloadOptions): Promise<Buffer>;
-}
+import type { ImageDownloadOptions } from '@plusplusoneplusplus/coc-native';
+export type {
+    ImageDownloadOptions,
+    MessagingInboundImage as InboundImage,
+} from '@plusplusoneplusplus/coc-native';
 
 export type ImageDownloadErrorCode = 'unsupported' | 'size-limit' | 'timeout' | 'cancelled' | 'download' | 'access-denied';
 

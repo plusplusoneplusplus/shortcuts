@@ -8,7 +8,7 @@ import { getRepoDataPath } from '../paths';
 import { mirrorAttachmentSchema } from './sentinel-mirror-attachments';
 import { MAX_ATTACHMENT_SIZE } from '../core/attachment-utils';
 
-/** Legacy JSON ledger; imported once per workspace and never read again after import. */
+/** Archived JSON ledger; only Teams rows are imported once per workspace. */
 export const SENTINEL_MIRROR_OUTBOX_FILE = 'sentinel-mirror-outbox.json';
 const id = z.string().min(1).refine(value => value.trim().length > 0);
 const destinationSchema = z.object({
@@ -482,13 +482,15 @@ export class SentinelMirrorOutbox {
 
     failPart(
         workspaceId: string, identity: string, attempt: string,
-        outcome: 'not-attempted' | 'rejected' | 'unknown', retryAfterMs?: number,
+        outcome: 'not-attempted' | 'rejected' | 'unknown', retryAfterMs?: number, retryAllowed = true,
     ): boolean {
         return this.change(workspaceId, identity, row => {
             if (row.state !== 'sending' || row.attemptId !== attempt) return false;
             row.attemptId = undefined;
             row.failure = outcome;
-            row.state = outcome === 'unknown' ? 'ambiguous' : row.cancelRequested ? 'cancelled' : 'retryable';
+            // Quarantine permanent failures while retaining their known delivery certainty.
+            row.state = outcome === 'unknown' ? 'ambiguous' : row.cancelRequested ? 'cancelled'
+                : retryAllowed ? 'retryable' : 'ambiguous';
             if (row.state === 'retryable' && retryAfterMs !== undefined) {
                 if (!Number.isFinite(retryAfterMs) || retryAfterMs < 0) throw new Error('Invalid Sentinel mirror retry delay');
                 row.retryCount = (row.retryCount ?? 0) + 1;
@@ -598,8 +600,8 @@ export class SentinelMirrorOutbox {
     }
 
     /**
-     * One-time, idempotent import of a workspace's legacy JSON ledger. Validates
-     * the whole file first; corrupt input throws {@link SentinelMirrorImportError}
+     * One-time, idempotent import of Teams rows from a workspace's archived JSON
+     * ledger. WhatsApp rows stay inactive. Invalid input throws {@link SentinelMirrorImportError}
      * and is left intact. Unresolved sending attempts become ambiguous. Delivered
      * users without an answer remain unfinished requests. Nothing is sent here.
      */
@@ -616,9 +618,11 @@ export class SentinelMirrorOutbox {
         if (raw !== undefined) {
             let decoded: unknown;
             try { decoded = JSON.parse(raw); } catch { throw new SentinelMirrorImportError(workspaceId); }
+            // Baileys deliveries and receipts must never enter the native installation.
+            // Validate the archive before filtering so malformed/unknown providers fail closed.
             const parsed = z.array(entrySchema).safeParse(decoded);
             if (!parsed.success) throw new SentinelMirrorImportError(workspaceId);
-            rows = parsed.data;
+            rows = parsed.data.filter(row => row.destination.connector === 'teams');
             if (rows.some(row => row.workspaceId !== workspaceId || row.eventId !== eventId(row))
                 || new Set(rows.map(row => row.eventId)).size !== rows.length) {
                 throw new SentinelMirrorImportError(workspaceId);

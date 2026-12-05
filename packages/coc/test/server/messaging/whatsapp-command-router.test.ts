@@ -107,7 +107,7 @@ describe('WhatsApp workspace command routing', () => {
         await router.handle(inbound('what files?', 'chat'));
         expect(enqueue).toHaveBeenCalledWith('ws-b', 'what files?', undefined, expect.any(String), expect.any(String), undefined);
         expect(react).toHaveBeenCalledWith('chat');
-        expect(fs.existsSync(path.join(dir, 'repos', 'ws-b', 'whatsapp-bindings.json'))).toBe(true);
+        expect(fs.existsSync(path.join(dir, 'repos', 'ws-b', 'whatsapp-native-bindings.json'))).toBe(true);
         expect(fs.existsSync(path.join(dir, 'messaging', 'whatsapp', 'bindings.json'))).toBe(false);
     });
 
@@ -564,8 +564,8 @@ describe('WhatsApp workspace command routing', () => {
     });
 
     it('falls back to Global when the persisted repo was removed, keeping old per-repo topic state', async () => {
-        fs.mkdirSync(path.join(dir, 'messaging', 'whatsapp'), { recursive: true });
-        fs.writeFileSync(path.join(dir, 'messaging', 'whatsapp', 'state.json'), JSON.stringify({
+        fs.mkdirSync(path.join(dir, 'messaging', 'whatsapp', 'native'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'messaging', 'whatsapp', 'native', 'state.json'), JSON.stringify({
             selectedRepo: 'ws-removed', topics: { 'ws-removed': 'old-topic', [GLOBAL]: 'topic-g' }, outboundIds: [],
         }));
         bindings = new WhatsAppBindings(dir);

@@ -42,7 +42,7 @@ describe('config', () => {
         const config = resolveConfig();
         expect(config.messaging.whatsapp.enabled).toBe(false);
         expect(config.messaging.whatsapp.userName).toBe('CoC');
-        expect(config.messaging.whatsapp.sessionDir).toContain('whatsapp-session');
+        expect(config.messaging.whatsapp.sessionDir).toBe(path.join(getDefaultDataDir(), 'messaging', 'whatsapp', 'native', 'auth'));
     });
 
     it('should apply whatsapp overrides', () => {
@@ -59,6 +59,45 @@ describe('config', () => {
         expect(config.messaging.whatsapp.groupJid).toBe('test-group@g.us');
         expect(config.messaging.whatsapp.defaultAgentId).toBe('agent-123');
         expect(config.messaging.whatsapp.userName).toBe('CoC');
+    });
+
+    it('leaves saved Baileys settings inactive and restores only fresh native setup', () => {
+        const exists = vi.spyOn(fs, 'existsSync').mockReturnValue(true);
+        const read = vi.spyOn(fs, 'readFileSync').mockReturnValue(`messaging:
+  whatsapp:
+    enabled: true
+    sessionDir: /archived/auth
+    groupJid: archived@g.us
+    userName: Archived
+  teams:
+    enabled: true
+    channelId: teams-channel
+`);
+        try {
+            const fresh = resolveConfig({ serve: { dataDir: path.join(os.tmpdir(), 'native-install') } });
+            expect(fresh.messaging.whatsapp).toMatchObject({ enabled: false, userName: 'CoC' });
+            expect(fresh.messaging.whatsapp.groupJid).toBeUndefined();
+            expect(fresh.messaging.whatsapp.sessionDir).toBe(path.join(fresh.serve.dataDir, 'messaging', 'whatsapp', 'native', 'auth'));
+            expect(fresh.messaging.teams).toMatchObject({ enabled: true, channelId: 'teams-channel' });
+            read.mockReturnValue(`messaging:
+  whatsapp:
+    enabled: true
+    groupJid: archived@g.us
+    native:
+      enabled: true
+      groupJid: fresh@g.us
+      userName: Fresh
+`);
+            for (let restart = 0; restart < 2; restart++) {
+                expect(resolveConfig().messaging.whatsapp).toMatchObject({ enabled: true, groupJid: 'fresh@g.us', userName: 'Fresh' });
+            }
+            read.mockReturnValue('messaging:\n  whatsapp:\n    enabled: true\n    groupJid: archived@g.us\n    native: {}\n');
+            expect(resolveConfig().messaging.whatsapp.enabled).toBe(false);
+            expect(resolveConfig().messaging.whatsapp.groupJid).toBeUndefined();
+        } finally {
+            exists.mockRestore();
+            read.mockRestore();
+        }
     });
 
     it('should default teams to disabled', () => {

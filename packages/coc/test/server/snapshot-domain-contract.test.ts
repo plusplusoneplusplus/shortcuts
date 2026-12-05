@@ -370,6 +370,12 @@ describe('snapshot domain behavior', () => {
             });
             outbox.accept('repo-1', row.eventId);
             outbox.importLegacy('repo-1');
+            const db = store.getDatabase();
+            for (const suffix of ['requests', 'deliveries']) {
+                db.exec(`INSERT INTO sentinel_mirror_${suffix}_baileys_archive SELECT * FROM sentinel_mirror_${suffix}`);
+            }
+            db.exec(`INSERT INTO sentinel_mirror_receipts_baileys_archive
+                VALUES ('archived', 0, 'old-outbound', 'whatsapp', 'old-group', NULL, 'date')`);
             const ctx = { dataDir, store };
             expect(await domain.collect(ctx)).toEqual({ data: {}, metadata: {}, warnings: [] });
             await domain.restoreReplace(emptyPayload(), ctx, createImportResult());
@@ -380,6 +386,10 @@ describe('snapshot domain behavior', () => {
             expect(outbox.list('repo-1')).toEqual([]);
             expect(outbox.activeRequests(0, 10)).toEqual([]);
             expect(outbox.isImported('repo-1')).toBe(false);
+            for (const suffix of ['requests', 'deliveries', 'receipts']) {
+                expect(db.prepare(`SELECT * FROM sentinel_mirror_${suffix}_baileys_archive`).all()).toEqual([]);
+            }
+            expect(db.prepare('SELECT id FROM sentinel_mirror_migrations').all()).toEqual([{ id: 'native-whatsapp-v1' }]);
         } finally { outbox.close(); }
     });
 

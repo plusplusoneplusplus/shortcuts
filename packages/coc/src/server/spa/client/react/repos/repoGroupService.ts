@@ -99,6 +99,30 @@ export async function listRepoGroupServerOptions(): Promise<RepoGroupServerOptio
     ];
 }
 
+/** One member's result from `POST /api/repo-groups/:id/git/pull-all`, in member order. */
+export interface RepoGroupPullResult {
+    workspaceId: string;
+    name?: string;
+    outcome:
+        | 'success'
+        | 'failed'
+        | 'failed-conflict'
+        | 'skipped-dirty'
+        | 'skipped-precheck-error'
+        | 'skipped-in-flight'
+        | 'skipped-in-progress'
+        | 'skipped-stale';
+    /** Detail for skips and failures; the stale reason for `skipped-stale`. */
+    message?: string;
+    /** On `success`: true when the pull moved HEAD, false when already up to date. */
+    updated?: boolean;
+}
+
+/** Pull --rebase (current branch only) every live member on the group's owning server. */
+export function pullAllRepoGroup(groupId: string, baseUrl?: string): Promise<{ results: RepoGroupPullResult[] }> {
+    return getCocClientFor(baseUrl).request(`/repo-groups/${encodeURIComponent(groupId)}/git/pull-all`, { method: 'POST', body: {} });
+}
+
 export function createRepoGroup(request: { name: string; members: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean> }, baseUrl?: string): Promise<{ workspace: WorkspaceInfo; members: RepoGroupMember[] }> {
     return getCocClientFor(baseUrl).request('/repo-groups', { method: 'POST', body: request });
 }

@@ -1,7 +1,8 @@
 /**
  * MessagingStore — SQLite persistence for WhatsApp ↔ CoC message mapping.
  *
- * Stored at {dataDir}/messaging.db. Only instantiated when messaging is enabled.
+ * Teams uses {dataDir}/messaging.db; WhatsApp uses a separate native namespace.
+ * Only instantiated when messaging is enabled.
  */
 
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
@@ -33,12 +34,56 @@ export class MessagingStore {
     private static readonly CACHE_MAX = 50;
     private _cache: Map<string, MessageBinding> = new Map();
 
-    constructor(dataDir: string) {
-        fs.mkdirSync(dataDir, { recursive: true });
-        const dbPath = path.join(dataDir, 'messaging.db');
+    constructor(dataDir: string, provider: 'teams' | 'whatsapp' = 'teams') {
+        // Keep the shared Baileys-era store inactive for WhatsApp without touching
+        // Teams state. The native file itself is authoritative on every restart.
+        const storeDir = provider === 'whatsapp'
+            ? path.join(dataDir, 'messaging', 'whatsapp', 'native')
+            : dataDir;
+        fs.mkdirSync(storeDir, { recursive: true });
+        const dbPath = path.join(storeDir, 'messaging.db');
         this.db = new NativeDatabase(dbPath);
         this.db.pragma('journal_mode = WAL');
         this.ensureTables();
+    }
+
+    /** Pin routing and delivery records to one verified native account, including after repair. */
+    acceptsWhatsAppAccount(accountKey: string): boolean {
+        if (!accountKey.trim()) return false;
+        this.db.prepare('INSERT OR IGNORE INTO wa_account (id, account_key) VALUES (1, ?)').run(accountKey);
+        return (this.db.prepare('SELECT account_key FROM wa_account WHERE id = 1').get() as {
+            account_key: string;
+        }).account_key === accountKey;
+    }
+
+    /** Durable admission before a non-idempotent group creation. */
+    claimGroupCreation(): boolean {
+        return this.db.prepare('INSERT OR IGNORE INTO wa_group_creation (id) VALUES (1)').run().changes === 1;
+    }
+
+    hasGroupCreation(): boolean {
+        return this.db.prepare('SELECT id FROM wa_group_creation WHERE id = 1').get() !== undefined;
+    }
+
+    clearGroupCreation(): void {
+        this.db.prepare('DELETE FROM wa_group_creation WHERE id = 1').run();
+    }
+
+    /** Retain the admitted turn destination across selection changes and restarts. */
+    getWhatsAppDeliveryTarget(owner: string, turn: number, target: string): string {
+        this.db.prepare(
+            'INSERT OR IGNORE INTO wa_outbound_turns (owner, turn_index, target) VALUES (?, ?, ?)',
+        ).run(owner, turn, target);
+        return (this.db.prepare(
+            'SELECT target FROM wa_outbound_turns WHERE owner = ? AND turn_index = ?',
+        ).get(owner, turn) as { target: string }).target;
+    }
+
+    /** Claim one outbound chunk before dispatch; uncertain attempts remain claimed. */
+    claimWhatsAppDelivery(owner: string, turn: number, chunk: number): boolean {
+        return this.db.prepare(
+            'INSERT OR IGNORE INTO wa_outbound_admissions (owner, turn_index, chunk_index) VALUES (?, ?, ?)',
+        ).run(owner, turn, chunk).changes === 1;
     }
 
     bindMessage(waMessageId: string, processId: string, agentId: string, sessionLabel: string, workspaceId?: string): void {
@@ -202,6 +247,29 @@ export class MessagingStore {
 
     private ensureTables(): void {
         this.db.exec(`
+            CREATE TABLE IF NOT EXISTS wa_account (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                account_key TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS wa_outbound_turns (
+                owner TEXT NOT NULL,
+                turn_index INTEGER NOT NULL,
+                target TEXT NOT NULL,
+                PRIMARY KEY (owner, turn_index)
+            );
+
+            CREATE TABLE IF NOT EXISTS wa_outbound_admissions (
+                owner TEXT NOT NULL,
+                turn_index INTEGER NOT NULL,
+                chunk_index INTEGER NOT NULL,
+                PRIMARY KEY (owner, turn_index, chunk_index)
+            );
+
+            CREATE TABLE IF NOT EXISTS wa_group_creation (
+                id INTEGER PRIMARY KEY CHECK (id = 1)
+            );
+
             CREATE TABLE IF NOT EXISTS wa_message_map (
                 wa_message_id   TEXT PRIMARY KEY,
                 process_id      TEXT NOT NULL,

@@ -85,11 +85,14 @@ const SENTINEL_TODO_TABLES = [
 const SENTINEL_MIRROR_TABLES = [
     'sentinel_mirror_receipts', 'sentinel_mirror_deliveries', 'sentinel_mirror_requests', 'sentinel_mirror_imports',
 ] as const;
+const SENTINEL_MIRROR_ARCHIVES = ['requests', 'deliveries', 'receipts']
+    .map(suffix => `sentinel_mirror_${suffix}_baileys_archive`);
 
 /**
  * Mirror requests, deliveries and receipts stay machine-local: never exported or
  * imported (a restore cannot replay or re-own deliveries). Wipe clears the SQLite
- * ledger tables together with any legacy JSON ledgers and import markers.
+ * ledger tables, Baileys archives, JSON ledgers and import markers. Keep the
+ * native migration marker so later native rows cannot be archived on restart.
  */
 export function createSentinelMirrorOutboxDomain(): StorageSnapshotDomain<string[]> {
     const files = createMachineLocalRepoFileDomain('sentinel-mirror-outbox', SENTINEL_MIRROR_OUTBOX_FILE);
@@ -100,6 +103,12 @@ export function createSentinelMirrorOutboxDomain(): StorageSnapshotDomain<string
             try {
                 withLedgerDb(ctx, SENTINEL_MIRROR_TABLES, db => db.transaction(() => {
                     for (const table of SENTINEL_MIRROR_TABLES) db.prepare(`DELETE FROM ${table}`).run();
+                    // Archives are absent in installations predating native setup.
+                    for (const table of SENTINEL_MIRROR_ARCHIVES) {
+                        if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) {
+                            db.prepare(`DELETE FROM ${table}`).run();
+                        }
+                    }
                 })());
             } catch (error) {
                 result.errors.push(`Failed to clear Sentinel mirror ledger: ${getErrorMessage(error)}`);

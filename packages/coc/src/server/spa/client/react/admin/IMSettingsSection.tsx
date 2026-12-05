@@ -1,6 +1,6 @@
 /**
  * IMSettingsSection — container-mode admin panel for Instant Messaging integrations.
- * Supports WhatsApp via Baileys and MS Teams via MCP server.
+ * Supports WhatsApp via the native connector and MS Teams via MCP server.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';

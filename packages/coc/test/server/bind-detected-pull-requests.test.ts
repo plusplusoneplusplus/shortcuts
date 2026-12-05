@@ -1,4 +1,7 @@
 /** Server-side PR-chat binding from successful CoC creation results. */
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { normalizeToolResult } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createCreatePullRequestTool } from '../../src/server/llm-tools/create-pull-request-tool';
@@ -103,6 +106,29 @@ describe('bindDetectedPullRequestsForProcess', () => {
         const store = makeStore({}, [turn([{ id: 'bad', name: 'create_pull_request', status: 'completed', result: JSON.stringify(result) }])]);
         expect(await bindDetectedPullRequestsForProcess(store, PROCESS_ID, WORKSPACE_ID)).toEqual([]);
         expect(rows()).toEqual([]);
+    });
+
+    it('binds group member PRs under their own origins, including equal PR numbers', async () => {
+        const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'group-pr-binding-'));
+        try {
+            const groupId = 'group-coc';
+            const root = path.join(dataDir, 'repos', groupId);
+            fs.mkdirSync(root, { recursive: true });
+            const member = workspace({ rootPath: dataDir });
+            const other = workspace({ id: 'other', rootPath: dataDir, remoteUrl: 'https://github.com/other/repo' });
+            fs.writeFileSync(path.join(root, 'group.json'), JSON.stringify({ name: 'CoC', members: [WORKSPACE_ID, 'other', 'removed'] }));
+            const calls = [SUBMIT_PR_TOOL_CALL, ...['other', 'outsider'].map(owner => ({ ...SUBMIT_PR_TOOL_CALL, id: owner,
+                result: JSON.stringify({ success: true, url: `https://github.com/${owner}/repo/pull/654`, id: 654, provider: 'github' }) }))];
+            const store = makeStore({ getWorkspaces: async () => [member, other, workspace({ id: groupId, rootPath: root, remoteUrl: undefined, virtual: true })] }, [turn(calls)]);
+            expect(await bindDetectedPullRequestsForProcess(store, PROCESS_ID, groupId, dataDir)).toEqual(['654', '654']);
+            expect(rows()).toEqual(expect.arrayContaining([
+                { workspace_id: ORIGIN_ID, pr_id: '654', task_id: BARE_TASK_ID },
+                { workspace_id: 'gh_other_repo', pr_id: '654', task_id: BARE_TASK_ID },
+            ]));
+            expect(rows()).toHaveLength(2);
+            expect(await bindDetectedPullRequestsForProcess(store, PROCESS_ID, groupId, dataDir)).toEqual(['654', '654']);
+            expect(rows()).toHaveLength(2);
+        } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
     });
 
     it('binds a PR created by the CoC tool', async () => {

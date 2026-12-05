@@ -1,3 +1,4 @@
+import { MessagingError } from '@plusplusoneplusplus/coc-native';
 import { decodeGraphHtmlEntities, TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
 import { validateWhatsAppMedia, WhatsAppMediaError, type WhatsAppOutboundMedia } from '@plusplusoneplusplus/coc-connector/whatsapp';
 import { formatLabeledWhatsAppChunks, formatWhatsAppAnswer } from './whatsapp-answer-format';
@@ -31,13 +32,22 @@ export function sameMirrorDestination(a: SentinelMirrorDestination, b: SentinelM
 export function mirrorSendOutcome(error: unknown): 'not-attempted' | 'rejected' | 'unknown' {
     if (error instanceof WhatsAppNotConnectedError || error instanceof TeamsMessageNotSentError) return 'not-attempted';
     if (error instanceof TeamsOperationError) return error.outcome;
+    if (error instanceof MessagingError) {
+        return error.delivery === 'NotAttempted' ? 'not-attempted'
+            : error.delivery === 'Rejected' ? 'rejected' : 'unknown';
+    }
     if (error instanceof WhatsAppMediaError || error instanceof MirrorAttachmentError) return error instanceof WhatsAppMediaError
         ? error.outcome : 'not-attempted';
     return 'unknown';
 }
 
+export function mirrorRetryAllowed(error: unknown): boolean {
+    return !(error instanceof MessagingError) || (error.retryable && error.delivery !== 'Unknown');
+}
+
 export function mirrorRetryAfterMs(error: unknown): number {
-    const delay = error instanceof TeamsOperationError ? error.retryAfterMs : undefined;
+    const delay = error instanceof TeamsOperationError || (error instanceof MessagingError && mirrorRetryAllowed(error))
+        ? error.retryAfterMs : undefined;
     return typeof delay === 'number' && Number.isFinite(delay) && delay > 0 ? delay : 0;
 }
 

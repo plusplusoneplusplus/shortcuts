@@ -4,10 +4,10 @@ One `MessagingConnector` contract. No CoC or forge dependencies. Teams OAuth and
 
 ## Layout
 
-- `src/core/` — neutral contract, exported from `@plusplusoneplusplus/coc-connector`.
+- `src/core/` — types re-exported or selected from the native contract, plus shared image acquisition helpers; exported from `@plusplusoneplusplus/coc-connector`.
 - `src/teams/` — `TeamsBot`, transports, auth. Hybrid `mode: mcp, channelReadBackend: graph` uses the ID/thread scanner, not standalone Graph timestamp admission. Public exports stay in `src/teams/index.ts`. Subpath: `@plusplusoneplusplus/coc-connector/teams`.
 - `src/teams/graph/`, `ic3/`, `mcp/` — Graph (beta reads, stable v1.0 writes), IC3, MCP.
-- `src/whatsapp/` — `WhatsAppBot` over lazy Baileys. Subpath: `@plusplusoneplusplus/coc-connector/whatsapp`.
+- `src/whatsapp/` — `WhatsAppBot` over the native `WhatsAppConnector`; transport and media acquisition are native-only. Subpath: `@plusplusoneplusplus/coc-connector/whatsapp`.
 - `teams/` and `whatsapp/` proxy `package.json` files exist for `moduleResolution: node10`. Keep them aligned with `exports`.
 
 ## Rules
@@ -28,9 +28,9 @@ One `MessagingConnector` contract. No CoC or forge dependencies. Teams OAuth and
 - IC3 writes delegate payloads, routes, escaping, and delivery errors to Rust through `coc-native` `TeamsIc3Session.request()`. The credential store supplies one provider for the session, including pinned tenant/user metadata. TypeScript retains account pins, membership/source verification, and retry policy. Ordinary sends use `operationRoutes.chatSend: ic3` and `sendMessage({kind:'chat', chatId, recipientId, connectionId})` after a fresh MCP membership proof of the existing `oneOnOne`. Raw `send(target, text)` is not that entry point. Thread roots append `;messageid=<root>` only to the encoded route. Self-chat rejects thread routing. Self sends use `operationRoutes.selfSend: ic3` and `48:notes`. An unset region rejects before credentials or network. No endpoint override, region default, or cross-region replay. Ordinary verification, credentials, and write share 10s. Source replies allow 70s. Unknown delivery is never replayed.
 - Graph channel Likes are Unicode thumbs-up (HTTP 204). IC3 reactions accept Eyes (`1f440_eyes`), Checkmark (`2714_heavycheckmark`), and Crossmark (`274c_crossmark`) on one exact key. `acknowledgeSourceMessage` retries only definite retryable failures, at most three times.
 - `TeamsOperationError` carries `not-attempted` / `rejected` / `unknown` and `retryable` (default false). Routers never fail over. MCP and Graph may refresh once on typed HTTP 401.
-- WhatsApp: stop cancels reconnect timers. `validateWhatsAppMedia` rejects bad MIME, path-like names, signature mismatches, and payloads over 10 MiB before dispatch. Image types are PNG/JPEG/GIF/WebP; other MIME types are documents. Sends have a 30s deadline and never replay. `receiveImages` is opt-in; download is lazy, signature-checked, 30s, and cancelled on shutdown.
+- WhatsApp: Rust owns reconnect, quote bodies and programmatic echo suppression. Each bot start owns a fresh native connector; stop revokes callbacks and lazy images synchronously, serializes auth-store shutdown, and disposes the connector. Native delivery/retry evidence passes through unchanged. Missing or inconsistent typed inbound metadata fails closed. `validateWhatsAppMedia` rejects bad MIME, path-like names, signature mismatches, and payloads over 10 MiB before dispatch. Image types are PNG/JPEG/GIF/WebP; other MIME types are documents. Sends have a 30s deadline and never replay. `receiveImages` is opt-in; download is lazy, signature-checked, 30s, and cancelled on shutdown.
 - Command grammar lives in `shared/commands.ts`. CoC owns routing. `fixedTeamsChannel` suppresses repo, topic, and chat-id targeting only when callers opt in for both parse and help. Mode prefixes require a slash. Plain text leaves mode undefined.
 
 ## Build / test
 
-`npm run build -w packages/coc-connector` before `coc` or `coccontainer` compile. `npm run test:run -w packages/coc-connector`.
+`npm run build -w packages/coc-connector` before `coc` or `coccontainer` compile. `npm run test:run -w packages/coc-connector` checks native facade type equality before running Vitest. `npm run test:types -w packages/coc-connector` runs only that type check.

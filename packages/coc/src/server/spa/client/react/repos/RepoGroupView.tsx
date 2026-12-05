@@ -505,6 +505,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                         rightPanel={{ chatId: panelChatId, ownerRoutingRef: groupRoutingRef }}
                                         headerToolbarContainer={splitGitHeaderNode}
                                         active
+                                        baseUrl={groupBaseUrl}
                                     />
                                 ) : null}
                                 gitHeaderExtra={

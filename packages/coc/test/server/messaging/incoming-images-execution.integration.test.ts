@@ -1,16 +1,12 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { createCipheriv, createHmac } from 'node:crypto';
-import { Readable } from 'node:stream';
-import axios from 'axios';
-import { getMediaKeys, proto } from '@whiskeysockets/baileys';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RepoQueueRegistry, SqliteProcessStore, toQueueProcessId, type SendMessageOptions } from '@plusplusoneplusplus/forge';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
-import type { InboundWAMessage, WASocket } from '@plusplusoneplusplus/coc-connector/whatsapp';
+import type { InboundWAMessage } from '@plusplusoneplusplus/coc-connector/whatsapp';
 import { WhatsAppBot } from '../../../../coc-connector/src/whatsapp/bot';
-import { createBaileysConnection } from '../../../../coc-connector/src/whatsapp/connection';
+import { WhatsAppConnector, type WhatsAppConnectorOptions } from '@plusplusoneplusplus/coc-native';
 import { GraphChannelReader } from '../../../../coc-connector/src/teams/graph/channel-reader';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
@@ -27,7 +23,10 @@ import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 
-vi.mock('../../../../coc-connector/src/whatsapp/connection', () => ({ createBaileysConnection: vi.fn() }));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    WhatsAppConnector: vi.fn(),
+}));
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
 const IMAGE_URL = `data:image/png;base64,${PNG.toString('base64')}`;
@@ -43,18 +42,14 @@ afterEach(async () => {
 });
 
 async function whatsappTransport(dataDir: string, handle: (msg: InboundWAMessage) => Promise<void>) {
-    let onUpsert: ((...args: unknown[]) => void) | undefined;
+    let events!: WhatsAppConnectorOptions;
     let handling = Promise.resolve();
-    const socket: WASocket = {
-        ev: { on: (event, listener) => { if (event === 'messages.upsert') onUpsert = listener; } },
-        sendMessage: vi.fn(async () => ({ key: { id: 'outbound' } })),
-        groupCreate: vi.fn(async () => ({ id: GROUP })),
-        groupFetchAllParticipating: vi.fn(async () => ({})),
-        end: vi.fn(),
-    };
-    vi.mocked(createBaileysConnection).mockImplementation(async options => {
-        options.onConnected(socket);
-        return socket;
+    vi.mocked(WhatsAppConnector).mockImplementation(function(options) {
+        events = options;
+        return {
+            start: async () => options.onStatusChange?.('connected'),
+            stop: async () => {}, dispose: () => {},
+        } as unknown as WhatsAppConnector;
     });
     const bot = new WhatsAppBot({
         sessionDir: path.join(dataDir, 'test-session'), printQR: false, receiveImages: true,
@@ -62,31 +57,24 @@ async function whatsappTransport(dataDir: string, handle: (msg: InboundWAMessage
     });
     cleanup.push(() => bot.stop());
     await bot.start();
-    const mediaKey = Buffer.alloc(32, 7);
-    const { cipherKey, iv, macKey } = await getMediaKeys(mediaKey, 'image');
-    const cipher = createCipheriv('aes-256-cbc', cipherKey, iv);
-    const encrypted = Buffer.concat([cipher.update(PNG), cipher.final()]);
-    const mac = createHmac('sha256', macKey).update(iv).update(encrypted).digest().subarray(0, 10);
     let failing = false;
     let stalling = false;
-    const http = vi.spyOn(axios, 'get').mockImplementation(async () => {
-        if (stalling) return new Promise<never>(() => {});
+    let downloads = 0;
+    const download = async () => {
+        downloads++;
+        if (stalling) return new Promise<Buffer>(() => {});
         if (failing) throw new Error('Transport fixture credentials must not reach the user');
-        return { data: Readable.from([Buffer.concat([encrypted, mac])]) };
-    });
+        return PNG;
+    };
     const deliver: Deliver = async (id, text, images = false, replyTo, sender = 'sender') => {
-        const contextInfo = replyTo ? { stanzaId: replyTo } : undefined;
-        const message = images ? { imageMessage: proto.Message.ImageMessage.fromObject({
-            caption: text, mimetype: 'image/png', mediaKey, fileLength: PNG.length,
-            directPath: '/v/t62.7118-24/image.enc', contextInfo,
-        }) } : { extendedTextMessage: { text, contextInfo } };
-        if (!onUpsert) throw new Error('Test connection has no inbound listener');
-        await onUpsert({ type: 'notify', messages: [{
-            key: { id, remoteJid: GROUP, participant: `${sender}@s.whatsapp.net`, fromMe: sender === 'sender' }, message,
-        }] });
+        await events.onMessage({
+            conversationId: GROUP, messageId: id, text, replyToId: replyTo,
+            raw: { chatJid: GROUP, senderJid: GROUP, participantJid: `${sender}@s.whatsapp.net`, fromMe: sender === 'sender' },
+            ...(images ? { images: [{ mimeType: 'image/png', download }] } : {}),
+        });
         await handling;
     };
-    return { deliver, downloadCount: () => http.mock.calls.length,
+    return { deliver, downloadCount: () => downloads,
         failDownloads: (value: boolean) => { failing = value; },
         stallDownloads: (value: boolean) => { stalling = value; },
         cancelDownloads: (): void | Promise<void> => bot.stop() };

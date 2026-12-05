@@ -18,8 +18,8 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `forge/` | Queue/process stores, Git, policies, connectors and utilities; SDK/workflow re-exports |
 | `coc-agent-sdk/` | Providers, sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
 | `coc-memory/` | Memory stores, search, embeddings, capture and safety; [memory](memory-system.md) |
-| `coc-native/` | Rust/N-API capabilities, standalone auth/teams, symbol language server and native WebView2/WKWebView browser helper; [native contracts](../../../../packages/coc-native/AGENTS.md) |
-| `coc-connector/` | CoC/forge-independent messaging contract with native Teams Azure CLI auth; `/teams` and lazy `/whatsapp` exports; [connector contracts](../../../../packages/coc-connector/AGENTS.md) |
+| `coc-native/` | Rust/N-API capabilities, standalone auth/teams/whatsapp, shared messaging contract with opaque paired-account identity, symbol language server and native WebView2/WKWebView browser helper; [native contracts](../../../../packages/coc-native/AGENTS.md) |
+| `coc-connector/` | CoC/forge-independent messaging facade using native contract types and Teams Azure CLI auth; `/teams` and lazy `/whatsapp` exports; [connector contracts](../../../../packages/coc-connector/AGENTS.md) |
 | `tiptap-kit/`, `tiptap-react/`, `tiptap-embeds/` | Publishable, CoC-independent Tiptap editor packages; [Tiptap packages](spa/notes.md#tiptap-packages) |
 
 ### Tiptap source submodules
@@ -57,7 +57,10 @@ Run from the repository root unless noted:
 Package `test` scripts run Vitest watch mode; `test:run` is non-watch.
 The root test chain excludes `coc-connector` and `coccontainer`; test them explicitly
 with `npm run test:run -w packages/<name>`. Native integration tests require binaries.
-Root lint/coverage covers selected packages; `package.json` is authoritative.
+The three-platform `forge-test` CI job builds both consumers, runs the connector
+contract/type suite and container messaging/config/routing regressions against the
+matching native artifact. Root lint/coverage covers selected packages;
+`package.json` is authoritative.
 CoC CI shards have a one-hour job limit. macOS runs one test-file worker per shard
 to bound concurrent native/jsdom resource use. The test wrapper's opt-in
 `COC_VITEST_TIMEOUT_MS` stops its owned POSIX process group with TERM/KILL after

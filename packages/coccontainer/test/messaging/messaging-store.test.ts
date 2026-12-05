@@ -18,6 +18,153 @@ describe('MessagingStore', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
+    it('persists the verified account without resetting routes or uncertain admissions', () => {
+        let native = new MessagingStore(tmpDir, 'whatsapp');
+        try {
+            expect(native.acceptsWhatsAppAccount('')).toBe(false);
+            expect(native.acceptsWhatsAppAccount('account-one')).toBe(true);
+            for (const workspace of ['ws-one', 'ws-two']) {
+                native.bindMessage(workspace, workspace, 'agent', workspace, workspace);
+            }
+            native.setGlobalSession('group', 'global', 'agent');
+            native.claimGroupCreation();
+            native.claimWhatsAppDelivery('owner', 0, 0);
+            native.getWhatsAppDeliveryTarget('owner', 0, 'original-group');
+            native.close();
+            native = new MessagingStore(tmpDir, 'whatsapp');
+            expect(native.acceptsWhatsAppAccount('account-two')).toBe(false);
+            expect(native.acceptsWhatsAppAccount('account-one')).toBe(true);
+            expect(native.hasGroupCreation()).toBe(true);
+            expect(native.claimWhatsAppDelivery('owner', 0, 0)).toBe(false);
+            expect(native.getWhatsAppDeliveryTarget('owner', 0, 'new-group')).toBe('original-group');
+            expect(native.getGlobalSession('group')?.processId).toBe('global');
+            for (const workspace of ['ws-one', 'ws-two']) {
+                expect(native.lookupMessage(workspace)?.workspaceId).toBe(workspace);
+            }
+            // Independent provider storage can bind a different identity.
+            expect(store.acceptsWhatsAppAccount('account-two')).toBe(true);
+        } finally {
+            native.close();
+        }
+    });
+
+    it('persists exclusive group admission across opens and isolates providers and installations', () => {
+        let native = new MessagingStore(tmpDir, 'whatsapp');
+        const independentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-independent-'));
+        const independent = new MessagingStore(independentDir, 'whatsapp');
+        const concurrent = new MessagingStore(tmpDir, 'whatsapp');
+        try {
+            expect(native.hasGroupCreation()).toBe(false);
+            expect(native.claimGroupCreation()).toBe(true);
+            expect(concurrent.claimGroupCreation()).toBe(false);
+            native.close();
+            native = new MessagingStore(tmpDir, 'whatsapp');
+            expect(native.hasGroupCreation()).toBe(true);
+            expect(native.claimGroupCreation()).toBe(false);
+            expect(store.hasGroupCreation()).toBe(false);
+            expect(independent.claimGroupCreation()).toBe(true);
+            native.clearGroupCreation();
+            expect(concurrent.claimGroupCreation()).toBe(true);
+        } finally {
+            concurrent.close();
+            independent.close();
+            native.close();
+            fs.rmSync(independentDir, { recursive: true, force: true });
+        }
+    });
+
+    describe('native WhatsApp storage isolation', () => {
+        it('archives old routes in place, preserves Teams, and keeps native routes across restarts', () => {
+            for (const workspace of ['ws-one', 'ws-two']) {
+                store.bindMessage(`old-${workspace}`, `old-${workspace}`, 'old-agent', workspace, workspace);
+                store.setWatermark(`old-${workspace}`, 9);
+            }
+            store.setGlobalSession('group@g.us', 'old-global', 'old-agent');
+            store.setProcessSender('teams-process', 'teams-user', 'Teams User');
+            store.setUserTurnCount('teams-process', 3);
+            store.markCompletionSent('teams-process');
+            store.close();
+            const archivePath = path.join(tmpDir, 'messaging.db');
+            const archiveBytes = fs.readFileSync(archivePath);
+
+            let native = new MessagingStore(tmpDir, 'whatsapp');
+            try {
+                for (const workspace of ['ws-one', 'ws-two']) {
+                    expect(native.lookupMessage(`old-${workspace}`)).toBeNull();
+                    expect(native.getLastMessageId(`old-${workspace}`)).toBeNull();
+                    expect(native.getWatermark(`old-${workspace}`)).toBe(0);
+                }
+                expect(native.getLastActiveSession()).toBeNull();
+                expect(native.getRecentProcesses('old-agent')).toEqual([]);
+                expect(native.getGlobalSession('group@g.us')).toBeNull();
+                expect(native.getProcessSender('teams-process')).toBeNull();
+                expect(native.isCompletionSent('teams-process')).toBe(false);
+
+                for (const workspace of ['ws-one', 'ws-two']) {
+                    native.bindMessage(`new-${workspace}`, `new-${workspace}`, 'new-agent', workspace, workspace);
+                    native.setWatermark(`new-${workspace}`, 4);
+                }
+                native.setGlobalSession('group@g.us', 'new-global', 'new-agent');
+                for (let restart = 0; restart < 2; restart++) {
+                    native.close();
+                    native = new MessagingStore(tmpDir, 'whatsapp');
+                    for (const workspace of ['ws-one', 'ws-two']) {
+                        expect(native.lookupMessage(`new-${workspace}`)).toEqual({
+                            processId: `new-${workspace}`, agentId: 'new-agent',
+                            sessionLabel: workspace, workspaceId: workspace,
+                        });
+                        expect(native.getWatermark(`new-${workspace}`)).toBe(4);
+                        expect(native.lookupMessage(`old-${workspace}`)).toBeNull();
+                    }
+                    expect(native.getGlobalSession('group@g.us')).toEqual({
+                        processId: 'new-global', agentId: 'new-agent',
+                    });
+                }
+                native.clearGlobalSession('group@g.us');
+                expect(fs.readFileSync(archivePath)).toEqual(archiveBytes);
+            } finally {
+                native.close();
+                store = new MessagingStore(tmpDir);
+            }
+
+            expect(store.getGlobalSession('group@g.us')?.processId).toBe('old-global');
+            expect(store.getProcessSender('teams-process')).toEqual({
+                senderAadId: 'teams-user', senderName: 'Teams User',
+            });
+            expect(store.getUserTurnCount('teams-process')).toBe(3);
+            expect(store.isCompletionSent('teams-process')).toBe(true);
+            for (const workspace of ['ws-one', 'ws-two']) {
+                expect(store.lookupMessage(`old-${workspace}`)?.workspaceId).toBe(workspace);
+                expect(store.getWatermark(`old-${workspace}`)).toBe(9);
+                expect(store.lookupMessage(`new-${workspace}`)).toBeNull();
+            }
+        });
+
+        it('keeps separate installations isolated even when message and process IDs match', () => {
+            const otherDir = path.join(tmpDir, 'other-installation');
+            const first = new MessagingStore(tmpDir, 'whatsapp');
+            const second = new MessagingStore(otherDir, 'whatsapp');
+            try {
+                first.bindMessage('same-id', 'same-process', 'agent-one', 'one', 'ws-one');
+                second.bindMessage('same-id', 'same-process', 'agent-two', 'two', 'ws-two');
+                first.setWatermark('same-process', 7);
+                second.setWatermark('same-process', 2);
+                first.setGlobalSession('same-group', 'first-global', 'agent-one');
+                second.setGlobalSession('same-group', 'second-global', 'agent-two');
+                first.clearGlobalSession('same-group');
+                expect(first.lookupMessage('same-id')?.workspaceId).toBe('ws-one');
+                expect(second.lookupMessage('same-id')?.workspaceId).toBe('ws-two');
+                expect(first.getWatermark('same-process')).toBe(7);
+                expect(second.getWatermark('same-process')).toBe(2);
+                expect(second.getGlobalSession('same-group')?.processId).toBe('second-global');
+                expect(store.lookupMessage('same-id')).toBeNull();
+            } finally {
+                first.close();
+                second.close();
+            }
+        });
+    });
+
     describe('message bindings', () => {
         it('should bind and lookup a message', () => {
             store.bindMessage('wamid.123', 'proc-001', 'agent-a', 'Agent-A:frontend');

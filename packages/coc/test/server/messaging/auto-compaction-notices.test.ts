@@ -90,7 +90,7 @@ describe('automatic compaction WhatsApp notices', () => {
         hubs.push(hub);
         return hub;
     };
-    const ledger = () => JSON.parse(fs.readFileSync(getRepoDataPath(dataDir, WS, 'messaging-job-notices.json'), 'utf8'));
+    const ledger = () => JSON.parse(fs.readFileSync(getRepoDataPath(dataDir, WS, 'messaging-job-notices-native.json'), 'utf8'));
     const texts = () => sent.map(entry => entry.text);
 
     beforeEach(() => {
