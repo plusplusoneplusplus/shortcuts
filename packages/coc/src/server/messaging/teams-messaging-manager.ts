@@ -24,7 +24,7 @@ import { DEFAULT_CONFIG } from '../../config';
 // ── Persisted Config ─────────────────────────────────────────
 
 export interface TeamsMessagingConfig {
-    outboundBackend?: 'mcp' | 'graph';
+    outboundBackend?: 'graph';
     enableTrouter?: boolean;
     ic3Region?: Ic3DirectMessageRegion | null;
     enabled: boolean;
@@ -64,7 +64,7 @@ export class TeamsMessageNotSentError extends Error {
 export interface TeamsMessagingStatus {
     connectionId: string | null;
     channelReadBackend: 'graph';
-    outboundBackend: 'mcp' | 'graph';
+    outboundBackend: 'graph';
     enableTrouter: boolean;
     notificationStatus: TrouterStatus;
     ic3Region?: Ic3DirectMessageRegion | null;
@@ -236,8 +236,8 @@ export class TeamsMessagingManager {
         if (this.invalidOutboundBackend && patch.outboundBackend === undefined) {
             throw new RangeError('Configure a valid outboundBackend before updating Teams settings');
         }
-        if (patch.outboundBackend !== undefined && patch.outboundBackend !== 'mcp' && patch.outboundBackend !== 'graph') {
-            throw new RangeError('outboundBackend must be mcp or graph');
+        if (patch.outboundBackend !== undefined && patch.outboundBackend !== 'graph') {
+            throw new RangeError('outboundBackend must be graph');
         }
         if (patch.enableTrouter !== undefined && typeof patch.enableTrouter !== 'boolean') {
             throw new RangeError('enableTrouter must be a boolean');
@@ -388,12 +388,9 @@ export class TeamsMessagingManager {
                 receiveImages: true,
                 operationRoutes: {
                     chatSend: 'ic3',
-                    ...((this.config.outboundBackend ?? 'graph') === 'graph'
-                        ? { channelSend: 'graph' as const, channelReply: 'graph' as const } : {}),
+                    channelSend: 'graph', channelReply: 'graph',
                 },
-                ...((this.config.outboundBackend ?? 'graph') === 'graph' ? {
-                    graphOutboundOptions: {},
-                } : {}),
+                graphOutboundOptions: {},
                 enableTrouter: this.config.enableTrouter === true,
                 mcpServerUrl: serverUrl,
                 teamId: resolved.teamId,
@@ -621,7 +618,7 @@ export class TeamsMessagingManager {
             if (fs.existsSync(this.configPath)) {
                 const raw = fs.readFileSync(this.configPath, 'utf-8');
                 const config = { ...PERSISTED_CONFIG_DEFAULTS, ...JSON.parse(raw) };
-                if (config.outboundBackend !== 'mcp' && config.outboundBackend !== 'graph') {
+                if (config.outboundBackend !== 'graph') {
                     this.invalidOutboundBackend = true;
                     config.outboundBackend = 'graph';
                     this._lastError = 'Invalid saved outbound backend; configure Teams connection settings and reconnect';

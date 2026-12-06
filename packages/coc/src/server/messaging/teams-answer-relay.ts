@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { isQueueProcessId, toTaskId, toQueueProcessId, type AIProcess, type ProcessStore, type QueuedTask, type TaskQueueManager } from '@plusplusoneplusplus/forge';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
-import { TeamsMcpSendRejectedError, TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
+import { TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
 import { getRepoDataPath } from '../paths';
 import { atomicWriteJsonUnique } from '../shared/fs-utils';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
@@ -1194,7 +1194,7 @@ export class TeamsAnswerRelay {
                 if (!sendStarted) {
                     this.update(file, 'awaiting');
                     console.error('[teams-answer-relay] Send was not started');
-                } else if (error instanceof TeamsMessageNotSentError || error instanceof TeamsMcpSendRejectedError
+                } else if (error instanceof TeamsMessageNotSentError
                     || (error instanceof TeamsOperationError && error.outcome !== 'unknown')) {
                     const retryCount = (this.bindings.get(file)?.value.retryCount ?? 0) + 1;
                     if (retryCount >= 5) {
@@ -1353,7 +1353,7 @@ export class TeamsAnswerRelay {
                         }
                     }
                 } catch (error) {
-                    if (!id && (error instanceof TeamsMessageNotSentError || error instanceof TeamsMcpSendRejectedError)) return undefined;
+                    if (!id && error instanceof TeamsMessageNotSentError) return undefined;
                     throw error;
                 }
                 return id;

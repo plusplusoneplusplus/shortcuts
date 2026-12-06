@@ -1035,8 +1035,9 @@ SharePoint access; 403 yields safe permission feedback. MIME, raster signatures,
 byte/deadline limits, ordinary admission and stop cancellation apply. Normal managers
 opt in; standalone connector/container consumers retain their existing defaults.
 
-`teams-messaging.json` persists `outboundBackend: mcp | graph` (default `graph`, including missing saved settings);
-Graph fixes channel send/reply routes to `GraphOperations`; explicit MCP remains supported. Its separate Azure CLI
+`teams-messaging.json` persists `outboundBackend: graph` (including missing saved settings).
+Saved MCP or invalid backends block connection until explicitly saved as Graph. Channel
+send/reply routes use `GraphOperations`; MCP remains available for discovery/create and AI tools. Separate Azure CLI
 credentials require Graph audience/expiry, delegated `ChannelMessage.Send` or an existing
 `Group.ReadWrite.All` grant, and the MCP
 reader's tenant/object identity. Invalid credentials fail connection before writes.
@@ -1129,7 +1130,7 @@ or partially sent outcomes under the existing notice rules.
 
 IC3 credentials, account identity and explicit `ic3Region` (`amer`, `emea`, `apac`)
 are connection-scoped snapshots; region/account changes require reconnect.
-An unset region rejects IC3 writes before credentials/network while MCP remains usable.
+An unset region rejects IC3 writes before credentials/network; Graph messaging and MCP discovery remain independent.
 Automatic region discovery is not implemented; writes never guess a region, fail over or retry.
 Identity-pinned credentials fail closed on mismatch.
 
@@ -1146,7 +1147,9 @@ Missing tools/access or identity fail before dispatch, without Graph chat consen
 Connection-scoped references reject stale/cross-connection sends; verification shares
 the ten-second write deadline and cancels on stop/reconnect. Connector IC3 self sends
 are always supported via `operationRoutes.selfSend: ic3`, mapped to `48:notes`;
-default connector self routing uses MCP. Chat creation,
+MCP-mode connector self/chat routes default to IC3 and channel sends/replies to Graph.
+Container self-chat sends target `48:notes`; channel mode supplies identity-pinned Graph
+credentials. MCP polling requires an explicit chat ID and sends no startup probe. Chat creation,
 groups/channels, replies/mentions, an inbound DM bot and a dashboard DM composer
 are unsupported. No retry/fallback; unknown delivery requires reconciliation.
 

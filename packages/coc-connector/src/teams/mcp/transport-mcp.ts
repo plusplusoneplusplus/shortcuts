@@ -1,6 +1,6 @@
 /**
  * McpTransport — TeamsTransport implementation using the Teams MCP server.
- * Supports both channel messaging and direct chat messaging.
+ * MCP owns discovery and reads; Graph and IC3 own outbound messaging.
  */
 
 import type { TeamsTransport, InboundTeamsMessage, TeamsChannel, TransportSendOptions } from '../types';
@@ -9,14 +9,12 @@ import type { TeamsReadHints } from '../notification-scheduler';
 import { randomUUID } from 'node:crypto';
 import type { Ic3DirectMessageOptions } from '../ic3/ic3-direct-message-config';
 import { Ic3Operations } from '../ic3/operations-ic3';
-import { McpOperations } from './operations-mcp';
 import { GraphClient } from '../graph/graph-client';
 import { GraphOperations } from '../graph/operations-graph';
 import { GraphCredentialStore, type GraphOutboundOptions } from '../graph/graph-credential';
 import { GraphChannelReader } from '../graph/channel-reader';
 import { TEAMS_AZURE_CLI_TIMEOUT_MS } from '../azure-cli-credential';
 import { RoutedTeamsOperations, TeamsOperationError, type TeamsDestination, type TeamsOperationRoutes, type TeamsOperations } from '../operations';
-export { TeamsMcpSendRejectedError } from './operations-mcp';
 
 export interface McpChannelRootPage {
     roots: InboundTeamsMessage[];
@@ -50,7 +48,6 @@ export class McpTransport implements TeamsTransport {
     private serverUrl: string;
     private teamId: string | null = null;
     private _availableTools: string[] = [];
-    private toolsDiscovered = false;
     private outbound: RoutedTeamsOperations | null = null;
     private lifetime = new AbortController();
     private graphCredentials?: GraphCredentialStore;
@@ -62,8 +59,6 @@ export class McpTransport implements TeamsTransport {
     private account: ReturnType<typeof tokenAccount>;
     private _useChat = false;
     private _chatId: string | null = null;
-    private selfChatId: string | null = null;
-    private _initMessageId: string | null = null;
     private nextTrackedRoot = 0;
     private readonly rootPages = new Map<string, string>();
     private readonly discoveredRoots = new Map<string, string[]>();
@@ -114,24 +109,10 @@ export class McpTransport implements TeamsTransport {
     private async configureOperations(client: McpClient, signal: AbortSignal): Promise<void> {
         signal.throwIfAborted();
         const connectionId = this.connectionId;
-        const mcp = new McpOperations({
-            connectionId: this.connectionId, client,
-            availableTools: this.toolsDiscovered ? this._availableTools : undefined,
-            onTokenRefresh: this.operationOptions.onTokenRefresh && (async writeSignal => {
-                const refreshed = await this.operationOptions.onTokenRefresh!(writeSignal);
-                if (refreshed) this.bindAccount(refreshed);
-                return refreshed;
-            }),
-            onSelfChatResolved: chatId => {
-                this.selfChatId = chatId;
-                this._chatId ??= chatId;
-            },
-        });
         const ic3 = new Ic3Operations({
             ...this.ic3Options, connectionId: this.connectionId,
             expectedAccount: this.account, requireAccountMatch: true,
             verifyChat: async (chatId, writeSignal) => {
-                if (chatId === this.selfChatId) throw new Error('Self chat is not an ordinary destination');
                 if (!this._availableTools.includes('GetChat') || !this._availableTools.includes('ListChatMembers')) {
                     throw new Error('MCP chat verification tools unavailable');
                 }
@@ -169,7 +150,7 @@ export class McpTransport implements TeamsTransport {
                 };
             },
         });
-        const backends: TeamsOperations[] = [mcp, ic3];
+        const backends: TeamsOperations[] = [ic3];
         if (this.operationOptions.graphOutboundOptions) {
             const credentials = new GraphCredentialStore(this.account, this.operationOptions.graphOutboundOptions);
             this.graphCredentials = credentials;
@@ -182,9 +163,9 @@ export class McpTransport implements TeamsTransport {
             }));
         }
         this.outbound = new RoutedTeamsOperations({
-            selfSend: 'mcp',
-            chatSend: 'mcp',
-            channelSend: 'mcp', channelReply: 'mcp', channelLike: 'ic3',
+            selfSend: 'ic3',
+            chatSend: 'ic3',
+            channelSend: 'graph', channelReply: 'graph', channelLike: 'ic3',
             ...this.operationOptions.routes,
         }, backends);
     }
@@ -251,8 +232,6 @@ export class McpTransport implements TeamsTransport {
         this.teamId = opts.teamId ?? null;
         this._useChat = !this.teamId;
         this._chatId = null;
-        this.selfChatId = null;
-        this._initMessageId = null;
         console.log(`[mcp-transport] Initializing with teamId=${this.teamId}, serverUrl=${this.serverUrl}`);
         const client = new McpClient({
             serverUrl: this.serverUrl,
@@ -270,12 +249,10 @@ export class McpTransport implements TeamsTransport {
         signal.throwIfAborted();
 
         this._availableTools = [];
-        this.toolsDiscovered = false;
         try {
             const toolsResult = await client.listTools(signal);
             signal.throwIfAborted();
             this._availableTools = (toolsResult.tools ?? []).map(t => t.name);
-            this.toolsDiscovered = Array.isArray(toolsResult.tools);
             console.log(`[mcp-transport] Available tools: ${this._availableTools.join(', ')}`);
         } catch (err: any) {
             signal.throwIfAborted();
@@ -294,56 +271,24 @@ export class McpTransport implements TeamsTransport {
         if (!this.teamId) {
             this._useChat = true;
             console.log(`[mcp-transport] No teamId — using direct message (self) mode`);
-            console.log(`[mcp-transport] Self-DM sends use ${this.operationOptions.routes?.selfSend === 'ic3' ? 'IC3 (48:notes only)' : 'SendMessageToSelf'}`);
-
             // IC3 notes IDs are not MCP chat IDs. Poll only an explicit MCP target.
-            if (this.operationOptions.routes?.selfSend === 'ic3' || opts.chatId) {
-                this._chatId = opts.chatId ?? null;
-            } else {
-                await this.discoverSelfChatForPolling();
-            }
+            this._chatId = opts.chatId ?? null;
+            if (!this._chatId) console.warn('[mcp-transport] Self-chat unresolved; DM polling requires an explicit chat ID');
         }
 
         console.log(`[mcp-transport] MCP session initialized successfully (mode=${this._useChat ? 'self-dm' : 'channel'}, pollTarget=${this._chatId ?? 'pending'})`);
     }
 
-    /** Get discovered chat ID for DM mode (used as poll target). */
+    /** Get the explicit DM chat ID used as poll target. */
     getChatId(): string | null {
         return this._chatId;
-    }
-
-    /** Get the message ID of the init probe (so the bot can skip it during polling). */
-    getInitMessageId(): string | null {
-        return this._initMessageId;
-    }
-
-    /**
-     * Discover the self-chat ID for polling purposes.
-     * Sends a brief init message via SendMessageToSelf to get the chatId from the response.
-     */
-    private async discoverSelfChatForPolling(): Promise<void> {
-        if (!this.client) return;
-
-        // Send a brief init message to discover the chatId
-        if (this._availableTools.includes('SendMessageToSelf')) {
-            try {
-                const result = await this.operations.send({ kind: 'self' }, {
-                    content: '🤖 CoC bridge connected',
-                    contentType: 'text',
-                });
-                this._initMessageId = result.message.messageId;
-            } catch (err: any) {
-                console.warn(`[mcp-transport] SendMessageToSelf init failed: ${err.message}`);
-            }
-        }
-        if (!this._chatId) console.warn('[mcp-transport] Self-chat unresolved; DM polling requires an explicit chat ID');
     }
 
     async send(channelId: string, text: string, opts?: TransportSendOptions): Promise<string> {
         if (!this.client) throw new Error('McpTransport not initialized');
         const destination: TeamsDestination = this.teamId
             ? { kind: 'channel', teamId: this.teamId, channelId }
-            : channelId === '48:notes' || channelId === this.selfChatId
+            : channelId === '48:notes'
                 ? { kind: 'self' } : { kind: 'chat', chatId: channelId };
         const body = { content: text, contentType: 'html' as const,
             ...(opts?.mentions !== undefined ? { mentions: opts.mentions.map(m => ({ id: m.aadId, displayName: m.displayName })) } : {}) };
@@ -354,7 +299,7 @@ export class McpTransport implements TeamsTransport {
         }
         const receipt = opts?.replyToId !== undefined
             ? await this.operations.reply({ destination, messageId: opts.replyToId,
-                backend: this.operationOptions.routes?.channelReply ?? 'mcp', connectionId: this.connectionId }, body)
+                backend: this.operationOptions.routes?.channelReply ?? 'graph', connectionId: this.connectionId }, body)
             : await this.operations.send(destination, body);
         return receipt.message.messageId;
     }

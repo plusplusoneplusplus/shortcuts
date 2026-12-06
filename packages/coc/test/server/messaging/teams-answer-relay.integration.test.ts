@@ -57,6 +57,14 @@ describe('Teams answer relay through the real multi-repo queues', () => {
         let selectionThread = false;
         vi.stubGlobal('fetch', vi.fn(async (url: string | URL, init?: RequestInit) => {
             const graphRoots = `https://graph.microsoft.com/beta/teams/${teamId}/channels/${channelId}/messages`;
+            if (new URL(url).origin === 'https://graph.microsoft.com' && init?.method === 'POST') {
+                const parts = new URL(url).pathname.split('/');
+                expect(parts.at(-1)).toBe('replies');
+                const body = JSON.parse(String(init.body));
+                calls.push({ name: 'GraphReply', arguments: { teamId, channelId,
+                    messageId: decodeURIComponent(parts.at(-2)!), content: body.body.content } });
+                return Response.json({ id: `sent-${calls.length}` }, { status: 201 });
+            }
             if (channelReadBackend === 'graph' && new URL(url).origin === 'https://graph.microsoft.com') {
                 expect(init?.method).toBe('GET');
                 if (new URL(url).pathname === new URL(graphRoots).pathname) {
@@ -84,10 +92,7 @@ describe('Teams answer relay through the real multi-repo queues', () => {
             else if (body.method === 'tools/list') result = { tools: [
                 { name: 'ReplyToChannelMessage' }, { name: 'ListChannelMessageReplies' },
             ] };
-            else if (body.method === 'tools/call' && body.params?.name === 'ReplyToChannelMessage') {
-                calls.push({ name: body.params.name, arguments: body.params.arguments });
-                result = { content: [{ text: JSON.stringify({ id: `sent-${calls.length}` }) }] };
-            } else if (body.method === 'tools/call' && body.params?.name === 'ListChannelMessages') {
+            else if (body.method === 'tools/call' && body.params?.name === 'ListChannelMessages') {
                 result = { content: [{ text: JSON.stringify([
                     selectionThread
                         ? { id: 'selection-root', body: { content: '/select repo 1' }, from: { user: { id: 'synthetic-user' } } }
@@ -109,10 +114,11 @@ describe('Teams answer relay through the real multi-repo queues', () => {
         }));
         const readerToken = 'header.' + Buffer.from(JSON.stringify({
             tid: '11111111-1111-4111-8111-111111111111', oid: '22222222-2222-4222-8222-222222222222',
-            aud: 'https://graph.microsoft.com', scp: 'ChannelMessage.Read.All',
+            aud: 'https://graph.microsoft.com', scp: 'ChannelMessage.Read.All ChannelMessage.Send',
             exp: Math.floor(Date.now() / 1000) + 3600,
         })).toString('base64url') + '.signature';
         const transport = new McpTransport(endpoint, () => true, undefined, undefined, undefined, {
+            graphOutboundOptions: { acquireToken: async () => readerToken },
             channelReadBackend, graphReadOptions: { acquireToken: async () => readerToken },
         });
         await transport.initialize(readerToken, { teamId, channelId });
@@ -138,7 +144,7 @@ describe('Teams answer relay through the real multi-repo queues', () => {
         }
         manager = new TeamsMessagingManager(dataDir);
         vi.spyOn(manager, 'getStatus').mockReturnValue({
-            outboundBackend: 'mcp', channelReadBackend: 'graph', enableTrouter: false,
+            outboundBackend: 'graph', channelReadBackend: 'graph', enableTrouter: false,
             notificationStatus: { state: 'disabled', error: null },
             enabled: true, status: 'connected', teamId, channelId,
             botName: 'CoC', error: null, serverUrl: null, authStatus: null,
@@ -221,7 +227,7 @@ describe('Teams answer relay through the real multi-repo queues', () => {
             ?.filter(turn => turn.role === 'user').at(-1)?.content).toBe('thread follow-up');
         expect(repliesFor('thread-follow')).toHaveLength(0);
 
-        expect(calls.every(call => call.name === 'ReplyToChannelMessage'
+        expect(calls.every(call => call.name === 'GraphReply'
             && call.arguments.teamId === teamId && call.arguments.channelId === channelId)).toBe(true);
         const terminalListeners = registry.listenerCount('taskCompleted');
         manager.dispose();

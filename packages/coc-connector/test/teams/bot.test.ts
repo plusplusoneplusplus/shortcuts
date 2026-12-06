@@ -507,6 +507,7 @@ describe('TeamsBot', () => {
             expect(bot.getLastError()).toContain('429');
             expect(tools).toEqual(['ListChannelMessages', 'ListChannelMessageReplies']);
             // A send that succeeds during backoff must not bring forward the next poll.
+            vi.spyOn((bot as unknown as { transport: TeamsTransport }).transport, 'send').mockResolvedValue('outbound-message');
             await bot.send('channel-123', 'outbound');
             await vi.advanceTimersByTimeAsync(6_999);
             expect(tools.filter(t => t === 'ListChannelMessages')).toHaveLength(1);
@@ -602,102 +603,28 @@ describe('TeamsBot', () => {
         });
 
         describe('send', () => {
-            it('should call SendMessageToChannel tool', async () => {
-                mockMcpResponse({ protocolVersion: '2025-03-26', capabilities: {} });
-                mockMcpResponse({ tools: [{ name: 'SendMessageToChannel' }] });
-
-                const bot = createMcpBot();
-                await bot.start();
-
-                mockFetch.mockResolvedValueOnce({
-                    ok: true,
-                    headers: new Map(),
-                    json: async () => ({
-                        result: { content: [{ type: 'text', text: JSON.stringify({ messageId: 'msg-001' }) }] },
-                    }),
-                } as any);
-
-                const msgId = await bot.send('19:channel@thread.tacv2', 'Hello Teams!');
-                expect(msgId).toBe('msg-001');
-
-                const lastCall = mockFetch.mock.calls[mockFetch.mock.calls.length - 1];
-                const body = JSON.parse(lastCall[1].body);
-                expect(body.method).toBe('tools/call');
-                expect(body.params.name).toBe('SendMessageToChannel');
-                expect(body.params.arguments.teamId).toBe('team-123');
-                expect(body.params.arguments.channelId).toBe('19:channel@thread.tacv2');
-                expect(body.params.arguments.content).toBe('Hello Teams!');
-
-                await bot.stop();
-            });
-
-            it('should call ReplyToChannelMessage for replies', async () => {
-                mockMcpResponse({ protocolVersion: '2025-03-26', capabilities: {} });
-                mockMcpResponse({ tools: [{ name: 'ReplyToChannelMessage' }] });
-
-                const bot = createMcpBot();
-                await bot.start();
-
-                mockFetch.mockResolvedValueOnce({
-                    ok: true,
-                    headers: new Map(),
-                    json: async () => ({
-                        result: { content: [{ type: 'text', text: '{"messageId":"msg-002"}' }] },
-                    }),
-                } as any);
-
-                await bot.send('19:channel@thread.tacv2', 'Reply!', { replyToId: 'msg-parent' });
-
-                const lastCall = mockFetch.mock.calls[mockFetch.mock.calls.length - 1];
-                const body = JSON.parse(lastCall[1].body);
-                expect(body.params.name).toBe('ReplyToChannelMessage');
-                expect(body.params.arguments.messageId).toBe('msg-parent');
-                expect(body.params.arguments.content).toBe('Reply!');
-
-                await bot.stop();
-            });
-
-            it.each([
-                [{ kind: 'chat', chatId: 'explicit-chat' } as const, 'SendMessageToChat'],
-                [{ kind: 'self' } as const, 'SendMessageToSelf'],
-            ])('sends to explicit $0.kind without reinterpreting the destination', async (destination, tool) => {
+            it.each([undefined, 'root'])('cannot use advertised MCP channel sends/replies (%s)', async replyToId => {
                 mockMcpResponse({ protocolVersion: '2025-03-26' });
-                mockMcpResponse({ tools: [{ name: tool }] });
+                mockMcpResponse({ tools: [{ name: 'SendMessageToChannel' }, { name: 'ReplyToChannelMessage' }] });
                 const bot = createMcpBot();
                 await bot.start();
-                mockMcpResponse({ content: [{ type: 'text', text: '{"messageId":"sent-id"}' }] });
-
-                const receipt = await bot.sendMessage(destination, { content: '<literal>', contentType: 'text' });
-
-                expect(receipt).toEqual({
-                    outcome: 'accepted',
-                    message: {
-                        destination, messageId: 'sent-id', backend: 'mcp',
-                        connectionId: (bot as unknown as { transport: TeamsTransport }).transport.connectionId,
-                    },
-                });
-                expect(JSON.parse(mockFetch.mock.calls.at(-1)![1].body).params).toEqual({
-                    name: tool, arguments: {
-                        content: '<literal>', contentType: 'text',
-                        ...(destination.kind === 'chat' ? { chatId: 'explicit-chat' } : {}),
-                    },
-                });
-                expect(mockFetch).toHaveBeenCalledTimes(3);
-                await bot.stop();
-            });
-
-            it('rejects an explicit chat send when only the self-send tool is advertised', async () => {
-                mockMcpResponse({ protocolVersion: '2025-03-26' });
-                mockMcpResponse({ tools: [{ name: 'SendMessageToSelf' }] });
-                const bot = createMcpBot();
-                await bot.start();
-                await expect(bot.sendMessage({ kind: 'chat', chatId: 'explicit-chat' },
-                    { content: 'hello', contentType: 'text' })).rejects.toMatchObject({
-                    code: 'unsupported', outcome: 'not-attempted',
-                });
+                await expect(bot.send('channel', 'hello', replyToId ? { replyToId } : undefined))
+                    .rejects.toMatchObject({ backend: 'graph', code: 'unavailable', outcome: 'not-attempted' });
                 expect(mockFetch).toHaveBeenCalledTimes(2);
                 await bot.stop();
             });
+            it.each([{ kind: 'chat', chatId: 'explicit-chat' } as const, { kind: 'self' } as const])(
+                'cannot use MCP for an explicit $kind send', async destination => {
+                    mockMcpResponse({ protocolVersion: '2025-03-26' });
+                    mockMcpResponse({ tools: [{ name: 'SendMessageToSelf' }, { name: 'SendMessageToChat' }] });
+                    const bot = createMcpBot();
+                    await bot.start();
+                    await expect(bot.sendMessage(destination, { content: 'hello', contentType: 'text' }))
+                        .rejects.toMatchObject({ backend: 'ic3', outcome: 'not-attempted' });
+                    expect(mockFetch).toHaveBeenCalledTimes(2);
+                    await bot.stop();
+                },
+            );
         });
 
         describe('polling', () => {
@@ -872,6 +799,7 @@ describe('TeamsBot', () => {
                         connectionId: (bot as unknown as { transport: TeamsTransport }).transport.connectionId,
                     })),
                 );
+                vi.spyOn((bot as unknown as { transport: TeamsTransport }).transport, 'send').mockResolvedValue('bot-reply');
                 await bot.send('19:channel@thread.tacv2', 'answer', { replyToId: 'root' });
                 await vi.advanceTimersByTimeAsync(1000);
                 expect(onMessage).toHaveBeenCalledTimes(2);

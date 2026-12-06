@@ -9,7 +9,7 @@ import { useAdminDirtyGuard, useAdminServer, type AdminServerAccess } from './ad
 interface TeamsStatus {
     connectionId?: string | null;
     channelReadBackend?: 'graph';
-    outboundBackend?: 'mcp' | 'graph';
+    outboundBackend?: 'graph';
     enableTrouter?: boolean;
     notificationStatus?: { state: string; error: { code: string; message: string } | null };
     ic3Region?: 'amer' | 'emea' | 'apac' | null;
@@ -263,7 +263,7 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
     const [botName, setBotName] = useState('');
     const [ic3Region, setIc3Region] = useState('');
     const [enableTrouter, setEnableTrouter] = useState(false);
-    const [outboundBackend, setOutboundBackend] = useState<'mcp' | 'graph'>('graph');
+    const outboundBackend = 'graph' as const;
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [authorizing, setAuthorizing] = useState(false);
@@ -323,7 +323,6 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                 setBotName(next.botName);
                 setIc3Region(next.ic3Region ?? '');
                 setEnableTrouter(next.enableTrouter === true);
-                setOutboundBackend(next.outboundBackend ?? 'graph');
             }
         } catch (err) {
             if (mounted.current) setError(err instanceof Error ? err.message : String(err));
@@ -450,7 +449,7 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                         <dl className="ar-teams-status-facts">
                             <div><dt>Bridge</dt><dd>{status ? status.enabled ? 'Enabled' : 'Disabled' : 'Loading…'}</dd></div>
                             <div><dt>Channel reads</dt><dd>{status ? 'Microsoft Graph' : 'Loading…'}</dd></div>
-                            <div><dt>Channel writes</dt><dd>{status ? status.outboundBackend === 'mcp' ? 'MCP' : 'Microsoft Graph' : 'Loading…'}</dd></div>
+                            <div><dt>Channel writes</dt><dd>{status ? 'Microsoft Graph' : 'Loading…'}</dd></div>
                             <div><dt>Channel</dt><dd>{status ? `${status.teamName} / ${status.channelName}` : 'Loading…'}</dd></div>
                             <div><dt>IC3 region</dt><dd>{status ? status.ic3Region ?? 'Unconfigured' : 'Loading…'}</dd></div>
                         </dl>
@@ -513,20 +512,13 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                     <details className="ar-teams-advanced">
                         <summary>Advanced options <span className="ar-teams-hint">Optional</span></summary>
                         <div className="ar-teams-advanced-body">
-                            <label className="ar-teams-field">Outbound backend
-                                <select className="ar-input ar-full" value={outboundBackend} disabled={busy || !status}
-                                    onChange={e => setOutboundBackend(e.target.value as 'mcp' | 'graph')}
-                                    aria-describedby="teams-outbound-hint">
-                                    <option value="graph">Microsoft Graph (default)</option>
-                                    <option value="mcp">MCP</option>
-                                </select>
-                            </label>
+                            <div className="ar-teams-field">Outbound backend: Microsoft Graph</div>
                             <p id="teams-outbound-hint" className="ar-teams-hint">
                                 Graph sends and replies use separate server-side Azure CLI credentials matching the MCP
                                 reader account, with delegated ChannelMessage.Send consent (recommended for new clients).
                                 An existing delegated Group.ReadWrite.All grant is also supported; do not request it for new registrations.
-                                Azure CLI sign-in alone does not grant consent; this selector does not configure a custom client.
-                                This selector changes channel writes only; channel reads remain Graph and discovery remains MCP.
+                                Azure CLI sign-in alone does not grant consent; this setting does not configure a custom client.
+                                Graph handles channel writes; channel reads remain Graph and discovery remains MCP.
                                 Save, then reconnect. Failed writes never fall back; ambiguous receipts are not replayed.
                             </p>
                             <label className="ar-teams-field">IC3 region

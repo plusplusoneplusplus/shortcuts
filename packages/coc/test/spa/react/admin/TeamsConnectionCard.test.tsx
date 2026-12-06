@@ -75,7 +75,7 @@ describe('TeamsConnectionCard', () => {
 
     it('places all status panels before detailed configuration without duplicating controls', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({
-            ...status, outboundBackend: 'mcp', ic3Region: 'emea', enableTrouter: true,
+            ...status, outboundBackend: 'graph', ic3Region: 'emea', enableTrouter: true,
             notificationStatus: { state: 'registered', error: null },
         }) })));
         render(<TeamsConnectionCard><section aria-label="Own-command status">IC3 status panel</section></TeamsConnectionCard>);
@@ -86,8 +86,7 @@ describe('TeamsConnectionCard', () => {
         expect(overview.contains(screen.getByRole('region', { name: 'Own-command status' }))).toBe(true);
         expect(overview.compareDocumentPosition(setup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(overview.querySelector('input, select')).toBeNull();
-        expect(within(overview).getByText('MCP')).toBeDefined();
-        expect(within(overview).getByText('Microsoft Graph')).toBeDefined();
+        expect(within(overview).getAllByText('Microsoft Graph')).toHaveLength(2);
         expect(within(overview).getByText('Engineering / General')).toBeDefined();
         expect(within(overview).getByText('Disabled')).toBeDefined();
         expect(within(overview).getByText('emea')).toBeDefined();
@@ -165,7 +164,7 @@ describe('TeamsConnectionCard', () => {
     it('keeps form controls disabled until connection settings are available', () => {
         vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
         render(<TeamsConnectionCard />);
-        for (const name of ['Teams MCP server URL', 'Team', 'Channel', 'Bot name', 'IC3 region', 'Outbound backend',
+        for (const name of ['Teams MCP server URL', 'Team', 'Channel', 'Bot name', 'IC3 region',
             'Experimental notification-driven inbound (Trouter)']) {
             expect((screen.getByLabelText(name) as HTMLInputElement).disabled).toBe(true);
         }
@@ -197,49 +196,19 @@ describe('TeamsConnectionCard', () => {
         await waitFor(() => expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(false));
         expect(screen.getByText(/not durable catch-up/)).toBeDefined();
     });
-    it('defaults missing backend settings to Graph without marking the form dirty and saves explicit MCP', async () => {
-        let current = { ...status };
-        const fetch = vi.fn(async (url: string, options?: RequestInit) => {
-            if (url.endsWith('/config')) current = { ...current, ...JSON.parse(String(options?.body)) };
-            return { ok: true, json: async () => url.endsWith('/status') ? current : { ok: true } };
-        });
+    it('has fixed Graph writes and saves the supported backend', async () => {
+        const fetch = vi.fn(async () => ({ ok: true, json: async () => status }));
         vi.stubGlobal('fetch', fetch);
         render(<TeamsConnectionCard />);
         await screen.findByDisplayValue(status.serverUrl);
-        const select = screen.getByLabelText('Outbound backend') as HTMLSelectElement;
-        expect(select.value).toBe('graph');
-        expect(screen.getByRole('option', { name: 'Microsoft Graph (default)' })).toBeDefined();
+        expect(screen.queryByLabelText('Outbound backend')).toBeNull();
+        expect(screen.queryByRole('option', { name: 'MCP' })).toBeNull();
+        expect(screen.getByText('Outbound backend: Microsoft Graph')).toBeDefined();
         expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(false);
-        fireEvent.change(select, { target: { value: 'mcp' } });
-        expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.click(screen.getByText('Save channel'));
-        await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/messaging\/teams\/config$/),
-            expect.objectContaining({ body: expect.stringContaining('"outboundBackend":"mcp"') })));
-        await waitFor(() => expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(false));
-        expect(select.value).toBe('mcp');
-    });
-    it('preserves explicit MCP outbound and saves Graph before reconnect without changing Graph reads', async () => {
-        let current = { ...status, outboundBackend: 'mcp' };
-        const fetch = vi.fn(async (url: string, options?: RequestInit) => {
-            if (url.endsWith('/config')) current = { ...current, ...JSON.parse(String(options?.body)) };
-            return { ok: true, json: async () => url.endsWith('/status') ? current : { ok: true } };
-        });
-        vi.stubGlobal('fetch', fetch);
-        render(<TeamsConnectionCard />);
-        await screen.findByDisplayValue(status.serverUrl);
-        const select = screen.getByLabelText('Outbound backend') as HTMLSelectElement;
-        expect(select.value).toBe('mcp');
-        fireEvent.change(select, { target: { value: 'graph' } });
-        expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(true);
         fireEvent.click(screen.getByText('Save channel'));
         await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/messaging\/teams\/config$/),
             expect.objectContaining({ body: expect.stringContaining('"outboundBackend":"graph"') })));
-        await waitFor(() => expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(false));
-        expect(screen.getAllByText(/ChannelMessage.Send/)).toHaveLength(2);
-        expect(screen.getByText(/existing delegated Group.ReadWrite.All grant/)).toBeDefined();
         expect(screen.getByText(/channel reads remain Graph and discovery remains MCP/)).toBeDefined();
-        expect(screen.getByTestId('teams-reader-hint').textContent).toContain('ChannelMessage.Read.All');
-        expect(screen.getByTestId('teams-reader-hint').textContent).toContain('failed reads never fall back');
     });
     it('displays notification degradation while authoritative reader connectivity remains connected', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({

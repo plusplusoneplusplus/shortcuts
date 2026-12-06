@@ -47,9 +47,9 @@ export interface TeamsBotOptions {
     connectionId?: string;
     /** Per-instance outbound routing for self, chat and channel operations. */
     operationRoutes?: Partial<TeamsOperationRoutes>;
-    /** Separate, identity-pinned Graph credentials for explicit MCP channel write routes. */
+    /** Separate, identity-pinned Graph credentials for channel writes in MCP mode. */
     graphOutboundOptions?: GraphOutboundOptions;
-    /** MCP discovery/operations with authoritative Graph channel reads; MCP is the standalone default. */
+    /** MCP discovery with authoritative Graph channel reads; MCP is the standalone default. */
     channelReadBackend?: 'mcp' | 'graph';
     /** Read consent is validated separately from outbound consent against the same MCP account. */
     graphReadOptions?: GraphOutboundOptions;

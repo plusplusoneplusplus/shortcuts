@@ -133,7 +133,7 @@ const DEFAULTS: ResolvedContainerConfig = {
         teams: {
             enabled: false,
             // Graph mode disabled: az CLI tokens lack ChatMessage.Send/Chat.ReadWrite scopes.
-            // MCP mode uses SendMessageToSelf which works with first-party app tokens.
+            // MCP handles discovery/reads; outbound self-chat uses IC3 with an explicit region.
             mode: 'mcp',
             target: 'chat',
             teamName: 'Coc',

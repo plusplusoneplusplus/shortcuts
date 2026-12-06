@@ -225,34 +225,7 @@ describe('TeamsMessagingManager', () => {
         await restored.disconnect();
     });
 
-    it('preserves explicit MCP outbound, keeps Graph reads, and disconnects on backend changes', async () => {
-        const m2 = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home') });
-        m2.setMessageHandler(async () => {});
-        await m2.configureServer('https://example.test/teams');
-        await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel', outboundBackend: 'mcp' });
-        expect(new TeamsMessagingManager(tmpDir).getStatus().outboundBackend).toBe('mcp');
-        await m2.connect();
-        expect(vi.mocked(TeamsBot).mock.lastCall![0].operationRoutes).toEqual({ chatSend: 'ic3' });
-        expect(vi.mocked(TeamsBot).mock.lastCall![0].channelReadBackend).toBe('graph');
-        expect(vi.mocked(TeamsBot).mock.lastCall![0].graphReadOptions).toEqual({});
-        await m2.updateConfig({ outboundBackend: 'graph' });
-        expect(m2.getStatus().status).toBe('disconnected');
-        expect(new TeamsMessagingManager(tmpDir).getStatus().outboundBackend).toBe('graph');
-        await m2.connect();
-        const options = vi.mocked(TeamsBot).mock.lastCall![0];
-        expect(options.mode).toBe('mcp');
-        expect(options.operationRoutes).toEqual({ chatSend: 'ic3', channelSend: 'graph', channelReply: 'graph' });
-        expect(options.graphOutboundOptions).toEqual({});
-        await m2.updateConfig({ outboundBackend: 'mcp' });
-        expect(m2.getStatus().status).toBe('disconnected');
-        expect(m2.getStatus().teamId).toBe('team-id-resolved');
-        await m2.connect();
-        expect(vi.mocked(TeamsBot).mock.lastCall![0].graphOutboundOptions).toBeUndefined();
-        expect(vi.mocked(TeamsBot).mock.lastCall![0].channelReadBackend).toBe('graph');
-        await m2.disconnect();
-    });
-
-    it.each(['auto', 'ic3', '', null, true, 1])('rejects invalid outbound backend %j atomically', async outboundBackend => {
+    it.each(['mcp', 'auto', 'ic3', '', null, true, 1])('rejects invalid outbound backend %j atomically', async outboundBackend => {
         await manager.updateConfig({ outboundBackend: 'graph' });
         await expect(manager.updateConfig({ outboundBackend, botName: 'Invalid patch' } as any))
             .rejects.toThrow('outboundBackend must be');
@@ -260,16 +233,16 @@ describe('TeamsMessagingManager', () => {
         expect(manager.getStatus().botName).toBe('CoC');
     });
 
-    it('fails closed until malformed saved outbound settings are explicitly corrected', async () => {
-        fs.writeFileSync(path.join(tmpDir, 'teams-messaging.json'), JSON.stringify({ enabled: true, outboundBackend: 'auto' }));
+    it.each(['mcp', 'auto'])('fails closed until saved outbound backend %s is explicitly corrected', async outboundBackend => {
+        fs.writeFileSync(path.join(tmpDir, 'teams-messaging.json'), JSON.stringify({ enabled: true, outboundBackend }));
         const restored = new TeamsMessagingManager(tmpDir);
         expect(restored.getStatus().outboundBackend).toBe('graph');
         expect(restored.getStatus().error).toContain('Invalid saved outbound backend');
         await expect(restored.connect()).rejects.toThrow('Invalid saved outbound backend');
         await expect(restored.updateConfig({ botName: 'New name' })).rejects.toThrow('valid outboundBackend');
         expect(new TeamsMessagingManager(tmpDir).getStatus().error).toContain('Invalid saved outbound backend');
-        await restored.updateConfig({ outboundBackend: 'mcp' });
-        expect(new TeamsMessagingManager(tmpDir).getStatus().outboundBackend).toBe('mcp');
+        await restored.updateConfig({ outboundBackend: 'graph' });
+        expect(new TeamsMessagingManager(tmpDir).getStatus().outboundBackend).toBe('graph');
         expect(new TeamsMessagingManager(tmpDir).getStatus().error).toBeNull();
     });
 
@@ -1205,7 +1178,7 @@ describe('Teams messaging routes (integration)', () => {
             expect((await post('/server', { url: 'http://example.test/teams' })).status).toBe(400);
             expect((await post('/server', { url: 'https://example.test/teams' })).status).toBe(200);
             expect((await post('/config', { teamName: 'Team', channelName: 'General', enabled: true })).status).toBe(200);
-            for (const outboundBackend of ['graph', 'mcp']) {
+            for (const outboundBackend of ['graph']) {
                 expect((await post('/config', { outboundBackend })).status).toBe(200);
                 expect((await (await fetch(base + '/status')).json()).outboundBackend).toBe(outboundBackend);
                 expect(new TeamsMessagingManager(tmpDir).getStatus().outboundBackend).toBe(outboundBackend);
@@ -1223,7 +1196,7 @@ describe('Teams messaging routes (integration)', () => {
                 expect((await (await fetch(base + '/status')).json()).ic3Region).toBe(ic3Region);
             }
             const before = fs.readFileSync(path.join(tmpDir, 'teams-messaging.json'), 'utf8');
-            for (const outboundBackend of ['auto', null, 1, true, {}, []]) {
+            for (const outboundBackend of ['mcp', 'auto', null, 1, true, {}, []]) {
                 expect((await post('/config', { botName: 'Invalid patch', outboundBackend })).status).toBe(400);
                 expect(fs.readFileSync(path.join(tmpDir, 'teams-messaging.json'), 'utf8')).toBe(before);
             }
