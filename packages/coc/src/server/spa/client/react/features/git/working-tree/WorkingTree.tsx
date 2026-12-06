@@ -17,6 +17,7 @@ import type { DiffComment } from '../../../../comments/diff-comment-types';
 import { FlatFileList, FileTreeView, buildFileTree, compactFolders, STATUS_COLORS, STATUS_LABELS, normalizeStatus } from '../diff/FileTree';
 import type { FileChange, FileNode } from '../diff/FileTree';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
+import { CommitMessageModal, type CommitScope } from './CommitMessageModal';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -371,6 +372,8 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
     /** Total untracked count and whether the server capped the untracked list. */
     const [untrackedTotal, setUntrackedTotal] = useState(0);
     const [untrackedTruncated, setUntrackedTruncated] = useState(false);
+    /** Scope shown when the Commit… dialog opens; the dialog is open while set. */
+    const [commitDialogScope, setCommitDialogScope] = useState<CommitScope | null>(null);
 
     // Route every working-tree call to the selected clone's server (AC-07): a
     // remote clone hits its own origin; a local/unknown id resolves to the default.
@@ -520,6 +523,26 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
     const untracked = changes.filter(c => c.stage === 'untracked');
     const totalCount = staged.length + unstaged.length + untracked.length;
 
+    // Smart commit: staged files only when any are staged, otherwise everything.
+    // The server recomputes the real scope; this is only the dialog's first guess.
+    const openCommitDialog = () => {
+        const untrackedCount = untrackedTruncated ? untrackedTotal : untracked.length;
+        setCommitDialogScope(staged.length > 0
+            ? { mode: 'staged', fileCount: new Set(staged.map(c => c.filePath)).size }
+            : { mode: 'all', fileCount: new Set(unstaged.map(c => c.filePath)).size + untrackedCount });
+    };
+    const generateCommitMessage = useCallback(
+        () => cloneClient.git.generateCommitMessage(workspaceId),
+        [cloneClient, workspaceId],
+    );
+    const commitWorkingTree = useCallback(async (message: string) => {
+        await cloneClient.git.commitWorkingTree(workspaceId, message);
+        setCommitDialogScope(null);
+        setActionError(null);
+        await fetchChanges();
+        onRefresh?.();
+    }, [cloneClient, workspaceId, fetchChanges, onRefresh]);
+
     // Flat/tree toggle for working-tree file lists (shared repo preference)
     const { mode: wtViewMode, setMode: setWtViewMode } = useFilesViewMode(workspaceId);
 
@@ -661,6 +684,15 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                             {`${totalCount} files`}
                         </span>
                     )}
+                    <button
+                        onClick={(e) => { e.stopPropagation(); openCommitDialog(); }}
+                        disabled={totalCount === 0 || stagingAll || discardingAll}
+                        title={staged.length > 0 ? 'Commit the staged files with an AI-drafted message' : 'Stage and commit all changes with an AI-drafted message'}
+                        className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-[#16825d]/35 dark:border-[#3fb950]/40 text-[#16825d] dark:text-[#3fb950] hover:bg-[#16825d] hover:text-white dark:hover:bg-[#3fb950] dark:hover:text-[#1e1e1e] transition-colors flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                        data-testid="working-tree-commit-btn"
+                    >
+                        {compact ? '✓ Commit' : '✓ Commit…'}
+                    </button>
                     {onAllChangesClick && totalCount > 0 && (
                         <button
                             onClick={(e) => { e.stopPropagation(); onAllChangesClick(); }}
@@ -742,6 +774,14 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                     </div>
                 )}
             </div>
+            {commitDialogScope && (
+                <CommitMessageModal
+                    initialScope={commitDialogScope}
+                    generate={generateCommitMessage}
+                    commit={commitWorkingTree}
+                    onCancel={() => setCommitDialogScope(null)}
+                />
+            )}
         </section>
     );
 }
