@@ -13,6 +13,7 @@ import type { TeamsBotOptions, BotStatus, InboundTeamsMessage, TeamsChannel, Tea
 import { createHash } from 'node:crypto';
 import type { MessagingConnector, MessagingTarget, SendOptions } from '../core';
 import { GraphTransport } from './graph/transport-graph';
+import { ChannelTransport } from './channel-transport';
 import { McpTransport } from './mcp/transport-mcp';
 import { McpHttpError } from './mcp/mcp-client';
 import { GraphHttpError } from './graph/graph-client';
@@ -40,13 +41,17 @@ export function createTransport(mode: TeamsTransportMode, opts: {
     acquireToken?: (signal: AbortSignal, forceRefresh?: boolean) => Promise<string>;
     account?: { tenantId: string; objectId: string };
 }): TeamsTransport {
-    if (mode === 'mcp') {
-        if (!opts.mcpServerUrl) throw new Error('mcpServerUrl is required for MCP mode');
-        return new McpTransport(opts.mcpServerUrl, opts.pollChannelReplies, opts.channelThreadRoots,
+    if (mode === 'mcp' || mode === 'channel') {
+        if (mode === 'mcp' && !opts.mcpServerUrl) throw new Error('mcpServerUrl is required for MCP mode');
+        const Transport = mode === 'mcp' ? McpTransport : ChannelTransport;
+        return new Transport(mode === 'mcp' ? opts.mcpServerUrl : undefined, opts.pollChannelReplies, opts.channelThreadRoots,
             opts.onChannelRootDiscovered, opts.ic3DirectMessageOptions,
             { connectionId: opts.connectionId, routes: opts.operationRoutes, onTokenRefresh: opts.onTokenRefresh,
-                graphOutboundOptions: opts.graphOutboundOptions,
-                channelReadBackend: opts.channelReadBackend, graphReadOptions: opts.graphReadOptions,
+                graphOutboundOptions: opts.graphOutboundOptions ?? (mode === 'channel' && opts.acquireToken
+                    ? { acquireToken: opts.acquireToken } : undefined),
+                channelReadBackend: mode === 'channel' ? 'graph' : opts.channelReadBackend,
+                graphReadOptions: opts.graphReadOptions ?? (mode === 'channel' && opts.acquireToken
+                    ? { acquireToken: opts.acquireToken } : undefined),
                 receiveImages: opts.receiveImages, acquireToken: opts.acquireToken, account: opts.account });
     }
     if (opts.operationRoutes?.selfSend === 'ic3' || opts.operationRoutes?.chatSend === 'ic3') {
@@ -103,6 +108,7 @@ export class TeamsBot implements MessagingConnector {
         this.opts = {
             botName: 'CoC',
             ...opts,
+            ...(opts.mode === 'channel' ? { channelReadBackend: 'graph' as const } : {}),
             pollIntervalMs: opts.pollIntervalMs ?? 12_000,
         };
         this.mode = opts.mode ?? 'graph';
@@ -114,9 +120,9 @@ export class TeamsBot implements MessagingConnector {
             onTokenRefresh: opts.auth?.acquireToken
                 ? signal => opts.auth!.acquireToken!(AbortSignal.any([this.authLifetime.signal,
                     ...(signal ? [signal] : [])]), true)
-                : this.mode === 'mcp' || opts.auth?.bearerToken
+                : this.mode !== 'graph' || opts.auth?.bearerToken
                 ? opts.auth?.onTokenRefresh : () => this.acquireAzureCliToken(true),
-            acquireToken: opts.auth?.acquireToken ?? (opts.auth?.bearerToken || this.mode === 'mcp'
+            acquireToken: opts.auth?.acquireToken ?? (opts.auth?.bearerToken || this.mode !== 'graph'
                 ? undefined : signal => this.acquireAzureCliToken(false, signal)),
             account: opts.auth?.account,
         });
@@ -147,7 +153,7 @@ export class TeamsBot implements MessagingConnector {
                     this.azureCliCredential = new TeamsAzureCliCredential('https://graph.microsoft.com');
                     token = await this.acquireAzureCliToken();
                 } else {
-                    throw new Error('Teams MCP requires explicit OAuth authentication');
+                    throw new Error('Teams channel/MCP mode requires explicit OAuth authentication');
                 }
             } catch (err: any) {
                 if (lifecycle !== this.lifecycle) return;
@@ -186,8 +192,8 @@ export class TeamsBot implements MessagingConnector {
             if (this.mode === 'graph' && !this.opts.teamId && this.transport instanceof GraphTransport) {
                 const chatId = (this.transport as GraphTransport).getChatId();
                 if (chatId) this._channelId = chatId;
-            } else if (this.mode === 'mcp' && !this.opts.teamId && this.transport instanceof McpTransport) {
-                const chatId = (this.transport as McpTransport).getChatId();
+            } else if (this.mode !== 'graph' && !this.opts.teamId && this.transport instanceof ChannelTransport) {
+                const chatId = (this.transport as ChannelTransport).getChatId();
                 if (chatId) this._channelId = chatId;
             }
 
@@ -332,7 +338,7 @@ export class TeamsBot implements MessagingConnector {
         if (this._channelId !== channelId) {
             if (this.opts.enableTrouter) this._lastSeenTimestamp = null;
             this._channelBatchPolling = false;
-            this._channelBaselineTime = this.mode === 'mcp' && this.opts.teamId
+            this._channelBaselineTime = this.mode !== 'graph' && this.opts.teamId
                 && this._status === 'connected' && (this.opts.enableTrouter || this.opts.pollChannelReplies?.()
                     || this.opts.channelReadBackend === 'graph')
                 ? Date.now() : null;
@@ -394,7 +400,7 @@ export class TeamsBot implements MessagingConnector {
             return;
         }
         if (this._pollTimer) return;
-        if (this.mode === 'mcp' && this.opts.teamId && this._channelId
+        if (this.mode !== 'graph' && this.opts.teamId && this._channelId
             && (this.opts.enableTrouter || this.opts.pollChannelReplies?.()
                 || this.opts.channelReadBackend === 'graph')) this._channelBaselineTime = Date.now();
         this._channelReplyBaselineTime = this.opts.pollChannelReplies?.() ? this._channelBaselineTime : null;
@@ -545,7 +551,7 @@ export class TeamsBot implements MessagingConnector {
                     ? { kind: 'channel', teamId: this.opts.teamId, channelId: message.channelId }
                     : { kind: 'chat', chatId: message.channelId },
                 messageId: message.messageId, rootMessageId: message.replyToMessageId,
-                backend: this.opts.teamId && this.opts.channelReadBackend === 'graph' ? 'graph' : this.mode,
+                backend: this.opts.teamId && this.opts.channelReadBackend === 'graph' ? 'graph' : this.mode === 'channel' ? 'graph' : this.mode,
                 connectionId: this.transport.connectionId,
             };
         }
@@ -577,7 +583,7 @@ export class TeamsBot implements MessagingConnector {
                 const notProvenPostStart = !(timestamp > baseline);
                 const trackedReply = !!msg.replyToMessageId
                     && (this.opts.channelThreadRoots?.(msg.channelId).includes(msg.replyToMessageId)
-                        || (this.transport instanceof McpTransport
+                        || (this.transport instanceof ChannelTransport
                             && this.transport.hasDiscoveredRoot(msg.channelId, msg.replyToMessageId)));
                 const historicalSelectionReplay = trackedReply
                     && Number.isFinite(timestamp)
@@ -735,7 +741,7 @@ export class TeamsBot implements MessagingConnector {
     private async refreshToken(): Promise<boolean> {
         const refreshFn = this.opts.auth?.acquireToken
             ? () => this.opts.auth!.acquireToken!(this.authLifetime.signal, true)
-            : this.mode === 'mcp' || this.opts.auth?.bearerToken ? this.opts.auth?.onTokenRefresh
+            : this.mode !== 'graph' || this.opts.auth?.bearerToken ? this.opts.auth?.onTokenRefresh
             : () => this.acquireAzureCliToken(true);
         if (!refreshFn || this._refreshingToken) return false;
 

@@ -94,27 +94,24 @@ native cancellation and manager removal; holder sessions release removed entries
 Late poll/SSE results cannot restore retired cards or retry them. Cancellation
 failures expose a scoped retry action.
 
-### Teams channel connection
+### Teams messaging and native MCP authentication
 
-Normal CoC's Admin → Connections card registers the global `Microsoft Teams` HTTP
-MCP endpoint in `~/.copilot/mcp-config.json`. Native `TeamsOAuthCredential` owns
-browser sign-in, verified identity and token acquisition; the server returns its
-authorization URL and records pending/completed/failed state. Successful sign-in
-requires MCP `initialize` and `tools/list` verification. Rust stores refresh
-credentials in the OS vault. TypeScript stores only account/configuration metadata
-under the host data directory; it does not import Copilot cache credentials.
+Normal Admin → Connections configures messaging `tenantId` and optional `clientId` in
+`teams-messaging.json`. Its Graph-mode `TeamsOAuthCredential` owns selected-account
+sign-in, Graph consent and renewal independently of any MCP endpoint or credential.
+The shared pending-flow lifecycle labels messaging requests `Teams messaging`; its
+server-side native completion owns success. Messaging settings never mutate MCP config.
+See [channel routing](server-architecture.md#teams-connection-routing-and-consent).
 
-The card checks `teamsOAuthAvailable` and native `authStatus`. The manager shares
-one host/resource credential owner with sign-in and chat callers. Every MCP HTTP
-request acquires a native token, including demand renewal and explicit HTTP401
-renewal. The configured endpoint requires a concrete tenant; sign-in requests
-`openid`, `profile`, `offline_access` and the Teams resource scope.
-
-Configuration is server-wide; inbound `TeamsCommandRouter` lets each sender select
-a registered workspace. The container's self-chat relay shares its native owner
-with its auth controller, uses server-side sign-in/status polling, and deletes
-only its SDK credentials on logout. Native cancellation/disposal prevents late
-sign-in, connection or request publication.
+The separately configured `Microsoft Teams` MCP integration uses a host/resource
+credential owner shared by sign-in and AI tool callers. Native MCP sign-in verifies
+`initialize` and `tools/list` before account publication. Each MCP HTTP request acquires
+a native token, including demand renewal and explicit HTTP401 renewal. Its HTTPS
+endpoint requires a concrete tenant; sign-in requests identity and Teams resource scopes.
+Rust stores refresh credentials in the OS vault; TypeScript stores account metadata under
+`dataDir/teams-auth/<fingerprint>`. Copilot-cache credentials are never imported.
+Cancellation/disposal prevents late sign-in, connection or request publication.
+Container self-chat authentication retains its separate native owner and lifecycle.
 
 ### Teams MCP in Copilot sessions
 

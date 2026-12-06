@@ -169,7 +169,7 @@ describe('Graph channel credentials', () => {
         } });
         const error = await credentials.get(new AbortController().signal).catch(error => error);
         expect(error).toMatchObject({ backend: 'graph', code: 'authentication', outcome: 'not-attempted' });
-        expect(error.message).toContain('run az login on the server host with the MCP reader account, then reconnect');
+        expect(error.message).toContain('authenticate the selected messaging account and reconnect');
         expect(error.message).not.toContain('sensitive provider response');
         expect(error.message).not.toContain('ChannelMessage.Read.All');
     });
@@ -191,7 +191,7 @@ describe('Graph channel credentials', () => {
     it('requires a readable MCP identity before acquiring Graph credentials', async () => {
         const acquireToken = vi.fn(async () => token());
         await expect(new GraphCredentialStore(undefined, { acquireToken }).get(new AbortController().signal))
-            .rejects.toThrow('MCP reader tenant/object identity');
+            .rejects.toThrow('selected messaging tenant/object identity');
         expect(acquireToken).not.toHaveBeenCalled();
     });
 

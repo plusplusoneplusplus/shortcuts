@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 /**
  * GraphClient — send and receive Teams messages via Microsoft Graph API.
  *
@@ -13,6 +14,8 @@
 export interface GraphClientOptions {
     /** Bearer token for Microsoft Graph API. */
     bearerToken: string;
+    signal?: AbortSignal;
+    acquireToken?: (signal: AbortSignal, forceRefresh?: boolean) => Promise<string>;
     /** Team ID (GUID). */
     teamId?: string;
     /** Channel ID (e.g., "19:...@thread.tacv2"). */
@@ -100,7 +103,7 @@ export class GraphClient {
     private chatId: string | null;
     private _meCache: { id: string; displayName: string } | null = null;
 
-    constructor(opts: GraphClientOptions) {
+    constructor(private readonly opts: GraphClientOptions) {
         this.graphBase = opts.graphBaseUrl?.replace(/\/$/, '') ?? 'https://graph.microsoft.com/v1.0';
         this.bearerToken = opts.bearerToken;
         this.teamId = opts.teamId ?? null;
@@ -222,10 +225,38 @@ export class GraphClient {
     // ── Team/Channel discovery & creation ─────────────────────
 
     /** List teams the authenticated user has joined. */
-    async listJoinedTeams(): Promise<GraphTeam[]> {
-        const url = `${this.graphBase}/me/joinedTeams`;
-        const data = await this.get<{ value: GraphTeam[] }>(url);
-        return data.value ?? [];
+    async listJoinedTeams(signal?: AbortSignal): Promise<GraphTeam[]> {
+        return this.listCollection(`${this.graphBase}/me/joinedTeams`, signal);
+    }
+
+    private async listCollection<T>(collection: string, signal?: AbortSignal): Promise<T[]> {
+        const values: T[] = [];
+        const visited = new Set<string>();
+        let next: string | undefined = collection;
+        while (next) {
+            const url = new URL(next);
+            const expected = new URL(collection);
+            if (url.origin !== expected.origin || url.pathname !== expected.pathname || url.username || url.password
+                || url.hash || visited.has(url.href) || visited.size >= 100) throw new GraphProtocolError();
+            visited.add(url.href);
+            const page: { value: T[]; '@odata.nextLink'?: string } = await this.get(url.href, signal);
+            if (!Array.isArray(page.value) || (page['@odata.nextLink'] !== undefined
+                && (typeof page['@odata.nextLink'] !== 'string' || !page['@odata.nextLink']))) throw new GraphProtocolError();
+            values.push(...page.value);
+            next = page['@odata.nextLink'];
+        }
+        return values;
+    }
+
+    /** Fresh complete membership proof for IC3 sends; never creates a chat. */
+    async verifyChat(chatId: string, signal: AbortSignal): Promise<{ chatId: string; chatType: string; memberIds: string[] }> {
+        const collection = `${this.graphBase}/chats/${encodeURIComponent(chatId)}`;
+        const chat = await this.get<{ id: string; chatType: string }>(collection, signal);
+        const members = await this.listCollection<{ userId: string }>(`${collection}/members`, signal);
+        if (chat.id !== chatId || typeof chat.chatType !== 'string' || members.some(m => typeof m.userId !== 'string')) {
+            throw new GraphProtocolError();
+        }
+        return { chatId: chat.id, chatType: chat.chatType, memberIds: members.map(m => m.userId) };
     }
 
     /** Find a team by display name (case-insensitive). */
@@ -245,7 +276,7 @@ export class GraphClient {
             displayName,
             description: description ?? `CoC Teams bridge — ${displayName}`,
         };
-        const res = await fetch(url, {
+        const res = await this.request(url, {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${this.bearerToken}`,
@@ -258,45 +289,42 @@ export class GraphClient {
             // Async creation — extract team ID from Content-Location header
             const location = res.headers.get('Content-Location') ?? '';
             const match = location.match(/teams\('([^']+)'\)/);
-            if (match) return match[1];
+            if (match) {
+                await this.waitForTeamCreation(res.headers.get('Location') ?? location);
+                return match[1];
+            }
             // Fallback: poll teamsAsyncOperation from location header
-            const teamId = await this.waitForTeamCreation(res.headers.get('Location'));
+            const teamId = await this.waitForTeamCreation(res.headers.get('Location') ?? res.headers.get('Content-Location'));
             if (teamId) return teamId;
             throw new Error('Team creation accepted but could not determine team ID');
         }
 
         if (!res.ok) {
-            const text = await res.text().catch(() => '');
-            throw new Error(`Graph API create team ${res.status}: ${text}`);
+            await res.body?.cancel();
+            throw new GraphHttpError(res.status, res.headers.get('Retry-After'), `Graph API create team ${res.status}`);
         }
 
         const data = await res.json() as GraphTeam;
+        this.opts.signal?.throwIfAborted();
+        if (!data || typeof data.id !== 'string' || !data.id.trim()) throw new GraphProtocolError();
         return data.id;
     }
 
     /** Wait for async team creation to complete. */
     private async waitForTeamCreation(operationUrl: string | null): Promise<string | null> {
-        if (!operationUrl) return null;
-        const maxAttempts = 30;
-        for (let i = 0; i < maxAttempts; i++) {
-            await new Promise(r => setTimeout(r, 2000));
-            try {
-                const res = await fetch(operationUrl, {
-                    headers: { 'Authorization': `Bearer ${this.bearerToken}` },
-                });
-                if (!res.ok) continue;
-                const data = await res.json() as { status: string; targetResourceId?: string };
-                if (data.status === 'succeeded' && data.targetResourceId) {
-                    return data.targetResourceId;
-                }
-                if (data.status === 'failed') {
-                    throw new Error('Team creation failed');
-                }
-            } catch (e: any) {
-                if (e.message === 'Team creation failed') throw e;
-            }
+        if (!operationUrl) throw new GraphProtocolError();
+        const url = new URL(operationUrl, this.graphBase + '/');
+        if (url.origin !== new URL(this.graphBase).origin || url.username || url.password || url.hash
+            || !/^\/v1\.0\/teams(?:\('[^']+'\)|\/[^/]+)\/operations(?:\('[^']+'\)|\/[^/]+)$/.test(url.pathname)) {
+            throw new GraphProtocolError();
         }
-        return null;
+        for (let i = 0; i < 30; i++) {
+            await delay(2000, undefined, { signal: this.opts.signal });
+            const data = await this.get<{ status: string; targetResourceId?: string }>(url.href);
+            if (data.status === 'succeeded') return data.targetResourceId ?? null;
+            if (data.status === 'failed') throw new Error('Team creation failed');
+        }
+        throw new Error('Team provisioning timed out; reconnect to resolve the existing team');
     }
 
     /** Find a channel by display name within the configured team. */
@@ -311,7 +339,7 @@ export class GraphClient {
     async createChannel(displayName: string, teamId?: string, description?: string): Promise<string> {
         const tid = teamId ?? this.teamId;
         if (!tid) throw new Error('No teamId configured');
-        const url = `${this.graphBase}/teams/${tid}/channels`;
+        const url = `${this.graphBase}/teams/${encodeURIComponent(tid)}/channels`;
         const res = await this.post(url, {
             displayName,
             description: description ?? `CoC bridge channel — ${displayName}`,
@@ -324,28 +352,24 @@ export class GraphClient {
      * Updates internal teamId and channelId.
      * Returns the resolved IDs.
      */
-    async resolveOrCreateTeamAndChannel(teamName: string, channelName: string): Promise<{ teamId: string; channelId: string }> {
-        let team = await this.findTeamByName(teamName);
-        if (!team) {
-            console.log(`[graph-client] Team "${teamName}" not found, creating...`);
-            const teamId = await this.createTeam(teamName);
-            // Wait a moment for team to be provisioned
-            await new Promise(r => setTimeout(r, 3000));
-            this.teamId = teamId;
-        } else {
-            this.teamId = team.id;
-        }
-
-        let channel = await this.findChannelByName(channelName, this.teamId!);
-        if (!channel) {
-            console.log(`[graph-client] Channel "${channelName}" not found, creating...`);
-            const channelId = await this.createChannel(channelName, this.teamId!);
-            this.channelId = channelId;
-        } else {
-            this.channelId = channel.id;
-        }
-
-        return { teamId: this.teamId!, channelId: this.channelId! };
+    async resolveOrCreateTeamAndChannel(teamName: string, channelName: string,
+        saved?: { teamId?: string; channelId?: string }): Promise<{ teamId: string; channelId: string }> {
+        const select = (items: Array<{ id: string; displayName: string }>, name: string, id?: string) => {
+            if (items.some(item => !item || typeof item.id !== 'string' || !item.id
+                || typeof item.displayName !== 'string')) throw new GraphProtocolError();
+            const matches = items.filter(item => item.displayName.toLowerCase() === name.toLowerCase());
+            const pinned = matches.find(item => item.id === id);
+            if (!pinned && matches.length > 1) throw new Error('Multiple Teams targets match the configured name');
+            return pinned ?? matches[0];
+        };
+        const team = select(await this.listJoinedTeams(), teamName, saved?.teamId);
+        this.teamId = team?.id ?? await this.createTeam(teamName);
+        this.opts.signal?.throwIfAborted();
+        const channel = select(await this.listChannels(this.teamId), channelName,
+            team?.id === saved?.teamId ? saved?.channelId : undefined);
+        this.channelId = channel?.id ?? await this.createChannel(channelName, this.teamId);
+        this.opts.signal?.throwIfAborted();
+        return { teamId: this.teamId, channelId: this.channelId };
     }
 
     // ── Messaging ─────────────────────────────────────────────
@@ -435,7 +459,7 @@ export class GraphClient {
         const signal = options?.signal ?? AbortSignal.timeout(5_000);
         try {
             signal.throwIfAborted();
-            const response = await fetch(url, {
+            const response = await this.request(url, {
                 method: 'POST',
                 headers: {
                     'Authorization': 'Bearer ' + this.bearerToken,
@@ -509,12 +533,10 @@ export class GraphClient {
     }
 
     /** List channels in the team. */
-    async listChannels(teamId?: string): Promise<Array<{ id: string; displayName: string }>> {
+    async listChannels(teamId?: string, signal?: AbortSignal): Promise<GraphChannel[]> {
         const tid = teamId ?? this.teamId;
         if (!tid) throw new Error('No teamId configured');
-        const url = `${this.graphBase}/teams/${tid}/channels`;
-        const data = await this.get<{ value: Array<{ id: string; displayName: string }> }>(url);
-        return data.value ?? [];
+        return this.listCollection(`${this.graphBase}/teams/${encodeURIComponent(tid)}/channels`, signal);
     }
 
     /** Verify connectivity by fetching team info. */
@@ -524,9 +546,28 @@ export class GraphClient {
         await this.get(url);
     }
 
+    private async request(url: string, init: RequestInit): Promise<Response> {
+        const signal = AbortSignal.any([...(this.opts.signal ? [this.opts.signal] : []),
+            ...(init.signal ? [init.signal] : []), AbortSignal.timeout(120_000)]);
+        signal.throwIfAborted();
+        if (this.opts.acquireToken) this.bearerToken = await this.opts.acquireToken(signal);
+        signal.throwIfAborted();
+        const send = () => fetch(url, { ...init, signal, redirect: 'error',
+            headers: { ...init.headers, Authorization: `Bearer ${this.bearerToken}` } });
+        let response = await send();
+        if (response.status === 401 && this.opts.acquireToken) {
+            await response.body?.cancel();
+            this.bearerToken = await this.opts.acquireToken(signal, true);
+            signal.throwIfAborted();
+            response = await send();
+        }
+        signal.throwIfAborted();
+        return response;
+    }
+
     private async post(url: string, body: unknown, signal?: AbortSignal): Promise<GraphMessage> {
         signal?.throwIfAborted();
-        const res = await fetch(url, {
+        const res = await this.request(url, {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${this.bearerToken}`,
@@ -550,7 +591,7 @@ export class GraphClient {
     }
 
     private async get<T>(url: string, signal?: AbortSignal): Promise<T> {
-        const res = await fetch(url, {
+        const res = await this.request(url, {
             method: 'GET',
             ...(signal ? { signal } : {}),
             headers: { 'Authorization': `Bearer ${this.bearerToken}` },
@@ -559,6 +600,8 @@ export class GraphClient {
             await res.body?.cancel();
             throw new GraphHttpError(res.status, res.headers?.get('Retry-After'), `Graph API GET ${res.status}`);
         }
-        return await res.json() as T;
+        const value = await res.json() as T;
+        (signal ?? this.opts.signal)?.throwIfAborted();
+        return value;
     }
 }

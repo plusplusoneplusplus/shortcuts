@@ -31,10 +31,11 @@ export interface InboundTeamsMessage {
 
 /**
  * Transport mode for the Teams bot.
+ * - 'channel': Graph channel reads with the ID/thread scanner and routed Graph/IC3 operations; explicit authentication.
  * - 'graph': Use Microsoft Graph API directly (works with az login tokens). Primary/recommended.
  * - 'mcp': Use the Teams MCP server (requires McpServers.Teams.All — preauthorized apps only).
  */
-export type TeamsTransportMode = 'graph' | 'mcp';
+export type TeamsTransportMode = 'graph' | 'mcp' | 'channel';
 
 export interface TeamsBotOptions {
     /** Opt in to inline images on hybrid Graph channel reads; default consumers remain text-only. */
@@ -51,11 +52,12 @@ export interface TeamsBotOptions {
     graphOutboundOptions?: GraphOutboundOptions;
     /** MCP discovery with authoritative Graph channel reads; MCP is the standalone default. */
     channelReadBackend?: 'mcp' | 'graph';
-    /** Read consent is validated separately from outbound consent against the same MCP account. */
+    /** Read consent is validated separately from outbound consent against the same selected account. */
     graphReadOptions?: GraphOutboundOptions;
     /**
      * Transport mode (default: 'graph').
-     * - 'graph': Uses Graph API with native Azure CLI auth or an explicit bearer token.
+     * - 'channel': Graph channel reads with the ID/thread scanner and routed Graph/IC3 operations; explicit authentication.
+ * - 'graph': Uses Graph API with native Azure CLI auth or an explicit bearer token.
      * - 'mcp': Uses Teams MCP server. Requires mcpServerUrl + preauthorized app.
      */
     mode?: TeamsTransportMode;

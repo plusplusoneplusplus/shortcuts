@@ -8,6 +8,7 @@ export type { TeamsTrouterOptions, TrouterWake, TrouterMessageUpdate, TrouterSta
 export { McpClient } from './mcp/mcp-client';
 export { GraphClient } from './graph/graph-client';
 export { GraphTransport } from './graph/transport-graph';
+export { ChannelTransport } from './channel-transport';
 export { McpTransport } from './mcp/transport-mcp';
 export { Ic3DirectMessageClient, TeamsIc3SendError } from './ic3/ic3-direct-message';
 export { Ic3ReactionClient } from './ic3/ic3-reaction';

@@ -12,7 +12,7 @@ for (const width of [390, 1440]) {
             let status = {
                 enabled: true, status: 'disconnected', error: null, authStatus: 'authenticated',
                 oauthAvailable: true, teamsOAuthAvailable: true,
-                serverUrl: `https://example.test/${'endpoint/'.repeat(20)}teams`,
+                tenantId: '11111111-1111-4111-8111-111111111111',
                 teamName: 'Engineering', channelName: 'CoC-Desktop', botName: 'CoC',
                 enableTrouter: false, ic3Region: null,
                 teamsBridgeObservabilityEnabled: true,
@@ -39,7 +39,7 @@ for (const width of [390, 1440]) {
 
             await page.goto(`${serverUrl}/#admin/messaging`);
             const card = page.getByTestId('teams-connection-card');
-            await expect(card.getByLabel('Teams MCP server URL')).toHaveValue(status.serverUrl);
+            await expect(card.getByLabel('Tenant ID')).toHaveValue(status.tenantId);
             await page.evaluate(value => document.documentElement.setAttribute('data-theme', value), theme);
 
             const advanced = card.locator('.ar-teams-advanced');
@@ -50,8 +50,8 @@ for (const width of [390, 1440]) {
             await expect(card.getByRole('button', { name: 'Reconnect', exact: true })).toBeEnabled();
 
             const body = await card.locator('.ar-teams').boundingBox();
-            const endpoint = await card.getByLabel('Teams MCP server URL').boundingBox();
-            const save = await card.getByRole('button', { name: 'Save MCP endpoint' }).boundingBox();
+            const endpoint = await card.getByLabel('Tenant ID').boundingBox();
+            const save = await card.getByRole('button', { name: 'Save account settings' }).boundingBox();
             expect(endpoint!.x).toBeGreaterThan(body!.x);
             expect(save!.width).toBeLessThan(body!.width * 0.7);
             expect(await card.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);

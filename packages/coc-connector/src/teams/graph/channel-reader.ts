@@ -45,11 +45,11 @@ export class GraphChannelReader {
             if (error instanceof GraphHttpError) {
                 if (error.status === 401) {
                     throw new GraphHttpError(401, undefined,
-                        'Graph channel read authentication rejected (HTTP 401); sign in on the server host with the configured MCP account and reconnect');
+                        'Graph channel read authentication rejected (HTTP 401); sign in on the server host with the selected messaging account and reconnect');
                 }
                 if (error.status === 403) {
                     throw new GraphHttpError(403, undefined,
-                        'Graph channel read denied (HTTP 403); verify delegated ChannelMessage.Read.All consent and channel membership for the configured MCP account, then reconnect');
+                        'Graph channel read denied (HTTP 403); verify delegated ChannelMessage.Read.All consent and channel membership for the selected messaging account, then reconnect');
                 }
                 throw error;
             }

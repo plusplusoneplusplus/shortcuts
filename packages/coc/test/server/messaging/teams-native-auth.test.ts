@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { TeamsOAuthCredential } from '@plusplusoneplusplus/coc-connector/teams';
 import { buildTeamsMcpAuthHandler, disposeTeamsOAuthCredentials, getTeamsOAuthCredential,
-    teamsNativeAuthStatus } from '../../../src/server/messaging/teams-native-auth';
+    teamsNativeAuthStatus, getTeamsMessagingCredential, disposeTeamsMessagingCredentials } from '../../../src/server/messaging/teams-native-auth';
 
 vi.mock('@plusplusoneplusplus/coc-connector/teams', async importOriginal => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-connector/teams')>(),
@@ -24,10 +24,28 @@ const serverUrl = 'https://resource.example/tenants/11111111-1111-4111-8111-1111
 afterEach(() => {
     disposeTeamsOAuthCredentials(dataDir);
     disposeTeamsOAuthCredentials(otherDir);
+    disposeTeamsMessagingCredentials(dataDir);
+    disposeTeamsMessagingCredentials(otherDir);
     vi.clearAllMocks();
 });
 
 describe('host-owned Teams native credentials', () => {
+    it('isolates messaging credentials from MCP endpoints, hosts, tenants and clients', () => {
+        const tenant = '11111111-1111-4111-8111-111111111111';
+        const first = getTeamsMessagingCredential(dataDir, tenant);
+        const mcp = getTeamsOAuthCredential(dataDir, serverUrl);
+        expect(getTeamsMessagingCredential(dataDir, tenant)).toBe(first);
+        expect(mcp).not.toBe(first);
+        expect(getTeamsMessagingCredential(otherDir, tenant)).not.toBe(first);
+        expect(getTeamsMessagingCredential(dataDir, '22222222-2222-4222-8222-222222222222')).not.toBe(first);
+        expect(getTeamsMessagingCredential(dataDir, tenant, '33333333-3333-4333-8333-333333333333')).not.toBe(first);
+        expect(TeamsOAuthCredential).toHaveBeenCalledWith(expect.objectContaining({ mode: 'graph', tenantId: tenant,
+            scope: expect.stringContaining('https://graph.microsoft.com/Team.Create') }));
+        disposeTeamsMessagingCredentials(dataDir);
+        expect(first.dispose).toHaveBeenCalledOnce();
+        expect(mcp.dispose).not.toHaveBeenCalled();
+    });
+
     it('shares one owner across callers while isolating hosts and resource endpoints', () => {
         const first = getTeamsOAuthCredential(dataDir, serverUrl);
         expect(getTeamsOAuthCredential(dataDir, serverUrl)).toBe(first);

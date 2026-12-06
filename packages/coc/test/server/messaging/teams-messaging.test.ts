@@ -14,13 +14,14 @@ import { TeamsMessagingManager, defaultTeamsChannelName } from '../../../src/ser
 import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-router';
 import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '../../../src/server/messaging/teams-answer-format';
 import { getRepoDataPath } from '../../../src/server/paths';
-import { McpClient, TeamsBot, TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
+import { McpClient, GraphClient, TeamsBot, TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
 import { McpOauthManager } from '../../../src/server/mcp-oauth/mcp-oauth-manager';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from '../../../src/server/messaging/teams-answer-relay';
-import { getTeamsOAuthCredential } from '../../../src/server/messaging/teams-native-auth';
+import { getTeamsOAuthCredential, getTeamsMessagingCredential } from '../../../src/server/messaging/teams-native-auth';
 
 const nativeCredential = vi.hoisted(() => ({
-    getToken: vi.fn().mockResolvedValue('fake-mcp-token-abc'),
+    getToken: vi.fn().mockResolvedValue('fake-graph-token-abc'),
+    getStatus: vi.fn(() => 'authenticated'),
     getAccount: vi.fn().mockReturnValue({ tenantId: 'fixture-tenant', objectId: 'fixture-object' }),
     beginBrowser: vi.fn().mockResolvedValue({ authorizationUrl: 'https://login.example.test/authorize' }),
     wait: vi.fn(() => new Promise<void>(() => {})),
@@ -28,6 +29,9 @@ const nativeCredential = vi.hoisted(() => ({
 }));
 vi.mock('../../../src/server/messaging/teams-native-auth', () => ({
     getTeamsOAuthCredential: vi.fn(() => nativeCredential),
+    getTeamsMessagingCredential: vi.fn(() => nativeCredential),
+    disposeTeamsMessagingCredentials: vi.fn(),
+    TEAMS_MESSAGING_AUTH: 'teams-messaging',
     teamsNativeAuthStatus: vi.fn(() => 'authenticated'),
     disposeTeamsOAuthCredentials: vi.fn(),
 }));
@@ -155,6 +159,19 @@ describe('TeamsMessagingManager', () => {
         expect(saved.botName).toBe('TestBot');
     });
 
+    it('normalizes the optional default client and disconnects on auth changes', async () => {
+        await manager.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111', clientId: '' });
+        expect(manager.getStatus().clientId).toBeNull();
+        expect(manager.getMessagingCredential()).toBe(nativeCredential);
+        expect(getTeamsMessagingCredential).toHaveBeenLastCalledWith(tmpDir, '11111111-1111-4111-8111-111111111111', undefined);
+        const disconnect = vi.spyOn(manager, 'disconnect');
+        await manager.updateConfig({ clientId: '22222222-2222-4222-8222-222222222222' });
+        expect(disconnect).toHaveBeenCalledOnce();
+        for (const patch of [{ tenantId: 'organizations' }, { clientId: 'invalid' }, { tenantId: null }]) {
+            await expect(manager.updateConfig(patch as any)).rejects.toThrow('GUID');
+        }
+    });
+
     it('excludes removed settings from status and subsequent saves', async () => {
         const configPath = path.join(tmpDir, 'teams-messaging.json');
         fs.writeFileSync(configPath, JSON.stringify({ enabled: false, enableIc3ChatSend: false }));
@@ -173,7 +190,7 @@ describe('TeamsMessagingManager', () => {
         };
         const body = { content: 'plain <text>', contentType: 'text' as const };
         await expect(m2.sendDirectMessage(destination, body)).rejects.toMatchObject({ outcome: 'not-attempted' });
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         await m2.connect();
         expect(vi.mocked(TeamsBot).mock.lastCall![0].operationRoutes?.chatSend).toBe('ic3');
@@ -210,17 +227,17 @@ describe('TeamsMessagingManager', () => {
         restored.setMessageHandler(async () => {});
         expect(restored.getStatus().outboundBackend).toBe('graph');
         expect(restored.getStatus().channelReadBackend).toBe('graph');
-        await restored.configureServer('https://example.test/teams');
+        await restored.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await restored.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         expect(new TeamsMessagingManager(tmpDir).getStatus().outboundBackend).toBe('graph');
         await restored.connect();
         const options = vi.mocked(TeamsBot).mock.lastCall![0];
-        expect(options.mode).toBe('mcp');
+        expect(options.mode).toBe('channel');
         expect(options.channelReadBackend).toBe('graph');
-        expect(options.graphReadOptions).toEqual({});
+        expect(options.graphReadOptions).toEqual({ acquireToken: expect.any(Function) });
         expect(options.pollChannelReplies?.()).toBe(false);
         expect(options.operationRoutes).toEqual({ chatSend: 'ic3', channelSend: 'graph', channelReply: 'graph' });
-        expect(options.graphOutboundOptions).toEqual({});
+        expect(options.graphOutboundOptions).toEqual({ acquireToken: expect.any(Function) });
         expect(options.enableTrouter).toBe(false);
         await restored.disconnect();
     });
@@ -249,7 +266,7 @@ describe('TeamsMessagingManager', () => {
     it.each(['amer', 'emea', 'apac', null] as const)('persists, reloads, and propagates IC3 region %s', async ic3Region => {
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home') });
         m2.setMessageHandler(async () => {});
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel', ic3Region });
         expect(JSON.parse(fs.readFileSync(path.join(tmpDir, 'teams-messaging.json'), 'utf8')).ic3Region).toBe(ic3Region);
         expect(new TeamsMessagingManager(tmpDir).getStatus().ic3Region).toBe(ic3Region);
@@ -268,7 +285,7 @@ describe('TeamsMessagingManager', () => {
     it('persists opt-in, passes it to the consumer, and requires reconnect on changes', async () => {
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home') });
         m2.setMessageHandler(async () => {});
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         await m2.connect();
         expect(vi.mocked(TeamsBot).mock.lastCall![0].enableTrouter).toBe(false);
@@ -325,14 +342,16 @@ describe('TeamsMessagingManager', () => {
         expect(status.error).toBe('Teams integration is disabled');
     });
 
-    it('connect resolves team/channel and starts bot', async () => {
-        // Prepare a writable home dir for MCP config test
+    it.each([false, true])('connects through Graph with no MCP dependency (unavailable endpoint=%s)', async unavailable => {
         const fakeHome = path.join(tmpDir, 'fakehome');
         fs.mkdirSync(path.join(fakeHome, '.copilot'), { recursive: true });
+        const mcpPath = path.join(fakeHome, '.copilot', 'mcp-config.json');
+        const mcpConfig = JSON.stringify({ mcpServers: { 'Microsoft Teams': { type: 'http', url: 'https://unavailable.invalid/mcp' } } });
+        if (unavailable) fs.writeFileSync(mcpPath, mcpConfig);
 
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir: fakeHome });
         m2.setMessageHandler(async () => {});
-        await m2.configureServer('https://example.test/servers/mcp_TeamsServer');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         await m2.connect();
 
@@ -342,18 +361,16 @@ describe('TeamsMessagingManager', () => {
         expect(status.status).toBe('connected');
         expect(status.ic3Region).toBeNull();
 
-        // Verify MCP config was written
-        const mcpConfig = path.join(fakeHome, '.copilot', 'mcp-config.json');
-        expect(fs.existsSync(mcpConfig)).toBe(true);
-        const mcpData = JSON.parse(fs.readFileSync(mcpConfig, 'utf-8'));
-        expect(mcpData.mcpServers?.['Microsoft Teams']).toBeDefined();
-        expect(mcpData.mcpServers['Microsoft Teams'].type).toBe('http');
-        expect(getTeamsOAuthCredential).toHaveBeenCalledWith(tmpDir, 'https://example.test/servers/mcp_TeamsServer');
+        expect(fs.existsSync(mcpPath)).toBe(unavailable);
+        if (unavailable) expect(fs.readFileSync(mcpPath, 'utf8')).toBe(mcpConfig);
+        expect(getTeamsMessagingCredential).toHaveBeenCalledWith(tmpDir, '11111111-1111-4111-8111-111111111111', undefined);
+        expect(getTeamsOAuthCredential).not.toHaveBeenCalled();
+        expect(McpClient).not.toHaveBeenCalled();
         const botOptions = vi.mocked(TeamsBot).mock.lastCall?.[0];
         expect(botOptions?.ic3DirectMessageOptions).toEqual({ region: undefined });
         expect(botOptions?.auth?.acquireToken).toBeDefined();
         const signal = new AbortController().signal;
-        await expect(botOptions!.auth!.acquireToken!(signal, true)).resolves.toBe('fake-mcp-token-abc');
+        await expect(botOptions!.auth!.acquireToken!(signal, true)).resolves.toBe('fake-graph-token-abc');
         expect(nativeCredential.getToken).toHaveBeenLastCalledWith(signal, true);
         botOptions?.onError?.('Polling unavailable');
         expect(m2.getStatus().error).toBe('Polling unavailable');
@@ -372,7 +389,7 @@ describe('TeamsMessagingManager', () => {
         } as unknown as TeamsAnswerRelay);
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         try {
-            await m2.configureServer('https://example.test/teams');
+            await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
             await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
             if (typed) {
                 await expect(m2.connect()).resolves.toBeUndefined();
@@ -402,7 +419,7 @@ describe('TeamsMessagingManager', () => {
             dataDir: tmpDir,
         });
         m2.setMessageHandler(msg => router.handle(msg));
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         await m2.connect();
         const bot = vi.mocked(TeamsBot).mock.results.at(-1)!.value;
@@ -449,7 +466,7 @@ describe('TeamsMessagingManager', () => {
         const fakeHome = path.join(tmpDir, 'reaction-home');
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir: fakeHome });
         m2.setMessageHandler(async () => {});
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         await m2.connect();
         const bot = vi.mocked(TeamsBot).mock.results.at(-1)!.value;
@@ -470,7 +487,7 @@ describe('TeamsMessagingManager', () => {
 
         const first = makeManager();
         first.setMessageHandler(async () => {});
-        await first.configureServer('https://example.test/teams');
+        await first.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await first.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         await first.connect();
         expect(first.getAttemptHistory()).toMatchObject([{
@@ -499,7 +516,7 @@ describe('TeamsMessagingManager', () => {
             observe('dispatch-queued');
             m2.recordEvent('reply-attempt');
         });
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         await m2.connect();
         const opts = vi.mocked(TeamsBot).mock.lastCall![0];
@@ -533,7 +550,7 @@ describe('TeamsMessagingManager', () => {
     it('closes unexpected bot lifecycle failures but keeps ordinary poll failures active', async () => {
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home'), getObservabilityEnabled: () => true });
         m2.setMessageHandler(async () => {});
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         await m2.connect();
         const first = vi.mocked(TeamsBot).mock.lastCall![0];
@@ -574,7 +591,7 @@ describe('TeamsMessagingManager', () => {
             observe('dispatch-queued');
             m2.recordEvent('reply-attempt');
         });
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         await m2.connect();
         const old = vi.mocked(TeamsBot).mock.lastCall![0];
@@ -606,11 +623,11 @@ describe('TeamsMessagingManager', () => {
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getObservabilityEnabled: () => true });
         m2.setMessageHandler(async () => {});
         await m2.updateConfig({ enabled: true });
-        await expect(m2.connect()).rejects.toThrow('Configure a global HTTP');
+        await expect(m2.connect()).rejects.toThrow('Configure the Teams messaging tenant');
         expect(m2.getAttemptHistory()?.[0]).toMatchObject({
             result: 'failed', failureCategory: 'configuration', phases: [{ stage: 'started' }],
         });
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         nativeCredential.getToken.mockRejectedValueOnce(new Error('secret-token /private/path'));
         await expect(m2.connect()).rejects.toThrow('secret-token');
         expect(m2.getStatus().status).toBe('error');
@@ -626,7 +643,7 @@ describe('TeamsMessagingManager', () => {
         const homeDir = path.join(tmpDir, 'home');
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir });
         m2.setMessageHandler(async () => {});
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         await m2.connect();
         await m2.disconnect();
@@ -638,7 +655,7 @@ describe('TeamsMessagingManager', () => {
         const homeDir = path.join(tmpDir, 'home');
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getObservabilityEnabled: () => true });
         m2.setMessageHandler(async () => {});
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true });
         let release!: (token: string) => void;
         nativeCredential.getToken.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
@@ -654,7 +671,7 @@ describe('TeamsMessagingManager', () => {
         const homeDir = path.join(tmpDir, 'home');
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getObservabilityEnabled: () => true });
         m2.setMessageHandler(async () => {});
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         let release!: (token: string) => void;
         nativeCredential.getToken.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
@@ -673,9 +690,9 @@ describe('TeamsMessagingManager', () => {
         const homeDir = path.join(tmpDir, 'home');
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getObservabilityEnabled: () => true });
         m2.setMessageHandler(async () => {});
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
-        vi.mocked(McpClient).mockImplementationOnce(function () {
+        vi.mocked(GraphClient).mockImplementationOnce(function () {
             throw new Error('private URL https://example.test/token');
         });
         await expect(m2.connect()).rejects.toThrow('private URL');
@@ -693,7 +710,7 @@ describe('TeamsMessagingManager', () => {
         const homeDir = path.join(tmpDir, 'home');
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir });
         m2.setMessageHandler(async () => {});
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         nativeCredential.getToken.mockRejectedValueOnce(new Error('OAuth required'));
         await expect(m2.connect()).rejects.toThrow('OAuth required');
@@ -704,23 +721,23 @@ describe('TeamsMessagingManager', () => {
         expect(m2.getStatus()).toMatchObject({ enabled: false, status: 'disconnected' });
     });
 
-    it('does not fabricate a Teams endpoint and rejects invalid URLs', async () => {
+    it('requires explicit messaging tenant configuration without importing MCP settings', async () => {
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home') });
         m2.setMessageHandler(async () => {});
         await m2.updateConfig({ enabled: true });
-        await expect(m2.connect()).rejects.toThrow('Configure a global HTTP');
+        await expect(m2.connect()).rejects.toThrow('Configure the Teams messaging tenant');
         expect(m2.getStatus().status).toBe('error');
-        await expect(m2.configureServer('http://example.test/teams')).rejects.toThrow('HTTPS');
+        await expect(m2.updateConfig({ tenantId: 'invalid' })).rejects.toThrow('GUID');
         expect(fs.existsSync(path.join(tmpDir, 'home', '.copilot', 'mcp-config.json'))).toBe(false);
     });
 
-    it('keeps other MCP entries when configuring Teams', async () => {
+    it('leaves MCP entries untouched when configuring messaging', async () => {
         const homeDir = path.join(tmpDir, 'home');
         fs.mkdirSync(path.join(homeDir, '.copilot'), { recursive: true });
         const configFile = path.join(homeDir, '.copilot', 'mcp-config.json');
         fs.writeFileSync(configFile, JSON.stringify({ mcpServers: { other: { type: 'stdio', command: 'tool' } } }));
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir });
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         expect(JSON.parse(fs.readFileSync(configFile, 'utf-8')).mcpServers.other.command).toBe('tool');
     });
 
@@ -728,7 +745,7 @@ describe('TeamsMessagingManager', () => {
         const homeDir = path.join(tmpDir, 'home');
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir });
         m2.setMessageHandler(async () => {});
-        await m2.configureServer('https://example.test/teams');
+        await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true });
         let release!: (token: string) => void;
         nativeCredential.getToken.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
@@ -740,12 +757,12 @@ describe('TeamsMessagingManager', () => {
         expect(m2.getStatus()).toMatchObject({ enabled: false, status: 'disconnected' });
     });
 
-    it('reports corrupt global MCP config without crashing the status endpoint', () => {
+    it('ignores corrupt MCP configuration when reading messaging status', () => {
         const homeDir = path.join(tmpDir, 'home');
         fs.mkdirSync(path.join(homeDir, '.copilot'), { recursive: true });
         fs.writeFileSync(path.join(homeDir, '.copilot', 'mcp-config.json'), '{invalid');
         expect(new TeamsMessagingManager(tmpDir, { homeDir }).getStatus()).toMatchObject({
-            status: 'error', serverUrl: null, error: expect.stringContaining('Cannot read Teams MCP configuration'),
+            status: 'disconnected', tenantId: null, error: null,
         });
     });
 
@@ -896,7 +913,7 @@ describe('Teams messaging routes (integration)', () => {
                 connectionId: 'test-connection', content: 'plain <text>', contentType: 'text',
             };
             expect((await post('/direct-message', payload)).status).toBe(409);
-            expect((await post('/server', { url: 'https://example.test/teams' })).status).toBe(200);
+            expect((await post('/config', { tenantId: '11111111-1111-4111-8111-111111111111' })).status).toBe(200);
             expect((await post('/config', {
                 enabled: true, teamName: 'TestTeam', channelName: 'TestChannel',
                 ic3Region: 'amer',
@@ -1065,7 +1082,7 @@ describe('Teams messaging routes (integration)', () => {
                 store: { getWorkspaces: vi.fn().mockResolvedValue([]) } as any,
                 enqueueChat: vi.fn(), executeFollowUp: vi.fn(),
             });
-            await manager.configureServer('https://example.test/teams');
+            await manager.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
             await manager.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
             await manager.connect();
             const bot = vi.mocked(TeamsBot).mock.results.at(-1)!.value;
@@ -1094,7 +1111,7 @@ describe('Teams messaging routes (integration)', () => {
         try {
             const routes: any[] = [];
             registerTeamsMessagingRoutes(routes, { dataDir: tmpDir });
-            expect(routes.length).toBe(10);
+            expect(routes.length).toBe(9);
             expect(routes[0].method).toBe('GET');
             expect(routes[0].pattern).toEqual(/^\/api\/messaging\/teams\/channel-binding$/);
             expect(routes[1].method).toBe('POST');
@@ -1104,10 +1121,9 @@ describe('Teams messaging routes (integration)', () => {
             expect(routes[4].pattern).toEqual(/^\/api\/messaging\/teams\/attempts$/);
             expect(routes[5].pattern).toEqual(/^\/api\/messaging\/teams\/attempts\/([^/]+)$/);
             expect(routes[6].method).toBe('POST');
-            expect(routes[6].pattern).toEqual(/^\/api\/messaging\/teams\/server$/);
-            expect(routes[7].pattern).toEqual(/^\/api\/messaging\/teams\/config$/);
-            expect(routes[8].pattern).toEqual(/^\/api\/messaging\/teams\/direct-message$/);
-            expect(routes[9].pattern).toEqual(/^\/api\/messaging\/teams\/reconnect$/);
+            expect(routes[6].pattern).toEqual(/^\/api\/messaging\/teams\/config$/);
+            expect(routes[7].pattern).toEqual(/^\/api\/messaging\/teams\/direct-message$/);
+            expect(routes[8].pattern).toEqual(/^\/api\/messaging\/teams\/reconnect$/);
         } finally {
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
@@ -1135,7 +1151,7 @@ describe('Teams messaging routes (integration)', () => {
                 if (!addr || typeof addr === 'string') throw new Error('Expected TCP address');
                 const base = `http://127.0.0.1:${addr.port}`;
                 expect((await fetch(`${base}/api/messaging/teams/auth/start`, { method: 'POST' })).status).toBe(400);
-                await manager.configureServer('https://example.test/teams');
+                await manager.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
                 const response = await fetch(`${base}/api/messaging/teams/auth/start`, { method: 'POST' });
                 expect(response.status).toBe(200);
                 const body = await response.json();
@@ -1154,7 +1170,7 @@ describe('Teams messaging routes (integration)', () => {
         }
     });
 
-    it('saves the endpoint and channel, exposes OAuth availability, and rejects disabled reconnect', async () => {
+    it('saves messaging tenant/channel settings, exposes OAuth availability, and rejects disabled reconnect', async () => {
         const { registerTeamsMessagingRoutes } = await import('../../../src/server/messaging/teams-messaging-handler');
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-api-test-'));
         const manager = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home') });
@@ -1175,8 +1191,8 @@ describe('Teams messaging routes (integration)', () => {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
             });
             expect((await (await fetch(base + '/status')).json()).channelName).toBe(defaultTeamsChannelName(os.hostname()));
-            expect((await post('/server', { url: 'http://example.test/teams' })).status).toBe(400);
-            expect((await post('/server', { url: 'https://example.test/teams' })).status).toBe(200);
+            expect((await post('/config', { tenantId: 'invalid' })).status).toBe(400);
+            expect((await post('/config', { tenantId: '11111111-1111-4111-8111-111111111111' })).status).toBe(200);
             expect((await post('/config', { teamName: 'Team', channelName: 'General', enabled: true })).status).toBe(200);
             for (const outboundBackend of ['graph']) {
                 expect((await post('/config', { outboundBackend })).status).toBe(200);
@@ -1214,7 +1230,7 @@ describe('Teams messaging routes (integration)', () => {
             const status = await (await fetch(base + '/status')).json();
             expect(status).toMatchObject({
                 enabled: true, teamName: 'Team', channelName: 'General', oauthAvailable: false,
-                serverUrl: 'https://example.test/teams', authStatus: 'authenticated',
+                tenantId: '11111111-1111-4111-8111-111111111111', authStatus: 'authenticated',
             });
             const reconnect = await post('/reconnect', {});
             expect(reconnect.status).toBe(500);

@@ -2,6 +2,32 @@ import * as path from 'node:path';
 import { TeamsOAuthCredential } from '@plusplusoneplusplus/coc-connector/teams';
 import type { MCPServerConfig, SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
 
+const messaging = new Map<string, TeamsOAuthCredential>();
+export const TEAMS_MESSAGING_AUTH = 'teams-messaging';
+export const TEAMS_MESSAGING_SCOPES = ['User.Read', 'Team.ReadBasic.All', 'Team.Create', 'Channel.ReadBasic.All',
+    'Channel.Create', 'ChannelMessage.Read.All', 'ChannelMessage.Send', 'Chat.ReadBasic', 'ChatMember.Read', 'Files.Read']
+    .map(scope => `https://graph.microsoft.com/${scope}`).join(' ');
+
+export function getTeamsMessagingCredential(dataDir: string, tenantId: string, clientId?: string): TeamsOAuthCredential {
+    const key = JSON.stringify([path.resolve(dataDir), tenantId.toLowerCase(), clientId ?? null]);
+    let credential = messaging.get(key);
+    if (!credential) {
+        credential = new TeamsOAuthCredential({ dataDir: path.resolve(dataDir), tenantId, clientId,
+            mode: 'graph', scope: TEAMS_MESSAGING_SCOPES });
+        messaging.set(key, credential);
+    }
+    return credential;
+}
+
+export function disposeTeamsMessagingCredentials(dataDir: string): void {
+    const host = path.resolve(dataDir);
+    for (const [key, credential] of messaging) {
+        if (JSON.parse(key)[0] !== host) continue;
+        credential.dispose();
+        messaging.delete(key);
+    }
+}
+
 const hosts = new Map<string, Map<string, TeamsOAuthCredential>>();
 export const TEAMS_NATIVE_MCP_NAME = 'Microsoft Teams';
 
