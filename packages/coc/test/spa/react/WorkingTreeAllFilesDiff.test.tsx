@@ -126,6 +126,9 @@ describe('WorkingTreeAllFilesDiff shared review', () => {
         expect(row('Staged')).toBeTruthy(); expect(row('Unstaged')).toBeTruthy(); expect(row('Untracked')).toBeTruthy();
         expect(within(openGitReviewFileMenu()).queryByRole('button', { name: 'Mark viewed' })).toBeNull();
         expect(screen.queryByLabelText('Hide viewed')).toBeNull();
+        const statusFilter = screen.getByLabelText('Change status filter') as HTMLSelectElement;
+        expect(statusFilter.querySelector('optgroup')).toBeNull();
+        expect(Array.from(statusFilter.options, option => option.value).some(value => value.endsWith(':unviewed'))).toBe(false);
     });
     it('places real matching counts and layout controls in the compact header and combines filters', async () => {
         h.client.git.getWorkingTreeChanges.mockResolvedValue({ changes: [
