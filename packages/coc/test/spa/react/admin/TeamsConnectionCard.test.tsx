@@ -17,7 +17,7 @@ const status = {
     authStatus: 'authenticated',
     oauthAvailable: true,
     teamsOAuthAvailable: true,
-    serverUrl: 'https://example.test/teams',
+    tenantId: '11111111-1111-4111-8111-111111111111',
     teamName: 'Engineering',
     channelName: 'General',
     botName: 'CoC',
@@ -75,23 +75,22 @@ describe('TeamsConnectionCard', () => {
 
     it('places all status panels before detailed configuration without duplicating controls', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({
-            ...status, outboundBackend: 'mcp', ic3Region: 'emea', enableTrouter: true,
+            ...status, outboundBackend: 'graph', ic3Region: 'emea', enableTrouter: true,
             notificationStatus: { state: 'registered', error: null },
         }) })));
         render(<TeamsConnectionCard><section aria-label="Own-command status">IC3 status panel</section></TeamsConnectionCard>);
-        await screen.findByDisplayValue(status.serverUrl);
+        await screen.findByDisplayValue(status.tenantId);
         const overview = screen.getByRole('region', { name: 'Teams status' });
         const setup = screen.getByTestId('teams-connection-card');
         expect(overview.contains(screen.getByTestId('teams-bridge-status'))).toBe(true);
         expect(overview.contains(screen.getByRole('region', { name: 'Own-command status' }))).toBe(true);
         expect(overview.compareDocumentPosition(setup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(overview.querySelector('input, select')).toBeNull();
-        expect(within(overview).getByText('MCP')).toBeDefined();
-        expect(within(overview).getByText('Microsoft Graph')).toBeDefined();
+        expect(within(overview).getAllByText('Microsoft Graph')).toHaveLength(2);
         expect(within(overview).getByText('Engineering / General')).toBeDefined();
         expect(within(overview).getByText('Disabled')).toBeDefined();
         expect(within(overview).getByText('emea')).toBeDefined();
-        expect(within(setup).getByLabelText('Teams MCP server URL')).toBeDefined();
+        expect(within(setup).getByLabelText('Tenant ID')).toBeDefined();
         expect(screen.getAllByLabelText('Channel')).toHaveLength(1);
     });
 
@@ -113,7 +112,7 @@ describe('TeamsConnectionCard', () => {
             ...status, enableTrouter: true, notificationStatus: { state, error: null },
         }) })));
         render(<TeamsConnectionCard />);
-        await screen.findByDisplayValue(status.serverUrl);
+        await screen.findByDisplayValue(status.tenantId);
         const notification = screen.getByTestId('teams-notification-status');
         expect(notification.textContent).toContain(`Channel bridge Trouter: ${state}`);
         expect(notification.closest('details')).toBeNull();
@@ -122,7 +121,7 @@ describe('TeamsConnectionCard', () => {
     it('shows Trouter disabled instead of hiding notification status', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ ...status, enableTrouter: false }) })));
         render(<TeamsConnectionCard />);
-        await screen.findByDisplayValue(status.serverUrl);
+        await screen.findByDisplayValue(status.tenantId);
         expect(screen.getByTestId('teams-notification-status').textContent).toContain('Channel bridge Trouter: disabled');
         expect(screen.getByTestId('teams-notification-status').textContent).not.toContain('fallback');
     });
@@ -130,7 +129,7 @@ describe('TeamsConnectionCard', () => {
     it('does not invent a stopped Trouter state when enabled status is missing', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ ...status, enableTrouter: true }) })));
         render(<TeamsConnectionCard />);
-        await screen.findByDisplayValue(status.serverUrl);
+        await screen.findByDisplayValue(status.tenantId);
         expect(screen.getByTestId('teams-notification-status').textContent).toContain('Status unavailable');
     });
 
@@ -141,9 +140,9 @@ describe('TeamsConnectionCard', () => {
                 : { attempts: [], total: 0, nextOffset: null },
         })));
         render(<TeamsConnectionCard />);
-        await screen.findByDisplayValue(status.serverUrl);
-        expect(screen.getByRole('region', { name: 'Endpoint and sign-in' })
-            .contains(screen.getByLabelText('Teams MCP server URL'))).toBe(true);
+        await screen.findByDisplayValue(status.tenantId);
+        expect(screen.getByRole('region', { name: 'Account and sign-in' })
+            .contains(screen.getByLabelText('Tenant ID'))).toBe(true);
         expect(screen.getByRole('region', { name: 'Channel settings' })
             .contains(screen.getByLabelText('Channel'))).toBe(true);
         const advanced = screen.getByText('Advanced options').closest('details')!;
@@ -157,7 +156,7 @@ describe('TeamsConnectionCard', () => {
         expect(screen.getByRole('button', { name: 'Enable & connect' }).className).toContain('ar-btn-primary');
         expect(screen.getByRole('region', { name: 'Connect' })
             .contains(screen.getByRole('button', { name: 'Enable & connect' }))).toBe(true);
-        expect(screen.getByRole('button', { name: 'Save MCP endpoint' }).className).toContain('ar-btn-secondary');
+        expect(screen.getByRole('button', { name: 'Save account settings' }).className).toContain('ar-btn-secondary');
         expect(screen.getByText(/AI answer relay is enabled by default/).textContent)
             .toContain('without restarting or reconnecting');
     });
@@ -165,7 +164,7 @@ describe('TeamsConnectionCard', () => {
     it('keeps form controls disabled until connection settings are available', () => {
         vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
         render(<TeamsConnectionCard />);
-        for (const name of ['Teams MCP server URL', 'Team', 'Channel', 'Bot name', 'IC3 region', 'Outbound backend',
+        for (const name of ['Tenant ID', 'Team', 'Channel', 'Bot name', 'IC3 region',
             'Experimental notification-driven inbound (Trouter)']) {
             expect((screen.getByLabelText(name) as HTMLInputElement).disabled).toBe(true);
         }
@@ -197,49 +196,19 @@ describe('TeamsConnectionCard', () => {
         await waitFor(() => expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(false));
         expect(screen.getByText(/not durable catch-up/)).toBeDefined();
     });
-    it('defaults missing backend settings to Graph without marking the form dirty and saves explicit MCP', async () => {
-        let current = { ...status };
-        const fetch = vi.fn(async (url: string, options?: RequestInit) => {
-            if (url.endsWith('/config')) current = { ...current, ...JSON.parse(String(options?.body)) };
-            return { ok: true, json: async () => url.endsWith('/status') ? current : { ok: true } };
-        });
+    it('has fixed Graph writes and saves the supported backend', async () => {
+        const fetch = vi.fn(async () => ({ ok: true, json: async () => status }));
         vi.stubGlobal('fetch', fetch);
         render(<TeamsConnectionCard />);
-        await screen.findByDisplayValue(status.serverUrl);
-        const select = screen.getByLabelText('Outbound backend') as HTMLSelectElement;
-        expect(select.value).toBe('graph');
-        expect(screen.getByRole('option', { name: 'Microsoft Graph (default)' })).toBeDefined();
+        await screen.findByDisplayValue(status.tenantId);
+        expect(screen.queryByLabelText('Outbound backend')).toBeNull();
+        expect(screen.queryByRole('option', { name: 'MCP' })).toBeNull();
+        expect(screen.getByText('Outbound backend: Microsoft Graph')).toBeDefined();
         expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(false);
-        fireEvent.change(select, { target: { value: 'mcp' } });
-        expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.click(screen.getByText('Save channel'));
-        await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/messaging\/teams\/config$/),
-            expect.objectContaining({ body: expect.stringContaining('"outboundBackend":"mcp"') })));
-        await waitFor(() => expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(false));
-        expect(select.value).toBe('mcp');
-    });
-    it('preserves explicit MCP outbound and saves Graph before reconnect without changing Graph reads', async () => {
-        let current = { ...status, outboundBackend: 'mcp' };
-        const fetch = vi.fn(async (url: string, options?: RequestInit) => {
-            if (url.endsWith('/config')) current = { ...current, ...JSON.parse(String(options?.body)) };
-            return { ok: true, json: async () => url.endsWith('/status') ? current : { ok: true } };
-        });
-        vi.stubGlobal('fetch', fetch);
-        render(<TeamsConnectionCard />);
-        await screen.findByDisplayValue(status.serverUrl);
-        const select = screen.getByLabelText('Outbound backend') as HTMLSelectElement;
-        expect(select.value).toBe('mcp');
-        fireEvent.change(select, { target: { value: 'graph' } });
-        expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(true);
         fireEvent.click(screen.getByText('Save channel'));
         await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/messaging\/teams\/config$/),
             expect.objectContaining({ body: expect.stringContaining('"outboundBackend":"graph"') })));
-        await waitFor(() => expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(false));
-        expect(screen.getAllByText(/ChannelMessage.Send/)).toHaveLength(2);
-        expect(screen.getByText(/existing delegated Group.ReadWrite.All grant/)).toBeDefined();
-        expect(screen.getByText(/channel reads remain Graph and discovery remains MCP/)).toBeDefined();
-        expect(screen.getByTestId('teams-reader-hint').textContent).toContain('ChannelMessage.Read.All');
-        expect(screen.getByTestId('teams-reader-hint').textContent).toContain('failed reads never fall back');
+        expect(screen.getByText(/Graph also handles discovery and channel creation/)).toBeDefined();
     });
     it('displays notification degradation while authoritative reader connectivity remains connected', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({
@@ -496,20 +465,20 @@ describe('TeamsConnectionCard', () => {
         expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(false);
     });
 
-    it('saves an edited MCP URL without connecting with unsaved changes', async () => {
+    it('saves an edited messaging tenant without connecting with unsaved changes', async () => {
         const fetch = vi.fn(async (url: string) => ({
             ok: true,
             json: async () => url.endsWith('/status') ? status : { ok: true },
         }));
         vi.stubGlobal('fetch', fetch);
         render(<TeamsConnectionCard />);
-        const input = await screen.findByDisplayValue('https://example.test/teams');
-        fireEvent.change(input, { target: { value: 'https://example.test/new-teams' } });
+        const input = await screen.findByDisplayValue('11111111-1111-4111-8111-111111111111');
+        fireEvent.change(input, { target: { value: '22222222-2222-4222-8222-222222222222' } });
         expect((screen.getByText('Enable & connect') as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.click(screen.getByText('Save MCP endpoint'));
+        fireEvent.click(screen.getByText('Save account settings'));
         await waitFor(() => expect(fetch).toHaveBeenCalledWith(
-            expect.stringMatching(/\/messaging\/teams\/server$/),
-            expect.objectContaining({ body: '{"url":"https://example.test/new-teams"}' }),
+            expect.stringMatching(/\/messaging\/teams\/config$/),
+            expect.objectContaining({ body: '{"tenantId":"22222222-2222-4222-8222-222222222222","clientId":""}' }),
         ));
     });
 });

@@ -127,7 +127,7 @@ impl Session {
         }
         match backend {
             Backend::Graph => operation != Operation::SelfSend,
-            Backend::Mcp => operation != Operation::ChannelLike,
+            Backend::Mcp => false,
             Backend::Ic3 => {
                 matches!(operation, Operation::SelfSend | Operation::ChannelLike)
             }
@@ -791,7 +791,7 @@ impl Session {
         let ctx = ctx.bounded(Duration::from_secs(10));
         self.check(&ctx)?;
         match backend {
-            Backend::Mcp => return self.mcp_send(destination, body, &ctx).await,
+            Backend::Mcp => return Err(Error::new(ErrorCode::Unsupported)),
             Backend::Ic3 => return self.ic3_send(destination, body, &ctx).await,
             Backend::Graph => {}
         }
@@ -844,9 +844,8 @@ impl Session {
         )?;
         let ctx = ctx.bounded(Duration::from_secs(10));
         match backend {
-            Backend::Mcp => self.mcp_reply(reference, body, &ctx).await,
             Backend::Graph => self.graph_write(reference, body, &ctx).await,
-            Backend::Ic3 => Err(Error::new(ErrorCode::Unsupported)),
+            Backend::Mcp | Backend::Ic3 => Err(Error::new(ErrorCode::Unsupported)),
         }
     }
     async fn graph_write(

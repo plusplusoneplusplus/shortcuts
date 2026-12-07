@@ -3,10 +3,10 @@ import { AuthError, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native
 import { TeamsOperationError } from '../operations';
 
 export interface GraphOutboundOptions {
-    acquireToken?: (signal: AbortSignal) => Promise<string>;
+    acquireToken?: (signal: AbortSignal, forceRefresh?: boolean) => Promise<string>;
 }
 
-/** Delegated channel credentials are separately scoped and pinned to the MCP account. */
+/** Delegated channel credentials are separately scoped and pinned to the selected account. */
 export class GraphCredentialStore {
     private token?: string;
     private expiresAt = 0;
@@ -35,7 +35,7 @@ export class GraphCredentialStore {
 
     async get(signal: AbortSignal, refresh = false): Promise<string> {
         signal.throwIfAborted();
-        if (!this.account) throw this.invalid(`Graph ${this.purpose === 'read' ? 'reader' : 'outbound'} requires an MCP reader tenant/object identity`);
+        if (!this.account) throw this.invalid(`Graph ${this.purpose === 'read' ? 'reader' : 'outbound'} requires a selected messaging tenant/object identity`);
         if (!this.nativeCredential && !refresh && this.token && this.expiresAt > Date.now() + 60_000) return this.token;
         this.token = undefined;
         this.expiresAt = 0;
@@ -45,7 +45,7 @@ export class GraphCredentialStore {
             token = await new Promise<string>((resolve, reject) => {
                 onAbort = () => reject(this.invalid('Graph credential acquisition cancelled or timed out'));
                 signal.addEventListener('abort', onAbort, { once: true });
-                (this.nativeCredential ? this.nativeCredential.get(signal, refresh) : this.acquireToken(signal)).then(resolve, reject);
+                (this.nativeCredential ? this.nativeCredential.get(signal, refresh) : this.acquireToken(signal, refresh)).then(resolve, reject);
             });
         } catch (error) {
             if (signal.aborted) throw this.invalid('Graph credential acquisition cancelled or timed out');
@@ -54,7 +54,9 @@ export class GraphCredentialStore {
                     'graph', 'unavailable', 'not-attempted');
             }
             const reason = error instanceof AuthError ? ` (${error.code})` : '';
-            throw this.invalid(`Graph credential unavailable${reason}; install Azure CLI if needed and run az login on the server host with the MCP reader account, then reconnect`);
+            throw this.invalid(this.nativeCredential
+                ? `Graph credential unavailable${reason}; install Azure CLI if needed and run az login on the server host with the selected messaging account, then reconnect`
+                : `Graph credential unavailable${reason}; authenticate the selected messaging account and reconnect`);
         } finally {
             signal.removeEventListener('abort', onAbort);
         }
@@ -69,12 +71,12 @@ export class GraphCredentialStore {
         if (typeof claims.tid !== 'string' || typeof claims.oid !== 'string'
             || claims.tid.toLowerCase() !== this.account.tenantId.toLowerCase()
             || claims.oid.toLowerCase() !== this.account.objectId.toLowerCase()) {
-            throw this.invalid('Graph account identity mismatch; sign in with the MCP reader account and reconnect');
+            throw this.invalid('Graph account identity mismatch; sign in with the selected messaging account and reconnect');
         }
         const scopes = typeof claims.scp === 'string' ? claims.scp.split(/\s+/) : [];
         if (this.purpose === 'read' && !scopes.some(scope =>
             ['ChannelMessage.Read.All', 'Group.Read.All', 'Group.ReadWrite.All'].includes(scope))) {
-            throw this.invalid('Graph channel reads require delegated ChannelMessage.Read.All consent, separately from ChannelMessage.Send. Request least-privilege ChannelMessage.Read.All for the Graph client, sign in on the server host with the MCP account, then reconnect; Azure CLI sign-in alone does not grant consent');
+            throw this.invalid('Graph channel reads require delegated ChannelMessage.Read.All consent, separately from ChannelMessage.Send. Request least-privilege ChannelMessage.Read.All for the Graph client, sign in on the server host with the selected account, then reconnect; Azure CLI sign-in alone does not grant consent');
         }
         // Graph documents Group.ReadWrite.All compatibility for both channel posts and replies.
         if (this.purpose === 'write' && !scopes.includes('ChannelMessage.Send') && !scopes.includes('Group.ReadWrite.All')) {

@@ -83,6 +83,42 @@ describe('native Teams OAuth owner', () => {
         await fs.rm(dataDir, { recursive: true, force: true });
     });
 
+    it('signs in and renews messaging Graph tokens without an MCP endpoint or credential owner', async () => {
+        const credential = owner({ mode: 'graph', tenantId: tenant, serverUrl: undefined,
+            scope: 'https://graph.microsoft.com/ChannelMessage.Read.All https://graph.microsoft.com/ChannelMessage.Send' });
+        native.result.token.target = 'https://graph.microsoft.com';
+        native.initialize.mockRejectedValue(new Error('MCP unavailable'));
+        await login(credential);
+        expect(credential.getAccount()).toEqual({ tenantId: tenant, objectId: object });
+        const oauth = native.signIns[0].options;
+        expect(oauth.authority).toBe(`https://login.microsoftonline.com/${tenant}`);
+        expect(oauth.target).toBe('https://graph.microsoft.com');
+        expect(oauth.scopes.every((scope: string) => !scope.includes('mcp'))).toBe(true);
+        await credential.getToken(undefined, true);
+        expect(native.get).toHaveBeenLastCalledWith({ forceRefresh: true });
+        expect(native.initialize).not.toHaveBeenCalled();
+        expect(native.tools).not.toHaveBeenCalled();
+        // MCP credentials cannot authenticate messaging, even for the same tenant/account.
+        await expect(owner().getToken()).rejects.toMatchObject({ code: 'LoginRequired' });
+        expect(native.signIns).toHaveLength(1);
+    });
+
+    it.each(['cancel', 'dispose'])('rejects stale messaging Graph sign-in after %s without MCP access', async action => {
+        const credential = owner({ mode: 'graph', tenantId: tenant, serverUrl: undefined });
+        native.result.token.target = 'https://graph.microsoft.com';
+        let release!: (value: any) => void;
+        native.wait.mockReturnValue(new Promise(resolve => { release = resolve; }));
+        await credential.beginBrowser();
+        const completion = credential.wait();
+        if (action === 'cancel') credential.cancelSignIn(); else credential.dispose();
+        release(native.result);
+        await expect(completion).rejects.toMatchObject({ code: action === 'cancel' ? 'Cancelled' : 'Disposed' });
+        expect(credential.getAccount()).toBeUndefined();
+        expect(native.initialize).not.toHaveBeenCalled();
+        expect(native.tools).not.toHaveBeenCalled();
+        expect(native.remove).toHaveBeenCalledOnce();
+    });
+
     it('construction performs no native/token IO; getToken never signs in or falls back', async () => {
         const credential = owner();
         expect(credential.getStatus()).toBe('unauthenticated');

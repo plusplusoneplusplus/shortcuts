@@ -124,7 +124,7 @@ function mockMcp(chat: unknown = { id: chatId, chatType: 'oneOnOne' },
 }
 
 describe('MCP verification and CoC connector routing', () => {
-    it('wires TeamsBot typed sends without changing channel posts, replies, Likes or self routing', async () => {
+    it('uses IC3 direct/self sends and cannot fall back to MCP channel tools', async () => {
         mockMcp();
         const bot = new TeamsBot({
             mode: 'mcp', mcpServerUrl: 'https://mcp.example.test', teamId: 'team',
@@ -142,11 +142,11 @@ describe('MCP verification and CoC connector routing', () => {
             ]);
             expect(native.sendMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ region: 'apac' }),
                 expect.objectContaining({ conversationId: chatId }));
-            await bot.send('channel', 'post');
-            await bot.send('channel', 'reply', { replyToId: 'root' });
+            await expect(bot.send('channel', 'post')).rejects.toMatchObject({ backend: 'graph', code: 'unavailable' });
+            await expect(bot.send('channel', 'reply', { replyToId: 'root' })).rejects.toMatchObject({ backend: 'graph', code: 'unavailable' });
             await bot.sendMessage({ kind: 'self' }, body);
-            expect(fetchMock.mock.calls.slice(2).map(([, init]) => JSON.parse(String(init?.body)).params.name))
-                .toEqual(['SendMessageToChannel', 'ReplyToChannelMessage', 'SendMessageToSelf']);
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            expect(native.sendMessage).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ conversationId: '48:notes' }));
         } finally { await bot.stop(); }
     });
 

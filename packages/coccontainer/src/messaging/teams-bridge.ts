@@ -126,7 +126,7 @@ export class TeamsBridge {
         const useChat = this.opts.config.target === 'chat' && this.opts.config.mode === 'mcp';
         if (useChat) {
             console.log(`[teams-bridge] ╔══════════════════════════════════════════════╗`);
-            console.log(`[teams-bridge] ║  DIRECT MESSAGE MODE (SendMessageToSelf)     ║`);
+            console.log(`[teams-bridge] ║  DIRECT MESSAGE MODE (IC3 self-chat)        ║`);
             console.log(`[teams-bridge] ║  Messages will be sent to the authenticated  ║`);
             console.log(`[teams-bridge] ║  user's own Teams account.                   ║`);
             console.log(`[teams-bridge] ╚══════════════════════════════════════════════╝`);
@@ -138,6 +138,7 @@ export class TeamsBridge {
             teamId: useChat ? undefined : this.opts.config.teamId,
             mcpServerUrl: this.opts.config.mcpServerUrl,
             ic3DirectMessageOptions: { region: this.opts.config.ic3Region ?? undefined },
+            ...(this.opts.config.mode === 'mcp' && !useChat ? { graphOutboundOptions: {} } : {}),
             botName: this.opts.config.botName,
             pollIntervalMs: this.opts.config.pollIntervalMs,
             debug: this.opts.config.debug ?? false,
@@ -284,6 +285,7 @@ export class TeamsBridge {
             teamId: useChat ? undefined : this.opts.config.teamId,
             mcpServerUrl: this.opts.config.mcpServerUrl,
             ic3DirectMessageOptions: { region: this.opts.config.ic3Region ?? undefined },
+            ...(this.opts.config.mode === 'mcp' && !useChat ? { graphOutboundOptions: {} } : {}),
             botName: this.opts.config.botName,
             pollIntervalMs: this.opts.config.pollIntervalMs,
             debug: this.opts.config.debug ?? false,
@@ -794,7 +796,8 @@ export class TeamsBridge {
             console.warn(`[teams-bridge] ⚠️ sendCommandResponse skipped: bot not initialized`);
             return;
         }
-        const target = this.bot.getChannelId() ?? this.opts.config.channelId;
+        const target = this.opts.config.mode === 'mcp' && this.opts.config.target === 'chat'
+            ? '48:notes' : this.bot.getChannelId() ?? this.opts.config.channelId;
         if (!target) {
             console.warn(`[teams-bridge] ⚠️ sendCommandResponse skipped: no target available`);
             return;
@@ -810,7 +813,7 @@ export class TeamsBridge {
         const formatted = `<strong>${safeSenderName}</strong> ${text}`;
 
         try {
-            const mentions = originalMsg.senderAadId && originalMsg.senderName
+            const mentions = target !== '48:notes' && originalMsg.senderAadId && originalMsg.senderName
                 ? [{ id: originalMsg.senderAadId, displayName: originalMsg.senderName }]
                 : undefined;
             const messageId = await this.bot.send(target, formatted, { mentions });
@@ -833,7 +836,8 @@ export class TeamsBridge {
             return;
         }
 
-        let target = this.bot.getChannelId() ?? this.opts.config.channelId;
+        let target = this.opts.config.mode === 'mcp' && this.opts.config.target === 'chat'
+            ? '48:notes' : this.bot.getChannelId() ?? this.opts.config.channelId;
         if (!target) {
             console.warn(`[teams-bridge] ⚠️ sendToTeams skipped for process ${processId}: no target (chatId/channelId) available`);
             return;
@@ -872,7 +876,7 @@ export class TeamsBridge {
         });
 
         try {
-            const mentions = sender
+            const mentions = target !== '48:notes' && sender
                 ? [{ id: sender.senderAadId, displayName: sender.senderName }]
                 : undefined;
             const messageId = await this.bot.send(target, teamsText, { mentions });
@@ -887,7 +891,7 @@ export class TeamsBridge {
                 }
             }
         } catch (err: any) {
-            if (err?.message?.includes('NotFound') && this.opts.config.teamName) {
+            if (target !== '48:notes' && err?.message?.includes('NotFound') && this.opts.config.teamName) {
                 console.warn(`[teams-bridge] Channel NotFound — re-resolving...`);
                 this.opts.config.channelId = undefined;
                 this.opts.config.teamId = undefined;
@@ -896,7 +900,7 @@ export class TeamsBridge {
                 if (newTarget && newTarget !== target) {
                     target = newTarget;
                     try {
-                        const mentions = sender
+                        const mentions = target !== '48:notes' && sender
                             ? [{ id: sender.senderAadId, displayName: sender.senderName }]
                             : undefined;
                         const messageId = await this.bot.send(target, teamsText, { mentions });

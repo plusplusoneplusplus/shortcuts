@@ -174,6 +174,21 @@ describe('TeamsBridge', () => {
             expect(await lastBot().opts.auth.acquireToken(new AbortController().signal)).toBe('native-fixture-token');
             await bridge.stop();
         });
+        it.each(['channel', 'chat'] as const)('uses Graph channel writes or IC3 self-chat for MCP %s mode through reconnect', async target => {
+            const bridge = createBridge({ mode: 'mcp', target, ic3Region: 'amer' });
+            await bridge.start();
+            for (let attempt = 0; attempt < 2; attempt++) {
+                expect(lastBot().opts.graphOutboundOptions).toEqual(target === 'channel' ? {} : undefined);
+                expect(lastBot().opts.ic3DirectMessageOptions).toEqual({ region: 'amer' });
+                expect(lastBot().opts.teamId).toBe(target === 'chat' ? undefined : 'team-test');
+                await (bridge as any).sendCommandResponse('answer', { channelId: 'reader-chat', messageId: 'source', text: 'question', senderAadId: 'sender', senderName: 'Sender' });
+                expect(lastBot().send).toHaveBeenLastCalledWith(target === 'chat' ? '48:notes' : 'channel-test',
+                    expect.stringContaining('answer'), { mentions: target === 'chat' ? undefined : [{ id: 'sender', displayName: 'Sender' }] });
+                if (attempt === 0) await bridge.reconnect();
+            }
+            await bridge.stop();
+        });
+
         it.each(['amer', 'emea', 'apac', null, undefined] as const)('propagates region %s through start and reconnect', async ic3Region => {
             const bridge = createBridge({ ic3Region });
             await bridge.start();

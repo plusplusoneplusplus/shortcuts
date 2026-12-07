@@ -261,32 +261,17 @@ describe('McpTransport', () => {
         expect(initialized).toHaveBeenCalledWith({ jsonrpc: '2.0', method: 'notifications/initialized' });
     });
 
-    it('should send via MCP tool call', async () => {
-        // Initialize
-        mockFetch.mockResolvedValueOnce({
-            ok: true,
-            headers: new Map([['mcp-session-id', 'session-1']]),
-            json: async () => ({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-03-26' } }),
-        } as any);
-        mockFetch.mockResolvedValueOnce({
-            ok: true, headers: new Map(),
-            json: async () => ({ result: { tools: [{ name: 'SendMessageToChannel' }] } }),
-        });
+    it.each([undefined, 'root-message'])('never sends or replies through advertised MCP tools (%s)', async replyToId => {
+        mockFetch.mockResolvedValueOnce({ ok: true, headers: new Map(),
+            json: async () => ({ result: { protocolVersion: '2025-03-26' } }) });
+        mockFetch.mockResolvedValueOnce({ ok: true, headers: new Map(),
+            json: async () => ({ result: { tools: [
+                { name: 'SendMessageToChannel' }, { name: 'ReplyToChannelMessage' },
+            ] } }) });
         await transport.initialize('token', { teamId: 'team-1' });
-
-        // Send
-        mockFetch.mockResolvedValueOnce({
-            ok: true,
-            headers: new Map(),
-            json: async () => ({
-                jsonrpc: '2.0',
-                id: 3,
-                result: { content: [{ type: 'text', text: JSON.stringify({ messageId: 'mcp-msg-1' }) }] },
-            }),
-        } as any);
-
-        const id = await transport.send('ch-1', 'Hello MCP!');
-        expect(id).toBe('mcp-msg-1');
+        await expect(transport.send('ch-1', 'Hello', replyToId ? { replyToId } : undefined))
+            .rejects.toMatchObject({ backend: 'graph', code: 'unavailable', outcome: 'not-attempted' });
+        expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 
     it('polls replies to channel roots when the MCP tool is available', async () => {
@@ -757,79 +742,6 @@ describe('McpTransport', () => {
             await expect(transport.poll('channel-1')).rejects.toThrow('Invalid Teams message list');
         });
 
-    it.each([
-        ['ReplyToChannelMessage', 'root-message'],
-        ['SendMessageToChannel', undefined],
-    ])('escapes Windows paths in %s content before the MCP call', async (toolName, replyToId) => {
-        mockFetch.mockResolvedValueOnce({
-            ok: true,
-            headers: new Map([['mcp-session-id', 'session-1']]),
-            json: async () => ({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-03-26' } }),
-        } as any);
-        mockFetch.mockResolvedValueOnce({
-            ok: true,
-            headers: new Map(),
-            json: async () => ({ jsonrpc: '2.0', id: 2, result: { tools: [{ name: toolName }] } }),
-        } as any);
-        await transport.initialize('token', { teamId: 'team-1' });
-
-        const text = '**Agents / Repos** (2):\n1. **Alpha** — `C:\\src\\alpha`\n2. **Beta** — `D:\\work\\beta`';
-        mockFetch.mockImplementationOnce(async (_url: string, options: RequestInit) => {
-            const body = JSON.parse(options.body as string);
-            const content = body.params.arguments.content as string;
-            const invalidEscape = /(?<!\\)\\[a-z]/i.test(content);
-            return {
-                ok: true,
-                headers: new Map(),
-                json: async () => ({
-                    jsonrpc: '2.0', id: 3,
-                    result: invalidEscape
-                        ? { isError: true, content: [{ type: 'text', text: 'Error: Invalid pattern. Unrecognized escape sequence \\s.' }] }
-                        : { content: [{ type: 'text', text: '{"id":"reply-1"}' }] },
-                }),
-            } as any;
-        });
-
-        await expect(transport.send('channel-1', text, replyToId ? { replyToId } : undefined))
-            .resolves.toBe('reply-1');
-        const body = JSON.parse(mockFetch.mock.calls.at(-1)![1].body);
-        expect(body.params).toEqual({
-            name: toolName,
-            arguments: {
-                teamId: 'team-1',
-                channelId: 'channel-1',
-                content: text.replace(/\\/g, '\\\\'),
-                contentType: 'html',
-                ...(replyToId ? { messageId: replyToId } : {}),
-            },
-        });
-    });
-
-    it('rejects an MCP tool error even when its text lacks an Error: prefix', async () => {
-        mockFetch.mockResolvedValueOnce({
-            ok: true,
-            headers: new Map([['mcp-session-id', 'session-1']]),
-            json: async () => ({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-03-26' } }),
-        } as any);
-        mockFetch.mockResolvedValueOnce({
-            ok: true, headers: new Map(),
-            json: async () => ({ result: { tools: [{ name: 'ReplyToChannelMessage' }] } }),
-        });
-        await transport.initialize('token', { teamId: 'team-1' });
-        mockFetch.mockResolvedValueOnce({
-            ok: true,
-            headers: new Map(),
-            json: async () => ({
-                jsonrpc: '2.0', id: 3,
-                result: { isError: true, content: [{ type: 'text', text: 'Send rejected' }] },
-            }),
-        } as any);
-        await expect(transport.send('channel-1', 'plain text', { replyToId: 'root-message' }))
-            .rejects.toMatchObject({
-                name: 'TeamsMcpSendRejectedError', message: 'Teams MCP send rejected', outcome: 'rejected',
-            });
-    });
-
     it('should stop and nullify client', async () => {
         transport.stop();
         // After stop, operations should throw
@@ -921,170 +833,21 @@ describe('McpTransport', () => {
     });
 
     describe('DM (self) mode', () => {
-        it('should initialize in DM mode when no teamId and discover chatId via SendMessageToSelf', async () => {
-            const t = new McpTransport('https://mcp.test.com/server');
-
-            // MCP initialize
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map([['mcp-session-id', 'session-dm']]),
-                json: async () => ({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-03-26' } }),
-            } as any);
-            // listTools
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map(),
-                json: async () => ({
-                    jsonrpc: '2.0', id: 2,
-                    result: { tools: [{ name: 'SendMessageToSelf' }, { name: 'ListChatMessages' }, { name: 'ListChats' }] },
-                }),
-            } as any);
-            // SendMessageToSelf (init message to discover chatId)
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map(),
-                json: async () => ({
-                    jsonrpc: '2.0', id: 3,
-                    result: { content: [{ type: 'text', text: JSON.stringify({ id: 'init-msg-1', chatId: '19:self-chat@unq.gbl.spaces' }) }] },
-                }),
-            } as any);
-
-            await t.initialize('mcp-token', {}); // no teamId → DM mode
-
-            expect(t.getChatId()).toBe('19:self-chat@unq.gbl.spaces');
-            await expect(t.reactToChannelMessage({
-                channelId: '19:self-chat@unq.gbl.spaces', messageId: 'msg', text: 'DM',
-            })).rejects.toThrow('unavailable in direct messages');
-            expect(mockFetch).toHaveBeenCalledTimes(3);
-        });
-
-        it('should send via SendMessageToSelf in DM mode', async () => {
-            const t = new McpTransport('https://mcp.test.com/server');
-
-            // Initialize (with tools including SendMessageToSelf)
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map([['mcp-session-id', 'session-dm']]),
-                json: async () => ({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-03-26' } }),
-            } as any);
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map(),
-                json: async () => ({
-                    jsonrpc: '2.0', id: 2,
-                    result: { tools: [{ name: 'SendMessageToSelf' }, { name: 'ListChatMessages' }] },
-                }),
-            } as any);
-            // SendMessageToSelf init
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map(),
-                json: async () => ({
-                    jsonrpc: '2.0', id: 3,
-                    result: { content: [{ type: 'text', text: JSON.stringify({ id: 'init-1', chatId: '19:chat@spaces' }) }] },
-                }),
-            } as any);
-
-            await t.initialize('token', {}); // DM mode
-
-            // Now send a real message
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map(),
-                json: async () => ({
-                    jsonrpc: '2.0', id: 4,
-                    result: { content: [{ type: 'text', text: JSON.stringify({ id: 'dm-msg-1', chatId: '19:chat@spaces' }) }] },
-                }),
-            } as any);
-
-            const msgId = await t.send('19:chat@spaces', 'Repo: C:\\src\\alpha');
-            expect(msgId).toBe('dm-msg-1');
-
-            // Verify the tool called was SendMessageToSelf
-            const lastCall = mockFetch.mock.calls[mockFetch.mock.calls.length - 1];
-            const body = JSON.parse(lastCall[1].body);
-            expect(body.params.name).toBe('SendMessageToSelf');
-            expect(body.params.arguments.content).toBe('Repo: C:\\\\src\\\\alpha');
-        });
-
-        it('keeps polling unset without guessing a ListChats target when self init fails', async () => {
-            const t = new McpTransport('https://mcp.test.com/server');
-
-            // Initialize
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map([['mcp-session-id', 'session-dm']]),
-                json: async () => ({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-03-26' } }),
-            } as any);
-            // listTools — has both SendMessageToSelf and ListChats
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map(),
-                json: async () => ({
-                    jsonrpc: '2.0', id: 2,
-                    result: { tools: [{ name: 'SendMessageToSelf' }, { name: 'ListChats' }] },
-                }),
-            } as any);
-            // SendMessageToSelf init — returns error
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map(),
-                json: async () => ({
-                    jsonrpc: '2.0', id: 3,
-                    result: { content: [{ type: 'text', text: 'Error: something went wrong' }] },
-                }),
-            } as any);
-            await t.initialize('token', {});
-
-            expect(t.getChatId()).toBeNull();
-            expect(t.getInitMessageId()).toBeNull();
-            expect(mockFetch).toHaveBeenCalledTimes(3);
-            expect(mockFetch.mock.calls.map(([, options]) => JSON.parse(options.body).params?.name))
-                .not.toContain('ListChats');
-        });
-
-        it('should throw error response from SendMessageToSelf during send', async () => {
-            const t = new McpTransport('https://mcp.test.com/server');
-
-            // Initialize in DM mode
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map([['mcp-session-id', 'session-dm']]),
-                json: async () => ({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-03-26' } }),
-            } as any);
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map(),
-                json: async () => ({
-                    jsonrpc: '2.0', id: 2,
-                    result: { tools: [{ name: 'SendMessageToSelf' }] },
-                }),
-            } as any);
-            // SendMessageToSelf init — works
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map(),
-                json: async () => ({
-                    jsonrpc: '2.0', id: 3,
-                    result: { content: [{ type: 'text', text: JSON.stringify({ id: 'init-1', chatId: '19:c@s' }) }] },
-                }),
-            } as any);
-
-            await t.initialize('token', {});
-
-            // Send — returns error
-            mockFetch.mockResolvedValueOnce({
-                ok: true,
-                headers: new Map(),
-                json: async () => ({
-                    jsonrpc: '2.0', id: 4,
-                    result: { content: [{ type: 'text', text: 'Error: Failed to send message: NotFound' }] },
-                }),
-            } as any);
-
-            await expect(t.send('19:c@s', 'test')).rejects.toMatchObject({
-                name: 'TeamsMcpSendRejectedError', message: 'Teams MCP send rejected', outcome: 'rejected',
-            });
+        it.each([undefined, 'explicit-chat'])('never sends an MCP startup probe; polls only an explicit target (%s)', async chatId => {
+            mockFetch.mockResolvedValueOnce({ ok: true, headers: new Map(),
+                json: async () => ({ result: { protocolVersion: '2025-03-26' } }) });
+            mockFetch.mockResolvedValueOnce({ ok: true, headers: new Map(),
+                json: async () => ({ result: { tools: [
+                    { name: 'SendMessageToSelf' }, { name: 'SendMessageToChat' }, { name: 'ListChats' },
+                ] } }) });
+            await transport.initialize('token', { chatId });
+            expect(transport.getChatId()).toBe(chatId ?? null);
+            await expect(transport.operations.send({ kind: 'self' }, { content: 'hello', contentType: 'text' }))
+                .rejects.toMatchObject({ backend: 'ic3', outcome: 'not-attempted' });
+            await expect(transport.send('explicit-chat', 'hello'))
+                .rejects.toMatchObject({ backend: 'ic3', outcome: 'not-attempted' });
+            expect(mockFetch).toHaveBeenCalledTimes(2);
+            transport.stop();
         });
     });
 });

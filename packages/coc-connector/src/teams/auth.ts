@@ -9,7 +9,8 @@ import { McpClient } from './mcp/mcp-client';
 
 export interface TeamsOAuthCredentialOptions {
     dataDir: string;
-    serverUrl: string;
+    serverUrl?: string;
+    tenantId?: string;
     clientId?: string;
     scope?: string;
     mode?: 'mcp' | 'graph';
@@ -62,6 +63,7 @@ export class TeamsOAuthCredential {
     private readonly fingerprint: string;
     private readonly mode: 'mcp' | 'graph';
     private readonly serverUrl: string;
+    private readonly tenant: string;
     private identity?: MicrosoftAccount;
     private signIn?: MicrosoftOAuthSignIn;
     private initialization?: Promise<void>;
@@ -73,17 +75,23 @@ export class TeamsOAuthCredential {
     private metadataError?: AuthError;
 
     constructor(options: TeamsOAuthCredentialOptions) {
-        const tenant = extractTenantId(options.serverUrl);
-        let url: URL;
-        try { url = new URL(options.serverUrl); } catch { throw new AuthError('InvalidConfiguration'); }
+        this.mode = options.mode ?? 'mcp';
+        const tenant = this.mode === 'graph'
+            ? options.tenantId?.toLowerCase() ?? extractTenantId(options.serverUrl ?? '')
+            : extractTenantId(options.serverUrl ?? '');
         const clientId = options.clientId ?? DEFAULT_MICROSOFT_CLIENT_ID;
-        if (!tenant || url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
-            || !UUID.test(clientId) || !options.dataDir || !path.isAbsolute(options.dataDir)
-            || (options.mode !== undefined && options.mode !== 'mcp' && options.mode !== 'graph')) {
+        if (!tenant || !UUID.test(tenant) || !UUID.test(clientId) || !options.dataDir || !path.isAbsolute(options.dataDir)) {
             throw new AuthError('InvalidConfiguration');
         }
-        this.mode = options.mode ?? 'mcp';
-        this.serverUrl = options.serverUrl.replace(/\/$/, '');
+        this.tenant = tenant;
+        this.serverUrl = options.serverUrl?.replace(/\/$/, '') ?? '';
+        if (this.mode === 'mcp') {
+            let url: URL;
+            try { url = new URL(this.serverUrl); } catch { throw new AuthError('InvalidConfiguration'); }
+            if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+                throw new AuthError('InvalidConfiguration');
+            }
+        } else if (this.mode !== 'graph') throw new AuthError('InvalidConfiguration');
         const resource = this.mode === 'graph' ? 'https://graph.microsoft.com' : this.serverUrl;
         const supplied = (options.scope ?? `${resource}/.default`).split(/\s+/).filter(Boolean);
         if (!supplied.some(scope => !IDENTITY_SCOPES.includes(scope))
@@ -155,7 +163,7 @@ export class TeamsOAuthCredential {
         let metadata: { fingerprint: string; account: MicrosoftAccount };
         try { metadata = JSON.parse(raw); } catch { throw new AuthError('StorageFailed'); }
         if (!metadata || metadata.fingerprint !== this.fingerprint || !metadata.account
-            || metadata.account.tenant !== extractTenantId(this.serverUrl) || !UUID.test(metadata.account.id)) {
+            || metadata.account.tenant !== this.tenant || !UUID.test(metadata.account.id)) {
             throw new AuthError('AccountMismatch');
         }
         return { tenant: metadata.account.tenant, id: metadata.account.id };
@@ -254,7 +262,7 @@ export class TeamsOAuthCredential {
     private validateToken(token: MicrosoftToken, account: MicrosoftAccount): void {
         if (token.source !== 'oauth' || token.target !== this.oauth.target || !token.accessToken
             || !UUID.test(account.id)
-            || account.tenant !== extractTenantId(this.serverUrl)
+            || account.tenant !== this.tenant
             || token.account.id !== account.id || token.account.tenant !== account.tenant) {
             throw new AuthError('AccountMismatch');
         }

@@ -13,6 +13,7 @@ describe('McpClient streamable HTTP', () => {
             exp: Date.now() / 1000 + 3600, scp: 'ChannelMessage.Send',
         })).toString('base64url')}.signature`;
         const fetch = vi.fn(async (_url, options) => {
+            if (String(_url).startsWith('https://graph.microsoft.com/')) return Response.json({ id: 'receipt' }, { status: 201 });
             const method = JSON.parse(options.body).method;
             return method === 'notifications/initialized' ? new Response(null, { status: 202 })
                 : new Response(JSON.stringify({ result: method === 'initialize'
@@ -32,7 +33,8 @@ describe('McpClient streamable HTTP', () => {
             expect(graphAcquire).toHaveBeenCalledOnce();
             await transport.operations.send({ kind: 'channel', teamId: 'team', channelId: 'channel' },
                 { content: 'fixture', contentType: 'text' });
-            expect(acquireToken).toHaveBeenCalledTimes(4);
+            expect(acquireToken).toHaveBeenCalledTimes(3);
+            expect(graphAcquire).toHaveBeenCalledOnce();
         } finally { transport.stop(); }
     });
 

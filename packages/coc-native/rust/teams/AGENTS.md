@@ -25,9 +25,9 @@ Callers own credential-source policy. `azure_cli` adapts auth to the Teams token
 | Chat history/detail | Supported | Supported | Exact type check; `48:notes` self stream |
 | Channel history | Separate collections | Separate collections | Unsupported |
 | Participants | Member pages | Advertised tools | Chat roster only |
-| Self send | Unsupported | Advertised tool | `48:notes` |
-| Ordinary chat send | Existing chat, no mentions | Advertised tool | Explicit primitive; caller authorizes |
-| Channel send/reply | Supported | Advertised tools | Explicit conversation/thread primitive; caller authorizes |
+| Self send | Unsupported | Unsupported | `48:notes` |
+| Ordinary chat send | Existing chat, no mentions | Unsupported | Explicit primitive; caller authorizes |
+| Channel send/reply | Supported | Unsupported | Explicit conversation/thread primitive; caller authorizes |
 | Reactions | Channel Like | Unsupported | Exact-id emotions route and caller-selected key |
 | Notifications | Unsupported | Unsupported | Trouter hints |
 

@@ -158,6 +158,13 @@ export function registerMcpOauthRoutes(routes: Route[], ctx: McpOauthRouteContex
             const rawError = (body as Record<string, unknown>).error;
             const error = typeof rawError === 'string' ? rawError : undefined;
             const pending = manager.getPending(id);
+            if (pending?.serverName === 'Teams messaging') {
+                if (status === 'failed') ctx.cancelTeamsOAuth?.(id);
+                else if (pending.status !== 'completed' || ctx.isTeamsOAuthPending?.(id)) {
+                    sendError(res, 409, 'Teams native sign-in has not completed');
+                    return;
+                }
+            }
             if (pending?.serverName === 'Microsoft Teams' && ctx.dataDir) {
                 if (status === 'failed') ctx.cancelTeamsOAuth?.(id);
                 else {
@@ -334,6 +341,11 @@ export function registerMcpOauthRoutes(routes: Route[], ctx: McpOauthRouteContex
             const pending = manager.getPending(id);
             if (!pending || !matchesChatOwner(req, pending)) {
                 sendError(res, 404, 'Pending OAuth request not found');
+                return;
+            }
+            if (pending.serverName === 'Teams messaging'
+                && (pending.status !== 'completed' || ctx.isTeamsOAuthPending?.(id))) {
+                sendError(res, 409, 'Teams native sign-in has not completed');
                 return;
             }
             if (pending?.serverName === 'Microsoft Teams' && ctx.dataDir) {

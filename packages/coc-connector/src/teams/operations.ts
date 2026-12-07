@@ -1,5 +1,6 @@
-/** Outbound Teams operations are independent of polling and discovery. */
+/** Reader origins include MCP; outbound messaging uses only Graph or IC3. */
 export type TeamsBackend = 'mcp' | 'ic3' | 'graph';
+export type TeamsMessagingBackend = Exclude<TeamsBackend, 'mcp'>;
 
 export type TeamsDestination =
     | { kind: 'self' }
@@ -60,7 +61,7 @@ export class TeamsOperationError extends Error {
 }
 
 export interface TeamsOperations {
-    readonly backend: TeamsBackend;
+    readonly backend: TeamsMessagingBackend;
     readonly connectionId: string;
     support(action: TeamsAction): OperationSupport;
     send(destination: TeamsDestination, body: TeamsMessageBody, context?: OperationContext): Promise<SendReceipt>;
@@ -70,11 +71,11 @@ export interface TeamsOperations {
 }
 
 export interface TeamsOperationRoutes {
-    selfSend: TeamsBackend;
-    chatSend: TeamsBackend;
-    channelSend: TeamsBackend;
-    channelReply: TeamsBackend;
-    channelLike: TeamsBackend;
+    selfSend: TeamsMessagingBackend;
+    chatSend: TeamsMessagingBackend;
+    channelSend: TeamsMessagingBackend;
+    channelReply: TeamsMessagingBackend;
+    channelLike: TeamsMessagingBackend;
 }
 
 export function actionDestination(action: TeamsAction): TeamsDestination {
@@ -137,9 +138,13 @@ export function messageReceipt(
 /** Routes are snapshotted per owner/workspace. Writes never fail over or replay here. */
 export class RoutedTeamsOperations {
     private readonly routes: Readonly<TeamsOperationRoutes>;
-    private readonly backends: ReadonlyMap<TeamsBackend, TeamsOperations>;
+    private readonly backends: ReadonlyMap<TeamsMessagingBackend, TeamsOperations>;
 
     constructor(routes: TeamsOperationRoutes, backends: readonly TeamsOperations[]) {
+        if (Object.values(routes).some(backend => backend !== 'graph' && backend !== 'ic3')
+            || backends.some(backend => backend.backend !== 'graph' && backend.backend !== 'ic3')) {
+            throw new RangeError('Teams messaging backends must be graph or ic3');
+        }
         this.routes = Object.freeze({ ...routes });
         this.backends = new Map(backends.map(backend => [backend.backend, backend]));
         if (this.backends.size !== backends.length || backends.some(backend => !backend.connectionId.trim())
@@ -148,7 +153,7 @@ export class RoutedTeamsOperations {
         }
     }
 
-    private route(action: TeamsAction): TeamsBackend {
+    private route(action: TeamsAction): TeamsMessagingBackend {
         if (action.kind === 'reply') return this.routes.channelReply;
         if (action.kind === 'react') return this.routes.channelLike;
         return action.destination.kind === 'self' ? this.routes.selfSend

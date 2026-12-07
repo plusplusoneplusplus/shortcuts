@@ -1,7 +1,6 @@
 /**
  * Registers HTTP routes for the Teams messaging integration:
  *   GET  /api/messaging/teams/status   — current connection status
- *   POST /api/messaging/teams/server   — configure global MCP endpoint
  *   POST /api/messaging/teams/config   — update config (botName, teamName, channelName, enabled, ic3Region)
  *   POST /api/messaging/teams/reconnect — (re)connect the bot
  *
@@ -23,7 +22,7 @@ import type { MessagingCompactor, MessagingQuotaSource } from './messaging-comma
 import type { MessagingTodoReader } from './messaging-todos';
 import type { MessagingRemoteDirectory } from './remote-browse';
 import { TeamsOAuthFlow } from './teams-oauth-flow';
-import { getTeamsOAuthCredential } from './teams-native-auth';
+import { TEAMS_MESSAGING_AUTH, getTeamsOAuthCredential } from './teams-native-auth';
 import type { TeamsAttempt } from './teams-attempt-store';
 import { TeamsAnswerRelay, TeamsBindingReleaseError, teamsQuestionChatKey, type TeamsAnswerRelayDeps } from './teams-answer-relay';
 import type { AskUserQuestionRelayHub } from './ask-user-relay';
@@ -127,7 +126,8 @@ export function registerTeamsMessagingRoutes(
     };
     const getAnswerRelayEnabled = opts.getAnswerRelayEnabled ?? (() => DEFAULT_CONFIG.features.teamsAiAnswerRelay);
     const oauthFlow = opts.oauthManager
-        ? new TeamsOAuthFlow(opts.oauthManager, serverUrl => getTeamsOAuthCredential(opts.dataDir, serverUrl))
+        ? new TeamsOAuthFlow(opts.oauthManager, serverUrl => serverUrl === TEAMS_MESSAGING_AUTH
+            ? manager.getMessagingCredential() : getTeamsOAuthCredential(opts.dataDir, serverUrl))
         : null;
     if (oauthFlow) manager.setOAuthFlow(oauthFlow);
 
@@ -678,38 +678,14 @@ export function registerTeamsMessagingRoutes(
             method: 'POST',
             pattern: /^\/api\/messaging\/teams\/auth\/start$/,
             handler: async (_req, res) => {
-                const serverUrl = manager.getStatus().serverUrl;
-                if (!serverUrl) {
-                    sendError(res, 400, 'Configure a global HTTP Microsoft Teams MCP server before authenticating');
-                    return;
-                }
                 try {
-                    sendJSON(res, 200, await oauthFlow.start(serverUrl));
+                    sendJSON(res, 200, await manager.startMessagingOAuth());
                 } catch (err) {
-                    sendError(res, 500, err instanceof Error ? err.message : String(err));
+                    sendError(res, err instanceof RangeError ? 400 : 500, err instanceof Error ? err.message : String(err));
                 }
             },
         });
     }
-
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/messaging\/teams\/server$/,
-        handler: async (req, res) => {
-            const body = await parseBodyOrReject(req, res);
-            if (!body) return;
-            if (typeof body.url !== 'string' || !body.url.trim()) {
-                sendError(res, 400, 'Provide a Teams MCP server URL');
-                return;
-            }
-            try {
-                await manager.configureServer(body.url.trim());
-                sendJSON(res, 200, manager.getStatus());
-            } catch (err) {
-                sendError(res, err instanceof TypeError || err instanceof RangeError ? 400 : 500, err instanceof Error ? err.message : String(err));
-            }
-        },
-    });
 
     routes.push({
         method: 'POST',
@@ -719,6 +695,8 @@ export function registerTeamsMessagingRoutes(
             if (!body) return;
 
             const patch: Record<string, unknown> = {};
+            if ('tenantId' in body) patch.tenantId = body.tenantId;
+            if ('clientId' in body) patch.clientId = body.clientId;
             if (typeof body.botName === 'string') patch.botName = body.botName;
             if (typeof body.teamName === 'string') patch.teamName = body.teamName;
             if (typeof body.channelName === 'string') patch.channelName = body.channelName;

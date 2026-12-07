@@ -14,7 +14,7 @@ export class TeamsOAuthFlow {
         private readonly credential: (serverUrl: string) => SignInCredential,
     ) {}
 
-    async start(serverUrl: string, context?: { workspaceId?: string; processId?: string }): Promise<{
+    async start(serverUrl: string, context?: { workspaceId?: string; processId?: string }, serverName = 'Microsoft Teams'): Promise<{
         requestId: string; authorizationUrl: string;
     }> {
         if (this.active) throw new Error('Microsoft Teams authorization is already in progress');
@@ -27,7 +27,7 @@ export class TeamsOAuthFlow {
             const instructions = await credential.beginBrowser();
             if (generation !== this.generation) throw new Error('Microsoft Teams authorization was interrupted');
             this.pending.addPending({
-                requestId, serverName: 'Microsoft Teams', serverUrl,
+                requestId, serverName, serverUrl,
                 authorizationUrl: instructions.authorizationUrl, ...context,
             });
             void credential.wait().then(() => {

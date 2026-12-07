@@ -1,5 +1,5 @@
 /**
- * Teams connector — explicitly routed Graph, MCP and IC3 operations; writes never fail over.
+ * Teams connector — MCP discovery/reads and explicitly routed Graph and IC3 messaging; writes never fail over.
  */
 
 export { TeamsBot, createTransport } from './bot';
@@ -8,12 +8,11 @@ export type { TeamsTrouterOptions, TrouterWake, TrouterMessageUpdate, TrouterSta
 export { McpClient } from './mcp/mcp-client';
 export { GraphClient } from './graph/graph-client';
 export { GraphTransport } from './graph/transport-graph';
-export { McpTransport, TeamsMcpSendRejectedError } from './mcp/transport-mcp';
+export { ChannelTransport } from './channel-transport';
+export { McpTransport } from './mcp/transport-mcp';
 export { Ic3DirectMessageClient, TeamsIc3SendError } from './ic3/ic3-direct-message';
 export { Ic3ReactionClient } from './ic3/ic3-reaction';
 export * from './operations';
-export { McpOperations } from './mcp/operations-mcp';
-export type { McpOperationsOptions } from './mcp/operations-mcp';
 export { Ic3Operations } from './ic3/operations-ic3';
 export { isIc3DirectMessageRegion } from './ic3/ic3-direct-message-config';
 export type { Ic3OperationsOptions } from './ic3/operations-ic3';

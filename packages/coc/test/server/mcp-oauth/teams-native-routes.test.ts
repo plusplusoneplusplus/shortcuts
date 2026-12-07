@@ -67,6 +67,18 @@ async function setup() {
 }
 
 describe('Teams native authentication through MCP routes', () => {
+    it('keeps messaging completion server-owned and never requests an MCP token', async () => {
+        const f = await setup();
+        f.manager.addPending({ requestId: 'messaging', serverName: 'Teams messaging', serverUrl: 'teams-messaging' });
+        expect((await f.post('/api/mcp-oauth/pending/messaging/resolve', { status: 'completed' })).status).toBe(409);
+        expect((await f.post('/api/mcp-oauth/pending/messaging/complete-and-retry')).status).toBe(409);
+        expect(f.manager.getPending('messaging')?.status).toBe('pending');
+        expect(fixture.getToken).not.toHaveBeenCalled();
+        f.manager.resolve('messaging', 'completed');
+        expect((await f.post('/api/mcp-oauth/pending/messaging/resolve', { status: 'completed' })).status).toBe(200);
+        expect(fixture.getToken).not.toHaveBeenCalled();
+    });
+
     it('uses native credentials without starting a Copilot session or reading legacy cache', async () => {
         const f = await setup();
         const response = await f.post('/api/mcp-oauth/start', { serverName: 'Microsoft Teams' });

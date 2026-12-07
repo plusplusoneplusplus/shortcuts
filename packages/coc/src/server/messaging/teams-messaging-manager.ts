@@ -1,9 +1,7 @@
 /**
  * Manages the MS Teams bot lifecycle (connect, disconnect, poll).
  * Persists Teams configuration (team name, channel name, resolved IDs, botName).
- * On "connect", reads the configured global Teams MCP server,
- * acquires a native OAuth token, resolves team/channel
- * IDs via MCP tools, and reads channel roots/replies via Graph.
+ * Uses messaging-owned native Graph OAuth for discovery, provisioning and channel reads/writes.
  */
 
 import * as fs from 'fs';
@@ -13,9 +11,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { BotStatus, InboundTeamsMessage, Ic3DirectMessageRegion, TrouterStatus,
     TeamsDestination, TeamsMessageBody, OperationContext, SendReceipt } from '@plusplusoneplusplus/coc-connector/teams';
 import { TeamsBot, TeamsOperationError, isIc3DirectMessageRegion, validateAction } from '@plusplusoneplusplus/coc-connector/teams';
-import { disposeTeamsOAuthCredentials, getTeamsOAuthCredential, teamsNativeAuthStatus } from './teams-native-auth';
+import { disposeTeamsOAuthCredentials, disposeTeamsMessagingCredentials, getTeamsMessagingCredential, TEAMS_MESSAGING_AUTH } from './teams-native-auth';
 import type { TeamsOAuthFlow } from './teams-oauth-flow';
-import { readRawGlobalConfig, writeRawGlobalConfig } from '../routes/mcp-config-writer';
+import { GraphClient } from '@plusplusoneplusplus/coc-connector/teams';
 import { TeamsAttemptStore, type TeamsAttempt, type TeamsFailureCategory, type TeamsAttemptResult, type TeamsEventType, type TeamsSkipReason } from './teams-attempt-store';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from './teams-answer-relay';
 import { escapeTeamsHtml, formatTeamsOutbound, type TeamsOutboundSource } from './teams-outbound-format';
@@ -24,7 +22,9 @@ import { DEFAULT_CONFIG } from '../../config';
 // ── Persisted Config ─────────────────────────────────────────
 
 export interface TeamsMessagingConfig {
-    outboundBackend?: 'mcp' | 'graph';
+    tenantId?: string;
+    clientId?: string;
+    outboundBackend?: 'graph';
     enableTrouter?: boolean;
     ic3Region?: Ic3DirectMessageRegion | null;
     enabled: boolean;
@@ -50,8 +50,6 @@ export function defaultTeamsChannelName(hostname: string): string {
     return `CoC-${machine || 'Machine'}`;
 }
 
-export const TEAMS_MCP_SERVER_NAME = 'Microsoft Teams';
-
 export class TeamsMessageNotSentError extends Error {
     constructor() {
         super('Teams channel is unavailable');
@@ -64,7 +62,7 @@ export class TeamsMessageNotSentError extends Error {
 export interface TeamsMessagingStatus {
     connectionId: string | null;
     channelReadBackend: 'graph';
-    outboundBackend: 'mcp' | 'graph';
+    outboundBackend: 'graph';
     enableTrouter: boolean;
     notificationStatus: TrouterStatus;
     ic3Region?: Ic3DirectMessageRegion | null;
@@ -76,7 +74,8 @@ export interface TeamsMessagingStatus {
     teamId?: string;
     channelId?: string;
     botName: string;
-    serverUrl: string | null;
+    tenantId: string | null;
+    clientId: string | null;
     authStatus: string | null;
 }
 
@@ -99,8 +98,6 @@ export class TeamsMessagingManager {
     private readonly configPath: string;
     private onInboundMessage: ((msg: InboundTeamsMessage, observe: (type: TeamsEventType) => void) => Promise<void>) | null = null;
     private readonly inboundContext = new AsyncLocalStorage<{ generation: number; attemptId: string | null }>();
-    private readonly _homeDir: string;
-    private readonly customHome: boolean;
     private generation = 0;
     private authLifetime = new AbortController();
     private invalidOutboundBackend = false;
@@ -156,6 +153,7 @@ export class TeamsMessagingManager {
 
     dispose(): void {
         void this.disconnectForShutdown().catch(() => console.error('[teams-messaging] Disconnect failed during disposal'));
+        disposeTeamsMessagingCredentials(this.dataDir);
         disposeTeamsOAuthCredentials(this.dataDir);
         this.answerRelayUnsubscribe?.();
         this.answerRelay?.dispose();
@@ -170,13 +168,22 @@ export class TeamsMessagingManager {
         return this.oauthFlow.start(serverUrl, context);
     }
 
+    getMessagingCredential() {
+        if (!this.config.tenantId) throw new RangeError('Configure the Teams messaging tenant ID and sign in');
+        return getTeamsMessagingCredential(this.dataDir, this.config.tenantId, this.config.clientId);
+    }
+
+    startMessagingOAuth() {
+        if (!this.oauthFlow) throw new Error('Teams authentication is unavailable');
+        this.getMessagingCredential();
+        return this.oauthFlow.start(TEAMS_MESSAGING_AUTH, undefined, 'Teams messaging');
+    }
+
     cancelOAuth(requestId: string): void { this.oauthFlow?.cancel(requestId); }
     isOAuthPending(requestId: string): boolean { return this.oauthFlow?.isPending(requestId) ?? false; }
 
     constructor(private readonly dataDir: string, opts?: { homeDir?: string; getObservabilityEnabled?: () => boolean }) {
         this.configPath = path.join(dataDir, 'teams-messaging.json');
-        this._homeDir = opts?.homeDir ?? os.homedir();
-        this.customHome = opts?.homeDir !== undefined;
         this.getObservabilityEnabled = opts?.getObservabilityEnabled ?? (() => false);
         this.config = this.loadConfig();
     }
@@ -205,7 +212,13 @@ export class TeamsMessagingManager {
 
     /** Get the current status for the REST API. */
     getStatus(): TeamsMessagingStatus {
-        const serverUrl = this.getServerUrl();
+        let authStatus: string | null = null;
+        if (this.config.tenantId) {
+            try {
+                const state = this.getMessagingCredential().getStatus();
+                authStatus = state === 'authenticated' ? 'authenticated' : state === 'error' ? 'unknown' : 'required';
+            } catch { authStatus = 'unknown'; }
+        }
         return {
             connectionId: this._status === 'connected' ? this.bot?.getConnectionId() ?? null : null,
             channelReadBackend: 'graph',
@@ -223,21 +236,28 @@ export class TeamsMessagingManager {
             teamId: this.config.teamId,
             channelId: this.config.channelId,
             botName: this.config.botName,
-            serverUrl,
-            authStatus: serverUrl
-                ? teamsNativeAuthStatus(this.dataDir, serverUrl)
-                : null,
+            tenantId: this.config.tenantId ?? null,
+            clientId: this.config.clientId ?? null,
+            authStatus,
         };
     }
 
     /** Connection-scoped target, backend and notification changes require reconnect. */
     async updateConfig(patch: Partial<TeamsMessagingConfig>): Promise<void> {
+        for (const key of ['tenantId', 'clientId'] as const) {
+            if (patch[key] !== undefined && (typeof patch[key] !== 'string'
+                || (patch[key] !== '' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(patch[key]!)))) {
+                throw new RangeError(`${key} must be a GUID`);
+            }
+        }
+        const authChanged = (patch.tenantId !== undefined && patch.tenantId !== this.config.tenantId)
+            || (patch.clientId !== undefined && patch.clientId !== (this.config.clientId ?? ''));
         const previousRegion = this.config.ic3Region ?? null;
         if (this.invalidOutboundBackend && patch.outboundBackend === undefined) {
             throw new RangeError('Configure a valid outboundBackend before updating Teams settings');
         }
-        if (patch.outboundBackend !== undefined && patch.outboundBackend !== 'mcp' && patch.outboundBackend !== 'graph') {
-            throw new RangeError('outboundBackend must be mcp or graph');
+        if (patch.outboundBackend !== undefined && patch.outboundBackend !== 'graph') {
+            throw new RangeError('outboundBackend must be graph');
         }
         if (patch.enableTrouter !== undefined && typeof patch.enableTrouter !== 'boolean') {
             throw new RangeError('enableTrouter must be a boolean');
@@ -245,7 +265,7 @@ export class TeamsMessagingManager {
         if (patch.ic3Region !== undefined && patch.ic3Region !== null && !isIc3DirectMessageRegion(patch.ic3Region)) {
             throw new RangeError('IC3 region must be amer, emea, apac, or null (unconfigured)');
         }
-        if (patch.enabled === false || patch.teamName !== undefined || patch.channelName !== undefined || patch.botName !== undefined
+        if (authChanged || patch.enabled === false || patch.teamName !== undefined || patch.channelName !== undefined || patch.botName !== undefined
             || (this.invalidOutboundBackend && patch.outboundBackend !== undefined)
             || (patch.ic3Region !== undefined && patch.ic3Region !== (this.config.ic3Region ?? null))
             || (patch.enableTrouter !== undefined && patch.enableTrouter !== (this.config.enableTrouter === true))
@@ -253,11 +273,13 @@ export class TeamsMessagingManager {
             await this.disconnect();
             this._lastError = null;
         }
-        if (patch.teamName !== undefined || patch.channelName !== undefined) {
+        if (authChanged || patch.teamName !== undefined || patch.channelName !== undefined) {
             this.config.teamId = undefined;
             this.config.channelId = undefined;
         }
         Object.assign(this.config, patch);
+        if (this.config.clientId === '') this.config.clientId = undefined;
+        if (this.config.tenantId === '') this.config.tenantId = undefined;
         if (patch.outboundBackend !== undefined) this.invalidOutboundBackend = false;
         this.saveConfig();
         if ((this.config.ic3Region ?? null) !== previousRegion) {
@@ -265,51 +287,7 @@ export class TeamsMessagingManager {
         }
     }
 
-    /** Register the global MCP endpoint used by OAuth and discovery. */
-    async configureServer(url: string): Promise<void> {
-        const parsed = new URL(url);
-        if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash) {
-            throw new RangeError('Teams MCP URL must be HTTPS without credentials or a fragment');
-        }
-        getTeamsOAuthCredential(this.dataDir, parsed.href);
-        const configFile = path.join(this._homeDir, '.copilot', 'mcp-config.json');
-        if (fs.existsSync(configFile)) {
-            const existingConfig: unknown = JSON.parse(fs.readFileSync(configFile, 'utf-8'));
-            if (!existingConfig || typeof existingConfig !== 'object' || Array.isArray(existingConfig)
-                || ('mcpServers' in existingConfig && (
-                    !existingConfig.mcpServers || typeof existingConfig.mcpServers !== 'object'
-                    || Array.isArray(existingConfig.mcpServers)
-                ))) {
-                throw new Error('Global MCP configuration must contain an object of servers');
-            }
-        }
-        const config = this.customHome
-            ? (fs.existsSync(configFile) ? JSON.parse(fs.readFileSync(configFile, 'utf-8')) as Record<string, unknown> : { mcpServers: {} })
-            : readRawGlobalConfig();
-        const servers = (config.mcpServers ?? {}) as Record<string, unknown>;
-        const existing = servers[TEAMS_MCP_SERVER_NAME];
-        if (existing && (typeof existing !== 'object' || (existing as { type?: string }).type !== 'http')) {
-            throw new Error('Microsoft Teams MCP entry must use HTTP; edit it in workspace MCP settings');
-        }
-        servers[TEAMS_MCP_SERVER_NAME] = { ...(existing ?? {}), type: 'http', url: parsed.href };
-        config.mcpServers = servers;
-        if (this.customHome) {
-            fs.mkdirSync(path.dirname(configFile), { recursive: true });
-            fs.writeFileSync(configFile, JSON.stringify(config, null, 2));
-        } else {
-            await writeRawGlobalConfig(config);
-        }
-        await this.disconnect();
-        this._lastError = null;
-    }
-
-    /**
-     * Connect (or reconnect) the bot.
-     * 1. Reads the global MCP server configured in the MCP settings panel.
-     * 2. Acquires a bearer token from the native OAuth provider.
-     * 3. Resolves team + channel IDs via MCP tools.
-     * 4. Starts the MCP discovery/operation owner with Graph channel reads.
-     */
+    /** Connect the messaging-owned Graph channel and its routed IC3 operations. */
     async connect(): Promise<void> {
         const history = this.getAttemptStore();
         const attemptId = history?.start();
@@ -347,55 +325,45 @@ export class TeamsMessagingManager {
         let terminal = false;
 
         try {
-            const serverUrl = this.getServerUrl();
-            if (!serverUrl) throw new Error('Configure a global HTTP Microsoft Teams MCP server before connecting');
             if (!this.onInboundMessage) throw new Error('Teams command router is unavailable');
+
+            const credential = this.getMessagingCredential();
 
             // Step 2: Acquire a token from the host's source-pinned native provider.
             this._status = 'authenticating';
             if (attemptId) history?.phase(attemptId, 'authenticating');
             failureCategory = 'authentication';
-            const { McpClient } = await import('@plusplusoneplusplus/coc-connector/teams');
-            const credential = getTeamsOAuthCredential(this.dataDir, serverUrl);
             const token = await credential.getToken(this.authLifetime.signal);
             if (generation !== this.generation || !this.config.enabled) throw new Error('Teams connection cancelled');
 
-            // Step 3: Resolve team and channel via MCP tools
+            // Discovery, provisioning and all requests share the same selected Graph account.
             if (attemptId) history?.phase(attemptId, 'resolving');
             failureCategory = 'resolution';
-            const mcpClient = new McpClient({
-                serverUrl,
-                bearerToken: token,
+            const graph = new GraphClient({ bearerToken: token,
+                signal: AbortSignal.any([this.authLifetime.signal, AbortSignal.timeout(120_000)]),
                 acquireToken: (signal, forceRefresh) => credential.getToken(signal, forceRefresh),
             });
-            await mcpClient.initialize();
-            if (generation !== this.generation || !this.config.enabled) throw new Error('Teams connection cancelled');
-
-            const resolved = await this.resolveTeamAndChannelViaMcp(mcpClient);
+            const resolved = await graph.resolveOrCreateTeamAndChannel(this.config.teamName, this.config.channelName, this.config);
             if (generation !== this.generation || !this.config.enabled) throw new Error('Teams connection cancelled');
             this.config.teamId = resolved.teamId;
             this.config.channelId = resolved.channelId;
             this.saveConfig();
 
-            // MCP owns discovery and IC3 routing; Graph owns authoritative channel reads.
+            // The channel scanner preserves authoritative roots and durable reply admission.
             if (attemptId) history?.phase(attemptId, 'starting-polling');
             failureCategory = 'polling';
             this.imageLifecycle?.start();
             const bot = new TeamsBot({
-                mode: 'mcp',
+                mode: 'channel',
                 channelReadBackend: 'graph',
-                graphReadOptions: {},
+                graphReadOptions: { acquireToken: (signal, forceRefresh) => credential.getToken(signal, forceRefresh) },
                 receiveImages: true,
                 operationRoutes: {
                     chatSend: 'ic3',
-                    ...((this.config.outboundBackend ?? 'graph') === 'graph'
-                        ? { channelSend: 'graph' as const, channelReply: 'graph' as const } : {}),
+                    channelSend: 'graph', channelReply: 'graph',
                 },
-                ...((this.config.outboundBackend ?? 'graph') === 'graph' ? {
-                    graphOutboundOptions: {},
-                } : {}),
+                graphOutboundOptions: { acquireToken: (signal, forceRefresh) => credential.getToken(signal, forceRefresh) },
                 enableTrouter: this.config.enableTrouter === true,
-                mcpServerUrl: serverUrl,
                 teamId: resolved.teamId,
                 auth: {
                     acquireToken: (signal, forceRefresh) => credential.getToken(signal, forceRefresh),
@@ -478,69 +446,6 @@ export class TeamsMessagingManager {
         }
     }
 
-    /**
-     * Resolve team and channel IDs using MCP tools (ListTeams + ListChannels).
-     * Creates the team/channel if they don't exist.
-     */
-    private async resolveTeamAndChannelViaMcp(mcpClient: InstanceType<typeof import('@plusplusoneplusplus/coc-connector/teams').McpClient>): Promise<{ teamId: string; channelId: string }> {
-        // List teams to find the configured one
-        const teamsResult = await mcpClient.callTool('ListTeams', {});
-        const teamsText = teamsResult.content?.[0]?.text ?? '{}';
-        let teams: Array<{ id: string; displayName: string }> = [];
-        try {
-            const parsed = JSON.parse(teamsText);
-            teams = parsed.teams ?? parsed.value ?? (Array.isArray(parsed) ? parsed : []);
-        } catch { /* empty */ }
-
-        let teamId = teams.find(
-            t => t.displayName.toLowerCase() === this.config.teamName.toLowerCase(),
-        )?.id;
-
-        if (!teamId) {
-            const createResult = await mcpClient.callTool('CreateTeam', {
-                displayName: this.config.teamName,
-                description: `CoC Teams bridge — ${this.config.teamName}`,
-            });
-            const createText = createResult.content?.[0]?.text ?? '{}';
-            try {
-                const parsed = JSON.parse(createText);
-                teamId = parsed.id ?? parsed.teamId;
-            } catch { /* empty */ }
-            if (!teamId) throw new Error(`Failed to create team "${this.config.teamName}"`);
-            // Wait for team provisioning
-            await new Promise(r => setTimeout(r, 3000));
-        }
-
-        // List channels to find the configured one
-        const channelsResult = await mcpClient.callTool('ListChannels', { teamId });
-        const channelsText = channelsResult.content?.[0]?.text ?? '{}';
-        let channels: Array<{ id: string; displayName: string }> = [];
-        try {
-            const parsed = JSON.parse(channelsText);
-            channels = parsed.channels ?? parsed.value ?? (Array.isArray(parsed) ? parsed : []);
-        } catch { /* empty */ }
-
-        let channelId = channels.find(
-            c => c.displayName.toLowerCase() === this.config.channelName.toLowerCase(),
-        )?.id;
-
-        if (!channelId) {
-            const createChResult = await mcpClient.callTool('CreateChannel', {
-                teamId,
-                displayName: this.config.channelName,
-                description: `CoC bridge channel — ${this.config.channelName}`,
-            });
-            const createChText = createChResult.content?.[0]?.text ?? '{}';
-            try {
-                const parsed = JSON.parse(createChText);
-                channelId = parsed.id ?? parsed.channelId;
-            } catch { /* empty */ }
-            if (!channelId) throw new Error(`Failed to create channel "${this.config.channelName}"`);
-        }
-
-        return { teamId, channelId };
-    }
-
     disconnectForShutdown(): Promise<void> { return this.disconnect('disconnected', undefined, true); }
 
     async disconnect(result: TeamsAttemptResult = 'disconnected', category?: TeamsFailureCategory, preserveMirror = false): Promise<void> {
@@ -621,7 +526,7 @@ export class TeamsMessagingManager {
             if (fs.existsSync(this.configPath)) {
                 const raw = fs.readFileSync(this.configPath, 'utf-8');
                 const config = { ...PERSISTED_CONFIG_DEFAULTS, ...JSON.parse(raw) };
-                if (config.outboundBackend !== 'mcp' && config.outboundBackend !== 'graph') {
+                if (config.outboundBackend !== 'graph') {
                     this.invalidOutboundBackend = true;
                     config.outboundBackend = 'graph';
                     this._lastError = 'Invalid saved outbound backend; configure Teams connection settings and reconnect';
@@ -632,6 +537,7 @@ export class TeamsMessagingManager {
                     this._lastError = 'Invalid saved IC3 region; configure Teams connection settings and reconnect';
                 }
                 return {
+                    tenantId: config.tenantId, clientId: config.clientId,
                     enabled: config.enabled, botName: config.botName,
                     teamName: config.teamName, channelName: config.channelName,
                     teamId: config.teamId, channelId: config.channelId,
@@ -652,19 +558,4 @@ export class TeamsMessagingManager {
         fs.writeFileSync(this.configPath, JSON.stringify(this.config, null, 2));
     }
 
-    private getServerUrl(): string | null {
-        const configFile = path.join(this._homeDir, '.copilot', 'mcp-config.json');
-        if (!fs.existsSync(configFile)) return null;
-        try {
-            const config = JSON.parse(fs.readFileSync(configFile, 'utf-8')) as {
-                mcpServers?: Record<string, { type?: string; url?: string }>;
-            };
-            const server = config.mcpServers?.[TEAMS_MCP_SERVER_NAME];
-            return server?.type === 'http' && typeof server.url === 'string' ? server.url : null;
-        } catch (err) {
-            this._lastError = `Cannot read Teams MCP configuration: ${err instanceof Error ? err.message : String(err)}`;
-            this._status = 'error';
-            return null;
-        }
-    }
 }

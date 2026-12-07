@@ -1012,10 +1012,10 @@ root receipt `sentMessageIds`. Approvals stay dashboard-only.
 
 ### Teams connection routing and consent
 
-The normal Teams bridge uses MCP for discovery/create, Graph beta for authoritative channel
+The normal Teams bridge uses Graph v1.0 for discovery/create, Graph beta for authoritative channel
 roots and paginated replies, and IC3 for supported channel Likes. Beta is a preview API
 subject to change; Graph sends/replies and standalone Graph clients retain stable v1.0. The manager always
-sets `mode: mcp, channelReadBackend: graph`, including omitted saved settings.
+sets `mode: channel, channelReadBackend: graph`, sharing the ID/thread scanner with explicit MCP consumers without constructing an MCP client.
 `pollChannelReplies` uses the live, default-on `features.teamsAiAnswerRelay` gate.
 Missing relay settings resolve on; explicit false stops reply polling and answer relay
 without restart/reconnect. Connectivity, Likes and Trouter require their own enablement.
@@ -1035,11 +1035,16 @@ SharePoint access; 403 yields safe permission feedback. MIME, raster signatures,
 byte/deadline limits, ordinary admission and stop cancellation apply. Normal managers
 opt in; standalone connector/container consumers retain their existing defaults.
 
-`teams-messaging.json` persists `outboundBackend: mcp | graph` (default `graph`, including missing saved settings);
-Graph fixes channel send/reply routes to `GraphOperations`; explicit MCP remains supported. Its separate Azure CLI
-credentials require Graph audience/expiry, delegated `ChannelMessage.Send` or an existing
-`Group.ReadWrite.All` grant, and the MCP
-reader's tenant/object identity. Invalid credentials fail connection before writes.
+`teams-messaging.json` persists `outboundBackend: graph` (including missing saved settings).
+Saved MCP or invalid backends block connection until explicitly saved as Graph. Channel
+send/reply routes use `GraphOperations`. Messaging-owned native OAuth uses saved `tenantId`
+and optional `clientId`, Graph resource scopes and verified tenant/object identity. Browser
+sign-in, demand renewal and HTTP401 refresh share that owner; credentials stay in the OS
+vault. Existing settings require explicit messaging tenant setup/sign-in; MCP configuration
+and credentials are untouched. Discovery validates saved IDs against paginated joined teams
+and channels, rejects ambiguous names, and waits for asynchronous team provisioning with
+bounded cancellation. Messaging never initializes MCP, lists/calls tools or acquires MCP tokens.
+The separately configured Teams MCP integration retains its own auth and AI tool access.
 
 Backend changes disconnect and require reconnect. Receipts retain original thread IDs;
 definitive typed rejections use bounded relay retries respecting Retry-After, unknown outcomes stay quarantined,
@@ -1129,7 +1134,7 @@ or partially sent outcomes under the existing notice rules.
 
 IC3 credentials, account identity and explicit `ic3Region` (`amer`, `emea`, `apac`)
 are connection-scoped snapshots; region/account changes require reconnect.
-An unset region rejects IC3 writes before credentials/network while MCP remains usable.
+An unset region rejects IC3 writes before credentials/network; Graph discovery and messaging remain independent.
 Automatic region discovery is not implemented; writes never guess a region, fail over or retry.
 Identity-pinned credentials fail closed on mismatch.
 
@@ -1140,13 +1145,15 @@ accepts `chatId`, intended `recipientId` (object ID), current status `connection
 IC3 operation/receipt helpers, adding delegated CoC attribution. Channel sends/reads,
 Likes and inbound routing retain their existing routes.
 
-Ordinary 1:1 writes verify fresh MCP `GetChat` and complete `ListChatMembers` metadata:
+Normal channel-mode 1:1 writes verify fresh Graph chat and paginated membership metadata:
 exact unchanged chat ID, `oneOnOne`, and distinct current-account/intended-recipient IDs.
-Missing tools/access or identity fail before dispatch, without Graph chat consent.
+Missing consent/access or identity fail before dispatch. Explicit MCP consumers use `GetChat` and complete `ListChatMembers` proofs.
 Connection-scoped references reject stale/cross-connection sends; verification shares
 the ten-second write deadline and cancels on stop/reconnect. Connector IC3 self sends
 are always supported via `operationRoutes.selfSend: ic3`, mapped to `48:notes`;
-default connector self routing uses MCP. Chat creation,
+MCP-mode connector self/chat routes default to IC3 and channel sends/replies to Graph.
+Container self-chat sends target `48:notes`; channel mode supplies identity-pinned Graph
+credentials. MCP polling requires an explicit chat ID and sends no startup probe. Chat creation,
 groups/channels, replies/mentions, an inbound DM bot and a dashboard DM composer
 are unsupported. No retry/fallback; unknown delivery requires reconciliation.
 

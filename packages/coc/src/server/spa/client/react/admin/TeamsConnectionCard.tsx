@@ -9,7 +9,7 @@ import { useAdminDirtyGuard, useAdminServer, type AdminServerAccess } from './ad
 interface TeamsStatus {
     connectionId?: string | null;
     channelReadBackend?: 'graph';
-    outboundBackend?: 'mcp' | 'graph';
+    outboundBackend?: 'graph';
     enableTrouter?: boolean;
     notificationStatus?: { state: string; error: { code: string; message: string } | null };
     ic3Region?: 'amer' | 'emea' | 'apac' | null;
@@ -19,7 +19,8 @@ interface TeamsStatus {
     authStatus: string | null;
     oauthAvailable: boolean;
     teamsOAuthAvailable?: boolean;
-    serverUrl: string | null;
+    tenantId: string | null;
+    clientId?: string | null;
     teamName: string;
     channelName: string;
     botName: string;
@@ -257,13 +258,14 @@ function TeamsChannelBinding({ status }: { status: TeamsStatus }) {
 export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
     const adminServer = useAdminServer();
     const [status, setStatus] = useState<TeamsStatus | null>(null);
-    const [serverUrl, setServerUrl] = useState('');
+    const [tenantId, setTenantId] = useState('');
+    const [clientId, setClientId] = useState('');
     const [teamName, setTeamName] = useState('');
     const [channelName, setChannelName] = useState('');
     const [botName, setBotName] = useState('');
     const [ic3Region, setIc3Region] = useState('');
     const [enableTrouter, setEnableTrouter] = useState(false);
-    const [outboundBackend, setOutboundBackend] = useState<'mcp' | 'graph'>('graph');
+    const outboundBackend = 'graph' as const;
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [authorizing, setAuthorizing] = useState(false);
@@ -281,7 +283,7 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
     const oauth = useRef(new McpOAuthFlowController());
     const mounted = useRef(false);
     const dirty = status !== null && (
-        serverUrl !== (status.serverUrl ?? '')
+        tenantId !== (status.tenantId ?? '') || clientId !== (status.clientId ?? '')
         || teamName !== status.teamName
         || channelName !== status.channelName
         || botName !== status.botName
@@ -317,13 +319,13 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                 setHistoryLoading(false);
             }
             if (syncForm) {
-                setServerUrl(next.serverUrl ?? '');
+                setTenantId(next.tenantId ?? '');
+                setClientId(next.clientId ?? '');
                 setTeamName(next.teamName);
                 setChannelName(next.channelName);
                 setBotName(next.botName);
                 setIc3Region(next.ic3Region ?? '');
                 setEnableTrouter(next.enableTrouter === true);
-                setOutboundBackend(next.outboundBackend ?? 'graph');
             }
         } catch (err) {
             if (mounted.current) setError(err instanceof Error ? err.message : String(err));
@@ -380,8 +382,8 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
         dirty,
         saving: busy,
         save: () => run(async () => {
-            if (status && serverUrl !== (status.serverUrl ?? '') && serverUrl.trim()) {
-                await request(adminServer, '/messaging/teams/server', { url: serverUrl.trim() });
+            if (status && (tenantId !== (status.tenantId ?? '') || clientId !== (status.clientId ?? ''))) {
+                await request(adminServer, '/messaging/teams/config', { tenantId: tenantId.trim(), clientId: clientId.trim() });
             }
             if (status && (teamName !== status.teamName || channelName !== status.channelName || botName !== status.botName
                 || ic3Region !== (status.ic3Region ?? '') || enableTrouter !== (status.enableTrouter === true)
@@ -450,7 +452,7 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                         <dl className="ar-teams-status-facts">
                             <div><dt>Bridge</dt><dd>{status ? status.enabled ? 'Enabled' : 'Disabled' : 'Loading…'}</dd></div>
                             <div><dt>Channel reads</dt><dd>{status ? 'Microsoft Graph' : 'Loading…'}</dd></div>
-                            <div><dt>Channel writes</dt><dd>{status ? status.outboundBackend === 'mcp' ? 'MCP' : 'Microsoft Graph' : 'Loading…'}</dd></div>
+                            <div><dt>Channel writes</dt><dd>{status ? 'Microsoft Graph' : 'Loading…'}</dd></div>
                             <div><dt>Channel</dt><dd>{status ? `${status.teamName} / ${status.channelName}` : 'Loading…'}</dd></div>
                             <div><dt>IC3 region</dt><dd>{status ? status.ic3Region ?? 'Unconfigured' : 'Loading…'}</dd></div>
                         </dl>
@@ -462,22 +464,25 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
         <SettingsCard title="Microsoft Teams setup" description="Sign in, choose a channel, then connect. Optional transports are under Advanced options."
             badge="Global" data-testid="teams-connection-card">
             <div className="ar-teams">
-                <section className="ar-teams-section" aria-label="Endpoint and sign-in">
-                    <h4><span className="ar-teams-step" aria-hidden="true">1</span> Endpoint &amp; sign-in</h4>
-                    <p className="ar-teams-hint">Save your global Teams MCP endpoint, then sign in with Microsoft.</p>
-                    <label className="ar-teams-field" htmlFor="teams-server-url">Teams MCP server URL</label>
+                <section className="ar-teams-section" aria-label="Account and sign-in">
+                    <h4><span className="ar-teams-step" aria-hidden="true">1</span> Account &amp; sign-in</h4>
+                    <p className="ar-teams-hint">Save your tenant and optional Entra application ID, then sign in with the messaging account.</p>
+                    <label className="ar-teams-field" htmlFor="teams-tenant-id">Tenant ID</label>
                     <div className="ar-teams-endpoint">
-                        <input id="teams-server-url" className="ar-input ar-full ar-mono" type="url" value={serverUrl}
-                            disabled={busy || !status} onChange={e => setServerUrl(e.target.value)}
-                            placeholder="https://…/servers/mcp_TeamsServer" />
+                        <input id="teams-tenant-id" className="ar-input ar-full ar-mono" value={tenantId}
+                            disabled={busy || !status} onChange={e => setTenantId(e.target.value)}
+                            placeholder="Tenant GUID" />
                         <Button size="sm" variant="secondary" className="ar-btn ar-btn-secondary ar-btn-sm"
-                            disabled={busy || !serverUrl.trim()} onClick={() => void run(async () => {
-                                await request(adminServer, '/messaging/teams/server', { url: serverUrl.trim() });
-                            })}>Save MCP endpoint</Button>
+                            disabled={busy || !tenantId.trim()} onClick={() => void run(async () => {
+                                await request(adminServer, '/messaging/teams/config', { tenantId: tenantId.trim(), clientId: clientId.trim() });
+                            })}>Save account settings</Button>
                     </div>
+                    <label className="ar-teams-field" htmlFor="teams-client-id">Entra application ID (optional)</label>
+                    <input id="teams-client-id" className="ar-input ar-full ar-mono" value={clientId}
+                        disabled={busy || !status} onChange={e => setClientId(e.target.value)} placeholder="Default Microsoft client" />
                     <div className="ar-teams-actions">
                         <Button size="sm" variant="secondary" className="ar-btn ar-btn-secondary ar-btn-sm"
-                            disabled={busy || authorizing || dirty || !status?.serverUrl || !status?.teamsOAuthAvailable}
+                            disabled={busy || authorizing || dirty || !status?.tenantId || !status?.teamsOAuthAvailable}
                             onClick={() => void authenticate()}>{authorizing ? 'Authorizing…' : 'Authenticate'}</Button>
                         {authorizationUrl && <a className="ar-teams-auth-link" href={authorizationUrl} target="_blank" rel="noopener noreferrer">Continue Microsoft sign-in</a>}
                     </div>
@@ -487,9 +492,9 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                     {authorizationUrl && <p className="ar-teams-warning">Open the sign-in link on the same computer as CoC; the callback uses localhost.</p>}
                     <p className="ar-teams-hint" data-testid="teams-reader-hint">
                         Channel messages and enabled thread replies are read through Microsoft Graph.
-                        On the server host, sign in to Azure CLI with the same account as MCP.
-                        Graph reads require delegated ChannelMessage.Read.All consent, separately from outbound ChannelMessage.Send.
-                        Azure CLI sign-in alone does not grant consent. Discovery and creation use MCP; failed reads never fall back.
+                        Microsoft sign-in requests Graph consent for team/channel discovery and creation, messages, chat membership and images.
+                        Your tenant may require administrator consent. IC3 Likes, direct messages and Trouter use separate
+                        Azure CLI credentials pinned to this same account. The AI Teams MCP integration is configured separately.
                     </p>
                 </section>
                 <section className="ar-teams-section" aria-label="Channel settings">
@@ -513,20 +518,10 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                     <details className="ar-teams-advanced">
                         <summary>Advanced options <span className="ar-teams-hint">Optional</span></summary>
                         <div className="ar-teams-advanced-body">
-                            <label className="ar-teams-field">Outbound backend
-                                <select className="ar-input ar-full" value={outboundBackend} disabled={busy || !status}
-                                    onChange={e => setOutboundBackend(e.target.value as 'mcp' | 'graph')}
-                                    aria-describedby="teams-outbound-hint">
-                                    <option value="graph">Microsoft Graph (default)</option>
-                                    <option value="mcp">MCP</option>
-                                </select>
-                            </label>
+                            <div className="ar-teams-field">Outbound backend: Microsoft Graph</div>
                             <p id="teams-outbound-hint" className="ar-teams-hint">
-                                Graph sends and replies use separate server-side Azure CLI credentials matching the MCP
-                                reader account, with delegated ChannelMessage.Send consent (recommended for new clients).
-                                An existing delegated Group.ReadWrite.All grant is also supported; do not request it for new registrations.
-                                Azure CLI sign-in alone does not grant consent; this selector does not configure a custom client.
-                                This selector changes channel writes only; channel reads remain Graph and discovery remains MCP.
+                                Graph sends and replies use the selected messaging account with delegated ChannelMessage.Send consent.
+                                Graph also handles discovery and channel creation.
                                 Save, then reconnect. Failed writes never fall back; ambiguous receipts are not replayed.
                             </p>
                             <label className="ar-teams-field">IC3 region
@@ -579,7 +574,7 @@ export function TeamsConnectionCard({ children }: { children?: ReactNode }) {
                         </p>
                         <div className="ar-teams-actions">
                             <Button size="sm" className="ar-btn ar-btn-primary ar-btn-sm"
-                                disabled={busy || dirty || !status?.serverUrl || !['authenticated', 'expired'].includes(status.authStatus ?? '')}
+                                disabled={busy || dirty || !status?.tenantId || !['authenticated', 'expired'].includes(status.authStatus ?? '')}
                                 onClick={() => void run(async () => {
                                     if (!status?.enabled) await request(adminServer, '/messaging/teams/config', { enabled: true });
                                     await request(adminServer, '/messaging/teams/reconnect', {});

@@ -2241,88 +2241,85 @@ mod mcp_tests {
         assert_eq!(mock.count(), 8);
     }
     #[tokio::test]
-    async fn mcp_write_never_recovers_expired_session_and_respects_advertised_tools() {
-        for supported in [false, true] {
-            let mut steps = init(if supported {
-                &["SendMessageToSelf"]
-            } else {
-                &[]
-            });
-            if supported {
-                steps.push(Step::Reply(404, Value::Null, HeaderMap::new()));
-            }
-            let mock = Mock::new(steps);
-            let session = TeamsClient::builder(Arc::new(Tokens::default()))
-                .transport(mock.clone())
-                .routes(Routes {
-                    self_send: Some(Backend::Mcp),
-                    ..Routes::default()
-                })
-                .build()
-                .unwrap()
-                .session(account());
-            let e = error(
+    async fn mcp_messaging_is_unsupported_even_when_tools_are_advertised() {
+        let mut steps = init(&[
+            "ListChats",
+            "SendMessageToSelf",
+            "SendMessageToChat",
+            "SendMessageToChannel",
+            "ReplyToChannelMessage",
+        ]);
+        steps.push(tool(json!({"chats":[]})));
+        let mock = Mock::new(steps);
+        let tokens = Arc::new(Tokens::default());
+        let session = TeamsClient::builder(tokens.clone())
+            .transport(mock.clone())
+            .routes(Routes {
+                self_send: Some(Backend::Mcp),
+                chat_send: Some(Backend::Mcp),
+                channel_send: Some(Backend::Mcp),
+                channel_reply: Some(Backend::Mcp),
+                channel_like: Some(Backend::Mcp),
+            })
+            .build()
+            .unwrap()
+            .session(account());
+        session
+            .chats(Backend::Mcp, None, &OperationContext::default())
+            .await
+            .unwrap();
+        let requests = mock.count();
+        let acquisitions = tokens.calls.lock().unwrap().len();
+        for operation in [
+            Operation::SelfSend,
+            Operation::ChatSend,
+            Operation::ChannelSend,
+            Operation::ChannelReply,
+            Operation::ChannelLike,
+        ] {
+            assert!(!session.supports(operation));
+        }
+        let team = TeamId::new("team").unwrap();
+        let channel = ChannelId::new("channel").unwrap();
+        for destination in [
+            Destination::SelfChat,
+            Destination::Chat(ChatId::new("chat").unwrap()),
+            Destination::Channel {
+                team: team.clone(),
+                channel: channel.clone(),
+            },
+        ] {
+            let failure = error(
                 session
                     .send(
-                        Destination::SelfChat,
+                        destination,
                         MessageBody::text("test"),
                         &OperationContext::default(),
                     )
                     .await,
             );
-            assert_eq!(
-                e.delivery,
-                if supported {
-                    Delivery::Rejected
-                } else {
-                    Delivery::NotAttempted
-                }
-            );
-            assert_eq!(mock.count(), if supported { 4 } else { 3 });
+            assert_eq!(failure.code, ErrorCode::Unsupported);
+            assert_eq!(failure.delivery, Delivery::NotAttempted);
         }
-    }
-    #[tokio::test]
-    async fn mcp_self_receipt_and_tool_errors_are_sanitized() {
-        let mut steps = init(&["SendMessageToSelf"]);
-        steps.push(tool(json!({"messageId":"42","chatId":"self-chat"})));
-        steps.push(Step::Rpc(
-            json!({"isError":true,"content":[{"type":"text","text":"private provider payload"}]}),
-        ));
-        let mock = Mock::new(steps);
-        let session = TeamsClient::builder(Arc::new(Tokens::default()))
-            .transport(mock.clone())
-            .routes(Routes {
-                self_send: Some(Backend::Mcp),
-                ..Routes::default()
-            })
-            .build()
-            .unwrap()
-            .session(account());
-        let first = session
-            .send(
-                Destination::SelfChat,
-                MessageBody::text("path\\part"),
-                &OperationContext::default(),
-            )
-            .await
+        let conversation = session
+            .conversation(Backend::Mcp, Conversation::Channel { team, channel })
             .unwrap();
-        assert_eq!(first.id().as_str(), "42");
-        let e = error(
+        let parent = session
+            .message_ref(&conversation, MessageId::new("root").unwrap())
+            .unwrap();
+        let failure = error(
             session
-                .send(
-                    Destination::SelfChat,
+                .reply(
+                    &parent,
                     MessageBody::text("test"),
                     &OperationContext::default(),
                 )
                 .await,
         );
-        assert_eq!(e.delivery, Delivery::Rejected);
-        assert!(!format!("{e:?}").contains("private"));
-        assert_eq!(
-            mock.requests.lock().unwrap()[3].body.as_ref().unwrap()["params"]["arguments"]
-                ["content"],
-            "path\\\\part"
-        );
+        assert_eq!(failure.code, ErrorCode::Unsupported);
+        assert_eq!(failure.delivery, Delivery::NotAttempted);
+        assert_eq!(mock.count(), requests);
+        assert_eq!(tokens.calls.lock().unwrap().len(), acquisitions);
     }
 }
 

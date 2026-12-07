@@ -2,7 +2,6 @@
 use crate::{
     http::HttpResponse,
     normalize::{protocol, string},
-    session::graph_body,
     *,
 };
 use reqwest::{
@@ -530,74 +529,6 @@ impl Session {
             next,
             raw_count: rows.len(),
         })
-    }
-    pub(crate) async fn mcp_send(
-        &self,
-        destination: Destination,
-        body: MessageBody,
-        ctx: &OperationContext,
-    ) -> Result<MessageRef> {
-        let (tool, mut args, conversation) = match destination {
-            Destination::SelfChat => ("SendMessageToSelf", json!({}), None),
-            Destination::Chat(chat) => (
-                "SendMessageToChat",
-                json!({"chatId":chat.as_str()}),
-                Some(Conversation::Chat(chat)),
-            ),
-            Destination::Channel { team, channel } => (
-                "SendMessageToChannel",
-                json!({"teamId":team.as_str(),"channelId":channel.as_str()}),
-                Some(Conversation::Channel { team, channel }),
-            ),
-        };
-        set_body(&mut args, &body);
-        let result = self.mcp_tool(tool, args, true, ctx).await?;
-        let conversation = match conversation {
-            Some(conversation) => conversation,
-            None => Conversation::Chat(
-                ChatId::new(
-                    string(&result, "chatId")
-                        .map_err(|_| protocol().delivery(Delivery::Unknown))?,
-                )
-                .map_err(|_| protocol().delivery(Delivery::Unknown))?,
-            ),
-        };
-        self.mcp_receipt(self.conversation(Backend::Mcp, conversation)?, result)
-    }
-    pub(crate) async fn mcp_reply(
-        &self,
-        reference: ConversationRef,
-        body: MessageBody,
-        ctx: &OperationContext,
-    ) -> Result<MessageRef> {
-        let mut args = self.mcp_args(&reference)?;
-        set_body(&mut args, &body);
-        let result = self
-            .mcp_tool("ReplyToChannelMessage", args, true, ctx)
-            .await?;
-        self.mcp_receipt(reference, result)
-    }
-    fn mcp_receipt(&self, reference: ConversationRef, result: Value) -> Result<MessageRef> {
-        let id = result
-            .get("messageId")
-            .or_else(|| result.get("id"))
-            .and_then(Value::as_str)
-            .ok_or_else(|| protocol().delivery(Delivery::Unknown))?;
-        Ok(MessageRef {
-            conversation: reference,
-            id: MessageId::new(id).map_err(|_| protocol().delivery(Delivery::Unknown))?,
-        })
-    }
-}
-fn set_body(args: &mut Value, body: &MessageBody) {
-    args["content"] = json!(body.content.replace('\\', "\\\\"));
-    args["contentType"] = json!(if body.content_type == ContentType::Text {
-        "text"
-    } else {
-        "html"
-    });
-    if !body.mentions.is_empty() {
-        args["mentions"] = graph_body(body)["mentions"].clone();
     }
 }
 fn correlation_trailer(value: &Value) -> bool {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TeamsBot } from '../../src/teams/bot';
 import { McpClient } from '../../src/teams/mcp/mcp-client';
+import { ChannelTransport } from '../../src/teams/channel-transport';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
 import { GraphCredentialStore } from '../../src/teams/graph/graph-credential';
 import { GraphChannelReader } from '../../src/teams/graph/channel-reader';
@@ -21,12 +22,18 @@ const response = (value: GraphMessage[], nextLink?: string) =>
     new Response(JSON.stringify({ value, ...(nextLink ? { '@odata.nextLink': nextLink } : {}) }));
 const hints = { rootMessageIds: [] as string[], reconcile: true };
 
+let channelOnly = false;
 function setup(options: { tracked?: string[]; replies?: () => boolean;
     discovered?: (root: InboundTeamsMessage) => Promise<void>; acquireToken?: () => Promise<string> } = {}) {
     const acquireToken = vi.fn(options.acquireToken ?? (async () => token()));
     const fetch = vi.fn(async (_url: string | URL, _init?: RequestInit) => response([]));
     vi.stubGlobal('fetch', fetch);
-    const transport = new McpTransport('https://example.test/mcp', options.replies ?? (() => true),
+    const Transport = channelOnly ? ChannelTransport : McpTransport;
+    if (channelOnly) {
+        vi.mocked(McpClient.prototype.initialize).mockRejectedValue(new Error('MCP endpoint unavailable'));
+        vi.mocked(McpClient.prototype.listTools).mockRejectedValue(new Error('MCP endpoint unavailable'));
+    }
+    const transport = new Transport(channelOnly ? undefined : 'https://example.test/mcp', options.replies ?? (() => true),
         () => options.tracked ?? [], options.discovered, undefined, {
             channelReadBackend: 'graph', graphReadOptions: { acquireToken },
         });
@@ -34,6 +41,7 @@ function setup(options: { tracked?: string[]; replies?: () => boolean;
 }
 
 beforeEach(() => {
+    channelOnly = false;
     vi.spyOn(McpClient.prototype, 'initialize').mockResolvedValue(undefined);
     // Graph reply availability must not depend on MCP advertising its reply tool.
     vi.spyOn(McpClient.prototype, 'listTools').mockResolvedValue({ tools: [] });
@@ -41,7 +49,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-describe('hybrid Graph channel reads', () => {
+describe.each(['hybrid', 'channel'])('%s Graph channel reads', mode => {
+    beforeEach(() => { channelOnly = mode === 'channel'; });
     it.each([undefined, 'root'])('accepts deleted tombstones in %s pages and retains pagination and message identity', async rootId => {
         const reader = new GraphChannelReader(account, { acquireToken: async () => token() }, true);
         const next = `${rootId ? replyUrl(rootId) : rootsUrl}?page=2`;
@@ -161,7 +170,7 @@ describe('hybrid Graph channel reads', () => {
         await s.transport.reactToChannelMessage({ channelId: 'channel', messageId: 'reply',
             replyToMessageId: 'root', text: '' });
         expect(react).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-            messageId: 'reply', rootMessageId: 'root', backend: 'mcp',
+            messageId: 'reply', rootMessageId: 'root', backend: channelOnly ? 'ic3' : 'mcp',
         }), 'like', undefined);
         s.transport.stop();
     });
@@ -252,7 +261,12 @@ describe('hybrid Graph channel reads', () => {
         const fetch = vi.fn(async (_url: string | URL, _init?: RequestInit) => response([]));
         vi.stubGlobal('fetch', fetch);
         const credential = token({ scp: 'Group.ReadWrite.All' });
-        const transport = new McpTransport('https://example.test/mcp', () => false,
+        const Transport = channelOnly ? ChannelTransport : McpTransport;
+        if (channelOnly) {
+            vi.mocked(McpClient.prototype.initialize).mockRejectedValue(new Error('MCP endpoint unavailable'));
+            vi.mocked(McpClient.prototype.listTools).mockRejectedValue(new Error('MCP endpoint unavailable'));
+        }
+        const transport = new Transport(channelOnly ? undefined : 'https://example.test/mcp', () => false,
             undefined, undefined, undefined, {
                 channelReadBackend: 'graph', graphReadOptions: { acquireToken: async () => credential },
                 routes: { channelSend: 'graph', channelReply: 'graph' },
@@ -390,7 +404,7 @@ describe('Graph reader credentials', () => {
 
     it('sanitizes acquisition failures and cancels uncooperative acquisition on stop', async () => {
         const unavailable = new GraphChannelReader(account, { acquireToken: async () => { throw new Error('sensitive account data'); } });
-        await expect(unavailable.initialize()).rejects.toThrow('az login');
+        await expect(unavailable.initialize()).rejects.toThrow('authenticate the selected messaging account');
         unavailable.stop();
         let release!: (token: string) => void;
         const reader = new GraphChannelReader(account, { acquireToken: () => new Promise(resolve => { release = resolve; }) });
@@ -405,7 +419,7 @@ describe('Graph reader credentials', () => {
         vi.useFakeTimers();
         const acquireToken = vi.fn(async () => token());
         const reader = new GraphChannelReader(undefined, { acquireToken });
-        await expect(reader.initialize()).rejects.toThrow('MCP reader tenant/object identity');
+        await expect(reader.initialize()).rejects.toThrow('selected messaging tenant/object identity');
         expect(acquireToken).not.toHaveBeenCalled();
         reader.stop();
         const s = setup();
