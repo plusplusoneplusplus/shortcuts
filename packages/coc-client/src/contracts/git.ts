@@ -315,6 +315,26 @@ export interface GitAmendResponse {
   error?: string;
 }
 
+/** Which files a working-tree commit takes: only staged files, or every change (untracked included). */
+export type GitCommitMode = 'staged' | 'all';
+
+export interface GitGenerateCommitMessageRequest {
+  model?: string;
+}
+
+/** AI-generated commit message for the pending working-tree commit. */
+export interface GitGenerateCommitMessageResponse {
+  message: string;
+  mode: GitCommitMode;
+  fileCount: number;
+}
+
+export interface GitCommitWorkingTreeResponse {
+  hash: string;
+  mode: GitCommitMode;
+  fileCount: number;
+}
+
 export interface GitWorkingTreeChange {
   filePath: string;
   originalPath?: string;

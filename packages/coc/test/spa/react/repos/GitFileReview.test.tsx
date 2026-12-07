@@ -8,6 +8,8 @@ import { commonReviewDirectory, filterReviewFiles, groupReviewFiles, reviewFileK
 import type { DiffSource } from '../../../../src/server/spa/client/react/features/git/diff/diffSource';
 import { gitReviewFileControl, openGitReviewFileMenu } from '../../helpers/gitReviewFileMenu';
 
+const hideViewed = () => { const status = screen.getByLabelText('Change status filter') as HTMLSelectElement; fireEvent.change(status, { target: { value: `${status.value}:unviewed` } }); };
+
 const panel = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/server/spa/client/react/features/git/diff/FileDiffPanel', () => ({
     FileDiffPanel: (props: any) => { panel(props); return <div data-testid="focused-diff">{props.filePath}<button onClick={() => props.onNavigateToFile(props.source.files.at(-1), 'last')}>Last hunk in last file</button></div>; },
@@ -101,7 +103,7 @@ describe('compact focused Git review', () => {
         render(<GitFileReview {...props} />); open('src/z.ts');
         fireEvent.click(fileControl('Mark viewed'));
         expect(screen.getByRole('progressbar').getAttribute('value')).toBe('1');
-        fireEvent.click(screen.getByLabelText('Hide viewed'));
+        hideViewed();
         expect(nav().querySelector('[data-file-path="src/z.ts"]')).toBeNull();
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'no such file' } });
         expect(screen.queryByTestId('focused-diff')).toBeNull();
@@ -208,7 +210,7 @@ describe('mark viewed navigation', () => {
     it.each([false, true])('does not skip or wrap with hide viewed = %s', hide => {
         render(<GitFileReview {...props} />);
         open('src/a.ts');
-        if (hide) fireEvent.click(screen.getByLabelText('Hide viewed'));
+        if (hide) hideViewed();
         fireEvent.click(fileControl('Mark viewed'));
         expect(screen.getByTestId('focused-diff').textContent).toContain('src/z.ts');
         fireEvent.click(fileControl('Mark viewed'));
@@ -279,7 +281,7 @@ describe('changed-file category counts', () => {
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'OLD/NAME' } });
         fireEvent.change(screen.getByLabelText('Change status filter'), { target: { value: 'R' } });
         expect(panel.mock.calls.at(-1)![0].source.files).toEqual(['src/a.ts']);
-        fireEvent.click(screen.getByLabelText('Hide viewed'));
+        hideViewed();
         expect(nav().querySelectorAll('[data-file-path]')).toHaveLength(0);
         expectCounts([4, 2, 1, 1], 'Source');
         fireEvent.click(within(nav()).getByRole('button', { name: 'Clear filters' }));
@@ -296,6 +298,23 @@ describe('changed-file category counts', () => {
         view.rerender(<GitFileReview {...props} files={[]} />);
         expectCounts([0, 0, 0, 0], 'Source');
         expect(screen.queryByTestId('focused-diff')).toBeNull();
+    });
+    it('offers hide viewed inside the status dropdown, combined with the file status, with no separate row', () => {
+        render(<GitFileReview {...props} reviewedFiles={new Set(['src/a.ts'])} />);
+        expect(within(nav()).queryByRole('checkbox')).toBeNull();
+        expect(within(nav()).queryByLabelText('Hide viewed')).toBeNull();
+        const status = within(nav()).getByRole('combobox', { name: 'Change status filter' }) as HTMLSelectElement;
+        expect(Array.from(status.querySelectorAll('optgroup'), group => group.label)).toEqual(['All files', 'Hide viewed']);
+        fireEvent.change(status, { target: { value: 'R:unviewed' } });
+        expect(status.selectedOptions[0].textContent).toBe('Status: Renamed · unviewed');
+        expect(nav().querySelectorAll('[data-file-path]')).toHaveLength(0);
+        fireEvent.change(status, { target: { value: 'all:unviewed' } });
+        expect(Array.from(nav().querySelectorAll('[data-file-path]'), el => el.getAttribute('data-file-path')).sort())
+            .toEqual(['docs/README.md', 'src/z.ts', 'test/a.test.ts']);
+        fireEvent.change(typeSelect(), { target: { value: 'source' } });
+        expect(panel.mock.calls.at(-1)![0].source.files).toEqual(['src/z.ts']);
+        fireEvent.change(status, { target: { value: 'R' } });
+        expect(panel.mock.calls.at(-1)![0].source.files).toEqual(['src/a.ts']);
     });
     it('allows filter controls to wrap within narrow drawers and resized sidebars', () => {
         const css = readFileSync(join(__dirname, '../../../../src/server/spa/client/react/features/git/diff/git-file-review.css'), 'utf8');

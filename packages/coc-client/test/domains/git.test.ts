@@ -252,6 +252,24 @@ describe('GitClient', () => {
     });
   });
 
+  it('posts AI commit-message generation and working-tree commit requests', async () => {
+    const adapter = createMockAdapter({});
+    const client = new GitClient(adapter);
+
+    await client.generateCommitMessage('repo/a');
+    await client.generateCommitMessage('repo/a', { model: 'gpt-x' });
+    await client.commitWorkingTree('repo/a', 'feat: add x\n\nBody.');
+
+    expect(adapter.calls.map(c => c.path)).toEqual([
+      '/workspaces/repo%2Fa/git/commit-message/generate',
+      '/workspaces/repo%2Fa/git/commit-message/generate',
+      '/workspaces/repo%2Fa/git/commit',
+    ]);
+    expect(adapter.calls[0].options).toMatchObject({ method: 'POST', body: {} });
+    expect(adapter.calls[1].options).toMatchObject({ method: 'POST', body: { model: 'gpt-x' } });
+    expect(adapter.calls[2].options).toMatchObject({ method: 'POST', body: { message: 'feat: add x\n\nBody.' } });
+  });
+
   it('sends current-branch-only scope for Git tab fetch and pull actions', async () => {
     const adapter = createMockAdapter({});
     const client = new GitClient(adapter);

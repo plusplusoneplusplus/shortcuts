@@ -18,12 +18,15 @@ import {
 } from '../git/working-tree-file-content';
 import type { WorkingTreeContentStage } from '../git/working-tree-file-content';
 import { resolveWorkspaceOrFail, parseBodyOrReject } from '../shared/handler-utils';
+import { generateCommitMessage } from '../git/commit-message-generator';
+import { resolveDefaultModel } from '../preferences/repository';
+import { sendJSON } from '../core/api-handler';
 import type { ApiRouteContext } from './api-shared';
 import { createLocalPatchRoute, DIFF_LINE_LIMIT } from './api-shared';
 import { createRoute, asBool } from './route-utils';
 
 export function registerGitWorkingTreeRoutes(ctx: ApiRouteContext): void {
-    const { routes, store, getWsServer } = ctx;
+    const { routes, store, getWsServer, dataDir } = ctx;
     const workingTreeService = new WorkingTreeService();
     const branchService = new BranchService();
 
@@ -218,6 +221,57 @@ export function registerGitWorkingTreeRoutes(ctx: ApiRouteContext): void {
             const result = await workingTreeService.discardAll(ws.rootPath);
             getWsServer?.()?.broadcastGitChanged(id, 'discard-all');
             return result;
+        },
+    }));
+
+    // POST /api/workspaces/:id/git/commit-message/generate — AI commit message for
+    // what a commit would take now: staged files if any are staged, else everything.
+    routes.push(createRoute({
+        method: 'POST',
+        pattern: /^\/api\/workspaces\/([^/]+)\/git\/commit-message\/generate$/,
+        handler: async ({ req, res, match }) => {
+            const ws = await resolveWorkspaceOrFail(store, match, res);
+            if (!ws) return;
+            const body = await parseBodyOrReject(req, res);
+            if (body === null) return;
+
+            const context = await workingTreeService.getCommitContext(ws.rootPath);
+            const summary = { mode: context.mode, fileCount: context.files.length };
+            if (context.files.length === 0) {
+                return void sendJSON(res, 400, { error: 'Nothing to commit', ...summary });
+            }
+            // Model: explicit request model > per-repo quickAsk/default model > CLI default.
+            const model = (typeof body.model === 'string' && body.model.trim())
+                || (dataDir ? resolveDefaultModel(dataDir, ws.id, 'quickAsk') : undefined);
+            const result = await generateCommitMessage(ws.rootPath, context, { model });
+            if (!result.success) {
+                return void sendJSON(res, result.unavailable ? 503 : 502, { error: result.error, ...summary });
+            }
+            return { message: result.message, ...summary };
+        },
+    }));
+
+    // POST /api/workspaces/:id/git/commit — Commit with the given message (smart commit:
+    // staged files only when anything is staged, otherwise all changes incl. untracked).
+    routes.push(createRoute({
+        method: 'POST',
+        pattern: /^\/api\/workspaces\/([^/]+)\/git\/commit$/,
+        handler: async ({ req, res, match }) => {
+            const ws = await resolveWorkspaceOrFail(store, match, res);
+            if (!ws) return;
+            const body = await parseBodyOrReject(req, res);
+            if (body === null) return;
+            if (typeof body.message !== 'string' || !body.message.trim()) {
+                return void handleAPIError(res, missingFields(['message']));
+            }
+
+            const result = await workingTreeService.commitChanges(ws.rootPath, body.message);
+            if (!result.success) {
+                return void handleAPIError(res, badRequest(result.error || 'Commit failed'));
+            }
+            gitCache.invalidateMutable(ws.id);
+            getWsServer?.()?.broadcastGitChanged(ws.id, 'commit');
+            return { hash: result.hash, mode: result.mode, fileCount: result.fileCount };
         },
     }));
 

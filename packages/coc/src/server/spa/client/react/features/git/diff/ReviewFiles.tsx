@@ -65,6 +65,11 @@ export interface ReviewFilesProps {
 }
 
 const KIND_OPTIONS = [['all', 'All'], ['source', 'Source'], ['tests', 'Tests'], ['docs', 'Docs']] as const;
+const STATUS_OPTIONS = ['all', 'A', 'M', 'D', 'R', 'C', 'T'];
+function statusOptions(suffix: '' | ':unviewed') {
+    return STATUS_OPTIONS.map(code => <option key={code + suffix} value={code + suffix}>
+        {`Status: ${code === 'all' ? 'All' : STATUS_LABELS[code] ?? code}${suffix ? ' · unviewed' : ''}`}</option>);
+}
 
 export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onRetry, reviewedFiles, onToggleReviewed,
     identity, contentSearch, beforeNavigate, retainSelection = false, reviewEnabled = true, defaultView = 'groups', header, initialHunkTarget, renderFile, renderEmpty, rowDetails, rowDrag, rowMenu, isFileDimmed }: ReviewFilesProps) {
@@ -343,10 +348,11 @@ export function ReviewFiles({ files, selectedPath, onSelect, loading, error, onR
                     <div className="git-review-filter-row git-review-type-filters">
                         <select aria-label="File type filter" value={kind} onChange={event => setKind(event.target.value as ReviewFileKind)}>
                             {KIND_OPTIONS.map(([value, label]) => <option key={value} value={value}>{`Type: ${label} (${kindCounts[value]})`}</option>)}</select>
-                        <select aria-label="Change status filter" value={status} onChange={event => setStatus(event.target.value)}><option value="all">Status: All</option>
-                            {['A', 'M', 'D', 'R', 'C', 'T'].map(code => <option key={code} value={code}>{`Status: ${STATUS_LABELS[code] ?? code}`}</option>)}</select>
+                        {/* One native select carries both filters: `<status>` or `<status>:unviewed`. */}
+                        <select aria-label="Change status filter" value={hideViewed && reviewEnabled ? `${status}:unviewed` : status}
+                            onChange={event => { const [code, viewedFilter] = event.target.value.split(':'); setStatus(code); setHideViewed(viewedFilter === 'unviewed'); }}>
+                            {reviewEnabled ? <><optgroup label="All files">{statusOptions('')}</optgroup><optgroup label="Hide viewed">{statusOptions(':unviewed')}</optgroup></> : statusOptions('')}</select>
                     </div>
-                    {reviewEnabled && <div className="git-review-filter-row"><label><input type="checkbox" checked={hideViewed} onChange={event => setHideViewed(event.target.checked)} /> Hide viewed</label></div>}
                 </div>
                 {selected && !overview && index < 0 && <div className="git-review-muted" role="status" data-testid="git-review-hidden-selection">
                     {reviewFileParts(selected.path).name} is hidden by the current filters <button type="button" onClick={clear}>Clear filters</button></div>}

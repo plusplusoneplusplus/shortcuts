@@ -216,6 +216,8 @@ Commit and branch review use `GitFileReview`; inline PR files use `PrFilesPanel`
 a chat's captured changes use `WhisperDiffPanel` (no transport; see
 [chat-conversation.md](chat-conversation.md)). All adapt to `ReviewFiles`, which owns search, kind/status/viewed filters,
 selection, directory/tree/flat layouts, overview, progress and the narrow drawer.
+When review is enabled, the native Status select also carries hide-viewed as
+`<status>:unviewed` options, so both filters combine in one control.
 `reviewFileTree` supplies sorted compact directory trees. The directory layout
 shows the folder prefix shared by all groups once (`commonReviewDirectory`),
 labels headers relative to it, and drops the repeated folder subline from rows

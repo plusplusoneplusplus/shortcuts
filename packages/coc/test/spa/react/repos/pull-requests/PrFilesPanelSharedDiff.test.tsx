@@ -22,6 +22,8 @@ import type { DiffSource } from '../../../../../src/server/spa/client/react/feat
 import type { UseClassificationReturn } from '../../../../../src/server/spa/client/react/features/git/diff/useClassification';
 import { applyRuntimeConfigPatch } from '../../../../../src/server/spa/client/react/utils/config';
 import { ReviewContentSearchController } from '../../../../../src/server/spa/client/react/features/git/diff/reviewContentSearchController';
+
+const hideViewed = () => { const status = screen.getByLabelText('Change status filter') as HTMLSelectElement; fireEvent.change(status, { target: { value: `${status.value}:unviewed` } }); };
 let engine: 'legacy' | 'monaco' = 'legacy';
 vi.mock('../../../../../src/server/spa/client/react/features/git/hooks/useDiffEngine', () => ({
     useDiffEngine: () => [engine, vi.fn()],
@@ -584,7 +586,7 @@ describe('PR shared navigator regressions', () => {
         const files = ['src/a.ts', 'src/b.ts', 'test/a.test.ts'].map(path => ({ path, status: 'M' }));
         render(<PrFilesPanel files={files} workspaceId="ws-1" diffSource={{ ...makeSource(), fetchFileList: vi.fn() }} />);
         fireEvent.change(screen.getByLabelText('File type filter'), { target: { value: 'source' } });
-        fireEvent.click(screen.getByLabelText('Hide viewed'));
+        hideViewed();
         act(() => lastPanelProps.onToggleReviewed());
         expect(lastPanelProps.filePath).toBe('src/b.ts');
         expect(lastPanelProps.source.files).toEqual(['src/b.ts']);

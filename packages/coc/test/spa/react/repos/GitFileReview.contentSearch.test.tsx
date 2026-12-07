@@ -10,6 +10,8 @@ import { ReviewContentSearchController } from '../../../../src/server/spa/client
 import { registerCloneBaseUrls } from '../../../../src/server/spa/client/react/repos/cloneRegistry';
 import { applyRuntimeConfigPatch } from '../../../../src/server/spa/client/react/utils/config';
 
+const hideViewed = () => { const status = screen.getByLabelText('Change status filter') as HTMLSelectElement; fireEvent.change(status, { target: { value: `${status.value}:unviewed` } }); };
+
 const mocks = vi.hoisted(() => ({
     panel: vi.fn(),
     commit: vi.fn(),
@@ -88,7 +90,7 @@ describe('commit and branch full-content review search', () => {
         fireEvent.change(screen.getByLabelText('Search changed files by name or path'), { target: { value: 'absent' } });
         fireEvent.change(screen.getByLabelText('File type filter'), { target: { value: 'docs' } });
         fireEvent.change(screen.getByLabelText('Change status filter'), { target: { value: 'D' } });
-        fireEvent.click(screen.getByLabelText('Hide viewed'));
+        hideViewed();
         search(); await settle();
         const result = screen.getByRole('button', { name: 'src/renamed.ts, OLD line 2, column 5' });
         fireEvent.click(result);
@@ -103,7 +105,7 @@ describe('commit and branch full-content review search', () => {
         expect(latest().contentSearchTarget?.side).toBe('new');
         fireEvent.click(screen.getByRole('button', { name: 'Files' }));
         expect((screen.getByLabelText('Search changed files by name or path') as HTMLInputElement).value).toBe('');
-        expect(screen.getByLabelText('Hide viewed')).toHaveProperty('checked', false);
+        expect(screen.getByLabelText('Change status filter')).toHaveValue('all');
         fireEvent.click(screen.getByRole('button', { name: 'Search' }));
         await settle(); expect(mocks.commit).toHaveBeenCalledTimes(3);
     });

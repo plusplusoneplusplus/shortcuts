@@ -20,6 +20,9 @@ import type {
   GitDiffCommentsResponse,
   GitDiffCommentTotalsResponse,
   GitDiscardAllResponse,
+  GitCommitWorkingTreeResponse,
+  GitGenerateCommitMessageRequest,
+  GitGenerateCommitMessageResponse,
   GitFileContentResponse,
   GitFileDiffContentResponse,
   GitFileBlameResponse,
@@ -525,6 +528,16 @@ export class GitClient {
   /** Discard every working-tree change (staged, unstaged, and untracked) in one call. */
   discardAllChanges(workspaceId: string): Promise<GitDiscardAllResponse> {
     return this.transport.request<GitDiscardAllResponse>(workspaceGitPath(workspaceId, '/changes/discard-all'), { method: 'POST' });
+  }
+
+  /** AI-generate a commit message for the changes a working-tree commit would take (staged, else all). */
+  generateCommitMessage(workspaceId: string, request: GitGenerateCommitMessageRequest = {}): Promise<GitGenerateCommitMessageResponse> {
+    return this.transport.request<GitGenerateCommitMessageResponse>(workspaceGitPath(workspaceId, '/commit-message/generate'), jsonRequest('POST', request));
+  }
+
+  /** Commit working-tree changes: staged files when any are staged, otherwise every change. */
+  commitWorkingTree(workspaceId: string, message: string): Promise<GitCommitWorkingTreeResponse> {
+    return this.transport.request<GitCommitWorkingTreeResponse>(workspaceGitPath(workspaceId, '/commit'), jsonRequest('POST', { message }));
   }
 
   stageFiles(workspaceId: string, filePaths: string[]): Promise<GitOperationResult> {

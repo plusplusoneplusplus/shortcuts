@@ -11,6 +11,7 @@
  */
 
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import { loadWorkingTreePatch } from '../diff/local-patch';
@@ -200,6 +201,65 @@ export interface WorkingTreeRevertRequest {
 
 /** The answer when fresh status no longer matches what the caller confirmed. */
 export const WORKING_TREE_REVERT_STALE = 'This file changed since the list was loaded. Refresh and try again.';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Commit
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * What a commit from the working tree takes.
+ * - `staged`: something is staged, so only the index is committed.
+ * - `all`: nothing is staged, so every change (untracked included) is staged first.
+ */
+export type WorkingTreeCommitMode = 'staged' | 'all';
+
+/** The changes a commit would take, and the diff an AI message is written from. */
+export interface WorkingTreeCommitContext {
+    mode: WorkingTreeCommitMode;
+    files: GitChange[];
+    /** `git diff` of the changes, plus a synthetic section per untracked file. */
+    diff: string;
+}
+
+export interface WorkingTreeCommitResult {
+    success: boolean;
+    hash?: string;
+    mode?: WorkingTreeCommitMode;
+    fileCount?: number;
+    error?: string;
+}
+
+/** Bytes read from one untracked file for the diff; the rest is elided. */
+const UNTRACKED_PREVIEW_BYTES = 8 * 1024;
+/** Total untracked-file bytes read; later files are listed without content. */
+const UNTRACKED_TOTAL_BYTES = 64 * 1024;
+
+/** The commit mode for a change list: staged-only when anything is staged. */
+export function workingTreeCommitMode(changes: Pick<GitChange, 'stage'>[]): WorkingTreeCommitMode {
+    return changes.some(change => change.stage === 'staged') ? 'staged' : 'all';
+}
+
+/** A `git diff`-shaped section for one untracked file, content capped. */
+function untrackedFileSection(repoRoot: string, filePath: string, budget: { left: number }): string {
+    const rel = path.relative(repoRoot, filePath).split(path.sep).join('/');
+    const header = `diff --git a/${rel} b/${rel}\nnew file (untracked)\n`;
+    if (budget.left <= 0) return `${header}(content omitted)\n`;
+    try {
+        const stat = fs.statSync(filePath);
+        if (!stat.isFile()) return `${header}(not a regular file)\n`;
+        const size = Math.min(stat.size, UNTRACKED_PREVIEW_BYTES, budget.left);
+        const buffer = Buffer.alloc(size);
+        const fd = fs.openSync(filePath, 'r');
+        try { fs.readSync(fd, buffer, 0, size, 0); } finally { fs.closeSync(fd); }
+        if (buffer.includes(0)) return `${header}Binary file\n`;
+        budget.left -= size;
+        const text = buffer.toString('utf-8').replace(/\r\n/g, '\n');
+        const lines = text.split('\n').map(line => `+${line}`).join('\n');
+        return `${header}+++ b/${rel}\n${lines}\n${stat.size > size ? '(truncated)\n' : ''}`;
+    } catch {
+        return `${header}(unreadable)\n`;
+    }
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // WorkingTreeService
@@ -505,6 +565,65 @@ export class WorkingTreeService {
         } catch (error) {
             getLogger().error('Git', `revertChange failed: ${request.filePath}`, error instanceof Error ? error : undefined);
             return fail(error instanceof Error ? error.message : 'Unknown error');
+        }
+    }
+
+    /**
+     * The changes a commit would take right now and their diff (see
+     * `WorkingTreeCommitMode`). Throws when status cannot be read.
+     */
+    async getCommitContext(repoRoot: string): Promise<WorkingTreeCommitContext> {
+        const changes = await this.getAllChanges(repoRoot, { throwOnError: true });
+        const mode = workingTreeCommitMode(changes);
+        const files = mode === 'staged' ? changes.filter(change => change.stage === 'staged') : changes;
+        const parts: string[] = [];
+        const tracked = await runGit(repoRoot, ['diff', '--no-color', '--no-ext-diff', ...(mode === 'staged' ? ['--cached'] : [])]);
+        if (tracked.trim()) parts.push(tracked.replace(/\s+$/, ''));
+        if (mode === 'all') {
+            const budget = { left: UNTRACKED_TOTAL_BYTES };
+            for (const change of files.filter(row => row.stage === 'untracked')) {
+                parts.push(untrackedFileSection(repoRoot, change.filePath, budget).replace(/\n$/, ''));
+            }
+        }
+        return { mode, files, diff: parts.length ? `${parts.join('\n')}\n` : '' };
+    }
+
+    /**
+     * Commit the working tree with `message`.
+     *
+     * Staged changes only when anything is staged; otherwise every change,
+     * untracked files included, is staged first. The message travels through a
+     * temp file (`git commit -F`), never a shell or a path-translated argument.
+     */
+    async commitChanges(repoRoot: string, message: string): Promise<WorkingTreeCommitResult> {
+        const normalized = (message ?? '').replace(/\r\n/g, '\n').trim();
+        if (!normalized) {
+            return { success: false, error: 'Commit message must not be empty' };
+        }
+        let tmpDir: string | undefined;
+        try {
+            const changes = await this.getAllChanges(repoRoot, { throwOnError: true });
+            if (changes.length === 0) {
+                return { success: false, error: 'Nothing to commit' };
+            }
+            const mode = workingTreeCommitMode(changes);
+            const fileCount = mode === 'staged' ? changes.filter(change => change.stage === 'staged').length : changes.length;
+            if (mode === 'all') {
+                await runGit(repoRoot, ['add', '-A']);
+            }
+            tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-commit-'));
+            const msgPath = path.join(tmpDir, 'COMMIT_EDITMSG');
+            fs.writeFileSync(msgPath, `${normalized}\n`, 'utf-8');
+            await runGit(repoRoot, ['commit', '-F', msgPath], { timeout: 120_000 });
+            const hash = (await runGit(repoRoot, ['rev-parse', 'HEAD'])).trim();
+            return { success: true, hash, mode, fileCount };
+        } catch (error) {
+            getLogger().error('Git', 'commitChanges failed', error instanceof Error ? error : undefined);
+            return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+        } finally {
+            if (tmpDir) {
+                try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best effort */ }
+            }
         }
     }
 }
