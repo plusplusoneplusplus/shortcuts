@@ -23,7 +23,7 @@ import { ChatExecutor } from '../../../src/server/executors/chat-executor';
 import { AutopilotExecutor } from '../../../src/server/executors/autopilot-executor';
 import { ClassificationExecutor } from '../../../src/server/executors/classification-executor';
 import { SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE } from '../../../src/server/executors/prompt-builder';
-import { GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
+import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import type { InFlightTurn } from '../../../src/server/executors/executor-runtime-contracts';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -1296,13 +1296,13 @@ describe('ChatExecutor system prompt persistence', () => {
         });
     });
 
-    it('does not persist system prompt when system message is absent (Codex autopilot)', async () => {
+    it('persists default system instructions without custom configuration (Codex autopilot)', async () => {
         const executor = new AutopilotExecutor(store, makeOptions(store, { provider: 'codex' }));
         const task = makeChatTask('autopilot', 'task-no-sysprompt');
         task.payload = { ...(task.payload as any), provider: 'codex' } as any;
         const processId = `queue_${task.id}`;
 
-        // Pre-add the process (Codex autopilot has no system message, so persistence should not trigger)
+        // Pre-add the process so the default system prompt can be persisted.
         await store.addProcess({
             id: processId, type: 'chat', status: 'running',
             startTime: new Date(), promptPreview: 'Hello',
@@ -1319,7 +1319,8 @@ describe('ChatExecutor system prompt persistence', () => {
                 && 'metadata' in updates
                 && (updates as any).metadata?.systemPrompt != null,
         );
-        expect(systemPromptCall).toBeUndefined();
+        expect(systemPromptCall).toBeDefined();
+        expect((systemPromptCall![1] as any).metadata.systemPrompt).toContain(DEFAULT_AGENT_INSTRUCTIONS);
     });
 });
 

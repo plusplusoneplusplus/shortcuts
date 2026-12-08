@@ -8,6 +8,7 @@
  * Block order is load-bearing — it is what the model actually reads — so it is
  * fixed here rather than repeated at each call site:
  *
+ *   0. default agent instructions (all providers)
  *   1. admin global system prompt
  *   2. For Each generation contract
  *   3. Map Reduce generation contract
@@ -128,8 +129,7 @@ export function buildCodexAskUserDiscoveryBlock(
 /**
  * Assemble the chat-turn system message in the canonical block order.
  *
- * Returns `undefined` when every block is empty, matching the underlying
- * builder's contract (a turn with nothing to say sends no system message).
+ * Always includes the shared builder's default agent instructions.
  */
 export function buildChatTurnSystemMessage(
     input: ChatTurnSystemMessageInput,

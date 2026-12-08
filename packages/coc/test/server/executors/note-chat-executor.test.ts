@@ -6,6 +6,7 @@
  * - execute injects note model preference when task has no explicit model
  */
 
+import { DEFAULT_AGENT_INSTRUCTIONS } from '../../../src/server/executors/system-message-builder';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as path from 'path';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
@@ -152,12 +153,12 @@ describe('NoteChatExecutor', () => {
             expect(content).not.toContain('.plan.md');
         });
 
-        it('yields an undefined system message when nothing else produces content', async () => {
+        it('includes default instructions when nothing else produces content', async () => {
             const bare = new NoteChatExecutor(store, makeOptions(store), DATA_DIR);
             vi.spyOn(bare as any, 'resolveGlobalSystemPrompt').mockReturnValue(undefined);
             const task = makeNoteChatTask('task-empty-system', 'ask');
             const opts = await (bare as any).buildModeOptions(task, 'do it', '/repo');
-            expect(opts.systemMessage).toBeUndefined();
+            expect(opts.systemMessage?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
         });
 
         it('does not include toolResultInterceptors', async () => {

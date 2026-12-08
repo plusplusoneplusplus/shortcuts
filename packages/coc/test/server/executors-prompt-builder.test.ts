@@ -544,7 +544,7 @@ describe('buildSearchConversationsAddon', () => {
 // systemMessageBuilder
 // ============================================================================
 
-import { systemMessageBuilder } from '../../src/server/executors/system-message-builder';
+import { DEFAULT_AGENT_INSTRUCTIONS, systemMessageBuilder } from '../../src/server/executors/system-message-builder';
 
 describe('systemMessageBuilder', () => {
     beforeEach(() => {
@@ -558,24 +558,24 @@ describe('systemMessageBuilder', () => {
     // .append()
     // -------------------------------------------------------------------------
 
-    it('returns undefined when nothing is appended', async () => {
+    it('returns default instructions when nothing is appended', async () => {
         const result = await systemMessageBuilder().build();
-        expect(result).toBeUndefined();
+        expect(result?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
     });
 
     it('returns a system message for a single string block', async () => {
         const result = await systemMessageBuilder().append('Hello').build();
-        expect(result).toEqual({ mode: 'append', content: 'Hello' });
+        expect(result).toEqual({ mode: 'append', content: `${DEFAULT_AGENT_INSTRUCTIONS}\n\nHello` });
     });
 
     it('skips undefined blocks from .append()', async () => {
         const result = await systemMessageBuilder().append(undefined).build();
-        expect(result).toBeUndefined();
+        expect(result?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
     });
 
     it('skips empty-string blocks from .append()', async () => {
         const result = await systemMessageBuilder().append('').build();
-        expect(result).toBeUndefined();
+        expect(result?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
     });
 
     it('joins multiple blocks with double newlines', async () => {
@@ -583,7 +583,7 @@ describe('systemMessageBuilder', () => {
             .append('Block A')
             .append('Block B')
             .build();
-        expect(result!.content).toBe('Block A\n\nBlock B');
+        expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nBlock A\n\nBlock B`);
     });
 
     // -------------------------------------------------------------------------
@@ -595,14 +595,14 @@ describe('systemMessageBuilder', () => {
         const result = await systemMessageBuilder()
             .withRepoInstructions('/repo', 'ask')
             .build();
-        expect(result!.content).toBe('repo instructions');
+        expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nrepo instructions`);
     });
 
     it('is a no-op when workingDir is undefined', async () => {
         const result = await systemMessageBuilder()
             .withRepoInstructions(undefined, 'ask')
             .build();
-        expect(result).toBeUndefined();
+        expect(result?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
         expect(mockLoadInstructions).not.toHaveBeenCalled();
     });
 
@@ -610,7 +610,7 @@ describe('systemMessageBuilder', () => {
         const result = await systemMessageBuilder()
             .withRepoInstructions('/repo', undefined)
             .build();
-        expect(result).toBeUndefined();
+        expect(result?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
         expect(mockLoadInstructions).not.toHaveBeenCalled();
     });
 
@@ -619,7 +619,7 @@ describe('systemMessageBuilder', () => {
         const result = await systemMessageBuilder()
             .withRepoInstructions('/repo', 'ask')
             .build();
-        expect(result).toBeUndefined();
+        expect(result?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
     });
 
     it('is a no-op when loadInstructions throws', async () => {
@@ -628,7 +628,7 @@ describe('systemMessageBuilder', () => {
             .append('base')
             .withRepoInstructions('/repo', 'ask')
             .build();
-        expect(result!.content).toBe('base');
+        expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nbase`);
     });
 
     // -------------------------------------------------------------------------
@@ -639,7 +639,7 @@ describe('systemMessageBuilder', () => {
         const result = await systemMessageBuilder()
             .appendToolGuidance('Use the foo_tool for X.')
             .build();
-        expect(result!.content).toBe('Use the foo_tool for X.');
+        expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nUse the foo_tool for X.`);
     });
 
     it('joins tool guidance after prior content', async () => {
@@ -647,7 +647,7 @@ describe('systemMessageBuilder', () => {
             .append('base instructions')
             .appendToolGuidance('Use the foo_tool for X.')
             .build();
-        expect(result!.content).toBe('base instructions\n\nUse the foo_tool for X.');
+        expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nbase instructions\n\nUse the foo_tool for X.`);
     });
 
     it('is a no-op when tool-guidance block is undefined', async () => {
@@ -655,7 +655,7 @@ describe('systemMessageBuilder', () => {
             .append('base')
             .appendToolGuidance(undefined)
             .build();
-        expect(result!.content).toBe('base');
+        expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nbase`);
     });
 
     it('is a no-op when tool-guidance block is empty string', async () => {
@@ -663,7 +663,7 @@ describe('systemMessageBuilder', () => {
             .append('base')
             .appendToolGuidance('')
             .build();
-        expect(result!.content).toBe('base');
+        expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nbase`);
     });
 
     it('is a no-op when tool-guidance block is whitespace-only', async () => {
@@ -671,7 +671,7 @@ describe('systemMessageBuilder', () => {
             .append('base')
             .appendToolGuidance('   \n\n  ')
             .build();
-        expect(result!.content).toBe('base');
+        expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nbase`);
     });
 
     it('places tool guidance before auto-folder in the canonical chain', async () => {
@@ -695,16 +695,16 @@ describe('systemMessageBuilder', () => {
             .append('base')
             .appendAutoFolder(ctx)
             .build();
-        expect(result!.content).toBe('base\n\nauto-folder-block');
+        expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nbase\n\nauto-folder-block`);
         expect(mockBuildAutoFolderLocationBlock).toHaveBeenCalledWith('/tasks', ['feat1']);
     });
 
-    it('is a no-op when no prior content exists (preserves legacy behavior)', async () => {
+    it('appends auto-folder after default instructions without custom content', async () => {
         const ctx = { tasksRoot: '/tasks', existingFolders: [] };
         const result = await systemMessageBuilder()
             .appendAutoFolder(ctx)
             .build();
-        expect(result).toBeUndefined();
+        expect(result?.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nauto-folder-block`);
     });
 
     it('is a no-op when ctx is undefined', async () => {
@@ -712,7 +712,7 @@ describe('systemMessageBuilder', () => {
             .append('base')
             .appendAutoFolder(undefined)
             .build();
-        expect(result!.content).toBe('base');
+        expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nbase`);
     });
 
     it('passes tasksRoot through toForwardSlashes', async () => {
@@ -739,14 +739,14 @@ describe('systemMessageBuilder', () => {
             .append('base')
             .appendNoteFile(undefined)
             .build();
-        expect(result!.content).toBe('base');
+        expect(result!.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nbase`);
     });
 
-    it('appendNoteFile is a conditional step: no-op when no prior content exists', async () => {
+    it('appendNoteFile follows default instructions without custom content', async () => {
         const result = await systemMessageBuilder()
             .appendNoteFile('notes/my-note.md')
             .build();
-        expect(result).toBeUndefined();
+        expect(result?.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nYou may also edit the attached note file: \`notes/my-note.md\``);
     });
 
     it('appendNoteFile appears after autoFolder in the full chain', async () => {

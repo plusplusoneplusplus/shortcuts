@@ -19,7 +19,7 @@ import { ClassificationExecutor } from '../../../src/server/executors/classifica
 import { NoteCreateExecutor } from '../../../src/server/executors/note-create-executor';
 import { TaskGenerationExecutor } from '../../../src/server/executors/task-generation-executor';
 import { ResolveCommentsExecutor } from '../../../src/server/executors/resolve-comments-executor';
-import { GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
+import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
@@ -151,12 +151,12 @@ describe('global admin system prompt — contested user-facing structured paths 
             expect(content.indexOf(PLAN_PROMPT)).toBeLessThan(content.indexOf(GLOBAL_SYSTEM_PROMPT_TAG));
         });
 
-        it('leaves the structured plan prompt unchanged when no global prompt is set (inert)', async () => {
+        it('includes default instructions before the structured plan prompt without global configuration', async () => {
             const executor = new TaskGenerationExecutor(store, makeOptions());
             const t = task();
             (executor as unknown as { pendingSystemPrompts: Map<string, string> }).pendingSystemPrompts.set(t.id, PLAN_PROMPT);
             const opts = await buildModeOptions(executor, t, 'Make a task');
-            expect(opts.systemMessage?.content).toBe(PLAN_PROMPT);
+            expect(opts.systemMessage?.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\n${PLAN_PROMPT}`);
             expect(opts.systemMessage?.content ?? '').not.toContain(GLOBAL_SYSTEM_PROMPT_TAG);
         });
     });
@@ -196,10 +196,10 @@ describe('global admin system prompt — contested user-facing structured paths 
             expect(opts.effectivePrompt).not.toContain('<coc-read-only-mode>');
         });
 
-        it('multi-file remains undefined (inert) when no global prompt is configured', async () => {
+        it('multi-file receives default instructions when no global prompt is configured', async () => {
             const executor = new ResolveCommentsExecutor(store, makeOptions());
             const opts = await buildModeOptions(executor, multiFileTask(), 'Resolve comments');
-            expect(opts.systemMessage).toBeUndefined();
+            expect(opts.systemMessage?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
         });
     });
 });

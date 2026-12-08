@@ -9,6 +9,7 @@ import {
     systemMessageBuilder,
     buildGlobalSystemPromptBlock,
     GLOBAL_SYSTEM_PROMPT_TAG,
+    DEFAULT_AGENT_INSTRUCTIONS,
 } from '../../../src/server/executors/system-message-builder';
 
 describe('buildGlobalSystemPromptBlock', () => {
@@ -35,6 +36,14 @@ describe('buildGlobalSystemPromptBlock', () => {
 });
 
 describe('SystemMessageBuilder.appendGlobalSystemPrompt', () => {
+    it('includes the exact default instructions without configuration', async () => {
+        const result = await systemMessageBuilder().build();
+        expect(result).toEqual({
+            mode: 'append',
+            content: 'Act, verify, and persist until complete. Make routine decisions yourself. Ask only when necessary.',
+        });
+    });
+
     it('includes the global block in the assembled content', async () => {
         const result = await systemMessageBuilder()
             .append('Mode restriction block.')
@@ -53,24 +62,25 @@ describe('SystemMessageBuilder.appendGlobalSystemPrompt', () => {
             .appendGlobalSystemPrompt(undefined)
             .build();
 
-        expect(result?.content).toBe('Only block.');
+        expect(result?.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nOnly block.`);
         expect(result?.content).not.toContain(GLOBAL_SYSTEM_PROMPT_TAG);
     });
 
-    it('returns undefined when only an empty global prompt is appended', async () => {
+    it('retains the default instructions when the global prompt is blank', async () => {
         const result = await systemMessageBuilder()
             .appendGlobalSystemPrompt('   ')
             .build();
 
-        expect(result).toBeUndefined();
+        expect(result?.content).toBe(DEFAULT_AGENT_INSTRUCTIONS);
     });
 
-    it('can be the sole content of the system message', async () => {
+    it('appends the global prompt after the default instructions', async () => {
         const result = await systemMessageBuilder()
             .appendGlobalSystemPrompt('Stand-alone global instruction.')
             .build();
 
         expect(result?.mode).toBe('append');
         expect(result?.content).toContain('Stand-alone global instruction.');
+        expect(result?.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\n${buildGlobalSystemPromptBlock('Stand-alone global instruction.')}`);
     });
 });

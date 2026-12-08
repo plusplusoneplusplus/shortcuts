@@ -42,6 +42,10 @@ type ConditionalStep = { kind: 'conditional'; block: string };
 
 type Step = EagerStep | AsyncStep | ConditionalStep;
 
+/** Default guidance shared by user-facing agent executors across providers. */
+export const DEFAULT_AGENT_INSTRUCTIONS =
+    'Act, verify, and persist until complete. Make routine decisions yourself. Ask only when necessary.';
+
 // ============================================================================
 // Global admin system prompt block
 // ============================================================================
@@ -237,7 +241,7 @@ class SystemMessageBuilder {
 // Factory
 // ============================================================================
 
-/** Create a new {@link SystemMessageBuilder} instance. */
+/** Create a builder with the default agent instructions as its first block. */
 export function systemMessageBuilder(): SystemMessageBuilder {
-    return new SystemMessageBuilder();
+    return new SystemMessageBuilder().append(DEFAULT_AGENT_INSTRUCTIONS);
 }

@@ -68,6 +68,7 @@ Product names: **Refrains** (wire `jobs`), **Coda** (wire `scrubber`), **Overtur
 
 ## Chat and tools
 
+- The shared system-message builder prepends default autonomy instructions for every provider; keep them identical across chat modes and follow-ups.
 - Shell output readers use only the captured tool result from the displayed owner. Keep inline/hover previews bounded; page large text with yielding preparation and explicit viewer-limit, missing-output and upstream-completeness notices. Never rerun commands or follow output paths to recover text.
 - Accepted steering messages split visible sections, not logical assistant turns. The owning executor persists correlated dispatch-time timeline boundaries; retain provider attribution and tool lifecycle ownership. Failed or queued sends do not create boundaries.
 - Tools stay mode-invariant. Gate behavior at call time. Unattended scripts omit questions and deny approval-gated tools before prompts or stored approvals. Approval defaults off, including nested `mcp_call`.

@@ -13,7 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import type { MemoryV2Addon } from '../../../src/server/executors/memory-v2-addon';
-import { GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
+import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
 import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '../../../src/server/delegation/sentinel-job-review-instructions';
 import {
     buildChatTurnSystemMessage,
@@ -102,15 +102,21 @@ describe('buildChatTurnSystemMessage', () => {
         ]) expect(SENTINEL_JOB_REVIEW_INSTRUCTIONS).toContain(requirement);
     });
 
-    it('returns undefined when no block applies', async () => {
-        // OpenCode has no source-location guidance, so with nothing else set
-        // there is genuinely nothing to send.
-        const result = await buildChatTurnSystemMessage(input({ provider: 'opencode' }));
+    it.each(['copilot', 'claude', 'codex', 'opencode'] as const)(
+        'includes default instructions once on initial and follow-up turns for %s', async provider => {
+            for (const globalSystemPrompt of [undefined, '', 'Custom instructions']) {
+                const shared = input({ provider, globalSystemPrompt });
+                const first = await buildChatTurnSystemMessage(shared);
+                const followUp = await buildChatTurnSystemMessage({ ...shared });
+                expect(first?.mode).toBe('append');
+                expect(first?.content.startsWith(DEFAULT_AGENT_INSTRUCTIONS)).toBe(true);
+                expect(first?.content.split(DEFAULT_AGENT_INSTRUCTIONS)).toHaveLength(2);
+                expect(followUp).toEqual(first);
+            }
+        },
+    );
 
-        expect(result).toBeUndefined();
-    });
-
-    it('orders the global prompt first, then memory, then tool guidance', async () => {
+    it('orders defaults before the global prompt, memory, and tool guidance', async () => {
         const result = await buildChatTurnSystemMessage(input({
             globalSystemPrompt: 'OPERATOR-RULE',
             memoryV2: memoryAddon('MEMORY-BLOCK'),
@@ -122,7 +128,8 @@ describe('buildChatTurnSystemMessage', () => {
         const memoryIdx = content.indexOf('MEMORY-BLOCK');
         const toolIdx = content.indexOf('TOOL-GUIDANCE');
 
-        expect(globalIdx).toBe(0);
+        expect(content.indexOf(DEFAULT_AGENT_INSTRUCTIONS)).toBe(0);
+        expect(globalIdx).toBeGreaterThan(content.indexOf(DEFAULT_AGENT_INSTRUCTIONS));
         expect(memoryIdx).toBeGreaterThan(globalIdx);
         expect(toolIdx).toBeGreaterThan(memoryIdx);
     });

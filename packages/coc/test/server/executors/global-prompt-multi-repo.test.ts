@@ -48,6 +48,7 @@ import {
     systemMessageBuilder,
     buildGlobalSystemPromptBlock,
     GLOBAL_SYSTEM_PROMPT_TAG,
+    DEFAULT_AGENT_INSTRUCTIONS,
 } from '../../../src/server/executors/system-message-builder';
 
 type CapturedRuntime = { getGlobalSystemPrompt?: () => string | undefined };
@@ -228,7 +229,7 @@ describe('Global system prompt — multi-repo invariants (AC-06)', () => {
             expect(b?.content).toContain(expectedBlock);
         });
 
-        it('leaves only per-repo instructions when the global prompt is unset (inert default)', async () => {
+        it('includes defaults and per-repo instructions when the global prompt is unset', async () => {
             mockLoadInstructions.mockResolvedValue('REPO-A instructions');
 
             const result = await systemMessageBuilder()
@@ -236,7 +237,7 @@ describe('Global system prompt — multi-repo invariants (AC-06)', () => {
                 .withRepoInstructions('/repo/a', 'ask')
                 .build();
 
-            expect(result?.content).toBe('REPO-A instructions');
+            expect(result?.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nREPO-A instructions`);
             expect(result?.content).not.toContain(GLOBAL_SYSTEM_PROMPT_TAG);
         });
     });
