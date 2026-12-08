@@ -378,6 +378,17 @@ test('Teams CLI is an installable native workspace project covered by CI and rel
     assert.match(jobBlock(release, 'build-native'), /cargo test [^\n]*-p teams\b/);
 });
 
+test('native lockfile excludes serde_json releases with JSON validation vulnerabilities', () => {
+    const lock = readFileSync(new URL('../packages/coc-native/rust/Cargo.lock', import.meta.url), 'utf8');
+    const versions = [...lock.matchAll(/^name = "serde_json"\r?\nversion = "([^"\r\n]+)"/gm)];
+    assert.ok(versions.length > 0, 'serde_json must be present in the native lockfile');
+    for (const [, version] of versions) {
+        const [major, minor, patch] = version.split('.').map(Number);
+        assert.ok(major > 1 || (major === 1 && (minor > 0 || patch >= 157)),
+            `serde_json ${version}: RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659`);
+    }
+});
+
 test('Teams SDK shares the native workspace, lockfile, and release validation', () => {
     const rustRoot = new URL('../packages/coc-native/rust/', import.meta.url);
     const workspace = readFileSync(new URL('Cargo.toml', rustRoot), 'utf8');
