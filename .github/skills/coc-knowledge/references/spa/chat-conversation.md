@@ -692,7 +692,8 @@ editable file previews.
 
 Chat and Markdown-canvas previews share `chatMarkdownToHtml` and `MarkdownView`.
 Ordinary code blocks use `.code-block-container.code-block-compact` with an inset
-copy button outside the code scroller; file previews retain their language and collapse
+copy button outside the code scroller and whitespace-preserving wrapping, including
+unbroken text; file previews retain their language and collapse
 header. Both use `useCodeBlockActions`; copying reads the complete DOM-decoded `data-raw` value through
 `copyToClipboard`, with per-block feedback and effect-scoped cleanup. Nested viewers
 handle their own controls. `MarkdownView` highlights plain code while preserving

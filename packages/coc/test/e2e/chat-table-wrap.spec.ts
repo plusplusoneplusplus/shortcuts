@@ -141,6 +141,9 @@ for (const width of [280, 320, 400, 1280]) {
             await expect(page.getByTestId('popout-shell')).toBeVisible({ timeout: 10_000 });
 
             const answer = page.locator('.chat-message-content .markdown-body').filter({ has: page.locator('table') }).first();
+            const code = answer.locator('pre code').first();
+            await expect(code).toHaveCSS('white-space', 'pre-wrap');
+            await expect(code).toHaveCSS('overflow-wrap', 'anywhere');
             const tables = answer.locator('.interactive-table');
             await expect(tables).toHaveCount(3, { timeout: 15_000 });
             const [first, second, many] = [tables.nth(0), tables.nth(1), tables.nth(2)];
@@ -220,13 +223,12 @@ for (const width of [280, 320, 400, 1280]) {
             await expect(firstBtn).toHaveAttribute('aria-pressed', 'false');
             expect((await toolbarLayout(first)).tops).toHaveLength(1);
 
-            // Static tables have no toggle and already wrap; code blocks keep no-wrap.
+            // Static tables have no toggle; code wrapping is independent of table toggles.
             const staticTable = answer.locator('table').filter({ hasText: 'short' }).last();
             await expect(staticTable).toBeVisible();
             expect((await measure(staticTable)).clipped).toEqual([]);
-            const codeWhiteSpace = await answer.locator('pre code').first()
-                .evaluate(el => getComputedStyle(el).whiteSpace);
-            expect(codeWhiteSpace).toBe('pre');
+            await expect(code).toHaveCSS('white-space', 'pre-wrap');
+            await expect(code).toHaveCSS('overflow-wrap', 'anywhere');
 
             // Turning it back on restores the fitted layout.
             await firstBtn.click();
