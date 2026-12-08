@@ -1364,9 +1364,8 @@
     padding: 0 10px;
 }
 
-/* Chat and canvas blocks float a compact Copy over the code surface. The
-   scroller keeps the full width; the code's end padding lets the last
-   characters of long lines scroll clear of the button. */
+/* Chat and canvas blocks wrap within the available width. End padding
+   keeps wrapped text clear of the floating Copy button. */
 .markdown-body .code-block-compact {
     position: relative;
     background: #f8f8f8;
@@ -1417,9 +1416,10 @@
 }
 
 .markdown-body .code-block-compact > .code-block-content > code {
-    display: inline-block;
-    min-width: 100%;
-    vertical-align: top;
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    width: 100%;
     padding: 12px 64px 12px 16px;
     min-height: 48px;
     box-sizing: border-box;

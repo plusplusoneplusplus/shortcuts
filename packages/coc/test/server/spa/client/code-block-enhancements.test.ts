@@ -334,7 +334,7 @@ describe('compact chat and canvas code block surface', () => {
         return css.match(new RegExp(escaped + '\\s*\\{([^}]+)\\}'))?.[1] ?? '';
     };
 
-    it('floats a compact Copy over the code without reserving width', () => {
+    it('wraps compact code while keeping text clear of Copy', () => {
         expect(rule('.markdown-body .code-block-compact')).toContain('position: relative');
         const copy = rule('.markdown-body .code-block-compact > .code-block-copy');
         expect(copy).toContain('position: absolute');
@@ -349,10 +349,13 @@ describe('compact chat and canvas code block surface', () => {
         expect(pre).not.toMatch(/margin:\s*0\s+\d+px/);
         expect(pre).toContain('padding: 0');
         expect(rule('.markdown-body .code-block-content')).toContain('overflow-x: auto');
-        // The code grows with long lines; its end padding lets them scroll clear of Copy.
+        // Wrapping preserves whitespace and breaks even long tokens in narrow panes.
         const code = rule('.markdown-body .code-block-compact > .code-block-content > code');
-        expect(code).toContain('display: inline-block');
-        expect(code).toContain('min-width: 100%');
+        expect(code).toContain('display: block');
+        expect(code).toContain('width: 100%');
+        expect(code).toContain('box-sizing: border-box');
+        expect(code).toContain('white-space: pre-wrap');
+        expect(code).toContain('overflow-wrap: anywhere');
         expect(code).toContain('padding: 12px 64px 12px 16px');
     });
 
