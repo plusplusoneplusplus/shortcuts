@@ -7,6 +7,44 @@ on:
     branches: [main]
 
 jobs:
+  # Picks the platforms this run covers. GitHub's macOS ARM64 pool runs out of
+  # capacity for long stretches, and a macOS leg that never gets a runner is
+  # cancelled after 15 minutes. That cancels coc-native as a whole, which skips
+  # every job behind it on Linux and Windows too. Pushes to main always run
+  # macOS; a pull request runs it only when it touches the native or desktop
+  # packages (or this workflow), where macOS-specific breakage lives.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      exclude: ${{ steps.platforms.outputs.exclude }}
+    steps:
+      - name: Choose the platforms
+        id: platforms
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          macos=true
+          if [ "$EVENT" = pull_request ]; then
+            files="$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')"
+            if ! grep -qE '^(packages/coc-native/|packages/coc-desktop/|\.github/workflows/ci\.yml$)' <<<"$files"; then
+              macos=false
+            fi
+          fi
+          if [ "$macos" = true ]; then
+            echo 'exclude=[]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'exclude=[{"os":"macos-15"}]' >> "$GITHUB_OUTPUT"
+          fi
+          echo "macOS legs: $macos"
+
   dependency-security:
     runs-on: ubuntu-latest
     steps:
@@ -87,12 +125,13 @@ jobs:
 
   forge-test:
     runs-on: ${{ matrix.os }}
-    needs: [coc-native]
+    needs: [coc-native, changes]
 
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
+        exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
         node-version: [24.x]
 
     steps:
@@ -194,15 +233,23 @@ jobs:
     # the image and on every distro from 2.36 on, which is what the published
     # prebuilt needs too.
     container: ${{ matrix.container }}
+    needs: [changes]
+
+    # CI tests the code, not the shipping codegen. The workspace release profile
+    # (fat LTO, one codegen unit) is what release.yml ships; here it spent most
+    # of the addon build in a single-threaded link.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
 
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+        exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
         include:
           - os: ubuntu-latest
             container: node:24-bookworm
-          - os: macos-15
-          - os: windows-latest
 
     steps:
       - name: Checkout code
@@ -230,20 +277,48 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      # Most pull requests never touch the Rust. The binaries are a function of
+      # the Rust sources, the build scripts, the napi config, the committed
+      # bindings and the compiler, so when none of those changed this restores
+      # what an earlier run built and skips fmt, clippy, the cargo suites and
+      # the build. The N-API suite still runs against the restored binaries
+      # (the debug skiff helper included, which the real-helper tests spawn),
+      # and the artifact uploads as before. Bump v1 when the build env changes.
+      - name: Compute the native binary cache key
+        id: native-key
+        shell: bash
+        run: echo "rustc=$(rustc -V | tr -c '[:alnum:].\n' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore native binaries built from the same sources
+        id: native-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            packages/coc-native/*.node
+            packages/coc-native/coc-symbols-lsp.*
+            packages/coc-native/skiff.*.exe
+            packages/coc-native/skiff.darwin-*
+            packages/coc-native/rust/target/debug/skiff
+            packages/coc-native/rust/target/debug/skiff.exe
+          key: coc-native-bin-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/package.json', 'packages/coc-native/src/native-bindings.ts') }}
+
       # Saved from main only. The repository cache budget holds roughly one
       # ~1 GB target cache per OS; PR-scoped copies no other branch can read
       # evicted main's, and a miss doubles this job on the critical path.
       - name: Cache Rust build
+        if: steps.native-cache.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/coc-native/rust
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check formatting
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: cargo fmt --manifest-path packages/coc-native/rust/Cargo.toml --all -- --check
 
       # The addon links against Node's symbols; --all-targets is for pure-Rust crates.
       - name: Lint
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: |
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff --no-default-features --all-targets -- -D warnings
           cargo clippy --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core --all-targets -- -D warnings
@@ -256,18 +331,23 @@ jobs:
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p messaging-connector --all-targets -- -D warnings
 
       - name: Run Rust unit tests
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: cargo test --no-fail-fast --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core
 
       - name: Test shared native browser contracts
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff --no-default-features
 
       - name: Test standalone authentication library and CLI
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth
 
       - name: Test authentication library without CLI dependencies
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --no-default-features
 
       - name: Build authentication crate outside the workspace
+        if: steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           standalone="$(mktemp -d)"
@@ -277,11 +357,11 @@ jobs:
           cargo check --offline --manifest-path "$standalone/auth/Cargo.toml" --no-default-features
 
       - name: Test isolated native credential entry
-        if: runner.os != 'Linux'
+        if: steps.native-cache.outputs.cache-hit != 'true' && runner.os != 'Linux'
         run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth isolated_os_store_fixture -- --ignored
 
       - name: Test isolated Linux Secret Service
-        if: runner.os == 'Linux'
+        if: steps.native-cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
         shell: bash
         run: |
           apt-get update -qq
@@ -296,6 +376,7 @@ jobs:
             '
 
       - name: Test Teams library and CLI feature sets
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: |
           cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams
           cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features
@@ -303,9 +384,11 @@ jobs:
           cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --features graph
 
       - name: Test standalone WhatsApp library
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p whatsapp -p messaging-connector
 
       - name: Build Teams crate outside the workspace
+        if: steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           standalone="$(mktemp -d)"
@@ -317,6 +400,7 @@ jobs:
 
       # The macOS real-helper suite spawns the debug build before npm tests.
       - name: Lint, test and build the native browser helper
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: |
           cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff --all-targets -- -D warnings
           cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff
@@ -324,6 +408,7 @@ jobs:
 
       # Test portable contracts on every platform and compile the selected backend.
       - name: Test Skiff outside the CoC workspace
+        if: steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           standalone="$(mktemp -d)"
@@ -336,12 +421,13 @@ jobs:
         run: npm ci
 
       - name: Build the addon
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: npm run build:native -w packages/coc-native
 
       # build:native makes the helper for the runner's arch (arm64). Desktop
       # ships both darwin helpers, so cross-build Intel too and check its arch.
       - name: Build the Intel WKWebView helper
-        if: runner.os == 'macOS'
+        if: steps.native-cache.outputs.cache-hit != 'true' && runner.os == 'macOS'
         working-directory: packages/coc-native
         run: |
           rustup target add x86_64-apple-darwin
@@ -353,6 +439,7 @@ jobs:
       # Rust toolchain. The build above just regenerated it, so a diff here means
       # the committed copy no longer matches the Rust.
       - name: Check the generated bindings are current
+        if: steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           if ! git diff --exit-code -- packages/coc-native/src/native-bindings.ts; then
@@ -381,6 +468,19 @@ jobs:
             test -f packages/coc-native/skiff.darwin-arm64
             test -f packages/coc-native/skiff.darwin-x64
           fi
+
+      - name: Save the native binaries for runs with the same sources
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            packages/coc-native/*.node
+            packages/coc-native/coc-symbols-lsp.*
+            packages/coc-native/skiff.*.exe
+            packages/coc-native/skiff.darwin-*
+            packages/coc-native/rust/target/debug/skiff
+            packages/coc-native/rust/target/debug/skiff.exe
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
 
       # Both artifacts `build:native` produces, for the same reason release.yml
       # ships both: the addon is dlopen'd and the symbol language server is
@@ -509,13 +609,14 @@ jobs:
 
   coc-test:
     runs-on: ${{ matrix.os }}
-    needs: [coc-native, build-shared]
+    needs: [coc-native, build-shared, changes]
     timeout-minutes: 60
 
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
+        exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
         shard: [1, 2, 3, 4, 5]
         node-version: [24.x]
 
@@ -921,12 +1022,13 @@ jobs:
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}
-    needs: [coc-native]
+    needs: [coc-native, changes]
 
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
+        exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
         node-version: [24.x]
 
     steps:
@@ -1165,12 +1267,13 @@ jobs:
 
   ci:
     runs-on: ubuntu-latest
-    needs: [dependency-security, lint, forge-test, coc-native, build-shared, coc-test, coc-coverage, e2e, coc-serve-smoke, coccontainer-serve-smoke, coc-desktop-test, workflow-policy-test, docker-build-smoke]
+    needs: [changes, dependency-security, lint, forge-test, coc-native, build-shared, coc-test, coc-coverage, e2e, coc-serve-smoke, coccontainer-serve-smoke, coc-desktop-test, workflow-policy-test, docker-build-smoke]
     if: always()
     steps:
       - name: Verify all required jobs succeeded
         run: |
           declare -A results=(
+            [changes]="${{ needs.changes.result }}"
             [dependency-security]="${{ needs.dependency-security.result }}"
             [lint]="${{ needs.lint.result }}"
             [forge-test]="${{ needs.forge-test.result }}"
