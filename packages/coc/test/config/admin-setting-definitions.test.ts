@@ -1203,6 +1203,7 @@ describe('feature toggle settings-tab placement', () => {
         // Integrations (bot-managed conversations also covers WhatsApp)
         'features.botManagedConversations': 'integrations',
         'mcpOauth.enabled': 'integrations',
+        'features.mcpServer': 'integrations',
         'mcpOauth.autoRefresh.enabled': 'integrations',
         'kusto.enabled': 'integrations',
         'workItems.sync.enabled': 'integrations',

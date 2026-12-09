@@ -594,7 +594,7 @@ See [cron.md](cron.md). Gated by `cron.enabled` (default `false`).
 
 ## MCP Settings
 
-See [mcp-settings.md](mcp-settings.md).
+See [mcp-settings.md](mcp-settings.md). `/mcp` (outside `/api`) is CoC's own Streamable HTTP MCP endpoint, gated by `features.mcpServer`; see [CoC as an MCP server](mcp-settings.md#coc-as-an-mcp-server).
 
 | Method | Path | Description |
 |--------|------|-------------|

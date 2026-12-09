@@ -65,6 +65,7 @@ export async function executeServe(options: ServeCommandOptions): Promise<number
             fileConfig,
             containerUrl: options.containerUrl,
             containerAgentName: options.containerAgentName,
+            mcp: options.mcp,
             queue: (options.queueRestartPolicy || options.queueHistoryLimit || options.queueRestartDelay !== undefined) ? {
                 restartPolicy: options.queueRestartPolicy,
                 historyLimit: options.queueHistoryLimit,

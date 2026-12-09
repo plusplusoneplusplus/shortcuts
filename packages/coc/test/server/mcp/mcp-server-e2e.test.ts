@@ -1,0 +1,72 @@
+/**
+ * End to end: a real execution server serves the chat tools at /mcp once
+ * `features.mcpServer` is switched on through the admin API, with no restart.
+ */
+
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { createExecutionServer } from '../../../src/server/index';
+
+type Server = Awaited<ReturnType<typeof createExecutionServer>>;
+
+describe('CoC MCP server (end to end)', () => {
+    let server: Server | undefined;
+    let dataDir: string;
+    let configPath: string;
+
+    beforeEach(() => {
+        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-mcp-e2e-'));
+        configPath = path.join(dataDir, 'config.yaml');
+    });
+
+    afterEach(async () => {
+        await server?.close();
+        server = undefined;
+        fs.rmSync(dataDir, { recursive: true, force: true });
+    });
+
+    async function start(mcp?: boolean): Promise<string> {
+        server = await createExecutionServer({ port: 0, host: '127.0.0.1', store: new FileProcessStore({ dataDir }), dataDir, configPath, mcp });
+        return `http://127.0.0.1:${server.port}`;
+    }
+
+    async function listWorkspaces(base: string): Promise<unknown> {
+        const client = new Client({ name: 'e2e', version: '1.0.0' });
+        await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)));
+        try {
+            const result = await client.callTool({ name: 'list_workspaces', arguments: {} }) as { content: Array<{ text: string }>; isError?: boolean };
+            expect(result.isError).not.toBe(true);
+            return JSON.parse(result.content[0].text);
+        } finally {
+            await client.close();
+        }
+    }
+
+    it('is off by default and turns on live through the admin setting', async () => {
+        const base = await start();
+        const off = await fetch(`${base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+        expect(off.status).toBe(404);
+
+        const put = await fetch(`${base}/api/admin/config`, {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ 'features.mcpServer': true }),
+        });
+        expect(put.status).toBe(200);
+        expect((await put.json()).resolved.features.mcpServer).toBe(true);
+
+        expect(await listWorkspaces(base)).toEqual(expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]));
+    });
+
+    it('serves when started with --mcp, leaving the saved setting off', async () => {
+        const base = await start(true);
+        expect(await listWorkspaces(base)).toEqual(expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]));
+        const config = await (await fetch(`${base}/api/admin/config`)).json();
+        expect(config.resolved.features.mcpServer).toBe(false);
+    });
+});

@@ -75,6 +75,7 @@ import { isPopOutChildUrl } from './popout-chrome';
 import { createPopOutWindow, registerPopOutIpc } from './popout-window-host';
 import { confirmBrowserDemoQuit, disposeBrowserViews, registerBrowserViewIpc, registerBrowserEmbedder } from './browser-view-host';
 import { disposeExtensionCanvasIpc, registerExtensionCanvasIpc } from './extension-canvas-ipc';
+import { readMcpServerEnabled, writeMcpServerEnabled } from './mcp-server-menu';
 
 // Brand the app identity before anything builds the menu / dock / About panel.
 // In dev (electron launched against this package) this fixes the menu-bar name,
@@ -690,6 +691,32 @@ function getMenuCopyDelegate(): MenuCopyDelegate {
     return menuCopyDelegate;
 }
 
+/** Last known `features.mcpServer` on the served server; undefined while unknown. */
+let mcpServerEnabled: boolean | undefined;
+
+async function refreshMcpServerMenuState(): Promise<void> {
+    const url = serverHandle?.url;
+    if (!url) return;
+    try {
+        mcpServerEnabled = await readMcpServerEnabled(url);
+    } catch (err) {
+        mcpServerEnabled = undefined;
+        process.stderr.write(`[coc-desktop] reading MCP Server setting failed: ${err instanceof Error ? err.message : String(err)}\n`);
+    }
+    setupApplicationMenu();
+}
+
+async function setMcpServerEnabledFromMenu(enabled: boolean): Promise<void> {
+    const url = serverHandle?.url;
+    if (!url) return;
+    try {
+        mcpServerEnabled = await writeMcpServerEnabled(url, enabled);
+    } catch (err) {
+        dialog.showErrorBox('MCP Server', err instanceof Error ? err.message : String(err));
+    }
+    setupApplicationMenu();
+}
+
 function setupApplicationMenu(currentChannel?: UpdateChannel): void {
     const channel = currentChannel ?? getUpdateChannel(defaultDataDir(), app.getVersion());
     const template = buildAppMenuTemplate(process.platform, app.name, {
@@ -717,6 +744,15 @@ function setupApplicationMenu(currentChannel?: UpdateChannel): void {
         // Fix 3: the top-level "Debug" menu — Open Logs Viewer / Reveal Log Files /
         // Toggle Developer Tools. Added on both macOS and Windows.
         debug: buildDebugMenuHandlers(),
+        // Top-level "MCP Server" menu: switches the server's local /mcp endpoint.
+        mcpServer: {
+            serverUrl: serverHandle?.url,
+            enabled: mcpServerEnabled,
+            handlers: {
+                onSetEnabled: (enabled) => void setMcpServerEnabledFromMenu(enabled),
+                onCopy: (text) => clipboard.writeText(text),
+            },
+        },
         // Disabled "Elevation: …" row under About, so an admin launch is visible.
         elevation: getElevation(),
         // AC-01: "Report an Issue…" at the top of the Help submenu, every platform.
@@ -1023,6 +1059,7 @@ async function bootstrap(): Promise<void> {
         );
         // AC-03: render the live SPA served from 127.0.0.1.
         await showServedSpa(serverHandle.url);
+        void refreshMcpServerMenuState();
         // AC-05: a tray to show/hide + quit, now that a window exists.
         createTray();
         // AC-01/03/04 (Windows only): construct the DevTunnel host manager and,

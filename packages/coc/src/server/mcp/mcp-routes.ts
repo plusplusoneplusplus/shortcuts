@@ -1,0 +1,105 @@
+/**
+ * Local MCP endpoint: `/mcp` on the CoC server port, Streamable HTTP transport.
+ *
+ * Stateless: every request gets a fresh MCP server and transport, so no MCP
+ * session outlives its request. The endpoint answers 404 while it is switched
+ * off (checked per request, so toggling `features.mcpServer` needs no restart)
+ * and 403 unless both the peer address and the `Host`/`Origin` headers are
+ * loopback, which keeps LAN peers, tunnels and DNS-rebinding pages out.
+ */
+
+import type * as http from 'http';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { isLoopbackOrigin } from '../shared/cors';
+import { getServerLogger } from '../logging/server-logger';
+import { createChatToolsServer, type ChatToolsClient } from './chat-tools';
+
+export const MCP_PATH = '/mcp';
+
+export interface McpRouteOptions {
+    /** Whether the endpoint is on right now. */
+    isEnabled: () => boolean;
+    /** Client the tools use to reach this server's REST API. */
+    getClient: () => ChatToolsClient;
+}
+
+/**
+ * Build the `/mcp` request interceptor. It sits in front of the main router
+ * (which only dispatches `/api/*` routes) and returns true when it took the
+ * request.
+ */
+export function createMcpRequestHandler(options: McpRouteOptions): (req: http.IncomingMessage, res: http.ServerResponse) => boolean {
+    return (req, res) => {
+        const pathname = (req.url ?? '/').split('?', 1)[0];
+        if (pathname !== MCP_PATH) {return false;}
+        void handleMcpRequest(req, res, options);
+        return true;
+    };
+}
+
+/** A `CocClient` aimed at this server's own loopback base URL. */
+export function createLoopbackChatToolsClient(getBaseUrl: () => string): () => ChatToolsClient {
+    let client: CocClient | undefined;
+    let clientBaseUrl: string | undefined;
+    return () => {
+        const baseUrl = getBaseUrl();
+        if (!client || clientBaseUrl !== baseUrl) {
+            client = new CocClient({ baseUrl });
+            clientBaseUrl = baseUrl;
+        }
+        return client;
+    };
+}
+
+async function handleMcpRequest(req: http.IncomingMessage, res: http.ServerResponse, options: McpRouteOptions): Promise<void> {
+    if (!options.isEnabled()) {
+        sendJsonRpcError(res, 404, 'The CoC MCP server is turned off. Enable it in CoC (features.mcpServer) or start with `coc serve --mcp`.');
+        return;
+    }
+    if (!isLoopbackRequest(req)) {
+        sendJsonRpcError(res, 403, 'The CoC MCP server accepts loopback clients only.');
+        return;
+    }
+    if (req.method !== 'POST') {
+        // Stateless mode has no standalone SSE stream or session to delete.
+        res.setHeader('Allow', 'POST');
+        sendJsonRpcError(res, 405, 'Method not allowed.');
+        return;
+    }
+
+    const server = createChatToolsServer(options.getClient());
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    res.on('close', () => {
+        void transport.close();
+        void server.close();
+    });
+    try {
+        await server.connect(transport);
+        await transport.handleRequest(req, res);
+    } catch (err) {
+        getServerLogger().error({ err }, '[mcp] request failed');
+        if (!res.headersSent) {sendJsonRpcError(res, 500, 'Internal server error.');}
+    }
+}
+
+/** True when the peer, the `Host` header and any `Origin` header are all loopback. */
+export function isLoopbackRequest(req: http.IncomingMessage): boolean {
+    if (!isLoopbackAddress(req.socket.remoteAddress)) {return false;}
+    const host = req.headers.host;
+    if (!host || !isLoopbackOrigin(`http://${host}`)) {return false;}
+    const origin = req.headers.origin;
+    return origin === undefined || isLoopbackOrigin(origin);
+}
+
+function isLoopbackAddress(address: string | undefined): boolean {
+    if (!address) {return false;}
+    const plain = address.startsWith('::ffff:') ? address.slice('::ffff:'.length) : address;
+    return plain === '::1' || plain.startsWith('127.');
+}
+
+function sendJsonRpcError(res: http.ServerResponse, status: number, message: string): void {
+    res.statusCode = status;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message }, id: null }));
+}

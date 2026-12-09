@@ -83,6 +83,7 @@ import { SyncEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { ContainerLinkClient } from './container-link/container-client';
 import { registerContainerLinkRoutes } from './container-link/container-link-routes';
+import { createMcpRequestHandler, createLoopbackChatToolsClient } from './mcp/mcp-routes';
 import { NotesSearchService } from './notes/notes-search-service';
 import { onRepoPreferencesChanged } from './preferences/repository';
 import { createDecisionService } from './decisions/decision-service';
@@ -1020,7 +1021,15 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         staticDir: path.join(__dirname, 'spa', 'client', 'dist'),
         getIconSvg: () => generateIconSvg(rawHostname),
     });
-    const server = http.createServer(handler);
+    const handleMcp = createMcpRequestHandler({
+        isEnabled: () => options.mcp === true || runtimeConfigService.config.features.mcpServer === true,
+        getClient: createLoopbackChatToolsClient(() => localBaseUrl),
+    });
+    const server = http.createServer((req, res) => {
+        if (!handleMcp(req, res)) {
+            handler(req, res);
+        }
+    });
 
     // Terminal infrastructure (optional — gated by config + node-pty availability)
     terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);
