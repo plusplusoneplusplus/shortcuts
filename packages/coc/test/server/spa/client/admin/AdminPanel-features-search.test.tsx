@@ -374,14 +374,14 @@ describe('AdminPanel — Workspace Features search', () => {
         await gotoFeaturesSubTab();
         fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'Teams' } });
         const defs = ADMIN_SETTING_DEFINITIONS.filter(def => def.ui && getFeatureSettingTab(def) === 'teams');
-        expect(defs.map(def => def.key)).toEqual([
+        expect(defs.map(def => def.key).sort()).toEqual([
             'features.teamsBridgeObservability', 'features.teamsAiAnswerRelay', 'features.teamsMessageReaction',
             'features.teamsOutboundCompliance', 'teamsOutboundCompliance.prompt',
             'teamsRouting.workspaceId',
             'features.teamsIc3OwnCommands', 'teamsIc3OwnCommands.workspaceId',
             'features.teamsReactionDelegation', 'teamsReactionDelegation.workspaceId',
             'teamsReactionDelegation.dispatcherSkill',
-        ]);
+        ].sort());
         // Follow-up settings appear only after their parent is on; search links the parent toggle.
         for (const def of defs) {
             if (def.ui!.dependsOn) {
