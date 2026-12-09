@@ -409,6 +409,8 @@ export interface CLIConfig {
         explorerEditorTabs?: boolean;
         /** Confirmed permanent Explorer deletion. Disabled by default. */
         explorerDelete?: boolean;
+        /** Local Streamable HTTP MCP endpoint at `/mcp` (loopback clients only). Disabled by default. */
+        mcpServer?: boolean;
         /** Rendered Markdown preview in unified right-panel file tabs. Enabled by default. */
         markdownPanelPreview?: boolean;
         /** Two-pane source file split in the unified right panel. Enabled by default. */
@@ -876,6 +878,8 @@ export interface ResolvedCLIConfig {
         explorerEditorTabs: boolean;
         /** Confirmed permanent Explorer deletion. Disabled by default. */
         explorerDelete: boolean;
+        /** Local Streamable HTTP MCP endpoint at `/mcp` (loopback clients only). Disabled by default. */
+        mcpServer: boolean;
         /** Rendered Markdown preview in unified right-panel file tabs. Enabled by default. */
         markdownPanelPreview: boolean;
         /** Two-pane source file split in the unified right panel. Enabled by default. */
@@ -1230,6 +1234,7 @@ export const DEFAULT_CONFIG: ResolvedCLIConfig = {
         sensitiveInput: false,
         explorerEditorTabs: true,
         explorerDelete: true,
+        mcpServer: false,
         markdownPanelPreview: true,
         panelSourceSplit: true,
         panelTabReordering: true,

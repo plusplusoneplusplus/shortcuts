@@ -65,6 +65,7 @@ export function resolveServeOptions(
         logDir: opts.logDir as string | undefined,
         containerUrl: opts.containerUrl as string | undefined,
         containerAgentName: opts.containerAgentName as string | undefined,
+        mcp: opts.mcp === true,
     };
 }
 

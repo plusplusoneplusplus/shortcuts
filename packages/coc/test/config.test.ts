@@ -1269,6 +1269,7 @@ timeout: 300
                 '  sensitiveInput: true',
                 '  explorerEditorTabs: false',
                 '  explorerDelete: true',
+                '  mcpServer: true',
                 '  markdownPanelPreview: false',
                 '  panelSourceSplit: false',
                 '  panelTabReordering: true',
@@ -1346,7 +1347,7 @@ timeout: 300
             'sentinelTodoDependencies', 'sentinelResultCards', 'sentinelPrOutcomeWake', 'sentinelFollowUpResults', 'sentinelRemoteResults',
             'sentinelTodoExternalReferences', 'sentinelTodoInlineNotes', 'railManualRefresh', 'railStatusActions',
             'explorerDelete', 'panelTabReordering', 'panelTabGroups', 'binaryFileReveal', 'browserTabShortcuts', 'chatScopedBrowserTabs',
-            'fileHistory', 'fileBlame', 'browserFavorites',
+            'fileHistory', 'fileBlame', 'browserFavorites', 'mcpServer',
         ] as const)('%s', feature => {
             it.each([undefined, false, true])('resolves its value and source (%s)', value => {
                 const configPath = path.join(tmpDir, `${feature}.yaml`);
@@ -1674,6 +1675,7 @@ timeout: 300
                     "gitWorktreeExecution": true,
                     "htmlPageTab": true,
                     "markdownPanelPreview": true,
+                    "mcpServer": false,
                     "nativeCliSessions": false,
                     "panelSourceSplit": true,
                     "panelTabGroups": true,
@@ -1948,6 +1950,7 @@ timeout: 300
                   "features.gitWorktreeExecution": "file",
                   "features.htmlPageTab": "default",
                   "features.markdownPanelPreview": "default",
+                  "features.mcpServer": "default",
                   "features.nativeCliSessions": "default",
                   "features.panelSourceSplit": "default",
                   "features.panelTabGroups": "default",

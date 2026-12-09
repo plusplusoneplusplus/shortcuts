@@ -12,6 +12,12 @@ and per-run cleanup apply, including unattended approval denial. Script clients
 cannot initiate OAuth, refresh tokens or use provider-native credentials; see
 [LLM tools](llm-tools.md#run_tool_script) for the scope and authentication contract.
 
+## CoC as an MCP server
+
+Everything above configures MCP servers CoC *uses*. Separately, `packages/coc/src/server/mcp/` serves CoC itself to outside MCP clients at `/mcp` on the server port (Streamable HTTP only, no stdio). `features.mcpServer` (default off, live) or `coc serve --mcp` (this run only) turns it on; the CoC Desktop **MCP Server** menu flips the setting through `PUT /api/admin/config`. While off the endpoint answers `404`. It is stateless (a fresh MCP server and transport per POST, no sessions; GET/DELETE `405`) and loopback-only: peer address, `Host` and any `Origin` must be loopback, else `403`.
+
+The tools use one term, **chat**, with a single `chatId` (the process id; a chat started here is `queue_<taskId>`): `list_workspaces`, `start_chat` (requires `workspaceId`), `list_chats`, `get_chat` (`waitSeconds` ≤ 120 polls until idle; falls back to the queue task before the process exists), `send_chat_message`, `search_chats`, `cancel_chat` (queue task first, then the process). Each proxies CoC's REST API through `CocClient` at the server's own loopback URL and reuses `coc queue` request building and error text.
+
 ## Repo groups
 
 A group resolves global < live members' `.vscode/mcp.json` (membership order) < the group root's own `.vscode/mcp.json`:

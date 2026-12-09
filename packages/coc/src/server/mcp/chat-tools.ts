@@ -1,0 +1,277 @@
+/**
+ * CoC chat tools served to outside MCP clients by the local `/mcp` endpoint.
+ *
+ * Every tool speaks of one thing, a **chat**, identified by a single `chatId`
+ * (the conversation process id). Queue tasks are an internal detail: a chat
+ * started here is a queued chat task whose process id is `queue_<taskId>`, and
+ * the tools map between the two. Each tool is a thin proxy over CoC's own REST
+ * API through `CocClient`, the same path `coc queue` uses.
+ */
+
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import type {
+    AIProcess,
+    ConversationTurnsPage,
+    EnqueueTaskRequest,
+    EnqueueTaskResponse,
+    ProcessDetailResponse,
+    ProcessListQuery,
+    ProcessListResponse,
+    ProcessMessageRequest,
+    ProcessMessageResponse,
+    ProcessSearchQuery,
+    ProcessSearchResponse,
+    ProcessTurnsQuery,
+    QueueTaskResponse,
+    WorkspacesResponse,
+} from '@plusplusoneplusplus/coc-client';
+import { QUEUE_PROCESS_PREFIX, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { z } from 'zod';
+import { buildQueueSubmitRequest, formatQueueCliError } from '../../commands/queue';
+
+/** The slice of `CocClient` the chat tools use. */
+export interface ChatToolsClient {
+    workspaces: {
+        list(): Promise<WorkspacesResponse>;
+    };
+    queue: {
+        enqueue(request: EnqueueTaskRequest): Promise<EnqueueTaskResponse>;
+        getTask(taskId: string): Promise<QueueTaskResponse>;
+        cancel(taskId: string, options?: { reason?: string }): Promise<unknown>;
+    };
+    processes: {
+        list(query?: ProcessListQuery): Promise<ProcessListResponse>;
+        get(processId: string): Promise<ProcessDetailResponse>;
+        listTurns(processId: string, query?: ProcessTurnsQuery): Promise<ConversationTurnsPage>;
+        sendMessage(processId: string, request: ProcessMessageRequest): Promise<ProcessMessageResponse>;
+        search(query: ProcessSearchQuery): Promise<ProcessSearchResponse>;
+        cancel(processId: string): Promise<{ process: AIProcess }>;
+    };
+}
+
+export interface ChatToolsOptions {
+    /** Poll interval while `get_chat` waits for a chat to go idle. */
+    pollIntervalMs?: number;
+}
+
+export const MAX_WAIT_SECONDS = 120;
+const DEFAULT_POLL_INTERVAL_MS = 1000;
+const ACTIVE_STATUSES = new Set(['queued', 'running', 'cancelling']);
+const CHAT_STATUSES = ['queued', 'running', 'completed', 'failed', 'cancelled'] as const;
+
+const chatTuning = {
+    mode: z.enum(['ask', 'autopilot']).optional().describe('ask answers only; autopilot (default) may edit files and run commands.'),
+    provider: z.enum(['copilot', 'codex', 'claude', 'opencode']).optional().describe('Agent provider. Defaults to the workspace default.'),
+    model: z.string().optional().describe('Explicit model id.'),
+    effortTier: z.enum(['low', 'medium', 'high']).optional(),
+    reasoningEffort: z.enum(['low', 'medium', 'high', 'xhigh']).optional(),
+    priority: z.enum(['low', 'normal', 'high']).optional(),
+};
+
+/** Build an MCP server exposing the CoC chat tools over `client`. */
+export function createChatToolsServer(client: ChatToolsClient, options: ChatToolsOptions = {}): McpServer {
+    const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+    const server = new McpServer({ name: 'coc', version: '1.0.0' });
+
+    server.registerTool('list_workspaces', {
+        title: 'List workspaces',
+        description: 'List the workspaces registered in CoC. Every chat runs in one workspace.',
+        annotations: { readOnlyHint: true },
+    }, () => run(async () => {
+        const { workspaces } = await client.workspaces.list();
+        return workspaces.map(w => ({ id: w.id, name: w.name, rootPath: w.rootPath }));
+    }));
+
+    server.registerTool('start_chat', {
+        title: 'Start chat',
+        description: 'Start a new CoC chat in a workspace. Returns its chatId right away; use get_chat with waitSeconds to wait for the reply.',
+        inputSchema: {
+            prompt: z.string().min(1).describe('The first message of the chat.'),
+            workspaceId: z.string().min(1).describe('Workspace id from list_workspaces.'),
+            title: z.string().optional().describe('Short label shown in the CoC dashboard.'),
+            ...chatTuning,
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false },
+    }, args => run(async () => {
+        const request = await buildQueueSubmitRequest(args.prompt, {
+            ...args,
+            displayName: args.title,
+        }, client, process.cwd());
+        const { task } = await client.queue.enqueue(request);
+        return { chatId: toQueueProcessId(task.id), status: task.status ?? 'queued' };
+    }));
+
+    server.registerTool('list_chats', {
+        title: 'List chats',
+        description: 'List recent CoC chats, newest first.',
+        inputSchema: {
+            workspaceId: z.string().optional(),
+            status: z.enum(CHAT_STATUSES).optional(),
+            limit: z.number().int().min(1).max(100).optional().describe('Default 20.'),
+        },
+        annotations: { readOnlyHint: true },
+    }, args => run(async () => {
+        const { processes } = await client.processes.list({
+            workspace: args.workspaceId,
+            status: args.status,
+            limit: args.limit ?? 20,
+            exclude: ['conversation', 'toolCalls'],
+        });
+        return processes.map(toChatSummary);
+    }));
+
+    server.registerTool('get_chat', {
+        title: 'Get chat',
+        description: `Get a chat's status and its latest messages. Set waitSeconds (max ${MAX_WAIT_SECONDS}) to wait until the chat stops working.`,
+        inputSchema: {
+            chatId: z.string().min(1),
+            waitSeconds: z.number().min(0).max(MAX_WAIT_SECONDS).optional(),
+            lastMessages: z.number().int().min(1).max(50).optional().describe('How many recent messages to return. Default 2 (the last prompt and reply).'),
+        },
+        annotations: { readOnlyHint: true },
+    }, args => run(async () => {
+        const deadline = Date.now() + (args.waitSeconds ?? 0) * 1000;
+        let chat = await readChat(client, args.chatId);
+        while (ACTIVE_STATUSES.has(chat.status) && Date.now() < deadline) {
+            await sleep(Math.min(pollIntervalMs, Math.max(0, deadline - Date.now())));
+            chat = await readChat(client, args.chatId);
+        }
+        if (!chat.started) {
+            return { ...chat.summary, messages: [] };
+        }
+        const page = await client.processes.listTurns(args.chatId, { limit: args.lastMessages ?? 2 });
+        const messages = page.turns.map(turn => ({ role: turn.role, content: turn.content }));
+        return { ...chat.summary, messages };
+    }));
+
+    server.registerTool('send_chat_message', {
+        title: 'Send chat message',
+        description: 'Send a follow-up message to an existing chat. If the chat is busy the message joins or follows the current turn.',
+        inputSchema: {
+            chatId: z.string().min(1),
+            message: z.string().min(1),
+            mode: chatTuning.mode,
+            model: chatTuning.model,
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false },
+    }, args => run(async () => {
+        const response = await client.processes.sendMessage(args.chatId, {
+            content: args.message,
+            ...(args.mode ? { mode: args.mode } : {}),
+            ...(args.model ? { model: args.model } : {}),
+        });
+        return { chatId: args.chatId, delivery: response.delivery ?? 'queued' };
+    }));
+
+    server.registerTool('search_chats', {
+        title: 'Search chats',
+        description: 'Full-text search across CoC chat messages.',
+        inputSchema: {
+            query: z.string().min(1),
+            workspaceId: z.string().optional(),
+            limit: z.number().int().min(1).max(100).optional().describe('Default 20.'),
+        },
+        annotations: { readOnlyHint: true },
+    }, args => run(async () => {
+        const { results } = await client.processes.search({ q: args.query, workspace: args.workspaceId, limit: args.limit ?? 20 });
+        return results.map(r => ({
+            chatId: r.processId,
+            title: r.processTitle || r.promptPreview,
+            status: r.processStatus,
+            workspaceId: r.workspaceId,
+            snippet: r.snippet,
+        }));
+    }));
+
+    server.registerTool('cancel_chat', {
+        title: 'Cancel chat',
+        description: 'Stop a queued or running chat.',
+        inputSchema: {
+            chatId: z.string().min(1),
+            reason: z.string().optional(),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: true },
+    }, args => run(async () => {
+        const taskId = queueTaskId(args.chatId);
+        if (taskId) {
+            try {
+                await client.queue.cancel(taskId, args.reason ? { reason: args.reason } : undefined);
+                return { chatId: args.chatId, cancelled: true };
+            } catch (error) {
+                // The first turn's queue task may already be done while a
+                // follow-up turn runs; fall through to the conversation.
+                if (!(error instanceof CocApiError)) {throw error;}
+            }
+        }
+        const { process: proc } = await client.processes.cancel(args.chatId);
+        return { chatId: args.chatId, cancelled: true, status: proc.status };
+    }));
+
+    return server;
+}
+
+interface ChatState {
+    status: string;
+    started: boolean;
+    summary: Record<string, unknown>;
+}
+
+/** Read a chat, falling back to its queue task before the conversation exists. */
+async function readChat(client: ChatToolsClient, chatId: string): Promise<ChatState> {
+    try {
+        const { process: proc } = await client.processes.get(chatId);
+        return { status: proc.status, started: true, summary: toChatSummary(proc) };
+    } catch (error) {
+        const taskId = queueTaskId(chatId);
+        if (!taskId || !(error instanceof CocApiError) || error.status !== 404) {throw error;}
+        const { task } = await client.queue.getTask(taskId);
+        const status = typeof task.status === 'string' ? task.status : 'queued';
+        return {
+            status,
+            started: false,
+            summary: compact({ chatId, title: task.displayName, status, error: task.error }),
+        };
+    }
+}
+
+function toChatSummary(proc: AIProcess): Record<string, unknown> {
+    const workspaceId = proc.metadata?.workspaceId;
+    return compact({
+        chatId: proc.id,
+        title: proc.title || proc.promptPreview,
+        status: proc.status,
+        workspaceId: typeof workspaceId === 'string' ? workspaceId : undefined,
+        startTime: toIso(proc.startTime),
+        endTime: toIso(proc.endTime),
+        error: proc.error,
+    });
+}
+
+function queueTaskId(chatId: string): string | undefined {
+    return chatId.startsWith(QUEUE_PROCESS_PREFIX) ? chatId.slice(QUEUE_PROCESS_PREFIX.length) : undefined;
+}
+
+function toIso(value: unknown): string | undefined {
+    if (value === undefined || value === null) {return undefined;}
+    const date = new Date(value as string | number | Date);
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
+function compact(record: Record<string, unknown>): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(record).filter(([, v]) => v !== undefined && v !== ''));
+}
+
+async function run(fn: () => Promise<unknown>): Promise<CallToolResult> {
+    try {
+        const result = await fn();
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+    } catch (error) {
+        return { content: [{ type: 'text', text: formatQueueCliError(error) }], isError: true };
+    }
+}
+
+function sleep(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}

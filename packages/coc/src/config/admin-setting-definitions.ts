@@ -1465,6 +1465,14 @@ export const ADMIN_SETTING_DEFINITIONS: readonly AdminSettingDefinition[] = [
         },
     }),
     bool({
+        key: 'features.mcpServer', default: false, runtime: 'live',
+        ui: {
+            tab: 'integrations', group: 'infrastructure', order: 40, label: 'Local MCP server',
+            hint: 'Serve CoC chat tools to local MCP clients over Streamable HTTP at /mcp on this server\'s port. Loopback clients only.',
+            testId: 'toggle-mcp-server-enabled',
+        },
+    }),
+    bool({
         key: 'features.markdownPanelPreview', default: true, runtime: 'live', runtimeFlag: 'markdownPanelPreviewEnabled',
         ui: {
             tab: 'appearance', group: 'editorFiles', order: 20, label: 'Markdown panel preview', badge: 'experimental',
