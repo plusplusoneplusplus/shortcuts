@@ -18,6 +18,8 @@ Everything above configures MCP servers CoC *uses*. Separately, `packages/coc/sr
 
 The tools use one term, **chat**, with a single `chatId` (the process id; a chat started here is `queue_<taskId>`): `list_workspaces`, `start_chat` (requires `workspaceId`), `list_chats`, `get_chat` (`waitSeconds` ≤ 120 polls until idle; falls back to the queue task before the process exists), `send_chat_message`, `search_chats`, `cancel_chat` (queue task first, then the process). Each proxies CoC's REST API through `CocClient` at the server's own loopback URL and reuses `coc queue` request building and error text.
 
+Remote CoC servers registered in the Servers view (see [remote-servers.md](remote-servers.md)) are exposed one level deep. `list_workspaces` returns `{ workspaces, servers }`: local rows (with `rootPath`, `server: "local"`) plus each remote's `GET /api/workspaces` rows, fetched in parallel with a 5 s timeout per server, with ids `remote:<serverId>:<workspaceId>` (the dashboard clone key) and no `rootPath`; `servers` reports each remote online or offline. Any tool given a `remote:` workspace or chat id runs the same REST call through a `CocClient` at that server's effective URL and qualifies the `chatId`/`workspaceId` values it returns the same way. `list_chats`/`search_chats` without a `workspaceId` stay local. An unregistered server or one without an effective URL is a tool error, never a local fallback. Wiring: `createRemoteChatToolsSource(remoteServerRuntime)` in `mcp-routes.ts`.
+
 ## Repo groups
 
 A group resolves global < live members' `.vscode/mcp.json` (membership order) < the group root's own `.vscode/mcp.json`:
