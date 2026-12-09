@@ -10,7 +10,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FileProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import type { CLIConfig } from '../../../src/config';
@@ -56,7 +56,7 @@ describe('phone threads start chats in sentinel mode', () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-sentinel-'));
         const { service } = createMockSDKService();
         server = await createExecutionServer({
-            store: new FileProcessStore({ dataDir }), dataDir, port: 0, host: '127.0.0.1', aiService: service,
+            store: new SqliteProcessStore({ dbPath: ':memory:' }), dataDir, port: 0, host: '127.0.0.1', aiService: service,
             fileConfig: { sentinel: { enabled: sentinelEnabled } } as CLIConfig,
         });
         const paused = await fetch(`${server.url}/api/queue/pause`, { method: 'POST' });

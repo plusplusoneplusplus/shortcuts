@@ -66,7 +66,6 @@ import { buildRuntimeFeatures } from './config/runtime-config-handler';
 import { RuntimeConfigService } from '../config/runtime-config-service';
 import { createQueueRuntimeConfig } from './queue/queue-runtime-config';
 import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/forge';
-import { createStubStore } from './processes/in-memory-process-store';
 import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
 import { gitInfoCache } from './git/git-info-cache';
@@ -247,7 +246,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const port = options.port ?? 4000;
     const host = options.host ?? '127.0.0.1';
     const dataDir = options.dataDir ?? path.join(os.homedir(), '.coc');
-    const store = options.store ?? createStubStore();
+    const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
 

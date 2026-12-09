@@ -15,7 +15,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as http from 'http';
 import { WebSocket } from 'ws';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 import { createLanguageServerInfrastructure } from '../../../src/server/infrastructure/language-server-infrastructure';
 import {
@@ -236,7 +236,7 @@ function collect(socket: WebSocket): {
 
 describe('language support on a composed execution server', () => {
     async function startServer(dataDir: string): Promise<{ url: string; close: () => Promise<void> }> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         const server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir });
         let closed = false;
         const close = async (): Promise<void> => {
@@ -251,11 +251,13 @@ describe('language support on a composed execution server', () => {
     async function connect(url: string, query: string): Promise<ReturnType<typeof collect> & { socket: WebSocket }> {
         const socket = new WebSocket(`${url.replace('http://', 'ws://')}/ws/language-server?${query}`);
         cleanups.push(() => { socket.close(); });
+        // Listen before the socket opens: the welcome can arrive in the same tick.
+        const messages = collect(socket);
         await new Promise<void>((resolve, reject) => {
             socket.once('open', () => resolve());
             socket.once('error', reject);
         });
-        return { ...collect(socket), socket };
+        return { ...messages, socket };
     }
 
     it('serves /ws/language-server from the running server', async () => {

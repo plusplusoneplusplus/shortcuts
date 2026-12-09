@@ -24,7 +24,7 @@ export { safeRmSync } from '../../helpers/safe-rm';
 
 // Import from compiled dist — Playwright doesn't transpile source TS
 const { createExecutionServer, resolveTaskRoot } = require('../../../dist/server/index');
-const { FileProcessStore, SqliteProcessStore } = require('@plusplusoneplusplus/forge');
+const { SqliteProcessStore, SqliteProcessStore } = require('@plusplusoneplusplus/forge');
 
 type ExecutionServer = Awaited<ReturnType<typeof createExecutionServer>>;
 
@@ -161,7 +161,7 @@ export const test = base.extend<ServerFixture & ServerOptions & { _context: Serv
 
         const store = processStoreBackend === 'sqlite'
             ? new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') })
-            : new FileProcessStore({ dataDir: tmpDir });
+            : new SqliteProcessStore({ dbPath: ':memory:' });
         const mockAI = createE2EMockSDKService();
 
         // Isolate admin-config writes per-test: point `configPath` at a unique

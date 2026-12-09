@@ -19,7 +19,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 
@@ -42,7 +42,7 @@ async function startTestServer(): Promise<TestServer> {
     const wsIdA = 'e2e-ws-a';
     const wsIdB = 'e2e-ws-b';
 
-    const store = new FileProcessStore({ dataDir });
+    const store = new SqliteProcessStore({ dbPath: ':memory:' });
     // Match the shared E2E feature overrides.
     const configPath = path.join(dataDir, 'config.yaml');
     fs.writeFileSync(configPath, E2E_SERVER_CONFIG_YAML);

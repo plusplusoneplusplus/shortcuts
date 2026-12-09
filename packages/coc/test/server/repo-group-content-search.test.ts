@@ -24,7 +24,7 @@ import { RepoTreeService } from '../../src/server/repos/tree-service';
 import type { Route } from '../../src/server/types';
 import type { ContentMatch } from '../../src/server/repos/types';
 import type { RepoGroupMember } from '../../src/server/workspaces/repo-group-workspace';
-import { FileProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { safeRmSync } from '../helpers/safe-rm';
 
 const GIT = (() => {
@@ -318,7 +318,7 @@ const suiteIfGit = GIT ? describe : describe.skip;
 
 suiteIfGit('GET /api/repo-groups/:id/search/content', () => {
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let server: http.Server;
     let baseUrl: string;
     let repoA: WorkspaceInfo;
@@ -338,7 +338,7 @@ suiteIfGit('GET /api/repo-groups/:id/search/content', () => {
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-group-content-search-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
 
         repoA = { id: 'repo-a', name: 'Repo A', rootPath: path.join(dataDir, 'checkouts', 'repo a') };
         repoB = { id: 'repo-b', name: 'Repo B', rootPath: path.join(dataDir, 'checkouts', 'repo-b') };

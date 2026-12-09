@@ -19,7 +19,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { WebSocket } from 'ws';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 
@@ -94,14 +94,14 @@ function collectWsMessages(ws: WebSocket, durationMs: number): Promise<any[]> {
 
 describe('Template Wiring in createExecutionServer', () => {
     let server: ExecutionServer;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let baseUrl: string;
     let tmpDir: string;
     let wsRootPath: string;
 
     beforeAll(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmpl-wire-'));
-        store = new FileProcessStore({ dataDir: tmpDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         const { service: mockAiService } = createMockSDKService();
         server = await createExecutionServer({
             store,
@@ -346,7 +346,7 @@ describe('Template Wiring in createExecutionServer', () => {
         it('should shut down cleanly with template watchers active', async () => {
             // Create a separate server instance to test close behavior
             const closeTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmpl-close-'));
-            const closeStore = new FileProcessStore({ dataDir: closeTmpDir });
+            const closeStore = new SqliteProcessStore({ dbPath: ':memory:' });
             const { service: closeMock } = createMockSDKService();
             const closeServer = await createExecutionServer({
                 store: closeStore,

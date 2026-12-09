@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
-import { FileProcessStore, RepoQueueRegistry, toQueueProcessId, type CreateTaskInput } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, RepoQueueRegistry, toQueueProcessId, type CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
@@ -39,7 +39,7 @@ async function until(check: () => boolean | Promise<boolean>): Promise<void> {
 describe.each(['whatsapp', 'teams'] as const)('Sentinel mirror real queue integration (%s)', connector => {
     it('mirrors canonical desktop admissions/finals and independently cancels buffered/queued requests without connector echoes', { timeout: 20_000 }, async () => {
         const directory = fs.mkdtempSync(path.join(process.cwd(), '.sentinel-queue-test-'));
-        const store = new FileProcessStore({ dataDir: directory });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         await store.registerWorkspace({ id: 'workspace-a', rootPath: directory, name: 'Workspace A' });
         const ai = createMockSDKService();
         let release!: () => void;

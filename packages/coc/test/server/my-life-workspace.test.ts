@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import {
     ensureMyLifeWorkspace,
     seedMyLifeDefaultNotes,
@@ -12,13 +12,13 @@ import {
 
 describe('ensureMyLifeWorkspace', () => {
     let tmpDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let rootPath: string;
     let notesDir: string;
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-my-life-'));
-        store = new FileProcessStore(tmpDir);
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         rootPath = path.join(tmpDir, 'repos', 'my_life');
         notesDir = path.join(rootPath, 'notes');
     });

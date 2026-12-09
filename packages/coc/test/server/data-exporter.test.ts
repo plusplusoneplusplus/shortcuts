@@ -12,7 +12,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { exportAllData } from '@plusplusoneplusplus/coc-server';
 import { loadConfigFile } from '../../src/config';
 import {
@@ -43,11 +43,11 @@ function writeJSON(filePath: string, data: unknown): void {
 
 describe('exportAllData', () => {
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
 
     beforeEach(async () => {
         dataDir = createTempDir();
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
     });
 
     afterEach(() => {

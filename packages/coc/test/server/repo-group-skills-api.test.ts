@@ -16,7 +16,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { skillCache } from '../../src/server/skills/skill-handler';
@@ -91,7 +91,7 @@ describe('Repo group — /api/workspaces/:groupId/skills', () => {
         writeSkill(path.join(dataDir, 'skills'), 'code-review', '# code-review\nReviews code');
         writeSkill(path.join(memberDir, '.github', 'skills'), 'deploy-api', '# deploy-api\nDeploys the API');
 
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         await jsonReq(`${server.url}/api/workspaces`, 'POST', { id: memberId, name: 'API', rootPath: memberDir });
         const group = await createRepoGroup(dataDir, store, { name: 'Group Skills Demo', members: [memberId] });

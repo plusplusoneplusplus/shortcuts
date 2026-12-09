@@ -14,7 +14,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import { resetWipeToken, resetImportToken, resetMigrateToken } from '@plusplusoneplusplus/coc-server';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 
 // ============================================================================
@@ -117,7 +117,7 @@ describe('Admin Storage Routes', () => {
     });
 
     async function startServer(opts?: { tokenTtlMs?: number }): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({
             port: 0,
             host: 'localhost',
@@ -143,8 +143,6 @@ describe('Admin Storage Routes', () => {
             expect(body.backend).toBe('sqlite');
             expect(typeof body.stats.processes).toBe('number');
             expect(typeof body.stats.workspaces).toBe('number');
-            // dbPath is present because schedule infra creates processes.db even with FileProcessStore
-            expect(body.dbPath).toBeDefined();
         });
 
         it('should return dbPath when sqlite backend and db exists', async () => {
@@ -156,7 +154,7 @@ describe('Admin Storage Routes', () => {
             const configPath = path.join(dataDir, 'config.yaml');
             fs.writeFileSync(configPath, 'store:\n  backend: sqlite\n');
 
-            const store = new FileProcessStore({ dataDir });
+            const store = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({
                 port: 0, host: 'localhost', store, dataDir, configPath,
             });

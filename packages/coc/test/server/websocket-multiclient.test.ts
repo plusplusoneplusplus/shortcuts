@@ -13,7 +13,7 @@ import type { AddressInfo } from 'net';
 import { WebSocket } from 'ws';
 import { createExecutionServer } from '../../src/server/index';
 import { ProcessWebSocketServer } from '@plusplusoneplusplus/coc-server';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import type { WSClient, ServerMessage } from '@plusplusoneplusplus/coc-server';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
@@ -104,7 +104,7 @@ describe('Section 1: Multi-Client Fan-Out', () => {
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         return server;
     }
@@ -524,7 +524,7 @@ describe('Section 3: Connection Lifecycle', () => {
     });
 
     it('new client connects after process-added → does not receive old event (no replay)', async () => {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
         // Add process BEFORE client connects

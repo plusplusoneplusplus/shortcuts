@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { discoverCanvasExtensions } from '../../../src/server/canvas-extensions/discovery';
 import { createRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 
@@ -17,7 +17,7 @@ describe('canvas extension discovery', () => {
     let dataDir: string;
     let repoA: string;
     let repoB: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
 
     function extension(root: string, name: string, source = 'throw new Error("must never execute");'): string {
         const folder = path.join(root, name);
@@ -38,7 +38,7 @@ describe('canvas extension discovery', () => {
         repoB = path.join(temporaryRoot, 'repo-b');
         for (const root of [home, repoA, repoB]) fs.mkdirSync(root, { recursive: true });
         vi.mocked(os.homedir).mockReturnValue(home);
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         await store.registerWorkspace({ id: 'repo-a', name: 'A', rootPath: repoA });
         await store.registerWorkspace({ id: 'repo-b', name: 'B', rootPath: repoB });
     });
