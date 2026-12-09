@@ -9,7 +9,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { QueueSnapshot } from '../export-import-types';
 import { getRepoDataPath } from '../../paths';
 import { atomicWriteJson } from '../../shared/fs-utils';
@@ -157,7 +156,6 @@ function mergeQueueFiles(dataDir: string, snapshots: QueueSnapshot[], errors: st
 }
 
 function countQueueRows(store: ProcessStore): number {
-    if (!(store instanceof SqliteProcessStore)) { return 0; }
     const db = store.getDatabase();
     try {
         const taskCount = (db.prepare('SELECT COUNT(*) as cnt FROM queue_tasks').get() as { cnt: number }).cnt;
@@ -169,7 +167,6 @@ function countQueueRows(store: ProcessStore): number {
 }
 
 function deleteQueueRows(store: ProcessStore): void {
-    if (!(store instanceof SqliteProcessStore)) { return; }
     const db = store.getDatabase();
     db.prepare('DELETE FROM queue_tasks').run();
     db.prepare('DELETE FROM queue_repo_state').run();

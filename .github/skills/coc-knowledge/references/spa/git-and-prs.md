@@ -725,8 +725,8 @@ The client path only runs while a chat is open, so it is backstopped server-side
 finished conversation's turns and upserts a binding. It is scoped to the workspace
 remote or live group members, keyed by the **bare** task id (no `queue_` prefix, matching what the client
 writes and reads), idempotent (`INSERT OR REPLACE`), and self-swallowing — a binding
-failure never fails the task. Stores without `getDatabase`/`getConversationTurns` (e.g.
-`FileProcessStore`) are a clean no-op.
+failure never fails the task. Narrow store doubles without `getDatabase`/`getConversationTurns`
+are a clean no-op.
 
 Detection requires **positive creation-tool evidence for that PR**, because
 each detection is written back as a binding and so is permanent. A tool call yields at

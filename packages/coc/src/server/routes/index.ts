@@ -20,7 +20,7 @@ import { registerSentinelRefrainRoutes } from '../sentinel-refrains/refrain-rout
 import { SentinelRefrainCommands } from '../sentinel-refrains/refrain-commands';
 import type { Route } from '../types';
 import type { ProcessStore, TaskQueueManager, ISDKService, AIInvoker, CreateTaskInput } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore, modelMetadataStore, sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_OPENCODE, getLogger, LogCategory, toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import { modelMetadataStore, sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_OPENCODE, getLogger, LogCategory, toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { SqliteQueuePersistence } from '../queue/sqlite-queue-persistence';
@@ -548,17 +548,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // enqueue via the per-repo queue manager.
     const delegatedJobs = new DelegatedJobStore(dataDir);
     const remoteDelegationRequests = new RemoteDelegationRequestStore(dataDir, delegatedJobs);
-    // Sentinel to-do ledger: always available for Sentinel bookkeeping, never job control.
-    // Production borrows the process-store connection; stub stores use native
-    // in-memory SQLite, like the queue infrastructure.
-    const todoDb = store instanceof SqliteProcessStore ? store.getDatabase() : new NativeDatabase(':memory:');
-    let todoStore: SentinelTodoStore;
-    try {
-        todoStore = new SentinelTodoStore(todoDb);
-    } catch (error) {
-        if (!(store instanceof SqliteProcessStore)) todoDb.close();
-        throw error;
-    }
+    // Sentinel to-do ledger: always available for Sentinel bookkeeping, never
+    // job control. It borrows the process-store connection.
+    const todoDb = store.getDatabase();
+    const todoStore = new SentinelTodoStore(todoDb);
     const decisionService = opts.decisionService ?? createDecisionService(undefined);
     const sentinelTodos = new SentinelTodoService({
         todos: todoStore, store, jobs: delegatedJobs, dataDir,
@@ -623,8 +616,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         delivery: new ProcessMessageDeliveryService({ store, bridge: bridgeWithResolvedDefaults }),
         validateProvider: validateSendToConversationProvider,
         validateOwner: owner => {
-            if (store instanceof SqliteProcessStore
-                && !todoDb.prepare('SELECT id FROM workspaces WHERE id = ?').get(owner.workspaceId)) {
+            if (!todoDb.prepare('SELECT id FROM workspaces WHERE id = ?').get(owner.workspaceId)) {
                 throw new Error('Native dependency owner workspace is unavailable');
             }
         },
@@ -637,22 +629,20 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             if (provider && !sdkServiceRegistry.get(provider)) throw new Error('Selected provider is unavailable');
             if (!bridge.getManagerByRepoId(workspaceId)) throw new Error('Selected target workspace is unavailable');
             if (mode === 'ralph' && !getRalphEnabled()) throw new Error('Ralph mode is disabled');
-            if (store instanceof SqliteProcessStore) {
-                const parent = todoDb.prepare('SELECT metadata FROM processes WHERE id = ?').get<{ metadata: string }>(owner.processId);
-                const metadata = parent?.metadata ? JSON.parse(parent.metadata) : undefined;
-                const queued = !parent && isQueueProcessId(owner.processId) ? bridge.getTask(toTaskId(owner.processId)) : undefined;
-                if (parent ? metadata?.mode !== 'sentinel' || metadata?.workspaceId !== owner.workspaceId
-                    : queued?.payload.mode !== 'sentinel' || (queued?.payload.workspaceId ?? queued?.repoId) !== owner.workspaceId
-                        || !['queued', 'running'].includes(queued?.status ?? '')) {
-                    throw new Error('Sentinel owner is unavailable');
-                }
-                const workspace = todoDb.prepare('SELECT root_path, virtual FROM workspaces WHERE id = ?')
-                    .get<{ root_path: string; virtual: number }>(workspaceId);
-                if (!workspace || workspace.virtual || !todoDb.prepare('SELECT id FROM workspaces WHERE id = ?').get(owner.workspaceId)) {
-                    throw new Error('Dependency admission requires registered local owner and concrete target workspaces');
-                }
-                return workspace.root_path;
+            const parent = todoDb.prepare('SELECT metadata FROM processes WHERE id = ?').get<{ metadata: string }>(owner.processId);
+            const metadata = parent?.metadata ? JSON.parse(parent.metadata) : undefined;
+            const queued = !parent && isQueueProcessId(owner.processId) ? bridge.getTask(toTaskId(owner.processId)) : undefined;
+            if (parent ? metadata?.mode !== 'sentinel' || metadata?.workspaceId !== owner.workspaceId
+                : queued?.payload.mode !== 'sentinel' || (queued?.payload.workspaceId ?? queued?.repoId) !== owner.workspaceId
+                    || !['queued', 'running'].includes(queued?.status ?? '')) {
+                throw new Error('Sentinel owner is unavailable');
             }
+            const workspace = todoDb.prepare('SELECT root_path, virtual FROM workspaces WHERE id = ?')
+                .get<{ root_path: string; virtual: number }>(workspaceId);
+            if (!workspace || workspace.virtual || !todoDb.prepare('SELECT id FROM workspaces WHERE id = ?').get(owner.workspaceId)) {
+                throw new Error('Dependency admission requires registered local owner and concrete target workspaces');
+            }
+            return workspace.root_path;
         },
         onChange: (owner, itemId) => {
             opts.triggerManager?.refreshDependencyPolling();
@@ -1508,7 +1498,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     if (!mirrorStore) console.warn('[sentinel-mirror] Process store lacks relay projections; desktop mirroring is unavailable');
     sentinelMirror = mirrorStore && new SentinelMirrorService({
         dataDir, store: mirrorStore, queue: queueFacade,
-        db: store instanceof SqliteProcessStore ? store.getDatabase() : undefined,
+        db: store.getDatabase(),
         onSourceSettled: () => jobNotices.reconcile(undefined, true),
         enabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.sentinelDesktopMirror === true,
         adapters: [createTeamsMirrorAdapter(teamsMessagingManager),
@@ -1646,7 +1636,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         if (store.onProcessChange === codaProcessChange) store.onProcessChange = previousCodaProcessChange;
         if (store.removeWorkspace === jobsRemoveWorkspace) store.removeWorkspace = previousJobsRemoveWorkspace;
         codaRuns.dispose();
-        if (!(store instanceof SqliteProcessStore)) todoDb.close();
     });
 
     // Opt-in Git worktree execution feature flag getter (live when a runtime

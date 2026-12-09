@@ -324,8 +324,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Forward declaration — turn-performance infra is created after queue infra;
     // executors read the store lazily through the getter passed to the bridge.
     let turnPerformanceInfra: import('./infrastructure/turn-performance-infrastructure').TurnPerformanceInfrastructure | undefined;
-    const toolInventoryStore = store instanceof SqliteProcessStore
-        ? new ConversationToolInventoryStore(store.getDatabase()) : undefined;
+    const toolInventoryStore = new ConversationToolInventoryStore(store.getDatabase());
 
     // Forward declaration — the in-process enqueue capability for the opt-in
     // `send_to_conversation` tool is bound at the route layer (where the queue
@@ -664,7 +663,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 } catch { /* best-effort broadcast */ }
             },
         });
-    } else if (store instanceof SqliteProcessStore) {
+    } else {
         // Retired Sentinel scan crons are cancelled even when cron tooling is off.
         cancelLegacySentinelScanCrons(new CronStore(store.getDatabase()));
     }

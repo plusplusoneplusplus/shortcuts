@@ -9,7 +9,7 @@
 
 import type http from 'http';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { isQueueProcessId, toTaskId, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import type { Route } from '../types';
 import { sendJSON, sendError, parseBody } from '../core/api-handler';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
@@ -86,9 +86,7 @@ export function registerWorkspaceHistoryRoutes(
     store: ProcessStore,
     bridge: MultiRepoQueueRouter,
 ): void {
-    const bindingStore = store instanceof SqliteProcessStore
-        ? new NoteChatBindingStore(store.getDatabase())
-        : undefined;
+    const bindingStore = new NoteChatBindingStore(store.getDatabase());
 
     // ------------------------------------------------------------------
     // DELETE /api/workspaces/:id/history/:processId — Single delete

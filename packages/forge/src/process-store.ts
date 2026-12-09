@@ -3,12 +3,13 @@
  * Enables multi-workspace process tracking for the standalone AI execution server.
  */
 
-import { AIProcess, AIProcessStatus, AIProcessType, ProcessEvent, ConversationTurn, TimelineItem } from './ai/process-types';
+import { AIProcess, AIProcessStatus, AIProcessType, ProcessEvent, ConversationTurn, TimelineItem, type SerializedAIProcess } from './ai/process-types';
 import type { ActiveProviderSession, BotControlMetadata, PendingMessage, ProcessCompactionState } from './ai/process-interfaces';
 import type { PipelinePhaseEvent, PipelineProgressEvent, ItemProcessEventData } from './pipeline-types';
 import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ConversationCostEstimate } from './ai/conversation-cost-estimate';
 import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-request-projection';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 
 export { PAGE_TURNS } from './history-paging';
 
@@ -346,10 +347,26 @@ export interface ProcessIndexEntry {
 export type ProcessChangeCallback = (event: ProcessEvent) => void;
 
 /**
- * Implementations may be backed by in-memory Map (tests / server) or SQLite
- * (persistent server).
+ * Legacy on-disk shape of `repos/<workspaceId>/processes/<id>.json`, the
+ * pre-SQLite process history format. Read only by the startup migration and
+ * the directory importer.
+ */
+export interface StoredProcessEntry {
+    workspaceId: string;
+    process: SerializedAIProcess;
+    historyRevision?: number;
+}
+
+/**
+ * Process persistence. `SqliteProcessStore` is the only production
+ * implementation; test doubles back `getDatabase()` with an in-memory database.
  */
 export interface ProcessStore {
+    /**
+     * The SQLite database the store lives in. Server subsystems (queue,
+     * schedules, crons, bindings, todos) keep their tables in the same file.
+     */
+    getDatabase(): NativeDatabase;
     addProcess(process: AIProcess): Promise<void>;
     updateProcess(id: string, updates: Partial<AIProcess>): Promise<void>;
     getProcess(id: string, workspaceId?: string): Promise<AIProcess | undefined>;

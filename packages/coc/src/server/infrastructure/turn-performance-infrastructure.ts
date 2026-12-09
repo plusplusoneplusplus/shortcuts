@@ -1,14 +1,8 @@
 /**
- * Creates the {@link TurnPerformanceStore} against the shared `processes.db`
- * SQLite database, following the same handle-resolution pattern as the
- * schedule infrastructure: reuse the handle from `SqliteProcessStore`, or
- * open `processes.db` in the data directory for non-SQLite stores.
+ * Creates the {@link TurnPerformanceStore} against the process store's shared
+ * SQLite database.
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore, initializeDatabase } from '@plusplusoneplusplus/forge';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { TurnPerformanceStore } from '../storage/turn-performance-store';
 
@@ -28,31 +22,18 @@ export interface TurnPerformanceInfrastructure {
 
 /**
  * @param dataDir - Root data directory (e.g. `~/.coc/`).
- * @param store   - Process store instance (SQLite DB handle is reused from
- *                  SqliteProcessStore when available).
+ * @param store   - Process store whose SQLite database holds the table.
  */
 export function createTurnPerformanceInfrastructure(
     dataDir: string,
     store: ProcessStore,
 ): TurnPerformanceInfrastructure {
-    let db: NativeDatabase;
-    let ownsDb = false;
-    if (store instanceof SqliteProcessStore) {
-        db = store.getDatabase();
-    } else {
-        fs.mkdirSync(dataDir, { recursive: true });
-        db = new NativeDatabase(path.join(dataDir, 'processes.db'));
-        initializeDatabase(db);
-        ownsDb = true;
-    }
+    const db = store.getDatabase();
 
     const turnPerformanceStore = new TurnPerformanceStore(db);
 
-    const dispose = () => {
-        if (ownsDb) {
-            try { db.close(); } catch { /* already closed */ }
-        }
-    };
+    // The process store owns the shared database; nothing to close here.
+    const dispose = (): void => {};
 
     return { turnPerformanceStore, dispose };
 }

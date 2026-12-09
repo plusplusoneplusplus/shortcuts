@@ -32,6 +32,7 @@ import { RemoteDelegationResults } from '../../src/server/delegation/remote-dele
 import { DelegatedJobStore } from '../../src/server/delegation/delegated-job-store';
 import { TeamsChannelBindings } from '../../src/server/messaging/teams-channel-binding';
 import { createMockProcessStore } from '../helpers/mock-process-store';
+import { createTestDatabase } from '../helpers/test-database';
 import type { SendToConversationRuntimeOptions } from '../../src/server/llm-tools/send-to-conversation-tool';
 import { DEFAULT_CONFIG, mergeConfig } from '../../src/config';
 import { SentinelRefrainStore } from '../../src/server/sentinel-refrains/refrain-store';
@@ -48,7 +49,9 @@ import { createDecisionService } from '../../src/server/decisions/decision-servi
 // ── Minimal stubs ─────────────────────────────────────────────────────────────
 
 function makeStore(): ProcessStore {
+    const db = createTestDatabase();
     return {
+        getDatabase: () => db,
         addProcess: vi.fn(),
         updateProcess: vi.fn(),
         getProcess: vi.fn(),
@@ -848,40 +851,6 @@ describe('registerAllRoutes', () => {
             composition?.agentProvidersQuotaCache?.dispose();
             composition?.quotaPauseWatcher?.dispose();
             store.close();
-        }
-    });
-
-    it('closes its owned native test database on shutdown without creating a file ledger', async () => {
-        const store = makeStore();
-        vi.mocked(store.getProcess).mockResolvedValue({
-            id: 'parent', type: 'chat', status: 'completed', startTime: new Date(),
-            metadata: { workspaceId: 'ws-fixture', mode: 'sentinel' },
-        });
-        const base = makeOpts();
-        (base.runtimeConfigService!.config.features as unknown as Record<string, unknown>).sentinelTodoLedger = false;
-        let getTodos: (() => SentinelTodoService | undefined) | undefined;
-        const composition = registerAllRoutes([], makeOpts({
-            store, dataDir: tmpDir, runtimeConfigService: base.runtimeConfigService,
-            setSentinelTodos: get => { getTodos = get; },
-        }));
-        const owner = { workspaceId: 'ws-fixture', processId: 'parent' };
-        const service = getTodos!()!;
-        try {
-            await service.create(owner, { title: 'Test bookkeeping' }, { actor: 'user' });
-            expect(await fs.readdir(tmpDir)).not.toContain('processes.db');
-            composition.whatsappMessagingManager.dispose();
-            await expect(service.list(owner)).rejects.toThrow();
-        } finally {
-            composition.whatsappMessagingManager.dispose();
-            composition.teamsMessagingManager.dispose();
-            composition.autoPullManager.dispose();
-            composition.workItemGitHubPullPoller.dispose();
-            composition.workItemAzureBoardsPullPoller.dispose();
-            composition.activeWorkspaceBackgroundRefresher.dispose();
-            composition.dreamIdleScheduler.dispose();
-            composition.repoTreeService.dispose();
-            composition.agentProvidersQuotaCache?.dispose();
-            composition.quotaPauseWatcher?.dispose();
         }
     });
 
