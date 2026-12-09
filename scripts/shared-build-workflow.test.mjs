@@ -232,7 +232,7 @@ test("the shared build carries the SPA client bundle", () => {
 // ---------------------------------------------------------------------------
 
 test("coc-test downloads the shared build instead of rebuilding it", () => {
-    assert.match(cocTest, /^ {4}needs: \[coc-native, build-shared\]$/m);
+    assert.match(cocTest, /^ {4}needs: \[coc-native, build-shared, changes\]$/m);
     assert.match(cocTest, /name: shared-build\n/);
     assert.match(cocTest, /tar -xzf shared-build\.tar\.gz/);
 });

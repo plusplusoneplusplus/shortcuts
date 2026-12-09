@@ -214,7 +214,7 @@ const READS_GIT_NATIVELY = ["forge-test"];
 test("the suites that read git natively download the addon", () => {
     for (const name of READS_GIT_NATIVELY) {
         const job = jobBlock(ci, name);
-        assert.match(job, /^    needs: \[coc-native\]$/m, `${name} must wait for the coc-native build`);
+        assert.match(job, /^    needs: \[coc-native, changes\]$/m, `${name} must wait for the coc-native build`);
         assert.match(job, /name: coc-native-\$\{\{ matrix\.os \}\}/, `${name} must download its platform addon`);
     }
 });
@@ -327,9 +327,7 @@ test('Teams SDK feature coverage is required by the aggregate CI gate', () => {
     assert.match(gate, /\[coc-native\]="\$\{\{ needs\.coc-native\.result \}\}"/);
     assert.doesNotMatch(ci, /^  teams:|needs\.teams\.result/m);
     const sdk = jobBlock(ci, 'coc-native');
-    for (const os of ['ubuntu-latest', 'macos-15', 'windows-latest']) {
-        assert.ok(sdk.includes(`os: ${os}`), `native CI must test Teams SDK on ${os}`);
-    }
+    assert.match(sdk, /^        os: \[ubuntu-latest, macos-15, windows-latest\]$/m, 'native CI must test Teams SDK on every platform');
     assert.match(sdk, /workspaces: packages\/coc-native\/rust/);
     assert.ok(sdk.includes('cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --all-targets --all-features -- -D warnings'));
     for (const features of ['', '--no-default-features', '--no-default-features --features cli', '--no-default-features --features graph']) {
@@ -417,7 +415,7 @@ test('messaging consumer regressions run on all three native platforms', () => {
     const job = jobBlock(ci, 'forge-test');
     assert.match(job, /runs-on: \$\{\{ matrix\.os \}\}/);
     assert.match(job, /os: \[ubuntu-latest, macos-15, windows-latest\]/);
-    assert.match(job, /needs: \[coc-native\]/);
+    assert.match(job, /needs: \[coc-native, changes\]/);
     const gate = jobBlock(ci, 'ci');
     assert.match(gate, /needs: \[[^\n]*\bforge-test\b/);
     assert.ok(gate.includes('[forge-test]="${{ needs.forge-test.result }}"'));
@@ -453,4 +451,78 @@ test('messaging workflow guard and connector type contract stay in required chec
     assert.match(jobBlock(ci, 'workflow-policy-test'), /node --test [^\n]*scripts\/native-addon-workflow\.test\.mjs/);
     const pkg = JSON.parse(readFileSync(new URL('../packages/coc-connector/package.json', import.meta.url), 'utf8'));
     assert.equal(pkg.scripts['test:run'], 'npm run test:types && vitest run');
+});
+
+// ── Keeping coc-native off the critical path ──────────────────────────────────
+
+const PLATFORM_MATRICES = ["coc-native", "forge-test", "coc-test", "coc-desktop-test"];
+
+// GitHub's macOS ARM64 pool runs dry for hours at a time, and a macOS leg that
+// never gets a runner cancels coc-native as a whole, skipping every Linux and
+// Windows consumer behind it. Main always runs macOS; a pull request only when
+// it touches the code macOS-specific breakage lives in.
+test("pull requests run macOS only when native or desktop code changes", () => {
+    const changes = jobBlock(ci, "changes");
+    assert.match(changes, /if \[ "\$EVENT" = pull_request \]; then/);
+    assert.ok(changes.includes("grep -qE '^(packages/coc-native/|packages/coc-desktop/|\\.github/workflows/ci\\.yml$)'"),
+        "the macOS path filter must cover the native and desktop packages and this workflow");
+    assert.match(changes, /echo 'exclude=\[\]'/);
+    assert.match(changes, /echo 'exclude=\[\{"os":"macos-15"\}\]'/);
+    for (const name of PLATFORM_MATRICES) {
+        const job = jobBlock(ci, name);
+        assert.match(job, /^    needs: \[[^\n]*\bchanges\b/m, `${name} must wait for the platform choice`);
+        assert.match(job, /^        exclude: \$\{\{ fromJSON\(needs\.changes\.outputs\.exclude\) \}\}$/m,
+            `${name} must drop macOS when the platform choice says so`);
+    }
+    const gate = jobBlock(ci, "ci");
+    assert.match(gate, /^    needs: \[changes,/m);
+    assert.ok(gate.includes('[changes]="${{ needs.changes.result }}"'));
+});
+
+// Most pull requests never touch the Rust, and rebuilding it took 15-40 minutes
+// on the critical path. The binaries are restored from an earlier run with the
+// same inputs; the N-API suite still runs against them every time.
+test("coc-native reuses binaries built from the same sources", () => {
+    const job = jobBlock(ci, "coc-native");
+    const steps = job.split(/(?=^      - name: )/m);
+    const step = (name) => {
+        const found = steps.find(s => s.startsWith(`      - name: ${name}\n`));
+        assert.ok(found, `coc-native has no step named ${name}`);
+        return found;
+    };
+    const restore = step("Restore native binaries built from the same sources");
+    assert.match(restore, /uses: actions\/cache\/restore@v5/);
+    const key = restore.match(/key: (.*)$/m)[1];
+    for (const input of ["steps.native-key.outputs.rustc", "'packages/coc-native/rust/**'", "'!packages/coc-native/rust/target/**'",
+        "'packages/coc-native/scripts/**'", "'packages/coc-native/package.json'", "'packages/coc-native/src/native-bindings.ts'"]) {
+        assert.ok(key.includes(input), `the native cache key must cover ${input}`);
+    }
+    const save = step("Save the native binaries for runs with the same sources");
+    const paths = (block) => block.slice(block.indexOf("path: |")).split("\n").slice(1).filter(l => /^ {12}\S/.test(l)).join("\n");
+    assert.equal(paths(save), paths(restore), "save and restore must cover the same files");
+    for (const binary of ["*.node", "coc-symbols-lsp.*", "skiff.*.exe", "skiff.darwin-*", "rust/target/debug/skiff"]) {
+        assert.ok(paths(restore).includes(`packages/coc-native/${binary}`), `the native cache must hold ${binary}`);
+    }
+    assert.ok(job.indexOf("- name: Save the native binaries") > job.indexOf("- name: Verify both native binaries survived the suite"),
+        "only binaries that survived the suite may be cached");
+
+    const miss = "steps.native-cache.outputs.cache-hit != 'true'";
+    const first = steps.findIndex(s => s.startsWith("      - name: Cache Rust build\n"));
+    const npm = steps.findIndex(s => s.startsWith("      - name: Install dependencies\n"));
+    const gated = [...steps.slice(first, npm), step("Build the addon"), step("Build the Intel WKWebView helper"),
+        step("Check the generated bindings are current"), save];
+    for (const s of gated) {
+        assert.ok(s.split("\n")[1].startsWith(`        if: ${miss}`), `this step must be skipped on a cache hit:\n${s.split("\n")[0]}`);
+    }
+    for (const name of ["Install dependencies", "Run N-API boundary and parity tests", "Verify both native binaries survived the suite", "Upload the native binaries"]) {
+        assert.doesNotMatch(step(name), /native-cache/, `${name} must run on a cache hit too`);
+    }
+});
+
+test("CI builds the addon without the shipping LTO settings", () => {
+    const job = jobBlock(ci, "coc-native");
+    assert.match(job, /^      CARGO_PROFILE_RELEASE_LTO: 'false'$/m);
+    assert.match(job, /^      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'$/m);
+    const release = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
+    assert.doesNotMatch(release, /CARGO_PROFILE_RELEASE_(LTO|CODEGEN_UNITS)/, "release builds keep the workspace profile");
 });
