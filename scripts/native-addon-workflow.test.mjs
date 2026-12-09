@@ -102,8 +102,8 @@ test("macOS CI builds, tests and runs the real WKWebView helper", () => {
     const chmod = desktop.indexOf("chmod +x packages/coc-native/skiff.darwin-*");
     assert.ok(chmod > desktop.indexOf("name: coc-native-") && chmod < desktop.indexOf("npm run test:run"),
         "coc-desktop-test must restore the helper's executable bit before the tests");
-    assert.match(desktop, /if: matrix\.os != 'ubuntu-latest'\n.*browser-engines\.e2e\.test\.ts.*browser-control-workflow\.e2e\.test\.ts.*browser-annotation-capture-wkwebview\.e2e\.test\.ts.*wkwebview-approval\.e2e\.test\.ts.*wkwebview-window\.e2e\.test\.ts/);
-    assert.match(desktop, /if: runner\.os == 'macOS'\n\s+run: npm run test:run -- test\/e2e\/browser-frame-control\.e2e\.test\.ts\n(?:.*\n){2}\s+COC_DESKTOP_E2E: '1'\n\s+COC_BROWSER_FRAME_ENGINES: wkwebview\n/,
+    assert.match(desktop, /if: matrix\.os != 'ubuntu-latest' && \(runner\.os != 'macOS' \|\| github\.event_name != 'pull_request'\)\n.*browser-engines\.e2e\.test\.ts.*browser-control-workflow\.e2e\.test\.ts.*browser-annotation-capture-wkwebview\.e2e\.test\.ts.*wkwebview-approval\.e2e\.test\.ts.*wkwebview-window\.e2e\.test\.ts/);
+    assert.match(desktop, /if: runner\.os == 'macOS' && github\.event_name != 'pull_request'\n\s+run: npm run test:run -- test\/e2e\/browser-frame-control\.e2e\.test\.ts\n(?:.*\n){2}\s+COC_DESKTOP_E2E: '1'\n\s+COC_BROWSER_FRAME_ENGINES: wkwebview\n/,
         "macOS CI must run the frame-control e2e on the real WKWebView helper");
 });
 
@@ -464,16 +464,22 @@ const PLATFORM_MATRICES = ["coc-native", "forge-test", "coc-test", "coc-desktop-
 test("pull requests run macOS only when native or desktop code changes", () => {
     const changes = jobBlock(ci, "changes");
     assert.match(changes, /if \[ "\$EVENT" = pull_request \]; then/);
-    assert.ok(changes.includes("grep -qE '^(packages/coc-native/|packages/coc-desktop/|\\.github/workflows/ci\\.yml$)'"),
+    assert.ok(changes.includes(`code="$(grep -vE '\\.md$' <<<"$files" || true)"`), "Markdown alone must not trigger macOS");
+    assert.ok(changes.includes("grep -qE '^(packages/coc-native/|packages/coc-desktop/|\\.github/workflows/ci\\.yml$)' <<<\"$code\""),
         "the macOS path filter must cover the native and desktop packages and this workflow");
     assert.match(changes, /echo 'exclude=\[\]'/);
     assert.match(changes, /echo 'exclude=\[\{"os":"macos-15"\}\]'/);
     for (const name of PLATFORM_MATRICES) {
         const job = jobBlock(ci, name);
+        const output = name === "coc-test" ? "coc_test_exclude" : "exclude";
         assert.match(job, /^    needs: \[[^\n]*\bchanges\b/m, `${name} must wait for the platform choice`);
-        assert.match(job, /^        exclude: \$\{\{ fromJSON\(needs\.changes\.outputs\.exclude\) \}\}$/m,
+        assert.match(job, new RegExp(`^        exclude: \\$\\{\\{ fromJSON\\(needs\\.changes\\.outputs\\.${output}\\) \\}\\}$`, "m"),
             `${name} must drop macOS when the platform choice says so`);
     }
+    // The five macOS coc-test shards are the bulk of a run's macOS demand.
+    assert.match(changes, /if \[ "\$EVENT" = pull_request \]; then\n\s+coc_test_exclude='\[\{"os":"macos-15"\}\]'/,
+        "pull requests must leave the macOS coc-test shards to main");
+    assert.match(changes, /coc_test_exclude='\[\]'\n/, "main must run the macOS coc-test shards");
     const gate = jobBlock(ci, "ci");
     assert.match(gate, /^    needs: \[changes,/m);
     assert.ok(gate.includes('[changes]="${{ needs.changes.result }}"'));
@@ -494,7 +500,8 @@ test("coc-native reuses binaries built from the same sources", () => {
     assert.match(restore, /uses: actions\/cache\/restore@v5/);
     const key = restore.match(/key: (.*)$/m)[1];
     for (const input of ["steps.native-key.outputs.rustc", "'packages/coc-native/rust/**'", "'!packages/coc-native/rust/target/**'",
-        "'packages/coc-native/scripts/**'", "'packages/coc-native/package.json'", "'packages/coc-native/src/native-bindings.ts'"]) {
+        "'packages/coc-native/scripts/**'", "'packages/coc-native/src/**'", "'packages/coc-native/test/**'", "'packages/coc-native/package.json'",
+        "'packages/coc-native/tsconfig.json'", "'packages/coc-native/vitest.config.ts'", "'scripts/stage-native-binaries.mjs'"]) {
         assert.ok(key.includes(input), `the native cache key must cover ${input}`);
     }
     const save = step("Save the native binaries for runs with the same sources");
@@ -509,12 +516,12 @@ test("coc-native reuses binaries built from the same sources", () => {
     const miss = "steps.native-cache.outputs.cache-hit != 'true'";
     const first = steps.findIndex(s => s.startsWith("      - name: Cache Rust build\n"));
     const npm = steps.findIndex(s => s.startsWith("      - name: Install dependencies\n"));
-    const gated = [...steps.slice(first, npm), step("Build the addon"), step("Build the Intel WKWebView helper"),
-        step("Check the generated bindings are current"), save];
+    const gated = [...steps.slice(first, npm), step("Install dependencies"), step("Build the addon"), step("Build the Intel WKWebView helper"),
+        step("Check the generated bindings are current"), step("Run N-API boundary and parity tests"), save];
     for (const s of gated) {
         assert.ok(s.split("\n")[1].startsWith(`        if: ${miss}`), `this step must be skipped on a cache hit:\n${s.split("\n")[0]}`);
     }
-    for (const name of ["Install dependencies", "Run N-API boundary and parity tests", "Verify both native binaries survived the suite", "Upload the native binaries"]) {
+    for (const name of ["Verify both native binaries survived the suite", "Upload the native binaries"]) {
         assert.doesNotMatch(step(name), /native-cache/, `${name} must run on a cache hit too`);
     }
 });
@@ -525,4 +532,20 @@ test("CI builds the addon without the shipping LTO settings", () => {
     assert.match(job, /^      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'$/m);
     const release = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
     assert.doesNotMatch(release, /CARGO_PROFILE_RELEASE_(LTO|CODEGEN_UNITS)/, "release builds keep the workspace profile");
+});
+
+// A docs-only pull request has nothing to build or test. Every job that boots
+// the server waits on coc-native, so skipping it there skips them all, and the
+// gate accepts those skips only for a docs-only change.
+test("docs-only pull requests skip the build and test suites", () => {
+    const changes = jobBlock(ci, "changes");
+    assert.ok(changes.includes(`! grep -qvE '(\\.md$|^docs/)' <<<"$files"`), "docs-only means every file is Markdown or under docs/");
+    assert.match(changes, /^ {6}docs_only: \$\{\{ steps\.platforms\.outputs\.docs_only \}\}$/m);
+    assert.match(jobBlock(ci, "coc-native"), /^    if: needs\.changes\.outputs\.docs_only != 'true'$/m);
+    const gate = jobBlock(ci, "ci");
+    assert.match(gate, /if \[\[ "\$status" == "skipped" && "\$docs_only" == "true" \]\]; then\n\s+continue/);
+});
+
+test("a new push to a pull request cancels its superseded run, never a main run", () => {
+    assert.match(ci, /^concurrency:\n  group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.sha \}\}\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
 });
