@@ -5,23 +5,17 @@
   "description": "Monaco editor setup, extra languages (TLA+, Lean), worker wiring and a React code editor shell, independent of CoC",
   "type": "module",
   "license": "MIT",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    },
-    "./workers": {
-      "types": "./dist/workers.d.ts",
-      "import": "./dist/workers.js"
-    }
+    ".": "./src/index.ts",
+    "./workers": "./src/workers.ts"
   },
   "files": [
-    "dist"
+    "src"
   ],
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json --noEmit",
     "test": "vitest",
     "test:run": "vitest run"
   },

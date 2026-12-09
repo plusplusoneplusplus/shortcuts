@@ -51,8 +51,6 @@ const spaAliases = {
     '@spa/features': `${SPA_ROOT}/features`,
     '@spa/ui': `${SPA_ROOT}/ui`,
     '@spa/shared': `${SPA_ROOT}/shared`,
-    // Bundled from source, like vitest's alias, so no monaco-kit build is needed first.
-    '@plusplusoneplusplus/monaco-kit': '../monaco-kit/src/index.ts',
 };
 
 // Main dashboard SPA
