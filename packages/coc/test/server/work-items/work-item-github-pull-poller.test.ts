@@ -11,17 +11,16 @@ import {
     makeWorkItemTreeResponseCacheKey,
     refreshWorkItemResponseCacheEntry,
 } from '../../../src/server/work-items/work-item-response-cache';
+import { WorkItemGitHubPullPoller, type WorkItemGitHubPullPollerTimerApi } from '../../../src/server/work-items/work-item-github-pull-poller';
+import { WORK_ITEM_SYNC_MAX_ITEMS } from '../../../src/server/work-items/work-item-sync-provider';
 import {
-    WorkItemGitHubPullPoller,
-    WORK_ITEM_SYNC_MAX_ITEMS,
     importGitHubEpicTreeAsWorkItems,
     type AvailableGitHubWorkItemSyncRepo,
     type GitHubWorkItemIssue,
     type GitHubWorkItemIssueListFilters,
     type GitHubWorkItemIssueTransport,
-    type WorkItemGitHubPullPollerTimerApi,
-} from '../../../src/server/work-items';
-import type { WorkItem } from '../../../src/server/work-items';
+} from '../../../src/server/work-items/work-item-sync-github-provider';
+import type { WorkItem } from '../../../src/server/work-items/types';
 import { GhCliGitHubWorkItemIssueTransport } from '../../../src/server/work-items/work-item-sync-github-provider';
 
 const REPO_ID = 'github-poller-test-repo';

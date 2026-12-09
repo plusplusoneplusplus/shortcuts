@@ -155,10 +155,6 @@ vi.mock('../../../../src/server/spa/client/react/features/git/RepoGitTab', () =>
     RepoGitTab: () => null,
 }));
 
-vi.mock('../../../../src/server/spa/client/react/features/repo-detail/RepoCopilotTab', () => ({
-    RepoCopilotTab: () => null,
-}));
-
 vi.mock('../../../../src/server/spa/client/react/contexts/ReposContext', async (importOriginal) => {
     const useRepos = () => ({
         repos: mockRepos,

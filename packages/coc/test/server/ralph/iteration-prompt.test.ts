@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     buildRalphIterationPrompt,
-} from '../../../src/server/ralph/iteration-prompt';
+} from '@plusplusoneplusplus/coc-workflow/ralph';
 
 describe('buildRalphIterationPrompt', () => {
     it('starts with the ultra-ralph skill pointer', () => {

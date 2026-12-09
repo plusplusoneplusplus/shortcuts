@@ -16,8 +16,8 @@ import {
     type AzureBoardsWorkItem,
     type AzureBoardsWorkItemTransport,
     type AvailableAzureBoardsWorkItemSyncProject,
-    type WorkItemSyncProviderAdapter,
-} from '../../../src/server/work-items';
+} from '../../../src/server/work-items/work-item-sync-azure-boards-provider';
+import { type WorkItemSyncProviderAdapter } from '../../../src/server/work-items/work-item-sync-provider';
 import { readRepoPreferences, writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { readProvidersConfig, writeProvidersConfig } from '../../../src/server/providers/providers-config';
 import { type readGitHubCredential } from '@plusplusoneplusplus/coc-native';

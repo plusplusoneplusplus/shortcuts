@@ -105,8 +105,7 @@ older journal content.
 
 ## Per-Iteration User Prompt
 
-`buildRalphIterationPrompt(...)` (portable; CoC re-export in
-`packages/coc/src/server/ralph/iteration-prompt.ts`) builds each iteration's user prompt.
+`buildRalphIterationPrompt(...)` (in `@plusplusoneplusplus/coc-workflow/ralph`) builds each iteration's user prompt.
 It opens with the `ultra-ralph` execution-section skill pointer, then surfaces durable
 state **by path only** — `Progress journal: <progress.md>`, optional
 `Context map: <context.md>` with read-first/rewrite-at-end instructions, and the iteration

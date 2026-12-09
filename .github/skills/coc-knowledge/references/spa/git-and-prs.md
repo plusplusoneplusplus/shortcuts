@@ -919,7 +919,7 @@ Force-refresh threads `{ force }` through
 reviewers and checks routes honour it by evicting their subresource caches, and the
 detail route already evicts sub-caches.
 
-`PrStatusCard` / `ChatPrStatusCard` and their pure helpers — `describeAutoMerge` /
+`PrStatusCard` and its pure helpers — `describeAutoMerge` /
 `autoMergeLabel` / `prProviderFromUrl`, `summarizeLifecycleStatus` /
 `summarizeMergeStatus` in `prMergeStatusSummary.ts`, the
 `features/pull-requests/PrChecksSummary.tsx` chips, and `prStatusFreshness.ts` — stay

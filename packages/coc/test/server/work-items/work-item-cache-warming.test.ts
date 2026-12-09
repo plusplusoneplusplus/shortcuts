@@ -7,7 +7,7 @@ import { warmWorkItemWorkspaceCache } from '../../../src/server/routes/work-item
 import type { WorkItemGroupedRouteResponse, WorkItemListRouteResponse } from '../../../src/server/routes/work-item-routes';
 import type { WorkItemTreeRouteResponse } from '../../../src/server/routes/work-item-hierarchy-routes';
 import { createWorkItemStorageScopeResolver, FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
-import type { WorkItemSyncProviderAdapter } from '../../../src/server/work-items';
+import type { WorkItemSyncProviderAdapter } from '../../../src/server/work-items/work-item-sync-provider';
 import {
     clearWorkItemResponseCache,
     getWorkItemResponseCacheEntry,

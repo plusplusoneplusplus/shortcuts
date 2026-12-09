@@ -17,7 +17,6 @@ import { AppProvider, useApp } from '../../../src/server/spa/client/react/contex
 import { QueueProvider, useQueue } from '../../../src/server/spa/client/react/contexts/QueueContext';
 import { ToastProvider } from '../../../src/server/spa/client/react/contexts/ToastContext';
 import { EnqueueDialog } from '../../../src/server/spa/client/react/queue/EnqueueDialog';
-import { QueueView } from '../../../src/server/spa/client/react/queue/QueueView';
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -149,17 +148,10 @@ describe('EnqueueDialog global mounting', () => {
         });
     });
 
-    it('QueueView no longer renders EnqueueDialog', () => {
-        const { container } = render(<Wrap><QueueView /></Wrap>);
-        expect(container).toBeDefined();
-        expect(screen.queryByText('Enqueue AI Task')).toBeNull();
-    });
-
-    it('EnqueueDialog coexists with QueueView without duplication', async () => {
+    it('renders a single EnqueueDialog when opened', async () => {
         render(
             <Wrap>
                 <DialogOpener folderPath="test" />
-                <QueueView />
                 <EnqueueDialog />
             </Wrap>
         );

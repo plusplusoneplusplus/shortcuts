@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Integration tests for ChatPrStatusCard + usePrChatStatusItems — the runtime
+ * Integration tests for usePrChatStatusItems rendered through PrStatusCard — the runtime
  * wiring that closes AC-01 (detect + persist + union) and AC-02 (card visible
  * with deep-link) at runtime.
  *
@@ -47,8 +47,24 @@ vi.mock('../../../src/server/spa/client/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: mocks.getCocClientForWorkspace,
 }));
 
-import { ChatPrStatusCard } from '../../../src/server/spa/client/react/features/chat/conversation/ChatPrStatusCard';
-import { mapPrDetailToCardPr, parseAutoMerge, parseAuthorIdentity } from '../../../src/server/spa/client/react/features/chat/conversation/usePrChatStatusItems';
+import { PrStatusCard } from '../../../src/server/spa/client/react/features/chat/conversation/PrStatusCard';
+import { mapPrDetailToCardPr, parseAutoMerge, parseAuthorIdentity, usePrChatStatusItems, type UsePrChatStatusItemsOptions } from '../../../src/server/spa/client/react/features/chat/conversation/usePrChatStatusItems';
+
+/** Test harness: renders usePrChatStatusItems' rows through the live PrStatusCard. */
+function ChatPrStatusCard(options: UsePrChatStatusItemsOptions) {
+    const { items, retry, expandChecks, refresh, refreshingKeys, lastUpdatedAt } = usePrChatStatusItems(options);
+    if (items.length === 0) return null;
+    return (
+        <PrStatusCard
+            items={items}
+            onRetry={retry}
+            onExpandChecks={expandChecks}
+            onRefresh={() => refresh()}
+            refreshing={refreshingKeys.size > 0}
+            lastUpdatedAt={lastUpdatedAt}
+        />
+    );
+}
 
 const GH_URL = 'https://github.com/owner/repo/pull/42';
 const GH_REMOTE = 'https://github.com/owner/repo';
