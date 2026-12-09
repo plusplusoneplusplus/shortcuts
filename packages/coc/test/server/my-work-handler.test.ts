@@ -16,7 +16,7 @@ import { registerMyWorkRoutes } from '../../src/server/workspaces/my-work-handle
 import { MY_WORK_WORKSPACE_ID } from '../../src/server/workspaces/my-work-workspace';
 import { createRequestHandler } from '../../src/server/router';
 import type { Route } from '../../src/server/types';
-import { FileProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
 
 // ============================================================================
 // Test Helpers
@@ -75,13 +75,13 @@ function patchJSON(url: string, data?: unknown) {
 
 describe('My Work Handler', () => {
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let server: http.Server;
     let baseUrl: string;
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'my-work-handler-test-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
 
         // Register my_work workspace
         await store.registerWorkspace({

@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { loadSkillsForWorkspace, skillCache } from '../../src/server/skills/skill-handler';
@@ -18,7 +18,7 @@ const NO_AUTODETECT = { autoDetectDefaultFolders: false as const };
 
 describe('loadSkillsForWorkspace — repo-group member skills', () => {
     let tmpDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let repoA: string;
     let repoB: string;
 
@@ -39,7 +39,7 @@ describe('loadSkillsForWorkspace — repo-group member skills', () => {
     beforeEach(async () => {
         skillCache.clear();
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-group-skill-list-'));
-        store = new FileProcessStore(tmpDir);
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         repoA = await registerRepo('ws-v2-aaa', 'Repo A');
         repoB = await registerRepo('ws-v2-bbb', 'Repo B');
     });

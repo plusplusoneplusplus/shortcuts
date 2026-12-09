@@ -325,17 +325,11 @@ export {
     SearchFilter,
     PromptAutocompleteHistoryItem,
     PromptAutocompleteContext,
+    ProcessIndexEntry,
+    StoredProcessEntry,
 } from './process-store';
 export { HistoryAwareProcessMap } from './process-history';
 
-export {
-    FileProcessStore,
-    FileProcessStoreOptions,
-    StoredProcessEntry,
-    ProcessIndexEntry,
-    getDefaultDataDir,
-    ensureDataDir,
-} from './file-process-store';
 
 export { createProcessEventBus, type ProcessEventBus } from './process-event-bus';
 export {

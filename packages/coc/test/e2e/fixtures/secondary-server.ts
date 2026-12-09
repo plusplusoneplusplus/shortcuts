@@ -22,7 +22,7 @@ import { request } from './seed';
 
 // Same dist import style as the server fixture — Playwright doesn't transpile src TS.
 const { createExecutionServer } = require('../../../dist/server/index');
-const { FileProcessStore } = require('@plusplusoneplusplus/forge');
+const { SqliteProcessStore } = require('@plusplusoneplusplus/forge');
 
 /** A second, independent CoC server standing in for the remote host. */
 export interface SecondaryServer {
@@ -49,7 +49,7 @@ export async function startSecondaryServer(): Promise<SecondaryServer> {
     fs.writeFileSync(configPath, E2E_SERVER_CONFIG_YAML);
 
     const server = await createExecutionServer({
-        store: new FileProcessStore({ dataDir }),
+        store: new SqliteProcessStore({ dbPath: ':memory:' }),
         port: 0,
         host: '127.0.0.1',
         dataDir,

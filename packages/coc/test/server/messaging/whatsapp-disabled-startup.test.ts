@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { WhatsAppBindings, WhatsAppBindingReleaseError } from '../../../src/server/messaging/whatsapp-bindings';
@@ -23,7 +23,7 @@ describe('disabled WhatsApp server startup', () => {
         let server: Awaited<ReturnType<typeof createExecutionServer>> | undefined;
         try {
             server = await createExecutionServer({
-                store: new FileProcessStore({ dataDir }), dataDir, port: 0,
+                store: new SqliteProcessStore({ dbPath: ':memory:' }), dataDir, port: 0,
                 host: '127.0.0.1', aiService: service,
             });
             const response = await fetch(`${server.url}/api/messaging/whatsapp/status`);
@@ -51,7 +51,7 @@ describe('disabled WhatsApp server startup', () => {
         let server: Awaited<ReturnType<typeof createExecutionServer>> | undefined;
         try {
             server = await createExecutionServer({
-                store: new FileProcessStore({ dataDir }), dataDir, port: 0,
+                store: new SqliteProcessStore({ dbPath: ':memory:' }), dataDir, port: 0,
                 host: '127.0.0.1', aiService: service,
             });
             const message = { chatJid: 'test-group@g.us', senderJid: 'test-group@g.us',

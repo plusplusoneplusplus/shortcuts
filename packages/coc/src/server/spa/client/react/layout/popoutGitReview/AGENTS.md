@@ -7,7 +7,6 @@ Kernel behind `../PopOutGitReviewShell.tsx`. The shell owns window chrome and re
 - `popoutGitReviewRoute.ts` — route parse, titles, clone-base registration. `registerPopOutCloneBases` runs before children and does not re-seed on re-render.
 - `usePopOutReviewLifecycle.ts` — broadcast open/close/restore and `document.title`.
 - `usePopOutReviewModel.ts` — file, hunk, priority, mark-to-next in the rail's display order. `popOutDiffPanelProps` is shared.
-- `useFileCommentMap.ts` — comment storage keys to paths.
 - `PopOutClassificationToolbar.tsx`, `PopOutReviewLayout.tsx`, `PopOutReviewChatSlot.tsx` — controls, rail, side vs lens chat.
 - `CommitReviewContent.tsx`, `PrReviewContent.tsx`, `BranchRangeReviewContent.tsx` — adapters. Commit uses `useCommitReviewFiles` and `GitFileReview`. Branch uses `BranchRangeOverview` and the same navigator. PR progress is origin-persisted. Its content search is default off.
 

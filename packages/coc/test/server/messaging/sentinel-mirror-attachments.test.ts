@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FileProcessStore, toQueueProcessId, type AIProcess, type CreateTaskInput, type QueuedTask } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, toQueueProcessId, type AIProcess, type CreateTaskInput, type QueuedTask } from '@plusplusoneplusplus/forge';
 import {
     captureMirrorUploads, mirrorAttachmentBytes, MirrorAttachmentError,
 } from '../../../src/server/messaging/sentinel-mirror-attachments';
@@ -41,7 +41,7 @@ async function fixture() {
     const directory = path.join(process.cwd(), `.sentinel-attachment-test-${randomUUID()}`);
     fs.mkdirSync(directory);
     cleanups.push(() => fs.rmSync(directory, { recursive: true, force: true }));
-    const store = new FileProcessStore({ dataDir: directory });
+    const store = new SqliteProcessStore({ dbPath: ':memory:' });
     await store.registerWorkspace({ id: 'workspace-a', rootPath: directory, name: 'Workspace A' });
     await store.registerWorkspace({ id: 'workspace-b', rootPath: path.join(directory, 'b'), name: 'Workspace B' });
     const processId = toQueueProcessId('origin-task');

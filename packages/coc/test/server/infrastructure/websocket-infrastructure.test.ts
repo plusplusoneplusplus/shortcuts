@@ -13,6 +13,7 @@ import { EventEmitter } from 'events';
 import * as http from 'http';
 import { createWebSocketInfrastructure } from '../../../src/server/infrastructure/websocket-infrastructure';
 import { ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
+import { createTestDatabase } from '../../helpers/test-database';
 
 // ============================================================================
 // Helpers / minimal fakes
@@ -25,7 +26,9 @@ function makeServer(): http.Server {
 
 function makeStore(): any {
     let changeCallback: any;
+    const db = createTestDatabase();
     return {
+        getDatabase: () => db,
         get onProcessChange() { return changeCallback; },
         set onProcessChange(cb: any) { changeCallback = cb; },
     };

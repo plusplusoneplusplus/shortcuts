@@ -9,7 +9,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
 import * as crypto from 'crypto';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore, SqliteProcessStore, SqliteQueueStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, SqliteQueueStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -140,7 +140,7 @@ describe('Queue Handler — image promotion', () => {
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         return server;
     }
@@ -355,7 +355,7 @@ describe('Queue Handler — canonical enqueue image forwarding', () => {
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         return server;
     }

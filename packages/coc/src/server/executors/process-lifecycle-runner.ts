@@ -30,7 +30,6 @@ import type {
     TurnSource,
 } from '@plusplusoneplusplus/forge';
 import {
-    SqliteProcessStore,
     getLogger,
     isEffortTierKey,
     LogCategory,
@@ -504,9 +503,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         }
         let trackedContext = task.payload.context as Record<string, unknown> | undefined;
         const ralphSession = (trackedContext?.ralph as { sessionId?: string } | undefined)?.sessionId;
-        const nativeTracking = this.store instanceof SqliteProcessStore
-            ? SentinelDependencyStore.jobTracking(this.store.getDatabase(), task.id)
-                ?? SentinelDependencyStore.ralphTracking(this.store.getDatabase(), ralphSession) : undefined;
+        const nativeTracking = SentinelDependencyStore.jobTracking(this.store.getDatabase(), task.id)
+            ?? SentinelDependencyStore.ralphTracking(this.store.getDatabase(), ralphSession);
         if (nativeTracking) {
             trackedContext = { ...trackedContext, sentinelTodoTracking: nativeTracking,
                 spawnedFromProcessId: trackedContext?.spawnedFromProcessId ?? nativeTracking.owner.processId };

@@ -2,40 +2,45 @@
 
 Covers the editable admin config registry in `packages/coc/` and the self-contained styling system for the admin route in the dashboard SPA. Load this when adding or modifying any admin-exposed configuration field or admin UI element.
 
-## Unified Admin Setting Registry
+## Config Spec (single source of truth)
 
-Admin-editable settings have ONE source of truth: `ADMIN_SETTING_DEFINITIONS` in `packages/coc/src/config/admin-setting-definitions.ts`. Each definition declares:
+Every config setting is declared ONCE, at its config.yaml path, in `CONFIG_SPEC` (`packages/coc/src/config/config-spec.ts`), a nested tree of leaves built with the helpers in `config/setting-spec.ts` (`setting`, `bool`, `str`, `num`, `enumOf`, `custom`, and `typed<File, Resolved>()` for structured or narrowed types). Derived from it:
 
-- the flat key (e.g. `'cron.enabled'`) and a value spec (`boolean` | `string` | `number` | `enum` | `custom`) that validation derives from
-- the resolved `default` and the `runtime` behavior (`live` / `restartRequired`)
+- `CLIConfig` = `FileConfigOf<typeof CONFIG_SPEC>` (everything optional) and `ResolvedCLIConfig` = `ResolvedConfigOf<…>` (a leaf with a default, and any section holding one, is required). JSDoc for a setting lives on its spec property.
+- `DEFAULT_CONFIG` = `buildSpecDefaults(CONFIG_SPEC)`; inside a section, a generically merged file-only leaf without a default stays present-as-undefined.
+- The zod file schema, `ADMIN_SETTING_DEFINITIONS`, the file-only leaf lists and the source-tracked keys.
+
+A leaf declares a value spec (`boolean` | `string` | `number` | `enum` | `custom`) and a resolved `default`, plus:
+
+- `runtime` (`live` / `reloadable` / `restartRequired`): present means admin-editable. Those leaves, in spec order, become `ADMIN_SETTING_DEFINITIONS` in `config/admin-setting-definitions.ts` (`{ key, ...leaf }`); custom admin leaves must define `validate`.
 - optional `absentFallback` — the value assumed when a partial config lacks the key, used for bootstrap-conservative flags whose resolved default is on
-- optional `runtimeFlag` (a property name in `RuntimeDashboardConfig.features`), optional `customMerge` escape hatch, and optional `ui` metadata (tab/group/order/label/hint/badge/dependsOn/control/testId) for a settings-tab Features section; omitted `ui.tab` places the row on Features, `ui.tab: 'teams'` places it on Connectors → Teams (`#admin/messaging`), and `ui.tab: 'browser'` on Admin → Browser (`#admin/browser`), instead of a Configure sub-tab
+- optional `runtimeFlag` (a property name in `RuntimeDashboardConfig.features`), optional `customMerge` (a hand-written namespace descriptor owns resolution; file-only `customMerge` leaves are not source-tracked), optional `sourceTracked: false` for generically merged file-only leaves without a source badge, and optional `ui` metadata (tab/group/order/label/hint/badge/dependsOn/control/testId) for a settings-tab Features section; omitted `ui.tab` places the row on Features, `ui.tab: 'teams'` places it on Connectors → Teams (`#admin/messaging`), and `ui.tab: 'browser'` on Admin → Browser (`#admin/browser`), instead of a Configure sub-tab
 - `ui.control: { type: 'textarea' }` renders a multiline string draft with the shared page-scoped Save/Cancel controls
 
-The file is dependency-free (no Node/zod imports) because the SPA bundle imports it directly.
+Rows render by `ui.order` within a group (`getFeatureCardSettings`), with spec order breaking ties. `config-spec.ts`, `setting-spec.ts` and `admin-setting-definitions.ts` are dependency-free (no Node/zod imports) because the SPA bundle imports them directly. Do not add `satisfies SpecTree` to `CONFIG_SPEC`: the contextual type widens enum literals; `flattenSpec(CONFIG_SPEC)` already type-checks the tree. Helpers avoid `const` type parameters because ESLint parses with the root TypeScript 4.9.
 
 ### Derived Consumers
 
 | Module | Role |
 |--------|------|
 | `server/admin/admin-config-fields.ts` | Maps definitions to `ADMIN_CONFIG_FIELDS` (validate/apply specs), consumed unchanged by the `PUT /api/admin/config` handler and `RuntimeConfigService` |
-| `config/schema.ts` | Generates a zod fragment per setting, deep-merged with a hand-written base tree that declares only non-admin fields (queue, models, logging, monitoring, skills, memoryPromotion, serve host/port, `features.autoMemoryPromotion`/`gitCommitLookup`). `kind: 'custom'` settings must register a file schema in `CUSTOM_FILE_SCHEMAS` |
+| `config/schema.ts` | Generates the whole zod file schema from `CONFIG_SPEC` leaves; `kind: 'custom'` leaves must register a file schema in `CUSTOM_FILE_SCHEMAS` (checked at module load). Cross-field rules stay in the `superRefine` |
 | `config/namespace-registry.ts` | Merges every dotted key generically (`override ?? base ?? default`, admin leaves skip-undefined) and derives per-field `file`/`default` source by exact-key lookup (`getConfigValueAtPath`) |
 | `config.ts` | Derives `TOP_LEVEL_CONFIG_SOURCE_KEYS` from `TOP_LEVEL_ADMIN_SETTING_KEYS` + `FILE_ONLY_TOP_LEVEL_LEAVES`; `mergeTopLevelScalars` resolves every top-level scalar generically (`override ?? base`, always written so optional scalars keep their present-as-undefined shape) |
 | `server/config/runtime-config-handler.ts` | `buildRuntimeFeatures()` builds `RuntimeDashboardConfig.features` from all `runtimeFlag` definitions plus the hand-mapped non-admin `gitCommitLookupEnabled` |
 | `AdminPanel.tsx` | Renders registry sections on AI & Execution, Chat, Sentinel, Appearance ("Interface features"), Editors, Integrations, Features, the Connectors → Teams page (below the connection card, in container and normal mode) and the Admin → Browser page ("Browser features", below Desktop Preferences); one shared value map tracks edits, while section saves/cancels and Ctrl+S act only on that page's keys |
 | `admin/FeatureSettingsCard.tsx` | Presents the Features tab's own rows and cross-tab search links (`getFeatureSettingTabLink` targets `#admin/settings/<tab>`, or `#admin/messaging` for Teams), plus per-tab Features sections; `resolveFeatureBadge(def)` suppresses `'experimental'` when `def.default === true`, while `'restart'`/`'preview'` always render |
 | `test/config/admin-setting-definitions.test.ts` | Generic contract tests over every definition (DEFAULT_CONFIG consistency, schema accept/reject, validate/apply round-trip, merge override, source tracking, runtime-flag exposure, UI metadata) |
+| `test/config/config-spec.test.ts` | Spec-wide contracts: derived defaults, admin/file-only partition, generated schema for file-only leaves |
 
 `RuntimeConfigService.setRuntimeAddress(host, port)` overlays the bound listening address onto in-memory `serve.host`/`serve.port` after the socket opens (called in `server/index.ts` post-`server.address()`), tagging those two source keys `'runtime'` — the third `ConfigFieldSource` value beside `'default'`/`'file'`. It touches neither disk nor the revision, so `GET /api/admin/config` reports the real port.
 
 Both `GET /api/config/runtime` and the `spaHtml` bootstrap use `buildRuntimeFeatures()`. The HTML template embeds the map as `window.__DASHBOARD_CONFIG__.features` (JSON, `<`-escaped) and the SPA's `utils/config.ts` flattens it generically, so a flag needs no per-flag plumbing; client code reads it via `isFeatureEnabled('xyzEnabled')` or a typed accessor. `spaHtml` reads the RuntimeConfigService snapshot per page request, so live flag changes apply on the next browser reload with no restart.
 
-### Adding an Admin Setting
+### Adding a Setting
 
-1. Add the field to `CLIConfig` / `ResolvedCLIConfig` / `DEFAULT_CONFIG` in `packages/coc/src/config.ts` (a contract test fails if the registry default and `DEFAULT_CONFIG` disagree).
-2. Add ONE entry to `ADMIN_SETTING_DEFINITIONS`, with `ui` to surface it in a settings-tab Features section (`ui.tab` defaults to `features`) and `runtimeFlag` to expose it to the dashboard.
-3. Only if `runtimeFlag` is set: add the flag name to `RuntimeDashboardConfig.features` in `packages/coc-client/src/contracts/admin.ts` (`AdminResolvedConfig`/`AdminConfigUpdate` absorb new keys via their index signatures).
+1. Add ONE leaf to `CONFIG_SPEC` at its config path. Set `runtime` to make it admin-editable, `ui` to surface it in a settings-tab Features section (`ui.tab` defaults to `features`) and `runtimeFlag` to expose it to the dashboard. A `custom` leaf also needs a `CUSTOM_FILE_SCHEMAS` entry in `config/schema.ts`.
+2. Only if `runtimeFlag` is set: add the flag name to `RuntimeDashboardConfig.features` in `packages/coc-client/src/contracts/admin.ts` (`AdminResolvedConfig`/`AdminConfigUpdate` absorb new keys via their index signatures).
 
 Behavior-specific tests (what the flag gates) belong with the feature; the standard setting contract needs no new tests. Cross-field constraints belong in `CLIConfigSchema`/`validateConfigWithSchema()`; the admin write path re-validates the merged config before persisting, so admin updates and config-file loading reject the same invalid combinations.
 
@@ -61,15 +66,15 @@ Rules:
 - Do not call `loadConfigFile()` from the queue or executor graph. A no-argument call resolves `~/.coc/config.yaml`, which diverges from `options.configPath` and silently executes tasks against a different file than the admin surface shows.
 - Do not pass `RuntimeConfigService` itself down — the port exists so persistence, revisions, listeners, and the admin APIs stay out of the queue.
 - CLI-only and test composition roots pass `createFixedQueueRuntimeConfig({...})` (or `DEFAULT_QUEUE_RUNTIME_CONFIG`), which derives everything from explicit values plus `DEFAULT_CONFIG` and never touches disk. `CLITaskExecutorOptions.defaultTimeoutMs` / `defaultIdleTimeoutMs` / `followUpSuggestions` / `askUser` remain as direct options and are folded into a fixed adapter when no `queueConfig` is supplied; they are ignored when one is.
-- Adding a queue-visible setting means one getter here plus its `ADMIN_SETTING_DEFINITIONS` entry — not a new startup capture or a new config read.
+- Adding a queue-visible setting means one getter here plus its `CONFIG_SPEC` leaf — not a new startup capture or a new config read.
 
 ## Namespaced Config Merge & Source Tracking
 
 Precedence is CLI flags > config file > defaults; the default process store backend is SQLite.
 
-`packages/coc/src/config/namespace-registry.ts` registers namespaced merge and source tracking. Non-admin source-tracked leaves are declared as data in `FILE_ONLY_TOP_LEVEL_LEAVES` / `FILE_ONLY_NAMESPACE_LEAVES` (`{ key, default, sourceTracked? }`) — defaults, source keys, and the generic merge all derive from that one list, and a contract test asserts each default matches `DEFAULT_CONFIG`. `sourceTracked: false` merges a field without a source badge (e.g. `features.gitCommitLookup`). Adding a source-tracked non-admin namespaced field means one entry there plus the `CLIConfig`/`ResolvedCLIConfig` type, `DEFAULT_CONFIG`, and the base schema tree.
+`packages/coc/src/config/namespace-registry.ts` registers namespaced merge and source tracking. `FILE_ONLY_TOP_LEVEL_LEAVES` / `FILE_ONLY_NAMESPACE_LEAVES` (`{ key, default, sourceTracked? }`) are derived from the `CONFIG_SPEC` leaves without `runtime` or `customMerge`; they merge generically and are source-tracked unless `sourceTracked: false` (e.g. `features.gitCommitLookup`, `monitoring.*`, `skills.*`).
 
-Hand-written namespace descriptors remain only for genuinely structural sections — queue, models, logging, store, monitoring, skills — and `agentProviderRouting.auto` (`customMerge`).
+Hand-written namespace descriptors remain only for genuinely structural sections — queue, models, logging, store — and `agentProviderRouting.auto` (`customMerge`).
 
 ## Feature Flags & Namespaces
 
@@ -250,7 +255,7 @@ Two skill-source settings live in the non-admin `skills` config namespace, surfa
 - `skills.globalExtraFolders: string[]` (default `[]`) — read-only global skill-source folders applied to all workspaces. Entries are absolute or `~`-prefixed paths; malformed/relative/empty entries are skipped, not fatal. CoC never installs or deletes into them.
 - `skills.autoDetectDefaultFolders: boolean` (default `true`) — auto-detection of OneDrive/CloudStorage skill folders. Every Windows-style root (`~/OneDrive`, `~/OneDrive - Microsoft`) and macOS root (`~/Library/CloudStorage/OneDrive-*`) is probed at `.github/skills`, then `skills`.
 
-Adding a `skills.*` field touches FOUR hand-written spots: the optional and required `skills` types plus `DEFAULT_CONFIG` in `config.ts`, the `BASE_SCHEMA_TREE.skills` leaf in `config/schema.ts` (optional + passthrough so old config files still validate), and the hand-coded `skills` merge in `namespace-registry.ts` (miss the last and tsc goes red).
+Adding a `skills.*` field is one `CONFIG_SPEC` leaf (array leaves are `custom` with a `CUSTOM_FILE_SCHEMAS` entry); keep it `sourceTracked: false` like its siblings.
 
 **Persistence split.** Global disabled skills live in `preferences.json` (`globalDisabledSkills`); the two folder settings live in the config file. `GET`/`PUT /api/skills/config` spans both stores. The managed global skills directory (`dataDir/skills`, normally `~/.coc/skills`) is a fixed, non-configurable install target.
 

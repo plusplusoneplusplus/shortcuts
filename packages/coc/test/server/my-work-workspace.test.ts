@@ -19,17 +19,17 @@ import {
     MY_WORK_WORKSPACE_ID,
     MY_WORK_WORKSPACE_NAME,
 } from '../../src/server/workspaces/my-work-workspace';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 describe('ensureMyWorkWorkspace', () => {
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let rootPath: string;
     let notesDir: string;
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'my-work-ws-test-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         rootPath = path.join(dataDir, 'repos', MY_WORK_WORKSPACE_ID);
         notesDir = path.join(rootPath, 'notes');
     });

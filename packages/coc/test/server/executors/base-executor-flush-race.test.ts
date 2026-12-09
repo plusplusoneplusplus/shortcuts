@@ -10,8 +10,8 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { AIProcess, ConversationTurn, ProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { BaseExecutor } from '../../../src/server/executors/base-executor';
-import { createStubStore } from '../../../src/server/processes/in-memory-process-store';
 
 class TestExecutor extends BaseExecutor {
     seedBuffer(processId: string, content: string): void {
@@ -67,7 +67,7 @@ describe('BaseExecutor flush/finalize race', () => {
     let executor: TestExecutor;
 
     beforeEach(async () => {
-        store = createStubStore();
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         executor = new TestExecutor(store);
         await store.addProcess(makeProcess(PID));
     });

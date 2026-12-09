@@ -16,9 +16,7 @@
 
 import {
     getLogger,
-    initializeDatabase,
     LogCategory,
-    SqliteProcessStore,
     SqliteTaskGroupStore,
     type ProcessStore,
     type ListTaskGroupsOptions,
@@ -26,7 +24,6 @@ import {
     type TaskGroupStatus,
     type TaskGroupSummaryRecord,
 } from '@plusplusoneplusplus/forge';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { ChatFolderGroupStore } from '../processes/chat-folder-handler';
 
 export interface CreateTaskGroupInput {
@@ -61,19 +58,9 @@ export class TaskGroupService {
         this.store = store;
     }
 
-    /**
-     * Build a service backed by the process store's SQLite database, or an
-     * in-memory database when the process store is not SQLite-backed.
-     */
+    /** Build a service backed by the process store's SQLite database. */
     static fromProcessStore(processStore: ProcessStore): TaskGroupService {
-        let db: NativeDatabase;
-        if (processStore instanceof SqliteProcessStore) {
-            db = processStore.getDatabase();
-        } else {
-            db = new NativeDatabase(':memory:');
-            initializeDatabase(db);
-        }
-        return new TaskGroupService(new SqliteTaskGroupStore(db));
+        return new TaskGroupService(new SqliteTaskGroupStore(processStore.getDatabase()));
     }
 
     /**

@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { AIProcess, ConversationTurn } from '@plusplusoneplusplus/forge';
-import { createStubStore } from '../../src/server/processes/in-memory-process-store';
 import { createMockProcessStore as createMockStore } from '../helpers/mock-process-store';
 import { createMockProcessStore as createServerMockStore } from './helpers/mock-process-store';
 
 describe.each([
-    ['stub', createStubStore],
     ['mock', createMockStore],
     ['server mock', createServerMockStore],
 ] as const)('%s history parity', (_name, createStore) => {

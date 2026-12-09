@@ -9,7 +9,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore, PASTE_THRESHOLD } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, PASTE_THRESHOLD } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
 import type { Route } from '@plusplusoneplusplus/coc-server';
@@ -81,12 +81,12 @@ function makeProc(id: string): AIProcess {
 describe('pasteExternalized metadata in follow-up API', () => {
     let server: http.Server | undefined;
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let baseUrl: string;
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paste-ext-api-test-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
 
         const mockBridge = createMockBridge();
         const routes: Route[] = [];

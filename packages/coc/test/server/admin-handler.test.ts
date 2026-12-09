@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import { resetWipeToken, resetImportToken } from '@plusplusoneplusplus/coc-server';
-import { FileProcessStore, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { registerAdminRoutes } from '../../src/server/admin/admin-handler';
 import { createRouter } from '../../src/server/shared/router';
@@ -85,13 +85,13 @@ describe('Admin Handler', () => {
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir });
         return server;
     }
 
     async function startServerWithConfig(configPath: string): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir, configPath });
         return server;
     }
@@ -2080,7 +2080,7 @@ function makeAvailabilityServer(sdkServiceRegistry?: SDKServiceRegistry): http.S
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-avail-test-'));
     const routes: Route[] = [];
     registerAdminRoutes(routes, {
-        store: new FileProcessStore({ dataDir: tmpDir }),
+        store: new SqliteProcessStore({ dbPath: ':memory:' }),
         dataDir: tmpDir,
         sdkServiceRegistry,
     });
@@ -2378,7 +2378,7 @@ describe('GET /api/admin/providers/availability', () => {
     describe('Token Security — Section 9', () => {
         it('wipe with expired token is rejected (uses short TTL server)', async () => {
             // Start a server with a 1 ms token TTL so tokens expire immediately
-            const shortTtlStore = new FileProcessStore({ dataDir });
+            const shortTtlStore = new SqliteProcessStore({ dbPath: ':memory:' });
             const shortTtlServer = await createExecutionServer({
                 port: 0, host: '127.0.0.1', store: shortTtlStore, dataDir, tokenTtlMs: 1,
             });

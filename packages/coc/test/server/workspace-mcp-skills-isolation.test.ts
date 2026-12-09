@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 
 // ============================================================================
@@ -88,7 +88,7 @@ describe('Workspace MCP Config and Skills Config Isolation', () => {
         wsDirA = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-mcp-dir-a-'));
         wsDirB = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-mcp-dir-b-'));
 
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
         // Register both workspaces

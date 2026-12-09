@@ -1,4 +1,4 @@
-import { SqliteProcessStore, toQueueProcessId, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { toQueueProcessId, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { isRalphTask, normalizeChatMode, type ChatMode } from '../tasks/task-types';
 
 interface ModeJob {
@@ -10,11 +10,11 @@ interface ModeJob {
 }
 
 /** Compact owner-verified modes for an existing queue snapshot, without reading transcripts. */
-export function projectQueueJobModes<T extends ModeJob>(store: ProcessStore | undefined, jobs: readonly T[]): Map<T, ChatMode | null> {
+export function projectQueueJobModes<T extends ModeJob>(store: Pick<ProcessStore, 'getDatabase'> | undefined, jobs: readonly T[]): Map<T, ChatMode | null> {
     const chats = jobs.filter(job => job.type === 'chat');
     const processId = (job: T) => job.payload?.processId ?? job.processId ?? toQueueProcessId(job.id);
     const ids = [...new Set(chats.map(processId))];
-    const rows = store instanceof SqliteProcessStore && ids.length
+    const rows = store && ids.length
         ? store.getDatabase().prepare(`SELECT id, type,
             CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.workspaceId') END AS workspaceId,
             CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.mode') END AS mode,

@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -106,7 +106,7 @@ describe('Schedule Handler', () => {
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         return server;
     }
@@ -422,7 +422,7 @@ describe('Schedule Handler', () => {
 
     describe('Persistence across server restarts', () => {
         it('should persist schedules and restore them', async () => {
-            const store = new FileProcessStore({ dataDir });
+            const store = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
             await postJSON(schedulesUrl(), makeSchedule({ name: 'Persistent Schedule' }));
@@ -434,7 +434,7 @@ describe('Schedule Handler', () => {
             // Stop and restart
             await server.close();
 
-            const store2 = new FileProcessStore({ dataDir });
+            const store2 = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store: store2, dataDir });
 
             // Verify restored
@@ -526,14 +526,14 @@ describe('Schedule Handler', () => {
         });
 
         it('should persist outputFolder across server restarts', async () => {
-            const store = new FileProcessStore({ dataDir });
+            const store = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
             await postJSON(schedulesUrl(), makeSchedule({ name: 'Output Folder Schedule', outputFolder: '~/.coc/repos/persist/tasks' }));
 
             await server.close();
 
-            const store2 = new FileProcessStore({ dataDir });
+            const store2 = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store: store2, dataDir });
 
             const listRes = await request(schedulesUrl());
@@ -600,14 +600,14 @@ describe('Schedule Handler', () => {
         });
 
         it('should persist model across server restarts', async () => {
-            const store = new FileProcessStore({ dataDir });
+            const store = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
             await postJSON(schedulesUrl(), makeSchedule({ name: 'Model Schedule', model: 'claude-opus-4.6' }));
 
             await server.close();
 
-            const store2 = new FileProcessStore({ dataDir });
+            const store2 = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store: store2, dataDir });
 
             const listRes = await request(schedulesUrl());
@@ -690,14 +690,14 @@ describe('Schedule Handler', () => {
         });
 
         it('should persist normalized legacy plan mode across server restarts', async () => {
-            const store = new FileProcessStore({ dataDir });
+            const store = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
             await postJSON(schedulesUrl(), makeSchedule({ name: 'Mode Schedule', mode: 'plan' }));
 
             await server.close();
 
-            const store2 = new FileProcessStore({ dataDir });
+            const store2 = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store: store2, dataDir });
 
             const listRes = await request(schedulesUrl());
@@ -795,14 +795,14 @@ describe('Schedule Handler', () => {
         });
 
         it('should persist provider across server restarts', async () => {
-            const store = new FileProcessStore({ dataDir });
+            const store = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
             await postJSON(schedulesUrl(), makeSchedule({ name: 'Provider Schedule', provider: 'claude' }));
 
             await server.close();
 
-            const store2 = new FileProcessStore({ dataDir });
+            const store2 = new SqliteProcessStore({ dbPath: ':memory:' });
             server = await createExecutionServer({ port: 0, host: 'localhost', store: store2, dataDir });
 
             const listRes = await request(schedulesUrl());

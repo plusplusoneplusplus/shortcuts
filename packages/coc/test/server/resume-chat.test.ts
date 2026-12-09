@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, ConversationTurn } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { buildContextPrompt } from '../../src/server/queue/queue-handler';
@@ -180,11 +180,11 @@ describe('buildContextPrompt', () => {
 describe('POST /api/queue/:id/resume-chat', () => {
     let server: ExecutionServer | undefined;
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'resume-chat-test-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
     });
 
     afterEach(async () => {
@@ -262,6 +262,7 @@ describe('POST /api/queue/:id/resume-chat', () => {
             id: processId, type: 'chat', startTime: new Date(),
             promptPreview: 'Hello world', fullPrompt: 'Hello world',
         };
+        if (existing1) await store.removeProcess(processId);
         await store.addProcess({
             ...baseProcess1,
             status: 'failed',
@@ -290,6 +291,7 @@ describe('POST /api/queue/:id/resume-chat', () => {
             id: processId, type: 'chat', startTime: new Date(),
             promptPreview: 'Hello world', fullPrompt: 'Hello world',
         };
+        if (existing2) await store.removeProcess(processId);
         await store.addProcess({
             ...baseProcess2,
             status: 'completed',

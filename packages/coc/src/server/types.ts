@@ -46,7 +46,7 @@ export interface ServeCommandOptions {
 }
 
 export interface ExecutionServerOptions {
-    /** Injected process store (FileProcessStore from forge). */
+    /** Injected process store. Defaults to an in-memory SqliteProcessStore. */
     store?: ProcessStore;
     /** TCP port (default `4000`). */
     port?: number;

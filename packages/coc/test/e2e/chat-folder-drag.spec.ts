@@ -24,7 +24,6 @@ import { createChatFolder, enableChatFolders, folderMembers, gotoActivity, reloa
 
 // See chat-folder-tree.spec.ts: `folderId` reaches the SPA only via the SQLite
 // summaries index, which is the product default.
-test.use({ processStoreBackend: 'sqlite' });
 
 test.describe('Chat folders — drag and drop (AC-07)', () => {
     let cleanup: () => void = () => {};

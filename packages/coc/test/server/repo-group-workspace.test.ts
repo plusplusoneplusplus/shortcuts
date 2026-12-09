@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import {
     REPO_GROUP_ID_PREFIX,
     REPO_GROUP_FILE_NAME,
@@ -17,7 +17,7 @@ import {
 
 describe('repo-group-workspace', () => {
     let tmpDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let repoA: string;
     let repoB: string;
 
@@ -30,7 +30,7 @@ describe('repo-group-workspace', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-repo-group-'));
-        store = new FileProcessStore({ dataDir: tmpDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         repoA = await registerRepo('ws-v2-aaa', 'Repo A');
         repoB = await registerRepo('ws-v2-bbb', 'Repo B');
     });

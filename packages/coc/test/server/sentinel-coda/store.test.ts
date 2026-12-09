@@ -187,12 +187,13 @@ describe('CodaStore', () => {
         store.createRun(owner, run('r1'));
         store.saveFindings(owner, 'r1', [finding('r1', 'a')]);
         store.suppress(owner, 'a', 'done', 'fp');
-        fixture.close();
         const domain = createSentinelTodosDomain();
-        const ctx = { dataDir: fixture.dataDir, store: undefined };
+        const db = fixture.db;
+        const ctx = { dataDir: fixture.dataDir, store: { getDatabase: () => db } };
         const result = { errors: [] as string[] };
         await domain.executeWipe(ctx as never, (await domain.planWipe(ctx as never)).plan, result);
         expect(result.errors).toEqual([]);
+        fixture.close();
         fixture = createTodoTestDatabase(fixture.dataDir);
         const wiped = new CodaStore(fixture.db);
         expect(wiped.getConfig(owner).revision).toBe(0);

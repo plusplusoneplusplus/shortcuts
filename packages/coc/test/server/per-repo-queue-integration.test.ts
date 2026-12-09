@@ -13,7 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { WebSocket } from 'ws';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
@@ -136,7 +136,7 @@ describe('Per-Repo Queue Integration', () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'per-repo-queue-'));
 
         // Start server with port 0 (OS-assigned) and real store for workspace resolution
-        const store = new FileProcessStore({ dataDir: tmpDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         sharedMock = createMockSDKService();
         server = await createExecutionServer({
             port: 0,
@@ -387,7 +387,7 @@ describe('Per-Repo Queue Integration', () => {
             const repoA = '/repo-persist-a';
             const repoB = '/repo-persist-b';
 
-            // Close the shared FileProcessStore-based server; restart tests need SqliteProcessStore
+            // Close the shared in-memory server; restart tests need a file-backed store
             await server.close();
 
             const dbPath = path.join(tmpDir, 'processes.db');
@@ -481,11 +481,11 @@ describe('Per-Repo Queue Integration', () => {
             expect(repoATasks[0].displayName).toBe('Persistent task A');
             expect(repoBTasks[0].displayName).toBe('Persistent task B');
 
-            // Close the SQLite-backed server and restore a FileProcessStore server for subsequent tests
+            // Close the file-backed server and restore an in-memory server for subsequent tests
             await server.close();
             store2.close();
 
-            const restoreStore = new FileProcessStore({ dataDir: tmpDir });
+            const restoreStore = new SqliteProcessStore({ dbPath: ':memory:' });
             sharedMock = createMockSDKService();
             server = await createExecutionServer({
                 port: 0,

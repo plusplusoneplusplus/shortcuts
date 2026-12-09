@@ -37,6 +37,10 @@ import { buildRuntimeFeatures } from '../../src/server/config/runtime-config-han
 // ── per-kind sample helpers ───────────────────────────────────────────────────
 
 /** A value that must pass validation for this definition. */
+function sortRowsByKey<T extends readonly unknown[]>(rows: T[]): T[] {
+    return [...rows].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+}
+
 function validSample(def: AdminSettingDefinition): unknown {
     const spec = def.value;
     switch (spec.kind) {
@@ -1314,7 +1318,8 @@ describe('feature toggle settings-tab placement', () => {
     // not change their keys, defaults, live runtime or badges.
     it('keeps exactly the Teams-only settings on the Teams page with unchanged contracts', () => {
         const teamsDefs = uiDefs.filter(d => getFeatureSettingTab(d) === 'teams');
-        expect(teamsDefs.map(d => [d.key, d.default, d.runtime, d.runtimeFlag, d.ui!.badge])).toEqual([
+        // Order is not part of the contract: rows render by ui.order (asserted per group elsewhere).
+        expect(sortRowsByKey(teamsDefs.map(d => [d.key, d.default, d.runtime, d.runtimeFlag, d.ui!.badge]))).toEqual(sortRowsByKey([
             ['features.teamsBridgeObservability', false, 'live', 'teamsBridgeObservabilityEnabled', 'experimental'],
             ['features.teamsAiAnswerRelay', true, 'live', 'teamsAiAnswerRelayEnabled', 'experimental'],
             ['features.teamsMessageReaction', false, 'live', 'teamsMessageReactionEnabled', 'experimental'],
@@ -1326,7 +1331,7 @@ describe('feature toggle settings-tab placement', () => {
             ['features.teamsReactionDelegation', false, 'live', undefined, 'experimental'],
             ['teamsReactionDelegation.workspaceId', '', 'live', undefined, undefined],
             ['teamsReactionDelegation.dispatcherSkill', '', 'live', undefined, undefined],
-        ]);
+        ]));
         expect(uiDefs.filter(d => /^features\.teams/.test(d.key)).map(d => d.key).sort())
             .toEqual(teamsDefs.filter(d => d.key.startsWith('features.')).map(d => d.key).sort());
         expect(uiDefs.filter(d => getFeatureSettingTab(d) === 'integrations').some(d => /teams/i.test(d.key))).toBe(false);
@@ -1342,7 +1347,7 @@ describe('feature toggle settings-tab placement', () => {
     // runtime flags or badges, and no browser setting may stay elsewhere.
     it('keeps exactly the browser settings on the Browser page with unchanged contracts', () => {
         const browserDefs = uiDefs.filter(d => getFeatureSettingTab(d) === 'browser');
-        expect(browserDefs.map(d => [d.key, d.ui!.group, d.default, d.absentFallback, d.runtime, d.runtimeFlag, d.ui!.badge, d.ui!.testId])).toEqual([
+        expect(sortRowsByKey(browserDefs.map(d => [d.key, d.ui!.group, d.default, d.absentFallback, d.runtime, d.runtimeFlag, d.ui!.badge, d.ui!.testId]))).toEqual(sortRowsByKey([
             ['browserControl.enabled', 'browserAutomation', false, undefined, 'live', 'browserControlEnabled', 'experimental', 'toggle-browser-control-enabled'],
             ['browserControl.framesEnabled', 'browserAutomation', true, undefined, 'live', 'browserFrameControlEnabled', 'experimental', 'toggle-browser-frame-control-enabled'],
             ['browserControl.richPasteEnabled', 'browserAutomation', true, undefined, 'live', 'browserRichPasteEnabled', 'experimental', 'toggle-browser-rich-paste-enabled'],
@@ -1358,7 +1363,7 @@ describe('feature toggle settings-tab placement', () => {
             ['features.browserFavorites', 'browserPages', false, undefined, 'live', 'browserFavoritesEnabled', 'experimental', 'toggle-browser-favorites-enabled'],
             ['features.browserSearchEngine', 'browserPages', 'off', undefined, 'live', 'browserSearchEngine', undefined, 'select-browser-search-engine'],
             ['features.sensitiveInput', 'browserAutomation', false, undefined, 'live', undefined, 'experimental', 'toggle-sensitive-input-enabled'],
-        ]);
+        ]));
         expect(getFeatureCardSettings('browserAutomation').map(d => d.key)).toEqual(['browserControl.enabled', 'browserControl.framesEnabled', 'browserControl.richPasteEnabled', 'browserControl.backgroundEnabled', 'browserControl.navigationApprovalEnabled', 'browserControl.humanTakeoverEnabled', 'browserControl.cursorOverlayEnabled', 'browserControl.demoRecordingEnabled', 'browserControl.annotationEnabled', 'features.sensitiveInput']);
         expect(getAdminSettingDefinition('browserControl.framesEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');
         expect(getAdminSettingDefinition('browserControl.backgroundEnabled')?.ui?.dependsOn).toBe('browserControl.enabled');

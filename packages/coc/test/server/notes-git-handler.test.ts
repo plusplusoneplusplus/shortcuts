@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
 import { execGitAsync } from '@plusplusoneplusplus/forge/git';
 import type { ExecutionServer } from '../../src/server/types';
 import { writeRepoPreferences, readRepoPreferences } from '../../src/server/preferences-handler';
@@ -81,7 +81,7 @@ describe('Notes Git Handler', { timeout: 60_000 }, () => {
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir });
         return server;
     }

@@ -9,8 +9,6 @@ import { createE2EMockSDKService } from './fixtures/mock-ai';
 const { createExecutionServer } = require('../../dist/server/index');
 const { SqliteProcessStore } = require('@plusplusoneplusplus/forge');
 
-test.use({ processStoreBackend: 'sqlite' });
-
 test('exclusive writer create/edit/settings, authoritative rejection, handoff and saved-conflict warning', async ({ page, serverUrl, dataDir }, testInfo) => {
     test.setTimeout(90_000);
     const errors: string[] = [];
