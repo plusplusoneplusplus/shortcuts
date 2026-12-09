@@ -10,6 +10,7 @@ import type { DiscoveredCanvasExtension } from '../../../src/server/canvas-exten
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { buildMemoryV2Addon } from '../../../src/server/executors/memory-v2-addon';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
+import { safeRmSync } from '../../helpers/safe-rm';
 import { executeCanvasTool, getCanvasTools } from '../../../src/server/canvas-extensions/tools';
 import type { OwnerScriptRunner } from '../../../src/server/executors/owner-script-runner';
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -66,7 +67,7 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
         router.dispose();
         store.close();
         sdk.resetAll();
-        await fs.rm(root, { recursive: true, force: true });
+        safeRmSync(root);
     });
 
     const invoke = (actionName: string, input?: Record<string, unknown>) =>
