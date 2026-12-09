@@ -2,15 +2,6 @@
 
 Follow [root guidance](../../AGENTS.md). Load [coc-knowledge](../../.github/skills/coc-knowledge/SKILL.md) before changes. Paths are package-relative. Demo contracts: [browser-demos.md](../../.github/skills/coc-knowledge/references/browser-demos.md).
 
-## Core rules
-
-- **Ownership:** settings, profiles, and history are installation-wide. Control is scoped to the exact owner, workspace, view, and session. Electron is default; WebView2 is Windows x64 opt-in. Engine changes affect new views; confirmed cleanup preserves other engines and previews.
-- **Isolation:** sandbox webviews with exact-source, owner-bound, single-use attachments and main-validated file paths. Keep debugger transport in main. HTML previews and extension guests use isolated sessions, stay outside URL history/control, and survive workspace remounts.
-- **History:** main records committed URL navigation, including popups. Titles and replay cannot create entries. Serialize atomic saves, expose failures, drain on shutdown, and restrict IPC to registered SPA main frames.
-- **Input:** serialize complete sequences per view with cancellation and bounded execution; finish dispatched releases. Background work must not steal focus or selection. Screen-required actions wait for the user with deadlines paused. Frame refs expire with document changes; unsupported runtimes fail without weakening security.
-- **Consent:** clipboard replacement requires consent. Site approval gates agent main-frame navigation and redirects; the server owns temporary and persistent decisions. Approval waits pause deadlines; cancellation denies pending loads. Human takeover pauses one turn in memory; return validates fresh context. Never replay unknown input outcomes or persist handoff sessions.
-- **Upgrades:** manual downloads stay independent of auto-update, match release/platform/architecture, and open through validated system-browser URLs. Windows installer helpers must survive shutdown and have real-process regression coverage.
-
 ## Browser
 
 - Installed extension guests accept only saved canvas IDs through the trusted local SPA bridge. Reload uses the fixed local server to retire the exact conversation/extension runtime and replace the guest; preserve saved input, reject stale replies, and keep other workspace/conversation runtimes intact.
