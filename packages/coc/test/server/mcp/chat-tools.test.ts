@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { CocApiError, CocNetworkError } from '@plusplusoneplusplus/coc-client';
-import { createChatToolsServer, type ChatToolsClient } from '../../../src/server/mcp/chat-tools';
+import { createChatToolsServer, type ChatToolsClient, type ChatToolsOptions } from '../../../src/server/mcp/chat-tools';
 
 function apiError(status: number, message = `HTTP ${status}`): CocApiError {
     return new CocApiError({ message, status, statusText: '', url: 'http://127.0.0.1:4000/api/x' });
@@ -36,8 +36,8 @@ function proc(id: string, status: string): any {
 let client: Client | undefined;
 afterEach(async () => { await client?.close(); client = undefined; });
 
-async function connect(api: ChatToolsClient): Promise<Client> {
-    const server = createChatToolsServer(api, { pollIntervalMs: 1 });
+async function connect(api: ChatToolsClient, options: ChatToolsOptions = {}): Promise<Client> {
+    const server = createChatToolsServer(api, { pollIntervalMs: 1, ...options });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     client = new Client({ name: 'test', version: '1.0.0' });
@@ -45,8 +45,8 @@ async function connect(api: ChatToolsClient): Promise<Client> {
     return client;
 }
 
-async function call(api: ChatToolsClient, name: string, args: Record<string, unknown> = {}) {
-    const c = await connect(api);
+async function call(api: ChatToolsClient, name: string, args: Record<string, unknown> = {}, options: ChatToolsOptions = {}) {
+    const c = await connect(api, options);
     const result = await c.callTool({ name, arguments: args }) as { content: Array<{ text: string }>; isError?: boolean };
     const text = result.content[0].text;
     return { isError: result.isError === true, text, json: result.isError ? undefined : JSON.parse(text) };
@@ -67,7 +67,10 @@ describe('CoC MCP chat tools', () => {
 
     it('list_workspaces returns id, name and root path only', async () => {
         const { json } = await call(makeClient(), 'list_workspaces');
-        expect(json).toEqual([{ id: 'ws1', name: 'Repo', rootPath: '/repo' }]);
+        expect(json).toEqual({
+            workspaces: [{ id: 'ws1', name: 'Repo', rootPath: '/repo', server: 'local' }],
+            servers: [{ server: 'local', online: true }],
+        });
     });
 
     it('start_chat enqueues a chat task and returns its chatId', async () => {
@@ -176,5 +179,126 @@ describe('CoC MCP chat tools', () => {
         const result = await call(api, 'list_workspaces');
         expect(result.isError).toBe(true);
         expect(result.text).toContain('Is the CoC server running');
+    });
+});
+
+describe('CoC MCP chat tools on remote CoC servers', () => {
+    const B = 'remote:srv-b:';
+
+    function remoteClient(): ChatToolsClient {
+        const remote = makeClient({
+            workspaces: { list: vi.fn(async () => ({ workspaces: [{ id: 'wsB', name: 'B repo', rootPath: '/b' }] })) },
+            processes: {
+                list: vi.fn(async () => ({ processes: [{ ...proc('queue_t9', 'running'), metadata: { workspaceId: 'wsB' } }], total: 1, limit: 20, offset: 0 })),
+                get: vi.fn(async () => ({ process: { ...proc('queue_t9', 'completed'), metadata: { workspaceId: 'wsB' } }, children: [], total: 1 })),
+                search: vi.fn(async () => ({ results: [{ processId: 'p9', processTitle: 'Found', processStatus: 'completed', workspaceId: 'wsB', snippet: 's' }], total: 1, query: 'x', limit: 20, offset: 0 })),
+            },
+            queue: { enqueue: vi.fn(async () => ({ task: { id: 't9', status: 'queued' } })) },
+        });
+        return remote;
+    }
+
+    function setup() {
+        const local = makeClient();
+        const b = remoteClient();
+        const options: ChatToolsOptions = {
+            getRemotes: () => [
+                { id: 'srv-b', name: 'B', client: b },
+                { id: 'srv-c', name: 'C' },
+            ],
+        };
+        return { local, b, options };
+    }
+
+    it('list_workspaces adds remote workspaces one level deep and reports offline servers', async () => {
+        const { local, b, options } = setup();
+        const { json } = await call(local, 'list_workspaces', {}, options);
+        expect(json).toEqual({
+            workspaces: [
+                { id: 'ws1', name: 'Repo', rootPath: '/repo', server: 'local' },
+                { id: `${B}wsB`, name: 'B repo', server: 'B' },
+            ],
+            servers: [
+                { server: 'local', online: true },
+                { server: 'B', serverId: 'srv-b', online: true },
+                { server: 'C', serverId: 'srv-c', online: false },
+            ],
+        });
+        expect(b.workspaces.list).toHaveBeenCalledTimes(1);
+    });
+
+    it('list_workspaces marks a remote offline when it fails or times out', async () => {
+        const local = makeClient();
+        const failing = makeClient({ workspaces: { list: vi.fn(async () => { throw new Error('down'); }) } });
+        const hanging = makeClient({ workspaces: { list: vi.fn(() => new Promise<never>(() => {})) } });
+        const { json } = await call(local, 'list_workspaces', {}, {
+            remoteListTimeoutMs: 20,
+            getRemotes: () => [{ id: 'f', name: 'F', client: failing }, { id: 'h', name: 'H', client: hanging }],
+        });
+        expect(json.workspaces).toEqual([{ id: 'ws1', name: 'Repo', rootPath: '/repo', server: 'local' }]);
+        expect(json.servers.slice(1)).toEqual([
+            { server: 'F', serverId: 'f', online: false },
+            { server: 'H', serverId: 'h', online: false },
+        ]);
+    });
+
+    it('start_chat on a remote workspace enqueues there and returns a remote chatId', async () => {
+        const { local, b, options } = setup();
+        const { json } = await call(local, 'start_chat', { prompt: 'Fix it', workspaceId: `${B}wsB` }, options);
+        expect(json).toEqual({ chatId: `${B}queue_t9`, status: 'queued' });
+        expect(b.queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ workspaceId: 'wsB' }) }));
+        expect(local.queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('list_chats on a remote workspace qualifies chat and workspace ids', async () => {
+        const { local, b, options } = setup();
+        const { json } = await call(local, 'list_chats', { workspaceId: `${B}wsB` }, options);
+        expect(json).toEqual([expect.objectContaining({ chatId: `${B}queue_t9`, workspaceId: `${B}wsB`, status: 'running' })]);
+        expect(b.processes.list).toHaveBeenCalledWith(expect.objectContaining({ workspace: 'wsB' }));
+        expect(local.processes.list).not.toHaveBeenCalled();
+    });
+
+    it('list_chats without a workspace stays local', async () => {
+        const { local, b, options } = setup();
+        await call(local, 'list_chats', {}, options);
+        expect(local.processes.list).toHaveBeenCalledWith(expect.objectContaining({ workspace: undefined }));
+        expect(b.processes.list).not.toHaveBeenCalled();
+    });
+
+    it('get_chat, send_chat_message and cancel_chat route a remote chatId to its server', async () => {
+        const { local, b, options } = setup();
+        const got = await call(local, 'get_chat', { chatId: `${B}queue_t9` }, options);
+        expect(got.json).toMatchObject({ chatId: `${B}queue_t9`, workspaceId: `${B}wsB`, status: 'completed' });
+        expect(b.processes.listTurns).toHaveBeenCalledWith('queue_t9', { limit: 2 });
+
+        const sent = await call(local, 'send_chat_message', { chatId: `${B}queue_t9`, message: 'more' }, options);
+        expect(sent.json).toEqual({ chatId: `${B}queue_t9`, delivery: 'queued' });
+        expect(b.processes.sendMessage).toHaveBeenCalledWith('queue_t9', { content: 'more' });
+
+        const cancelled = await call(local, 'cancel_chat', { chatId: `${B}queue_t9` }, options);
+        expect(cancelled.json).toEqual({ chatId: `${B}queue_t9`, cancelled: true });
+        expect(b.queue.cancel).toHaveBeenCalledWith('t9', undefined);
+
+        expect(local.processes.get).not.toHaveBeenCalled();
+        expect(local.processes.sendMessage).not.toHaveBeenCalled();
+        expect(local.queue.cancel).not.toHaveBeenCalled();
+    });
+
+    it('search_chats on a remote workspace qualifies results', async () => {
+        const { local, b, options } = setup();
+        const { json } = await call(local, 'search_chats', { query: 'x', workspaceId: `${B}wsB` }, options);
+        expect(json).toEqual([{ chatId: `${B}p9`, title: 'Found', status: 'completed', workspaceId: `${B}wsB`, snippet: 's' }]);
+        expect(b.processes.search).toHaveBeenCalledWith({ q: 'x', workspace: 'wsB', limit: 20 });
+    });
+
+    it('reports unregistered and offline remote servers as tool errors', async () => {
+        const { local, options } = setup();
+        const unknown = await call(local, 'get_chat', { chatId: 'remote:nope:queue_t1' }, options);
+        expect(unknown).toMatchObject({ isError: true });
+        expect(unknown.text).toContain("'nope' is not registered");
+        const offline = await call(local, 'start_chat', { prompt: 'x', workspaceId: 'remote:srv-c:wsC' }, options);
+        expect(offline).toMatchObject({ isError: true });
+        expect(offline.text).toContain('"C" is offline');
+        expect(local.queue.enqueue).not.toHaveBeenCalled();
     });
 });

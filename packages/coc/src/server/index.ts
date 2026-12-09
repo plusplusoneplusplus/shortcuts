@@ -83,7 +83,7 @@ import { SyncEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { ContainerLinkClient } from './container-link/container-client';
 import { registerContainerLinkRoutes } from './container-link/container-link-routes';
-import { createMcpRequestHandler, createLoopbackChatToolsClient } from './mcp/mcp-routes';
+import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
 import { NotesSearchService } from './notes/notes-search-service';
 import { onRepoPreferencesChanged } from './preferences/repository';
 import { createDecisionService } from './decisions/decision-service';
@@ -882,7 +882,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     let localBaseUrl = formatLocalBaseUrl(host, port);
     const routes: Route[] = [];
-    const { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, codaReady, sentinelRefrainsShutdown, teamsIc3OwnCommands, teamsReactions, canvasMutations } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, codaReady, sentinelRefrainsShutdown, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1024,6 +1024,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const handleMcp = createMcpRequestHandler({
         isEnabled: () => options.mcp === true || runtimeConfigService.config.features.mcpServer === true,
         getClient: createLoopbackChatToolsClient(() => localBaseUrl),
+        getRemotes: createRemoteChatToolsSource(remoteServerRuntime),
     });
     const server = http.createServer((req, res) => {
         if (!handleMcp(req, res)) {

@@ -13,7 +13,8 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { isLoopbackOrigin } from '../shared/cors';
 import { getServerLogger } from '../logging/server-logger';
-import { createChatToolsServer, type ChatToolsClient } from './chat-tools';
+import type { RemoteServerSource } from '../servers/workspace-directory';
+import { createChatToolsServer, type ChatToolsClient, type ChatToolsRemote } from './chat-tools';
 
 export const MCP_PATH = '/mcp';
 
@@ -22,6 +23,8 @@ export interface McpRouteOptions {
     isEnabled: () => boolean;
     /** Client the tools use to reach this server's REST API. */
     getClient: () => ChatToolsClient;
+    /** Registered remote CoC servers whose workspaces the tools also expose. */
+    getRemotes?: () => ChatToolsRemote[];
 }
 
 /**
@@ -35,6 +38,31 @@ export function createMcpRequestHandler(options: McpRouteOptions): (req: http.In
         if (pathname !== MCP_PATH) {return false;}
         void handleMcpRequest(req, res, options);
         return true;
+    };
+}
+
+/**
+ * Map registered remote servers to chat-tool remotes, each with a `CocClient`
+ * aimed at its current effective URL (cached per URL). Listing never connects
+ * an idle tunnel; such a server has no client and reports offline.
+ */
+export function createRemoteChatToolsSource(source: RemoteServerSource): () => ChatToolsRemote[] {
+    const clients = new Map<string, CocClient>();
+    return () => {
+        const servers = source.list();
+        const live = new Set(servers.map(server => server.effectiveUrl).filter((url): url is string => !!url));
+        for (const url of clients.keys()) {
+            if (!live.has(url)) {clients.delete(url);}
+        }
+        return servers.map(server => {
+            const baseUrl = server.effectiveUrl;
+            let client: CocClient | undefined;
+            if (baseUrl) {
+                client = clients.get(baseUrl) ?? new CocClient({ baseUrl });
+                clients.set(baseUrl, client);
+            }
+            return { id: server.id, name: server.label || server.id, client };
+        });
     };
 }
 
@@ -68,7 +96,7 @@ async function handleMcpRequest(req: http.IncomingMessage, res: http.ServerRespo
         return;
     }
 
-    const server = createChatToolsServer(options.getClient());
+    const server = createChatToolsServer(options.getClient(), { getRemotes: options.getRemotes });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
         void transport.close();
