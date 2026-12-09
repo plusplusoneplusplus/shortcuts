@@ -129,8 +129,8 @@ When an answer resumes the loop, the next iteration receives a `<human_answers>`
 before `<goal>` containing the prior context, indexed question/answer pairs, and optional
 note. It is a fresh iteration task and session; no live model session is retained.
 
-See `docs/spec-slices.md` for the slice template, decision-tagging convention, and
-ready-for-Ralph checklist the bundled `grill-me` skill produces.
+The bundled `grill-me` skill (`packages/forge/resources/bundled-skills/grill-me/SKILL.md`) defines the
+slice template, decision-tagging convention, and ready-for-Ralph checklist.
 
 ## Manual Verification Only Guard
 

@@ -20,17 +20,6 @@
     "typescript.tsc.autoDetect": "off",
     "npm.packageManager": "npm",
     "extensions.ignoreRecommendations": true,
-    "chat.promptFilesRecommendations": {
-        "speckit.constitution": true,
-        "speckit.specify": true,
-        "speckit.plan": true,
-        "speckit.tasks": true,
-        "speckit.implement": true
-    },
-    "chat.tools.terminal.autoApprove": {
-        ".specify/scripts/bash/": true,
-        ".specify/scripts/powershell/": true
-    },
     "rust-analyzer.linkedProjects": [
         "packages/coc-native/rust/Cargo.toml"
     ]

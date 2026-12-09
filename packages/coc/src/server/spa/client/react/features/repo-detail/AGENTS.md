@@ -52,4 +52,4 @@ Call `useWorkspaceDock` once per workspace view. `workspaceId` is panel scope (s
 
 ## Tests
 
-`node scripts/run-vitest.mjs` on the explorer, Quick Open, content-search, RepoTabStrip, and `test/spa/react/workspace-right-dock/` files. Source-mirror tests (`TreeNode.test.ts`, `QuickOpen.test.ts`, `ExplorerPanel.persist.test.ts`) must be updated with the source they mirror.
+`node scripts/run-vitest.mjs` on the explorer, Quick Open, content-search, RepoTabStrip, and `test/spa/react/workspace-right-dock/` files.
