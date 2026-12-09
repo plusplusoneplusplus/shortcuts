@@ -15,7 +15,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore, ProcessIndexEntry, StoredProcessEntry } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import {
     readJsonFile,
     serializeProcessToRow,
@@ -137,11 +136,6 @@ export async function migrateProcessHistoryIfNeeded(
     const noOp: ProcessMigrationResult = {
         migrated: false, workspaceCount: 0, processCount: 0, turnCount: 0, errors: [],
     };
-
-    // Only migrate when using SQLite backend
-    if (!(store instanceof SqliteProcessStore)) {
-        return noOp;
-    }
 
     const reposDir = path.join(dataDir, 'repos');
     if (!fs.existsSync(reposDir)) {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createRepoGroup, readRepoGroup, resolveRepoGroupMembers, updateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { APIError } from '../../src/server/errors';
 import { getRepoGroupAccess } from '../../src/server/workspaces/repo-group-exclusive-writer';
@@ -10,13 +10,13 @@ import { buildRepoGroupAccessPolicy } from '../../src/server/workspaces/repo-gro
 
 describe('repo-group exclusive writer admission', () => {
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let root: string;
     const enabled = { exclusiveWriter: true };
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'group-writer-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         root = path.join(dataDir, 'checkouts', 'repo');
         fs.mkdirSync(root, { recursive: true });
         await store.registerWorkspace({ id: 'repo', name: 'Repo', rootPath: root });
@@ -291,7 +291,7 @@ describe('repo-group exclusive writer admission', () => {
         const clone = await create('Clone group', undefined, ['clone']);
         expect(readRepoGroup(dataDir, clone.id)?.readOnlyMembers).toBeUndefined();
         const otherDir = path.join(dataDir, 'other-server');
-        const otherStore = new FileProcessStore({ dataDir: otherDir });
+        const otherStore = new SqliteProcessStore({ dbPath: ':memory:' });
         await otherStore.registerWorkspace({ id: 'repo', name: 'Repo', rootPath: root });
         const other = await createRepoGroup(otherDir, otherStore, { name: 'Other', members: ['repo'] }, enabled);
         expect(readRepoGroup(otherDir, other.id)?.readOnlyMembers).toBeUndefined();

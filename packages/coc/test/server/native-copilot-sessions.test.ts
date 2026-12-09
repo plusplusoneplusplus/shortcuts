@@ -11,7 +11,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { NativeDatabase as DatabaseConstructor } from '@plusplusoneplusplus/coc-native';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, AIProcessStatus } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '../../src/server/types';
 import {
@@ -699,7 +699,7 @@ describe('Native Copilot session routes', () => {
     });
 
     async function startServer(options: { enabled?: boolean } = {}): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({
             port: 0,
             host: 'localhost',

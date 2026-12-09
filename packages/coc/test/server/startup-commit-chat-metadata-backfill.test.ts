@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { initializeDatabase, FileProcessStore } from '@plusplusoneplusplus/forge';
+import { initializeDatabase, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import {
     backfillCommitChatMetadata,
     backfillCommitChatMetadataIfNeeded,
@@ -163,7 +163,7 @@ describe('backfillCommitChatMetadataIfNeeded', () => {
     });
 
     it('leaves legacy file-backed processes unchanged rather than parsing prompts', async () => {
-        const store = new FileProcessStore(dataDir);
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         await store.addProcess({
             id: 'queue_file-task',
             type: 'chat',

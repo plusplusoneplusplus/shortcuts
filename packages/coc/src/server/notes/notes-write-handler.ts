@@ -10,7 +10,6 @@
 
 import * as url from 'url';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { loadNativeNotesFs, toNotesFsError } from '@plusplusoneplusplus/coc-native';
 import { sendJSON, sendError } from '../core/api-handler';
 import { resolveWorkspaceOrFail, parseBodyOrReject } from '../shared/handler-utils';
@@ -51,18 +50,14 @@ export function registerNotesWriteRoutes(
     dataDir: string,
 ): void {
     // Resolve the per-note chat binding store once. Bindings live in the
-    // shared `processes.db`, so the SQLite-backed process store exposes the
-    // database handle we need. With other backends (or in tests without a
-    // SQLite store) we leave the cascade disabled — rename/delete still
-    // succeed for the filesystem operation; only the binding row is not
-    // touched.
+    // process store's database. If it cannot be opened the cascade is
+    // disabled: rename/delete still succeed on disk; only the binding row is
+    // not touched.
     let bindingStore: NoteChatBindingStore | null = null;
-    if (store instanceof SqliteProcessStore) {
-        try {
-            bindingStore = new NoteChatBindingStore(store.getDatabase());
-        } catch {
-            bindingStore = null;
-        }
+    try {
+        bindingStore = new NoteChatBindingStore(store.getDatabase());
+    } catch {
+        bindingStore = null;
     }
 
     // ------------------------------------------------------------------

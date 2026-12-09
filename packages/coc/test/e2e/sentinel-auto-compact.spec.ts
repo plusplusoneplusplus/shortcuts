@@ -12,7 +12,6 @@ import type { Locator, Page, Route } from '@playwright/test';
 
 const LIMIT = 922_000;
 // The dashboard's seen-state routes require the product's SQLite store.
-test.use({ processStoreBackend: 'sqlite' });
 
 async function setup(serverUrl: string, dataDir: string, prefix: string, mode: 'sentinel' | 'ask') {
     const rootPath = fs.mkdtempSync(path.join(dataDir, `e2e-sac-${prefix}-`));

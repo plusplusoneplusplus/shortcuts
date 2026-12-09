@@ -6,8 +6,6 @@ import { request, seedQueueTask, seedWorkspace } from './fixtures/seed';
 const PNG_BASE64 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-test.use({ processStoreBackend: 'sqlite' });
-
 test('assistant image links render a decoded image instead of base64 source text', async ({
     page, serverUrl, dataDir, mockAI,
 }, testInfo) => {

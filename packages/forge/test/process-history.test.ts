@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import {
-    FileProcessStore, SqliteProcessStore, PAGE_TURNS, HistoryAwareProcessMap,
+    SqliteProcessStore, PAGE_TURNS, HistoryAwareProcessMap,
     type AIProcess, type ConversationTurn, type ProcessStore,
 } from '../src/index';
 import { initializeDatabase } from '../src/sqlite-schema';
@@ -27,18 +27,17 @@ function processFixture(count = 200): AIProcess {
     };
 }
 
-async function createStore(kind: 'sqlite' | 'file'): Promise<ProcessStore> {
+async function createStore(): Promise<ProcessStore> {
     const directory = await fs.mkdtemp(path.join(process.cwd(), '.history-test-'));
     directories.push(directory);
-    if (kind === 'file') return new FileProcessStore({ dataDir: directory });
     const store = new SqliteProcessStore({ dbPath: path.join(directory, 'processes.db') });
     stores.push(store);
     return store;
 }
 
-describe.each(['sqlite', 'file'] as const)('%s history pages', kind => {
+describe('sqlite history pages', () => {
     it('pages 200 turns without duplicates and preserves the full response shape', async () => {
-        const store = await createStore(kind);
+        const store = await createStore();
         await store.addProcess(processFixture());
         const full = await store.getProcess('history');
         const page = (await store.getProcessHistory('history', 'ws-a'))!;
@@ -60,7 +59,7 @@ describe.each(['sqlite', 'file'] as const)('%s history pages', kind => {
     });
 
     it('extends an assistant boundary by its immediate user, including the maximum limit', async () => {
-        const store = await createStore(kind);
+        const store = await createStore();
         await store.addProcess(processFixture(202));
         const page = (await store.getProcessHistory('history', 'ws-a', { limit: 30, beforeTurnIndex: 201 }))!.page;
         expect(page.turns).toHaveLength(31);
@@ -73,7 +72,7 @@ describe.each(['sqlite', 'file'] as const)('%s history pages', kind => {
     });
 
     it.each([0, 1, 5])('handles short history of %s turns and empty cursors', async count => {
-        const store = await createStore(kind);
+        const store = await createStore();
         await store.addProcess(processFixture(count));
         const latest = (await store.getProcessHistory('history'))!.page;
         expect(latest.turns).toHaveLength(count);
@@ -84,7 +83,7 @@ describe.each(['sqlite', 'file'] as const)('%s history pages', kind => {
     });
 
     it('uses exact owners including the empty workspace and rejects unknown processes', async () => {
-        const store = await createStore(kind);
+        const store = await createStore();
         await store.addProcess(processFixture(2));
         expect(await store.getProcessHistory('history', 'ws-b')).toBeUndefined();
         expect(await store.getProcessHistory('history', '')).toBeUndefined();
@@ -93,7 +92,7 @@ describe.each(['sqlite', 'file'] as const)('%s history pages', kind => {
     });
 
     it('finds an ownerless process without a workspace hint, as getProcess does', async () => {
-        const store = await createStore(kind);
+        const store = await createStore();
         const { workspaceId: _owner, ...metadata } = processFixture(2).metadata!;
         await store.addProcess({ ...processFixture(2), metadata });
         expect(await store.getProcess('history')).toBeDefined();
@@ -108,12 +107,12 @@ describe.each(['sqlite', 'file'] as const)('%s history pages', kind => {
         { limit: 0 }, { limit: -1 }, { limit: 201 }, { limit: 1.5 }, { limit: NaN }, { limit: Infinity },
         { beforeTurnIndex: -1 }, { beforeTurnIndex: 0.5 }, { beforeTurnIndex: Number.MAX_SAFE_INTEGER + 1 },
     ])('validates options %j', async options => {
-        const store = await createStore(kind);
+        const store = await createStore();
         await expect(store.getProcessHistory('history', undefined, options)).rejects.toThrow(RangeError);
     });
 
     it('keeps appends, streaming writes and finalization stable; edits, truncation and compaction invalidate', async () => {
-        const store = await createStore(kind);
+        const store = await createStore();
         await store.addProcess(processFixture(2));
         const revision = async () => (await store.getProcessHistory('history'))!.page.historyRevision;
         await store.appendConversationTurn('history', turnIndex => ({
@@ -142,14 +141,10 @@ describe.each(['sqlite', 'file'] as const)('%s history pages', kind => {
         expect(await revision()).toBe(truncated);
         await store.updateProcess('history', { metadata: { ...metadata, compaction: { state: 'completed', priorStatus: 'completed', completedAt: '2026-01-01' } } });
         expect(await revision()).toBeGreaterThan(truncated);
-        if (kind === 'file') {
-            const reopened = new FileProcessStore({ dataDir: directories.at(-1)! });
-            expect((await reopened.getProcessHistory('history'))!.page.historyRevision).toBe(await revision());
-        }
     });
 
     it('distinguishes an explicit live-turn edit from ordinary streaming and rolls back failed replacement', async () => {
-        const store = await createStore(kind);
+        const store = await createStore();
         await store.addProcess(processFixture(2));
         await store.upsertStreamingTurn('history', 'draft', true);
         await store.updateTurnContent('history', 2, 'edited draft');

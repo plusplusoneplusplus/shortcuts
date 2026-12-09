@@ -9,7 +9,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
@@ -40,7 +40,7 @@ function getJSON(url: string): Promise<{ status: number; body: string }> {
 describe('Queued process synthetic response', () => {
     let server: http.Server | undefined;
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let baseUrl: string;
 
     async function startWithBridge(bridge: QueueExecutorBridge): Promise<void> {
@@ -59,7 +59,7 @@ describe('Queued process synthetic response', () => {
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'queued-process-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
     });
 
     afterEach(async () => {

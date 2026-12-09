@@ -3,7 +3,6 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import {
-    FileProcessStore,
     SqliteProcessStore,
     deserializeProcess,
     serializeProcess,
@@ -55,20 +54,16 @@ describe('bot control serialization', () => {
     });
 });
 
-describe.each(['sqlite', 'file'] as const)('%s bot control persistence', backend => {
+describe('sqlite bot control persistence', () => {
     let tmpDir: string;
-    let store: SqliteProcessStore | FileProcessStore;
+    let store: SqliteProcessStore;
 
     function openStore() {
-        return backend === 'sqlite'
-            ? new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') })
-            : new FileProcessStore({ dataDir: tmpDir });
+        return new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
     }
 
     function closeStore() {
-        if (store instanceof SqliteProcessStore) {
-            store.close();
-        }
+        store.close();
     }
 
     beforeEach(async () => {
@@ -150,11 +145,9 @@ describe.each(['sqlite', 'file'] as const)('%s bot control persistence', backend
         expect(summaries.entries.map(entry => entry.workspaceId)).toEqual(['ws-a', 'ws-a']);
         expect(fullRead).not.toHaveBeenCalled();
         expect(allRead).not.toHaveBeenCalled();
-        if (store instanceof SqliteProcessStore) {
-            store.pinProcess('managed', '2026-02-01T00:00:00Z');
-            expect(store.getPinnedProcesses('ws-a')[0].botControl).toEqual(botControl);
-            expect(store.getPinnedProcesses('ws-b')).toEqual([]);
-        }
+        store.pinProcess('managed', '2026-02-01T00:00:00Z');
+        expect(store.getPinnedProcesses('ws-a')[0].botControl).toEqual(botControl);
+        expect(store.getPinnedProcesses('ws-b')).toEqual([]);
     });
 
     it('keeps summary claims and releases current through repeated updates and reload', async () => {
@@ -163,10 +156,8 @@ describe.each(['sqlite', 'file'] as const)('%s bot control persistence', backend
         for (const botControl of [control('teams'), control('teams'), undefined]) {
             await store.updateProcess('managed', { metadata: { ...original.metadata!, botControl } });
             expect((await store.getProcessSummaries()).entries[0].botControl).toEqual(botControl);
-            if (store instanceof SqliteProcessStore) {
-                store.pinProcess('managed', '2026-02-01T00:00:00Z');
-                expect(store.getPinnedProcesses('ws-a')[0].botControl).toEqual(botControl);
-            }
+            store.pinProcess('managed', '2026-02-01T00:00:00Z');
+            expect(store.getPinnedProcesses('ws-a')[0].botControl).toEqual(botControl);
         }
         closeStore();
         store = openStore();

@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { FileProcessStore, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { ScheduleSnapshotRepository } from '../../src/server/schedule/schedule-snapshot-repository';
 import type { ScheduleSnapshot } from '../../src/server/storage/export-import-types';
 
@@ -103,7 +103,7 @@ describe('ScheduleSnapshotRepository', () => {
         });
 
         it('ignores schedule_runs for non-SQLite stores without throwing', () => {
-            const fileStore = new FileProcessStore({ dataDir });
+            const fileStore = new SqliteProcessStore({ dbPath: ':memory:' });
             writeYaml(path.join(dataDir, 'repos', 'repo-a', 'schedules', 's1.yaml'), { id: 's1' });
 
             const { snapshots } = repo.collect(dataDir, fileStore);
@@ -189,7 +189,7 @@ describe('ScheduleSnapshotRepository', () => {
         });
 
         it('returns 0 and is a no-op for non-SQLite stores', () => {
-            const fileStore = new FileProcessStore({ dataDir });
+            const fileStore = new SqliteProcessStore({ dbPath: ':memory:' });
             expect(repo.countScheduleRuns(fileStore)).toBe(0);
             expect(() => repo.deleteScheduleRuns(fileStore)).not.toThrow();
         });

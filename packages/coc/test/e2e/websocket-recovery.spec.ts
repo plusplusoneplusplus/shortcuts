@@ -19,7 +19,7 @@ import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
 
 // Import from compiled dist — Playwright doesn't transpile source TS
 const { createExecutionServer } = require('../../dist/server/index');
-const { FileProcessStore } = require('@plusplusoneplusplus/forge');
+const { SqliteProcessStore } = require('@plusplusoneplusplus/forge');
 
 // ============================================================================
 // Types
@@ -33,7 +33,7 @@ async function startServer(): Promise<{
     cleanup: () => Promise<void>;
 }> {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-e2e-ws-'));
-    const store = new FileProcessStore({ dataDir });
+    const store = new SqliteProcessStore({ dbPath: ':memory:' });
     const configPath = path.join(dataDir, 'config.yaml');
     fs.writeFileSync(configPath, E2E_SERVER_CONFIG_YAML);
     const server = await createExecutionServer({

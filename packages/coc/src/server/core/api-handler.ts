@@ -14,7 +14,7 @@ import * as url from 'url';
 import * as path from 'path';
 import * as fs from 'fs';
 import type { AIProcess, ProcessStore, ProcessFilter, AIProcessStatus, AIProcessType, TurnSource } from '@plusplusoneplusplus/forge';
-import { GitOpsStore, SqliteProcessStore, initializeDatabase, execGitAsync, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/forge';
+import { GitOpsStore, execGitAsync, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/forge';
 import { loadNativeGit, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { Attachment, CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { Route } from '../types';
@@ -278,15 +278,7 @@ export function registerApiRoutes(
         const gitOpsStore = new GitOpsStore({ dataDir: dataDir ?? undefined });
         gitOpsStore.markStaleRunningJobs().catch(() => {});
 
-        let resolvedDb: NativeDatabase;
-        if (db) {
-            resolvedDb = db;
-        } else if (store instanceof SqliteProcessStore) {
-            resolvedDb = store.getDatabase();
-        } else {
-            resolvedDb = new NativeDatabase(':memory:');
-            initializeDatabase(resolvedDb);
-        }
+        const resolvedDb = db ?? store.getDatabase();
 
         const ctx: ApiRouteContext = {
             routes,

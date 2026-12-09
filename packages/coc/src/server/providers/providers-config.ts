@@ -1,6 +1,6 @@
 /**
  * Read/write ~/.coc/providers.json for storing provider credentials.
- * Atomic write pattern: write to .tmp then rename (matches FileProcessStore pattern).
+ * Atomic write pattern: write to .tmp then rename.
  */
 
 import * as fs from 'fs/promises';

@@ -8,7 +8,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { createCleanupInfrastructure } from '../../../src/server/infrastructure/cleanup-infrastructure';
 import { OutputPruner } from '../../../src/server/processes/output-pruner';
@@ -33,11 +33,11 @@ function makeQueueFacade(): TaskQueueManager {
 
 describe('createCleanupInfrastructure', () => {
     let tmpDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
 
     beforeEach(async () => {
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cleanup-infra-test-'));
-        store = new FileProcessStore(tmpDir);
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
     });
 
     afterEach(async () => {
@@ -50,13 +50,6 @@ describe('createCleanupInfrastructure', () => {
 
         expect(result.outputPruner).toBeInstanceOf(OutputPruner);
         expect(result.staleDetector).toBeInstanceOf(StaleTaskDetector);
-    });
-
-    it('wires store.onPrune for FileProcessStore', () => {
-        const queueFacade = makeQueueFacade();
-        createCleanupInfrastructure(store, tmpDir, queueFacade);
-
-        expect(store.onPrune).toBeTypeOf('function');
     });
 
     it('staleDetector is started (timer is running)', () => {

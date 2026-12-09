@@ -2,13 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import {
-    computeWorkspaceId,
-    FileProcessStore,
-    SqliteProcessStore,
-    type AIProcess,
-    type WorkspaceInfo,
-} from '@plusplusoneplusplus/forge';
+import { computeWorkspaceId, SqliteProcessStore, type AIProcess, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { migrateWorkspaceIdsToV2IfNeeded } from '../../src/server/storage/startup-workspace-id-migration';
 
 function createTempDir(): string {
@@ -119,31 +113,6 @@ describe('migrateWorkspaceIdsToV2IfNeeded', () => {
         } finally {
             store.close();
         }
-    });
-
-    it('migrates file-backed workspace records, repo data, active index entries, and process files', async () => {
-        const store = new FileProcessStore({ dataDir });
-        const oldId = 'ws-legacy-file';
-        const rootPath = path.join(dataDir, 'repo');
-        const newId = computeWorkspaceId('raw-host-b', rootPath);
-        await store.registerWorkspace(makeWorkspace(oldId, rootPath));
-        await store.addProcess(makeProcess('p-file', oldId));
-        fs.writeFileSync(path.join(dataDir, 'repos', oldId, 'preferences.json'), '{"file":true}');
-
-        const result = await migrateWorkspaceIdsToV2IfNeeded(dataDir, store, 'raw-host-b');
-
-        expect(result).toEqual({ migrated: 1, renames: [{ oldId, newId }], conflicts: [] });
-        expect(fs.existsSync(path.join(dataDir, 'repos', oldId))).toBe(false);
-        expect(fs.readFileSync(path.join(dataDir, 'repos', newId, 'preferences.json'), 'utf8')).toBe('{"file":true}');
-        expect((await store.getWorkspaces()).map(w => w.id)).toEqual([newId]);
-        expect(await store.getProcess('p-file', oldId)).toBeUndefined();
-        expect((await store.getProcess('p-file', newId))?.metadata?.workspaceId).toBe(newId);
-
-        const index = JSON.parse(fs.readFileSync(path.join(dataDir, 'repos', newId, 'processes', 'index.json'), 'utf8')) as Array<{ workspaceId: string }>;
-        expect(index.every(entry => entry.workspaceId === newId)).toBe(true);
-        const stored = JSON.parse(fs.readFileSync(path.join(dataDir, 'repos', newId, 'processes', 'p-file.json'), 'utf8')) as { workspaceId: string; process: { metadata?: { workspaceId?: string } } };
-        expect(stored.workspaceId).toBe(newId);
-        expect(stored.process.metadata?.workspaceId).toBe(newId);
     });
 
     it('skips virtual and already-v2 workspaces', async () => {

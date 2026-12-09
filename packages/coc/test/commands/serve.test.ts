@@ -495,7 +495,7 @@ describe('Serve Command', () => {
     });
 
     // ========================================================================
-    // 13. FileProcessStore wired into createExecutionServer
+    // 13. SqliteProcessStore wired into createExecutionServer
     // ========================================================================
 
     describe('Process store wiring', () => {

@@ -7,12 +7,10 @@
  * synchronous writes to the shared processes.db.
  */
 
-import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { RepoQueueRegistry } from '@plusplusoneplusplus/forge';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { delegatedReviewReceipt } from '../delegation/delegated-job-reviews';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { initializeDatabase } from '@plusplusoneplusplus/forge';
 import { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { SqliteQueuePersistence } from '../queue/sqlite-queue-persistence';
 import { defaultIsExclusive } from '../queue/queue-executor-bridge';
@@ -43,8 +41,7 @@ export interface QueueInfrastructure {
  * Creates and wires up the queue infrastructure required by the execution
  * server. Persisted queue state is restored before returning.
  *
- * Uses the shared DB handle from SqliteProcessStore when available.
- * Uses an in-memory native SQLite database for non-SQLite test stores.
+ * Queue state lives in the process store's shared SQLite database.
  *
  * @param dataDir           - Root data directory (e.g. `~/.coc/`).
  * @param options           - Subset of ExecutionServerOptions relevant to the queue.
@@ -90,14 +87,7 @@ export function createQueueInfrastructure(
     getSentinelRefrainCommands?: ExecutorRuntimeCapabilities['getSentinelRefrainCommands'],
     getCanvasExtensionRuntime?: ExecutorRuntimeCapabilities['getCanvasExtensionRuntime'],
 ): QueueInfrastructure {
-    // Obtain SQLite DB handle: reuse from SqliteProcessStore, or create in-memory for tests.
-    let db: NativeDatabase;
-    if (store instanceof SqliteProcessStore) {
-        db = store.getDatabase();
-    } else {
-        db = new NativeDatabase(':memory:');
-        initializeDatabase(db);
-    }
+    const db = store.getDatabase();
 
     const registry = new RepoQueueRegistry({
         maxQueueSize: 0, // unlimited

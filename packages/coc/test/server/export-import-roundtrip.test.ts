@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { exportAllData, importData, DataWiper, EXPORT_SCHEMA_VERSION } from '@plusplusoneplusplus/coc-server';
 import type { CoCExportPayload, ImportOptions } from '@plusplusoneplusplus/coc-server';
 
@@ -50,12 +50,12 @@ function buildPayload(overrides: Partial<CoCExportPayload> = {}): CoCExportPaylo
 
 describe('Export/Import Round-Trip Fidelity — Section 8', () => {
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let wiper: DataWiper;
 
     beforeEach(async () => {
         dataDir = createTempDir();
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         wiper = new DataWiper(dataDir, store);
     });
 

@@ -18,7 +18,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore, FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type {
     ProcessIndexEntry,
     StoredProcessEntry,
@@ -113,14 +113,6 @@ describe('migrateProcessHistoryIfNeeded', () => {
     // ========================================================================
     // No-op paths
     // ========================================================================
-
-    it('is a no-op when store is FileProcessStore', async () => {
-        const fileStore = new FileProcessStore({ dataDir });
-        const result = await migrateProcessHistoryIfNeeded(dataDir, fileStore);
-        expect(result).toEqual({
-            migrated: false, workspaceCount: 0, processCount: 0, turnCount: 0, errors: [],
-        });
-    });
 
     it('is a no-op when repos/ directory does not exist', async () => {
         const result = await migrateProcessHistoryIfNeeded(dataDir, store);

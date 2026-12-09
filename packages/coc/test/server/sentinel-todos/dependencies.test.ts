@@ -179,7 +179,7 @@ describe('Sentinel dependency graph storage', () => {
         expect(store.get(owner).items.map(item => item.dependsOn)).toEqual([[], []]);
         store.setDependencies(owner, b.id, 1, [done(a.id)], 'user');
         const domain = createSentinelTodosDomain();
-        const context = { dataDir: database.dataDir, store: {} } as StorageSnapshotContext;
+        const context = { dataDir: database.dataDir, store: { getDatabase: () => database.db } } as unknown as StorageSnapshotContext;
         const result = { domains: {}, counts: {}, errors: [] };
         domain.executeWipe(context, [], result);
         expect(result.errors).toEqual([]);

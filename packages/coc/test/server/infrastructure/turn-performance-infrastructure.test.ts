@@ -1,16 +1,11 @@
 /**
- * Verifies the builder resolves the shared `processes.db` handle correctly:
- * - reuses the SqliteProcessStore handle (rows visible on the same DB)
- * - falls back to opening `processes.db` under dataDir for non-SQLite stores
- * - dispose closes only an owned handle
+ * Verifies the builder reuses the process store's database handle (rows are
+ * visible on the same DB) and that dispose leaves the borrowed handle open.
  */
 
-import { describe, it, expect, afterEach } from 'vitest';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
+import { describe, it, expect } from 'vitest';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { ProcessStore, TurnPerformanceEvent } from '@plusplusoneplusplus/forge';
+import type { TurnPerformanceEvent } from '@plusplusoneplusplus/forge';
 import { createTurnPerformanceInfrastructure } from '../../../src/server/infrastructure/turn-performance-infrastructure';
 
 function makeEvent(): TurnPerformanceEvent {
@@ -42,15 +37,6 @@ function makeEvent(): TurnPerformanceEvent {
 }
 
 describe('createTurnPerformanceInfrastructure', () => {
-    let tmpDir: string | undefined;
-
-    afterEach(() => {
-        if (tmpDir) {
-            fs.rmSync(tmpDir, { recursive: true, force: true });
-            tmpDir = undefined;
-        }
-    });
-
     it('reuses the SqliteProcessStore handle', () => {
         const store = new SqliteProcessStore({ dbPath: ':memory:' });
         const infra = createTurnPerformanceInfrastructure('/unused-data-dir', store);
@@ -67,18 +53,5 @@ describe('createTurnPerformanceInfrastructure', () => {
         // Dispose must not close the borrowed handle.
         infra.dispose();
         expect(() => store.getDatabase().prepare('SELECT 1').get()).not.toThrow();
-    });
-
-    it('opens processes.db under dataDir for non-SQLite stores and closes it on dispose', () => {
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'turn-perf-infra-'));
-        const nonSqliteStore = {} as unknown as ProcessStore;
-
-        const infra = createTurnPerformanceInfrastructure(tmpDir, nonSqliteStore);
-        expect(infra.turnPerformanceStore.record(makeEvent())).toBe(true);
-        expect(fs.existsSync(path.join(tmpDir, 'processes.db'))).toBe(true);
-
-        infra.dispose();
-        // The owned handle is closed: further writes fail safely (record → false).
-        expect(infra.turnPerformanceStore.record(makeEvent())).toBe(false);
     });
 });

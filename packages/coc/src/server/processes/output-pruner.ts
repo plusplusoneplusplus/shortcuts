@@ -6,7 +6,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { StoredProcessEntry, ProcessChangeCallback } from '@plusplusoneplusplus/forge';
+import type { ProcessChangeCallback } from '@plusplusoneplusplus/forge';
 
 async function getAllProcessIds(store: ProcessStore): Promise<Set<string>> {
     return new Set(await store.getProcessIds());
@@ -77,26 +77,6 @@ export class OutputPruner {
         } catch {
             // Ignore if already deleted or process not found
         }
-    }
-
-    /**
-     * Delete output files for multiple process entries.
-     * Uses rawStdoutFilePath from each entry's process object.
-     */
-    async deleteOutputFiles(entries: StoredProcessEntry[]): Promise<void> {
-        await Promise.all(entries.map(async (entry) => {
-            const filePath = entry.process.rawStdoutFilePath;
-            if (filePath) {
-                try { await fs.unlink(filePath); } catch { /* ignore */ }
-            }
-        }));
-    }
-
-    /**
-     * Handle pruned entries from FileProcessStore's onPrune callback.
-     */
-    handlePrunedEntries(entries: StoredProcessEntry[]): void {
-        this.deleteOutputFiles(entries).catch(() => {});
     }
 
     /**

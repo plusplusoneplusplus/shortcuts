@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { DELEGATED_JOBS_FILE } from '../../delegation/delegated-job-store';
 import { REMOTE_DELEGATION_REQUESTS_FILE } from '../../delegation/remote-delegation-request-store';
 import { REMOTE_DELEGATION_ADMISSIONS_FILE } from '../../delegation/remote-delegation-admission-store';
@@ -117,7 +117,7 @@ export function createSentinelMirrorOutboxDomain(): StorageSnapshotDomain<string
     };
 }
 
-function withLedgerDb(ctx: { dataDir: string; store: unknown }, requiredTables: readonly string[],
+function withLedgerDb(ctx: { store: ProcessStore }, requiredTables: readonly string[],
     use: (db: NativeDatabase) => void): void {
     const useIfInitialized = (db: NativeDatabase) => {
         const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>()
@@ -127,13 +127,7 @@ function withLedgerDb(ctx: { dataDir: string; store: unknown }, requiredTables: 
         if (missing.length) throw new Error(`Incomplete SQLite ledger schema: missing ${missing.join(', ')}`);
         use(db);
     };
-    if (ctx.store instanceof SqliteProcessStore) return useIfInitialized(ctx.store.getDatabase());
-    const file = path.join(ctx.dataDir, 'processes.db');
-    if (!fs.existsSync(file)) return;
-    const db = new NativeDatabase(file);
-    try {
-        useIfInitialized(db);
-    } finally { db.close(); }
+    useIfInitialized(ctx.store.getDatabase());
 }
 
 function createMachineLocalRepoFileDomain(id: string, ...filenames: string[]): StorageSnapshotDomain<string[]> {

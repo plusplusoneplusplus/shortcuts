@@ -16,7 +16,7 @@ import * as path from 'path';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { WebSocket } from 'ws';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 import { LanguageServerManager } from '../../../src/server/language-servers/manager';
 import { LanguageServerSession } from '../../../src/server/language-servers/session';
@@ -459,7 +459,7 @@ describe('language-server teardown on a composed execution server', () => {
         const workspaceRoot = tempDir('coc-lsp-teardown-server-repo-');
         fs.writeFileSync(path.join(workspaceRoot, 'notes.txt'), 'hello\n');
 
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         const server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir });
         let closed = false;
         const close = async (): Promise<void> => {
@@ -481,19 +481,20 @@ describe('language-server teardown on a composed execution server', () => {
             `${server.url.replace('http://', 'ws://')}/ws/language-server?workspaceId=${workspaceId}&editingSessionId=session-1`,
         );
         cleanups.push(() => { socket.close(); });
-        await new Promise<void>((resolve, reject) => {
-            socket.once('open', () => resolve());
-            socket.once('error', reject);
-        });
-        // The bridge registers its message handler only after it has read the
-        // workspace list, so an attach sent before the welcome is lost.
-        await new Promise<void>((resolve) => {
+        // Wait for the welcome before attaching. Listen before the socket
+        // opens, because the welcome can arrive in the same tick as 'open'.
+        const welcomed = new Promise<void>((resolve) => {
             socket.on('message', (raw: Buffer) => {
                 if (JSON.parse(raw.toString('utf-8')).type === 'lsp-welcome') {
                     resolve();
                 }
             });
         });
+        await new Promise<void>((resolve, reject) => {
+            socket.once('open', () => resolve());
+            socket.once('error', reject);
+        });
+        await welcomed;
         socket.send(JSON.stringify({ type: 'lsp-attach', requestId: 'r1', path: 'notes.txt' }));
         const pid = await readPid(pidFile);
         return { url: server.url, pid, close };

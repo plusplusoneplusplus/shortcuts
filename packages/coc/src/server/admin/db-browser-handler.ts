@@ -10,9 +10,8 @@ import type * as http from 'http';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../types';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { sendJSON, parseBody } from '../core/api-handler';
-import { APIError, badRequest, forbidden, handleAPIError, notFound } from '../errors';
+import { badRequest, forbidden, handleAPIError, notFound } from '../errors';
 import {
     deleteRow,
     deleteRowsBulk,
@@ -76,9 +75,6 @@ function parseSourceId(rawSourceId: string): DbBrowserSourceId {
 
 function resolveSource(sourceId: DbBrowserSourceId, _req: http.IncomingMessage, store: ProcessStore, dataDir: string): ResolvedDbSource {
     if (sourceId === 'process-db') {
-        if (!(store instanceof SqliteProcessStore)) {
-            throw new APIError(501, 'Database browser source "process-db" is only available with the SQLite store backend.', 'NOT_IMPLEMENTED');
-        }
         const dbPath = path.join(dataDir, 'processes.db');
         if (!fs.existsSync(dbPath)) return { metadata: PROCESS_DB_SOURCE, missing: true };
         const db = new NativeDatabase(dbPath);

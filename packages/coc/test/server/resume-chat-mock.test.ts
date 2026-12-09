@@ -5,7 +5,7 @@
  * Uses createMockProcessStore + vi.mock for getCopilotSDKService to avoid
  * flaky setTimeout dependencies. Placed in a separate file from
  * resume-chat.test.ts because vi.mock at module level would conflict with
- * the existing FileProcessStore-based describe blocks.
+ * the existing real-store describe blocks.
  *
  * Uses port 0 (OS-assigned) for test isolation.
  */

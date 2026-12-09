@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FileProcessStore, RepoQueueRegistry, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, RepoQueueRegistry, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { WhatsAppBindings } from '../../../src/server/messaging/whatsapp-bindings';
@@ -32,7 +32,7 @@ describe('WhatsApp answer relay through real multi-repo queues', () => {
 
     it('correlates terminal turns and quoted cross-workspace follow-ups without mirroring other chats', { timeout: 20_000 }, async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'whatsapp-relay-integration-'));
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         for (const [id, name] of [['ws-a', 'Alpha'], ['ws-b', 'Beta']]) {
             const rootPath = path.join(dataDir, id);
             fs.mkdirSync(rootPath);
