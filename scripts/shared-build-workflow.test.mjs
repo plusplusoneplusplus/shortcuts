@@ -406,6 +406,10 @@ function spaWorkspaceImports() {
 // Runtime resolution and build-time resolution are separate questions here, so
 // they need separate tests. This is the build-time one.
 test("build-shared builds every workspace package the SPA bundle imports", () => {
+    const buildClient = readFileSync(path.join(repoRoot, "packages", "coc", "scripts", "build-client.mjs"), "utf8");
+    const bundledFromSource = new Set(
+        [...buildClient.matchAll(/^\s*'(@plusplusoneplusplus\/[\w-]+)':\s*'\.\.\/[\w-]+\/src\//gm)].map((m) => m[1]),
+    );
     const built = new Set(
         [...buildShared.matchAll(/working-directory: packages\/([\w-]+)$/gm)].map((m) => m[1]),
     );
@@ -416,9 +420,10 @@ test("build-shared builds every workspace package the SPA bundle imports", () =>
         const manifest = JSON.parse(
             readFileSync(path.join(repoRoot, "packages", pkg, "package.json"), "utf8"),
         );
-        // A package served straight from src/ needs no build step.
+        // A package served straight from src/, by its main or by a build-client
+        // alias, needs no build step.
         const entry = manifest.main ?? "";
-        if (!entry.includes("dist")) continue;
+        if (!entry.includes("dist") || bundledFromSource.has(specifier)) continue;
 
         assert.ok(
             built.has(pkg),
