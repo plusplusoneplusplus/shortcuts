@@ -6,6 +6,13 @@
  * started here is a queued chat task whose process id is `queue_<taskId>`, and
  * the tools map between the two. Each tool is a thin proxy over CoC's own REST
  * API through `CocClient`, the same path `coc queue` uses.
+ *
+ * Remote CoC servers registered in this server's Servers view are exposed one
+ * level deep: their workspaces and chats carry ids of the form
+ * `remote:<serverId>:<id>` (the clone key the dashboard already uses), and a
+ * tool given such an id runs the same REST call against that server, then
+ * qualifies every id it returns the same way. A remote's own remotes are never
+ * listed, since its `/api/workspaces` only returns its own registry.
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -30,6 +37,7 @@ import type {
 import { QUEUE_PROCESS_PREFIX, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { z } from 'zod';
 import { buildQueueSubmitRequest, formatQueueCliError } from '../../commands/queue';
+import { buildRemoteCloneKey, parseRemoteCloneKey } from '../servers/workspace-directory';
 
 /** The slice of `CocClient` the chat tools use. */
 export interface ChatToolsClient {
@@ -51,10 +59,28 @@ export interface ChatToolsClient {
     };
 }
 
+/** A remote CoC server the tools can reach, one level deep. */
+export interface ChatToolsRemote {
+    /** Registry id; the `<serverId>` part of remote ids. */
+    id: string;
+    /** Display name (the server's label). */
+    name: string;
+    /** Client for the server's REST API; absent while it has no reachable endpoint. */
+    client?: ChatToolsClient;
+}
+
 export interface ChatToolsOptions {
     /** Poll interval while `get_chat` waits for a chat to go idle. */
     pollIntervalMs?: number;
+    /** Registered remote CoC servers, read on every call. */
+    getRemotes?: () => ChatToolsRemote[];
+    /** Per-server timeout for `list_workspaces` on remotes. */
+    remoteListTimeoutMs?: number;
 }
+
+/** Server name reported for this CoC server's own workspaces. */
+export const LOCAL_SERVER = 'local';
+export const DEFAULT_REMOTE_LIST_TIMEOUT_MS = 5000;
 
 export const MAX_WAIT_SECONDS = 120;
 const DEFAULT_POLL_INTERVAL_MS = 1000;
@@ -73,15 +99,29 @@ const chatTuning = {
 /** Build an MCP server exposing the CoC chat tools over `client`. */
 export function createChatToolsServer(client: ChatToolsClient, options: ChatToolsOptions = {}): McpServer {
     const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+    const remoteListTimeoutMs = options.remoteListTimeoutMs ?? DEFAULT_REMOTE_LIST_TIMEOUT_MS;
+    const getRemotes = options.getRemotes ?? (() => []);
+    const route = (id: string): Target => resolveTarget(client, getRemotes, id);
     const server = new McpServer({ name: 'coc', version: '1.0.0' });
 
     server.registerTool('list_workspaces', {
         title: 'List workspaces',
-        description: 'List the workspaces registered in CoC. Every chat runs in one workspace.',
+        description: 'List the workspaces registered in CoC, plus the workspaces of the remote CoC servers it connects to '
+            + '(ids starting with remote:). Every chat runs in one workspace. `servers` reports which remote servers answered.',
         annotations: { readOnlyHint: true },
     }, () => run(async () => {
-        const { workspaces } = await client.workspaces.list();
-        return workspaces.map(w => ({ id: w.id, name: w.name, rootPath: w.rootPath }));
+        const remotes = getRemotes();
+        const [local, ...remoteResults] = await Promise.all([
+            client.workspaces.list(),
+            ...remotes.map(remote => listRemoteWorkspaces(remote, remoteListTimeoutMs)),
+        ]);
+        const workspaces: Record<string, unknown>[] = local.workspaces.map(w => ({ id: w.id, name: w.name, rootPath: w.rootPath, server: LOCAL_SERVER }));
+        const servers: Record<string, unknown>[] = [{ server: LOCAL_SERVER, online: true }];
+        remoteResults.forEach((result, i) => {
+            workspaces.push(...result.workspaces);
+            servers.push({ server: remotes[i].name, serverId: remotes[i].id, online: result.online });
+        });
+        return { workspaces, servers };
     }));
 
     server.registerTool('start_chat', {
@@ -89,37 +129,40 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         description: 'Start a new CoC chat in a workspace. Returns its chatId right away; use get_chat with waitSeconds to wait for the reply.',
         inputSchema: {
             prompt: z.string().min(1).describe('The first message of the chat.'),
-            workspaceId: z.string().min(1).describe('Workspace id from list_workspaces.'),
+            workspaceId: z.string().min(1).describe('Workspace id from list_workspaces, local or remote.'),
             title: z.string().optional().describe('Short label shown in the CoC dashboard.'),
             ...chatTuning,
         },
         annotations: { readOnlyHint: false, destructiveHint: false },
     }, args => run(async () => {
+        const target = route(args.workspaceId);
         const request = await buildQueueSubmitRequest(args.prompt, {
             ...args,
+            workspaceId: target.id,
             displayName: args.title,
-        }, client, process.cwd());
-        const { task } = await client.queue.enqueue(request);
-        return { chatId: toQueueProcessId(task.id), status: task.status ?? 'queued' };
+        }, target.client, process.cwd());
+        const { task } = await target.client.queue.enqueue(request);
+        return { chatId: target.qualify(toQueueProcessId(task.id)), status: task.status ?? 'queued' };
     }));
 
     server.registerTool('list_chats', {
         title: 'List chats',
-        description: 'List recent CoC chats, newest first.',
+        description: 'List recent CoC chats, newest first. Without workspaceId, lists chats on this CoC server only.',
         inputSchema: {
-            workspaceId: z.string().optional(),
+            workspaceId: z.string().optional().describe('Local or remote workspace id from list_workspaces.'),
             status: z.enum(CHAT_STATUSES).optional(),
             limit: z.number().int().min(1).max(100).optional().describe('Default 20.'),
         },
         annotations: { readOnlyHint: true },
     }, args => run(async () => {
-        const { processes } = await client.processes.list({
-            workspace: args.workspaceId,
+        const target = args.workspaceId ? route(args.workspaceId) : localTarget(client);
+        const { processes } = await target.client.processes.list({
+            workspace: args.workspaceId ? target.id : undefined,
             status: args.status,
             limit: args.limit ?? 20,
             exclude: ['conversation', 'toolCalls'],
         });
-        return processes.map(toChatSummary);
+        return processes.map(proc => toChatSummary(proc, target));
     }));
 
     server.registerTool('get_chat', {
@@ -132,16 +175,17 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         },
         annotations: { readOnlyHint: true },
     }, args => run(async () => {
+        const target = route(args.chatId);
         const deadline = Date.now() + (args.waitSeconds ?? 0) * 1000;
-        let chat = await readChat(client, args.chatId);
+        let chat = await readChat(target);
         while (ACTIVE_STATUSES.has(chat.status) && Date.now() < deadline) {
             await sleep(Math.min(pollIntervalMs, Math.max(0, deadline - Date.now())));
-            chat = await readChat(client, args.chatId);
+            chat = await readChat(target);
         }
         if (!chat.started) {
             return { ...chat.summary, messages: [] };
         }
-        const page = await client.processes.listTurns(args.chatId, { limit: args.lastMessages ?? 2 });
+        const page = await target.client.processes.listTurns(target.id, { limit: args.lastMessages ?? 2 });
         const messages = page.turns.map(turn => ({ role: turn.role, content: turn.content }));
         return { ...chat.summary, messages };
     }));
@@ -157,7 +201,8 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         },
         annotations: { readOnlyHint: false, destructiveHint: false },
     }, args => run(async () => {
-        const response = await client.processes.sendMessage(args.chatId, {
+        const target = route(args.chatId);
+        const response = await target.client.processes.sendMessage(target.id, {
             content: args.message,
             ...(args.mode ? { mode: args.mode } : {}),
             ...(args.model ? { model: args.model } : {}),
@@ -167,20 +212,25 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
 
     server.registerTool('search_chats', {
         title: 'Search chats',
-        description: 'Full-text search across CoC chat messages.',
+        description: 'Full-text search across CoC chat messages. Without workspaceId, searches this CoC server only.',
         inputSchema: {
             query: z.string().min(1),
-            workspaceId: z.string().optional(),
+            workspaceId: z.string().optional().describe('Local or remote workspace id from list_workspaces.'),
             limit: z.number().int().min(1).max(100).optional().describe('Default 20.'),
         },
         annotations: { readOnlyHint: true },
     }, args => run(async () => {
-        const { results } = await client.processes.search({ q: args.query, workspace: args.workspaceId, limit: args.limit ?? 20 });
+        const target = args.workspaceId ? route(args.workspaceId) : localTarget(client);
+        const { results } = await target.client.processes.search({
+            q: args.query,
+            workspace: args.workspaceId ? target.id : undefined,
+            limit: args.limit ?? 20,
+        });
         return results.map(r => ({
-            chatId: r.processId,
+            chatId: target.qualify(r.processId),
             title: r.processTitle || r.promptPreview,
             status: r.processStatus,
-            workspaceId: r.workspaceId,
+            workspaceId: target.qualify(r.workspaceId),
             snippet: r.snippet,
         }));
     }));
@@ -194,10 +244,11 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         },
         annotations: { readOnlyHint: false, destructiveHint: true },
     }, args => run(async () => {
-        const taskId = queueTaskId(args.chatId);
+        const target = route(args.chatId);
+        const taskId = queueTaskId(target.id);
         if (taskId) {
             try {
-                await client.queue.cancel(taskId, args.reason ? { reason: args.reason } : undefined);
+                await target.client.queue.cancel(taskId, args.reason ? { reason: args.reason } : undefined);
                 return { chatId: args.chatId, cancelled: true };
             } catch (error) {
                 // The first turn's queue task may already be done while a
@@ -205,11 +256,64 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
                 if (!(error instanceof CocApiError)) {throw error;}
             }
         }
-        const { process: proc } = await client.processes.cancel(args.chatId);
+        const { process: proc } = await target.client.processes.cancel(target.id);
         return { chatId: args.chatId, cancelled: true, status: proc.status };
     }));
 
     return server;
+}
+
+/** Where one call runs: the client, the id as that server knows it, and how to qualify ids it returns. */
+interface Target {
+    client: ChatToolsClient;
+    id: string;
+    qualify<T extends string | undefined>(id: T): T;
+}
+
+function localTarget(client: ChatToolsClient, id = ''): Target {
+    return { client, id, qualify: id => id };
+}
+
+/** Route a local or `remote:<serverId>:<id>` id to the server that owns it. */
+function resolveTarget(client: ChatToolsClient, getRemotes: () => ChatToolsRemote[], id: string): Target {
+    const remoteId = parseRemoteCloneKey(id);
+    if (!remoteId) {return localTarget(client, id);}
+    const remote = getRemotes().find(r => r.id === remoteId.serverId);
+    if (!remote) {
+        throw new Error(`Remote CoC server '${remoteId.serverId}' is not registered. Call list_workspaces to see available workspaces.`);
+    }
+    if (!remote.client) {
+        throw new Error(`Remote CoC server "${remote.name}" is offline.`);
+    }
+    const serverId = remote.id;
+    return {
+        client: remote.client,
+        id: remoteId.workspaceId,
+        qualify: <T extends string | undefined>(value: T): T => (value ? buildRemoteCloneKey(serverId, value) : value) as T,
+    };
+}
+
+async function listRemoteWorkspaces(remote: ChatToolsRemote, timeoutMs: number): Promise<{ online: boolean; workspaces: Record<string, unknown>[] }> {
+    if (!remote.client) {return { online: false, workspaces: [] };}
+    try {
+        const { workspaces } = await withTimeout(remote.client.workspaces.list(), timeoutMs);
+        return {
+            online: true,
+            // Remote root paths live on another machine, so they are left out.
+            workspaces: workspaces.map(w => ({ id: buildRemoteCloneKey(remote.id, w.id), name: w.name, server: remote.name })),
+        };
+    } catch {
+        return { online: false, workspaces: [] };
+    }
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`timed out after ${timeoutMs}ms`)), timeoutMs);
+        timer.unref?.();
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 interface ChatState {
@@ -219,30 +323,30 @@ interface ChatState {
 }
 
 /** Read a chat, falling back to its queue task before the conversation exists. */
-async function readChat(client: ChatToolsClient, chatId: string): Promise<ChatState> {
+async function readChat(target: Target): Promise<ChatState> {
     try {
-        const { process: proc } = await client.processes.get(chatId);
-        return { status: proc.status, started: true, summary: toChatSummary(proc) };
+        const { process: proc } = await target.client.processes.get(target.id);
+        return { status: proc.status, started: true, summary: toChatSummary(proc, target) };
     } catch (error) {
-        const taskId = queueTaskId(chatId);
+        const taskId = queueTaskId(target.id);
         if (!taskId || !(error instanceof CocApiError) || error.status !== 404) {throw error;}
-        const { task } = await client.queue.getTask(taskId);
+        const { task } = await target.client.queue.getTask(taskId);
         const status = typeof task.status === 'string' ? task.status : 'queued';
         return {
             status,
             started: false,
-            summary: compact({ chatId, title: task.displayName, status, error: task.error }),
+            summary: compact({ chatId: target.qualify(target.id), title: task.displayName, status, error: task.error }),
         };
     }
 }
 
-function toChatSummary(proc: AIProcess): Record<string, unknown> {
+function toChatSummary(proc: AIProcess, target: Pick<Target, 'qualify'>): Record<string, unknown> {
     const workspaceId = proc.metadata?.workspaceId;
     return compact({
-        chatId: proc.id,
+        chatId: target.qualify(proc.id),
         title: proc.title || proc.promptPreview,
         status: proc.status,
-        workspaceId: typeof workspaceId === 'string' ? workspaceId : undefined,
+        workspaceId: typeof workspaceId === 'string' ? target.qualify(workspaceId) : undefined,
         startTime: toIso(proc.startTime),
         endTime: toIso(proc.endTime),
         error: proc.error,

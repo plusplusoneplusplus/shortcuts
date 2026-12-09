@@ -3,7 +3,9 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { isLoopbackRequest, createMcpRequestHandler } from '../../../src/server/mcp/mcp-routes';
+import { isLoopbackRequest, createMcpRequestHandler, createRemoteChatToolsSource } from '../../../src/server/mcp/mcp-routes';
+import { createChatToolsServer } from '../../../src/server/mcp/chat-tools';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { ChatToolsClient } from '../../../src/server/mcp/chat-tools';
 
 let server: http.Server | undefined;
@@ -48,7 +50,10 @@ describe('/mcp route', () => {
             const { tools } = await client.listTools();
             expect(tools.map(t => t.name)).toContain('start_chat');
             const result = await client.callTool({ name: 'list_workspaces', arguments: {} }) as { content: Array<{ text: string }> };
-            expect(JSON.parse(result.content[0].text)).toEqual([{ id: 'ws1', name: 'Repo', rootPath: '/repo' }]);
+            expect(JSON.parse(result.content[0].text)).toEqual({
+                workspaces: [{ id: 'ws1', name: 'Repo', rootPath: '/repo', server: 'local' }],
+                servers: [{ server: 'local', online: true }],
+            });
         } finally {
             await client.close();
         }
@@ -100,5 +105,53 @@ describe('isLoopbackRequest', () => {
         ['127.0.0.1', { host: 'localhost:4000', origin: 'https://evil.com' }, false],
     ])('%s %j → %s', (address, headers, expected) => {
         expect(isLoopbackRequest(req(address, headers as Record<string, string>))).toBe(expected);
+    });
+});
+
+describe('createRemoteChatToolsSource', () => {
+    it('gives a client only to servers with an effective URL and reuses it per URL', () => {
+        const servers: any[] = [
+            { id: 'b', label: 'B', kind: 'url', effectiveUrl: 'http://127.0.0.1:5001' },
+            { id: 'c', kind: 'devtunnel' },
+        ];
+        const getRemotes = createRemoteChatToolsSource({ list: () => servers });
+        const first = getRemotes();
+        expect(first.map(r => ({ id: r.id, name: r.name, hasClient: !!r.client }))).toEqual([
+            { id: 'b', name: 'B', hasClient: true },
+            { id: 'c', name: 'c', hasClient: false },
+        ]);
+        expect(getRemotes()[0].client).toBe(first[0].client);
+        servers[0] = { ...servers[0], effectiveUrl: 'http://127.0.0.1:5002' };
+        expect(getRemotes()[0].client).not.toBe(first[0].client);
+    });
+
+    it('lists a real remote CoC REST server\'s workspaces through list_workspaces', async () => {
+        server = http.createServer((req, res) => {
+            res.setHeader('Content-Type', 'application/json');
+            if (req.url?.startsWith('/api/workspaces')) {
+                res.end(JSON.stringify({ workspaces: [{ id: 'wsB', name: 'B repo', rootPath: '/b' }] }));
+            } else {
+                res.statusCode = 404;
+                res.end('{}');
+            }
+        });
+        await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', () => resolve()));
+        const port = (server.address() as AddressInfo).port;
+        const local = { workspaces: { list: vi.fn(async () => ({ workspaces: [] })) } } as unknown as ChatToolsClient;
+        const getRemotes = createRemoteChatToolsSource({ list: () => [{ id: 'b', label: 'B', kind: 'url', effectiveUrl: `http://127.0.0.1:${port}` } as any] });
+        const mcp = createChatToolsServer(local, { getRemotes });
+        const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+        await mcp.connect(serverTransport);
+        const client = new Client({ name: 'test', version: '1.0.0' });
+        await client.connect(clientTransport);
+        try {
+            const result = await client.callTool({ name: 'list_workspaces', arguments: {} }) as { content: Array<{ text: string }> };
+            expect(JSON.parse(result.content[0].text)).toEqual({
+                workspaces: [{ id: 'remote:b:wsB', name: 'B repo', server: 'B' }],
+                servers: [{ server: 'local', online: true }, { server: 'B', serverId: 'b', online: true }],
+            });
+        } finally {
+            await client.close();
+        }
     });
 });
