@@ -516,7 +516,7 @@ function writeLine(stream: OutputStream, line: string): void {
     stream.write(`${line}\n`);
 }
 
-function formatQueueCliError(error: unknown): string {
+export function formatQueueCliError(error: unknown): string {
     if (error instanceof CocApiError) {
         return error.message;
     }

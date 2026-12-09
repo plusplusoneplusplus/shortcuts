@@ -43,6 +43,7 @@ This table locates boundaries, not individual implementation classes.
 | `skills/`, `prompts/`, `llm-tools/` | Instructions, prompt resources and tools; [LLM tools](llm-tools.md) |
 | `providers/`, `agent-providers/` | Provider selection, quota/status and model catalogs; [SDK](sdk-wrapper.md) |
 | `mcp-oauth/` | Interactive MCP authorization; [MCP settings](mcp-settings.md) |
+| `mcp/` | CoC's own loopback MCP endpoint at `/mcp` (chat tools); [MCP settings](mcp-settings.md#coc-as-an-mcp-server) |
 | `git/`, `worktree/`, `work-items/` | Git operations and origin-scoped work; [Git/PRs](spa/git-and-prs.md), [work items](spa/work-items.md) |
 | `memory/` | Memory integration; [memory system](memory-system.md) |
 | `ralph/`, `for-each/`, `map-reduce/`, `dreams/` | Iterative, sequential, parallel and background orchestration; [Ralph](ralph.md), [admin gates](admin-config.md) |

@@ -41,6 +41,8 @@ export interface ServeCommandOptions {
     containerUrl?: string;
     /** Agent name announced to container during registration (defaults to hostname). */
     containerAgentName?: string;
+    /** Serve the local MCP endpoint at `/mcp` for this run, whatever `features.mcpServer` says. */
+    mcp?: boolean;
 }
 
 export interface ExecutionServerOptions {
@@ -60,6 +62,8 @@ export interface ExecutionServerOptions {
     containerUrl?: string;
     /** Agent name announced to container during registration. */
     containerAgentName?: string;
+    /** Force the local MCP endpoint on for this run (`coc serve --mcp`). Otherwise `features.mcpServer` decides, live. */
+    mcp?: boolean;
     /** Optional AI service injection (for testing). If not provided, uses sdkServiceRegistry.getOrThrow(SDK_PROVIDER_COPILOT). */
     aiService?: ISDKService;
     /** Optional config file path override (for tests). When absent, uses getConfigFilePath(). */

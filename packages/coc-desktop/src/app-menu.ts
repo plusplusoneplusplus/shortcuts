@@ -19,6 +19,7 @@ import type { MenuItemConstructorOptions } from 'electron';
 import type { AutoUpdateMode, UpdateChannel } from './update-check';
 import type { DevTunnelHostState, DevTunnelHostStatus } from './devtunnel-host';
 import { elevationStatusLabel, type ElevationState } from './elevation';
+import { buildMcpServerMenu, type McpServerMenuInput } from './mcp-server-menu';
 
 /** Click handlers the application menu needs wired from `main.ts`. */
 export interface AppMenuHandlers {
@@ -52,6 +53,11 @@ export interface AppMenuHandlers {
      * and a "Toggle Developer Tools" item. Omit it to keep the menu unchanged.
      */
     debug?: DebugMenuHandlers;
+    /**
+     * The top-level "MCP Server" menu (every platform), which switches the
+     * server's local `/mcp` endpoint on and off. Omit it to leave the menu out.
+     */
+    mcpServer?: McpServerMenuInput;
     /**
      * Whether the app is running elevated (administrator on Windows, root
      * elsewhere). When present, a disabled status row is added to the menu next
@@ -459,6 +465,9 @@ export function buildAppMenuTemplate(
             VIEW_MENU,
             { role: 'windowMenu' },
         ];
+        if (handlers.mcpServer) {
+            template.push(buildMcpServerMenu(handlers.mcpServer));
+        }
         // Fix 3: a top-level Debug menu, after Window, when handlers are provided.
         if (handlers.debug) {
             template.push(buildDebugMenu(handlers.debug));
@@ -504,6 +513,10 @@ export function buildAppMenuTemplate(
     // win32 so macOS/Linux menus stay unchanged even if a caller passes devTunnel.
     if (platform === 'win32' && handlers.devTunnel) {
         template.push(buildDevTunnelMenu(handlers.devTunnel));
+    }
+
+    if (handlers.mcpServer) {
+        template.push(buildMcpServerMenu(handlers.mcpServer));
     }
 
     // Fix 3: a top-level Debug menu, placed before Help, when handlers are provided.
