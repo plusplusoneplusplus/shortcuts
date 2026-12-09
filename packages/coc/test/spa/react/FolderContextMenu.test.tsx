@@ -13,14 +13,6 @@ import { ToastProvider } from '../../../src/server/spa/client/react/contexts/Toa
 import { MinimizedDialogsProvider, MinimizedDialogsTray } from '../../../src/server/spa/client/react/contexts/MinimizedDialogsContext';
 import { TasksPanel } from '../../../src/server/spa/client/react/tasks/TasksPanel';
 import { EnqueueDialog } from '../../../src/server/spa/client/react/queue/EnqueueDialog';
-import { useTaskGeneration } from '../../../src/server/spa/client/react/tasks/hooks/useTaskGeneration';
-import type { Mock } from 'vitest';
-
-vi.mock('../../../src/server/spa/client/react/tasks/hooks/useTaskGeneration', () => ({
-    useTaskGeneration: vi.fn(),
-}));
-
-const mockUseTaskGeneration = useTaskGeneration as Mock;
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -140,16 +132,6 @@ describe('Folder context menu', () => {
         global.fetch = fetchSpy;
         clipboardSpy = vi.fn().mockResolvedValue(undefined);
         Object.assign(navigator, { clipboard: { writeText: clipboardSpy } });
-        mockUseTaskGeneration.mockReturnValue({
-            status: 'idle',
-            chunks: [],
-            progressMessage: null,
-            result: null,
-            error: null,
-            generate: vi.fn(),
-            cancel: vi.fn(),
-            reset: vi.fn(),
-        });
     });
 
     afterEach(() => {

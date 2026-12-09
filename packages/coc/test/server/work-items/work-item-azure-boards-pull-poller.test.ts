@@ -10,15 +10,14 @@ import {
     makeWorkItemTreeResponseCacheKey,
     refreshWorkItemResponseCacheEntry,
 } from '../../../src/server/work-items/work-item-response-cache';
+import { WorkItemAzureBoardsPullPoller, type WorkItemAzureBoardsPullPollerTimerApi } from '../../../src/server/work-items/work-item-azure-boards-pull-poller';
 import {
-    WorkItemAzureBoardsPullPoller,
     importAzureBoardsEpicTreeAsWorkItems,
     type AvailableAzureBoardsWorkItemSyncProject,
     type AzureBoardsWorkItem,
     type AzureBoardsWorkItemTransport,
-    type WorkItemAzureBoardsPullPollerTimerApi,
-    type WorkItemSyncProviderAdapter,
-} from '../../../src/server/work-items';
+} from '../../../src/server/work-items/work-item-sync-azure-boards-provider';
+import { type WorkItemSyncProviderAdapter } from '../../../src/server/work-items/work-item-sync-provider';
 
 const REPO_ID = 'azure-poller-test-repo';
 const SECOND_REPO_ID = 'azure-poller-second-repo';

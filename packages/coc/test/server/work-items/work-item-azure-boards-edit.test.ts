@@ -15,7 +15,7 @@ import {
     type AzureBoardsWorkItemTransport,
     type AzureBoardsWorkItemUpdateInput,
     type AvailableAzureBoardsWorkItemSyncProject,
-} from '../../../src/server/work-items';
+} from '../../../src/server/work-items/work-item-sync-azure-boards-provider';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { writeProvidersConfig } from '../../../src/server/providers/providers-config';
 

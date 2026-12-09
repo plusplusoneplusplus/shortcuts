@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkItem } from '../../../src/server/work-items/types';
-import {
-    buildAzureBoardsWorkItemSyncConflict,
-    buildGitHubWorkItemSyncConflict,
-    buildGitHubWorkItemSyncMetadata,
-    upsertGitHubWorkItemSyncMetadataBlock,
-    type AzureBoardsWorkItem,
-    type GitHubWorkItemIssue,
-} from '../../../src/server/work-items';
+import { buildAzureBoardsWorkItemSyncConflict, buildGitHubWorkItemSyncConflict } from '../../../src/server/work-items/work-item-sync-conflict';
+import { buildGitHubWorkItemSyncMetadata, upsertGitHubWorkItemSyncMetadataBlock } from '../../../src/server/work-items/work-item-sync-github-issue';
+import { type AzureBoardsWorkItem } from '../../../src/server/work-items/work-item-sync-azure-boards-provider';
+import { type GitHubWorkItemIssue } from '../../../src/server/work-items/work-item-sync-github-provider';
 
 const NOW = '2026-01-01T00:00:00.000Z';
 const LATER = '2026-02-02T00:00:00.000Z';

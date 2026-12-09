@@ -11,7 +11,6 @@ import { QueueProvider, useQueue } from '../../../src/server/spa/client/react/co
 import { ConversationTurnBubble } from '../../../src/server/spa/client/react/features/chat/conversation/ConversationTurnBubble';
 import { ToolCallView } from '../../../src/server/spa/client/react/features/chat/conversation/tool-calls/ToolCallView';
 import { MarkdownView } from '../../../src/server/spa/client/react/shared/MarkdownView';
-import { QueueView } from '../../../src/server/spa/client/react/queue/QueueView';
 import { ChatDetail } from '../../../src/server/spa/client/react/features/chat/ChatDetail';
 
 // Mock useDisplaySettings — controls report_intent visibility
@@ -1150,22 +1149,5 @@ describe('ChatDetail semantic hooks', () => {
             expect(errorBubble).toBeDefined();
             expect(errorBubble!.textContent).toContain('Session');
         });
-    });
-});
-
-describe('QueueView', () => {
-    it('renders without crashing', () => {
-        const { container } = render(<Wrap><QueueView /></Wrap>);
-        expect(container).toBeDefined();
-    });
-
-    it('does not fetch queue endpoints on mount (queue is hydrated by App bootstrap)', () => {
-        const fetchMock = vi.fn();
-        vi.stubGlobal('fetch', fetchMock);
-        render(<Wrap><QueueView /></Wrap>);
-        const queueCalls = fetchMock.mock.calls.filter(
-            ([url]) => typeof url === 'string' && url.includes('/queue')
-        );
-        expect(queueCalls).toHaveLength(0);
     });
 });

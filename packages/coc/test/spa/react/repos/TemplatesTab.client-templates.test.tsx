@@ -97,11 +97,6 @@ async function renderTemplatesTab() {
     render(<Wrap><TemplatesTab repo={makeRepo()} /></Wrap>);
 }
 
-async function renderRepoTemplatesTab() {
-    const { RepoTemplatesTab } = await import('../../../../src/server/spa/client/react/features/templates/RepoTemplatesTab');
-    render(<RepoTemplatesTab workspaceId="ws-1" />);
-}
-
 describe('TemplatesTab typed templates client migration', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -163,7 +158,7 @@ describe('TemplatesTab typed templates client migration', () => {
     });
 });
 
-describe('RepoTemplatesTab typed templates client migration', () => {
+describe('TemplatesTab commit template detail and delete', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mockTemplatesClient.list.mockResolvedValue([TEMPLATE]);
@@ -176,8 +171,8 @@ describe('RepoTemplatesTab typed templates client migration', () => {
         mockRequestForWorkspace.mockResolvedValue({ subject: 'Valid commit' });
     });
 
-    it('loads repo templates and reads details through the same templates client domain', async () => {
-        await renderRepoTemplatesTab();
+    it('loads templates and reads details through the same templates client domain', async () => {
+        await renderTemplatesTab();
         await waitFor(() => expect(screen.getByTestId('template-item-fix-parser')).toBeDefined());
 
         fireEvent.click(screen.getByTestId('template-item-fix-parser'));
@@ -187,8 +182,8 @@ describe('RepoTemplatesTab typed templates client migration', () => {
         expect(mockTemplatesClient.detail).toHaveBeenCalledWith('ws-1', 'fix-parser');
     });
 
-    it('deletes repo templates through client.templates and refreshes the list', async () => {
-        await renderRepoTemplatesTab();
+    it('deletes templates through client.templates and refreshes the list', async () => {
+        await renderTemplatesTab();
         await waitFor(() => expect(screen.getByTestId('template-item-fix-parser')).toBeDefined());
 
         fireEvent.contextMenu(screen.getByTestId('template-item-fix-parser'));
