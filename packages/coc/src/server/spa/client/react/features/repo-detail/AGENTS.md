@@ -36,7 +36,7 @@ Call `useWorkspaceDock` once per workspace view. `workspaceId` is panel scope (s
 - Quick Open is one dialog: `files` (Ctrl/Cmd+P, 40ms) and `symbols` (Ctrl/Cmd+,, 500ms including `f `). Grammar is `paletteQuery.ts`. Symbols use the language-server bridge, merge as they land, and pin the highlighted row by identity. A status push re-derives indexing and does not restart the query, except the empty-server to answerable edge.
 - File search highlights returned `indices` only. Group rows stay one server-ranked list. `onFileSelect` may return `false` to keep the dialog. `/search` is a fuzzy scan of the cached listing.
 - Content search state persists per workspace. Results stay in memory. Typed input debounces 250ms. Toggles re-run immediately. Drop responses whose run id is not newest. The tree selection does not narrow search. The server owns caps. 400 renders the engine message. Zero matches is `empty`.
-- `MonacoFileEditor` does not pass `value` through when it echoes an `onChange` this pane already reported.
+- `MonacoFileEditor` (a CoC wrapper over monaco-kit's `CodeEditor`) does not pass `value` through when it echoes an `onChange` this pane already reported.
 - Page Ctrl/Cmd+Shift+F is `content-search/`, keyed by workspace plus clone route. It persists controls only. Seeding from a focused Git diff forces a literal query. Opens go through `contentSearchOpen` and do not retarget the dock.
 - `SearchBar` test ids come from `testIdPrefix`. Do not hardcode them. Narrow layout is a prop from `isNarrowSidebar` (under 320px, never mobile).
 

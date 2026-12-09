@@ -62,7 +62,7 @@ import { ToastContext } from '../../../contexts/ToastContext';
 import type { DiffEditorSide } from './diffCoords';
 import { MonacoDiffSelectionAttachPill } from './MonacoDiffSelectionAttachPill';
 import type { DiffSelectionDragSource } from './diffSelectionContext';
-import { registerSelectionEditor } from '../../../shared/monaco/focusedSelection';
+import { registerSelectionEditor } from '@plusplusoneplusplus/monaco-kit';
 
 export type MonacoFileDiffViewerHandle = Pick<
     UnifiedDiffViewerHandle,

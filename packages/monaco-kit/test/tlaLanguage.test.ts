@@ -6,12 +6,12 @@
  * strings, keywords, operators and literals.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { getMonacoLanguage } from '../../../../../src/server/spa/client/react/shared/file-viewer/monacoLanguage';
+import { getMonacoLanguage } from '../src/fileLanguage';
 import {
     TLA_LANGUAGE_ID,
     registerTlaLanguage,
     type TlaMonaco,
-} from '../../../../../src/server/spa/client/react/shared/monaco/tlaLanguage';
+} from '../src/tlaLanguage';
 
 type MonacoApi = typeof import('monaco-editor/esm/vs/editor/editor.api.js');
 let monaco: MonacoApi;

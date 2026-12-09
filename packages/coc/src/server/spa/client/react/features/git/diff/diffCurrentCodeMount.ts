@@ -7,7 +7,7 @@ import { registerDefinitionPreviewSource, type DefinitionPreviewMonaco } from '.
 import { isExternalNavigationTarget, registerEditorNavigator, SYMBOL_CANDIDATE_FRAGMENT } from '../../language-servers/editorNavigation';
 import { applyShadowLanguage, type ShadowMonaco } from '../../language-servers/shadowLanguage';
 import { explorerApi } from '../../repo-detail/explorer/explorerApi';
-import { getMonacoLanguage } from '../../../shared/file-viewer/monacoLanguage';
+import { getMonacoLanguage } from '@plusplusoneplusplus/monaco-kit';
 import { createCurrentCodeDefinitions, type CurrentCodeDefinitions } from './currentCodeDefinitions';
 import { installNoDefinitionFeedback, type DiffNoDefinition } from './diffDefinitionFeedback';
 import { installPeekDefinitionClick } from './diffDefinitionPeekClick';

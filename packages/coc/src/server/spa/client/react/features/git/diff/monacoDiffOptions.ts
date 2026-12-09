@@ -14,7 +14,7 @@
 
 import type { editor as monacoEditor } from 'monaco-editor';
 import { browserDocumentUri } from '../../language-servers/documentStore';
-import { getMonacoLanguage } from '../../../shared/file-viewer/monacoLanguage';
+import { getMonacoLanguage } from '@plusplusoneplusplus/monaco-kit';
 import type { DiffViewMode } from '../hooks/useDiffViewMode';
 
 /**

@@ -35,6 +35,8 @@ const resolveAlias = [
     { find: '@plusplusoneplusplus/tiptap-kit', replacement: path.resolve(__dirname, '../tiptap-kit/src') },
     { find: '@plusplusoneplusplus/tiptap-react', replacement: path.resolve(__dirname, '../tiptap-react/src') },
     { find: '@plusplusoneplusplus/tiptap-embeds', replacement: path.resolve(__dirname, '../tiptap-embeds/src') },
+    { find: '@plusplusoneplusplus/monaco-kit/workers', replacement: path.resolve(__dirname, '../monaco-kit/src/workers.ts') },
+    { find: '@plusplusoneplusplus/monaco-kit', replacement: path.resolve(__dirname, '../monaco-kit/src/index.ts') },
 ];
 
 const commonTestOptions = {
