@@ -41,7 +41,7 @@ describe('CoC MCP server (end to end)', () => {
         try {
             const result = await client.callTool({ name: 'list_workspaces', arguments: {} }) as { content: Array<{ text: string }>; isError?: boolean };
             expect(result.isError).not.toBe(true);
-            return JSON.parse(result.content[0].text);
+            return JSON.parse(result.content[0].text).workspaces;
         } finally {
             await client.close();
         }
