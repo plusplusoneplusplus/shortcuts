@@ -65,7 +65,7 @@ function Harness({ tabs }: { tabs: SectionTab[] }) {
 
 /** First boolean toggle on `tab` with no dependsOn (always visible). */
 function toggleDef(tab: SectionTab) {
-    const def = getTabFeatureSettings(tab).find(d => d.ui!.control?.type !== 'select' && !d.ui!.dependsOn);
+    const def = getTabFeatureSettings(tab).find(d => d.ui!.control === undefined && !d.ui!.dependsOn);
     if (!def) throw new Error(`no plain toggle on ${tab}`);
     return def;
 }
@@ -210,8 +210,8 @@ describe('TabFeatureSettingsCard', () => {
         expect(screen.getByTestId('select-teams-routing-workspace').tagName).toBe('SELECT');
         expect(screen.getByTestId('select-teams-reaction-dispatcher-skill')).toHaveProperty('disabled', true);
         const keys = getTabFeatureSettings('teams').filter(def => def.ui?.group === 'teamsReactionDelegation').map(def => def.key);
-        expect(keys).toEqual([
-            'features.teamsReactionDelegation', 'teamsReactionDelegation.workspaceId', 'teamsReactionDelegation.dispatcherSkill',
+        expect(keys.sort()).toEqual([
+            'features.teamsReactionDelegation', 'teamsReactionDelegation.dispatcherSkill', 'teamsReactionDelegation.workspaceId',
         ]);
     });
 

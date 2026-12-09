@@ -1,15 +1,16 @@
 /**
  * Zod schema for CLI configuration file.
  *
- * Admin-editable leaves are GENERATED from the unified setting registry in
- * admin-setting-definitions.ts — adding a setting there extends this schema
- * automatically. The hand-written base below only declares fields that are
- * not admin-editable (queue, models, logging, monitoring, skills, …).
+ * Every leaf is GENERATED from CONFIG_SPEC (config-spec.ts) — adding a setting
+ * there extends this schema automatically. Only `kind: 'custom'` leaves need a
+ * hand-written zod schema, in CUSTOM_FILE_SCHEMAS below.
  */
 
 import { z } from 'zod';
 import type { CLIConfig } from '../config';
-import { ADMIN_SETTING_DEFINITIONS, type AdminSettingValueSpec } from './admin-setting-definitions';
+import type { AdminSettingValueSpec } from './admin-setting-definitions';
+import { CONFIG_SPEC } from './config-spec';
+import { flattenSpec } from './setting-spec';
 
 // ============================================================================
 // Hand-written sub-schemas (non-admin-editable structures)
@@ -52,8 +53,8 @@ const autoProviderRoutingSchema = z.object({
 }).passthrough();
 
 /**
- * File schemas for registry settings with `kind: 'custom'` validation.
- * Every custom setting must have an entry here (enforced at module load).
+ * File schemas for spec leaves with `kind: 'custom'` validation.
+ * Every custom leaf must have an entry here (enforced at module load).
  */
 const chatStylePromptsSchema = z.object({
     human: z.string().nullish(),
@@ -62,7 +63,20 @@ const chatStylePromptsSchema = z.object({
     structured: z.string().nullish(),
 }).passthrough();
 
+const stringArraySchema = z.array(z.string());
+
 const CUSTOM_FILE_SCHEMAS: Record<string, z.ZodTypeAny> = {
+    'models.enabled': stringArraySchema,
+    // Historically unvalidated structures; their shape is checked where read.
+    'models.reasoningEfforts': z.unknown(),
+    'models.providers': z.unknown(),
+    logging: loggingConfigSchema,
+    'kusto.azureCli.account': z.string().max(2048).regex(/^(?!-)[A-Za-z0-9._:/@-]*$/, 'Invalid Kusto Azure CLI account format')
+        .refine(value => value === value.trim(), 'Kusto Azure CLI account must not contain surrounding whitespace'),
+    'kusto.azureCli.tenant': z.union([z.literal(''), kustoGuidSchema]),
+    'kusto.azureCli.subscription': z.union([z.literal(''), kustoGuidSchema]),
+    'skills.defaultSkills': stringArraySchema,
+    'skills.globalExtraFolders': stringArraySchema,
     'agentProviderRouting.auto': autoProviderRoutingSchema,
     'features.chatStylePrompts': chatStylePromptsSchema,
     'teamsIc3OwnCommands.workspaceId': z.string().max(256).regex(/^[a-zA-Z0-9_-]*$/, 'Expected a local workspace ID'),
@@ -74,7 +88,7 @@ const CUSTOM_FILE_SCHEMAS: Record<string, z.ZodTypeAny> = {
 };
 
 // ============================================================================
-// Schema generation from the admin setting registry
+// Schema generation from CONFIG_SPEC
 // ============================================================================
 
 type SchemaTree = { [key: string]: z.ZodTypeAny | SchemaTree };
@@ -136,26 +150,12 @@ function insertLeaf(tree: SchemaTree, key: string, leaf: z.ZodTypeAny): void {
     current[segments[segments.length - 1]] = leaf;
 }
 
-function buildAdminSettingsSchemaTree(): SchemaTree {
+function buildSpecSchemaTree(): SchemaTree {
     const tree: SchemaTree = {};
-    for (const def of ADMIN_SETTING_DEFINITIONS) {
-        insertLeaf(tree, def.key, zodLeafForSpec(def.key, def.value));
+    for (const { key, leaf } of flattenSpec(CONFIG_SPEC)) {
+        insertLeaf(tree, key, zodLeafForSpec(key, leaf.value));
     }
     return tree;
-}
-
-/** Deep-merge two schema trees; overlay leaves win over base leaves. */
-function mergeSchemaTrees(base: SchemaTree, overlay: SchemaTree): SchemaTree {
-    const merged: SchemaTree = { ...base };
-    for (const [key, value] of Object.entries(overlay)) {
-        const existing = merged[key];
-        if (existing !== undefined && !isZodType(existing) && !isZodType(value)) {
-            merged[key] = mergeSchemaTrees(existing, value);
-        } else {
-            merged[key] = value;
-        }
-    }
-    return merged;
 }
 
 /** Optional config leaves; Teams task namespaces reject credential/permission fields. */
@@ -170,89 +170,9 @@ function treeToZodObject(tree: SchemaTree, namespace = ''): z.ZodTypeAny {
 }
 
 /**
- * Hand-written base tree: config-file fields that are NOT admin-editable.
- * Leaves here must not overlap with registry keys (the generated tree wins).
+ * Spec-generated shape plus cross-field rules.
  */
-const BASE_SCHEMA_TREE: SchemaTree = {
-    approvePermissions: z.boolean(),
-    mcpConfig: z.string(),
-    persist: z.boolean(),
-    serve: {
-        port: z.number().int().positive().max(65535),
-        host: z.string(),
-        dataDir: z.string(),
-        theme: z.enum(['auto', 'light', 'dark']),
-    },
-    queue: {
-        historyLimit: z.number().int().positive(),
-        restartPolicy: z.enum(['fail', 'requeue', 'requeue-if-retriable']),
-        restartPickupDelayMs: z.number().int().min(0),
-        quotaAutoPause: {
-            enabled: z.boolean(),
-            threshold: z.number().min(0).max(1),
-            action: z.enum(['autopilot', 'all']),
-            respectOverage: z.boolean(),
-        },
-    },
-    models: {
-        enabled: z.array(z.string()),
-    },
-    logging: loggingConfigSchema,
-    kusto: {
-        azureCli: {
-            account: z.string().max(2048).regex(/^(?!-)[A-Za-z0-9._:/@-]*$/, 'Invalid Kusto Azure CLI account format')
-                .refine(value => value === value.trim(), 'Kusto Azure CLI account must not contain surrounding whitespace'),
-            tenant: z.union([z.literal(''), kustoGuidSchema]),
-            subscription: z.union([z.literal(''), kustoGuidSchema]),
-        },
-    },
-    features: {
-        autoMemoryPromotion: z.boolean(),
-        gitCommitLookup: z.boolean(),
-    },
-    dreams: {
-        idleCheckIntervalMs: z.number().int().positive(),
-        minIdleMs: z.number().int().min(0),
-        confidenceThreshold: z.number().min(0).max(1),
-        maxCandidates: z.number().int().positive(),
-        conversationLimit: z.number().int().positive(),
-        timeoutMs: z.number().int().positive(),
-    },
-    memoryPromotion: {
-        batchSize: z.number().int().positive(),
-        timeoutMs: z.number().int().positive(),
-        model: z.string(),
-        aiNormalization: {
-            enabled: z.boolean(),
-            timeoutMs: z.number().int().positive(),
-            model: z.string(),
-        },
-    },
-    store: {
-        backend: z.enum(['file', 'sqlite']),
-    },
-    monitoring: {
-        heapCheck: {
-            enabled: z.boolean(),
-            intervalMs: z.number().int().positive(),
-            warnThreshold: z.number().min(0).max(100),
-            criticalThreshold: z.number().min(0).max(100),
-        },
-    },
-    skills: {
-        autoUpdate: z.boolean(),
-        defaultSkills: z.array(z.string()),
-        globalExtraFolders: z.array(z.string()),
-        autoDetectDefaultFolders: z.boolean(),
-    },
-};
-
-/**
- * Base (non-admin) shape + generated admin-editable leaves.
- */
-export const CLIConfigSchema = (treeToZodObject(
-    mergeSchemaTrees(BASE_SCHEMA_TREE, buildAdminSettingsSchemaTree())
-) as unknown as z.ZodType<CLIConfig>).superRefine((config, ctx) => {
+export const CLIConfigSchema = (treeToZodObject(buildSpecSchemaTree()) as unknown as z.ZodType<CLIConfig>).superRefine((config, ctx) => {
     if (config.features?.teamsOutboundCompliance === true && !config.teamsOutboundCompliance?.prompt?.trim()) {
         ctx.addIssue({
             code: 'custom',
