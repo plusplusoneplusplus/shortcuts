@@ -1362,7 +1362,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         turnsRef.current = resolved;
         setTurns(resolved);
         if (taskId && !resolved.some(t => t.streaming)) {
-            appDispatch({ type: 'CACHE_CONVERSATION', processId: conversationStateKey, turns: historyRef.current?.cacheTurns(resolved) ?? resolved, ...(pagingEnabled ? { paged: true } : {}) });
+            // An empty snapshot (a load reset, or a page whose boundary is not
+            // known yet) never replaces a cached conversation.
+            const cacheable = historyRef.current?.cacheTurns(resolved) ?? resolved;
+            if (cacheable.length) appDispatch({ type: 'CACHE_CONVERSATION', processId: conversationStateKey, turns: cacheable, ...(pagingEnabled ? { paged: true } : {}) });
         }
     }, [taskId, conversationStateKey, appDispatch, pagingEnabled]);
 
@@ -2042,11 +2045,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     const pid = taskId;
 
                     // Cache check: if we have a recent snapshot for this session,
-                    // paint immediately from the cache and revalidate in the
-                    // background so re-visits feel instant. Most clicks land on
-                    // a session the user has already viewed in this tab.
+                    // paint immediately from the cache and always revalidate in
+                    // the background so re-visits (e.g. switching back to a repo)
+                    // feel instant. A paged owner caches its latest page only, so
+                    // the snapshot must match the owner's current paging mode.
                     const cached = appState.conversationCache[conversationStateKey];
-                    const cacheHit = !pagingEnabled && cached && !cached.paged && (Date.now() - cached.cachedAt < CACHE_TTL_MS);
+                    const cacheHit = cached && !!cached.paged === pagingEnabled && cached.turns.length > 0
+                        && (Date.now() - cached.cachedAt < CACHE_TTL_MS);
                     if (cacheHit) {
                         setTurnsAndRef(cached.turns);
                         setLoading(false);

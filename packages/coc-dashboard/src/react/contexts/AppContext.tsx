@@ -550,9 +550,10 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
         }
         case 'INVALIDATE_CONVERSATION': {
             const cache = { ...state.conversationCache };
-            delete cache[action.processId];
-            if (isQueueProcessId(action.processId)) {
-                delete cache[toTaskId(action.processId)];
+            // Owner-scoped entries are keyed `<owner>|<id>`; drop those too.
+            const ids = isQueueProcessId(action.processId) ? [action.processId, toTaskId(action.processId)] : [action.processId];
+            for (const key of Object.keys(cache)) {
+                if (ids.some(id => key === id || key.endsWith(`|${id}`))) delete cache[key];
             }
             return { ...state, conversationCache: cache };
         }
