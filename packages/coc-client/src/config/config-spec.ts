@@ -1251,6 +1251,15 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-scheduler-delay-hint-enabled',
             },
         }),
+        /** Ctrl/Cmd+K quick switcher over workspaces, recent chats and dashboard pages. Off by default. */
+        quickSwitcher: bool({
+            default: false, runtime: 'live', runtimeFlag: 'quickSwitcherEnabled',
+            ui: {
+                tab: 'appearance', group: 'uiGeneral', order: 77, label: 'Quick switcher (Ctrl/Cmd+K)', badge: 'experimental',
+                hint: 'Ctrl+K (Cmd+K on macOS) opens a search box that jumps to any workspace, a recent chat on this server, or a dashboard page. It ignores the key while you type in an editor or input.',
+                testId: 'toggle-quick-switcher-enabled',
+            },
+        }),
         /** Gray inline hint that finishes the English word being typed in chat composers. Enabled by default. */
         composerWordHint: bool({
             default: true, runtime: 'live', runtimeFlag: 'composerWordHintEnabled',
@@ -1400,15 +1409,6 @@ export const CONFIG_SPEC = {
                 tab: 'chat', group: 'aiModes', order: 46, label: 'Follow-up provider switching', badge: 'experimental',
                 hint: 'Allow idle Ask and Autopilot conversations to continue with a different concrete AI provider. Disabled by default.',
                 testId: 'toggle-chat-provider-switching-enabled',
-            },
-        }),
-        /** Load chat history in turn-count pages. Enabled by default. */
-        chatHistoryPaging: bool({
-            default: true, runtime: 'live', runtimeFlag: 'chatHistoryPagingEnabled',
-            ui: {
-                tab: 'chat', group: 'aiModes', order: 47, label: 'Chat history paging', badge: 'experimental',
-                hint: 'Open chats on the latest turns and load earlier messages automatically when scrolling up. Enabled by default.',
-                testId: 'toggle-chat-history-paging-enabled',
             },
         }),
         /** Compact delegated-result cards in chat. Presentation only, disabled by default. */

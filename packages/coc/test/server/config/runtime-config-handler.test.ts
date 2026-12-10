@@ -153,13 +153,12 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.railStatusActionsEnabled).toBe(!enabled);
     });
 
-    it('exposes chat history paging by default unless the owning-server flag is explicitly false', () => {
-        expect(buildRuntimeFeatureFlags({}).chatHistoryPagingEnabled).toBe(true);
-        expect(DEFAULT_CONFIG.features.chatHistoryPaging).toBe(true);
+    it('always advertises chat history paging, even when an old config file sets it false', () => {
+        expect(buildRuntimeFeatureFlags({})).not.toHaveProperty('chatHistoryPagingEnabled');
         const svc = createMockRuntimeConfigService({
-            features: { ...DEFAULT_CONFIG.features, chatHistoryPaging: false },
+            features: { ...DEFAULT_CONFIG.features, chatHistoryPaging: false } as any,
         });
-        expect(buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1').features.chatHistoryPagingEnabled).toBe(false);
+        expect(buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1').features.chatHistoryPagingEnabled).toBe(true);
     });
 
     it('exposes explicit false for default-on UI flags without a restart', () => {

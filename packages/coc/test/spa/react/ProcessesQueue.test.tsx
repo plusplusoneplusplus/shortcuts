@@ -512,7 +512,7 @@ describe('ChatDetail metadata popover', () => {
         const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
             const url = String(input);
             const method = init?.method || 'GET';
-            if (url.endsWith(`/api/processes/${processId}`) && method === 'GET') {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}`) && method === 'GET') {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -536,7 +536,7 @@ describe('ChatDetail metadata popover', () => {
                     }); },
                 });
             }
-            if (url.endsWith('/api/queue/task-meta-1') && method === 'GET') {
+            if (url.split('?')[0].endsWith('/api/queue/task-meta-1') && method === 'GET') {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -592,7 +592,7 @@ describe('ChatDetail follow-up input', () => {
             const url = String(input);
             const method = init?.method || 'GET';
 
-            if (url.endsWith(`/api/processes/${processId}`) && method === 'GET') {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}`) && method === 'GET') {
                 conversationFetchCount += 1;
                 if (conversationFetchCount === 1) {
                     return Promise.resolve({
@@ -633,7 +633,7 @@ describe('ChatDetail follow-up input', () => {
                 });
             }
 
-            if (url.endsWith(`/api/processes/${processId}/message`) && method === 'POST') {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}/message`) && method === 'POST') {
                 return Promise.resolve({
                     ok: true,
                     status: 202,
@@ -641,7 +641,7 @@ describe('ChatDetail follow-up input', () => {
                 });
             }
 
-            if (url.endsWith('/api/queue/task-follow-1') && method === 'GET') {
+            if (url.split('?')[0].endsWith('/api/queue/task-follow-1') && method === 'GET') {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -698,7 +698,7 @@ describe('ChatDetail follow-up input', () => {
             const url = String(input);
             const method = init?.method || 'GET';
 
-            if (url.endsWith(`/api/processes/${processId}`) && method === 'GET') {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}`) && method === 'GET') {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -717,7 +717,7 @@ describe('ChatDetail follow-up input', () => {
                 });
             }
 
-            if (url.endsWith(`/api/processes/${processId}/message`) && method === 'POST') {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}/message`) && method === 'POST') {
                 return Promise.resolve({
                     ok: false,
                     status: 410,
@@ -725,7 +725,7 @@ describe('ChatDetail follow-up input', () => {
                 });
             }
 
-            if (url.endsWith('/api/queue/task-expired-1') && method === 'GET') {
+            if (url.split('?')[0].endsWith('/api/queue/task-expired-1') && method === 'GET') {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -783,7 +783,7 @@ describe('ChatDetail semantic hooks', () => {
         const processId = 'queue_task-hooks-1';
         (global as any).fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
             const url = String(input);
-            if (url.endsWith(`/api/processes/${processId}`)) {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}`)) {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -799,7 +799,7 @@ describe('ChatDetail semantic hooks', () => {
                     }); },
                 });
             }
-            if (url.endsWith('/api/queue/task-hooks-1')) {
+            if (url.split('?')[0].endsWith('/api/queue/task-hooks-1')) {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -829,7 +829,7 @@ describe('ChatDetail semantic hooks', () => {
         (global as any).fetch = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
             const url = String(input);
             const method = init?.method || 'GET';
-            if (url.endsWith(`/api/processes/${processId}`) && method === 'GET') {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}`) && method === 'GET') {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -847,14 +847,14 @@ describe('ChatDetail semantic hooks', () => {
                     }); },
                 });
             }
-            if (url.endsWith(`/api/processes/${processId}/message`) && method === 'POST') {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}/message`) && method === 'POST') {
                 return Promise.resolve({
                     ok: false,
                     status: 500,
                     json: async function () { return ({ error: 'Internal server error' }); },
                 });
             }
-            if (url.endsWith('/api/queue/task-err-1') && method === 'GET') {
+            if (url.split('?')[0].endsWith('/api/queue/task-err-1') && method === 'GET') {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -891,7 +891,7 @@ describe('ChatDetail semantic hooks', () => {
         (global as any).fetch = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
             const url = String(input);
             const method = init?.method || 'GET';
-            if (url.endsWith(`/api/processes/${processId}`) && method === 'GET') {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}`) && method === 'GET') {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -909,10 +909,10 @@ describe('ChatDetail semantic hooks', () => {
                     }); },
                 });
             }
-            if (url.endsWith(`/api/processes/${processId}/message`) && method === 'POST') {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}/message`) && method === 'POST') {
                 return Promise.reject(new Error('Network error'));
             }
-            if (url.endsWith('/api/queue/task-retry-1') && method === 'GET') {
+            if (url.split('?')[0].endsWith('/api/queue/task-retry-1') && method === 'GET') {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -948,7 +948,7 @@ describe('ChatDetail semantic hooks', () => {
         const processId = 'queue_task-scroll-1';
         (global as any).fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
             const url = String(input);
-            if (url.endsWith(`/api/processes/${processId}`)) {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}`)) {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -964,7 +964,7 @@ describe('ChatDetail semantic hooks', () => {
                     }); },
                 });
             }
-            if (url.endsWith('/api/queue/task-scroll-1')) {
+            if (url.split('?')[0].endsWith('/api/queue/task-scroll-1')) {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -994,7 +994,7 @@ describe('ChatDetail semantic hooks', () => {
         const processId = 'queue_task-rel-1';
         (global as any).fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
             const url = String(input);
-            if (url.endsWith(`/api/processes/${processId}`)) {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}`)) {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -1010,7 +1010,7 @@ describe('ChatDetail semantic hooks', () => {
                     }); },
                 });
             }
-            if (url.endsWith('/api/queue/task-rel-1')) {
+            if (url.split('?')[0].endsWith('/api/queue/task-rel-1')) {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -1042,7 +1042,7 @@ describe('ChatDetail semantic hooks', () => {
         const processId = 'queue_task-stream-1';
         (global as any).fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
             const url = String(input);
-            if (url.endsWith(`/api/processes/${processId}`)) {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}`)) {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -1057,7 +1057,7 @@ describe('ChatDetail semantic hooks', () => {
                     }); },
                 });
             }
-            if (url.endsWith('/api/queue/task-stream-1')) {
+            if (url.split('?')[0].endsWith('/api/queue/task-stream-1')) {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -1094,7 +1094,7 @@ describe('ChatDetail semantic hooks', () => {
         (global as any).fetch = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
             const url = String(input);
             const method = init?.method || 'GET';
-            if (url.endsWith(`/api/processes/${processId}`) && method === 'GET') {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}`) && method === 'GET') {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
@@ -1112,14 +1112,14 @@ describe('ChatDetail semantic hooks', () => {
                     }); },
                 });
             }
-            if (url.endsWith(`/api/processes/${processId}/message`) && method === 'POST') {
+            if (url.split('?')[0].endsWith(`/api/processes/${processId}/message`) && method === 'POST') {
                 return Promise.resolve({
                     ok: false,
                     status: 410,
                     json: async function () { return ({ error: 'session_expired' }); },
                 });
             }
-            if (url.endsWith('/api/queue/task-410-1') && method === 'GET') {
+            if (url.split('?')[0].endsWith('/api/queue/task-410-1') && method === 'GET') {
                 return Promise.resolve({
                     ok: true,
                     status: 200,
