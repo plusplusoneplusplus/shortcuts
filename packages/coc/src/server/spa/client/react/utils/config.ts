@@ -132,6 +132,7 @@ interface DashboardConfig {
     /** Whether the collapsed workspace rail mirrors the Admin and quota controls. Default false. */
     railStatusActionsEnabled?: boolean;
     schedulerDelayHintEnabled?: boolean;
+    quickSwitcherEnabled?: boolean;
     /** Whether chat composers show the client-side English word hint. Default true. */
     composerWordHintEnabled?: boolean;
     /** Whether chat composers show the local voice dictation mic button. Default false. */
@@ -393,6 +394,11 @@ export type BrowserSearchEngine = 'off' | 'google' | 'bing' | 'duckduckgo';
 export function getBrowserSearchEngine(): BrowserSearchEngine {
     const engine = getConfig().browserSearchEngine;
     return engine === 'google' || engine === 'bing' || engine === 'duckduckgo' ? engine : 'off';
+}
+
+/** Ctrl/Cmd+K quick switcher (`features.quickSwitcher`); off unless the server turns it on. */
+export function isQuickSwitcherEnabled(): boolean {
+    return getConfig().quickSwitcherEnabled === true;
 }
 
 /** Scheduler delay labels on the ALL/AP buttons (`features.schedulerDelayHint`); on unless the server says off. */

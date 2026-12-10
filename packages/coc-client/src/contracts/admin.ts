@@ -348,6 +348,7 @@ export interface RuntimeDashboardConfig {
     /** Whether user-created chat folders are enabled in the chat list (feature flag, default off). */
     chatFoldersEnabled: boolean;
     schedulerDelayHintEnabled: boolean;
+    quickSwitcherEnabled: boolean;
     /** Whether chat composers show the client-side English word hint (feature flag, default on). */
     composerWordHintEnabled: boolean;
     /** Whether chat composers show the local voice dictation mic button (feature flag, default off). */

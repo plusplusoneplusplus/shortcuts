@@ -126,7 +126,6 @@ browser control. The registry derives validation, merge and source tracking.
 | `chatStyleSelector` | on | Chat Style chip (below) |
 | `defaultChatStyle` | `default` | Enum (`default`\|`human`\|`direct`\|`terse`\|`structured`); style new conversations start on (below) |
 | `chatProviderSwitching` | off | Concrete provider changes between idle Ask/Autopilot follow-up turns (below) |
-| `chatHistoryPaging` | on | Live chat-history paging capability, exposed as `chatHistoryPagingEnabled` in owning-server runtime config; absent values are on, explicit `false` disables; remote owners that omit the flag stay off |
 | `autoAgentProviderRouting` | off | Auto provider routing; edited from Admin -> AI Provider |
 
 
@@ -291,7 +290,7 @@ The Browser page (`#admin/browser`) has a section jump bar (`BrowserSectionNav`,
 
 Manual additions send `{ url }` and return `{ site, added, sites }` through the existing persistent approval store. UI previews and server validation share `browserApprovalSite` / `validateBrowserApprovalUrl` from coc-client (`coc-client/src/browser-approval-site.ts`, uses `tldts`): canonical root-domain/private-suffix or exact-host scope, HTTP(S), all ports/paths. Invalid, credential-bearing, wildcard, public-suffix and approval-exempt local entries are rejected. Canonical duplicates return `added: false`; failed writes retain the input. Inline HTML previews (chat iframes) and link handlers are not browser settings and stay on Appearance and Integrations.
 
-Editors keeps only `features.arxivPaperIngest` (Notes Editor). The Chat tab hosts the Chat card (follow-up suggestions, ask-user), the Chat Style card (`ChatStyleSettingsCard`, shown only while `features.chatStyleSelector` is on; the composer's "Configure styles…" links to `#admin/settings/chat`) and the chat registry card (session context attachments, Quick Ask, style selector, provider switching, history paging); each card keeps its own Save/Cancel and Ctrl+S saves every dirty card on the visible tab. Selection defaults to `ai` and syncs with `#admin/settings/<sub>`; the default collapses to `#admin/settings`. Tests touching non-`ai` cards navigate via `gotoSettingsSubTab(...)`. Credentials use `ProviderTokensSection`.
+Editors keeps only `features.arxivPaperIngest` (Notes Editor). The Chat tab hosts the Chat card (follow-up suggestions, ask-user), the Chat Style card (`ChatStyleSettingsCard`, shown only while `features.chatStyleSelector` is on; the composer's "Configure styles…" links to `#admin/settings/chat`) and the chat registry card (session context attachments, Quick Ask, style selector, provider switching); each card keeps its own Save/Cancel and Ctrl+S saves every dirty card on the visible tab. Selection defaults to `ai` and syncs with `#admin/settings/<sub>`; the default collapses to `#admin/settings`. Tests touching non-`ai` cards navigate via `gotoSettingsSubTab(...)`. Credentials use `ProviderTokensSection`.
 
 ### Sentinel settings
 

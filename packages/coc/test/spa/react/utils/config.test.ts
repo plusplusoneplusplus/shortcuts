@@ -11,6 +11,7 @@ import {
     isAutoAgentProviderRoutingEnabled,
     isCommitChatLensEnabled,
     isComposerWordHintEnabled,
+    isQuickSwitcherEnabled,
     isDreamsEnabled,
     isExplorerDeleteEnabled,
     isExplorerEditorTabsEnabled,
@@ -211,6 +212,15 @@ describe('isComposerWordHintEnabled', () => {
         expect(isComposerWordHintEnabled()).toBe(false);
         applyRuntimeConfigPatch({ composerWordHintEnabled: true });
         expect(isComposerWordHintEnabled()).toBe(true);
+    });
+});
+
+describe('isQuickSwitcherEnabled', () => {
+    it('is off unless explicitly enabled', () => {
+        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
+        expect(isQuickSwitcherEnabled()).toBe(false);
+        applyRuntimeConfigPatch({ quickSwitcherEnabled: true });
+        expect(isQuickSwitcherEnabled()).toBe(true);
     });
 });
 

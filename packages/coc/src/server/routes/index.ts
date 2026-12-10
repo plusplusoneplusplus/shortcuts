@@ -895,7 +895,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             queryPullRequestToolEnabled: (opts.runtimeConfigService!.config.features?.queryPullRequestTool ?? DEFAULT_CONFIG.features.queryPullRequestTool) === true,
             chatStyleSelectorEnabled: opts.runtimeConfigService!.config.features?.chatStyleSelector === true,
             chatProviderSwitchingEnabled: opts.runtimeConfigService!.config.features?.chatProviderSwitching === true,
-            chatHistoryPagingEnabled: (opts.runtimeConfigService!.config.features?.chatHistoryPaging ?? DEFAULT_CONFIG.features.chatHistoryPaging) === true,
             botManagedConversationsEnabled: opts.runtimeConfigService!.config.features?.botManagedConversations === true,
             chatPadEnabled: opts.runtimeConfigService!.config.features?.chatPad === true,
             defaultChatStyle: coerceChatStyle(opts.runtimeConfigService!.config.features?.defaultChatStyle),
@@ -911,7 +910,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             queryPullRequestToolEnabled: (opts.resolvedConfig?.features?.queryPullRequestTool ?? DEFAULT_CONFIG.features.queryPullRequestTool) === true,
             chatStyleSelectorEnabled: opts.resolvedConfig?.features?.chatStyleSelector === true,
             chatProviderSwitchingEnabled: opts.resolvedConfig?.features?.chatProviderSwitching === true,
-            chatHistoryPagingEnabled: (opts.resolvedConfig?.features?.chatHistoryPaging ?? DEFAULT_CONFIG.features.chatHistoryPaging) === true,
             botManagedConversationsEnabled: opts.resolvedConfig?.features?.botManagedConversations === true,
             chatPadEnabled: opts.resolvedConfig?.features?.chatPad === true,
             defaultChatStyle: coerceChatStyle(opts.resolvedConfig?.features?.defaultChatStyle),
@@ -1154,8 +1152,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const groupFolderStore = new GroupFolderStore(dataDir);
     registerChatFolderRoutes(routes, store, chatFolderStore, groupFolderStore);
     registerGroupFolderRoutes(routes, store, chatFolderStore, groupFolderStore);
-    registerTurnActionRoutes(routes, store as any, getWsServer,
-        () => getLiveFeatureFlags().chatHistoryPagingEnabled === true);
+    registerTurnActionRoutes(routes, store as any, getWsServer);
     registerProcessHistoryRoutes(routes, store as any, () => getLiveFeatureFlags().botManagedConversationsEnabled === true);
     registerWorkspaceHistoryRoutes(routes, store, bridge);
     registerTaskCommentsRoutes(routes, dataDir, bridge, store, getWsServer);

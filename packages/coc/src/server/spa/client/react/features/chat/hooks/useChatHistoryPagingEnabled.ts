@@ -2,20 +2,15 @@ import { useEffect, useState } from 'react';
 import { normalizeApiBasePath } from '@plusplusoneplusplus/coc-client';
 import * as config from '../../../utils/config';
 
-function localEnabled(): boolean {
-    return 'isFeatureEnabled' in config && config.isFeatureEnabled?.('chatHistoryPagingEnabled') === true;
-}
-
-/** Capabilities belong to the conversation's server, never the page origin. */
+/**
+ * Capabilities belong to the conversation's server, never the page origin.
+ * The local server always pages; remote owners advertise it in runtime features.
+ */
 export function useChatHistoryPagingEnabled(baseUrl?: string, available = true, selectionKey = ''): boolean | null {
-    const [local, setLocal] = useState(localEnabled);
     const [remote, setRemote] = useState<{ baseUrl: string; selectionKey: string; enabled: boolean } | null>(null);
     const [version, setVersion] = useState(0);
     useEffect(() => {
-        const update = () => {
-            setLocal(localEnabled());
-            setVersion(v => v + 1);
-        };
+        const update = () => setVersion(v => v + 1);
         const remoteUpdate = (event: Event) => {
             const detail = (event as CustomEvent).detail;
             if (detail?.baseUrl === baseUrl && (detail?.message ?? detail?.data)?.type === 'config-changed') update();
@@ -50,5 +45,5 @@ export function useChatHistoryPagingEnabled(baseUrl?: string, available = true, 
         return () => controller.abort();
     }, [baseUrl, available, version, selectionKey]);
     if (!available) return null;
-    return baseUrl ? remote?.baseUrl === baseUrl && remote.selectionKey === selectionKey ? remote.enabled : null : local;
+    return baseUrl ? remote?.baseUrl === baseUrl && remote.selectionKey === selectionKey ? remote.enabled : null : true;
 }

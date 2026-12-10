@@ -1,0 +1,177 @@
+/**
+ * quickSwitcherModel — pure item building and ranking for the Ctrl/Cmd+K
+ * quick switcher. No React, no fetches: the component feeds it the visible
+ * workspaces (from the dashboard topology) and recent chats (from the local
+ * server), and gets back ranked items with the hash each one opens.
+ */
+
+import { repoHashBase } from '../routePath';
+
+export type QuickSwitcherItemKind = 'workspace' | 'chat' | 'page';
+
+export interface QuickSwitcherItem {
+    /** Unique across kinds, e.g. `workspace:<selectionId>`. */
+    key: string;
+    kind: QuickSwitcherItemKind;
+    label: string;
+    /** Secondary text: server, workspace name, or a page hint. */
+    detail?: string;
+    /** Location hash the item navigates to. */
+    hash: string;
+    /** Recency for chats (epoch ms); used to break ties and order the empty query. */
+    recency?: number;
+}
+
+export interface QuickSwitcherWorkspaceInput {
+    selectionId: string;
+    workspaceId: string;
+    label: string;
+    serverLabel: string;
+    serverKind: string;
+    online: boolean;
+}
+
+export interface QuickSwitcherChatInput {
+    id: string;
+    workspaceId: string;
+    title?: string;
+    customTitle?: string;
+    promptPreview?: string;
+    lastEventAt?: string | number;
+    activityAt?: string | number;
+    parentProcessId?: string;
+    archived?: boolean;
+}
+
+export const QUICK_SWITCHER_PAGES: readonly { id: string; label: string; detail: string }[] = [
+    { id: 'repos', label: 'Repos', detail: 'All workspaces' },
+    { id: 'admin', label: 'Settings', detail: 'Dashboard page' },
+    { id: 'skills', label: 'Skills', detail: 'Dashboard page' },
+    { id: 'logs', label: 'Logs', detail: 'Dashboard page' },
+    { id: 'stats', label: 'Stats', detail: 'Dashboard page' },
+    { id: 'servers', label: 'Servers', detail: 'Dashboard page' },
+    { id: 'dreams-admin', label: 'Dreams', detail: 'Dashboard page' },
+];
+
+/** Max items shown for one query. */
+export const QUICK_SWITCHER_LIMIT = 50;
+
+function toMs(value: string | number | undefined): number | undefined {
+    if (value === undefined || value === null || value === '') return undefined;
+    const ms = typeof value === 'number' ? value : Date.parse(value);
+    return Number.isFinite(ms) ? ms : undefined;
+}
+
+/** Hash that opens a chat in its workspace. */
+export function chatHash(workspaceId: string, processId: string): string {
+    return repoHashBase(workspaceId) + '/chats/' + encodeURIComponent(processId);
+}
+
+export function buildQuickSwitcherItems(
+    workspaces: readonly QuickSwitcherWorkspaceInput[],
+    chats: readonly QuickSwitcherChatInput[],
+): QuickSwitcherItem[] {
+    const items: QuickSwitcherItem[] = [];
+    const seen = new Set<string>();
+    const add = (item: QuickSwitcherItem) => {
+        if (seen.has(item.key)) return;
+        seen.add(item.key);
+        items.push(item);
+    };
+    const localNames = new Map<string, string>();
+    for (const ws of workspaces) {
+        if (!ws.selectionId) continue;
+        if (ws.serverKind === 'local') localNames.set(ws.workspaceId, ws.label);
+        const detail = ws.serverKind === 'local' ? 'Workspace' : `Workspace on ${ws.serverLabel}${ws.online ? '' : ' (offline)'}`;
+        add({ key: `workspace:${ws.selectionId}`, kind: 'workspace', label: ws.label || ws.workspaceId, detail, hash: repoHashBase(ws.selectionId) });
+    }
+    for (const chat of chats) {
+        if (!chat || !chat.id || !chat.workspaceId || chat.archived || chat.parentProcessId) continue;
+        const label = (chat.customTitle || chat.title || chat.promptPreview || '').trim() || 'Untitled chat';
+        add({
+            key: `chat:${chat.id}`,
+            kind: 'chat',
+            label,
+            detail: localNames.get(chat.workspaceId) ?? 'Chat',
+            hash: chatHash(chat.workspaceId, chat.id),
+            recency: toMs(chat.activityAt) ?? toMs(chat.lastEventAt),
+        });
+    }
+    for (const page of QUICK_SWITCHER_PAGES) {
+        add({ key: `page:${page.id}`, kind: 'page', label: page.label, detail: page.detail, hash: '#' + page.id });
+    }
+    return items;
+}
+
+/**
+ * Score how well `query` matches `text`. Higher is better; `null` = no match.
+ * Prefix > word start > substring > in-order subsequence.
+ */
+export function scoreMatch(query: string, text: string): number | null {
+    const q = query.trim().toLowerCase();
+    if (!q) return 0;
+    const t = text.toLowerCase();
+    if (t === q) return 1000;
+    if (t.startsWith(q)) return 800 - Math.min(t.length, 200);
+    const idx = t.indexOf(q);
+    if (idx >= 0) {
+        const wordStart = idx === 0 || /[\s\-_/.:]/.test(t[idx - 1]);
+        return (wordStart ? 600 : 400) - Math.min(idx, 200);
+    }
+    // Subsequence: every query char appears in order. Penalise gaps.
+    let ti = 0;
+    let gaps = 0;
+    for (const ch of q) {
+        if (ch === ' ') continue;
+        const found = t.indexOf(ch, ti);
+        if (found < 0) return null;
+        gaps += found - ti;
+        ti = found + 1;
+    }
+    return Math.max(1, 200 - gaps);
+}
+
+const KIND_ORDER: Record<QuickSwitcherItemKind, number> = { workspace: 0, chat: 1, page: 2 };
+
+/**
+ * Filter and rank items for a query. Empty query: workspaces, then the most
+ * recent chats, then pages.
+ */
+export function rankQuickSwitcherItems(items: readonly QuickSwitcherItem[], query: string, limit = QUICK_SWITCHER_LIMIT): QuickSwitcherItem[] {
+    const q = query.trim();
+    if (!q) {
+        return [...items]
+            .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
+                || (b.recency ?? 0) - (a.recency ?? 0)
+                || a.label.localeCompare(b.label))
+            .slice(0, limit);
+    }
+    const scored: { item: QuickSwitcherItem; score: number }[] = [];
+    for (const item of items) {
+        const main = scoreMatch(q, item.label);
+        const detail = item.detail ? scoreMatch(q, item.detail) : null;
+        const best = Math.max(main ?? -1, detail === null ? -1 : detail / 2);
+        if (best < 0) continue;
+        scored.push({ item, score: best });
+    }
+    scored.sort((a, b) => b.score - a.score
+        || KIND_ORDER[a.item.kind] - KIND_ORDER[b.item.kind]
+        || (b.item.recency ?? 0) - (a.item.recency ?? 0)
+        || a.item.label.localeCompare(b.item.label));
+    return scored.slice(0, limit).map(s => s.item);
+}
+
+/** True when a keydown target is somewhere the user types (Ctrl+K belongs to the editor there). */
+export function isEditableTarget(target: EventTarget | null): boolean {
+    if (!target || typeof (target as Element).closest !== 'function') return false;
+    const el = target as HTMLElement;
+    if (el.isContentEditable) return true;
+    return !!el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .monaco-editor, .xterm, .ProseMirror');
+}
+
+/** Ctrl+K (Cmd+K on macOS), with no other modifiers. */
+export function isQuickSwitcherShortcut(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>): boolean {
+    if (e.altKey || e.shiftKey) return false;
+    if (!(e.ctrlKey || e.metaKey) || (e.ctrlKey && e.metaKey)) return false;
+    return e.key === 'k' || e.key === 'K';
+}
