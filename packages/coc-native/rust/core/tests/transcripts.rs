@@ -6,9 +6,7 @@ use std::fs;
 use std::time::{Duration, UNIX_EPOCH};
 
 use coc_native_core::transcripts::json::Json;
-use coc_native_core::transcripts::{
-    iso_time, read_copilot_session_state, snippet_for_query, TranscriptFormat, TranscriptStore,
-};
+use coc_native_core::transcripts::{iso_time, read_copilot_session_state, snippet_for_query};
 
 fn stringify(text: &str) -> String {
     Json::parse(text).expect("valid JSON").stringify()
@@ -91,6 +89,8 @@ fn copilot_null_line_poisons_the_log() {
 #[cfg(unix)]
 #[test]
 fn store_walk_skips_symlinks() {
+    use coc_native_core::transcripts::{TranscriptFormat, TranscriptStore};
+
     let dir = tempfile::tempdir().unwrap();
     let meta = r#"{"type":"session_meta","payload":{"id":"a","cwd":"/r"}}"#;
     fs::write(dir.path().join("rollout-a.jsonl"), meta).unwrap();
