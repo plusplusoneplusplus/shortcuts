@@ -9,7 +9,7 @@
  * policy can be unit-tested without mounting `AdminPanel`.
  */
 import type { AdminSubTab, DashboardTab } from '../types/dashboard';
-import type { FeatureSettingTab } from '../../../../../config/admin-setting-definitions';
+import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 
 // ── Settings sub-tabs ───────────────────────────────────────────────────────
 // Settings sections promoted into the sidebar. Each entry maps 1:1 to a

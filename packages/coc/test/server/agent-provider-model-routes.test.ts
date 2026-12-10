@@ -10,7 +10,7 @@ import { registerAgentProvidersRoutes } from '../../src/server/agent-providers/a
 import type { AgentProvidersRouteContext } from '../../src/server/agent-providers/agent-providers-routes';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import type { Route } from '../../src/server/types';
-import type { CLIConfig } from '../../src/config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 

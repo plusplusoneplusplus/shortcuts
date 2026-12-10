@@ -1,5 +1,6 @@
 import { addAbortListener } from 'node:events';
 import type { DecisionErrorCode, DecisionRequest } from '@plusplusoneplusplus/coc-client';
+import type { TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-client';
 import { DecisionBackendError } from '../decisions/decision-backend';
 import { COPILOT_DECISION_TIMEOUT_MS } from '../decisions/copilot-decision-backend';
 import { DECISION_LIMITS } from '../decisions/decision-validation';
@@ -57,12 +58,6 @@ export class TeamsOutboundComplianceFailed extends DecisionBackendError {
         this.name = 'TeamsOutboundComplianceFailed';
         this.cause = error;
     }
-}
-
-export interface TeamsOutboundComplianceFailure {
-    state: 'blocked' | 'failed';
-    reason: string;
-    checkedAt: string;
 }
 
 /** Only gate-owned errors count as compliance failures; transport errors stay separate. */

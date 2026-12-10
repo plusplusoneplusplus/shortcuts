@@ -6,7 +6,7 @@ import { parseBody, sendJSON } from '../core/api-handler';
 import { badRequest, handleAPIError, invalidJSON, notFound } from '../errors';
 import type { Route } from '../types';
 import { addBrowserApprovedSite, readBrowserApprovedSites, removeBrowserApprovedSite } from '../llm-tools/browser-navigation-approval';
-import { validateBrowserApprovalUrl } from '../shared/browser-approval-site';
+import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-client';
 import type { BrowserApprovedSiteAddResponse } from '@plusplusoneplusplus/coc-client';
 import type { AdminRouteOptions } from './admin-route-types';
 

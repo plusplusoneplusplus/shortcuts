@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { Readable } from 'node:stream';
-import { validateBrowserApprovalUrl } from '../../../src/server/shared/browser-approval-site';
+import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-client';
 import {
     BrowserNavigationApprovals, DEFAULT_BROWSER_APPROVED_SITES, addBrowserApprovedSite, browserApprovalSite, getBrowserApprovedSitesPath,
     readBrowserApprovedSites, removeBrowserApprovedSite,

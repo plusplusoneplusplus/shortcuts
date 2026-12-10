@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { CLIConfig } from '../../config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import type { CanvasRecord, CanvasStore } from '../canvas/canvas-store';
 import { queueCanvasExtensionOperation } from './operation-queue';
 import type { CanvasUpdateNotifier } from '../canvas/canvas-update-notifier';

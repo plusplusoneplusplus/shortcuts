@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-export { browserApprovalSite } from '../shared/browser-approval-site';
+export { browserApprovalSite } from '@plusplusoneplusplus/coc-client';
 
 const ALWAYS_ALLOWED_FILE = 'browser-approved-sites.json';
 

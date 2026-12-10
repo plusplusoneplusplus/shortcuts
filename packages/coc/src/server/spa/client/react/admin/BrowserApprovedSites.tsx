@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
 import { AdminRow } from './adminControls';
-import { validateBrowserApprovalUrl } from '../../../../shared/browser-approval-site';
+import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-client';
 import type { BrowserApprovedSiteAddRequest, BrowserApprovedSiteAddResponse } from '@plusplusoneplusplus/coc-client';
 
 const SITES_PATH = '/api/admin/browser-approved-sites';

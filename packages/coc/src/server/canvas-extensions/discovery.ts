@@ -3,7 +3,7 @@ import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { CLIConfig } from '../../config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 
 export interface DiscoveredCanvasExtension {

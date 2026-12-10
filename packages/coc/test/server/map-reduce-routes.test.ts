@@ -11,7 +11,7 @@ import { FileMapReduceRunStore } from '../../src/server/map-reduce/map-reduce-ru
 import { MapReduceRunExecutor } from '../../src/server/map-reduce/map-reduce-run-executor';
 import type { GenerateMapReducePlanFn } from '../../src/server/map-reduce/map-reduce-plan-generator';
 import type { MapReduceItem } from '../../src/server/map-reduce/types';
-import type { AutoProviderResolutionResult } from '../../src/server/agent-providers/auto-provider-router';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
 
 const WORKSPACE_ID = 'ws-map-reduce-routes-test';
 const GENERATED_PLAN = {

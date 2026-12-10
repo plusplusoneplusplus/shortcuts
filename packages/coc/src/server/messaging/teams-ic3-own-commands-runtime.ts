@@ -11,7 +11,8 @@ import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import { onTaskTerminal } from './chat-target';
 import { findRequestAnswer, findRequestTurn, isTerminalStatus, RELAY_ANSWER_TEXT } from './relay-answer';
 import { sendTeamsIc3OwnCommandReply, type TeamsIc3OwnCommandSource } from './teams-ic3-own-command-reply';
-import { getTeamsOutboundComplianceFailure, type TeamsOutboundCompliance, type TeamsOutboundComplianceFailure } from './teams-outbound-compliance';
+import { getTeamsOutboundComplianceFailure, type TeamsOutboundCompliance } from './teams-outbound-compliance';
+import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage, TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-client';
 import type { Route } from '../types';
 import type { TeamsMessagingManager } from './teams-messaging-manager';
 import { sendJSON } from '../core/api-handler';
@@ -21,20 +22,6 @@ import { Ic3ReactionClient, TeamsOperationError, TrouterClient, type Ic3DirectMe
 
 function isCommandChat(chatId: string): boolean {
     return chatId === '48:notes' || /^19:[^\s/\\?#]+@(?:thread\.v2|unq\.gbl\.spaces)$/.test(chatId);
-}
-
-export type TeamsIc3FailureStage = 'setup' | 'connect' | 'notifications' | 'selfRead' | 'chatRead' | 'discovery' | 'messageProcessing';
-
-export interface TeamsIc3ConnectivityStatus {
-    state: 'disabled' | 'connecting' | 'connected' | 'degraded' | 'error' | 'stopped';
-    lastCheckedAt?: string;
-    lastConnectedAt?: string;
-    error?: string;
-    errorAt?: string;
-    errorStage?: TeamsIc3FailureStage;
-    errorHttpStatus?: number;
-    outboundCompliance?: TeamsOutboundComplianceFailure;
-    trouter: TrouterStatus;
 }
 
 type FailureDetails = Required<Pick<TeamsIc3ConnectivityStatus, 'error' | 'errorAt' | 'errorStage'>>

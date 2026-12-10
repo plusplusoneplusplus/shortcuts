@@ -1,5 +1,5 @@
-import type { AgentProvidersQuotaResponse, ProviderQuotaResult, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
-import type { ConcreteAgentProvider, ResolvedCLIConfig } from '../../config';
+import type { AgentProvidersQuotaResponse, ProviderQuotaResult, ProviderQuotaType } from './contracts/admin';
+import type { ConcreteAgentProvider, ResolvedCLIConfig } from './config/config-types';
 
 const PROVIDERS: readonly ConcreteAgentProvider[] = ['copilot', 'codex', 'claude', 'opencode', 'freehand'];
 const WEEKLY_QUOTA_TYPE_ALIASES = new Set([

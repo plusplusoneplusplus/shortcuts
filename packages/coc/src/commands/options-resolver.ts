@@ -4,7 +4,7 @@
  * from command handlers.
  */
 
-import type { ResolvedCLIConfig } from '../config';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import type { RunCommandOptions } from './run';
 import type { WipeDataCommandOptions } from './wipe-data';
 import type { OutputFormat } from '../output-formatter';

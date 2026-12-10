@@ -5,7 +5,7 @@
 import type * as http from 'http';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { CLIConfig } from '../config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 export type { Route } from './shared/router';
 
 /** Options for the `coc serve` CLI command. */

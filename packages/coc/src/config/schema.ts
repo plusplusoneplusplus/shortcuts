@@ -7,10 +7,10 @@
  */
 
 import { z } from 'zod';
-import type { CLIConfig } from '../config';
-import type { AdminSettingValueSpec } from './admin-setting-definitions';
-import { CONFIG_SPEC } from './config-spec';
-import { flattenSpec } from './setting-spec';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { AdminSettingValueSpec } from '@plusplusoneplusplus/coc-client';
+import { CONFIG_SPEC } from '@plusplusoneplusplus/coc-client';
+import { flattenSpec } from '@plusplusoneplusplus/coc-client';
 
 // ============================================================================
 // Hand-written sub-schemas (non-admin-editable structures)

@@ -10,7 +10,7 @@ import {
     resolveServeOptions,
     resolveWipeDataOptions,
 } from '../src/commands/options-resolver';
-import type { ResolvedCLIConfig } from '../src/config';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import { DEFAULT_CONFIG } from '../src/config';
 
 // ============================================================================

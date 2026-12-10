@@ -9,7 +9,7 @@ import type { ForEachRunExecutor } from '../for-each/for-each-run-executor';
 import type { ForEachChildMode, ForEachItem } from '../for-each/types';
 import { FOR_EACH_CHILD_MODES } from '../for-each/types';
 import type { GenerateForEachItemPlanFn } from '../for-each/for-each-plan-generator';
-import type { AutoProviderResolutionResult } from '../agent-providers/auto-provider-router';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
 
 export interface ForEachRouteContext {
     routes: Route[];

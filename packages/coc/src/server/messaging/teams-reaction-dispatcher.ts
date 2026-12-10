@@ -3,7 +3,7 @@ import { isAbsolute, join } from 'node:path';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 import { resolveSkillWithDetails } from '@plusplusoneplusplus/coc-workflow';
 import { type ProcessStore } from '@plusplusoneplusplus/forge';
-import type { CLIConfig } from '../../config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import { resolveSkillConfig } from '../executors/skill-config-resolver';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 

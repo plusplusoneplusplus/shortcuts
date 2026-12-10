@@ -8,13 +8,8 @@
  * and listener notifications happen in one place.
  */
 
-import type {
-    CLIConfig,
-    ResolvedCLIConfig,
-    ConfigSourceKey,
-    ConfigFieldSource,
-    AdminConfigWithSource,
-} from '../config';
+import type { ConfigSourceKey, ConfigFieldSource, AdminConfigWithSource } from '../config';
+import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import {
     loadConfigFile,
     writeConfigFile,

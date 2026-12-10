@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminWorkspaceSelect } from '../../../../src/server/spa/client/react/admin/AdminWorkspaceSelect';
-import { getAdminSettingDefinition } from '../../../../src/config/admin-setting-definitions';
+import { getAdminSettingDefinition } from '@plusplusoneplusplus/coc-client';
 
 const { list } = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock('../../../../src/server/spa/client/react/admin/adminTarget', () => {

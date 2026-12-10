@@ -1,5 +1,5 @@
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import type { CLIConfig } from '../../config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { prepareTaskForEnqueue } from '../routes/queue-enqueue';
 import { enqueueViaBridge, validateAndParseTask, type QueueRouteContext } from '../routes/queue-shared';

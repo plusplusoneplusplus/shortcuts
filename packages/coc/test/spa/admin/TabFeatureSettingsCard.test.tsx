@@ -34,7 +34,7 @@ import {
     readRuntimeFeatureValues,
 } from '../../../src/server/spa/client/react/admin/useAdminFeatureSettings';
 import type { AdminFeatureSettings } from '../../../src/server/spa/client/react/admin/useAdminFeatureSettings';
-import type { FeatureSettingTab } from '../../../src/config/admin-setting-definitions';
+import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 
 type SectionTab = Exclude<FeatureSettingTab, 'features'>;
 const SECTION_TABS: SectionTab[] = ['ai', 'chat', 'sentinel', 'appearance', 'editors', 'integrations', 'teams'];

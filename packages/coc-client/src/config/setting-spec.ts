@@ -8,8 +8,8 @@
  * it is bundled into the dashboard SPA client.
  */
 
+import type { AdminConfigFieldRuntime } from '../contracts/admin';
 import type {
-    AdminConfigFieldRuntime,
     AdminSettingUiSpec,
     AdminSettingValueSpec,
 } from './admin-setting-definitions';

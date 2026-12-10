@@ -6,7 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { resolveConfig } from '../../src/config';
 import { buildRuntimeFeatures } from '../../src/server/config/runtime-config-handler';
-import { buildRuntimeFeatureFlags } from '../../src/config/admin-setting-definitions';
+import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-client';
 import { E2E_SERVER_CONFIG_YAML } from '../e2e/fixtures/e2e-server-config';
 
 describe('E2E server boot config', () => {

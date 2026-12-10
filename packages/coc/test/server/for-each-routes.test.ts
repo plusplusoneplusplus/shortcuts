@@ -11,7 +11,7 @@ import { ForEachRunExecutor } from '../../src/server/for-each/for-each-run-execu
 import type { ForEachItem } from '../../src/server/for-each/types';
 import type { GenerateForEachItemPlanFn } from '../../src/server/for-each/for-each-plan-generator';
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
-import type { AutoProviderResolutionResult } from '../../src/server/agent-providers/auto-provider-router';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
 
 const WORKSPACE_ID = 'ws-routes-test';
 const GENERATED_ITEMS: ForEachItem[] = [

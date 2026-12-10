@@ -15,7 +15,7 @@ import { registerQueueFollowUpRoutes } from '../routes/queue-follow-up';
 import { registerQueueProviderRoutes } from '../routes/queue-provider';
 import { registerQueueImagesRoutes } from '../routes/queue-images';
 import type { ChatProvider } from '../tasks/task-types';
-import type { AutoProviderResolutionResult } from '../agent-providers/auto-provider-router';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
 import type { ResolveDefaultProviderOptions } from '../routes/queue-shared';
 
 export { buildContextPrompt, buildSummarizePrompt, serializeConversationForSummary } from '../routes/queue-shared';
