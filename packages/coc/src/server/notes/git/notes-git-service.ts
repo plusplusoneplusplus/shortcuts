@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execGitAsync } from '@plusplusoneplusplus/forge/git';
 import { cloneRepository } from '../../routes/api-git-clone-routes';
-import type { NotesGitStatus, NotesGitLogEntry, NotesGitDiff, NotesGitDiffFile, NoteFileVersion, NotesGitSyncResult } from './notes-git-types';
+import type { NotesGitStatus, NotesGitLogEntry, NotesGitDiff, NotesGitDiffFile, NoteFileVersion, NotesGitSyncResult } from '@plusplusoneplusplus/coc-client';
 
 /** Empty tree hash used for diffing the initial (parentless) commit. */
 const EMPTY_TREE_HASH = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';

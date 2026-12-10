@@ -6,7 +6,7 @@ import type { RalphSessionCompleteEvent } from '../queue/queue-executor-bridge';
 import type { RalphSessionRecord } from '../ralph/types';
 import type { RalphSessionStore } from '../ralph/ralph-session-store';
 import { getRalphTaskKind } from '../ralph/task-kind';
-import { buildDashboardChatReference } from '../shared/chat-reference';
+import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-client';
 import { isRalphFinalCheckRepairTurn, getRalphContext } from '../tasks/task-types';
 import { RalphGrillingStore, reconcileRalphGoal } from '../ralph/grilling-state';
 import { resolveRalphExecutionOwner } from '../ralph/ralph-execution-owner';

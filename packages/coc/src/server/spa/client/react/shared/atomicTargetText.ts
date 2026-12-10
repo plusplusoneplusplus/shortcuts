@@ -1,4 +1,4 @@
-import { targetSpans, type SentinelTargetSpan } from '../../../../shared/sentinel-target-reference';
+import { targetSpans, type SentinelTargetSpan } from '@plusplusoneplusplus/coc-client';
 
 const ATTRIBUTE = 'data-sentinel-target';
 const blockSeparator = (child: Node, preceding: string) =>

@@ -8,7 +8,7 @@ import {
     filterPullRequestsByPrTeamRoster,
     getPrTeamIdentityKey,
     pullRequestMatchesPrTeamRoster,
-} from '../../../../../shared/pr-team-matching';
+} from '@plusplusoneplusplus/coc-client';
 
 export type PrStatus = 'open' | 'closed' | 'merged' | 'draft';
 

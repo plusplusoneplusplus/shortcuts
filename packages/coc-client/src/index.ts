@@ -15,6 +15,19 @@ export * from './sentinel-todo-reference';
 export * from './dashboard-discovery';
 export * from './date-time-trigger';
 export * from './sentinel-overture';
+export * from './ask-user-textarea';
+export * from './arxiv-url';
+export * from './chat-folder-validation';
+export * from './chat-reference';
+export * from './chat-style-prompts';
+export * from './cron-utils';
+export * from './image-data-url';
+export * from './notes-git-types';
+export * from './paper-annotations-types';
+export * from './pr-team-matching';
+export * from './scrub-cron';
+export * from './sentinel-job-review-instructions';
+export * from './sentinel-target-reference';
 
 // Deprecated names kept for one release after the Refrains/Coda/Overtures rename.
 import type { SentinelCodaClient, SentinelRefrainsClient } from './domains';

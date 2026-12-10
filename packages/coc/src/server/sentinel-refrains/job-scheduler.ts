@@ -1,4 +1,4 @@
-import { nextCronTime } from '../schedule/cron-utils';
+import { nextCronTime } from '@plusplusoneplusplus/coc-client';
 import { ScheduleTimerRegistry } from '../schedule/schedule-timer-registry';
 import type { SentinelTodoOwner } from '../sentinel-todos/sentinel-todo-store';
 import type { RefrainRecord, SentinelRefrainStore } from './refrain-store';

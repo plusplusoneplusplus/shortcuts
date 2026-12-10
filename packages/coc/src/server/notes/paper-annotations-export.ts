@@ -11,7 +11,7 @@
  * same way {@link ./paper-annotations-types} is shared.
  */
 
-import type { PaperAnnotation, PaperAnnotationsSidecar } from './paper-annotations-types';
+import type { PaperAnnotation, PaperAnnotationsSidecar } from '@plusplusoneplusplus/coc-client';
 
 export interface PaperAnnotationsMarkdownOptions {
     /** Document H1 title. Defaults to "Paper annotations". */

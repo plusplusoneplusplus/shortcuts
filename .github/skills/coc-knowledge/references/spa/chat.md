@@ -295,7 +295,7 @@ section — six colour swatches then a focused input; the same `ChatFolderNameEd
 rename (F2 or double-click on the name), minus the swatches. Commit rules are identical for
 both: Enter commits, Esc cancels, blur with text commits, blur while empty cancels, and
 renaming to the identical string is a no-op. Names are validated by
-`src/server/processes/chat-folder-validation.ts`, which the REST handler imports too, so the
+coc-client `chat-folder-validation.ts`, which the REST handler imports too, so the
 client can never send a name the server would reject; duplicate names are allowed and only
 raise a soft hint. The folder ⋯ menu (rename, colour submenu, collapse all, delete) is a
 second `ContextMenu` instance, separate from the chat-row menu.

@@ -18,7 +18,7 @@ import { UnifiedDiffViewer } from '../git/diff/UnifiedDiffViewer';
 import { DockedStatusFooter } from '../../layout/DockedStatusFooter';
 import { getWorkspacePreferences } from '../../hooks/preferences/preferencesApi';
 import { useGlobalToast } from '../../contexts/ToastContext';
-import type { NotesGitLogEntry, NotesGitDiff } from '../../../../../notes/git/notes-git-types';
+import type { NotesGitLogEntry, NotesGitDiff } from '@plusplusoneplusplus/coc-client';
 
 interface NotesGitTabProps {
     workspaceId: string;

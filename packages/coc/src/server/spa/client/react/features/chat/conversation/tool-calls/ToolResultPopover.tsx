@@ -17,7 +17,7 @@ import { BottomSheet } from '../../../../ui/BottomSheet';
 import { useChatRenderContext } from '../ChatRenderContext';
 import { getToolResultPresentation } from './toolResultPresentation';
 import { ToolResultThumbnails } from './ToolResultThumbnails';
-import { isDisplayImageDataUrl as isImageDataUrl } from '../../../../../../../core/image-data-url';
+import { isDisplayImageDataUrl as isImageDataUrl } from '@plusplusoneplusplus/coc-client';
 
 const MAX_PREVIEW_LENGTH = 2000;
 

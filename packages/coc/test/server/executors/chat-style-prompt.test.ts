@@ -16,7 +16,7 @@ import {
 } from '../../../src/server/executors/chat-style-prompt';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import type { QueueExecutorBridge } from '../../../src/server/queue/queue-executor-bridge';
-import { CHAT_STYLE_FOCUS_LINES } from '../../../src/config/chat-style-prompts';
+import { CHAT_STYLE_FOCUS_LINES } from '@plusplusoneplusplus/coc-client';
 
 describe('buildChatStyleBlock', () => {
   it('builds the human block verbatim', () => {

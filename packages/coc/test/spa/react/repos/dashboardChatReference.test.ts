@@ -16,7 +16,7 @@ import { createMockProcessStore } from '../../../server/helpers/mock-process-sto
 import { getOrCreateServerIdentity } from '../../../../src/server/servers/server-identity';
 import { createWorkspaceDirectory } from '../../../../src/server/servers/workspace-directory';
 import { createSendToConversationTool } from '../../../../src/server/llm-tools/send-to-conversation-tool';
-import { buildDashboardArtifactReference } from '../../../../src/server/shared/chat-reference';
+import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-client';
 import { registerTaskRoutes } from '../../../../src/server/tasks/tasks-read-handler';
 
 const reference = { serverIdentity: 'destination', workspaceId: 'same', processId: 'chat' };

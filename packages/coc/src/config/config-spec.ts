@@ -29,7 +29,7 @@ import {
     normalizeChatStylePromptOverrides,
     validateChatStylePromptOverrides,
     type ChatStylePromptOverrides,
-} from './chat-style-prompts';
+} from '@plusplusoneplusplus/coc-client';
 import type {
     AutoProviderRoutingConfig,
     LoggingConfig,

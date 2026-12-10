@@ -20,7 +20,7 @@ import {
     clampChatFolderNameInput,
     normalizeChatFolderColor,
     normalizeChatFolderName,
-} from '../../../../src/server/processes/chat-folder-validation';
+} from '@plusplusoneplusplus/coc-client';
 
 function folder(id: string, overrides: Record<string, any> = {}): any {
     return {

@@ -9,7 +9,7 @@
  */
 
 import type { ScheduleEntry, ScheduleOnFailure, ScheduleStatus } from './schedule-manager-types';
-import { parseCron } from './cron-utils';
+import { parseCron } from '@plusplusoneplusplus/coc-client';
 import type { ChatMode, ChatProvider, TargetType } from '../tasks/task-types';
 import { normalizeChatMode, resolveChatProvider } from '../tasks/task-types';
 

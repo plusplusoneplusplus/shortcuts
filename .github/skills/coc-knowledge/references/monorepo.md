@@ -14,7 +14,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `coccontainer/` | Messaging-integrated server and native agent/message stores |
 | `coc-desktop/` | Private Electron host embedding CoC/CoCContainer servers |
 | `devtunnel/` | Private, Electron-free Dev Tunnels host management (CLI reconcile, host lifecycle/reconnect, preference store, launch gate) used by `coc-desktop`; [devtunnel](../../../../packages/devtunnel/AGENTS.md) |
-| `coc-client/` | Node/browser REST and realtime client; [clone routing](spa/clone-routing.md) |
+| `coc-client/` | Node/browser REST and realtime client, plus browser-safe rules shared by server and dashboard; [clone routing](spa/clone-routing.md) |
 | `coc-mobile/` | Expo iOS/Android app wrapping the dashboard in a WebView via its Dev Tunnel URL; outside root workspaces and CI; [mobile rules](../../../../packages/coc-mobile/AGENTS.md) |
 | `coc-workflow/` | DAG compiler/executor, scheduling and portable Ralph contracts; [workflow engine](workflow-engine.md) |
 | `forge/` | Queue/process stores, Git, policies, connectors and utilities; never re-exports other packages |
@@ -46,7 +46,9 @@ no `/dist/` or `/src/` subpaths and no relative paths into another package.
 Library packages never re-export another package's API (`export ... from
 '@plusplusoneplusplus/<other>'`); consumers import from the owning package.
 Dashboard client code (`coc/src/server/spa/client/`) imports only its own
-folder, `coc-client`, `monaco-kit` and the tiptap packages. coc-desktop starts the servers via
+folder, `coc-client`, `monaco-kit` and the tiptap packages; browser-safe rules and types that
+both server and dashboard need (target and chat references, cron validation,
+chat folder validation, chat-style prompts) live in `coc-client`. coc-desktop starts the servers via
 `@plusplusoneplusplus/coc/server|config` and
 `@plusplusoneplusplus/coccontainer/server|config`.
 `scripts/check-package-boundaries.mjs` (`npm run lint:boundaries`, part of

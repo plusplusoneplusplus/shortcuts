@@ -13,7 +13,7 @@
  * never time out; the turn's `cancelAll` clears them.
  */
 
-import { textareaAnswerError, isDraftEdited } from '../shared/ask-user-textarea';
+import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-client';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { AskUserAnswerValue, AskUserEmitControl, AskUserSSEPayload } from '../llm-tools/ask-user-tool';
 import type { MessagingJobOrigin } from './job-notices';

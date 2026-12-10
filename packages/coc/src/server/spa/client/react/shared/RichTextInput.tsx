@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { cn } from '../ui/cn';
 import { pasteHtmlToMarkdown } from './pasteHtmlToMarkdown';
 import { atomicFragment, atomicPoint, atomicSelection, readAtomicText, replaceAtomicRange } from './atomicTargetText';
-import { targetSpans, targetPlainText } from '../../../../shared/sentinel-target-reference';
+import { targetSpans, targetPlainText } from '@plusplusoneplusplus/coc-client';
 import { splitFilePathPills } from './richTextPills';
 
 export interface RichTextInputHandle {

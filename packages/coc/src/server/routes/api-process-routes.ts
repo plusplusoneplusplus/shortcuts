@@ -55,7 +55,7 @@ import { createRoute, asString } from './route-utils';
 import { ChatPadStore, PadValidationError, type ReplacePadInput } from '../pad/pad-store';
 import { buildMetadataProcess, buildJobPreviewProcess } from '../processes/process-metadata-read-model';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
-import { textareaAnswerError } from '../shared/ask-user-textarea';
+import { textareaAnswerError } from '@plusplusoneplusplus/coc-client';
 import { parseSensitiveInputReceipt } from '../llm-tools/ask-user-tool';
 import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-bindings-handler';
 import { getNotesRoot } from '../notes/notes-paths';

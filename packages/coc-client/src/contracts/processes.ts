@@ -1,4 +1,5 @@
 import type { ChatStyle, JsonObject } from './common';
+import type { ChatFolderColor } from '../chat-folder-validation';
 
 /** Concrete AI providers a conversation turn can run on. */
 export type ChatProviderId = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
@@ -414,7 +415,6 @@ export interface ProcessGroupPinResponse {
 }
 
 /** The six preset chat-folder colors, stored by name. */
-export type ChatFolderColor = 'purple' | 'green' | 'amber' | 'blue' | 'red' | 'pink';
 
 /** A user-created chat folder — a manual organizing layer over the chat list. */
 export interface ChatFolder {

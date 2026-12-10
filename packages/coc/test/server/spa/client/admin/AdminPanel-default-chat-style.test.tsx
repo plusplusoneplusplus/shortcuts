@@ -96,7 +96,7 @@ import { AdminPanel } from '../../../../../src/server/spa/client/react/admin/Adm
 import {
     CHAT_STYLE_FOCUS_LINES,
     EDITABLE_CHAT_STYLES,
-} from '../../../../../src/config/chat-style-prompts';
+} from '@plusplusoneplusplus/coc-client';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

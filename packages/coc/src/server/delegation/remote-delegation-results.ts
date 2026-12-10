@@ -3,7 +3,7 @@ import type { RemoteDelegationFindChild } from './remote-delegation-admission';
 import { RemoteDelegationAdmissionStore, type RemoteDelegationAdmission } from './remote-delegation-admission-store';
 import { DelegatedJobResults } from './delegated-job-results';
 import type { DelegatedJob } from './delegated-job-store';
-import { buildDashboardArtifactReference, isDashboardArtifactPath, parseDashboardChatReference } from '../shared/chat-reference';
+import { buildDashboardArtifactReference, isDashboardArtifactPath, parseDashboardChatReference } from '@plusplusoneplusplus/coc-client';
 
 type RecorderOptions = ConstructorParameters<typeof DelegatedJobResults>[0];
 

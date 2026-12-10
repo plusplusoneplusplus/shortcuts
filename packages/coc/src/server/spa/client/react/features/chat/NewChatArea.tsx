@@ -15,7 +15,7 @@ import { acknowledgeBrowserAnnotationChips, buildBrowserAnnotationAttachments, f
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SentinelTargetInput } from './SentinelTargetInput';
 import { validateSentinelTargetSend } from './sentinelTargetDiscovery';
-import { targetSpans } from '../../../../../shared/sentinel-target-reference';
+import { targetSpans } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
 import type { RichTextInputHandle } from '../../shared/RichTextInput';
 import { AttachmentPreviews } from '../../ui/AttachmentPreviews';

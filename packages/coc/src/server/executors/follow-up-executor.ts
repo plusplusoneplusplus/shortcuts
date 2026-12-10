@@ -1,4 +1,4 @@
-import { withSentinelTargetContext } from '../shared/sentinel-target-reference';
+import { withSentinelTargetContext } from '@plusplusoneplusplus/coc-client';
 /**
  * Follow-Up Executor
  *

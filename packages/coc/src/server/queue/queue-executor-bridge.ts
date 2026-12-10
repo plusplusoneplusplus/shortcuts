@@ -1,4 +1,4 @@
-import { withSentinelTargetContext } from '../shared/sentinel-target-reference';
+import { withSentinelTargetContext } from '@plusplusoneplusplus/coc-client';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
 import type { ChatPayload, ChatMode } from '../tasks/task-types';
 import { isChatPayload, isRalphFinalCheckRepairTurn, TaskDefs, getTaskDef, normalizeChatMode, resolveChatProvider, resolveChatProviderOrDefault } from '../tasks/task-types';

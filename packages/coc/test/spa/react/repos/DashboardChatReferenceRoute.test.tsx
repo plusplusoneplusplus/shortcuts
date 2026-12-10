@@ -5,7 +5,7 @@ import { DashboardChatReferenceRoute } from '../../../../src/server/spa/client/r
 import { publishDashboardTopology } from '../../../../src/server/spa/client/react/shared/dashboard-discovery/topology';
 import { tagRemoteWorkspaces } from '../../../../src/server/spa/client/react/repos/remoteWorkspaceAggregation';
 import { buildRemoteCloneKey } from '../../../../src/server/spa/client/react/repos/cloneIdentity';
-import { buildDashboardArtifactReference } from '../../../../src/server/shared/chat-reference';
+import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-client';
 import { openUnifiedPanelTab } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
 
 vi.mock('../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelOpen', () => ({

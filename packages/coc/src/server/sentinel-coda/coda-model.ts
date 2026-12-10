@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-export { validateScrubCron, SCRUB_MIN_INTERVAL_MS, SCRUB_DEFAULT_CRON, SCRUB_CRON_PRESETS } from '../schedule/scrub-cron';
+export { validateScrubCron, SCRUB_MIN_INTERVAL_MS, SCRUB_DEFAULT_CRON, SCRUB_CRON_PRESETS } from '@plusplusoneplusplus/coc-client';
 
 /** Most open items one run assesses; the rest are deferred to the next run. */
 export const MAX_CODA_ITEMS = 50;

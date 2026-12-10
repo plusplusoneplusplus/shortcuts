@@ -50,7 +50,7 @@ import {
     removePullRequestCoworkerFromRoster,
     validatePullRequestCoworkerRosterInput,
 } from './pr-coworker-roster-store';
-import { authorMatchesPrTeamRosterEntry, filterPullRequestsByPrTeamRoster, getPrTeamIdentityKey } from '../shared/pr-team-matching';
+import { authorMatchesPrTeamRosterEntry, filterPullRequestsByPrTeamRoster, getPrTeamIdentityKey } from '@plusplusoneplusplus/coc-client';
 import { sortPullRequestsByCreatedDesc } from '../spa/client/react/features/pull-requests/pr-utils';
 import { ProviderFactory } from '../providers/provider-factory';
 import type { AdoNoCredentialsSentinel } from '../providers/provider-factory';

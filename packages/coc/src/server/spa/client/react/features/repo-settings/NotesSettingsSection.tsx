@@ -16,7 +16,7 @@ import { useNotesAutoCommit } from '../notes/hooks/useNotesAutoCommit';
 import { createNotesApi, notesApi as defaultNotesApi, type NotesRootEntry } from '../notes/notesApi';
 import { getWorkspacePreferences, patchWorkspacePreferences } from '../../hooks/preferences/preferencesApi';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
-import type { NotesGitConfig } from '../../../../../notes/git/notes-git-types';
+import type { NotesGitConfig } from '@plusplusoneplusplus/coc-client';
 import { useGlobalToast } from '../../contexts/ToastContext';
 import { formatRelativeTime } from '../../utils/format';
 
