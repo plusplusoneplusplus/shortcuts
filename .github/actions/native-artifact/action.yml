@@ -1,0 +1,31 @@
+name: coc-native binaries
+description: >-
+  Downloads the binaries the coc-native job built for one platform. The addon
+  is mandatory: the server refuses to compose without it. Artifact downloads
+  drop the executable bit; a job that spawns the symbols language server or
+  the skiff browser helper names them in `executables`, or they fail at exec
+  and report themselves unavailable.
+inputs:
+  os:
+    description: The runner label the binaries were built on (the artifact suffix).
+    required: true
+  executables:
+    description: Space-separated globs (relative to `path`) to mark executable.
+    required: false
+    default: ''
+  path:
+    description: Where to put them.
+    required: false
+    default: packages/coc-native
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: coc-native-${{ inputs.os }}
+        path: ${{ inputs.path }}
+
+    - if: inputs.executables != '' && runner.os != 'Windows'
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: chmod +x ${{ inputs.executables }}
