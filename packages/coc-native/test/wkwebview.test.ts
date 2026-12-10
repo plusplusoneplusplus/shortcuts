@@ -534,7 +534,7 @@ describe('desktop native WKWebView packaging contract', () => {
             await run.waitFor(event => event.event === 'visited' && event.viewId === 'cookies');
             expect(seen.at(-1)?.split('; ').sort()).toEqual(['scoped=token', 'session=token']);
             await run.send({ op: 'close', viewId: 'cookies' });
-            await run.send({ op: 'quit' });
+            expect((await run.quit()).code).toBe(0);
             // The store is persistent: a new helper on the profile keeps the cookie with an expiry.
             // WebKit loads saved cookies with the first network load, so open a page first.
             run = runHelper(name);
@@ -568,9 +568,7 @@ describe('desktop native WKWebView packaging contract', () => {
             expect(await run.send({ op: 'import-profile-cookies', cookies: [{ url: `${origin}/`, name: 'kept', value: 'token', path: '/',
                 secure: false, httpOnly: true, sameSite: 'lax', expirationDate: Math.floor(Date.now() / 1000) + 3600 }] })).toEqual({ id: 1, ok: true });
             // WebKit saves cookies lazily; quit must write them before the helper exits.
-            const exited = new Promise(resolve => run.child.once('exit', resolve));
-            expect(await run.send({ op: 'quit' })).toEqual({ id: 2, ok: true });
-            expect(await exited).toBe(0);
+            expect(await run.quit()).toEqual({ reply: { id: 2, ok: true }, code: 0 });
             run = runHelper(name);
             await run.ready;
             expect(await run.send({ op: 'open', viewId: 'cookies', url: `${origin}/` })).toMatchObject({ ok: true });
@@ -1018,7 +1016,15 @@ function runHelper(name: string) {
     const events: any[] = [];
     const waiters: Array<{ match: (event: any) => boolean; resolve: (event: any) => void }> = [];
     let isReady!: () => void;
-    const ready = new Promise<void>(resolve => { isReady = resolve; });
+    let notReady!: (error: Error) => void;
+    const ready = new Promise<void>((resolve, reject) => { isReady = resolve; notReady = reject; });
+    ready.catch(() => {}); // Observed by the test's `await run.ready`, not unhandled.
+    // A helper that cannot start (for example `profile-locked` while a previous helper
+    // on the profile is still exiting) replies to id 0 and exits without `ready`.
+    const exited = new Promise<number | null>(resolve => child.once('exit', code => {
+        notReady(new Error(`skiff exited with code ${code} before it was ready`));
+        resolve(code);
+    }));
     lines.on('line', line => {
         const message = JSON.parse(line);
         if (message.event === 'ready') { isReady(); return; }
@@ -1027,6 +1033,10 @@ function runHelper(name: string) {
             for (const waiter of waiters.splice(0)) {
                 if (waiter.match(message)) { waiter.resolve(message); } else { waiters.push(waiter); }
             }
+            return;
+        }
+        if (message.id === 0 && message.ok === false) {
+            notReady(new Error(`skiff failed to start: ${message.reason}: ${message.message}`));
             return;
         }
         pending.get(message.id)?.(message);
@@ -1041,5 +1051,11 @@ function runHelper(name: string) {
         pending.set(id, resolve);
         child.stdin.write(`${JSON.stringify({ id, ...command })}\n`);
     });
-    return { child, events, ready, send, waitFor };
+    // The quit reply precedes process exit, and the helper holds the profile lock until
+    // it exits. Wait for the exit, as the desktop does, before reusing the profile.
+    const quit = async () => {
+        const reply = await send({ op: 'quit' });
+        return { reply, code: await exited };
+    };
+    return { child, events, ready, send, waitFor, quit };
 }
