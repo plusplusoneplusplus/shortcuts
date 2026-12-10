@@ -131,6 +131,7 @@ vi.mock('../../../src/react/contexts/ReposContext', () => ({
         fetchRepos: vi.fn(),
         unseenCounts: {},
     }),
+    useReposOptional: () => null,
 }));
 
 vi.mock('../../../src/react/utils/config', () => ({
