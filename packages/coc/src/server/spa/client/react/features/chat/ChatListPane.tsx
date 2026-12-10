@@ -6,12 +6,9 @@
  */
 
 import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef, useContext } from 'react';
-import { createPortal } from 'react-dom';
-import { useAnchoredPanelPosition } from '../../shared/useAnchoredPanelPosition';
-import { Card, Button, cn } from '../../ui';
-import { copyToClipboard, formatDuration, formatRelativeTime, statusLabel } from '../../utils/format';
+import { Button, cn } from '../../ui';
+import { formatRelativeTime, statusLabel } from '../../utils/format';
 import { ensureQueueProcessId, isQueueProcessId, toQueueProcessId } from '../../utils/queue-process-id';
-import { formatMetadataText } from './conversation/ConversationMetadataPopover';
 import { useQueueDragDrop } from '../../queue/hooks/useQueueDragDrop';
 import { useQueueTouchDragDrop } from '../../queue/hooks/useQueueTouchDragDrop';
 import { ContextMenu, type ContextMenuItem } from '../../tasks/comments/ContextMenu';
@@ -22,7 +19,6 @@ import { BotManagementBadge } from './BotManagementBadge';
 import { useBotControlUpdates } from './hooks/useBotControlUpdates';
 import { useContainerWidth } from './hooks/useContainerWidth';
 import type { BotControlPresentation, QueueFreezeDurationHours, QueueRepoGate } from '@plusplusoneplusplus/coc-client';
-import { useWorkflowProgress } from '../workflow/hooks/useWorkflowProgress';
 import { ScheduledSlideSchedules } from '../schedules/ScheduledSlideSchedules';
 import { getDraft } from './hooks/useDraftStore';
 import { useLongPress } from '../../hooks/ui/useLongPress';
@@ -43,13 +39,12 @@ import { groupHistoryByPlanFile, type HistoryGroup } from '../git/history-groupi
 import { HistoryGroupHeader, computeAggregateMode } from '../git/commits/HistoryGroupHeader';
 import { groupByRalphSession, type RalphHistoryEntry, type RalphSession } from './ralph-session-grouping';
 import { RalphSessionRow } from './RalphSessionRow';
-import { groupByForEachRun, getForEachEntryTimestamp, getForEachRunId, type ForEachRunGroup, type ForEachRunHistoryEntry } from './for-each-run-grouping';
+import { groupByForEachRun, getForEachRunId, type ForEachRunGroup, type ForEachRunHistoryEntry } from './for-each-run-grouping';
 import { ForEachRunRow } from './ForEachRunRow';
-import { groupByMapReduceRun, getMapReduceEntryTimestamp, getMapReduceRunId, type MapReduceRunGroup, type MapReduceRunHistoryEntry } from './map-reduce-run-grouping';
+import { groupByMapReduceRun, getMapReduceRunId, type MapReduceRunGroup, type MapReduceRunHistoryEntry } from './map-reduce-run-grouping';
 import { useTaskGroupExpansion } from './task-group-expansion';
-import { buildForEachRunCopyInfo, buildMapReduceRunCopyInfo, buildRalphSessionCopyInfo } from './task-group-copy-info';
 import { MapReduceRunRow } from './MapReduceRunRow';
-import { buildSpawnedTreeChatView, collectSpawnedEntryTasks, getSpawnedEntryTimestamp, getSpawnedNodeId, isSpawnedTreeEntry, partitionSpawnedTreesByArchived, type SpawnedTreeEntry, type SpawnedTreeNode } from './spawned-tree-grouping';
+import { buildSpawnedTreeChatView, isSpawnedTreeEntry, partitionSpawnedTreesByArchived, type SpawnedTreeEntry } from './spawned-tree-grouping';
 import { SpawnedTreeRow } from './SpawnedTreeRow';
 import { isSpawnedTreeViewEnabled, loadCollapsedSpawnedRootIds, toggleCollapsedSpawnedRoot } from './spawned-tree-view-state';
 import { getGroupPinKey, isPinnedGroupEntry, mergePinnedEntries, partitionPinnedGroups, type PinnedGroupEntry, type PinnedListEntry } from './group-pinning';
@@ -93,7 +88,7 @@ import {
 } from './chat-folder-tree';
 import { getGroupFolderKey, type GroupFolderTarget } from './group-folder-key';
 import { collapseAllChatFolders, loadCollapsedChatFolderIds, toggleCollapsedChatFolder } from './chat-folder-view-state';
-import { useAllCrons, type ProcessCronState } from './hooks/useAllCrons';
+import { useAllCrons } from './hooks/useAllCrons';
 import { CronIcon } from './icons/CronIcon';
 import { isRalphTask } from '../../../../../tasks/task-types';
 import { getTaskChatProvider } from './ProviderBadge';
@@ -102,111 +97,29 @@ import { normalizeChatMode } from '../../repos/modeConfig';
 import { getSessionCategory, isChatTask, taskMatchesFilter } from './task-type-filter';
 import { compareChatRecency, getChatRowTitle } from './latestSentinelChat';
 import { createRalphSessionContextDragPayload, createSessionContextDragPayload, writeSessionContextDragBundle, writeSessionContextDragData, type SessionContextDragPayload } from './sessionContextDrag';
-import { dataTransferHasSessionContext, readSessionContextDropPayloads } from './sessionContextDrop';
-import { pushNewChatSeedContext } from './newChatSeedContext';
-import type { AgentProvidersQuotaResponse, ForEachRunSummary, MapReduceRunSummary, PinOrderEntry, ProcessGroupFolderType, ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-client';
+import type { ForEachRunSummary, MapReduceRunSummary, PinOrderEntry, ProcessGroupFolderType, ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-client';
 import { useAgentProvidersQuota } from '../../shared/useAgentProvidersQuota';
-import { formatQuotaTypeLabel, getMostConstrainedProviderQuota, getQuotaPercent, getQuotaRiskClass, getTightestFiniteQuotaType } from '../../shared/quotaUtils';
-
-/** Primary task types surfaced as individual filter options. */
-export const TASK_TYPE_LABELS: Record<string, string> = {
-    'chat': 'Chat',
-    'run-workflow': 'Run Workflow',
-    'run-script': 'Prompt & Script',
-};
-
-/** Mode-based labels for chat tasks. */
-const CHAT_MODE_LABELS: Record<string, string> = {
-    'ask': 'Ask',
-    'autopilot': 'Autopilot',
-    'ralph': 'Ralph',
-    'map-reduce': 'Map Reduce',
-    'sentinel': 'Sentinel',
-};
+import { getMostConstrainedProviderQuota, getQuotaRiskClass } from '../../shared/quotaUtils';
+import { PauseDurationMenu, PauseInsertZone, PauseMarkerRow, type PauseMenuScope, type QueuePauseInsertOptions, type QueuePauseOptions, formatPauseRemaining, formatPauseResumeTime } from './ChatListPauseMenus';
+import { type ActivityScope, CHAT_MODE_LABELS, SESSION_CATEGORY_LABELS, forEachRunMatchesSearch, formatFrozenRemaining, getChatTitle, getForEachGenerationPreview, getMapReduceGenerationPreview, getTaskModeKey, getTaskModeLabel, isAutomation, isChat, isRunningForEachRunGroup, isRunningMapReduceRunGroup, isScheduledTask, mapReduceRunMatchesSearch, taskIdentityMatches, taskInScope, taskMatchesSearch } from './chat-list-task-utils';
+import { type HistoryRangeInput, addHistoryRangeRowSelectionIds, buildHistoryRangeRows, entryHasUnseen, getEntryChildTasks, getForEachRunRangeId, getForEachRunSubIds, getMapReduceRunRangeId, getMapReduceRunSubIds, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, resolveHistoryRangeSelection, resolveListEntryTimestamp } from './chat-list-history-range';
+import { RepoGateBanner } from './RepoGateBanner';
+import { useNewChatSessionDrop } from './hooks/useNewChatSessionDrop';
+import { useActivityScope } from './hooks/useActivityScope';
+import { buildChatListContextMenuItems, type ChatListContextMenuState, type GroupPinMenuTarget } from './chat-list-context-menu';
+import { useChatListSectionVisibility, platformShortcutLabel } from './hooks/useChatListSectionVisibility';
+export { TASK_TYPE_LABELS, SESSION_CATEGORY_LABELS, isAutomationTask, isScheduledTask, taskInScope, taskMatchesSearch, getTaskTypeIcon, getTaskModeKey, getTaskModeLabel, getTaskPromptPreview } from './chat-list-task-utils';
+export type { ActivityScope } from './chat-list-task-utils';
+export { RALPH_SESSION_RANGE_ID_PREFIX, FOR_EACH_RUN_RANGE_ID_PREFIX, MAP_REDUCE_RUN_RANGE_ID_PREFIX, getRalphSessionRangeId, getForEachRunRangeId, getMapReduceRunRangeId, getRalphSessionSubIds, getForEachRunSubIds, getMapReduceRunSubIds, resolveGroupSelectionState, buildHistoryRangeRows, resolveHistoryRangeSelection } from './chat-list-history-range';
+export type { HistoryRangeRow, GroupSelectionState } from './chat-list-history-range';
+export { QueueTaskItem } from './QueueTaskItem';
 
 export type ActivityTabMode = 'chats' | 'tasks';
-
-type QueuePauseOptions = { durationHours?: number; until?: number | string };
-type PauseMenuScope = 'all' | 'autopilot';
-type PauseDurationHours = NonNullable<QueuePauseOptions['durationHours']>;
-
-/** A pause-marker insertion also carries the scope the marker will pause. */
-type QueuePauseInsertOptions = QueuePauseOptions & { scope?: PauseMenuScope };
-type GroupPinMenuTarget = {
-    type: ProcessGroupPinType;
-    groupId: string;
-    isPinned: boolean;
-    label: string;
-};
-const PAUSE_HOUR_PRESETS = [1, 2, 3, 4, 8] as const;
-/** Preset hold lengths offered under the per-task "Freeze for…" submenu. */
-const FREEZE_DURATION_PRESETS: readonly QueueFreezeDurationHours[] = [1, 2, 4, 8, 24];
-
-/**
- * Remaining time on a timed freeze, rounded for a badge ("3h", "45m").
- * Computed at render — the badge does not tick.
- */
-function formatFrozenRemaining(frozenUntil: unknown): string | undefined {
-    if (typeof frozenUntil !== 'number' || !Number.isFinite(frozenUntil)) {return undefined;}
-    const msLeft = frozenUntil - Date.now();
-    if (msLeft <= 0) {return undefined;}
-    const minutes = Math.round(msLeft / 60000);
-    if (minutes < 1) {return '<1m';}
-    if (minutes < 60) {return `${minutes}m`;}
-    return `${Math.round(minutes / 60)}h`;
-}
 const EMPTY_GROUP_PINS: ProcessGroupPin[] = [];
 
-/** localStorage key for the Frozen Tasks section's expanded state (collapsed by default). */
-export const FROZEN_SECTION_EXPANDED_KEY = 'coc.chatList.frozenSectionExpanded';
+export { FROZEN_SECTION_EXPANDED_KEY } from './hooks/useChatListSectionVisibility';
 
 export { getSessionCategory, isChatTask, taskMatchesFilter };
-
-/** Session category labels for display and filtering. */
-export const SESSION_CATEGORY_LABELS: Record<string, { label: string; icon: string; color: string }> = {
-    'generating-code': { label: 'Generating Code', icon: '⚙️', color: 'text-blue-600 dark:text-blue-400' },
-    'resolve-plan-comments': { label: 'Resolve Plan', icon: '📥', color: 'text-purple-600 dark:text-purple-400' },
-    'resolve-commit-comments': { label: 'Resolve Commit', icon: '🔺', color: 'text-amber-600 dark:text-amber-400' },
-};
-
-const isChat = isChatTask;
-
-/** Returns true if a task is an automation (run-script or run-workflow).
- *  Activity-tab scope-switcher uses this to surface the "Automations" segment. */
-export function isAutomationTask(task: any): boolean {
-    return task.type === 'run-script' || task.type === 'run-workflow';
-}
-const isAutomation = isAutomationTask;
-
-/** Returns true if a task is a scheduled-job run — i.e. it carries a
- *  `scheduleId` (on `payload.scheduleId` or top-level `task.scheduleId`).
- *  Mirrors the 📅 icon check in {@link getTaskTypeIcon}. The Activity-tab
- *  "Scheduled" scope (internal id `'loops'`) groups these runs together with
- *  chats that have an attached `/cron`. */
-export function isScheduledTask(task: any): boolean {
-    return Boolean(task?.payload?.scheduleId || task?.scheduleId);
-}
-
-/** Internal scope id for the Activity segmented control. Note the id `'loops'`
- *  is retained for backwards compatibility (localStorage value + test ids) even
- *  though its visible label is now "Scheduled". */
-export type ActivityScope = 'chat' | 'auto' | 'loops' | 'all';
-
-/** Pure membership test for the Activity scope segmented control. `hasCron`
- *  indicates the task's process has an active/paused `/cron` attached.
- *  - `chat` → chat tasks that are NOT scheduled runs
- *  - `auto` → automations that are NOT scheduled runs
- *  - `loops` (labelled "Scheduled") → scheduled runs OR chats with a `/cron`
- *  - `all` → everything (true superset, still includes scheduled runs)
- *  Extracted as a pure helper so scope membership is unit-testable without
- *  rendering the component. */
-export function taskInScope(scope: ActivityScope, task: any, hasCron: boolean): boolean {
-    if (scope === 'all') return true;
-    if (scope === 'chat') return isChatTask(task) && !isScheduledTask(task);
-    if (scope === 'auto') return isAutomationTask(task) && !isScheduledTask(task);
-    if (scope === 'loops') return isScheduledTask(task) || hasCron;
-    return true;
-}
 
 /** Get a display title for a chat task, falling back to a truncated prompt preview. */
 /**
@@ -240,24 +153,6 @@ function createMultiSelectDragImage(
     return node;
 }
 
-function getChatTitle(task: any): string {
-    if (task.displayName) return task.displayName;
-    const text = task.prompt || task.promptPreview || task.payload?.promptContent || task.payload?.prompt || '';
-    if (text && !/^Use the \S+ skill\.$/.test(text)) {
-        return text.length > 50 ? text.substring(0, 47) + '…' : text;
-    }
-    return 'Chat';
-}
-
-export function taskMatchesSearch(task: any, query: string): boolean {
-    if (!query) return true;
-    const q = query.toLowerCase();
-    const title = (task.customTitle || task.displayName || task.title || '').toLowerCase();
-    const prompt = (task.prompt || task.promptPreview || task.payload?.promptContent || task.payload?.prompt || '').toLowerCase();
-    const lastMsg = (task.lastMessagePreview || '').toLowerCase();
-    return title.includes(q) || prompt.includes(q) || lastMsg.includes(q);
-}
-
 /**
  * Whether an event target sits inside the right conversation panel — the detail
  * pane, marked with `data-pane="detail"`, which wraps both the reading area and
@@ -267,512 +162,6 @@ export function taskMatchesSearch(task: any, query: string): boolean {
  * search-owning panels share one detail-pane test.
  */
 export { isWithinDetailPane };
-
-/** Return a type-specific icon for a task, matching the chat mode selector icons. */
-export function getTaskTypeIcon(task: any): string {
-    const type = task.type as string;
-    const payload = task.payload || {};
-    const mode = payload.mode ?? task.mode;
-    if (payload.scheduleId || task.scheduleId) return '📅';
-    if (type === 'chat') {
-        if (isRalphTask(task)) return '🔄';
-        const normalizedMode = normalizeChatMode(mode);
-        if (normalizedMode === 'ask') return '💡';
-        if (normalizedMode === 'ralph') return '🔄';
-        if (normalizedMode === 'sentinel') return '🛡️';
-        return '🤖';
-    }
-    if (type === 'run-workflow') return payload.workItemId ? '📦' : '▶️';
-    if (type === 'run-script') return '🛠️';
-    return '🤖';
-}
-
-/**
- * Resolve the AI execution mode pill label for any task.
- * Mirrors the activity-compact reference: ASK / AUTO / SCRP.
- *
- * Chat tasks expose the mode via `payload.mode` (or `task.mode`).
- * Non-chat tasks fall back to category-based labels:
- *   - run-script → SCRP (scheduled / one-shot script)
- *   - run-workflow / replicate-template / memory-promote / generate / default → AUTO
- */
-export function getTaskModeKey(task: any): 'ask' | 'auto' | 'script' | 'ralph' | 'sentinel' {
-    const type = task.type as string;
-    if (type === 'run-script') return 'script';
-    if (type === 'chat') {
-        if (isRalphTask(task)) return 'ralph';
-        const mode = (task.payload?.mode ?? task.mode) as string | undefined;
-        const normalizedMode = normalizeChatMode(mode);
-        if (normalizedMode === 'ralph') return 'ralph';
-        if (normalizedMode === 'ask') return 'ask';
-        if (normalizedMode === 'sentinel') return 'sentinel';
-        return 'auto';
-    }
-    return 'auto';
-}
-
-export function getTaskModeLabel(task: any): 'A' | 'S' | 'R' | 'SN' {
-    const key = getTaskModeKey(task);
-    if (key === 'ask') return 'A';
-    if (key === 'script') return 'S';
-    if (key === 'ralph') return 'R';
-    if (key === 'sentinel') return 'SN';
-    return 'A';
-}
-
-export function getTaskPromptPreview(task: any): string {
-    const text = task.prompt || task.promptPreview || task.payload?.promptContent || task.payload?.prompt || '';
-    if (!text || /^Use the \S+ skill\.$/.test(text)) return '';
-    return text.length > 60 ? text.substring(0, 57) + '…' : text;
-}
-
-function getForEachGenerationContext(task: any): any | undefined {
-    const context = task?.forEach ?? task?.payload?.context?.forEach;
-    return context?.kind === 'generation' ? context : undefined;
-}
-
-function getForEachGenerationPreview(task: any): string | undefined {
-    const context = getForEachGenerationContext(task);
-    if (!context) return undefined;
-    const status = context.status === 'approved' ? 'approved' : 'draft';
-    const itemCount = typeof context.latestItemCount === 'number' && Number.isFinite(context.latestItemCount) && context.latestItemCount > 0
-        ? Math.floor(context.latestItemCount)
-        : undefined;
-    if (itemCount !== undefined) {
-        return `${itemCount} proposed item${itemCount === 1 ? '' : 's'} - ${status}`;
-    }
-    if (context.lastPlanError) {
-        return `Plan needs review - ${status}`;
-    }
-    return `Proposed plan - ${status}`;
-}
-
-function getMapReduceGenerationContext(task: any): any | undefined {
-    const context = task?.mapReduce ?? task?.payload?.context?.mapReduce;
-    return context?.kind === 'generation' ? context : undefined;
-}
-
-function getMapReduceGenerationPreview(task: any): string | undefined {
-    const context = getMapReduceGenerationContext(task);
-    if (!context) return undefined;
-    const status = context.status === 'approved' ? 'approved' : 'draft';
-    const itemCount = typeof context.latestItemCount === 'number' && Number.isFinite(context.latestItemCount) && context.latestItemCount > 0
-        ? Math.floor(context.latestItemCount)
-        : undefined;
-    const parallel = typeof context.latestPlan?.maxParallel === 'number' && Number.isFinite(context.latestPlan.maxParallel)
-        ? `, max ${Math.floor(context.latestPlan.maxParallel)} parallel`
-        : '';
-    if (itemCount !== undefined) {
-        return `${itemCount} proposed map item${itemCount === 1 ? '' : 's'}${parallel} - ${status}`;
-    }
-    if (context.lastPlanError) {
-        return `Map Reduce plan needs review - ${status}`;
-    }
-    return `Proposed Map Reduce plan - ${status}`;
-}
-
-function forEachRunMatchesSearch(run: ForEachRunSummary, query: string): boolean {
-    if (!query) return true;
-    const q = query.toLowerCase();
-    return run.originalRequest.toLowerCase().includes(q)
-        || run.runId.toLowerCase().includes(q)
-        || run.status.toLowerCase().includes(q)
-        || run.childMode.toLowerCase().includes(q)
-        || (run.sharedInstructions?.toLowerCase().includes(q) ?? false);
-}
-
-function mapReduceRunMatchesSearch(run: MapReduceRunSummary, query: string): boolean {
-    if (!query) return true;
-    const q = query.toLowerCase();
-    return run.originalRequest.toLowerCase().includes(q)
-        || run.runId.toLowerCase().includes(q)
-        || run.status.toLowerCase().includes(q)
-        || run.reduceStatus.toLowerCase().includes(q)
-        || run.childMode.toLowerCase().includes(q)
-        || run.reduceInstructions.toLowerCase().includes(q)
-        || (run.sharedInstructions?.toLowerCase().includes(q) ?? false);
-}
-
-function taskIdentityMatches(task: any, ids: Set<string>): boolean {
-    return ids.has(task.id) || (typeof task.processId === 'string' && ids.has(task.processId));
-}
-
-function isRunningForEachRunGroup(group: ForEachRunGroup, runningIds?: Set<string>): boolean {
-    return group.run.status === 'running'
-        || group.children.some((child: any) => (
-            child.status === 'running'
-            || (runningIds ? taskIdentityMatches(child, runningIds) : false)
-        ));
-}
-
-function isRunningMapReduceRunGroup(group: MapReduceRunGroup, runningIds?: Set<string>): boolean {
-    return group.run.status === 'running'
-        || group.run.status === 'reducing'
-        || group.children.some((child: any) => (
-            child.status === 'running'
-            || (runningIds ? taskIdentityMatches(child, runningIds) : false)
-        ));
-}
-
-export const RALPH_SESSION_RANGE_ID_PREFIX = 'ralph-session:';
-export const FOR_EACH_RUN_RANGE_ID_PREFIX = 'for-each-run:';
-export const MAP_REDUCE_RUN_RANGE_ID_PREFIX = 'map-reduce-run:';
-
-export type HistoryRangeRow =
-    | { kind: 'task'; id: string; ralphSessionId?: string; ralphSessionSubIds?: string[]; forEachRunId?: string; forEachRunSubIds?: string[]; mapReduceRunId?: string; mapReduceRunSubIds?: string[] }
-    | { kind: 'ralph-session'; id: string; sessionId: string; subIds: string[] }
-    | { kind: 'for-each-run'; id: string; runId: string; subIds: string[] }
-    | { kind: 'map-reduce-run'; id: string; runId: string; subIds: string[] }
-    // A collapsed spawned-conversation node (the tree root, or a collapsed inner
-    // node): its own row stands in for the whole hidden subtree, so `id` is the
-    // node's real chat id and `subIds` are that node + every descendant. Expanded
-    // spawned nodes are plain `task` rows instead (see buildHistoryRangeRows).
-    | { kind: 'spawned-tree'; id: string; rootProcessId: string; subIds: string[] };
-
-type HistoryRangeInput = HistoryRangeRow | any;
-
-function isRalphSessionEntry(entry: any): entry is RalphSession {
-    return entry?.kind === 'ralph-session'
-        && typeof entry.sessionId === 'string'
-        && Array.isArray(entry.iterations);
-}
-
-function isForEachRunEntry(entry: any): entry is ForEachRunGroup {
-    return entry?.kind === 'for-each-run'
-        && typeof entry.runId === 'string'
-        && Array.isArray(entry.children);
-}
-
-function isMapReduceRunEntry(entry: any): entry is MapReduceRunGroup {
-    return entry?.kind === 'map-reduce-run'
-        && typeof entry.runId === 'string'
-        && Array.isArray(entry.children);
-}
-
-function isHistoryRangeRow(entry: any): entry is HistoryRangeRow {
-    return (entry?.kind === 'task' && typeof entry.id === 'string')
-        || (entry?.kind === 'ralph-session' && typeof entry.id === 'string' && Array.isArray(entry.subIds))
-        || (entry?.kind === 'for-each-run' && typeof entry.id === 'string' && Array.isArray(entry.subIds))
-        || (entry?.kind === 'map-reduce-run' && typeof entry.id === 'string' && Array.isArray(entry.subIds))
-        // A spawned-tree range ROW carries `id` + `subIds`; a spawned-tree
-        // grouping ENTRY (below) carries `root`/`rootProcessId` instead, so the
-        // two never collide when a built row is re-normalized.
-        || (entry?.kind === 'spawned-tree' && typeof entry.id === 'string' && Array.isArray(entry.subIds));
-}
-
-/**
- * A spawned-tree GROUPING entry (from spawned-tree-grouping), as opposed to a
- * built spawned-tree range ROW. The grouping entry always carries a `root`
- * node; the range row never does. buildHistoryRangeRows must distinguish them
- * because both share `kind === 'spawned-tree'`.
- */
-function isSpawnedTreeGroupEntry(entry: any): entry is SpawnedTreeEntry {
-    return entry?.kind === 'spawned-tree'
-        && typeof entry.rootProcessId === 'string'
-        && entry.root != null
-        && typeof entry.root === 'object';
-}
-
-/** Pre-order chat ids for a spawned-tree node's subtree (the node, then its descendants). */
-function collectSpawnedNodeSubtreeIds(node: SpawnedTreeNode): string[] {
-    const ids: string[] = [];
-    const walk = (current: SpawnedTreeNode) => {
-        const id = getSpawnedNodeId(current);
-        if (id) ids.push(id);
-        for (const child of current.children) walk(child);
-    };
-    walk(node);
-    return ids;
-}
-
-/**
- * Emit range rows for a spawned-tree node, mirroring exactly what SpawnedTreeRow
- * renders: a node whose children are collapsed becomes a single `spawned-tree`
- * unit row standing in for its whole hidden subtree; an expanded (or leaf) node
- * becomes a plain `task` row and we recurse into any visible children. This keeps
- * the visible-row set === the range-row set at every collapse depth.
- */
-function pushSpawnedTreeRangeRows(
-    node: SpawnedTreeNode,
-    rootProcessId: string,
-    collapsedSpawnedIds: ReadonlySet<string>,
-    rows: HistoryRangeRow[],
-): void {
-    const nodeId = getSpawnedNodeId(node);
-    if (!nodeId) return;
-    const hasChildren = node.children.length > 0;
-    if (hasChildren && collapsedSpawnedIds.has(nodeId)) {
-        rows.push({ kind: 'spawned-tree', id: nodeId, rootProcessId, subIds: collectSpawnedNodeSubtreeIds(node) });
-        return;
-    }
-    rows.push({ kind: 'task', id: nodeId });
-    if (hasChildren) {
-        for (const child of node.children) {
-            pushSpawnedTreeRangeRows(child, rootProcessId, collapsedSpawnedIds, rows);
-        }
-    }
-}
-
-export function getRalphSessionRangeId(sessionId: string): string {
-    return `${RALPH_SESSION_RANGE_ID_PREFIX}${sessionId}`;
-}
-
-export function getForEachRunRangeId(runId: string): string {
-    return `${FOR_EACH_RUN_RANGE_ID_PREFIX}${runId}`;
-}
-
-export function getMapReduceRunRangeId(runId: string): string {
-    return `${MAP_REDUCE_RUN_RANGE_ID_PREFIX}${runId}`;
-}
-
-export function getRalphSessionSubIds(session: RalphSession): string[] {
-    return [session.grillingProcess?.id, ...session.iterations.map((iteration: any) => iteration?.id)]
-        .filter((id): id is string => typeof id === 'string' && id.length > 0);
-}
-
-export function getForEachRunSubIds(group: ForEachRunGroup): string[] {
-    const ids = [group.run.generationProcessId, ...group.children.map((child: any) => child?.id)]
-        .filter((id): id is string => typeof id === 'string' && id.length > 0 && id !== group.runId);
-    return Array.from(new Set(ids));
-}
-
-export function getMapReduceRunSubIds(group: MapReduceRunGroup): string[] {
-    const ids = [group.run.generationProcessId, ...group.children.map((child: any) => child?.id)]
-        .filter((id): id is string => typeof id === 'string' && id.length > 0 && id !== group.runId);
-    return Array.from(new Set(ids));
-}
-
-export interface GroupSelectionState {
-    /** Every child sub-id is in the active selection. */
-    isFullySelected: boolean;
-    /** At least one — but not all — child sub-ids are selected. */
-    isPartiallySelected: boolean;
-}
-
-/**
- * Resolve a group header's selection state from its child sub-ids and the
- * active history selection (AC-06). A group is *fully* selected when every
- * child is in the selection, *partially* selected when some — but not all —
- * are, and neither when the group is empty or has no selected children. The
- * two flags are mutually exclusive so a header can render at most one of the
- * full / partial indicators.
- */
-export function resolveGroupSelectionState(
-    subIds: string[],
-    selectedIds: ReadonlySet<string>,
-): GroupSelectionState {
-    if (subIds.length === 0) {
-        return { isFullySelected: false, isPartiallySelected: false };
-    }
-    let selectedCount = 0;
-    for (const id of subIds) {
-        if (selectedIds.has(id)) { selectedCount++; }
-    }
-    const isFullySelected = selectedCount === subIds.length;
-    return {
-        isFullySelected,
-        isPartiallySelected: selectedCount > 0 && !isFullySelected,
-    };
-}
-
-export function buildHistoryRangeRows(
-    entries: HistoryRangeInput[],
-    expandedRalphSessionIds: ReadonlySet<string>,
-    expandedForEachRunIds: ReadonlySet<string> = new Set(),
-    expandedMapReduceRunIds: ReadonlySet<string> = new Set(),
-    // Spawned trees are default-EXPANDED, so this is a set of COLLAPSED node ids
-    // (mirroring collapsedSpawnedIds), unlike the expanded-id sets above.
-    collapsedSpawnedIds: ReadonlySet<string> = new Set(),
-): HistoryRangeRow[] {
-    const rows: HistoryRangeRow[] = [];
-    for (const entry of entries) {
-        if (isRalphSessionEntry(entry)) {
-            const subIds = getRalphSessionSubIds(entry);
-            if (subIds.length === 0) continue;
-            if (expandedRalphSessionIds.has(entry.sessionId)) {
-                for (const id of subIds) {
-                    rows.push({ kind: 'task', id, ralphSessionId: entry.sessionId, ralphSessionSubIds: subIds });
-                }
-            } else {
-                rows.push({
-                    kind: 'ralph-session',
-                    id: getRalphSessionRangeId(entry.sessionId),
-                    sessionId: entry.sessionId,
-                    subIds,
-                });
-            }
-            continue;
-        }
-        if (isForEachRunEntry(entry)) {
-            const subIds = getForEachRunSubIds(entry);
-            if (subIds.length === 0) continue;
-            if (expandedForEachRunIds.has(entry.runId)) {
-                for (const id of subIds) {
-                    rows.push({ kind: 'task', id, forEachRunId: entry.runId, forEachRunSubIds: subIds });
-                }
-            } else {
-                rows.push({
-                    kind: 'for-each-run',
-                    id: getForEachRunRangeId(entry.runId),
-                    runId: entry.runId,
-                    subIds,
-                });
-            }
-            continue;
-        }
-        if (isMapReduceRunEntry(entry)) {
-            const subIds = getMapReduceRunSubIds(entry);
-            if (subIds.length === 0) continue;
-            if (expandedMapReduceRunIds.has(entry.runId)) {
-                for (const id of subIds) {
-                    rows.push({ kind: 'task', id, mapReduceRunId: entry.runId, mapReduceRunSubIds: subIds });
-                }
-            } else {
-                rows.push({
-                    kind: 'map-reduce-run',
-                    id: getMapReduceRunRangeId(entry.runId),
-                    runId: entry.runId,
-                    subIds,
-                });
-            }
-            continue;
-        }
-        if (isSpawnedTreeGroupEntry(entry)) {
-            pushSpawnedTreeRangeRows(entry.root, entry.rootProcessId, collapsedSpawnedIds, rows);
-            continue;
-        }
-        if (isHistoryRangeRow(entry)) {
-            rows.push(entry);
-            continue;
-        }
-        if (typeof entry?.id === 'string' && entry.id.length > 0) {
-            rows.push({ kind: 'task', id: entry.id });
-        }
-    }
-    return rows;
-}
-
-function normalizeHistoryRangeRows(entries: HistoryRangeInput[]): HistoryRangeRow[] {
-    return buildHistoryRangeRows(entries, new Set());
-}
-
-function getHistoryRangeRowSelectionIds(row: HistoryRangeRow): string[] {
-    return row.kind === 'task' ? [row.id] : row.subIds;
-}
-
-function addHistoryRangeRowSelectionIds(row: HistoryRangeRow, selected: Set<string>): void {
-    for (const id of getHistoryRangeRowSelectionIds(row)) selected.add(id);
-}
-
-function getHistoryRangeRowGroupRangeId(row: HistoryRangeRow): string | null {
-    if (row.kind === 'ralph-session') return row.id;
-    if (row.kind === 'for-each-run') return row.id;
-    if (row.kind === 'map-reduce-run') return row.id;
-    // Spawned-tree unit rows are self-contained endpoints: they carry their own
-    // subtree in `subIds` and never snap-expand an anchored sub-range to a whole
-    // group (unlike ralph/for-each/map-reduce children), so they expose no group
-    // range id. Sub-conversations stay independently range-selectable.
-    if (row.kind === 'spawned-tree') return null;
-    if (row.ralphSessionId) return getRalphSessionRangeId(row.ralphSessionId);
-    if (row.forEachRunId) return getForEachRunRangeId(row.forEachRunId);
-    if (row.mapReduceRunId) return getMapReduceRunRangeId(row.mapReduceRunId);
-    return null;
-}
-
-function getHistoryRangeRowGroupSubIds(row: HistoryRangeRow): string[] {
-    if (row.kind === 'ralph-session' || row.kind === 'for-each-run' || row.kind === 'map-reduce-run') return row.subIds;
-    if (row.kind === 'spawned-tree') return row.subIds;
-    return row.ralphSessionSubIds ?? row.forEachRunSubIds ?? row.mapReduceRunSubIds ?? [];
-}
-
-function historyRangeRowMatchesId(row: HistoryRangeRow, id: string): boolean {
-    return row.id === id
-        || getHistoryRangeRowGroupRangeId(row) === id
-        || (row.kind !== 'task' && row.subIds.includes(id));
-}
-
-function findHistoryRangeGroupForId(
-    rows: HistoryRangeRow[],
-    id: string,
-    options: { endpointOnly?: boolean } = {},
-): { rangeId: string; subIds: string[] } | null {
-    for (const row of rows) {
-        const rangeId = getHistoryRangeRowGroupRangeId(row);
-        if (!rangeId) continue;
-        const subIds = getHistoryRangeRowGroupSubIds(row);
-        const isEndpoint = row.id === id || rangeId === id;
-        if (isEndpoint || (!options.endpointOnly && subIds.includes(id))) {
-            return { rangeId, subIds };
-        }
-    }
-    return null;
-}
-
-export function resolveHistoryRangeSelection(
-    entries: HistoryRangeInput[],
-    anchorId: string,
-    targetId: string,
-): Set<string> | null {
-    const rows = normalizeHistoryRangeRows(entries);
-    let anchorIndex = rows.findIndex(row => historyRangeRowMatchesId(row, anchorId));
-    const targetIndex = rows.findIndex(row => historyRangeRowMatchesId(row, targetId));
-    if (anchorIndex === -1 || targetIndex === -1) return null;
-
-    const anchorGroup = findHistoryRangeGroupForId(rows, anchorId);
-    const targetEndpointGroup = findHistoryRangeGroupForId(rows, targetId, { endpointOnly: true });
-    if (anchorGroup) {
-        const boundaryIndex = rows.findIndex(row => getHistoryRangeRowGroupRangeId(row) === anchorGroup.rangeId);
-        if (boundaryIndex !== -1) anchorIndex = boundaryIndex;
-    }
-
-    const [lo, hi] = anchorIndex < targetIndex ? [anchorIndex, targetIndex] : [targetIndex, anchorIndex];
-    const selected = new Set<string>();
-    for (const row of rows.slice(lo, hi + 1)) {
-        addHistoryRangeRowSelectionIds(row, selected);
-    }
-    anchorGroup?.subIds.forEach(id => selected.add(id));
-    targetEndpointGroup?.subIds.forEach(id => selected.add(id));
-    return selected;
-}
-
-function resolveListEntryTimestamp(entry: any): number {
-    if (entry.kind === 'for-each-run') return getForEachEntryTimestamp(entry);
-    if (entry.kind === 'map-reduce-run') return getMapReduceEntryTimestamp(entry);
-    if (entry.kind === 'spawned-tree') return getSpawnedEntryTimestamp(entry);
-    if (entry.kind === 'group' || entry.kind === 'ralph-session') return entry.latestTimestamp;
-    const ts = entry.lastActivityAt ?? entry.endTime ?? entry.completedAt ?? entry.startTime ?? entry.startedAt ?? entry.createdAt ?? 0;
-    return typeof ts === 'number' ? ts : +new Date(ts);
-}
-
-function getEntryChildTasks(entry: any): any[] {
-    if (entry?.kind === 'ralph-session') {
-        return [entry.grillingProcess, ...entry.iterations].filter(Boolean);
-    }
-    if (entry?.kind === 'for-each-run') {
-        return entry.children;
-    }
-    if (entry?.kind === 'map-reduce-run') {
-        return entry.children;
-    }
-    if (entry?.kind === 'group') {
-        return entry.children;
-    }
-    if (entry?.kind === 'spawned-tree') {
-        return collectSpawnedEntryTasks(entry);
-    }
-    return [entry];
-}
-
-function entryHasUnseen(entry: any, unseenProcessIds?: Set<string>): boolean {
-    if (!unseenProcessIds) return false;
-    if (entry?.kind === 'group') {
-        return entry.children.some((child: any) => unseenProcessIds.has(child.id));
-    }
-    if (entry?.kind === 'ralph-session' || entry?.kind === 'for-each-run' || entry?.kind === 'map-reduce-run' || entry?.kind === 'spawned-tree') {
-        return !!entry.hasUnseen;
-    }
-    return unseenProcessIds.has(entry.id);
-}
 
 export interface ChatListPaneProps {
     running: any[];
@@ -901,519 +290,6 @@ export interface ChatListPaneProps {
      * OFF / non-schedule routes) → the persisted scope is used unchanged.
      */
     forceScope?: ActivityScope;
-}
-
-function RepoGateBanner({
-    gate,
-    onRelease,
-    releasing,
-}: {
-    gate: QueueRepoGate;
-    onRelease?: () => void;
-    releasing?: boolean;
-}) {
-    const label = gate.prNumber !== undefined
-        ? `Holding for PR #${gate.prNumber} to merge`
-        : gate.reason
-            ? `Holding this repo's queue: ${gate.reason}`
-            : 'Holding this repo queue for the implementation PR';
-    return (
-        <div
-            className="rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 px-3 py-1.5 text-xs flex items-center gap-2"
-            data-testid="repo-pr-gate-banner"
-        >
-            <span className="flex-1">
-                {gate.prUrl ? (
-                    <a href={gate.prUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
-                        {label}
-                    </a>
-                ) : label}
-            </span>
-            {onRelease && (
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={releasing}
-                    onClick={onRelease}
-                    data-testid="repo-pr-gate-release-btn"
-                >
-                    Release
-                </Button>
-            )}
-        </div>
-    );
-}
-
-function pauseUntilMs(value: number | string | undefined): number | undefined {
-    if (typeof value === 'number') {
-        return Number.isFinite(value) ? value : undefined;
-    }
-    if (typeof value === 'string' && value.trim()) {
-        const parsed = Date.parse(value);
-        return Number.isFinite(parsed) ? parsed : undefined;
-    }
-    return undefined;
-}
-
-function formatPauseRemaining(value: number | string | undefined, now: number): string | undefined {
-    const until = pauseUntilMs(value);
-    if (until === undefined) return undefined;
-    const remainingMs = until - now;
-    if (remainingMs <= 0) return undefined;
-    if (remainingMs < 60000) return `${Math.max(1, Math.ceil(remainingMs / 1000))}s`;
-    const totalMinutes = Math.ceil(remainingMs / 60000);
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    if (hours <= 0) return `${minutes}m`;
-    if (minutes === 0) return `${hours}h`;
-    return `${hours}h ${minutes}m`;
-}
-
-/** Renders a float hour count as "Xh Ym" (minutes precision; sub-minute remainders dropped). */
-function formatPauseDurationLabel(durationHours: number): string {
-    const totalMinutes = Math.max(1, Math.floor(durationHours * 60));
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    if (hours <= 0) return `${minutes}m`;
-    if (minutes === 0) return `${hours}h`;
-    return `${hours}h ${minutes}m`;
-}
-
-function formatPauseResumeTime(value: number | string | undefined): string | undefined {
-    const until = pauseUntilMs(value);
-    if (until === undefined) return undefined;
-    return new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-}
-
-/** One selectable group in {@link PauseDurationMenu}. */
-type PauseMenuSectionSpec = {
-    /** Section heading. Omitted for a single-section menu (the top pause pill). */
-    label?: string;
-    /** Suffix for every `data-testid` inside the section. */
-    testIdScope: string;
-    onSelect: (options?: QueuePauseOptions) => void;
-};
-
-const TASK_DELAY_PRESETS = [
-    { value: null, label: 'Off', testId: 'off' },
-    { value: 1, label: '1m', testId: '1' },
-    { value: 5, label: '5m', testId: '5' },
-    { value: 15, label: '15m', testId: '15' },
-    { value: 30, label: '30m', testId: '30' },
-    { value: 60, label: '1h', testId: '60' },
-] as const;
-
-function TaskDelaySection({
-    scope,
-    activeMinutes,
-    pending,
-    onSelect,
-    onSkip,
-}: {
-    scope: PauseMenuScope;
-    activeMinutes?: number;
-    pending: boolean;
-    onSelect: (minutes: number | null) => Promise<void>;
-    onSkip: () => Promise<void>;
-}) {
-    const [customOpen, setCustomOpen] = useState(false);
-    const [customValue, setCustomValue] = useState('');
-    const [error, setError] = useState<string | null>(null);
-    const [submitting, setSubmitting] = useState(false);
-    const isCustomActive = activeMinutes !== undefined
-        && !TASK_DELAY_PRESETS.some(preset => preset.value === activeMinutes);
-
-    const apply = async (minutes: number | null) => {
-        setSubmitting(true);
-        setError(null);
-        try {
-            await onSelect(minutes);
-        } catch (cause) {
-            setError(cause instanceof Error ? cause.message : 'Could not update task delay');
-        } finally {
-            setSubmitting(false);
-        }
-    };
-
-    const skip = async () => {
-        setSubmitting(true);
-        setError(null);
-        try {
-            await onSkip();
-        } catch (cause) {
-            setError(cause instanceof Error ? cause.message : 'Could not skip task delay');
-        } finally {
-            setSubmitting(false);
-        }
-    };
-
-    const submitCustom = () => {
-        const parsed = Number(customValue.trim() || NaN);
-        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1440) {
-            setError('Enter a whole number of minutes from 1 to 1440');
-            return;
-        }
-        void apply(parsed);
-    };
-
-    return (
-        <div className="mt-1 pt-1 border-t border-[#e8e8e8] dark:border-[#3f3f46]">
-            <div className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#6e6e6e] dark:text-[#999]">
-                Delay between tasks
-            </div>
-            {pending && (
-                <button
-                    type="button"
-                    disabled={submitting}
-                    className="block w-full text-left px-2 py-1.5 rounded font-medium text-emerald-700 dark:text-emerald-400 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
-                    onClick={() => void skip()}
-                    data-testid={`task-delay-${scope}-skip`}
-                >
-                    Start next now
-                </button>
-            )}
-            {TASK_DELAY_PRESETS.map(preset => {
-                const active = preset.value === (activeMinutes ?? null);
-                return (
-                    <button
-                        key={preset.testId}
-                        type="button"
-                        disabled={submitting}
-                        className="flex w-full items-center justify-between px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
-                        onClick={() => void apply(preset.value)}
-                        data-testid={`task-delay-${scope}-${preset.testId}`}
-                    >
-                        <span>{preset.label}</span>
-                        {active && <span aria-label="Active task delay">✓</span>}
-                    </button>
-                );
-            })}
-            {!customOpen ? (
-                <button
-                    type="button"
-                    disabled={submitting}
-                    className="flex w-full items-center justify-between px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
-                    onClick={() => setCustomOpen(true)}
-                    data-testid={`task-delay-${scope}-custom`}
-                >
-                    <span>{isCustomActive ? `Custom… (${activeMinutes}m)` : 'Custom…'}</span>
-                    {isCustomActive && <span aria-label="Active task delay">✓</span>}
-                </button>
-            ) : (
-                <div className="px-2 py-1.5" data-testid={`task-delay-${scope}-custom-editor`}>
-                    <div className="flex items-center gap-1.5">
-                        <input
-                            type="number"
-                            min={1}
-                            max={1440}
-                            step={1}
-                            autoFocus
-                            disabled={submitting}
-                            value={customValue}
-                            onChange={(event) => { setCustomValue(event.target.value); setError(null); }}
-                            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); submitCustom(); } }}
-                            placeholder="Minutes"
-                            className="w-20 px-1.5 py-0.5 rounded border border-[#d0d0d0] dark:border-[#3f3f46] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] disabled:opacity-50"
-                            data-testid={`task-delay-${scope}-custom-input`}
-                        />
-                        <span className="text-[#6e6e6e] dark:text-[#999]">minutes</span>
-                        <button
-                            type="button"
-                            disabled={submitting}
-                            className="px-1.5 py-0.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] disabled:opacity-50"
-                            onClick={submitCustom}
-                            title="Apply task delay"
-                            data-testid={`task-delay-${scope}-custom-submit`}
-                        >
-                            ✓
-                        </button>
-                    </div>
-                </div>
-            )}
-            {error && (
-                <div className="px-2 mt-1 text-[10px] text-[#d1242f] dark:text-[#f85149]" data-testid={`task-delay-${scope}-custom-error`}>
-                    {error}
-                </div>
-            )}
-        </div>
-    );
-}
-
-/**
- * One labelled group inside {@link PauseDurationMenu}: "Until resumed", the hour
- * presets, the custom-hours editor and (when quota data is available) the
- * quota-derived rows. Each section owns its own custom-hours state so two
- * sections in the same menu do not share an open editor.
- */
-function PauseDurationSection({
-    label,
-    testIdScope,
-    onSelect,
-    now,
-    mostConstrained,
-    mostConstrainedResetFuture,
-    allConstrainedResetMs,
-}: PauseMenuSectionSpec & {
-    now: number;
-    mostConstrained: ReturnType<typeof getMostConstrainedProviderQuota>;
-    mostConstrainedResetFuture?: number;
-    allConstrainedResetMs?: number;
-}) {
-    const [customOpen, setCustomOpen] = useState(false);
-    const [customValue, setCustomValue] = useState('');
-    const [customError, setCustomError] = useState<string | null>(null);
-
-    const submitCustom = () => {
-        const parsed = Number(customValue.trim() || NaN);
-        if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 24) {
-            setCustomError('Enter a number of hours greater than 0 and at most 24');
-            return;
-        }
-        setCustomError(null);
-        onSelect({ durationHours: parsed });
-    };
-
-    return (
-        <>
-            {label && (
-                <div
-                    className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#6e6e6e] dark:text-[#999]"
-                    data-testid={`pause-duration-${testIdScope}-label`}
-                >
-                    {label}
-                </div>
-            )}
-            <button
-                type="button"
-                className="block w-full text-left px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-                onClick={() => onSelect()}
-                data-testid={`pause-duration-${testIdScope}-indefinite`}
-            >
-                Until resumed
-            </button>
-            {PAUSE_HOUR_PRESETS.map(hours => (
-                <button
-                    key={hours}
-                    type="button"
-                    className="block w-full text-left px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-                    onClick={() => onSelect({ durationHours: hours })}
-                    data-testid={`pause-duration-${testIdScope}-${hours}h`}
-                >
-                    {hours} {hours === 1 ? 'hour' : 'hours'}
-                </button>
-            ))}
-            {!customOpen ? (
-                <button
-                    type="button"
-                    className="block w-full text-left px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-                    onClick={() => setCustomOpen(true)}
-                    data-testid={`pause-duration-${testIdScope}-custom`}
-                >
-                    Custom…
-                </button>
-            ) : (
-                <div className="px-2 py-1.5" data-testid={`pause-duration-${testIdScope}-custom-editor`}>
-                    <div className="flex items-center gap-1.5">
-                        <input
-                            type="number"
-                            min={0}
-                            max={24}
-                            step="any"
-                            autoFocus
-                            value={customValue}
-                            onChange={(e) => { setCustomValue(e.target.value); setCustomError(null); }}
-                            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitCustom(); } }}
-                            placeholder="Hours"
-                            className="w-16 px-1.5 py-0.5 rounded border border-[#d0d0d0] dark:border-[#3f3f46] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc]"
-                            data-testid={`pause-duration-${testIdScope}-custom-input`}
-                        />
-                        <span className="text-[#6e6e6e] dark:text-[#999]">hours</span>
-                        <button
-                            type="button"
-                            className="px-1.5 py-0.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-                            onClick={submitCustom}
-                            title="Apply custom duration"
-                            data-testid={`pause-duration-${testIdScope}-custom-submit`}
-                        >
-                            ✓
-                        </button>
-                    </div>
-                    {customError && (
-                        <div
-                            className="mt-1 text-[10px] text-[#d1242f] dark:text-[#f85149]"
-                            data-testid={`pause-duration-${testIdScope}-custom-error`}
-                        >
-                            {customError}
-                        </div>
-                    )}
-                </div>
-            )}
-            {mostConstrained && mostConstrainedResetFuture !== undefined && (
-                <>
-                    <div className="my-1 border-t border-[#e8e8e8] dark:border-[#3f3f46]" />
-                    <button
-                        type="button"
-                        className="block w-full text-left px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-                        onClick={() => onSelect({ until: mostConstrainedResetFuture })}
-                        data-testid={`pause-duration-${testIdScope}-until-provider-resets`}
-                    >
-                        <span className="block">
-                            Until {mostConstrained.provider.id} {formatQuotaTypeLabel(mostConstrained.quotaType.type)} resets
-                        </span>
-                        <span className="block text-[10px] text-[#6e6e6e] dark:text-[#999]">
-                            {formatPauseRemaining(mostConstrainedResetFuture, now)} left
-                        </span>
-                    </button>
-                </>
-            )}
-            {allConstrainedResetMs !== undefined &&
-                (mostConstrainedResetFuture === undefined || allConstrainedResetMs !== mostConstrainedResetFuture) && (
-                <button
-                    type="button"
-                    className="block w-full text-left px-2 py-1.5 rounded text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-                    onClick={() => onSelect({ until: allConstrainedResetMs })}
-                    data-testid={`pause-duration-${testIdScope}-until-all-recover`}
-                >
-                    <span className="block">Until all quotas recover</span>
-                    <span className="block text-[10px] text-[#6e6e6e] dark:text-[#999]">
-                        {formatPauseRemaining(allConstrainedResetMs, now)} left
-                    </span>
-                </button>
-            )}
-        </>
-    );
-}
-
-/**
- * Pause duration picker. Renders one or more labelled sections — the top pause
- * pill passes a single unlabelled section, the queue insert zone passes a
- * "Pause all" and a "Pause autopilot" section so one click picks scope and
- * duration together.
- */
-function PauseDurationMenu({
-    testIdScope,
-    sections,
-    quotaData,
-    taskDelay,
-    anchorRef,
-    onClose,
-}: {
-    testIdScope: string;
-    sections: PauseMenuSectionSpec[];
-    quotaData?: AgentProvidersQuotaResponse | null;
-    taskDelay?: {
-        scope: PauseMenuScope;
-        activeMinutes?: number;
-        pending: boolean;
-        onSelect: (minutes: number | null) => Promise<void>;
-        onSkip: () => Promise<void>;
-    };
-    anchorRef: React.RefObject<HTMLElement | null>;
-    onClose: () => void;
-}) {
-    const panelRef = useRef<HTMLDivElement>(null);
-    const position = useAnchoredPanelPosition({
-        open: true, placement: 'down', constrainHeight: true,
-        triggerRef: anchorRef, panelRef,
-        onAnchorHidden: onClose,
-    });
-    useLayoutEffect(() => {
-        panelRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-    }, []);
-    useEffect(() => {
-        const outside = (event: MouseEvent | TouchEvent) => {
-            const target = event.target as Node;
-            if (!anchorRef.current?.contains(target) && !panelRef.current?.contains(target)) onClose();
-        };
-        const escape = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape') return;
-            event.preventDefault();
-            onClose();
-            anchorRef.current?.focus();
-        };
-        document.addEventListener('mousedown', outside);
-        document.addEventListener('touchstart', outside);
-        document.addEventListener('keydown', escape);
-        return () => {
-            document.removeEventListener('mousedown', outside);
-            document.removeEventListener('touchstart', outside);
-            document.removeEventListener('keydown', escape);
-        };
-    }, [anchorRef, onClose]);
-    const now = Date.now();
-
-    const mostConstrained = getMostConstrainedProviderQuota(quotaData);
-    const mostConstrainedResetDate = mostConstrained?.quotaType.resetDate;
-    const mostConstrainedResetMs = mostConstrainedResetDate ? Date.parse(mostConstrainedResetDate) : undefined;
-    const mostConstrainedResetFuture =
-        mostConstrainedResetMs !== undefined && Number.isFinite(mostConstrainedResetMs) && mostConstrainedResetMs > now
-            ? mostConstrainedResetMs
-            : undefined;
-
-    // max(resetDate) across constrained (<50%) providers for "until all recover"
-    let allConstrainedResetMs: number | undefined;
-    for (const provider of quotaData?.providers ?? []) {
-        if (provider.error) continue;
-        const tightest = getTightestFiniteQuotaType(provider.quotaTypes);
-        if (!tightest) continue;
-        if (getQuotaPercent(tightest.remainingPercentage) >= 50) continue;
-        if (!tightest.resetDate) continue;
-        const ms = Date.parse(tightest.resetDate);
-        if (!Number.isFinite(ms) || ms <= now) continue;
-        if (allConstrainedResetMs === undefined || ms > allConstrainedResetMs) allConstrainedResetMs = ms;
-    }
-
-    return createPortal(
-        <div
-            ref={panelRef}
-            style={{ position: 'fixed', ...position }}
-            className="z-[10003] w-52 overflow-y-auto overscroll-contain break-words rounded border border-[#d0d0d0] dark:border-[#3f3f46] bg-white dark:bg-[#252526] shadow-lg p-1 text-xs"
-            data-testid={`pause-duration-menu-${testIdScope}`}
-            onClick={(e) => e.stopPropagation()}
-        >
-            {quotaData && quotaData.providers.some(p => !p.error && getTightestFiniteQuotaType(p.quotaTypes)) && (
-                <div
-                    className="px-2 pt-1 pb-1.5 mb-1 border-b border-[#e8e8e8] dark:border-[#3f3f46]"
-                    data-testid={`pause-duration-quota-strip-${testIdScope}`}
-                >
-                    {quotaData.providers.map(provider => {
-                        if (provider.error) return null;
-                        const tightest = getTightestFiniteQuotaType(provider.quotaTypes);
-                        if (!tightest) return null;
-                        const pct = getQuotaPercent(tightest.remainingPercentage);
-                        const barColor = pct < 25 ? '#d1242f' : pct < 50 ? '#bf8700' : '#1a7f37';
-                        const countdown = formatPauseRemaining(tightest.resetDate, now);
-                        return (
-                            <div key={provider.id} className="flex items-center gap-1.5 py-0.5" data-testid={`pause-duration-quota-row-${provider.id}`}>
-                                <span className="w-12 shrink-0 text-[10px] text-[#6e6e6e] dark:text-[#999] capitalize">{provider.id}</span>
-                                <div className="flex-1 h-1 rounded-full bg-[#e8e8e8] dark:bg-[#3f3f46] overflow-hidden">
-                                    <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: barColor }} />
-                                </div>
-                                <span className="w-8 text-right text-[10px] font-medium" style={{ color: barColor }}>{pct}%</span>
-                                {countdown && (
-                                    <span className="text-[10px] text-[#6e6e6e] dark:text-[#999] whitespace-nowrap">{countdown}</span>
-                                )}
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
-            {sections.map((section, sectionIndex) => (
-                <React.Fragment key={section.testIdScope}>
-                    {sectionIndex > 0 && <div className="my-1 border-t border-[#e8e8e8] dark:border-[#3f3f46]" />}
-                    <PauseDurationSection
-                        {...section}
-                        now={now}
-                        mostConstrained={mostConstrained}
-                        mostConstrainedResetFuture={mostConstrainedResetFuture}
-                        allConstrainedResetMs={allConstrainedResetMs}
-                    />
-                </React.Fragment>
-            ))}
-            {taskDelay && <TaskDelaySection {...taskDelay} />}
-        </div>,
-        document.body,
-    );
 }
 
 export function ChatListPane({
@@ -1844,54 +720,19 @@ export function ChatListPane({
 
     const sessionContextDragEnabled = isSessionContextAttachmentsEnabled();
 
-    // AC-01: the desktop "+ New chat" button is a drop target for session-context
-    // drags. A drop opens a fresh new-chat composer seeded with the dropped
-    // item(s); the composer merges them via the existing attached-context path.
-    const [newChatDropActive, setNewChatDropActive] = useState(false);
-    const newChatDropDepthRef = useRef(0);
-
-    const resetNewChatDropState = useCallback(() => {
-        newChatDropDepthRef.current = 0;
-        setNewChatDropActive(false);
-    }, []);
-
-    const handleNewChatDragEnter = useCallback((e: React.DragEvent<HTMLElement>) => {
-        if (!sessionContextDragEnabled || !dataTransferHasSessionContext(e.dataTransfer)) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'copy';
-        newChatDropDepthRef.current += 1;
-        setNewChatDropActive(true);
-    }, [sessionContextDragEnabled]);
-
-    const handleNewChatDragOver = useCallback((e: React.DragEvent<HTMLElement>) => {
-        if (!sessionContextDragEnabled || !dataTransferHasSessionContext(e.dataTransfer)) return;
-        // preventDefault on dragover is required for the accepted MIME so the
-        // browser fires a `drop` on this button.
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'copy';
-        setNewChatDropActive(true);
-    }, [sessionContextDragEnabled]);
-
-    const handleNewChatDragLeave = useCallback((e: React.DragEvent<HTMLElement>) => {
-        if (!sessionContextDragEnabled || !dataTransferHasSessionContext(e.dataTransfer)) return;
-        newChatDropDepthRef.current = Math.max(0, newChatDropDepthRef.current - 1);
-        if (newChatDropDepthRef.current === 0) {
-            setNewChatDropActive(false);
-        }
-    }, [sessionContextDragEnabled]);
-
-    const handleNewChatDrop = useCallback((e: React.DragEvent<HTMLElement>) => {
-        if (!sessionContextDragEnabled || !dataTransferHasSessionContext(e.dataTransfer)) return;
-        e.preventDefault();
-        resetNewChatDropState();
-        const payloads = readSessionContextDropPayloads(e.dataTransfer);
-        if (payloads.length === 0) return;
-        // Buffer the items, then open the composer via the normal new-chat flow.
-        // The composer drains the buffer and validates each item (workspace
-        // alignment, dedupe, cap) before attaching — no auto-send.
-        pushNewChatSeedContext(payloads, quotaRoutingTarget ?? workspaceId);
-        (onNewChat ?? onOpenDialog)?.();
-    }, [sessionContextDragEnabled, resetNewChatDropState, onNewChat, onOpenDialog, quotaRoutingTarget, workspaceId]);
+    // AC-01: the desktop "+ New chat" button is a drop target for session-context drags.
+    const {
+        newChatDropActive,
+        resetNewChatDropState,
+        handleNewChatDragEnter,
+        handleNewChatDragOver,
+        handleNewChatDragLeave,
+        handleNewChatDrop,
+    } = useNewChatSessionDrop({
+        enabled: sessionContextDragEnabled,
+        seedWorkspaceId: quotaRoutingTarget ?? workspaceId,
+        openNewChat: onNewChat ?? onOpenDialog,
+    });
 
     const [searchQuery, setSearchQueryRaw] = useState('');
     const [searchVisible, setSearchVisible] = useState(false);
@@ -1962,31 +803,7 @@ export function ChatListPane({
      * Persisted in localStorage so the user's choice survives reloads.
      * Default is 'all' to preserve the pre-existing behavior of showing every task.
      */
-    const [activeScope, setActiveScopeState] = useState<ActivityScope>(() => {
-        // A schedules route is the active surface on mount (deep-link / reload):
-        // land on the Scheduled slide instead of the persisted scope.
-        if (forceScope) return forceScope;
-        if (typeof window === 'undefined') return 'all';
-        try {
-            const saved = localStorage.getItem('coc-activity-scope');
-            if (saved === 'chat' || saved === 'auto' || saved === 'loops' || saved === 'all') return saved;
-        } catch { /* ignore localStorage errors (e.g. private mode) */ }
-        return 'all';
-    });
-    const setActiveScope = useCallback((next: ActivityScope) => {
-        setActiveScopeState(next);
-        try { localStorage.setItem('coc-activity-scope', next); } catch { /* ignore */ }
-    }, []);
-
-    // Force the "Scheduled" slide active when a schedules route becomes the
-    // active surface (deep-link / redirect). Keyed on `forceScope`, so it fires
-    // once when the value transitions (undefined → 'loops') and does NOT refire
-    // while staying on the schedules family — the user can still switch segments
-    // with a schedule open. No-op when `forceScope` is absent (flag OFF / other
-    // routes), preserving the persisted-scope behavior for every other caller.
-    useEffect(() => {
-        if (forceScope) setActiveScope(forceScope);
-    }, [forceScope, setActiveScope]);
+    const { activeScope, setActiveScope } = useActivityScope(forceScope);
 
     const setSearchQuery = useCallback((q: string) => {
         setSearchQueryRaw(q);
@@ -1994,19 +811,7 @@ export function ChatListPane({
     }, [onSearchQueryChange]);
 
     const isServerSearchActive = searchResults != null;
-    const [contextMenu, setContextMenu] = useState<{
-        x: number;
-        y: number;
-        taskId: string;
-        taskStatus: 'running' | 'queued' | 'completed';
-        bulkIds?: string[];
-        ralphSession?: RalphSession;
-        forEachRun?: ForEachRunGroup;
-        mapReduceRun?: MapReduceRunGroup;
-        groupPin?: GroupPinMenuTarget;
-        /** Present when the row is a filable group; "Move to folder" then files the group (AC-03). */
-        groupFolder?: GroupFolderTarget;
-    } | null>(null);
+    const [contextMenu, setContextMenu] = useState<ChatListContextMenuState | null>(null);
     const [insertingPauseAt, setInsertingPauseAt] = useState<number | null>(null);
     const [pauseMarkerMenuIndex, setPauseMarkerMenuIndex] = useState<number | null>(null);
     const [selectedHistoryIds, setSelectedHistoryIds] = useState<Set<string>>(new Set());
@@ -2028,7 +833,6 @@ export function ChatListPane({
     const queueTaskDelayRemaining = formatPauseRemaining(taskDelayUntil, now);
     const autopilotTaskDelayRemaining = formatPauseRemaining(autopilotTaskDelayUntil, now);
     const queuePauseResumeTime = formatPauseResumeTime(pausedUntil);
-
 
     const selectPauseDuration = useCallback((scope: PauseMenuScope, options?: QueuePauseOptions) => {
         if (scope === 'all') {
@@ -2817,19 +1621,14 @@ export function ChatListPane({
         return visibleTabFilteredRunning.filter(t => pinnedChatIds.has(t.id)).length;
     }, [visibleTabFilteredRunning, pinnedChatIds]);
 
-    const [showRunning, setShowRunning] = useState(true);
-    const [showQueued, setShowQueued] = useState(true);
-    // Frozen section is collapsed by default; the user's choice survives reloads.
-    const [showFrozen, setShowFrozenState] = useState<boolean>(() => {
-        try { return localStorage.getItem(FROZEN_SECTION_EXPANDED_KEY) === 'true'; } catch { return false; }
-    });
-    const setShowFrozen = useCallback((next: boolean) => {
-        setShowFrozenState(next);
-        try { localStorage.setItem(FROZEN_SECTION_EXPANDED_KEY, String(next)); } catch { /* ignore */ }
-    }, []);
-    const [showPinned, setShowPinned] = useState(true);
-    const [showHistory, setShowHistory] = useState(true);
-    const [showArchived, setShowArchived] = useState(false);
+    const {
+        showRunning, setShowRunning,
+        showQueued, setShowQueued,
+        showFrozen, setShowFrozen,
+        showPinned, setShowPinned,
+        showHistory, setShowHistory,
+        showArchived, setShowArchived,
+    } = useChatListSectionVisibility();
 
     /**
      * Filter chip selection on the redesigned chats tab.
@@ -2838,19 +1637,9 @@ export function ChatListPane({
      */
     const [chatFilter, setChatFilter] = useState<'all' | 'running' | 'failed'>('all');
 
-    /** Platform-aware modifier key label for the search kbd hint. */
-    const kbdLabel = useMemo(() => {
-        if (typeof navigator === 'undefined') return '⌘F';
-        const isMac = /mac/i.test(navigator.platform);
-        return isMac ? '⌘F' : 'Ctrl+F';
-    }, []);
-
-    /** Platform-aware modifier key label for the New chat kbd hint. */
-    const newChatKbdLabel = useMemo(() => {
-        if (typeof navigator === 'undefined') return '⌘N';
-        const isMac = /mac/i.test(navigator.platform);
-        return isMac ? '⌘N' : 'Ctrl+N';
-    }, []);
+    /** Platform-aware modifier key labels for the search and New chat kbd hints. */
+    const kbdLabel = useMemo(() => platformShortcutLabel('F'), []);
+    const newChatKbdLabel = useMemo(() => platformShortcutLabel('N'), []);
 
     // Time-bucketed groups for the redesigned chats tab.
     // Splits the chats list into Running / Pinned / Today / This Week / Older
@@ -3352,222 +2141,42 @@ export function ChatListPane({
         } catch { /* WS will sync eventually */ }
     }, [renameTarget, fetchQueue, cloneClient]);
 
-    const contextMenuItems = useMemo<ContextMenuItem[]>(() => {
-        if (!contextMenu) return [];
-        const { taskId, taskStatus } = contextMenu;
-        const groupPinAction = contextMenu.groupPin && onSetGroupPin
-            ? {
-                label: contextMenu.groupPin.isPinned ? 'Unpin' : 'Pin to top',
-                icon: '📌',
-                onClick: () => {
-                    setGroupPinned(contextMenu.groupPin!.type, contextMenu.groupPin!.groupId, !contextMenu.groupPin!.isPinned);
-                    closeContextMenu();
-                },
-            }
-            : null;
-
-        if (contextMenu.groupPin && !contextMenu.bulkIds) {
-            return [
-                ...(groupPinAction ? [groupPinAction] : []),
-                ...(contextMenu.groupFolder ? buildGroupMoveToFolderItems(contextMenu.groupFolder) : []),
-                ...(contextMenu.forEachRun ? [{
-                    label: 'Copy run info',
-                    icon: '📎',
-                    onClick: () => {
-                        const group = contextMenu.forEachRun!;
-                        const lines = [
-                            `For Each run ${group.runId}`,
-                            `Status: ${group.run.status}`,
-                            `Items: ${group.run.itemCount}`,
-                            `Updated: ${group.run.updatedAt ?? group.run.completedAt ?? group.run.createdAt}`,
-                            'Processes:',
-                            ...group.children.map(child => `  - ${child.id}`),
-                        ];
-                        void copyToClipboard(lines.join('\n'));
-                        closeContextMenu();
-                    },
-                }] : []),
-                ...(contextMenu.mapReduceRun ? [{
-                    label: 'Copy run info',
-                    icon: '📎',
-                    onClick: () => {
-                        const group = contextMenu.mapReduceRun!;
-                        const lines = [
-                            `Map Reduce run ${group.runId}`,
-                            `Status: ${group.run.status}`,
-                            `Map items: ${group.run.itemCount}`,
-                            `Reduce: ${group.run.reduceStatus}`,
-                            `Updated: ${group.run.updatedAt ?? group.run.completedAt ?? group.run.createdAt}`,
-                            'Processes:',
-                            ...group.children.map(child => `  - ${child.id}`),
-                        ];
-                        void copyToClipboard(lines.join('\n'));
-                        closeContextMenu();
-                    },
-                }] : []),
-            ];
-        }
-
-        // Bulk context menu for multi-selected completed tasks
-        if (contextMenu.bulkIds) {
-            const ids = contextMenu.bulkIds;
-            const anyUnseen   = ids.some(id => unseenProcessIds?.has(id));
-            const anySeen     = ids.some(id => !unseenProcessIds?.has(id));
-            const anyPinned   = ids.some(id => pinnedChatIds?.has(id));
-            const anyUnpinned = ids.some(id => !pinnedChatIds?.has(id));
-            const anyArchived   = ids.some(id => archivedChatIds?.has(id));
-            const anyUnarchived = ids.some(id => !archivedChatIds?.has(id));
-            return [
-                { label: `${ids.length} tasks selected`, icon: '', disabled: true, onClick: () => {} },
-                { label: '', icon: '', separator: true, onClick: () => {} },
-                ...(anyUnseen && onMarkRead    ? [{ label: 'Mark as Read',   icon: '✓', onClick: () => { ids.forEach(id => onMarkRead!(id));   closeContextMenu(); } }] : []),
-                ...(anySeen && onMarkUnread    ? [{ label: 'Mark as Unread', icon: '●', onClick: () => { ids.forEach(id => onMarkUnread!(id)); closeContextMenu(); } }] : []),
-                ...(groupPinAction ? [groupPinAction] : []),
-                ...(!groupPinAction && anyPinned && onUnpinChat   ? [{ label: 'Unpin',          icon: '📌', onClick: () => { ids.forEach(id => onUnpinChat!(id)); closeContextMenu(); } }] : []),
-                ...(!groupPinAction && anyUnpinned && onPinChat   ? [{ label: 'Pin to top',     icon: '📌', onClick: () => { ids.forEach(id => onPinChat!(id));   closeContextMenu(); } }] : []),
-                ...(contextMenu.groupFolder
-                    ? buildGroupMoveToFolderItems(contextMenu.groupFolder)
-                    : buildMoveToFolderItems(ids)),
-                ...(anyUnarchived && onArchiveChats  ? [{ label: 'Archive',   icon: '📦', onClick: () => { onArchiveChats!(ids);   closeContextMenu(); } }] : []),
-                ...(anyArchived  && onUnarchiveChats ? [{ label: 'Unarchive', icon: '📤', onClick: () => { onUnarchiveChats!(ids); closeContextMenu(); } }] : []),
-                ...(ids.length <= 20 ? [{
-                    label: ids.length === 1 ? 'Summarize chat' : `Summarize ${ids.length} chats`,
-                    icon: '📝',
-                    onClick: () => {
-                        closeContextMenu();
-                        setSummarizeDialogIds(ids);
-                        setSummarizeDialogOpen(true);
-                    },
-                }] : []),
-                {
-                    label: ids.length === 1 ? 'Copy metadata' : `Copy metadata (${ids.length} chats)`,
-                    icon: '📋',
-                    onClick: () => {
-                        const tasks = ids
-                            .map(id => history.find((t: any) => t.id === id))
-                            .filter(Boolean);
-                        const text = tasks.map(t => formatMetadataText(t)).join('\n\n---\n\n');
-                        void copyToClipboard(text);
-                        closeContextMenu();
-                    },
-                },
-                ...(contextMenu.forEachRun ? [{
-                    label: 'Copy run info',
-                    icon: '📎',
-                    onClick: () => {
-                        void copyToClipboard(buildForEachRunCopyInfo(contextMenu.forEachRun!, ids));
-                        closeContextMenu();
-                    },
-                }] : []),
-                ...(contextMenu.mapReduceRun ? [{
-                    label: 'Copy run info',
-                    icon: '📎',
-                    onClick: () => {
-                        void copyToClipboard(buildMapReduceRunCopyInfo(contextMenu.mapReduceRun!, ids));
-                        closeContextMenu();
-                    },
-                }] : []),
-                ...(contextMenu.ralphSession ? [{
-                    label: 'Copy session info',
-                    icon: '📎',
-                    onClick: () => {
-                        void copyToClipboard(buildRalphSessionCopyInfo(contextMenu.ralphSession!, ids));
-                        closeContextMenu();
-                    },
-                }] : []),
-                // Rename available only for single-item selection
-                ...(ids.length === 1 ? [{
-                    label: 'Rename', icon: '✏️', onClick: () => {
-                        const task = history.find(t => t.id === ids[0]);
-                        setRenameTarget({ taskId: ids[0], title: task?.displayName || task?.title || task?.type || '' });
-                        closeContextMenu();
-                    },
-                }] : []),
-                { label: '', icon: '', separator: true, onClick: () => {} },
-                { label: `Delete ${ids.length} chats…`, icon: '🗑', onClick: () => {
-                    if (confirm(`Delete ${ids.length} chats? This cannot be undone.`)) {
-                        ids.forEach(id => deleteChatDirect(id));
-                        setSelectedHistoryIds(new Set());
-                    }
-                    closeContextMenu();
-                }},
-            ];
-        }
-
-        if (taskStatus === 'running') {
-            const isPinned = pinnedChatIds?.has(taskId) ?? false;
-            return [
-                ...(isPinned && onUnpinChat ? [{ label: 'Unpin', icon: '📌', onClick: () => onUnpinChat(taskId) }] : []),
-                ...(!isPinned && onPinChat ? [{ label: 'Pin to top', icon: '📌', onClick: () => onPinChat(taskId) }] : []),
-                ...(contextMenu.groupFolder
-                    ? buildGroupMoveToFolderItems(contextMenu.groupFolder)
-                    : buildMoveToFolderItems([taskId])),
-                { label: 'Copy metadata', icon: '📋', onClick: () => {
-                    const task = running.find((t: any) => t.id === taskId);
-                    if (task) void copyToClipboard(formatMetadataText(task));
-                    closeContextMenu();
-                }},
-                { label: '', icon: '', separator: true, onClick: () => {} },
-                { label: 'Cancel', icon: '✕', onClick: () => handleCancel(taskId) },
-            ];
-        }
-        if (taskStatus === 'completed') {
-            const isUnseen = unseenProcessIds?.has(taskId) ?? false;
-            const isPinned = pinnedChatIds?.has(taskId) ?? false;
-            const isArchived = archivedChatIds?.has(taskId) ?? false;
-            const task = history.find(t => t.id === taskId);
-            return [
-                ...(isPinned && onUnpinChat ? [{ label: 'Unpin', icon: '📌', onClick: () => onUnpinChat(taskId) }] : []),
-                ...(!isPinned && onPinChat ? [{ label: 'Pin to top', icon: '📌', onClick: () => onPinChat(taskId) }] : []),
-                ...(isUnseen && onMarkRead ? [{ label: 'Mark as Read', icon: '✓', onClick: () => onMarkRead(taskId) }] : []),
-                ...(!isUnseen && onMarkUnread ? [{ label: 'Mark as Unread', icon: '●', onClick: () => onMarkUnread(taskId) }] : []),
-                { label: 'Rename', icon: '✏️', onClick: () => {
-                    setRenameTarget({ taskId, title: (task as any)?.customTitle || '' });
-                    closeContextMenu();
-                }},
-                ...(contextMenu.groupFolder
-                    ? buildGroupMoveToFolderItems(contextMenu.groupFolder)
-                    : buildMoveToFolderItems([taskId])),
-                ...(isArchived && onUnarchiveChat ? [{ label: 'Unarchive', icon: '📤', onClick: () => onUnarchiveChat(taskId) }] : []),
-                ...(!isArchived && onArchiveChat ? [{ label: 'Archive', icon: '📦', onClick: () => onArchiveChat(taskId) }] : []),
-                { label: '', icon: '', separator: true, onClick: () => {} },
-                { label: 'Delete chat', icon: '🗑', onClick: () => handleDeleteChat(taskId) },
-            ];
-        }
-        const queuedIndex = queued.findIndex(t => t.id === taskId);
-        const task = queued[queuedIndex];
-        const isFrozen = task?.frozen;
-        const isHeld = isAutopilotPaused && task?.payload?.mode === 'autopilot' && !task?.admitted;
-        const isAdmitted = isAutopilotPaused && task?.payload?.mode === 'autopilot' && !!task?.admitted;
-        return [
-            ...(queuedIndex > 0 ? [{ label: 'Move Up', icon: '▲', onClick: () => handleMoveUp(taskId) }] : []),
-            { label: 'Move to Top', icon: '⏬', onClick: () => handleMoveToTop(taskId) },
-            { label: '', icon: '', separator: true, onClick: () => {} },
-            ...(isHeld ? [{ label: 'Schedule Immediately', icon: '🚀', onClick: () => handleAdmit(taskId) }] : []),
-            ...(isAdmitted ? [{ label: 'Cancel Scheduling', icon: '🚫', onClick: () => handleUnadmit(taskId) }] : []),
-            ...((isHeld || isAdmitted) ? [{ label: '', icon: '', separator: true, onClick: () => {} }] : []),
-            { label: 'Copy metadata', icon: '📋', onClick: () => {
-                if (task) void copyToClipboard(formatMetadataText(task));
-                closeContextMenu();
-            }},
-            ...(isFrozen
-                ? [{ label: 'Unfreeze', icon: '▶', onClick: () => handleUnfreeze(taskId) }]
-                : [
-                    { label: 'Freeze', icon: '❄', onClick: () => handleFreeze(taskId) },
-                    {
-                        label: 'Freeze for…',
-                        icon: '⏳',
-                        onClick: () => { /* submenu parent */ },
-                        children: FREEZE_DURATION_PRESETS.map(hours => ({
-                            label: `${hours}h`,
-                            icon: '❄',
-                            onClick: () => { void handleFreeze(taskId, hours); },
-                        })),
-                    },
-                ]),
-            { label: 'Cancel', icon: '✕', onClick: () => handleCancel(taskId) },
-        ];
-    }, [contextMenu, queued, running, history, unseenProcessIds, pinnedChatIds, archivedChatIds, onMarkRead, onMarkUnread, onPinChat, onUnpinChat, onArchiveChat, onUnarchiveChat, onArchiveChats, onUnarchiveChats, onSetGroupPin, setGroupPinned, closeContextMenu, deleteChatDirect, workspaceId, onSelectTask, fetchQueue, isAutopilotPaused, buildMoveToFolderItems, buildGroupMoveToFolderItems]);
+    const contextMenuItems = useMemo<ContextMenuItem[]>(() => buildChatListContextMenuItems({
+        contextMenu,
+        queued,
+        running,
+        history,
+        unseenProcessIds,
+        pinnedChatIds,
+        archivedChatIds,
+        onMarkRead,
+        onMarkUnread,
+        onPinChat,
+        onUnpinChat,
+        onArchiveChat,
+        onUnarchiveChat,
+        onArchiveChats,
+        onUnarchiveChats,
+        onSetGroupPin,
+        setGroupPinned,
+        closeContextMenu,
+        deleteChatDirect,
+        isAutopilotPaused,
+        buildMoveToFolderItems,
+        buildGroupMoveToFolderItems,
+        handleAdmit,
+        handleCancel,
+        handleDeleteChat,
+        handleFreeze,
+        handleMoveToTop,
+        handleMoveUp,
+        handleUnadmit,
+        handleUnfreeze,
+        setRenameTarget,
+        setSelectedHistoryIds,
+        setSummarizeDialogIds,
+        setSummarizeDialogOpen,
+    }), [contextMenu, queued, running, history, unseenProcessIds, pinnedChatIds, archivedChatIds, onMarkRead, onMarkUnread, onPinChat, onUnpinChat, onArchiveChat, onUnarchiveChat, onArchiveChats, onUnarchiveChats, onSetGroupPin, setGroupPinned, closeContextMenu, deleteChatDirect, workspaceId, onSelectTask, fetchQueue, isAutopilotPaused, buildMoveToFolderItems, buildGroupMoveToFolderItems]);
 
     /** Render a single history card (shared between flat and grouped layouts). */
     /**
@@ -4761,7 +3370,6 @@ export function ChatListPane({
                     </div>
                 )}
 
-
                 {/*
                  * Activity toolbar wrapper — the action bar, scope segmented
                  * control, and search input form a tight 3-row block. The
@@ -5675,206 +4283,5 @@ export function ChatListPane({
             </button>
         )}
     </>
-    );
-}
-
-export function QueueTaskItem({ task, status, now, selected, isPinned, isAutopilotPaused, dense, onClick, onContextMenu, onLongPress, cancelLongPress }: {
-    task: any;
-    status: 'running' | 'queued';
-    now: number;
-    selected?: boolean;
-    isPinned?: boolean;
-    isAutopilotPaused?: boolean;
-    dense?: boolean;
-    onClick?: () => void;
-    onContextMenu?: (e: React.MouseEvent) => void;
-    onLongPress?: (x: number, y: number) => void;
-    cancelLongPress?: boolean;
-}){
-    const name = task.displayName || task.type || 'Task';
-    const icon = getTaskTypeIcon(task);
-    const promptPreview = getTaskPromptPreview(task);
-    const showProgress = task.type === 'run-workflow' && status === 'running' && !task.payload?.workItemId;
-    const progress = useWorkflowProgress(showProgress ? (task.processId || task.id) : null);
-    const hasDraft = !!getDraft(task.id);
-    const isHeld = isAutopilotPaused === true
-        && status === 'queued'
-        && task.payload?.mode === 'autopilot'
-        && !task.admitted;
-    const isAdmitted = isAutopilotPaused === true
-        && status === 'queued'
-        && task.payload?.mode === 'autopilot'
-        && !!task.admitted;
-    let elapsed = '';
-    if (status === 'running' && task.startedAt) {
-        elapsed = formatDuration(now - new Date(task.startedAt).getTime());
-    } else if (task.createdAt) {
-        elapsed = formatRelativeTime(new Date(task.createdAt).toISOString());
-    }
-
-    const longPress = useLongPress(
-        onLongPress ?? (() => {}),
-        { cancelSignal: cancelLongPress },
-    );
-
-    const handleClick = () => {
-        if (longPress.didLongPress()) return;
-        onClick?.();
-    };
-
-    return (
-        <Card
-            className={cn(dense ? "px-2 py-2.5 md:py-1 cursor-pointer" : "p-2 cursor-pointer", selected && "ring-2 ring-[#0078d4]", task.frozen && "task-frozen", isPinned && "border-l-2 border-l-amber-400 dark:border-l-amber-500", isHeld && !isPinned && "border-l-2 border-l-amber-500 dark:border-l-amber-400 opacity-60", isAdmitted && !isPinned && "border-l-2 border-l-green-500 dark:border-l-green-400")}
-            onClick={handleClick}
-            onContextMenu={onContextMenu}
-            onTouchStart={longPress.onTouchStart}
-            onTouchEnd={longPress.onTouchEnd}
-            onTouchMove={longPress.onTouchMove}
-            data-task-id={task.id}
-        >
-            <div className="flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] min-w-0">
-                    <span className="shrink-0">{task.frozen ? '❄️' : isAdmitted ? '🚀' : isHeld ? '🤖⏸' : icon}</span>
-                    <span className="truncate" title={name}>{name}</span>
-                    {isPinned && <span className="shrink-0 text-[10px]" data-testid="running-pin-badge">📌</span>}
-                    {isHeld && (
-                        <span
-                            className="shrink-0 text-[10px] text-amber-600 dark:text-amber-400 font-medium"
-                            data-testid="held-badge"
-                        >
-                            [held]
-                        </span>
-                    )}
-                    {isAdmitted && (
-                        <span
-                            className="shrink-0 text-[10px] text-green-600 dark:text-green-400 font-medium"
-                            data-testid="admitted-badge"
-                        >
-                            [scheduled]
-                        </span>
-                    )}
-                    {hasDraft && <span className="shrink-0 text-[10px] text-[#848484] dark:text-[#bbb]" title="Unsent draft" data-testid="draft-badge">✏️</span>}
-                </div>
-                {elapsed && (
-                    <span className="text-[10px] text-[#848484] dark:text-[#bbb] shrink-0 whitespace-nowrap tabular-nums">
-                        {elapsed}
-                    </span>
-                )}
-            </div>
-            {!dense && promptPreview && (
-                <div className="text-[10px] text-[#848484] dark:text-[#bbb] mt-0.5 truncate" title={promptPreview}>{promptPreview}</div>
-            )}
-            {!dense && showProgress && progress && progress.total > 0 && (
-                <div className="mt-1" data-testid="workflow-progress-indicator">
-                    <div className="text-[10px] text-[#0078d4] dark:text-[#3794ff]">
-                        ▶ Map: {progress.completed}/{progress.total}
-                    </div>
-                    <div className="mt-0.5 h-[2px] rounded-full bg-[#e0e0e0] dark:bg-[#474749] overflow-hidden">
-                        <div
-                            className="h-full rounded-full bg-[#0078d4] dark:bg-[#3794ff] transition-[width] duration-300"
-                            style={{ width: `${Math.min(100, (progress.completed / progress.total) * 100)}%` }}
-                        />
-                    </div>
-                </div>
-            )}
-        </Card>
-    );
-}
-
-function PauseMarkerRow({ markerId, durationHours, scope, onRemove }: {
-    markerId: string;
-    durationHours?: PauseDurationHours;
-    /** Absent means all-scope, matching the wire and DB contract. */
-    scope?: PauseMenuScope;
-    onRemove: () => void;
-}) {
-    const isAutopilotScoped = scope === 'autopilot';
-    const durationLabel = durationHours === undefined ? undefined : formatPauseDurationLabel(durationHours);
-    const subject = isAutopilotScoped ? 'Autopilot' : 'Queue';
-    const label = durationLabel === undefined ? `${subject} pauses here` : `${subject} pauses here · ${durationLabel}`;
-    const what = isAutopilotScoped ? 'Autopilot tasks' : 'Queue';
-    return (
-        <div
-            className={cn(
-                'flex items-center gap-1.5 px-2 py-1 rounded border border-dashed text-xs',
-                isAutopilotScoped
-                    // Match the AP pill's amber accent rather than inventing a colour.
-                    ? 'border-amber-400/60 dark:border-amber-500/50 bg-amber-500/5 text-amber-700 dark:text-amber-400'
-                    : 'border-yellow-400/60 dark:border-yellow-500/50 bg-yellow-500/5 text-yellow-700 dark:text-yellow-400',
-            )}
-            data-testid="pause-marker-row"
-            data-scope={isAutopilotScoped ? 'autopilot' : 'all'}
-            title={durationLabel === undefined
-                ? `${what} will pause when it reaches this point`
-                : `${what} will pause for ${durationLabel} when it reaches this point`}
-        >
-            <span className="shrink-0 text-[11px]">⏸</span>
-            <span className="flex-1 text-[11px]">{label}</span>
-            <button
-                className="shrink-0 text-[10px] opacity-50 hover:opacity-100 transition-opacity leading-none"
-                onClick={onRemove}
-                title="Remove pause point"
-                data-testid="pause-marker-remove-btn"
-            >
-                ✕
-            </button>
-        </div>
-    );
-}
-
-function PauseInsertZone({ index, active, menuOpen, onCloseMenu, onMouseEnter, onMouseLeave, onClick, onSelectDuration, quotaData }: {
-    index: number;
-    active: boolean;
-    menuOpen: boolean;
-    onCloseMenu: () => void;
-    onMouseEnter: () => void;
-    onMouseLeave: () => void;
-    onClick: () => void;
-    onSelectDuration: (options?: QueuePauseInsertOptions) => void;
-    quotaData: AgentProvidersQuotaResponse | null;
-}) {
-    const anchorRef = useRef<HTMLDivElement>(null);
-    return (
-        <div
-            className={cn(
-                'relative flex items-center justify-center overflow-visible transition-all duration-150 ease-in-out cursor-pointer group',
-                active ? 'h-7 opacity-100' : 'h-1 opacity-0',
-            )}
-            ref={anchorRef}
-            tabIndex={-1}
-            onMouseEnter={onMouseEnter}
-            onMouseLeave={onMouseLeave}
-            onClick={onClick}
-            data-testid={`pause-insert-zone-${index}`}
-            title="Insert pause here"
-        >
-            {active && (
-                <div className="flex items-center gap-1 text-[10px] text-yellow-600 dark:text-yellow-400 border border-dashed border-yellow-400/60 rounded px-2 py-0.5 w-full justify-center">
-                    <span>⏸</span>
-                    <span>Insert pause here</span>
-                </div>
-            )}
-            {menuOpen && (
-                <PauseDurationMenu
-                    anchorRef={anchorRef}
-                    onClose={onCloseMenu}
-                    testIdScope={`insert-${index}`}
-                    sections={[
-                        {
-                            label: 'Pause all',
-                            // Unsuffixed so the pre-scope insert-zone test ids stay stable.
-                            testIdScope: `insert-${index}`,
-                            onSelect: (options) => onSelectDuration(options),
-                        },
-                        {
-                            label: 'Pause autopilot',
-                            testIdScope: `insert-${index}-autopilot`,
-                            onSelect: (options) => onSelectDuration({ ...options, scope: 'autopilot' }),
-                        },
-                    ]}
-                    quotaData={quotaData}
-                />
-            )}
-        </div>
     );
 }
