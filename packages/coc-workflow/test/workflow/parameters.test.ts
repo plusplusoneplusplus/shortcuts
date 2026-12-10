@@ -6,7 +6,7 @@ import { executeWorkflow } from '../../src/workflow/executor';
 import { executeMap } from '../../src/workflow/nodes/map';
 import { executeAI } from '../../src/workflow/nodes/ai';
 import { executeReduce } from '../../src/workflow/nodes/reduce';
-import { setLogger, nullLogger, resetLogger } from '../../src/logger';
+import { setLogger, nullLogger, resetLogger } from '@plusplusoneplusplus/coc-core/logger';
 import type { WorkflowConfig, WorkflowExecutionOptions, MapNodeConfig, AINodeConfig, ReduceNodeConfig } from '../../src/workflow/types';
 import type { AIInvokerResult, AIInvokerOptions } from '../../src/ai/types';
 

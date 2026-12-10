@@ -17,7 +17,7 @@ import {
     resolvePathForHostFilesystem,
     resolvePathInExecutionContext,
     resolveWorkspaceExecutionContext,
-} from '@plusplusoneplusplus/coc-agent-sdk/platform';
+} from '@plusplusoneplusplus/coc-core/platform';
 import { sendJSON } from '../core/api-handler';
 import { handleAPIError, notFound, badRequest, internalError } from '../errors';
 import { resolveWorkspaceOrFail } from '../shared/handler-utils';

@@ -10,7 +10,7 @@
 
 import type { NativeGitPatchStore } from '@plusplusoneplusplus/coc-native';
 import type { IPullRequestsService } from '../providers/interfaces';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import type {
     GetFileDiffOptions,
     IDiffProvider,

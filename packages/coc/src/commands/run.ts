@@ -10,8 +10,8 @@ import {
     compileToWorkflow,
     executeWorkflow,
     flattenWorkflowResult,
-    setLogger,
 } from '@plusplusoneplusplus/coc-workflow';
+import { setLogger } from '@plusplusoneplusplus/coc-core';
 import type {
     WorkflowConfig,
     WorkflowProgressEvent,

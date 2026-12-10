@@ -13,7 +13,7 @@
 
 import type { NativeDatabase, NativeStatement } from '@plusplusoneplusplus/coc-native';
 import type { TurnPerformanceEvent, TurnPerformanceStatus } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 
 // ============================================================================
 // Types

@@ -5,7 +5,7 @@
 
 import * as path from 'path';
 import { safeReadDirAsync, safeStatsAsync, safeExistsAsync } from '../utils/file-utils';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { parseTaskStatus, parseFileName } from './task-parser';
 import { Task, TaskDocument, TaskDocumentGroup, TaskFolder } from './types';
 

@@ -17,7 +17,7 @@
  */
 
 import type { AIProcess, ConversationTurn, GenericProcessMetadata, ProcessStore } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import {
     AUTO_COMPACT_MAX_CONSECUTIVE_FAILURES,
     type AutoCompactOutcome,

@@ -5,7 +5,7 @@
 
 import { PromptRenderOptions, PromptTemplate } from './types';
 import { substituteVariables, extractVariables as extractTemplateVariables } from '@plusplusoneplusplus/coc-workflow/utils/template-engine';
-import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-workflow/errors';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-core/errors';
 
 // Re-export PromptTemplate for convenience
 export type { PromptTemplate } from './types';

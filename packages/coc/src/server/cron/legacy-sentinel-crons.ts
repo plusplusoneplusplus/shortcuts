@@ -1,4 +1,4 @@
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CronStore } from './cron-store';
 
 /** Description the retired Sentinel scanner gave its hourly cron. */

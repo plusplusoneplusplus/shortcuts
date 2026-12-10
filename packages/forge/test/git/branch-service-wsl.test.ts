@@ -11,12 +11,12 @@
  */
 
 import { describe, expect, it, vi, beforeEach, type Mock } from 'vitest';
-import { execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { BranchService } from '../../src/git/branch-service';
-import { setLogger, nullLogger } from '@plusplusoneplusplus/coc-workflow/logger';
+import { setLogger, nullLogger } from '@plusplusoneplusplus/coc-core/logger';
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
         execAsync: vi.fn(),

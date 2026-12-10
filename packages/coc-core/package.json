@@ -1,0 +1,89 @@
+{
+  "name": "@plusplusoneplusplus/coc-core",
+  "version": "0.1.0",
+  "description": "CoC foundation: logger, base errors, cancellation and platform path/exec utilities shared by every CoC package",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "logger": [
+        "dist/logger.d.ts"
+      ],
+      "errors": [
+        "dist/errors/index.d.ts"
+      ],
+      "errors/error-codes": [
+        "dist/errors/error-codes.d.ts"
+      ],
+      "errors/pipeline-core-error": [
+        "dist/errors/pipeline-core-error.d.ts"
+      ],
+      "runtime/cancellation": [
+        "dist/runtime/cancellation.d.ts"
+      ],
+      "platform": [
+        "dist/platform/index.d.ts"
+      ],
+      "platform/path-utils": [
+        "dist/platform/path-utils.d.ts"
+      ]
+    }
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./logger": {
+      "types": "./dist/logger.d.ts",
+      "default": "./dist/logger.js"
+    },
+    "./errors": {
+      "types": "./dist/errors/index.d.ts",
+      "default": "./dist/errors/index.js"
+    },
+    "./errors/error-codes": {
+      "types": "./dist/errors/error-codes.d.ts",
+      "default": "./dist/errors/error-codes.js"
+    },
+    "./errors/pipeline-core-error": {
+      "types": "./dist/errors/pipeline-core-error.d.ts",
+      "default": "./dist/errors/pipeline-core-error.js"
+    },
+    "./runtime/cancellation": {
+      "types": "./dist/runtime/cancellation.d.ts",
+      "default": "./dist/runtime/cancellation.js"
+    },
+    "./platform": {
+      "types": "./dist/platform/index.d.ts",
+      "default": "./dist/platform/index.js"
+    },
+    "./platform/path-utils": {
+      "types": "./dist/platform/path-utils.d.ts",
+      "default": "./dist/platform/path-utils.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "coverage": "vitest run --coverage",
+    "lint": "eslint src"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@vitest/coverage-v8": "^4.1.10",
+    "typescript": "^5.3.0",
+    "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

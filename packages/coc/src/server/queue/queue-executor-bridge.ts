@@ -9,8 +9,8 @@ import type { Attachment, ISDKService, StoredEffortTiersMap } from '@plusplusone
 import { createQueueExecutor, isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
 import { sdkServiceRegistry, SDK_PROVIDER_COPILOT, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
-import { normalizeExecutionPath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
+import { normalizeExecutionPath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { conversationExecutionAdmission, processOperationAdmission } from '../processes/process-operation-admission';
 import { guardSentinelPrOutcomeExecution } from '../triggers/sentinel-pr-outcome-execution';
 import { compactProcess } from '../processes/compact-process';

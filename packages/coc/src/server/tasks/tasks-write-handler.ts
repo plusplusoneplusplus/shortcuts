@@ -9,7 +9,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { ARCHIVE_UNDO_FILE, VALID_TASK_STATUSES } from '@plusplusoneplusplus/forge';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
 import { sendJSON, sendError } from '../core/api-handler';
 import { resolveWorkspaceOrFail, parseBodyOrReject } from '../shared/handler-utils';
 import { resolveCollision, getErrorMessage } from '../shared/fs-utils';

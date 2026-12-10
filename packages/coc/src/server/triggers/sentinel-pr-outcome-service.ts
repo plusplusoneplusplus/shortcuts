@@ -1,4 +1,4 @@
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { DelegatedJobStore, DelegatedJob, DelegatedJobPullRequest } from '../delegation/delegated-job-store';
 import type { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';

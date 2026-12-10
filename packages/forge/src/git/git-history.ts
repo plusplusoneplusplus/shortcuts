@@ -1,5 +1,5 @@
 import { loadNativeGit, NativeAddonLoadError, type NativeGitLogOptions } from '@plusplusoneplusplus/coc-native';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { ensureGitSafeDirectoryAsync } from './safe-directory';
 import { execGitAsync } from './exec';
 

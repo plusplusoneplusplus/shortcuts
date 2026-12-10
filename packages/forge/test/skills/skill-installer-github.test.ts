@@ -9,8 +9,8 @@ import * as os from 'os';
 import * as fs from 'fs';
 
 // Mock utils before importing installer
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>(),
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>(),
     execAsync: vi.fn(),
 }));
 vi.mock('../../src/utils', async (importOriginal) => {
@@ -25,7 +25,7 @@ vi.mock('../../src/utils', async (importOriginal) => {
 import { installSkills } from '../../src/skills/skill-installer';
 import { _resetGhCliCache } from '../../src/skills/skill-scanner';
 import type { DiscoveredSkill, ParsedSource } from '../../src/skills/types';
-import { execAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { execAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { httpGetJson, httpDownload } from '../../src/utils';
 
 const mockedExecAsync = vi.mocked(execAsync);

@@ -9,7 +9,7 @@ import {
     parseAIResponse as sharedParseAIResponse 
 } from '../utils/ai-response-parser';
 import { TEMPLATE_VARIABLE_REGEX, SPECIAL_VARIABLES, TemplateVariableError, extractVariables as extractTemplateVariables, validateVariables } from '@plusplusoneplusplus/coc-workflow/utils/template-engine';
-import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-workflow/errors';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-core/errors';
 
 /**
  * Error thrown when a template variable is missing

@@ -19,7 +19,7 @@ import {
 import {
     resolvePathForHostFilesystem,
     resolveWorkspaceExecutionContext,
-} from '@plusplusoneplusplus/coc-agent-sdk/platform';
+} from '@plusplusoneplusplus/coc-core/platform';
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 

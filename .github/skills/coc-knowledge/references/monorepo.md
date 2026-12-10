@@ -18,6 +18,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `coc-mobile/` | Expo iOS/Android app wrapping the dashboard in a WebView via its Dev Tunnel URL; outside root workspaces and CI; [mobile rules](../../../../packages/coc-mobile/AGENTS.md) |
 | `coc-workflow/` | DAG compiler/executor, scheduling and portable Ralph contracts; [workflow engine](workflow-engine.md) |
 | `forge/` | Queue/process stores, Git, policies, connectors and utilities; never re-exports other packages |
+| `coc-core/` | Dependency-free foundation: logger, base errors, runtime cancellation; Node-only `./platform` (exec, WSL routing, path security) and browser-safe `./platform/path-utils` |
 | `coc-agent-sdk/` | Providers, sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
 | `coc-memory/` | Memory stores, search, embeddings, capture and safety; [memory](memory-system.md) |
 | `coc-native/` | Rust/N-API capabilities, standalone auth/teams/whatsapp, shared messaging contract with opaque paired-account identity, symbol language server and native WebView2/WKWebView browser helper; [native contracts](../../../../packages/coc-native/AGENTS.md) |
@@ -99,12 +100,12 @@ outage, and stderr stays out of the JSON it classifies. Regression tests live in
 Root `build:packages` runs:
 
 ```text
-coc-native -> coc-agent-sdk -> coc-workflow -> forge -> coc-client
+coc-core -> coc-native -> coc-agent-sdk -> coc-workflow -> forge -> coc-client
 -> tiptap-kit -> tiptap-react -> tiptap-embeds -> coc-memory -> coc-connector
 -> coc -> coccontainer -> coc-desktop
 ```
 
-Forge's prebuild builds native, SDK, workflow and memory before forge itself.
+Forge's prebuild builds core, native, SDK, workflow and memory before forge itself.
 CoC's prebuild builds those plus forge, client, connector, tiptap-kit and tiptap-react, then emits build
 metadata; CoC's build cleans `dist` and compiles/copies the SPA. coc-desktop's prebuild builds `devtunnel`.
 See `packages/forge/scripts/prebuild.mjs` and `packages/coc/scripts/prebuild.mjs`.

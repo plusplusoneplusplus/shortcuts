@@ -333,7 +333,7 @@ test('the root package exposes the ensure:native passthrough the loops call', ()
 test('coc:link builds coc-native before packages that import it', () => {
     const root = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     const link = root.scripts['coc:link'];
-    const native = link.indexOf('cd packages/coc-native && npm run build');
+    const native = link.indexOf('coc-native && npm run build');
     const sdk = link.indexOf('cd ../coc-agent-sdk && npm run build');
 
     assert.notEqual(native, -1, 'coc:link must build the coc-native TypeScript package');

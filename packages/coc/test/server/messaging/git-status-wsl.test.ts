@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
-import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-core/platform';
 import { runGitViaWsl } from '@plusplusoneplusplus/forge';
 import { readMessagingGitStatus } from '../../../src/server/messaging/git-status';
 
@@ -11,8 +11,8 @@ vi.mock('@plusplusoneplusplus/forge', async importOriginal => ({
     runGitViaWsl: vi.fn(),
     translatePathForExecution: vi.fn(),
 }));
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>(),
+vi.mock('@plusplusoneplusplus/coc-core/platform', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>(),
     resolveWorkspaceExecutionContext: vi.fn(),
     runGitViaWsl: vi.fn(),
     translatePathForExecution: vi.fn(),

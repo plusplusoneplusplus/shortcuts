@@ -7,7 +7,7 @@
  * any event history or persistent state.
  */
 import { useMemo } from 'react';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import {
     isExternalFileReferenceHref,

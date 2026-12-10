@@ -24,7 +24,7 @@ import {
     getWslUncRoot,
     toForwardSlashes,
     trimTrailingPathSeparators,
-} from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
+} from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { parseFilePathRef } from '../../../shared/file-path-utils';
 import type { SourceCanvasFileRef } from './types';
 

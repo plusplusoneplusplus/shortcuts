@@ -27,7 +27,7 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { SendMessageOptions, SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import { approveAllPermissions, loadEffectiveMcpConfig } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { AgentMode, ReasoningEffort, Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { McpOauthManager } from '../mcp-oauth';
 import { buildTeamsMcpAuthHandler, isTeamsMcpServer } from '../messaging/teams-native-auth';

@@ -13,7 +13,7 @@ import {
     SqliteFactStore,
     type IMemoryEpisodeStore,
 } from '@plusplusoneplusplus/coc-memory';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import { clampIntegerLimit } from '../core/limit-utils';
 

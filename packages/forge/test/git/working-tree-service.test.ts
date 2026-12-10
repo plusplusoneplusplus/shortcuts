@@ -22,8 +22,8 @@ const ROOT = process.platform === 'win32' ? 'C:\\repo' : '/repo';
 
 // The WSL path still spawns; the native one does not, so `execGit` is what the
 // mutating methods reach on every other platform.
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
         execFileAsync: vi.fn(),
@@ -37,7 +37,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     return { ...actual, loadNativeGit: vi.fn() };
 });
 
-import { execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 
 const mockExecFileAsync = vi.mocked(execFileAsync);

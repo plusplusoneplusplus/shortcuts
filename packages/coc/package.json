@@ -51,6 +51,7 @@
     "@plusplusoneplusplus/coc-agent-sdk": "^0.1.0",
     "@plusplusoneplusplus/coc-client": "^0.1.0",
     "@plusplusoneplusplus/coc-connector": "^0.1.0",
+    "@plusplusoneplusplus/coc-core": "^0.1.0",
     "@plusplusoneplusplus/coc-memory": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
     "@plusplusoneplusplus/coc-workflow": "^0.1.0",

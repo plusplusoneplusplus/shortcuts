@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { executeWorkflow } from '../../src/workflow/executor';
-import { setLogger, nullLogger, resetLogger } from '../../src/logger';
+import { setLogger, nullLogger, resetLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { WorkflowValidationError } from '../../src/workflow/validator';
-import { WorkflowErrorCode } from '../../src/errors/error-codes';
+import { WorkflowErrorCode } from '@plusplusoneplusplus/coc-core/errors/error-codes';
 import type {
     WorkflowConfig,
     WorkflowExecutionOptions,

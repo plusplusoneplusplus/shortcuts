@@ -4,8 +4,8 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { validate, WorkflowValidationError } from '../../src/workflow/validator';
-import { WorkflowErrorCode } from '../../src/errors/error-codes';
-import { isPipelineCoreError } from '../../src/errors/pipeline-core-error';
+import { WorkflowErrorCode } from '@plusplusoneplusplus/coc-core/errors/error-codes';
+import { isPipelineCoreError } from '@plusplusoneplusplus/coc-core/errors/pipeline-core-error';
 import type { WorkflowConfig, NodeConfig } from '../../src/workflow/types';
 
 // =============================================================================

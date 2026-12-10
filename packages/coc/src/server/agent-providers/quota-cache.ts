@@ -6,7 +6,7 @@
  */
 
 import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { IAccountQuotaResult } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 

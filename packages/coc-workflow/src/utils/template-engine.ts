@@ -3,7 +3,7 @@
  * Provides a centralized implementation of {{variable}} placeholder replacement.
  */
 
-import { PipelineCoreError, ErrorCode } from '../errors';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-core/errors';
 
 /**
  * Regular expression to match {{variable}} placeholders.

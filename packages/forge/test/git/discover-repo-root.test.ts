@@ -6,16 +6,16 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import { discoverGitRepoRoot } from '../../src/git/discover-repo-root';
 import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
-import { execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 
 vi.mock('@plusplusoneplusplus/coc-native', async original => {
     const actual = await original<typeof import('@plusplusoneplusplus/coc-native')>();
     return { ...actual, loadNativeGit: vi.fn(actual.loadNativeGit) };
 });
 vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
         execFileAsync: vi.fn(),

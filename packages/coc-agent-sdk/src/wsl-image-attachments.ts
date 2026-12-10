@@ -5,7 +5,7 @@ import {
     resolveWorkspaceExecutionContextAsync,
     translatePathForExecution,
     translatePathForHostFilesystem,
-} from './platform/workspace-execution';
+} from '@plusplusoneplusplus/coc-core/platform';
 
 /** All three image-capable SDKs run on the host, including for WSL repos. */
 export async function prepareWslImageOptions(options: SendMessageOptions): Promise<SendMessageOptions> {

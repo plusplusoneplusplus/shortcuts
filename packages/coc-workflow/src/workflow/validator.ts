@@ -8,10 +8,10 @@
  * Throws {@link WorkflowValidationError} on the first violated rule.
  */
 
-import { PipelineCoreError } from '../errors/pipeline-core-error';
-import type { ErrorCodeType } from '../errors/error-codes';
-import { WorkflowErrorCode, type WorkflowErrorCodeType } from '../errors/error-codes';
-import { getLogger } from '../logger';
+import { PipelineCoreError } from '@plusplusoneplusplus/coc-core/errors/pipeline-core-error';
+import type { ErrorCodeType } from '@plusplusoneplusplus/coc-core/errors/error-codes';
+import { WorkflowErrorCode, type WorkflowErrorCodeType } from '@plusplusoneplusplus/coc-core/errors/error-codes';
+import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import type { WorkflowConfig, NodeConfig } from './types';
 import { buildGraph, detectCycle } from './graph';
 

@@ -10,7 +10,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { PipelineCoreError, ErrorCode } from '../errors';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-core/errors';
 
 export class PromptResolverError extends PipelineCoreError {
     /** Paths that were searched when resolving the prompt */

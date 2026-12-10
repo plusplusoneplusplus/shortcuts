@@ -16,7 +16,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { extractPromptContent } from '../utils/prompt-resolver';
 import { DEFAULT_SKILLS_DIRECTORY as SKILLS_DIR_DEFAULT } from '../config/defaults';
-import { PipelineCoreError, ErrorCode } from '../errors';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-core/errors';
 
 // Re-export for backward compatibility
 export const DEFAULT_SKILLS_DIRECTORY = SKILLS_DIR_DEFAULT;

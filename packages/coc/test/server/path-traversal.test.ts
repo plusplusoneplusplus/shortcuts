@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
 import * as path from 'path';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
 import { createRequestHandler } from '../../src/server/router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { vi } from 'vitest';

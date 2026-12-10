@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { CancellationError } from '@plusplusoneplusplus/coc-workflow/runtime/cancellation';
+import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 import { TimeoutError, runWithPolicy, createPolicyRunner } from '../../src/runtime';
 
 describe('Policy', () => {

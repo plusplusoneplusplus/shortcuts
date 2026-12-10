@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import { GitRangeService } from '../../src/git/git-range-service';
 import { createRangeDiffProvider } from '../../src/diff/git-diff-provider';
-import { execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
         getWslExecutablePath: () => 'C:\\Windows\\System32\\wsl.exe',

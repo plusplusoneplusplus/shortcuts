@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { executeWorkflow } from '../../src/workflow/executor';
-import { setLogger, nullLogger, resetLogger } from '../../src/logger';
+import { setLogger, nullLogger, resetLogger } from '@plusplusoneplusplus/coc-core/logger';
 import type { WorkflowConfig, WorkflowExecutionOptions } from '../../src/workflow/types';
 import type { AIInvokerResult, AIInvokerOptions } from '../../src/ai/types';
 

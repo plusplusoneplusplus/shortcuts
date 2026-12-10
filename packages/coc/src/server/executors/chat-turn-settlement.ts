@@ -12,7 +12,7 @@
 
 import type { AIProcess, ConversationTurn, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
 import { readNoteContent, appendNoteEditSnapshot, SNAPSHOT_SIZE_LIMIT } from './note-chat-executor';
 

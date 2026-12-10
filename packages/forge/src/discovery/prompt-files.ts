@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { getLogger } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger } from '@plusplusoneplusplus/coc-core';
 import type { PromptFileInfo } from './types';
 
 /** Default location when no locations are specified */

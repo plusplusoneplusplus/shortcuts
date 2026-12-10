@@ -10,7 +10,7 @@ import * as os from 'os';
 import type { MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { BranchService, detectRemoteUrl, computeWorkspaceId } from '@plusplusoneplusplus/forge';
-import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 import type { Route } from '../types';
 import { sendJSON } from '../core/api-handler';
 import { setStaticConfigCacheHeaders } from '../shared/router';

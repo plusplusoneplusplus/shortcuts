@@ -3,15 +3,15 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import { execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
-import * as execution from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
+import * as execution from '@plusplusoneplusplus/coc-core/platform';
 import {
     loadCommitPatch, loadCommitShowPatch, loadComparisonPatch, loadRangePatch, loadWorkingTreePatch,
     type LocalPatchOptions,
 } from '../../src/diff/local-patch';
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
         execFileAsync: vi.fn(),
@@ -20,7 +20,7 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) =>
 });
 vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
 
-const { execFileAsync: realExecFileAsync } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>('@plusplusoneplusplus/coc-agent-sdk/platform');
+const { execFileAsync: realExecFileAsync } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-core/platform')>('@plusplusoneplusplus/coc-core/platform');
 
 const patch = 'diff --git a/a.txt b/a.txt\n@@ -1 +1 @@\n-old\n+new\n';
 // Real child processes start and die slower on loaded Windows runners than

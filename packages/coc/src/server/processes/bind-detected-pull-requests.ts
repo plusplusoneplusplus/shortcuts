@@ -17,7 +17,7 @@ import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import {
     getLogger,
     LogCategory,
-} from '@plusplusoneplusplus/coc-workflow';
+} from '@plusplusoneplusplus/coc-core';
 import {
     resolveCanonicalOriginId,
     type ConversationTurn,

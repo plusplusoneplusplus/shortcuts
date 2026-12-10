@@ -9,7 +9,7 @@ export default defineConfig({
         server: {
             deps: {
                 // Keep workspace CommonJS imports and barrel requires in one Node module cache.
-                external: [/[/\\]coc-workflow[/\\]dist[/\\]/],
+                external: [/[/\\]coc-workflow[/\\]dist[/\\]/, /[/\\]coc-core[/\\]dist[/\\]/],
             },
         },
         coverage: {

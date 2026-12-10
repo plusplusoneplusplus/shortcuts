@@ -11,7 +11,7 @@ import {
     DEFAULT_CSV_DELIMITER,
     DEFAULT_CSV_HAS_HEADER
 } from '../config/defaults';
-import { PipelineCoreError, ErrorCode } from '../errors';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-core/errors';
 import { normalizeNewlines } from './text';
 
 /**

@@ -42,7 +42,7 @@ import type { AIBackendType } from './ai/types';
 import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-request-projection';
 import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import { initializeDatabase } from './sqlite-schema';
-import { getLogger } from '@plusplusoneplusplus/coc-workflow/logger';
+import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview } from './utils/message-preview';
 
 const logger = getLogger();

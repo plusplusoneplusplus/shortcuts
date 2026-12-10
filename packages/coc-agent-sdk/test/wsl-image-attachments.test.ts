@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import { prepareWslImageOptions } from '../src/wsl-image-attachments';
-import { resolveWorkspaceExecutionContext, resolveWorkspaceExecutionContextAsync } from '../src/platform/workspace-execution';
+import { resolveWorkspaceExecutionContext, resolveWorkspaceExecutionContextAsync } from '@plusplusoneplusplus/coc-core/platform';
 import type { SendMessageOptions } from '../src/types';
 
 vi.mock('node:fs', () => ({
     lstatSync: vi.fn(), openSync: vi.fn(), fstatSync: vi.fn(), closeSync: vi.fn(),
 }));
-vi.mock('../src/platform/workspace-execution', async importOriginal => ({
-    ...await importOriginal<typeof import('../src/platform/workspace-execution')>(),
+vi.mock('@plusplusoneplusplus/coc-core/platform', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>(),
     resolveWorkspaceExecutionContextAsync: vi.fn(),
 }));
 

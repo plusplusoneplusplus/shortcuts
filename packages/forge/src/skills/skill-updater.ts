@@ -11,7 +11,7 @@ import {
 } from './bundled-skills-provider';
 import { compareVersions } from '../utils/version-compare';
 import { safeExists } from '../utils';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow/logger';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core/logger';
 
 // Re-use the private copyDirectory helper from bundled-skills-provider
 // by importing fs directly — the copy logic is simple enough to inline.

@@ -10,7 +10,7 @@
  */
 
 import { execSync } from 'child_process';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow/logger';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core/logger';
 
 export interface Disposable {
     dispose(): void;

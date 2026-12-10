@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { execSync } from 'child_process';
-import { execAsync, execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { execAsync, execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
 import { BranchService } from '../../src/git/branch-service';
 
@@ -9,8 +9,8 @@ vi.mock('child_process', () => ({
     execFileSync: vi.fn(),
 }));
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
         execAsync: vi.fn(),

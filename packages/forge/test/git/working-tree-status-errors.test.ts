@@ -4,8 +4,8 @@ const status = vi.hoisted(() => vi.fn());
 vi.mock('@plusplusoneplusplus/coc-native', () => ({
     loadNativeGit: () => ({ gitStatusEntries: status }),
 }));
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
         resolveWorkspaceExecutionContext: () => ({ kind: 'native' }),

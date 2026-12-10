@@ -110,8 +110,8 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
         },
     };
 });
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     const ensureBareLinuxContext = (workingDirectory?: string) => {
         const ctx = actual.resolveWorkspaceExecutionContext(workingDirectory);
         if (process.platform === 'win32' && workingDirectory?.startsWith('/') && ctx.kind === 'wsl' && !ctx.distro) {

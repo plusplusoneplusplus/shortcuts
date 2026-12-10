@@ -21,7 +21,7 @@
 import * as crypto from 'crypto';
 import type { ProcessStore, TaskQueueManager, PendingMessage } from '@plusplusoneplusplus/forge';
 import { toTaskId, isQueueProcessId } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { ActionExecutor } from './trigger-manager';
 import type { Trigger, TriggerAction } from './trigger-types';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';

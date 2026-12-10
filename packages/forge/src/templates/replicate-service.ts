@@ -1,6 +1,6 @@
 import { GitLogService } from '../git';
 import { AIInvoker } from '../ai/types';
-import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-workflow/errors';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-core/errors';
 import { ReplicateOptions, ReplicateResult } from './types';
 import { buildReplicatePrompt } from './prompt-builder';
 import { parseReplicateResponse } from './result-parser';

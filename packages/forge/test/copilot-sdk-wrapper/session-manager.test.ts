@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SessionManager, IAbortableSession } from '@plusplusoneplusplus/coc-agent-sdk';
-import { setLogger, nullLogger } from '@plusplusoneplusplus/coc-workflow/logger';
+import { setLogger, nullLogger } from '@plusplusoneplusplus/coc-core/logger';
 
 setLogger(nullLogger);
 

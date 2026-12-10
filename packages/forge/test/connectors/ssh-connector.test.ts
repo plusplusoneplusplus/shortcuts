@@ -2,7 +2,7 @@ import { EventEmitter } from 'events';
 import { describe, it, expect, vi } from 'vitest';
 import { SshConnector } from '../../src/connectors/ssh-connector';
 import type { SshRemoteServer, ManagedChildProcess } from '../../src/connectors/types';
-import * as loggerModule from '@plusplusoneplusplus/coc-workflow/logger';
+import * as loggerModule from '@plusplusoneplusplus/coc-core/logger';
 
 function makeServer(overrides?: Partial<SshRemoteServer>): SshRemoteServer {
     return {

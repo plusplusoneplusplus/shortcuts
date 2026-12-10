@@ -47,7 +47,7 @@ import {
 import {
     getLogger,
     LogCategory,
-} from '@plusplusoneplusplus/coc-workflow';
+} from '@plusplusoneplusplus/coc-core';
 import {
     getModelContextWindow,
     resolveModelForProvider,

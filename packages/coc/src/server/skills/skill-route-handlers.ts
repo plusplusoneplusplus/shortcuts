@@ -18,7 +18,7 @@ import {
     installBundledSkills,
     resolveClawHubToGitHub,
 } from '@plusplusoneplusplus/forge';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
 import { sendJSON } from '../core/api-handler';
 import { handleAPIError, notFound, badRequest, internalError } from '../errors';
 import { parseBodyOrReject } from '../shared/handler-utils';

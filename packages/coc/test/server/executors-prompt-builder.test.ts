@@ -36,8 +36,8 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         READ_ONLY_SYSTEM_MESSAGE: 'READ_ONLY',
     };
 });
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
         loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
@@ -48,8 +48,8 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) =>
         READ_ONLY_SYSTEM_MESSAGE: 'READ_ONLY',
     };
 });
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform/path-utils', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform/path-utils')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform/path-utils', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform/path-utils')>();
     return {
         ...actual,
         loadInstructions: (...args: any[]) => mockLoadInstructions(...args),

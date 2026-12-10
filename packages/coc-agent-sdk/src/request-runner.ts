@@ -41,7 +41,7 @@ import { registerCopilotCocTools, isCocToolPermissionRequest, type CopilotCocToo
 import type { TransformOptions, TransformResult } from './sdk-service-interface';
 import { SessionManager } from './session-manager';
 import { isStreamDestroyedError } from './stream-error-guard';
-import { isWithinDirectory } from './platform/path-security';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
 import { prepareWslImageOptions } from './wsl-image-attachments';
 import { isSupportedCodexImagePath } from './image-converter';
 import {
@@ -49,7 +49,7 @@ import {
     extractPermissionRequestShellCommand,
     type DangerousCommandGuardOptions,
 } from './dangerous-command-guard';
-import { resolveWorkspaceExecutionContext, translatePathForExecution } from './platform/workspace-execution';
+import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-core/platform';
 import { DEFAULT_AI_TIMEOUT_MS, DEFAULT_AI_IDLE_TIMEOUT_MS } from './timeout-defaults';
 import * as os from 'os';
 import * as path from 'path';

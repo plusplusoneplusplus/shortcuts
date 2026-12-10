@@ -3,7 +3,7 @@
  *
  * This barrel pulls in `child_process` and `path`, so it must not be imported
  * from browser code. Pure path-string helpers live in `./path-utils` and are
- * published separately as `@plusplusoneplusplus/coc-agent-sdk/platform/path-utils`
+ * published separately as `@plusplusoneplusplus/coc-core/platform/path-utils`
  * so browser bundles can reach them without dragging Node builtins along.
  */
 

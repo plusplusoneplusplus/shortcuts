@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { execSync } from 'child_process';
 
 // Mock logger to avoid real logger dependency
-vi.mock('@plusplusoneplusplus/coc-workflow/logger', () => ({
+vi.mock('@plusplusoneplusplus/coc-core/logger', () => ({
     getLogger: () => ({
         warn: vi.fn(),
         info: vi.fn(),

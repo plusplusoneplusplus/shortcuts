@@ -18,7 +18,7 @@
  * the SDK and its registered OAuth metadata discovery.
  */
 
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { denyAllPermissions } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ISDKService, MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { McpOauthManager } from './mcp-oauth-manager';
