@@ -6,13 +6,23 @@ on:
   pull_request:
     branches: [main]
 
+# A new push to a pull request supersedes its older run, which would otherwise
+# keep competing for the account's few concurrent runners. Pushes to main are
+# grouped by commit, so a main run is never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  # Picks the platforms this run covers. GitHub's macOS ARM64 pool runs out of
-  # capacity for long stretches, and a macOS leg that never gets a runner is
-  # cancelled after 15 minutes. That cancels coc-native as a whole, which skips
-  # every job behind it on Linux and Windows too. Pushes to main always run
-  # macOS; a pull request runs it only when it touches the native or desktop
-  # packages (or this workflow), where macOS-specific breakage lives.
+  # Picks what this run covers. GitHub's macOS ARM64 pool runs out of capacity
+  # for long stretches, and personal accounts get only five macOS jobs at once.
+  # Pushes to main always run everything. A pull request:
+  #   - runs macOS only when it touches non-Markdown files in the native or
+  #     desktop packages (or this workflow), where macOS-specific breakage
+  #     lives, and even then only the native build, forge-test and the desktop
+  #     unit suite: the five macOS coc-test shards and the live WKWebView
+  #     contracts run on main;
+  #   - skips every build and test suite when it changes only Markdown or docs/.
   changes:
     runs-on: ubuntu-latest
     permissions:
@@ -20,6 +30,8 @@ jobs:
       pull-requests: read
     outputs:
       exclude: ${{ steps.platforms.outputs.exclude }}
+      coc_test_exclude: ${{ steps.platforms.outputs.coc_test_exclude }}
+      docs_only: ${{ steps.platforms.outputs.docs_only }}
     steps:
       - name: Choose the platforms
         id: platforms
@@ -32,18 +44,28 @@ jobs:
         run: |
           set -euo pipefail
           macos=true
+          docs_only=false
+          coc_test_exclude='[]'
           if [ "$EVENT" = pull_request ]; then
+            coc_test_exclude='[{"os":"macos-15"}]'
             files="$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')"
-            if ! grep -qE '^(packages/coc-native/|packages/coc-desktop/|\.github/workflows/ci\.yml$)' <<<"$files"; then
+            code="$(grep -vE '\.md$' <<<"$files" || true)"
+            if ! grep -qE '^(packages/coc-native/|packages/coc-desktop/|\.github/workflows/ci\.yml$)' <<<"$code"; then
               macos=false
+            fi
+            if [ -n "$files" ] && ! grep -qvE '(\.md$|^docs/)' <<<"$files"; then
+              docs_only=true
             fi
           fi
           if [ "$macos" = true ]; then
             echo 'exclude=[]' >> "$GITHUB_OUTPUT"
           else
             echo 'exclude=[{"os":"macos-15"}]' >> "$GITHUB_OUTPUT"
+            coc_test_exclude='[{"os":"macos-15"}]'
           fi
-          echo "macOS legs: $macos"
+          echo "coc_test_exclude=$coc_test_exclude" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "macOS legs: $macos; macOS coc-test: $coc_test_exclude; docs only: $docs_only"
 
   dependency-security:
     runs-on: ubuntu-latest
@@ -234,6 +256,9 @@ jobs:
     # prebuilt needs too.
     container: ${{ matrix.container }}
     needs: [changes]
+    # Everything that boots the server waits on this job, so a docs-only pull
+    # request skips them all from here.
+    if: needs.changes.outputs.docs_only != 'true'
 
     # CI tests the code, not the shipping codegen. The workspace release profile
     # (fat LTO, one codegen unit) is what release.yml ships; here it spent most
@@ -277,13 +302,13 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      # Most pull requests never touch the Rust. The binaries are a function of
-      # the Rust sources, the build scripts, the napi config, the committed
-      # bindings and the compiler, so when none of those changed this restores
-      # what an earlier run built and skips fmt, clippy, the cargo suites and
-      # the build. The N-API suite still runs against the restored binaries
-      # (the debug skiff helper included, which the real-helper tests spawn),
-      # and the artifact uploads as before. Bump v1 when the build env changes.
+      # Most pull requests never touch coc-native. Everything the job builds and
+      # tests is a function of the package's own files (Rust, scripts, src,
+      # tests, config), the one root script its tests import, and the compiler.
+      # When none of those changed, this exact tree was already built and
+      # tested on this OS, so the job only restores the binaries (the debug
+      # skiff helper too) and uploads the artifact downstream jobs need.
+      # Bump the version when the build environment changes.
       - name: Compute the native binary cache key
         id: native-key
         shell: bash
@@ -300,7 +325,7 @@ jobs:
             packages/coc-native/skiff.darwin-*
             packages/coc-native/rust/target/debug/skiff
             packages/coc-native/rust/target/debug/skiff.exe
-          key: coc-native-bin-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/package.json', 'packages/coc-native/src/native-bindings.ts') }}
+          key: coc-native-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/**', 'packages/coc-native/test/**', 'packages/coc-native/package.json', 'packages/coc-native/tsconfig.json', 'packages/coc-native/vitest.config.ts', 'scripts/stage-native-binaries.mjs') }}
 
       # Saved from main only. The repository cache budget holds roughly one
       # ~1 GB target cache per OS; PR-scoped copies no other branch can read
@@ -418,6 +443,7 @@ jobs:
           cargo build --offline --manifest-path "$standalone/skiff/Cargo.toml" --target-dir "$GITHUB_WORKSPACE/packages/coc-native/rust/target"
 
       - name: Install dependencies
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Build the addon
@@ -449,6 +475,7 @@ jobs:
           fi
 
       - name: Run N-API boundary and parity tests
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: npm run test:run -w packages/coc-native
 
       # Last thing before the upload, because the suite above runs the real
@@ -616,7 +643,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
-        exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
+        exclude: ${{ fromJSON(needs.changes.outputs.coc_test_exclude) }}
         shard: [1, 2, 3, 4, 5]
         node-version: [24.x]
 
@@ -1094,8 +1121,10 @@ jobs:
         run: npm run test:run
         working-directory: packages/coc-desktop
 
+      # The macOS live contracts run on pushes to main, where macOS capacity
+      # is spent once per merge rather than once per pull request push.
       - name: Run live browser engine contracts
-        if: matrix.os != 'ubuntu-latest'
+        if: matrix.os != 'ubuntu-latest' && (runner.os != 'macOS' || github.event_name != 'pull_request')
         run: npm run test:run -- test/e2e/browser-view.e2e.test.ts test/e2e/browser-engines.e2e.test.ts test/e2e/browser-control-page.e2e.test.ts test/e2e/browser-control-relay.e2e.test.ts test/e2e/browser-control-workflow.e2e.test.ts test/e2e/browser-annotation-capture-wkwebview.e2e.test.ts test/e2e/wkwebview-approval.e2e.test.ts test/e2e/wkwebview-window.e2e.test.ts --fileParallelism=false
         working-directory: packages/coc-desktop
         env:
@@ -1104,7 +1133,7 @@ jobs:
       # Frame control on the real WKWebView helper (cross-origin frames come
       # from the helper's frame tracking instead of OOPIF sessions).
       - name: Run live WKWebView frame-control contract
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
         run: npm run test:run -- test/e2e/browser-frame-control.e2e.test.ts
         working-directory: packages/coc-desktop
         env:
@@ -1288,10 +1317,15 @@ jobs:
             [workflow-policy-test]="${{ needs.workflow-policy-test.result }}"
             [docker-build-smoke]="${{ needs.docker-build-smoke.result }}"
           )
+          docs_only="${{ needs.changes.outputs.docs_only }}"
           failed=0
           for job in "${!results[@]}"; do
             status="${results[$job]}"
             echo "$job: $status"
+            # A docs-only pull request skips the build and test suites on purpose.
+            if [[ "$status" == "skipped" && "$docs_only" == "true" ]]; then
+              continue
+            fi
             if [[ "$status" != "success" ]]; then
               failed=1
             fi
