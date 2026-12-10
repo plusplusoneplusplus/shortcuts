@@ -19,7 +19,9 @@ runs:
     - uses: actions/setup-node@v5
       with:
         node-version: 24.x
-        cache: 'npm'
+        # node_modules is cached below; npm's own download cache (~800 MB per
+        # OS) would only crowd the repository's 10 GB cache budget.
+        package-manager-cache: false
 
     - id: cache
       uses: actions/cache@v5

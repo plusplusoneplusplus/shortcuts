@@ -107,11 +107,12 @@ test("every job that spawns the symbols language server restores its executable 
 // arches, and runs the real-WKWebView e2e with the helper made executable again.
 test("macOS CI builds, tests and runs the real WKWebView helper", () => {
     const native = jobBlock(ci, "coc-native");
-    for (const command of ["cargo clippy --locked", "cargo test --locked", "cargo build --locked"]) {
-        assert.match(native, new RegExp(`${command} --manifest-path "\\$manifest" -p skiff`),
-            `coc-native must run ${command} for skiff`);
+    const checks = jobBlock(ci, "native-rust-checks");
+    for (const command of ["cargo clippy --locked", "cargo test --locked"]) {
+        assert.match(checks, new RegExp(`${command} --manifest-path "\\$manifest" -p skiff`),
+            `native-rust-checks must run ${command} for skiff`);
     }
-    const debugBuild = native.indexOf('cargo build --locked --manifest-path "$manifest" -p skiff\n');
+    const debugBuild = native.indexOf("cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff\n");
     assert.ok(debugBuild >= 0 && debugBuild < native.indexOf("npm run test:run -w packages/coc-native"),
         "the debug helper must exist before the real-helper suite");
     assert.match(native, /CARGO_BUILD_TARGET=x86_64-apple-darwin node scripts\/build-wkwebview\.mjs/);
@@ -170,8 +171,8 @@ test("every node_modules cache is keyed by OS and architecture", () => {
 });
 
 test("the Rust target cache is saved from main only", () => {
-    const step = stepsOf("coc-native").find((candidate) => candidate.name === "Cache Rust build");
-    assert.ok(step, "coc-native caches its Rust build");
+    const step = stepsOf("native-rust-checks").find((candidate) => candidate.uses === "Swatinem/rust-cache@v2");
+    assert.ok(step, "native-rust-checks caches its Rust build");
     assert.equal(step.uses, "Swatinem/rust-cache@v2");
     assert.equal(step.with["save-if"], "${{ github.ref == 'refs/heads/main' }}");
 });
@@ -355,8 +356,9 @@ test('Teams SDK feature coverage is required by the aggregate CI gate', () => {
     assert.ok(gateResults().needs.includes('coc-native'));
     assert.equal(gateResults().env.NEEDS, '${{ toJSON(needs) }}', 'the gate must check every job it needs');
     assert.doesNotMatch(ci, /^  teams:|needs\.teams\.result/m);
-    assert.deepEqual(jobOf('coc-native').strategy.matrix.os, ['ubuntu-latest', 'macos-15', 'windows-latest'], 'native CI must test Teams SDK on every platform');
-    const sdk = jobBlock(ci, 'coc-native');
+    assert.ok(gateResults().needs.includes('native-rust-checks'));
+    assert.deepEqual(jobOf('native-rust-checks').strategy.matrix.os, ['ubuntu-latest', 'macos-15', 'windows-latest'], 'native CI must test Teams SDK on every platform');
+    const sdk = jobBlock(ci, 'native-rust-checks');
     assert.match(sdk, /workspaces: packages\/coc-native\/rust/);
     assert.ok(sdk.includes('cargo clippy --locked --manifest-path "$manifest" -p teams --all-targets --all-features -- -D warnings'));
     for (const features of ['', '--no-default-features', '--no-default-features --features cli', '--no-default-features --features graph']) {
@@ -396,7 +398,7 @@ test('Teams CLI is an installable native workspace project covered by CI and rel
     assert.doesNotMatch(cli, /name = "read_chats"/);
     assert.equal(existsSync(new URL('teams/examples/read_chats.rs', root)), false);
     assert.match(readFileSync(new URL('Cargo.lock', root), 'utf8'), /^name = "teams"$/m);
-    const job = jobBlock(ci, 'coc-native');
+    const job = jobBlock(ci, 'native-rust-checks');
     assert.ok(job.includes('cargo clippy --locked --manifest-path "$manifest" -p teams --all-targets --all-features -- -D warnings'));
     for (const features of ['', '--no-default-features --features cli']) {
         assert.ok(job.includes(`cargo test --locked --manifest-path "$manifest" -p teams${features ? ` ${features}` : '\n'}`));
@@ -532,13 +534,45 @@ test("coc-native reuses binaries built from the same sources", () => {
     }
     const miss = "steps.native-cache.outputs.cache-hit != 'true'";
     const gated = steps.slice(steps.indexOf(cache) + 1, steps.indexOf(named("Verify both native binaries survived the suite")));
-    assert.deepEqual(gated.map((step) => step.name), ["Cache Rust build", "Rust formatting, lint and crate suites", "Install dependencies",
+    assert.deepEqual(gated.map((step) => step.name), ["Build the debug browser helper", "Install dependencies",
         "Build the addon", "Build the Intel WKWebView helper", "Check the generated bindings are current", "Run N-API boundary and parity tests"]);
     for (const step of gated) {
         assert.ok(step.if?.startsWith(miss), `${step.name} must be skipped on a cache hit`);
     }
     for (const name of ["Verify both native binaries survived the suite", "Upload the native binaries"]) {
         assert.equal(named(name).if, undefined, `${name} must run on a cache hit too`);
+    }
+});
+
+// The Rust lint and crate suites took about 10 of the native build's minutes,
+// and every test job waits on coc-native. They run in their own job that
+// nothing but the gate waits on, and pull requests run it only when they change
+// the Rust sources (scripts/ci/changes.sh).
+test("the Rust lint and crate suites run beside coc-native, not ahead of it", () => {
+    assert.ok(!stepsOf("coc-native").some((step) => /native-rust-checks\.sh/.test(step.run ?? "")), "coc-native must not run the Rust suites");
+    assert.ok(stepsOf("native-rust-checks").some((step) => step.run === "bash scripts/ci/native-rust-checks.sh"));
+    const waiting = Object.keys(ciWorkflow.jobs).filter((name) => needsOf(name).includes("native-rust-checks"));
+    assert.deepEqual(waiting, ["ci"], "only the gate may wait on the Rust suites");
+    assert.equal(jobOf("native-rust-checks").if, "github.event_name != 'push' && needs.changes.outputs.rust_changed == 'true'");
+    assert.deepEqual(jobOf("native-rust-checks").strategy.matrix, jobOf("coc-native").strategy.matrix, "the suites run on every platform the addon builds on");
+    assert.equal(jobOf("changes").outputs.skippable, "${{ steps.platforms.outputs.skippable }}");
+});
+
+// The repository's Actions cache holds 10 GB, and an entry pushed out of it is a
+// cold native build on every pull request. Only caches something reads may be
+// written: npm's download cache duplicates the node_modules cache, and the
+// docker layer cache was never hit.
+test("CI writes no cache that nothing restores", () => {
+    for (const name of Object.keys(ciWorkflow.jobs)) {
+        for (const step of stepsOf(name)) {
+            if (/^actions\/setup-node@/.test(step.uses ?? "")) {
+                assert.equal(step.with?.cache, undefined, `${name} must not cache npm downloads`);
+                assert.equal(step.with?.["package-manager-cache"], false, `${name} must turn off setup-node's automatic npm cache`);
+            }
+            if (/^docker\/build-push-action@/.test(step.uses ?? "")) {
+                assert.equal(step.with?.["cache-to"], undefined, `${name} must not export a docker layer cache`);
+            }
+        }
     }
 });
 
@@ -557,14 +591,14 @@ test("docs-only pull requests skip the build and test suites", () => {
     assert.equal(jobOf("ci").if, "always()");
     assert.equal(env.NEEDS, "${{ toJSON(needs) }}");
     assert.equal(env.SKIPS_ALLOWED, "${{ needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.full != 'true' || github.event_name == 'push' }}");
-    assert.equal(env.AUDIT_SKIPPABLE, "${{ needs.changes.outputs.deps_changed != 'true' }}");
+    assert.equal(env.SKIPPABLE, "${{ needs.changes.outputs.skippable || '[]' }}");
 });
 
 /** Runs the gate's script against job results; true when it passes. */
-function gatePasses(results, { skipsAllowed = false, auditSkippable = false } = {}) {
+function gatePasses(results, { skipsAllowed = false, skippable = [] } = {}) {
     const needs = Object.fromEntries(Object.entries(results).map(([name, result]) => [name, { result }]));
     const run = spawnSync("bash", ["-e", "-o", "pipefail", "-c", gateResults().run], {
-        env: { ...process.env, NEEDS: JSON.stringify(needs), SKIPS_ALLOWED: String(skipsAllowed), AUDIT_SKIPPABLE: String(auditSkippable) },
+        env: { ...process.env, NEEDS: JSON.stringify(needs), SKIPS_ALLOWED: String(skipsAllowed), SKIPPABLE: JSON.stringify(skippable) },
         encoding: "utf8",
     });
     assert.ifError(run.error);
@@ -577,11 +611,11 @@ test("the gate fails anything but success, except the skips it was told to allow
         assert.ok(!gatePasses({ lint: "success", "coc-test": result }), `a ${result} suite must fail the gate`);
     }
     assert.ok(gatePasses({ lint: "success", "coc-test": "skipped" }, { skipsAllowed: true }), "docs-only and push runs skip suites");
-    assert.ok(!gatePasses({ "coc-test": "failure" }, { skipsAllowed: true, auditSkippable: true }), "allowed skips never excuse a failure");
-    assert.ok(gatePasses({ lint: "success", "dependency-security": "skipped" }, { auditSkippable: true }));
-    assert.ok(!gatePasses({ lint: "success", "dependency-security": "skipped" }), "the audit skips only when no manifest changed");
-    assert.ok(!gatePasses({ lint: "skipped", "dependency-security": "skipped" }, { auditSkippable: true }), "only the audit may skip for that reason");
-    assert.ok(!gatePasses({ "dependency-security": "failure" }, { auditSkippable: true }));
+    assert.ok(!gatePasses({ "coc-test": "failure" }, { skipsAllowed: true, skippable: ["dependency-security"] }), "allowed skips never excuse a failure");
+    assert.ok(gatePasses({ lint: "success", "dependency-security": "skipped" }, { skippable: ["dependency-security"] }));
+    assert.ok(!gatePasses({ lint: "success", "dependency-security": "skipped" }), "a job skips only when this pull request leaves it out");
+    assert.ok(!gatePasses({ lint: "skipped", "dependency-security": "skipped" }, { skippable: ["dependency-security"] }), "only the jobs named in SKIPPABLE may skip for that reason");
+    assert.ok(!gatePasses({ "dependency-security": "failure" }, { skippable: ["dependency-security"] }));
 });
 
 // Drafts get the fast Linux tier; marking a pull request ready runs the rest.

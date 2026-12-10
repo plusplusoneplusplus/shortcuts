@@ -22,18 +22,18 @@ function decide(event, files = [], lines = [], env = {}) {
 
 test("main covers every platform and suite", () => {
     for (const event of ["push", "schedule", "workflow_dispatch"]) {
-        assert.deepEqual(decide(event), { exclude: "[]", coc_test_exclude: "[]", docs_only: "false", deps_changed: "true", full: "true" });
+        assert.deepEqual(decide(event), { exclude: "[]", coc_test_exclude: "[]", docs_only: "false", deps_changed: "true", full: "true", rust_changed: "true", skippable: "[]" });
     }
 });
 
 test("a pull request outside the native and desktop packages skips macOS", () => {
     assert.deepEqual(decide("pull_request", ["packages/coc/src/server.ts", "packages/forge/src/index.ts"]),
-        { exclude: MACOS, coc_test_exclude: MACOS_WINDOWS, docs_only: "false", deps_changed: "false", full: "true" });
+        { exclude: MACOS, coc_test_exclude: MACOS_WINDOWS, docs_only: "false", deps_changed: "false", full: "true", rust_changed: "false", skippable: '["dependency-security","native-rust-checks"]' });
 });
 
 test("native, desktop and workflow changes run macOS, but leave the coc-test shards to main", () => {
     for (const file of ["packages/coc-native/rust/core/src/lib.rs", "packages/coc-desktop/src/main.ts", "packages/devtunnel/src/host.ts", ".github/workflows/ci.yml"]) {
-        const { deps_changed: _deps, full: _full, ...platforms } = decide("pull_request", ["packages/coc/src/a.ts", file]);
+        const { deps_changed: _deps, full: _full, rust_changed: _rust, skippable: _skip, ...platforms } = decide("pull_request", ["packages/coc/src/a.ts", file]);
         assert.deepEqual(platforms, { exclude: "[]", coc_test_exclude: file === ".github/workflows/ci.yml" || file.startsWith("packages/coc-") ? MACOS : MACOS_WINDOWS, docs_only: "false" }, file);
     }
 });
@@ -83,4 +83,17 @@ test("a draft pull request runs the fast tier: Linux only, no full-tier jobs", (
     assert.equal(decide("pull_request", ["package-lock.json"], [], { DRAFT: "true" }).deps_changed, "true", "drafts still audit changed dependencies");
     assert.equal(decide("pull_request", ["packages/coc/src/a.ts"], [], { DRAFT: "false" }).full, "true", "a ready pull request runs the full tier");
     assert.equal(decide("push", [], [], { DRAFT: "true" }).full, "true", "only pull requests are ever drafts");
+});
+
+test("a pull request runs the Rust suites only when it changes the Rust sources", () => {
+    for (const file of ["packages/coc-native/rust/teams/src/lib.rs", "packages/coc-native/rust/Cargo.lock", "scripts/ci/native-rust-checks.sh", ".github/workflows/ci.yml"]) {
+        const out = decide("pull_request", ["packages/coc/src/a.ts", file]);
+        assert.equal(out.rust_changed, "true", file);
+        assert.ok(!JSON.parse(out.skippable).includes("native-rust-checks"), file);
+    }
+    for (const files of [["packages/coc-native/src/index.ts"], ["packages/coc-native/rust/README.md"], ["packages/coc/src/a.ts"]]) {
+        const out = decide("pull_request", files);
+        assert.equal(out.rust_changed, "false", files.join());
+        assert.ok(JSON.parse(out.skippable).includes("native-rust-checks"), files.join());
+    }
 });
