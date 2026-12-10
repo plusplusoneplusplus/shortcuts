@@ -1,7 +1,7 @@
 /**
  * Unit tests for the DevTunnel CLI host-side configuration (AC-02).
  *
- * `devtunnel-cli.ts` is electron-free and runs every `devtunnel` invocation
+ * `cli.ts` is electron-free and runs every `devtunnel` invocation
  * through an injectable {@link DevTunnelCliRunner}, so the resolution and
  * create/reuse/reconcile algorithm is asserted here under plain Node with a
  * recording fake runner — no real CLI is ever spawned (except the one focused
@@ -20,7 +20,7 @@ import {
     parseDevTunnelHttpPorts,
     readDevTunnelHttpPort,
     resolveDevTunnelCliPath,
-} from '../src/devtunnel-cli';
+} from '../src/cli';
 
 const TUNNEL = 'box-coc';
 const CLI = '/opt/devtunnel';

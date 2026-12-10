@@ -639,6 +639,12 @@ jobs:
           npm run build -w packages/coc
           npm run build -w packages/coc-desktop
 
+      # coc-desktop's prebuild built packages/devtunnel; its tests run here so
+      # the Windows/macOS process-tree handling is covered per OS.
+      - name: Run devtunnel tests
+        working-directory: packages/devtunnel
+        run: npm run test:run
+
       - name: Run coc-desktop tests
         working-directory: packages/coc-desktop
         run: npm run test:run

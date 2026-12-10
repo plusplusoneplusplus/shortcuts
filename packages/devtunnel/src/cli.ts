@@ -1,5 +1,5 @@
 /**
- * CoC Desktop — DevTunnel CLI host-side configuration (AC-02).
+ * DevTunnel CLI host-side configuration (AC-02).
  *
  * Ports the host-side algorithm of `scripts/config-devtunnel.ps1` to an
  * Electron-free TypeScript module so Vitest can exercise it under plain Node.

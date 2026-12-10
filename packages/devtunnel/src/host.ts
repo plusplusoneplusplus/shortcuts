@@ -1,5 +1,5 @@
 /**
- * CoC Desktop — DevTunnel host lifecycle (AC-03).
+ * DevTunnel host lifecycle (AC-03).
  *
  * Ports the host lifecycle of `scripts/coc-serve-loop.ps1` (`Start-DevTunnel`,
  * `Select-DevTunnelUrl`, `Stop-DevTunnel`/`Stop-ProcessTree`) into an
@@ -49,7 +49,7 @@ import {
     ensureDevTunnelHttpBinding,
     defaultDevTunnelCliRunner,
     resolveDevTunnelCliPath,
-} from './devtunnel-cli';
+} from './cli';
 
 /** Default readiness timeout (seconds) matching `coc-serve-loop.ps1`. */
 export const DEVTUNNEL_URL_TIMEOUT_DEFAULT_SEC = 30;

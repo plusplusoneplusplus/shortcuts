@@ -1,9 +1,9 @@
 /**
- * CoC Desktop — DevTunnel launch orchestration (AC-01 auto-start, AC-04 non-blocking).
+ * DevTunnel launch orchestration (AC-01 auto-start, AC-04 non-blocking).
  *
- * The Electron-free glue between the persisted preference (`devtunnel-config.ts`),
- * the host manager (`devtunnel-host.ts`), and `main.ts`'s bootstrap. Keeping the
- * launch-time decision here — not inline in `main.ts` — lets Vitest prove two
+ * The Electron-free glue between the persisted preference (`config.ts`),
+ * the host manager (`host.ts`), and the host app's bootstrap. Keeping the
+ * launch-time decision here — not inline in the app — lets Vitest prove two
  * guarantees under plain Node without an Electron runtime:
  *
  *   - AC-01 DoD#2 relaunch: Start persists `enabled: true` so a later launch
@@ -20,8 +20,8 @@
  * This module imports nothing from `electron`.
  */
 
-import type { DevTunnelConfig } from './devtunnel-config';
-import type { DevTunnelHostState } from './devtunnel-host';
+import type { DevTunnelConfig } from './config';
+import type { DevTunnelHostState } from './host';
 
 /**
  * The single launch-time gate: should Desktop auto-start the tunnel this launch?

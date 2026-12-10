@@ -24,7 +24,7 @@ import { shutdownServer, shouldOpenExternally, shouldSurfaceLoadFailure } from '
 import { resolveIconPath, TRAY_ICON_FALLBACK_DATA_URL } from './app-icon';
 import { splashDataUrl } from './splash';
 import { buildMacInsetCss, buildWindowOptions } from './window-config';
-import { readDevTunnelHttpPort } from './devtunnel-cli';
+import { readDevTunnelHttpPort } from '@plusplusoneplusplus/devtunnel';
 import { createDevTunnelGlue, type DevTunnelGlue } from './devtunnel-glue';
 import { buildAppMenuTemplate, buildTrayMenuTemplate } from './app-menu';
 import { confirmBrowserDemoQuit, disposeBrowserViews, registerBrowserViewIpc } from './browser-view-host';
