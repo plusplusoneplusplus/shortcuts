@@ -79,11 +79,6 @@ export interface QueueRuntimeConfig {
     getDefaultIdleTimeoutMs(): number;
     /** Follow-up suggestion policy for the next completed turn. */
     getFollowUpSuggestions(): QueueFollowUpSuggestionsConfig;
-    /** Optional Sentinel next actions, read when building each turn. */
-    getSentinelNextStepsEnabled(): boolean;
-    getSentinelTargetAutocompleteEnabled(): boolean;
-    /** Sentinel per-chat additional instructions, read when Sentinel context is next built. */
-    getSentinelAdditionalInstructionsEnabled(): boolean;
     /** Ask User policy for the next turn built. */
     getAskUser(): QueueAskUserConfig;
     /** Global skill-source folder settings for the next skill resolution. */
@@ -176,9 +171,6 @@ export function createQueueRuntimeConfig(source: QueueConfigSource): QueueRuntim
         getDefaultTimeoutMs: () => readFromSnapshot(source.config).timeoutMs,
         getDefaultIdleTimeoutMs: () => readFromSnapshot(source.config).idleTimeoutMs,
         getFollowUpSuggestions: () => readFromSnapshot(source.config).followUpSuggestions,
-        getSentinelTargetAutocompleteEnabled: () => (source.config.features?.sentinelTargetAutocomplete ?? DEFAULT_CONFIG.features.sentinelTargetAutocomplete) === true,
-        getSentinelNextStepsEnabled: () => (source.config.features?.sentinelNextSteps ?? DEFAULT_CONFIG.features.sentinelNextSteps) === true,
-        getSentinelAdditionalInstructionsEnabled: () => (source.config.features?.sentinelAdditionalInstructions ?? DEFAULT_CONFIG.features.sentinelAdditionalInstructions) === true,
         getAskUser: () => readFromSnapshot(source.config).askUser,
         getSkillFolders: () => readFromSnapshot(source.config).skillFolders,
         getRalphFinalCheckPolicy: () => readFromSnapshot(source.config).ralphFinalCheck,
@@ -209,9 +201,6 @@ export function createFixedQueueRuntimeConfig(overrides: {
     sensitiveInput?: QueueSensitiveInputConfig;
 } = {}): QueueRuntimeConfig {
     const file = overrides.config;
-    const sentinelNextStepsEnabled = (file?.features?.sentinelNextSteps ?? DEFAULT_CONFIG.features.sentinelNextSteps) === true;
-    const sentinelAdditionalInstructionsEnabled = (file?.features?.sentinelAdditionalInstructions ?? DEFAULT_CONFIG.features.sentinelAdditionalInstructions) === true;
-
     const timeoutMs = overrides.defaultTimeoutMs
         ?? resolveDefaultTimeoutMs(file?.timeout);
     const idleTimeoutMs = overrides.defaultIdleTimeoutMs
@@ -246,9 +235,6 @@ export function createFixedQueueRuntimeConfig(overrides: {
         getDefaultTimeoutMs: () => timeoutMs,
         getDefaultIdleTimeoutMs: () => idleTimeoutMs,
         getFollowUpSuggestions: () => followUpSuggestions,
-        getSentinelNextStepsEnabled: () => sentinelNextStepsEnabled,
-        getSentinelTargetAutocompleteEnabled: () => (file?.features?.sentinelTargetAutocomplete ?? DEFAULT_CONFIG.features.sentinelTargetAutocomplete) === true,
-        getSentinelAdditionalInstructionsEnabled: () => sentinelAdditionalInstructionsEnabled,
         getAskUser: () => askUser,
         getSkillFolders: () => skillFolders,
         getRalphFinalCheckPolicy: () => ralphFinalCheck,

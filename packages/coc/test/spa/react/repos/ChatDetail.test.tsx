@@ -76,7 +76,6 @@ const { mockState } = vi.hoisted(() => ({
         // tests keep the pre-experiment toolbar.
         chatStyleSelectorEnabled: false,
         chatHistoryPagingEnabled: false,
-        sentinelAdditionalInstructionsEnabled: false as boolean | undefined,
         realMinimap: false,
         sseOptions: undefined as any,
     },
@@ -89,7 +88,7 @@ vi.mock('../../../../src/server/spa/client/react/utils/config', () => ({
     isMarkdownPanelPreviewEnabled: () => false,
     isPanelSourceSplitEnabled: () => false,
     isFeatureEnabled: (name: string) => name === 'chatHistoryPagingEnabled' && mockState.chatHistoryPagingEnabled,
-    getFeatureValue: (name: string) => name === 'sentinelAdditionalInstructionsEnabled' ? mockState.sentinelAdditionalInstructionsEnabled : undefined,
+    getFeatureValue: () => undefined,
     isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
     isContainerMode: () => false,
@@ -554,7 +553,6 @@ beforeEach(() => {
     mockState.prItems = [];
     mockState.sessionContextAttachmentsEnabled = false;
     mockState.chatHistoryPagingEnabled = false;
-    mockState.sentinelAdditionalInstructionsEnabled = false;
     mockState.realMinimap = false;
     mockState.sseOptions = undefined;
     resetActiveChatAttach();
@@ -4067,20 +4065,15 @@ describe('ChatDetail — Sentinel additional instructions target', () => {
     const instructionReads = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/additional-instructions'));
     const lastTarget = (publish: ReturnType<typeof vi.fn>) => publish.mock.calls.at(-1)?.[0]?.additionalInstructionsTarget;
 
-    it.each([
-        { label: 'flag off', flag: false, mode: 'sentinel' },
-        { label: 'non-Sentinel chat', flag: true, mode: 'ask' },
-    ])('omits the editor target for $label', async ({ flag, mode }) => {
-        mockState.sentinelAdditionalInstructionsEnabled = flag;
+    it('omits the editor target for a non-Sentinel chat', async () => {
         const publish = vi.fn();
-        setupStandardFetch(makeTask(), makeProcess({ metadata: { workspaceId: 'ws-owner', mode } }));
+        setupStandardFetch(makeTask(), makeProcess({ metadata: { workspaceId: 'ws-owner', mode: 'ask' } }));
         render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-owner" hideHeader onHeaderMetadataChange={publish} /></Wrap>);
         await waitFor(() => expect(publish.mock.calls.at(-1)?.[0]?.toolInventoryTarget).toBeDefined());
         expect(lastTarget(publish)).toBeUndefined();
     });
 
-    it('offers the editor target when the runtime flag is absent (default on)', async () => {
-        mockState.sentinelAdditionalInstructionsEnabled = undefined;
+    it('offers the editor target for a Sentinel chat', async () => {
         const publish = vi.fn();
         setupStandardFetch(makeTask(), makeProcess({ metadata: { workspaceId: 'ws-owner', mode: 'sentinel' } }));
         render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-owner" hideHeader onHeaderMetadataChange={publish} /></Wrap>);
@@ -4088,7 +4081,6 @@ describe('ChatDetail — Sentinel additional instructions target', () => {
     });
 
     it('routes a group member Sentinel chat to its scoped owner without reading while closed', async () => {
-        mockState.sentinelAdditionalInstructionsEnabled = true;
         const publish = vi.fn();
         const owner = { workspaceId: 'ws-member', selectionId: 'remote:server-a:ws-member', baseUrl: 'https://owner.example.test' };
         setupStandardFetch(makeTask(), makeProcess({ metadata: { workspaceId: 'ws-member', mode: 'sentinel' } }));

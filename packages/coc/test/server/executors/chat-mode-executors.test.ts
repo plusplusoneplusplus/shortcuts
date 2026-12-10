@@ -1077,7 +1077,7 @@ describe('first-turn Sentinel additional instructions', () => {
         sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 's1' });
     });
 
-    async function run(mode: 'sentinel' | 'ask', enabled: boolean, id: string) {
+    async function run(mode: 'sentinel' | 'ask', id: string) {
         const task: QueuedTask = { ...makeChatTask('ask', id), payload: { kind: 'chat', mode, prompt: 'Hi' } } as QueuedTask;
         const processId = toQueueProcessId(task.id);
         await store.addProcess({
@@ -1089,13 +1089,12 @@ describe('first-turn Sentinel additional instructions', () => {
             metadata: { type: 'chat', mode, additionalInstructions: { text: 'Keep replies under three lines.' } } as any,
             conversationTurns: [{ role: 'user', content: 'Hi', timestamp: new Date(), turnIndex: 0, timeline: [] }],
         });
-        const queueConfig = createFixedQueueRuntimeConfig({ config: { features: { sentinelAdditionalInstructions: enabled } } as any });
-        await new ChatExecutor(store, makeOptions(store, { queueConfig })).execute(task, 'Hi');
+        await new ChatExecutor(store, makeOptions(store)).execute(task, 'Hi');
         return { call: sdkMocks.mockSendMessage.mock.calls[0][0], processId };
     }
 
     it('appends the saved text once after the dispatcher rules, outside the system message and marker', async () => {
-        const { call, processId } = await run('sentinel', true, 'task-ai-first');
+        const { call, processId } = await run('sentinel', 'task-ai-first');
         expect(call.prompt.split(OPEN)).toHaveLength(2);
         expect(call.prompt).toContain('Keep replies under three lines.');
         expect(call.prompt.indexOf(OPEN)).toBeGreaterThan(call.prompt.indexOf(SENTINEL_DISPATCHER_DIRECTIVE));
@@ -1104,14 +1103,8 @@ describe('first-turn Sentinel additional instructions', () => {
         expect(store.processes.get(processId)?.conversationTurns?.[0].chatModeContext ?? '').not.toContain(OPEN);
     });
 
-    it('omits the block when the flag is off', async () => {
-        const { call } = await run('sentinel', false, 'task-ai-first-off');
-        expect(call.prompt).toContain(SENTINEL_DISPATCHER_DIRECTIVE);
-        expect(call.prompt).not.toContain(OPEN);
-    });
-
     it('omits the block for non-Sentinel chats', async () => {
-        const { call } = await run('ask', true, 'task-ai-first-ask');
+        const { call } = await run('ask', 'task-ai-first-ask');
         expect(call.prompt).not.toContain(OPEN);
     });
 });

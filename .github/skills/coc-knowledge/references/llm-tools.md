@@ -124,9 +124,8 @@ late in-flight completions cannot dispatch further provider requests.
 
 ### suggest_follow_ups
 
-Default-on live `features.sentinelNextSteps` (explicit `false` disables) selects optional 1–3 distinct actions,
-best first, for Sentinel first turns and follow-ups. `getSentinelNextStepsEnabled()`
-reads the queue's authoritative config; tool preferences still gate availability.
+Sentinel first turns and follow-ups always select optional 1–3 distinct actions,
+best first; tool preferences still gate availability.
 `buildFollowUpSuggestionsAddon` adds the compact `<sentinel_next_steps>` guidance only
 when the tool survives filtering. Its mode-specific schema and handler preserve one
 to three actions; ordinary modes retain exact-three guidance/schema. Both descriptions

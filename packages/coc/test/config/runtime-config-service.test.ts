@@ -254,10 +254,9 @@ describe('RuntimeConfigService', () => {
         });
 
         it.each([
-            'sentinelNextSteps', 'sentinelTargetAutocomplete', 'sentinelAdditionalInstructions',
             'sentinelTodoDependencies', 'sentinelTodoCategories', 'sentinelTodoDateTimeTriggers',
             'sentinelPrOutcomeWake', 'sentinelFollowUpResults', 'sentinelRemoteResults',
-            'sentinelTodoExternalReferences', 'sentinelTodoInlineNotes', 'sentinelTodoScrubber', 'sentinelTodoJobs',
+            'sentinelTodoExternalReferences', 'sentinelTodoScrubber', 'sentinelTodoJobs',
         ] as const)('persists a live %s opt-out only on its owning server', async feature => {
             const svc = new RuntimeConfigService({ configPath });
             const otherOwner = new RuntimeConfigService({ fileConfig: {} });

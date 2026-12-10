@@ -547,8 +547,7 @@ compactions settle as failed without replay.
 ### Sentinel additional instructions
 
 `processes/sentinel-additional-instructions.ts` owns `metadata.additionalInstructions`
-(`{ text, updatedAt }`, missing = empty) behind live default-on
-`features.sentinelAdditionalInstructions` (`QueueRuntimeConfig.getSentinelAdditionalInstructionsEnabled`).
+(`{ text, updatedAt }`, missing = empty) for every Sentinel chat.
 Only its REST route writes it; forks drop it, and it never propagates to delegated or child chats.
 The saved text rides the outgoing user turn as one `<coc-sentinel-additional-instructions>`
 block after the Sentinel mode directive, only on turns that carry that directive (first turn,

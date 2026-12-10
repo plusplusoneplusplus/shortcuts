@@ -264,9 +264,6 @@ describe('QueueRuntimeConfig — restart boundary', () => {
             'getFollowUpSuggestions',
             'getRalphFinalCheckPolicy',
             'getSensitiveInput',
-            'getSentinelAdditionalInstructionsEnabled',
-            'getSentinelNextStepsEnabled',
-            'getSentinelTargetAutocompleteEnabled',
             'getSkillFolders',
         ]);
     });
@@ -340,63 +337,4 @@ describe('createFixedQueueRuntimeConfig', () => {
 });
 
 
-describe('Sentinel next steps queue gate', () => {
-    it('defaults on and reads only the supplied live snapshot', () => {
-        expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getSentinelNextStepsEnabled()).toBe(true);
-        const source = { config: { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features } } };
-        const port = createQueueRuntimeConfig(source);
-        expect(port.getSentinelNextStepsEnabled()).toBe(true);
-        source.config.features.sentinelNextSteps = false;
-        expect(port.getSentinelNextStepsEnabled()).toBe(false);
-        expect(createFixedQueueRuntimeConfig({ config: source.config }).getSentinelNextStepsEnabled()).toBe(false);
-    });
 
-    it('treats an absent value as on and keeps an explicit false off', () => {
-        const absent = { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features, sentinelNextSteps: undefined } } as unknown as typeof DEFAULT_CONFIG;
-        expect(createQueueRuntimeConfig({ config: absent }).getSentinelNextStepsEnabled()).toBe(true);
-        expect(createFixedQueueRuntimeConfig({ config: absent }).getSentinelNextStepsEnabled()).toBe(true);
-        expect(createFixedQueueRuntimeConfig({ config: { features: {} } as unknown as typeof DEFAULT_CONFIG }).getSentinelNextStepsEnabled()).toBe(true);
-        const off = { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features, sentinelNextSteps: false } };
-        expect(createFixedQueueRuntimeConfig({ config: off }).getSentinelNextStepsEnabled()).toBe(false);
-    });
-});
-
-describe('Sentinel additional instructions queue gate', () => {
-    it('defaults on and reads only the supplied live snapshot', () => {
-        expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getSentinelAdditionalInstructionsEnabled()).toBe(true);
-        const source = { config: { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features } } };
-        const port = createQueueRuntimeConfig(source);
-        expect(port.getSentinelAdditionalInstructionsEnabled()).toBe(true);
-        source.config.features.sentinelAdditionalInstructions = false;
-        expect(port.getSentinelAdditionalInstructionsEnabled()).toBe(false);
-        expect(createFixedQueueRuntimeConfig({ config: source.config }).getSentinelAdditionalInstructionsEnabled()).toBe(false);
-    });
-
-    it('treats an absent value as on and keeps an explicit false off', () => {
-        const absent = { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features, sentinelAdditionalInstructions: undefined } } as unknown as typeof DEFAULT_CONFIG;
-        expect(createQueueRuntimeConfig({ config: absent }).getSentinelAdditionalInstructionsEnabled()).toBe(true);
-        expect(createFixedQueueRuntimeConfig({ config: absent }).getSentinelAdditionalInstructionsEnabled()).toBe(true);
-        expect(createFixedQueueRuntimeConfig({ config: { features: {} } as unknown as typeof DEFAULT_CONFIG }).getSentinelAdditionalInstructionsEnabled()).toBe(true);
-        const off = { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features, sentinelAdditionalInstructions: false } };
-        expect(createFixedQueueRuntimeConfig({ config: off }).getSentinelAdditionalInstructionsEnabled()).toBe(false);
-    });
-});
-
-
-describe('Sentinel target autocomplete owner policy', () => {
-    it.each([undefined, false, true])('uses its default only when the owner omits the value (%s)', value => {
-        const source = { config: { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features, sentinelTargetAutocomplete: value } } } as unknown as { config: typeof DEFAULT_CONFIG };
-        expect(createQueueRuntimeConfig(source).getSentinelTargetAutocompleteEnabled()).toBe(value ?? true);
-        expect(createFixedQueueRuntimeConfig({ config: { features: { sentinelTargetAutocomplete: value } } }).getSentinelTargetAutocompleteEnabled()).toBe(value ?? true);
-    });
-
-    it('defaults on and reads live owner changes', () => {
-        expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getSentinelTargetAutocompleteEnabled()).toBe(true);
-        const source = { config: { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features, sentinelTargetAutocomplete: false } } };
-        const live = createQueueRuntimeConfig(source);
-        expect(live.getSentinelTargetAutocompleteEnabled()).toBe(false);
-        source.config.features.sentinelTargetAutocomplete = true;
-        expect(live.getSentinelTargetAutocompleteEnabled()).toBe(true);
-        expect(createFixedQueueRuntimeConfig({ config: source.config }).getSentinelTargetAutocompleteEnabled()).toBe(true);
-    });
-});

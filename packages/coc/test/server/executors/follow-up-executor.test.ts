@@ -282,9 +282,7 @@ describe('FollowUpExecutor', () => {
             opts.onToolEvent({ type: 'tool-complete', toolName: 'suggest_follow_ups', toolCallId: 's', result: JSON.stringify({ suggestions }) });
             return { success: true, response: 'Answer', sessionId: 's', toolCalls: [] };
         });
-        await makeExecutor(store, {
-            queueConfig: createFixedQueueRuntimeConfig({ config: { features: { sentinelNextSteps: true } } }),
-        }).executeFollowUp('proc-1', 'Finish safeguards', undefined, 'sentinel');
+        await makeExecutor(store).executeFollowUp('proc-1', 'Finish safeguards', undefined, 'sentinel');
         expect(mockBuildChatToolBundle).toHaveBeenCalledWith(expect.objectContaining({ sentinelNextSteps: true }));
         expect(store.processes.get('proc-1')?.conversationTurns?.at(-1)?.suggestions).toEqual(suggestions);
     });
@@ -2980,12 +2978,8 @@ describe('FollowUpExecutor Sentinel additional instructions', () => {
         return prompt.split(OPEN).length - 1;
     }
 
-    function executor(enabled = true) {
-        return makeExecutor(store, {
-            queueConfig: createFixedQueueRuntimeConfig({
-                config: { features: { sentinelAdditionalInstructions: enabled } } as any,
-            }),
-        });
+    function executor() {
+        return makeExecutor(store);
     }
 
     /** A live Sentinel chat whose first turn already carried the dispatcher block. */
@@ -3095,15 +3089,6 @@ describe('FollowUpExecutor Sentinel additional instructions', () => {
         await followUp(executor(), 'proc-ai-fresh', '2026-01-02T00:00:00Z');
         expect(blockCount(sentCall(0).prompt)).toBe(1);
         expect(sentCall(0).prompt).toContain('Instruction B');
-    });
-
-    it('sends nothing when the flag is off, keeping the saved value', async () => {
-        await seedSentinel('proc-ai-off', 'Instruction A');
-        await setCompaction('proc-ai-off', 'completed', '2026-01-02T00:00:00Z');
-        await followUp(executor(false), 'proc-ai-off', '2026-01-03T00:00:00Z');
-        expect(sentCall(0).prompt).toContain('<coc-sentinel-dispatcher>');
-        expect(sentCall(0).prompt).not.toContain(OPEN);
-        expect((await store.getProcess('proc-ai-off'))!.metadata?.additionalInstructions).toEqual({ text: 'Instruction A' });
     });
 
     it('never injects into a non-Sentinel chat', async () => {

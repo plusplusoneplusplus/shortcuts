@@ -2277,13 +2277,14 @@ describe('UnifiedTodoTab', () => {
             expect(update).not.toHaveBeenCalled();
         });
 
-        it.each(['normal', 'manual'] as const)('omits empty notes and their controls for $type items', async type => {
+        it.each(['normal', 'manual'] as const)('shows only an Add notes action for empty notes on $type items', async type => {
             get.mockResolvedValue(ledger([item({ notes: '', type })]));
             render(<UnifiedTodoTab owner={OWNER} />);
             const row = await screen.findByTestId('sentinel-todo-row-i1');
             fireEvent.click(within(row).getByRole('button', { pressed: false }));
             const detail = screen.getByTestId('sentinel-todo-detail-i1');
-            expect(within(detail).queryByText('Notes')).toBeNull();
+            expect(within(detail).getByRole('button', { name: 'Add notes' })).toBeTruthy();
+            expect(within(detail).queryByTestId('sentinel-todo-notes-i1')).toBeNull();
             expect(within(detail).queryByTestId('sentinel-todo-notes-toggle-i1')).toBeNull();
             expect(within(detail).getByText('Login test passes')).toBeTruthy();
             expect(within(row).queryByText('Notes')).toBeNull();

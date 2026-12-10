@@ -887,7 +887,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 ?? (!inFlight || inFlight.provider === binding.provider ? binding.sessionId : undefined);
             if (!sessionId) return false;
             const provider = inFlight?.provider ?? resolveRecordedProvider(proc);
-            const dispatch = () => this.getAiServiceForProvider(provider).steerSession(sessionId, proc.metadata?.mode === 'sentinel' && this.queueConfig.getSentinelTargetAutocompleteEnabled() ? withSentinelTargetContext(message) : message);
+            const dispatch = () => this.getAiServiceForProvider(provider).steerSession(sessionId, proc.metadata?.mode === 'sentinel' ? withSentinelTargetContext(message) : message);
             if (steeringId !== undefined) {
                 return await inFlight?.steer?.(steeringId, dispatch) ?? false;
             }

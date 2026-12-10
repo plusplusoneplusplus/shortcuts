@@ -1,20 +1,12 @@
 import { useEffect, useState } from 'react';
 import { normalizeApiBasePath } from '@plusplusoneplusplus/coc-client';
-import { DASHBOARD_CONFIG_UPDATED_EVENT, getFeatureValue } from '../../utils/config';
 
 /**
- * Resolve the default-on policy. Locally only an explicit false disables it;
- * a remote owner must advertise the flag, since older owners lack the feature.
+ * Sentinel next steps are always on for local chats. A remote owner must
+ * advertise the capability, since owners older than the feature lack it.
  */
 export function useSentinelNextStepsEnabled(baseUrl?: string): boolean {
-    const read = () => getFeatureValue('sentinelNextStepsEnabled') !== false;
-    const [localEnabled, setLocalEnabled] = useState(read);
     const [remote, setRemote] = useState<{ baseUrl: string; enabled: boolean }>();
-    useEffect(() => {
-        const update = () => setLocalEnabled(read());
-        window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, update);
-        return () => window.removeEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, update);
-    }, []);
     useEffect(() => {
         if (!baseUrl) return;
         let cancelled = false;
@@ -31,5 +23,5 @@ export function useSentinelNextStepsEnabled(baseUrl?: string): boolean {
         })();
         return () => { cancelled = true; };
     }, [baseUrl]);
-    return baseUrl ? remote?.baseUrl === baseUrl && remote.enabled : localEnabled;
+    return baseUrl ? remote?.baseUrl === baseUrl && remote.enabled : true;
 }

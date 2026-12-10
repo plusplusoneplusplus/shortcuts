@@ -1030,24 +1030,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-teams-outbound-compliance-enabled',
             },
         }),
-        /** Optional Sentinel next actions and click-to-send. Enabled by default. */
-        sentinelNextSteps: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelNextStepsEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelMode', order: 32.1, label: 'Sentinel next steps', badge: 'experimental',
-                hint: 'Optional next actions with click-to-send in Sentinel chats. Enabled by default.',
-                testId: 'toggle-sentinel-next-steps',
-            },
-        }),
-        /** Inline Sentinel target context discovery. Enabled by default. */
-        sentinelTargetAutocomplete: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelTargetAutocompleteEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelMode', order: 32.15, label: 'Sentinel # target autocomplete', badge: 'experimental',
-                hint: 'Select exact servers, repositories and repo groups as inline context in Sentinel messages. Selection grants no execution or delegation permission. Enabled by default.',
-                testId: 'toggle-sentinel-target-autocomplete',
-            },
-        }),
         /** Native prerequisite authoring and admission. Enabled by default. */
         sentinelTodoDependencies: bool({
             default: true, runtime: 'live', runtimeFlag: 'sentinelTodoDependenciesEnabled',
@@ -1074,15 +1056,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-sentinel-todo-external-references-enabled',
             },
         }),
-        /** Inline Notes editing in Sentinel To-do details. Enabled by default. */
-        sentinelTodoInlineNotes: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelTodoInlineNotesEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelTodos', order: 32.595, label: 'Sentinel To-do inline Notes editing', badge: 'experimental',
-                hint: 'Click a To-do\'s Notes in its details to edit them in place. Saves only Notes, checks for concurrent changes and grants no execution authority. Enabled by default.',
-                testId: 'toggle-sentinel-todo-inline-notes-enabled',
-            },
-        }),
         /** Sentinel Coda, the built-in to-do review (visible evidence checks, cron). Enabled by default. */
         sentinelTodoScrubber: bool({
             default: true, runtime: 'live', runtimeFlag: 'sentinelTodoScrubberEnabled',
@@ -1100,15 +1073,6 @@ export const CONFIG_SPEC = {
                 dependsOn: 'sentinel.enabled',
                 hint: 'Manage refrains (scheduled and on-demand prompts) from each Sentinel chat\'s To-do tab. Requires Sentinel Mode. Enabled by default.',
                 testId: 'toggle-sentinel-todo-jobs-enabled',
-            },
-        }),
-        /** Per-chat Sentinel additional instructions editor and context injection. Enabled by default. */
-        sentinelAdditionalInstructions: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelAdditionalInstructionsEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelMode', order: 32.2, label: 'Sentinel additional instructions', badge: 'experimental',
-                hint: 'Edit per-chat additional instructions from a Sentinel chat\'s information menu. Saved text is added when context is first built or after the next compaction; built-in Sentinel rules are unchanged. Enabled by default.',
-                testId: 'toggle-sentinel-additional-instructions-enabled',
             },
         }),
         /** `run_tool_script` LLM tool: model-written scripts that call CoC tools. Enabled by default. */

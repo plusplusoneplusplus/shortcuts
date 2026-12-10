@@ -504,7 +504,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 processId,
                 query: message,
                 followUpSuggestions: this.followUpSuggestions,
-                sentinelNextSteps: currentMode === 'sentinel' && this.queueConfig.getSentinelNextStepsEnabled(),
+                sentinelNextSteps: currentMode === 'sentinel',
                 enqueueChat: this.runtime.getEnqueueChat?.(),
                 launchRalph: this.runtime.getLaunchRalph?.(),
                 sendMessage: this.runtime.getSendMessage?.(),
@@ -624,8 +624,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // also carries the latest saved additional instructions. Ordinary
             // turns send neither, so saved edits wait for the next boundary.
             const additionalInstructions = modeDirective && currentMode === 'sentinel'
-                ? await resolveAdditionalInstructionsBlock(
-                    this.store, processId, this.queueConfig.getSentinelAdditionalInstructionsEnabled())
+                ? await resolveAdditionalInstructionsBlock(this.store, processId)
                 : undefined;
             const modeMessage = prependChatModeDirective(
                 decorated.prompt, withAdditionalInstructions(modeDirective, additionalInstructions));
@@ -723,7 +722,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             const sendOptions = {
                 ...buildChatTurnSendOptions({
                     dataDir: this.dataDir ?? path.join(os.homedir(), '.coc'),
-                    prompt: currentMode === 'sentinel' && this.queueConfig.getSentinelTargetAutocompleteEnabled() ? withSentinelTargetContext(followUpMessage) : followUpMessage,
+                    prompt: currentMode === 'sentinel' ? withSentinelTargetContext(followUpMessage) : followUpMessage,
                     agentMode,
                     policy,
                     workingDirectory,

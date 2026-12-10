@@ -4,7 +4,6 @@ import { useCocClient } from '../../repos/cloneRouting';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { getCocClientFor } from '../../api/cocClient';
-import { DASHBOARD_CONFIG_UPDATED_EVENT, getFeatureValue } from '../../utils/config';
 import { getDashboardTopology, subscribeDashboardTopology } from '../../shared/dashboard-discovery/topology';
 import { targetQuery, targetToken, targetSpans } from '../../../../../shared/sentinel-target-reference';
 import { discoverSentinelTargets, type SentinelTargetResult } from './sentinelTargetDiscovery';
@@ -31,24 +30,18 @@ export const SentinelTargetInput = forwardRef<RichTextInputHandle, Props>(functi
     const ownerClient = sourceBaseUrl ? getCocClientFor(sourceBaseUrl) : client;
     const remote = !!sourceBaseUrl || !!scopedOwner?.baseUrl || route.kind === 'remote';
     const [policy, setPolicy] = useState<{ client: typeof client; ownerRef?: string; enabled: boolean }>();
-    const [configEpoch, setConfigEpoch] = useState(0);
-    useEffect(() => {
-        const update = () => setConfigEpoch(n => n + 1);
-        window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, update);
-        return () => window.removeEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, update);
-    }, []);
     useEffect(() => {
         if (!sentinel || unresolved) return;
         const abort = new AbortController();
         let active = true;
-        if (!remote) setPolicy({ client: ownerClient, ownerRef, enabled: getFeatureValue('sentinelTargetAutocompleteEnabled') === true });
+        if (!remote) setPolicy({ client: ownerClient, ownerRef, enabled: true });
         else {
             void ownerClient.request<{ features?: { sentinelTargetAutocompleteEnabled?: boolean } }>('/config/runtime', { signal: abort.signal })
                 .then(config => { if (active) setPolicy({ client: ownerClient, ownerRef, enabled: config.features?.sentinelTargetAutocompleteEnabled === true }); })
                 .catch(() => { if (active) setPolicy({ client: ownerClient, ownerRef, enabled: false }); });
         }
         return () => { active = false; abort.abort(); };
-    }, [sentinel, unresolved, remote, ownerClient, ownerRef, configEpoch]);
+    }, [sentinel, unresolved, remote, ownerClient, ownerRef]);
     const enabled = sentinel && !unresolved && policy?.client === ownerClient && policy.ownerRef === ownerRef && policy.enabled;
     const [cursor, setCursor] = useState(0);
     const [dismissed, setDismissed] = useState<string>();

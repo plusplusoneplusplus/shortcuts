@@ -1,7 +1,6 @@
 /**
  * Sentinel additional instructions: user-authored plain text saved per
- * Sentinel conversation at `metadata.additionalInstructions`, gated by the
- * default-on `features.sentinelAdditionalInstructions` flag.
+ * Sentinel conversation at `metadata.additionalInstructions`.
  *
  * Saving only persists the text. It never interrupts or restarts work; the
  * executor reads the saved value when Sentinel context is next built. The
@@ -100,9 +99,8 @@ export function buildAdditionalInstructionsBlock(text: string): string | undefin
  * Never throws: a failed read only omits the block.
  */
 export async function resolveAdditionalInstructionsBlock(
-    store: ProcessStore, processId: string, enabled: boolean,
+    store: ProcessStore, processId: string,
 ): Promise<string | undefined> {
-    if (!enabled) return undefined;
     try {
         const proc = await store.getProcess(processId);
         return buildAdditionalInstructionsBlock(readAdditionalInstructions(proc?.metadata).text);
