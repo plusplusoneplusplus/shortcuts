@@ -45,8 +45,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT" = pull_request ]; then
-            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename'
-          fi | bash scripts/ci/changes.sh "$EVENT" | tee -a "$GITHUB_OUTPUT"
+            files="repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100"
+            gh api --paginate "$files" --jq '.[] | select(.filename | test("\\.md$") | not)
+              | if .patch then .patch | split("\n")[] | select(test("^[-+]")) else "<<no patch>>" end' > "$RUNNER_TEMP/lines"
+            gh api --paginate "$files" --jq '.[].filename'
+          fi | bash scripts/ci/changes.sh "$EVENT" "$RUNNER_TEMP/lines" | tee -a "$GITHUB_OUTPUT"
 
   # Pull requests audit only when they change a dependency manifest; main
   # audits nightly, which is also where newly published advisories surface.

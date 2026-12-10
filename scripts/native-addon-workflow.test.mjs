@@ -493,7 +493,9 @@ test("pull requests run macOS only when native or desktop code changes", () => {
     const changes = jobOf("changes");
     const run = changes.steps.find((step) => step.id === "platforms").run;
     assert.match(run, /pulls\/\$PR\/files/, "the decision reads the pull request's changed files");
-    assert.match(run, /bash scripts\/ci\/changes\.sh "\$EVENT" \| tee -a "\$GITHUB_OUTPUT"/);
+    assert.match(run, /select\(test\("\^\[-\+\]"\)\) else "<<no patch>>" end' > "\$RUNNER_TEMP\/lines"/,
+        "it passes the changed lines, marking files without a patch");
+    assert.match(run, /bash scripts\/ci\/changes\.sh "\$EVENT" "\$RUNNER_TEMP\/lines" \| tee -a "\$GITHUB_OUTPUT"/);
     for (const output of ["exclude", "coc_test_exclude", "docs_only"]) {
         assert.equal(changes.outputs[output], `\${{ steps.platforms.outputs.${output} }}`);
     }
