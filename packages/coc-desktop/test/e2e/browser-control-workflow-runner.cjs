@@ -167,7 +167,7 @@ async function turn(workspaceId, processId, query, browserActivation) {
     const controller = new AbortController();
     turnControllers.set(processId, controller);
     return buildChatTurnContext({
-        store, workspaceId, processId, query, browserActivation, browserOnly: true, includeMemoryV2: false,
+        store, workspaceId, processId, query, browserActivation, browserOnly: true,
         browserRuntime: ws.browserControl, browserState, browserSignal: controller.signal,
     });
 }

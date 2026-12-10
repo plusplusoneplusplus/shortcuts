@@ -21,7 +21,6 @@ import { createGetConversationTool } from '../../src/server/llm-tools/get-conver
 import { createSendToConversationTool } from '../../src/server/llm-tools/send-to-conversation-tool';
 import { createScheduleWakeupTool } from '../../src/server/llm-tools/cron-tools';
 import { createAskUserTool } from '../../src/server/llm-tools/ask-user-tool';
-import { createMemoryStoreFactTool, createMemoryRecallTool } from '../../src/server/llm-tools/memory-v2-tools';
 import { createCreatePullRequestTool } from '../../src/server/llm-tools/create-pull-request-tool';
 import { createSystemOneTool } from '../../src/server/llm-tools/system-one-tool';
 import { createMcpScriptTools } from '../../src/server/llm-tools/mcp-script-tools';
@@ -135,8 +134,6 @@ describe('schema mirror drift guard', () => {
         { name: 'send_to_conversation', parameters: createSendToConversationTool({} as any).tool.parameters },
         { name: 'scheduleWakeup', parameters: createScheduleWakeupTool({} as any).tool.parameters },
         { name: 'ask_user', parameters: createAskUserTool({} as any).tool.parameters },
-        { name: 'save_memory', parameters: createMemoryStoreFactTool({} as any).tool.parameters },
-        { name: 'recall_memory', parameters: createMemoryRecallTool({} as any).tool.parameters },
         { name: 'system_one', parameters: createSystemOneTool({} as any).tool.parameters },
         { name: 'run_tool_script', parameters: createRunToolScriptTool({ tools: [] }).tool.parameters },
         { name: 'pad_set', parameters: createPadSetTool({ dataDir: '', workspaceId: 'workspace', processId: 'conversation' }).tool.parameters },

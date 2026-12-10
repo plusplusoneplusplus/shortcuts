@@ -30,7 +30,6 @@ function makeState(overrides: Partial<AppContextState> = {}): AppContextState {
         selectedExplorerPath: null,
         conversationCache: {},
         wsStatus: 'closed',
-        activeMemorySubTab: 'bounded',
         activeSkillsSubTab: 'installed',
         repoTabState: {},
         repoRouteState: {},

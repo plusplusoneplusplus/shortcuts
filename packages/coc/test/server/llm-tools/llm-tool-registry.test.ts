@@ -93,7 +93,7 @@ describe('LLM_TOOL_REGISTRY', () => {
         expect(tavily!.enabledByDefault).toBe(false);
     });
 
-    it.each(['save_memory', 'recall_memory', 'sentinel_jobs'])('%s is disabled by default', name => {
+    it.each(['sentinel_jobs'])('%s is disabled by default', name => {
         expect(LLM_TOOL_REGISTRY.find(t => t.name === name)?.enabledByDefault).toBe(false);
         expect(getEffectiveDefaultDisabledTools()).toContain(name);
     });
@@ -107,7 +107,7 @@ describe('LLM_TOOL_REGISTRY', () => {
     });
 
     it('all other tools are enabled by default', () => {
-        const optIn = new Set(['tavily_web_search', 'save_memory', 'recall_memory', 'sentinel_jobs']);
+        const optIn = new Set(['tavily_web_search', 'sentinel_jobs']);
         const enabledByDefaultTools = LLM_TOOL_REGISTRY.filter(t => !optIn.has(t.name));
         for (const tool of enabledByDefaultTools) {
             expect(tool.enabledByDefault).toBe(true);
@@ -167,8 +167,7 @@ describe('filterDisabledLlmTools', () => {
         { name: 'suggest_follow_ups', handler: () => {} },
         { name: 'tavily_web_search', handler: () => {} },
         { name: 'memory', handler: () => {} },
-        { name: 'save_memory', handler: () => {} },
-        { name: 'recall_memory', handler: () => {} },
+        { name: 'sentinel_jobs', handler: () => {} },
     ];
 
     it('filters out disabled-by-default tools when disabledList is undefined', () => {
@@ -177,8 +176,7 @@ describe('filterDisabledLlmTools', () => {
         expect(names).toContain('suggest_follow_ups');
         expect(names).toContain('memory');
         expect(names).not.toContain('tavily_web_search');
-        expect(names).not.toContain('save_memory');
-        expect(names).not.toContain('recall_memory');
+        expect(names).not.toContain('sentinel_jobs');
     });
 
     it('keeps all tools when disabled list is empty', () => {

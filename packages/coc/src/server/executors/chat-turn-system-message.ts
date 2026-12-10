@@ -45,7 +45,6 @@ import {
     buildSourceLocationMarkdownLinkSystemMessage,
 } from './prompt-builder';
 import { systemMessageBuilder } from './system-message-builder';
-import type { MemoryV2Addon } from './memory-v2-addon';
 import { SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '../delegation/sentinel-job-review-instructions';
 
 // ============================================================================
@@ -65,8 +64,6 @@ export interface ChatTurnSystemMessageInput {
     forEachGeneration: Parameters<typeof buildForEachGenerationSystemMessage>[0];
     /** Map Reduce generation context, or `null` when this turn is not a generation turn. */
     mapReduceGeneration: Parameters<typeof buildMapReduceGenerationSystemMessage>[0];
-    /** Memory V2 addon resolved for this turn. */
-    memoryV2: MemoryV2Addon;
     /** Aggregated tool-guidance prose from the turn's tool bundle. */
     toolGuidance: string;
     /**
@@ -140,7 +137,6 @@ export function buildChatTurnSystemMessage(
         .append(buildMapReduceGenerationSystemMessage(input.mapReduceGeneration)?.content)
         .withBaseRepoInstructions(input.workingDirectory)
         .append(buildSourceLocationMarkdownLinkSystemMessage(input.provider)?.content)
-        .appendMemoryV2(input.memoryV2)
         .appendToolGuidance(input.toolGuidance)
         .append(buildCodexAskUserDiscoveryBlock(input.provider, input.askUserAvailable))
         .appendNoteFile(input.notePath)

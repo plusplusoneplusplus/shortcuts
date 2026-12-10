@@ -67,7 +67,6 @@ describe('run_tool_script MCP access in a chat turn', () => {
             store: { getWorkspaces: vi.fn(async () => workspaces), searchConversations: vi.fn() } as any,
             workspaceId,
             processId: `proc-${workspaceId}`,
-            includeMemoryV2: false,
             ...extra,
         });
         contexts.push(ctx);
@@ -88,7 +87,7 @@ describe('run_tool_script MCP access in a chat turn', () => {
 
     it('excludes the MCP pair for strictly declared extension scripts even when MCP scripting is enabled', async () => {
         addWorkspace('ws-a', ['alpha']);
-        const ownerTools = { dataDir: tmpDir, workspaceId: 'ws-a', processId: 'chat-a', includeMemoryV2: false,
+        const ownerTools = { dataDir: tmpDir, workspaceId: 'ws-a', processId: 'chat-a',
             store: { getWorkspaces: vi.fn(async () => workspaces), searchConversations: vi.fn() } as any };
         for (const includeMcpTools of [true, false]) {
             await withOwnerToolRuntime(ownerTools, undefined, async runtime => {

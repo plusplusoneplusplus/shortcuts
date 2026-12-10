@@ -67,8 +67,6 @@ import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';
 import type { ChatExecutorRuntime } from './executor-runtime-contracts';
 import { createFixedQueueRuntimeConfig } from '../queue/queue-runtime-config';
 import type { QueueRuntimeConfig } from '../queue/queue-runtime-config';
-import { buildMemoryV2Addon } from './memory-v2-addon';
-import type { MemoryV2Addon } from './memory-v2-addon';
 import { resolveAutoFolderContext, suppressesAutoFolder, suppressesPlanSaveGuidance } from './auto-folder-utils';
 import { buildChatTurnContext } from './chat-turn-context-builder';
 import { isMessagingJobOrigin } from '../messaging/job-notices';
@@ -238,7 +236,7 @@ export interface ChatModeAIOptions {
     effectivePrompt: string;
     /** Built-in tool names to suppress for this session. */
     excludedTools?: string[];
-    /** Clean up resources (e.g. raw memory DB handles) after execution. */
+    /** Clean up resources (e.g. script MCP clients) after execution. */
     dispose?: () => void;
     /**
      * Dangerous-command guard wiring for this turn. Set only by the ask-mode
@@ -605,15 +603,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         workingDirectory: string | undefined,
         signal?: AbortSignal,
     ): Promise<ChatModeAIOptions>;
-
-    /** Build Memory V2 addon (redesigned coc-memory system). */
-    protected buildMemoryV2Addon(
-        workspaceId: string | undefined,
-        query?: string,
-        processId?: string,
-    ): Promise<MemoryV2Addon> {
-        return buildMemoryV2Addon(this.dataDir, workspaceId, query, processId);
-    }
 
     // ========================================================================
     // Shared helper — auto-folder context (used by ask mode)
@@ -1006,7 +995,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     protected async buildFirstTurnSystemMessage(input: {
         task: QueuedTask;
         workingDirectory: string | undefined;
-        memoryV2: MemoryV2Addon;
         toolGuidance: string;
         /** Whether `ask_user` survived the turn's tool filtering — see `askUserSurvivedFiltering`. */
         askUserAvailable: boolean;
@@ -1025,7 +1013,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 const context = getMapReduceContext({ payload });
                 return isMapReduceGenerationContext(context) ? context : null;
             })(),
-            memoryV2: input.memoryV2,
             toolGuidance: input.toolGuidance,
             askUserAvailable: input.askUserAvailable,
             notePath: payload.context?.noteChat?.notePath,
@@ -1141,7 +1128,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         const systemMessage = await this.buildFirstTurnSystemMessage({
             task,
             workingDirectory,
-            memoryV2: ctx.memoryV2,
             toolGuidance: ctx.toolGuidance,
             askUserAvailable: this.askUserSurvivedFiltering(ctx.tools),
         });

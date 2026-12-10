@@ -177,9 +177,9 @@ describe('buildAdminNavGroups', () => {
         expect(web.flatMap(g => g.items).filter(i => i.key === 'admin:browser')).toHaveLength(1);
     });
 
-    it('Knowledge group always lists memory, skills, dreams in order', () => {
+    it('Knowledge group always lists skills and dreams in order', () => {
         const groups = buildAdminNavGroups({ isContainer: false, serversEnabled: false });
-        expect(keys(groups, 'Knowledge')).toEqual(['tool:memory', 'tool:skills', 'tool:dreams-admin']);
+        expect(keys(groups, 'Knowledge')).toEqual(['tool:skills', 'tool:dreams-admin']);
     });
 });
 

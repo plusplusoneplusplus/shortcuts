@@ -242,7 +242,6 @@ describe('AdminPanel — grouped sidebar navigation', () => {
         delete (window as any).__DASHBOARD_CONFIG__;
         await act(async () => { renderAdmin(); });
         await waitFor(() => {
-            expect(document.getElementById('memory-toggle')).toBeTruthy();
             expect(document.getElementById('skills-toggle')).toBeTruthy();
             expect(document.getElementById('logs-toggle')).toBeTruthy();
             expect(document.getElementById('stats-toggle')).toBeTruthy();
@@ -277,7 +276,7 @@ describe('AdminPanel — grouped sidebar navigation', () => {
 
         expect(groups).toEqual([
             { label: 'Configure', ids: ['servers-toggle'] },
-            { label: 'Knowledge', ids: ['memory-toggle', 'skills-toggle', 'dreams-admin-toggle'] },
+            { label: 'Knowledge', ids: ['skills-toggle', 'dreams-admin-toggle'] },
             { label: 'Connections', ids: [] },
             { label: 'Operations', ids: ['stats-toggle', 'logs-toggle'] },
             { label: 'Developer / Internals', ids: [] },
@@ -294,7 +293,6 @@ describe('AdminPanel — grouped sidebar navigation', () => {
         };
         await act(async () => { renderAdmin(); });
         await waitFor(() => expect(document.getElementById('servers-toggle')).toBeTruthy());
-        expect(document.getElementById('memory-toggle')!.getAttribute('data-tab')).toBe('memory');
         expect(document.getElementById('skills-toggle')!.getAttribute('data-tab')).toBe('skills');
         expect(document.getElementById('dreams-admin-toggle')!.getAttribute('data-tab')).toBe('dreams-admin');
         expect(document.getElementById('logs-toggle')!.getAttribute('data-tab')).toBe('logs');
@@ -401,7 +399,7 @@ describe('AdminPanel — embedded tools render in the right panel', () => {
         await act(async () => { renderAdmin(); });
         await waitFor(() => expect(document.getElementById('servers-toggle')).toBeTruthy());
 
-        const toolTabs = ['memory', 'skills', 'dreams-admin', 'stats', 'logs', 'servers'];
+        const toolTabs = ['skills', 'dreams-admin', 'stats', 'logs', 'servers'];
         for (const tab of toolTabs) {
             await act(async () => {
                 fireEvent.click(document.getElementById(`${tab}-toggle`)!);

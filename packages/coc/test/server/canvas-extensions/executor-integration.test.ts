@@ -24,7 +24,7 @@ describe('canvas extensions in executor turn contexts', () => {
     const config = () => ({ canvasExtensions: { enabled } });
     async function context(overrides = {}) {
         const result = await buildChatTurnContext({
-            dataDir: root, store, ...owner, includeMemoryV2: false, includeToolScripting: false,
+            dataDir: root, store, ...owner, includeToolScripting: false,
             canvasExtensionRuntime: { config, hosts, canvasStore: new CanvasStore(root),
                 notifier: createCanvasUpdateNotifier({ processStore: store }) }, ...overrides,
         });

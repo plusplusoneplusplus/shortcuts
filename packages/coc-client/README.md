@@ -24,7 +24,7 @@ const { items } = await coc.workItems.listForOrigin(originId);
 
 ## Domains
 
-One property per API area, for example `processes`, `queue`, `schedules`, `workItems`, `pullRequests`, `workspaces` (alias `repos`), `explorer`, `git`, `servers`, `preferences`, `memory`/`memoryV2`, `notes`, `skills`, `admin`, `sentinelTodos`, `canvases`, and `events` (realtime). See `src/client.ts` for the full list.
+One property per API area, for example `processes`, `queue`, `schedules`, `workItems`, `pullRequests`, `workspaces` (alias `repos`), `explorer`, `git`, `servers`, `preferences`, `memory`, `notes`, `skills`, `admin`, `sentinelTodos`, `canvases`, and `events` (realtime). See `src/client.ts` for the full list.
 
 ## Examples
 

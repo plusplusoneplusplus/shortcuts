@@ -2,45 +2,18 @@
  * Tests for buildChatTurnContext
  *
  * Covers:
- * - Memory V2 tools and excludedTools wired when enabled
- * - includeMemoryV2: false → no memory tools, no excludedTools
- * - dispose() delegates to memoryV2.dispose()
+ * - excludedTools only for PR outcome reviews
+ * - dispose() closes the script MCP scope
  * - askUser handles forwarded from tool bundle
  * - Tools from tool bundle are passed through correctly
  * - excludeTools context exclusion respected
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { buildChatTurnContext } from '../../../src/server/executors/chat-turn-context-builder';
-import { MEMORY_V2_STORE_TOOL_NAME, MEMORY_V2_RECALL_TOOL_NAME } from '../../../src/server/llm-tools/memory-v2-tools';
 
 // ============================================================================
 // Mocks
 // ============================================================================
-
-const mockDispose = vi.fn();
-const mockActiveMemoryAddon = {
-    systemMessageSuffix: '<memory_snapshot>some facts</memory_snapshot>',
-    tools: [
-        { name: MEMORY_V2_STORE_TOOL_NAME },
-        { name: MEMORY_V2_RECALL_TOOL_NAME },
-    ],
-    suffix: '\n\nYou have a persistent `memory` tool.',
-    excludedBuiltinTools: ['vote_memory', 'store_memory'],
-    dispose: mockDispose,
-};
-
-const mockEmptyMemoryAddon = {
-    systemMessageSuffix: undefined,
-    tools: [],
-    suffix: '',
-    excludedBuiltinTools: [],
-    dispose: vi.fn(),
-};
-
-const mockBuildMemoryV2Addon = vi.fn();
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({
-    buildMemoryV2Addon: (...args: any[]) => mockBuildMemoryV2Addon(...args),
-}));
 
 const mockAskUserAddon = {
     tools: [{ name: 'ask_user' }],
@@ -82,25 +55,22 @@ function makeBundleResult(overrides?: Record<string, any>) {
 describe('buildChatTurnContext', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mockBuildMemoryV2Addon.mockResolvedValue(mockEmptyMemoryAddon);
         mockBuildChatToolBundle.mockReturnValue(makeBundleResult());
     });
 
-    it('treats native PR outcome review as a per-turn hard tool restriction without memory writes', async () => {
+    it('treats native PR outcome review as a per-turn hard tool restriction', async () => {
         const ctx = await buildChatTurnContext({
             store: makeStore(), workspaceId: 'owner', processId: 'sentinel',
             sentinelPrOutcomeReview: true,
         });
-        expect(mockBuildMemoryV2Addon).not.toHaveBeenCalled();
         expect(mockBuildChatToolBundle.mock.calls[0][0].sentinelPrOutcomeReview).toBe(true);
         expect(ctx.excludedTools).toEqual(expect.arrayContaining(['bash', 'powershell', 'create', 'edit', 'apply_patch', 'task']));
-        expect(ctx.memoryV2.tools).toEqual([]);
     });
 
     it('forwards the server canvas extension capability unchanged to the tool bundle', async () => {
         const canvasExtensionRuntime = { config: vi.fn() } as any;
         await buildChatTurnContext({
-            store: makeStore(), workspaceId: 'fixture-ws', includeMemoryV2: false, canvasExtensionRuntime,
+            store: makeStore(), workspaceId: 'fixture-ws', canvasExtensionRuntime,
         });
         expect(mockBuildChatToolBundle.mock.calls[0][0].canvasExtensionRuntime).toBe(canvasExtensionRuntime);
     });
@@ -108,7 +78,6 @@ describe('buildChatTurnContext', () => {
     it('releases turn resources if catalog discovery fails', async () => {
         const failure = new Error('Discovery unavailable');
         const close = vi.fn();
-        mockBuildMemoryV2Addon.mockResolvedValue(mockActiveMemoryAddon);
         mockBuildChatToolBundle.mockReturnValue(makeBundleResult({
             tools: [{ name: 'manage_canvas' }], mcpScope: { close },
         }));
@@ -116,7 +85,6 @@ describe('buildChatTurnContext', () => {
             store: makeStore(), dataDir: '/mock/data', workspaceId: 'fixture-ws',
             canvasExtensionRuntime: { config: () => { throw failure; } } as any,
         })).rejects.toBe(failure);
-        expect(mockDispose).toHaveBeenCalledOnce();
         expect(close).toHaveBeenCalledOnce();
     });
 
@@ -126,121 +94,12 @@ describe('buildChatTurnContext', () => {
             clientFactory: vi.fn(() => ({ execute: async () => ({ primaryResults: [] }) })),
         };
         await buildChatTurnContext({
-            store: makeStore(), workspaceId: 'fixture-ws', includeMemoryV2: false, kustoRuntime,
+            store: makeStore(), workspaceId: 'fixture-ws', kustoRuntime,
         });
         expect(mockBuildChatToolBundle.mock.calls[0][0].kustoRuntime).toBe(kustoRuntime);
     });
 
-    // -------------------------------------------------------------------------
-    // Memory V2 enabled
-    // -------------------------------------------------------------------------
-
-    it('includes Memory V2 tools and excludedTools when addon is active', async () => {
-        mockBuildMemoryV2Addon.mockResolvedValue(mockActiveMemoryAddon);
-        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({
-            tools: [
-                { name: 'search_conversations' },
-                { name: MEMORY_V2_STORE_TOOL_NAME },
-                { name: MEMORY_V2_RECALL_TOOL_NAME },
-            ],
-        }));
-
-        const ctx = await buildChatTurnContext({
-            dataDir: '/mock/data',
-            store: makeStore(),
-            workspaceId: 'ws-1',
-            processId: 'proc-1',
-            query: 'test prompt',
-        });
-
-        expect(ctx.tools.map(t => t.name)).toContain(MEMORY_V2_STORE_TOOL_NAME);
-        expect(ctx.tools.map(t => t.name)).toContain(MEMORY_V2_RECALL_TOOL_NAME);
-        expect(ctx.excludedTools).toContain('vote_memory');
-        expect(ctx.excludedTools).toContain('store_memory');
-    });
-
-    it('calls buildMemoryV2Addon with correct arguments', async () => {
-        await buildChatTurnContext({
-            dataDir: '/data',
-            store: makeStore(),
-            workspaceId: 'ws-abc',
-            processId: 'proc-xyz',
-            query: 'my question',
-        });
-
-        expect(mockBuildMemoryV2Addon).toHaveBeenCalledWith('/data', 'ws-abc', 'my question', 'proc-xyz');
-    });
-
-    it('passes memoryV2 into buildChatToolBundle when includeMemoryV2 is true (default)', async () => {
-        mockBuildMemoryV2Addon.mockResolvedValue(mockActiveMemoryAddon);
-
-        await buildChatTurnContext({
-            dataDir: '/data',
-            store: makeStore(),
-            workspaceId: 'ws-1',
-            processId: 'proc-1',
-        });
-
-        expect(mockBuildChatToolBundle).toHaveBeenCalledWith(
-            expect.objectContaining({ memoryV2: mockActiveMemoryAddon }),
-        );
-    });
-
-    it('exposes the memoryV2 addon on the returned context', async () => {
-        mockBuildMemoryV2Addon.mockResolvedValue(mockActiveMemoryAddon);
-
-        const ctx = await buildChatTurnContext({
-            dataDir: '/data',
-            store: makeStore(),
-            workspaceId: 'ws-1',
-        });
-
-        expect(ctx.memoryV2).toBe(mockActiveMemoryAddon);
-        expect(ctx.memoryV2.systemMessageSuffix).toContain('memory_snapshot');
-    });
-
-    // -------------------------------------------------------------------------
-    // includeMemoryV2: false
-    // -------------------------------------------------------------------------
-
-    it('does not call buildMemoryV2Addon when includeMemoryV2 is false', async () => {
-        await buildChatTurnContext({
-            dataDir: '/data',
-            store: makeStore(),
-            workspaceId: 'ws-1',
-            includeMemoryV2: false,
-        });
-
-        expect(mockBuildMemoryV2Addon).not.toHaveBeenCalled();
-    });
-
-    it('returns empty excludedTools when includeMemoryV2 is false', async () => {
-        const ctx = await buildChatTurnContext({
-            dataDir: '/data',
-            store: makeStore(),
-            workspaceId: 'ws-1',
-            includeMemoryV2: false,
-        });
-
-        expect(ctx.excludedTools).toEqual([]);
-    });
-
-    it('passes undefined memoryV2 into buildChatToolBundle when includeMemoryV2 is false', async () => {
-        await buildChatTurnContext({
-            dataDir: '/data',
-            store: makeStore(),
-            workspaceId: 'ws-1',
-            includeMemoryV2: false,
-        });
-
-        expect(mockBuildChatToolBundle).toHaveBeenCalledWith(
-            expect.objectContaining({ memoryV2: undefined }),
-        );
-    });
-
-    it('returns empty excludedTools when Memory V2 addon is inactive (empty addon)', async () => {
-        mockBuildMemoryV2Addon.mockResolvedValue(mockEmptyMemoryAddon);
-
+    it('returns empty excludedTools outside a PR outcome review', async () => {
         const ctx = await buildChatTurnContext({
             dataDir: '/data',
             store: makeStore(),
@@ -250,13 +109,9 @@ describe('buildChatTurnContext', () => {
         expect(ctx.excludedTools).toEqual([]);
     });
 
-    // -------------------------------------------------------------------------
-    // dispose
-    // -------------------------------------------------------------------------
-
-    it('dispose() delegates to memoryV2.dispose()', async () => {
-        mockBuildMemoryV2Addon.mockResolvedValue(mockActiveMemoryAddon);
-
+    it('dispose() closes the script MCP scope and is safe to call twice', async () => {
+        const close = vi.fn();
+        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ mcpScope: { close } }));
         const ctx = await buildChatTurnContext({
             dataDir: '/data',
             store: makeStore(),
@@ -264,18 +119,7 @@ describe('buildChatTurnContext', () => {
         });
 
         ctx.dispose();
-
-        expect(mockDispose).toHaveBeenCalledOnce();
-    });
-
-    it('dispose() is safe to call when Memory V2 is opted out', async () => {
-        const ctx = await buildChatTurnContext({
-            dataDir: '/data',
-            store: makeStore(),
-            workspaceId: 'ws-1',
-            includeMemoryV2: false,
-        });
-
+        expect(close).toHaveBeenCalled();
         expect(() => ctx.dispose()).not.toThrow();
     });
 

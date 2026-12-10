@@ -330,7 +330,7 @@ jobs:
       - uses: ./.github/actions/node-deps
 
       # forge's `prebuild` builds coc-core, coc-native, coc-agent-sdk,
-      # coc-workflow and coc-memory first. The SPA bundle resolves coc-client and the tiptap
+      # and coc-workflow first. The SPA bundle resolves coc-client and the tiptap
       # packages through their dist/ (tiptap-react and -embeds import -kit).
       - name: Build the shared packages and the SPA bundle
         run: |
@@ -351,7 +351,6 @@ jobs:
             packages/coc-native/dist \
             packages/coc-agent-sdk/dist \
             packages/coc-workflow/dist \
-            packages/coc-memory/dist \
             packages/forge/dist \
             packages/coc/src/server/spa/client/dist
 

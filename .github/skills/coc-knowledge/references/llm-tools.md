@@ -27,8 +27,7 @@ independent of `canvas.enabled`. Route composition reads `canvasExtensions.enabl
 from live runtime config (or resolved startup config); both GET and PUT tool settings
 include structural parameter summaries without discovery or process startup.
 
-`getEffectiveDefaultDisabledTools()` disables `tavily_web_search`, `save_memory`,
-`recall_memory`, and `sentinel_jobs` by default, independently of UI layout mode.
+`getEffectiveDefaultDisabledTools()` disables `tavily_web_search` and `sentinel_jobs` by default, independently of UI layout mode.
 
 ### Coda child chats
 
@@ -918,8 +917,7 @@ The owner's current active provider (fallback: executor provider) controls Codex
 nested-script omission. See the
 [job gate runtime](server-architecture.md#sentinel-job-gate-runtime).
 
-`runRefrainGateWithOwnerTools` builds the shared context, including Memory V2,
-and creates a per-run runtime from the full resolved CoC tool list, not the
+`runRefrainGateWithOwnerTools` builds the shared context and creates a per-run runtime from the full resolved CoC tool list, not the
 ordinary chat-scriptable subset. Background assembly omits `ask_user` and
 attended-only `sentinel_jobs` and does not add write-only `create_pull_request`.
 It opens no provider session and passes no provider approval callback. Synthetic
@@ -949,14 +947,6 @@ through `coc-agent-sdk`'s provider-neutral MCP bridge (`CocToolRuntime` + `CocTo
 closures, so workspace/process context and `ask_user` blocking survive the bridge. Providers
 opt in based on `options.tools`; no executor changes are needed. See
 [sdk-wrapper.md](sdk-wrapper.md) → *CoC LLM Tools over MCP*.
-
-## Memory Tools
-
-`memory-v2-tools.ts` builds the two memory tools per invocation from `MemoryV2ToolDeps`:
-`createMemoryStoreFactTool(deps)` → `save_memory` and `createMemoryRecallTool(deps)` →
-`recall_memory`. They are wired by `buildMemoryV2Addon()` and gated per scope by
-`memoryV2.enabled` (global and workspace preferences are independent). See
-[memory-system.md](memory-system.md).
 
 ## Key Patterns
 

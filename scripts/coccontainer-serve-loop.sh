@@ -58,13 +58,10 @@ build_coccontainer() {
     cd "$REPO_ROOT"
     npm install || { echo -e "\033[31mnpm install failed\033[0m"; return 1; }
 
-    echo -e "\n\033[36m=== Building all packages (coc-native → coc-memory → coc-agent-sdk → forge → coc-client → coc-workflow → coc-connector → coc → coccontainer) ===\033[0m"
+    echo -e "\n\033[36m=== Building all packages (coc-native → coc-agent-sdk → forge → coc-client → coc-workflow → coc-connector → coc → coccontainer) ===\033[0m"
 
     cd "$REPO_ROOT"
     npm run ensure:native -w packages/coc-native || { echo -e "\033[31mcoc-native build failed\033[0m"; return 1; }
-
-    cd "$REPO_ROOT/packages/coc-memory"
-    npm run build || { echo -e "\033[31mcoc-memory build failed\033[0m"; return 1; }
 
     cd "$REPO_ROOT/packages/coc-agent-sdk"
     npm run build || { echo -e "\033[31mcoc-agent-sdk build failed\033[0m"; return 1; }

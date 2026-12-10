@@ -165,14 +165,6 @@ export function appendAutoFolderBlock(
     return { mode: 'append' as const, content: systemMessage.content + '\n\n' + block };
 }
 
-// ============================================================================
-// Memory V2 Context Injection
-// ============================================================================
-
-// Re-export the Memory V2 addon for executor convenience.
-export { buildMemoryV2Addon } from './memory-v2-addon';
-export type { MemoryV2Addon } from './memory-v2-addon';
-
 /**
  * Appends per-repo custom instructions (from `.github/coc/`) to an existing
  * system message config.  If no instructions exist for the repo/mode, the

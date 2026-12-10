@@ -23,9 +23,7 @@ import type { WakeupToolDeps, CronToolDeps } from '../llm-tools/cron-tools';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import type { SentinelTodosToolDeps } from '../llm-tools/sentinel-todos-tool';
 import type { SentinelRefrainsToolDeps } from '../llm-tools/sentinel-refrains-tool';
-import type { MemoryV2Addon } from './memory-v2-addon';
 import type { SystemOneAddonDeps } from './prompt-builder';
-import { buildMemoryV2Addon } from './memory-v2-addon';
 import { buildChatToolBundle, isToolScriptingMcpEnabled } from './chat-tool-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
@@ -48,10 +46,7 @@ export interface ChatTurnContextInput {
     store: ProcessStore;
     workspaceId?: string;
     processId?: string;
-    /**
-     * The current prompt/query text — used for per-turn memory recall.
-     * Pass undefined to skip per-turn recall (frozen snapshot only).
-     */
+    /** The current prompt text; a `/browser` command in it activates browser mode. */
     query?: string;
     followUpSuggestions?: { enabled: boolean; count: number };
     sentinelNextSteps?: boolean;
@@ -115,13 +110,6 @@ export interface ChatTurnContextInput {
     workingDirectory?: string;
     /** Internal SDK extension dispatch; never supplied by tool arguments. */
     completeMcpResults?: boolean;
-    /**
-     * Whether to include Memory V2 tools and context in this turn.
-     * Defaults to true. No chat path opts out today — autopilot used to, which
-     * made its tool block differ from ask mode's and cost the conversation's
-     * prefix cache on a mid-chat mode toggle.
-     */
-    includeMemoryV2?: boolean;
 }
 
 export interface ChatTurnContext {
@@ -131,12 +119,6 @@ export interface ChatTurnContext {
     /** Aggregated tool-guidance prose — route into system message via `appendToolGuidance`. */
     toolGuidance: string;
     /**
-     * The resolved Memory V2 addon.
-     * Use `.appendMemoryV2(ctx.memoryV2)` on the system message builder.
-     * When Memory V2 is not enabled or opted out, this is a no-op empty addon.
-     */
-    memoryV2: MemoryV2Addon;
-    /**
      * Built-in Copilot tool names to suppress for this session.
      * Pass as `excludedTools` to `aiService.sendMessage(...)` when non-empty.
      */
@@ -145,21 +127,9 @@ export interface ChatTurnContext {
     askUser?: ChatToolBundle['askUser'];
     /** Gated `mcp_list_tools` / `mcp_call` for top-level owner scripts; closed by `dispose`. */
     scriptMcpTools?: ChatToolBundle['scriptMcpTools'];
-    /** Dispose all open resources (memory DB handles, script MCP clients). Safe to call multiple times. */
+    /** Dispose all open resources (script MCP clients). Safe to call multiple times. */
     dispose: () => void;
 }
-
-// ============================================================================
-// Empty addon — returned when Memory V2 is opted out or unavailable
-// ============================================================================
-
-const EMPTY_MEM_V2: MemoryV2Addon = Object.freeze({
-    systemMessageSuffix: undefined,
-    tools: [],
-    suffix: '',
-    excludedBuiltinTools: [],
-    dispose: () => {},
-});
 
 // ============================================================================
 // Builder
@@ -168,8 +138,7 @@ const EMPTY_MEM_V2: MemoryV2Addon = Object.freeze({
 /**
  * Assemble the common chat-turn capability context for any executor path.
  *
- * This is the single source-of-truth for wiring Memory V2 tools, Memory V2
- * prompt context, SDK built-in exclusions, ask-user handles, and cron/work-item
+ * This is the single source-of-truth for wiring SDK built-in exclusions, ask-user handles, and cron/work-item
  * tools into one cohesive object. Callers pass the returned `ChatTurnContext`
  * into their system message builder and `sendMessage` options rather than
  * assembling these artifacts individually.
@@ -190,7 +159,6 @@ const EMPTY_MEM_V2: MemoryV2Addon = Object.freeze({
  * try {
  *     const systemMessage = await systemMessageBuilder()
  *         .append(modePrompt)
- *         .appendMemoryV2(ctx.memoryV2)
  *         .appendToolGuidance(ctx.toolGuidance)
  *         .build();
  *
@@ -206,13 +174,6 @@ const EMPTY_MEM_V2: MemoryV2Addon = Object.freeze({
  * ```
  */
 export async function buildChatTurnContext(input: ChatTurnContextInput): Promise<ChatTurnContext> {
-    const includeMemoryV2 = input.includeMemoryV2 !== false && !input.codaFindings && !input.browserOnly
-        && !input.sentinelPrOutcomeReview;
-
-    const memoryV2: MemoryV2Addon = includeMemoryV2
-        ? await buildMemoryV2Addon(input.dataDir, input.workspaceId, input.query, input.processId)
-        : EMPTY_MEM_V2;
-
     // Scripts reach the same MCP servers the turn resolves for its workspace;
     // nothing is started until a script uses one.
     const scriptsMayUseMcp = (input.includeToolScripting !== false || input.unattendedScript === true) && !input.browserOnly && !input.codaFindings
@@ -223,14 +184,13 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         })
         : undefined;
 
-    const excludedTools = input.sentinelPrOutcomeReview ? [...new Set([
-        ...memoryV2.excludedBuiltinTools,
+    const excludedTools: string[] = input.sentinelPrOutcomeReview ? [...new Set([
         'bash', 'powershell', 'create', 'edit', 'write', 'apply_patch', 'task',
         'Bash', 'Write', 'Edit', 'NotebookEdit', 'Task', 'Agent',
         'run_in_terminal', 'terminal', 'execute', 'run_subagent',
         'create_pull_request', 'send_to_conversation', 'cron', 'scheduleWakeup',
         'store_memory', 'vote_memory', 'save_memory', 'skill',
-    ])] : memoryV2.excludedBuiltinTools;
+    ])] : [];
 
     const toolBundle = buildChatToolBundle({
         sentinelPrOutcomeReview: input.sentinelPrOutcomeReview,
@@ -245,7 +205,6 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         sendMessage: input.sendMessage,
         launchRalph: input.launchRalph,
         sendToConversationRuntime: input.sendToConversationRuntime,
-        memoryV2: includeMemoryV2 ? memoryV2 : undefined,
         scheduleWakeup: input.scheduleWakeup,
         cronTools: input.cronTools,
         askUser: input.askUser,
@@ -291,7 +250,6 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
                     + extensions.map(extension => `- ${line(extension.extensionKey)}${extension.description ? `: ${line(extension.description)}` : ''}`).join('\n');
             }
         } catch (error) {
-            memoryV2.dispose();
             await toolBundle.mcpScope?.close();
             throw error;
         }
@@ -317,12 +275,10 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         browserPrompt,
         tools: toolBundle.tools,
         toolGuidance: toolBundle.toolGuidance + canvasCatalog,
-        memoryV2,
         excludedTools,
         askUser: toolBundle.askUser,
         scriptMcpTools: toolBundle.scriptMcpTools,
         dispose: () => {
-            memoryV2.dispose();
             void toolBundle.mcpScope?.close();
         },
     };

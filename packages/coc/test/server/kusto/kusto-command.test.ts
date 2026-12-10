@@ -41,7 +41,7 @@ function fixture() {
     owners.push(runtime);
     const emitProcessEvent = vi.fn();
     const store = { emitProcessEvent } as unknown as ProcessStore;
-    const ownerTools = { dataDir, workspaceId: 'ws', processId: 'owner', store, includeMemoryV2: false, kustoRuntime: runtime };
+    const ownerTools = { dataDir, workspaceId: 'ws', processId: 'owner', store, kustoRuntime: runtime };
     return { executeMgmt, executeQuery, runtime, store, emitProcessEvent, ownerTools, disable: () => { enabled = false; } };
 }
 

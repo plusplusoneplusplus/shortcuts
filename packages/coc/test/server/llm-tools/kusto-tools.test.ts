@@ -349,7 +349,6 @@ describe('kusto_query tool', () => {
                 ownerTools: {
                     dataDir, workspaceId: WS, processId: 'owner',
                     store: { emitProcessEvent } as unknown as ProcessStore,
-                    includeMemoryV2: false,
                     kustoRuntime: { getEnabled: () => true, clientFactory },
                 },
                 allowTools: ['execute_kusto_query'],

@@ -49,12 +49,7 @@ function Build-CocContainer {
             Write-Host "npm install failed with exit code $LASTEXITCODE" -ForegroundColor Red
             return $false
         }
-        Write-Host "`n=== Building all packages (coc-memory → forge → teams-bot → whatsapp-bot → coc → coccontainer) ===" -ForegroundColor Cyan
-
-        Push-Location (Join-Path $repoRoot "packages\coc-memory")
-        npm run build
-        if ($LASTEXITCODE -ne 0) { Pop-Location; Write-Host "coc-memory build failed" -ForegroundColor Red; return $false }
-        Pop-Location
+        Write-Host "`n=== Building all packages (forge → teams-bot → whatsapp-bot → coc → coccontainer) ===" -ForegroundColor Cyan
 
         Push-Location (Join-Path $repoRoot "packages\forge")
         npm run build

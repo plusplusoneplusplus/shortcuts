@@ -7,11 +7,15 @@ import { defineTool, type ToolInvocation } from '@plusplusoneplusplus/coc-agent-
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { SentinelTodoStore } from '../../../src/server/sentinel-todos/sentinel-todo-store';
 import { SentinelTodoService } from '../../../src/server/sentinel-todos/sentinel-todo-service';
-import { buildMemoryV2Addon } from '../../../src/server/executors/memory-v2-addon';
+import { buildSearchConversationsAddon } from '../../../src/server/executors/prompt-builder';
+
+// Owner tools reach the bundle through an addon that every owner context builds.
+vi.mock('../../../src/server/executors/prompt-builder', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/server/executors/prompt-builder')>(),
+    buildSearchConversationsAddon: vi.fn(),
+}));
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({ buildMemoryV2Addon: vi.fn() }));
 
 const owner = { workspaceId: 'workspace-a', processId: 'sentinel-a' };
 
@@ -23,7 +27,6 @@ describe('production job gate owner runtime', () => {
     let itemId: string;
     let value: number;
     const sdk = createMockSDKService();
-    const dispose = vi.fn();
     const handler = vi.fn(async (_args: unknown, _invocation: ToolInvocation) => JSON.stringify({ value }));
 
     beforeEach(async () => {
@@ -41,9 +44,9 @@ describe('production job gate owner runtime', () => {
         todos = new SentinelTodoStore(store.getDatabase());
         const service = new SentinelTodoService({ store, todos });
         itemId = todos.create(owner, { title: 'Track readiness', completionCondition: 'Ready' }, { actor: 'user' }).item.id;
-        vi.mocked(buildMemoryV2Addon).mockImplementation(async () => ({
+        vi.mocked(buildSearchConversationsAddon).mockImplementation(() => ({
             tools: [defineTool('owner_tool', { handler }), defineTool('save_memory', { handler })],
-            suffix: '', excludedBuiltinTools: [], dispose,
+            suffix: '',
         }));
         router = new MultiRepoQueueRouter(new RepoQueueRegistry(), store, {
             dataDir, autoStart: false, aiService: sdk.service,
@@ -67,9 +70,8 @@ describe('production job gate owner runtime', () => {
             .resolves.toEqual({ previous: { items: [1] }, now: { value: 1 } });
         expect(router.createAggregateQueueFacade().getAll()).toHaveLength(0);
         expect(todos.get(owner)).toEqual(ledger);
-        expect(buildMemoryV2Addon).toHaveBeenCalledWith(dataDir, owner.workspaceId, undefined, owner.processId);
+        expect(vi.mocked(buildSearchConversationsAddon).mock.calls[0]?.slice(1, 3)).toEqual([owner.workspaceId, owner.processId]);
         expect(sdk.service.sendMessage).not.toHaveBeenCalled();
-        expect(dispose).toHaveBeenCalledOnce();
     });
 
     it('includes the owner-bound Sentinel tool rather than a fixed scriptable subset', async () => {
@@ -113,7 +115,7 @@ describe('production job gate owner runtime', () => {
         writeRepoPreferences(dataDir, owner.workspaceId, { disabledLlmTools: ['save_memory'] });
         writeRepoPreferences(dataDir, other.workspaceId, { disabledLlmTools: [] });
         await expect(run('return await tools.save_memory({});', null, undefined, other)).resolves.toEqual({ value: 1 });
-        expect(buildMemoryV2Addon).toHaveBeenLastCalledWith(dataDir, other.workspaceId, undefined, other.processId);
+        expect(vi.mocked(buildSearchConversationsAddon).mock.lastCall?.slice(1, 3)).toEqual([other.workspaceId, other.processId]);
         expect(router.registry.getAllQueues().size).toBe(1);
     });
 
@@ -123,13 +125,13 @@ describe('production job gate owner runtime', () => {
     ])('rejects %s before assembling tools', async (_label, update) => {
         await store.updateProcess(owner.processId, update);
         await expect(run('return 1;')).rejects.toThrow('Gate script owner is unavailable');
-        expect(buildMemoryV2Addon).not.toHaveBeenCalled();
+        expect(buildSearchConversationsAddon).not.toHaveBeenCalled();
     });
 
     it('rejects an owner whose workspace does not match the request', async () => {
         await expect(run('return 1;', null, undefined, { ...owner, workspaceId: 'workspace-b' }))
             .rejects.toThrow('Gate script owner workspace is unavailable');
-        expect(buildMemoryV2Addon).not.toHaveBeenCalled();
+        expect(buildSearchConversationsAddon).not.toHaveBeenCalled();
     });
 
     it('terminates a running worker immediately on abort', async () => {
@@ -148,28 +150,22 @@ describe('production job gate owner runtime', () => {
         controller.abort(new Error('Job edited'));
         expect(workerSignal?.aborted).toBe(true);
         await rejection;
-        expect(dispose).toHaveBeenCalledOnce();
         expect(router.createAggregateQueueFacade().getAll()).toHaveLength(0);
     });
 
-    it('cancels pending owner-tool assembly and disposes late resources without starting a worker', async () => {
+    it('cancels during owner-tool assembly without starting a worker', async () => {
         let entered!: () => void;
         const started = new Promise<void>(resolve => { entered = resolve; });
-        let release!: () => void;
-        const assembly = new Promise<void>(resolve => { release = resolve; });
-        vi.mocked(buildMemoryV2Addon).mockImplementationOnce(async () => {
-            entered();
-            await assembly;
-            return { tools: [defineTool('owner_tool', { handler })], suffix: '', excludedBuiltinTools: [], dispose };
-        });
         const controller = new AbortController();
+        vi.mocked(buildSearchConversationsAddon).mockImplementationOnce(() => {
+            entered();
+            controller.abort(new Error('Server shutting down'));
+            return { tools: [defineTool('owner_tool', { handler })], suffix: '' };
+        });
         const pending = run('return await tools.owner_tool({});', null, controller.signal);
         const rejection = expect(pending).rejects.toBeDefined();
         await started;
-        controller.abort(new Error('Server shutting down'));
-        release();
         await rejection;
         expect(handler).not.toHaveBeenCalled();
-        expect(dispose).toHaveBeenCalledOnce();
     });
 });

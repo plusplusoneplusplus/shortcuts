@@ -12,7 +12,6 @@ import * as path from 'path';
 import {
     validatePerRepoPreferences,
     readEffectiveDisabledLlmTools,
-    writePreferences,
     readRepoPreferences,
     writeRepoPreferences,
 } from '../../../src/server/preferences-handler';
@@ -158,24 +157,20 @@ describe('readEffectiveDisabledLlmTools', () => {
         expect(readEffectiveDisabledLlmTools(tmpDir, wsId)).toEqual([]);
     });
 
-    it('uses defaults for an unset tool preference even with enabled memory scopes', () => {
-        writePreferences(tmpDir, { global: { memoryV2: { enabled: true } } });
-        writeRepoPreferences(tmpDir, wsId, { memoryV2: { enabled: true } });
+    it('uses defaults for an unset tool preference', () => {
+        writeRepoPreferences(tmpDir, wsId, { filesViewMode: 'tree' });
 
-        expect(readEffectiveDisabledLlmTools(tmpDir, wsId)).toContain('save_memory');
-        expect(readEffectiveDisabledLlmTools(tmpDir, wsId)).toContain('recall_memory');
+        expect(readEffectiveDisabledLlmTools(tmpDir, wsId)).toContain('tavily_web_search');
+        expect(readEffectiveDisabledLlmTools(tmpDir, wsId)).toContain('sentinel_jobs');
         expect(readRepoPreferences(tmpDir, wsId).disabledLlmTools).toBeUndefined();
     });
 
-    it('isolates explicit tool choices from other workspaces and memory scopes', () => {
-        writePreferences(tmpDir, { global: { memoryV2: { enabled: true } } });
-        writeRepoPreferences(tmpDir, wsId, { disabledLlmTools: ['recall_memory'] });
-        writeRepoPreferences(tmpDir, 'other', {
-            disabledLlmTools: ['save_memory'], memoryV2: { enabled: false },
-        });
+    it('isolates explicit tool choices from other workspaces', () => {
+        writeRepoPreferences(tmpDir, wsId, { disabledLlmTools: ['sentinel_jobs'] });
+        writeRepoPreferences(tmpDir, 'other', { disabledLlmTools: ['tavily_web_search'] });
 
-        expect(readEffectiveDisabledLlmTools(tmpDir, wsId)).toEqual(['recall_memory']);
-        expect(readEffectiveDisabledLlmTools(tmpDir, 'other')).toEqual(['save_memory']);
+        expect(readEffectiveDisabledLlmTools(tmpDir, wsId)).toEqual(['sentinel_jobs']);
+        expect(readEffectiveDisabledLlmTools(tmpDir, 'other')).toEqual(['tavily_web_search']);
         expect(readEffectiveDisabledLlmTools(tmpDir, 'fresh')).toEqual(getEffectiveDefaultDisabledTools());
         expect(readRepoPreferences(tmpDir, 'fresh')).toEqual({});
     });

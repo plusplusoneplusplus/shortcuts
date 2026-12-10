@@ -397,7 +397,6 @@ describe('Admin Handler', () => {
             const body = JSON.parse(res.body);
             expect(Object.keys(body).sort()).toEqual([
                 'follow-up-suggestions',
-                'memory-security-patterns',
                 'plan-generation',
                 'read-only-mode',
                 'skill-prompt-wrapper',

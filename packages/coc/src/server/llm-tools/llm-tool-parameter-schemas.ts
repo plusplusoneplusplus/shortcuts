@@ -129,24 +129,6 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         },
         required: ['questions'],
     },
-    save_memory: {
-        type: 'object',
-        properties: {
-            content: { type: 'string' },
-            importance: { type: 'number' },
-            tags: { type: 'array', items: { type: 'string' } },
-            target: { type: 'string' },
-        },
-        required: ['content'],
-    },
-    recall_memory: {
-        type: 'object',
-        properties: {
-            query: { type: 'string' },
-            limit: { type: 'number' },
-        },
-        required: ['query'],
-    },
     scheduleWakeup: {
         type: 'object',
         properties: {

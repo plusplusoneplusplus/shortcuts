@@ -25,7 +25,7 @@ describe('run_tool_script in buildChatToolBundle', () => {
     function build(overrides: Partial<ChatToolBundleOptions> = {}) {
         return buildChatToolBundle({
             dataDir: tmpDir,
-            store: { searchConversations: vi.fn(async () => ({ results: [{ processId: 'p1' }], total: 1 })) } as any,
+            store: { searchConversations: vi.fn(async () => ({ results: [{ processId: 'p1', title: 'Chat', snippet: 'x' }], total: 1 })) } as any,
             workspaceId: WS,
             processId: 'proc-1',
             followUpSuggestions: { enabled: true, count: 3 },
@@ -38,10 +38,6 @@ describe('run_tool_script in buildChatToolBundle', () => {
         });
     }
 
-    const memoryV2 = () => ({
-        tools: [{ name: 'recall_memory', description: 'recall', handler: vi.fn(async () => ({ facts: ['a'] })) }] as never,
-        suffix: '', excludedBuiltinTools: [], dispose: vi.fn(),
-    });
     const names = (bundle: { tools: Tool<any>[] }) => bundle.tools.map(t => t.name);
     const scriptTool = (bundle: { tools: Tool<any>[] }) => bundle.tools.find(t => t.name === 'run_tool_script');
     const invocation = { sessionId: 's', toolCallId: 'script-call', toolName: 'run_tool_script', arguments: {} };
@@ -98,16 +94,17 @@ describe('run_tool_script in buildChatToolBundle', () => {
 
     it('runs scriptable tools and reports nested events under the script call', async () => {
         const events: ToolEvent[] = [];
-        const tool = scriptTool(build({ memoryV2: memoryV2(), onNestedToolEvent: e => events.push(e) }))!;
+        const tool = scriptTool(build({ onNestedToolEvent: e => events.push(e) }))!;
         const result = await tool.handler!({
-            code: `const r = await tools.recall_memory({ query: 'x' }); return r.facts;`,
+            code: `await tools.search_conversations({ query: 'x' }); return ['a'];`,
         }, invocation);
-        expect(JSON.parse(result as string)).toEqual({
-            result: ['a'], logs: [], calls: [{ name: 'recall_memory', ok: true }], callCount: 1,
+        const text = typeof result === 'string' ? result : (result as { textResultForLlm: string }).textResultForLlm;
+        expect(JSON.parse(text)).toEqual({
+            result: ['a'], logs: [], calls: [{ name: 'search_conversations', ok: true }], callCount: 1,
         });
         expect(events.map(e => `${e.type}:${e.toolName}:${e.parentToolCallId}`)).toEqual([
-            'tool-start:recall_memory:script-call',
-            'tool-complete:recall_memory:script-call',
+            'tool-start:search_conversations:script-call',
+            'tool-complete:search_conversations:script-call',
         ]);
     });
 
@@ -119,14 +116,14 @@ describe('run_tool_script in buildChatToolBundle', () => {
     });
 
     it('routes a script call to an approval-gated tool through the gate', async () => {
-        writeRepoPreferences(tmpDir, WS, { disabledLlmTools: [], approvalRequiredLlmTools: ['recall_memory'] });
+        writeRepoPreferences(tmpDir, WS, { disabledLlmTools: [], approvalRequiredLlmTools: ['search_conversations'] });
         const records: LlmToolApprovalRecord[] = [];
         const events: ToolEvent[] = [];
         const tool = scriptTool(build({
-            memoryV2: memoryV2(), onLlmToolApprovalDecision: r => records.push(r), onNestedToolEvent: e => events.push(e),
+            onLlmToolApprovalDecision: r => records.push(r), onNestedToolEvent: e => events.push(e),
         }))!;
-        await tool.handler!({ code: `await tools.recall_memory({ query: 'x' });` }, invocation);
-        expect(records).toEqual([{ toolName: 'recall_memory', toolCallId: events[0].toolCallId, outcome: 'auto-allowed' }]);
+        await tool.handler!({ code: `await tools.search_conversations({ query: 'x' });` }, invocation);
+        expect(records).toEqual([{ toolName: 'search_conversations', toolCallId: events[0].toolCallId, outcome: 'auto-allowed' }]);
     });
 
     it('can itself be approval-gated', () => {

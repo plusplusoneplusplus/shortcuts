@@ -1491,8 +1491,8 @@ describe('parseSettingsSection', () => {
         expect(parseSettingsSection('#repos/r1/settings/instructions')).toBe('instructions');
     });
 
-    it('returns "memory" for #repos/r1/settings/memory', () => {
-        expect(parseSettingsSection('#repos/r1/settings/memory')).toBe('memory');
+    it('returns default "info" for the removed memory settings section', () => {
+        expect(parseSettingsSection('#repos/r1/settings/memory')).toBe('info');
     });
 
     it('returns "run-script-template" for #repos/r1/settings/run-script-template', () => {
@@ -1543,8 +1543,8 @@ describe('VALID_SETTINGS_SECTIONS', () => {
         expect(VALID_SETTINGS_SECTIONS.has('instructions')).toBe(true);
     });
 
-    it('includes "memory"', () => {
-        expect(VALID_SETTINGS_SECTIONS.has('memory')).toBe(true);
+    it('does not include the removed "memory" section', () => {
+        expect(VALID_SETTINGS_SECTIONS.has('memory' as never)).toBe(false);
     });
 
     it('includes "run-script-template"', () => {
@@ -1640,44 +1640,6 @@ describe('settings section hash routing', () => {
 
     it('settings is in VALID_REPO_SUB_TABS', () => {
         expect(VALID_REPO_SUB_TABS.has('settings')).toBe(true);
-    });
-});
-
-// ─── memory sub-tab deep-link parsing ───────────────────────────
-
-describe('memory sub-tab deep-link parsing', () => {
-    function parseMemorySubTab(rawHash: string): string | null {
-        const hash = rawHash.replace(/^#/, '');
-        const parts = hash.split('/');
-        if (parts[0] !== 'memory') return null;
-        if (parts.length >= 2 && (parts[1] === 'bounded' || parts[1] === 'config' || parts[1] === 'files')) {
-            return parts[1];
-        }
-        return null;
-    }
-
-    it('returns "bounded" for #memory/bounded', () => {
-        expect(parseMemorySubTab('#memory/bounded')).toBe('bounded');
-    });
-
-    it('returns "config" for #memory/config', () => {
-        expect(parseMemorySubTab('#memory/config')).toBe('config');
-    });
-
-    it('returns "files" for #memory/files', () => {
-        expect(parseMemorySubTab('#memory/files')).toBe('files');
-    });
-
-    it('returns null for #memory (no sub-tab)', () => {
-        expect(parseMemorySubTab('#memory')).toBeNull();
-    });
-
-    it('returns null for #memory/unknown', () => {
-        expect(parseMemorySubTab('#memory/unknown')).toBeNull();
-    });
-
-    it('returns null for non-memory hash', () => {
-        expect(parseMemorySubTab('#repos/my-repo')).toBeNull();
     });
 });
 

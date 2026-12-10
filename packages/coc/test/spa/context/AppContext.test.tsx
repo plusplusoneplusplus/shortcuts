@@ -46,7 +46,6 @@ function makeState(overrides: Partial<AppContextState> = {}): AppContextState {
         selectedNotePath: null,
         conversationCache: {},
         wsStatus: 'closed',
-        activeMemorySubTab: 'bounded',
         activeSkillsSubTab: 'installed',
         repoTabState: {},
         repoRouteState: {},

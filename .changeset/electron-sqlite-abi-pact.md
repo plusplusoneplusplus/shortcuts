@@ -1,5 +1,4 @@
 ---
-"@plusplusoneplusplus/coc-memory": minor
 "@plusplusoneplusplus/forge": minor
 ---
 

@@ -32,7 +32,6 @@ spa/client/react/
 │   ├── canvas/    # CanvasPanel, CopilotExtensionCanvasView, KustoView/KustoChart
 │   ├── chat/      # ChatDetail, ChatListPane, ConversationArea, ImportCopilotChatDialog (flag `nativeCliSessions`: toolbar icon next to New chat)
 │   ├── dreams/    # Workspace Dreams review panel
-│   ├── memory/    # Memory V2 route
 │   ├── native-copilot-sessions/   # Read-only CLI session view and chat importer support
 │   ├── notes/     # NoteEditor, Mermaid zoom/pan, sidebar
 │   ├── pull-requests/             # PR dashboard, BatchCommandPanel
@@ -1469,7 +1468,7 @@ session ID, phase, and ordered child process IDs).
 ## coc-client integration
 
 The SPA consumes `@plusplusoneplusplus/coc-client` for typed REST transport. Domains:
-admin, processes, queue, schedules, tasks, notes, workflows, memory, memoryV2,
+admin, processes, queue, schedules, tasks, notes, workflows, memory,
 skills, preferences, seen-state, work-items, agentProviders, git. The git domain covers
 commit/diff/branch helpers, operation history, the patch-transfer export/apply methods
 behind cross-clone cherry-pick, and the worktree-execution `listWorktrees` /

@@ -88,7 +88,6 @@ const SkillsView = lazy(() => import('../features/skills/SkillsView').then(m => 
 const LogsView = lazy(() => import('../features/logs/LogsView').then(m => ({ default: m.LogsView })));
 const UsageStatsView = lazy(() => import('../features/stats/UsageStatsView').then(m => ({ default: m.UsageStatsView })));
 const ServersView = lazy(() => import('../features/servers/ServersView').then(m => ({ default: m.ServersView })));
-const MemoryV2Panel = lazy(() => import('../features/memory/MemoryV2Panel').then(m => ({ default: m.MemoryV2Panel })));
 const ProviderModelsSection = lazy(() => import('../features/models/ProviderModelsSection').then(m => ({ default: m.ProviderModelsSection })));
 const DreamsView = lazy(() => import('../features/dreams/DreamsView').then(m => ({ default: m.DreamsView })));
 
@@ -547,15 +546,6 @@ export function AdminPanel() {
                     {isToolEmbedded && activeToolItem ? (
                         <div className="ar-tool-embed" data-testid={`admin-tool-embed-${activeToolItem.tab}`}>
                             <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>
-                                {activeToolItem.tab === 'memory' && <MemoryV2Panel
-                                    initialScopeId={state.activeMemoryScopeId}
-                                    initialTab={state.activeMemorySubTab}
-                                    onInitialScopeConsumed={() => {
-                                        if (state.activeMemoryScopeId !== null) {
-                                            dispatch({ type: 'SET_MEMORY_SCOPE', scopeId: null });
-                                        }
-                                    }}
-                                />}
                                 {activeToolItem.tab === 'skills' && <SkillsView />}
                                 {activeToolItem.tab === 'dreams-admin' && <DreamsView
                                     config={dreams.dreamsForm}

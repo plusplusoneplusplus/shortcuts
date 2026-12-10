@@ -75,7 +75,6 @@ import { registerCanvasRoutes } from '../canvas/canvas-routes';
 import { registerCanvasExtensionRoutes } from '../canvas-extensions/routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
 import { registerMemoryRoutes } from '../memory/memory-routes';
-import { registerMemoryV2Routes } from '../memory/memory-v2-routes';
 import { registerRepoRoutes } from '../repos/repo-routes';
 import { registerInstructionRoutes } from '../skills/instruction-handler';
 import { registerProviderRoutes } from '../providers/provider-routes';
@@ -1303,8 +1302,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     }
 
     registerMemoryRoutes(routes, dataDir);
-
-    registerMemoryV2Routes(routes, dataDir, store);
 
     registerLogsRoutes(routes);
     registerInstructionRoutes(routes, store);

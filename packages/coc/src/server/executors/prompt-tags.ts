@@ -3,12 +3,10 @@
  *
  * Tagging makes each block self-delimiting and individually addressable by the
  * model, matching the convention already used elsewhere in the assembled system
- * prompt (`<memory_snapshot>`, `<recalled_memory>`, `<selected_skills>`,
- * `<admin-global-system-prompt>`). Tag names use `snake_case` to match those.
+ * prompt (`<selected_skills>`, `<admin-global-system-prompt>`). Tag names use `snake_case` to match those.
  *
  * This is a leaf module with no local imports so any prompt-assembly file can
- * use it without risking a circular dependency (notably `prompt-builder.ts`
- * re-exports from `memory-v2-addon.ts`, and both consume these helpers).
+ * use it without risking a circular dependency.
  */
 
 /** Wrap `body` in a `<tag>…</tag>` block on its own lines. */

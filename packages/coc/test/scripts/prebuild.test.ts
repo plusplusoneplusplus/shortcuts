@@ -62,7 +62,7 @@ describe('prebuild script', () => {
     it('orders build:packages for every workspace without a prebuild hook', () => {
         // CI runs `npm run build:packages`. A workspace with its own `prebuild`
         // hook builds its dependencies itself, so the root script's order does
-        // not have to be right for it — `forge` is built before `coc-memory`
+        // not have to be right for it — `forge` is built before `coc-client`
         // there and always has been. A workspace *without* one, `coc-agent-sdk`
         // above all, reaches its `tsc` with only what the root script has
         // already built, so for those the order is the whole guarantee.
@@ -125,12 +125,6 @@ describe('prebuild script', () => {
             {
                 command: 'npm-test',
                 args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-workflow'],
-                cwd: '/repo/root',
-                shell: undefined,
-            },
-            {
-                command: 'npm-test',
-                args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-memory'],
                 cwd: '/repo/root',
                 shell: undefined,
             },
@@ -206,12 +200,6 @@ describe('prebuild script', () => {
             {
                 command: 'npm.cmd',
                 args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-workflow'],
-                cwd: '/repo/root',
-                shell: true,
-            },
-            {
-                command: 'npm.cmd',
-                args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-memory'],
                 cwd: '/repo/root',
                 shell: true,
             },

@@ -46,7 +46,6 @@ describe('appReducer – myWorkExcludedTypes', () => {
         selectedNotePath: null,
         conversationCache: {},
         wsStatus: 'connecting' as const,
-        activeMemorySubTab: 'bounded' as const,
         activeSkillsSubTab: 'installed' as const,
         activeAdminSubTab: 'storage' as const,
         adminDbTable: null,

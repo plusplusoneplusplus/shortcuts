@@ -86,7 +86,7 @@ afterEach(() => {
 describe('adminDialogRoute (pure)', () => {
     it('claims admin plus every tool route the admin shell embeds', () => {
         expect([...ADMIN_SHELL_TABS].sort()).toEqual(
-            ['admin', 'dreams-admin', 'logs', 'memory', 'servers', 'skills', 'stats'],
+            ['admin', 'dreams-admin', 'logs', 'servers', 'skills', 'stats'],
         );
     });
 
@@ -166,7 +166,7 @@ describe('admin dialog routing', () => {
     it('every admin-shell tool hash opens the dialog over the page', () => {
         const { getByTestId, unmount } = renderWithProviders(<Harness />);
 
-        for (const hash of ['#memory', '#skills', '#logs', '#stats', '#servers', '#dreams-admin']) {
+        for (const hash of ['#skills', '#logs', '#stats', '#servers', '#dreams-admin']) {
             setHash(hash);
             expect(document.getElementById('admin-dialog'), `${hash} should open the dialog`).not.toBeNull();
             expect(getByTestId('repos-view-stub')).toBeTruthy();

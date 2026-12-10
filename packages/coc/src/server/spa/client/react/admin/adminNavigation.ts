@@ -138,7 +138,6 @@ export interface ToolNavItem {
     description: string;
 }
 export const ALL_TOOL_NAV_ITEMS: ToolNavItem[] = [
-    { id: 'memory-toggle', tab: 'memory', label: 'Memory', icon: '◈', description: 'View and manage global and workspace memory facts, reviews, and episodes.' },
     { id: 'skills-toggle', tab: 'skills', label: 'Skills', icon: '⚡', description: 'Install, configure, and inspect agent skills surfaced to the assistant.' },
     { id: 'dreams-admin-toggle', tab: 'dreams-admin', label: 'Dreams', icon: '☾', description: 'Enable Dreams, tune the idle-reflection schedule and defaults, and watch provider activity.' },
     { id: 'logs-toggle', tab: 'logs', label: 'Logs', icon: '📋', description: 'Live and historical server logs streamed via SSE.' },
@@ -146,7 +145,6 @@ export const ALL_TOOL_NAV_ITEMS: ToolNavItem[] = [
     { id: 'servers-toggle', tab: 'servers', label: 'Servers', icon: '🖥', description: 'Browse running CoC server instances and their health.' },
 ];
 export const TOOL_TAB_GROUP_LABELS: Partial<Record<DashboardTab, string>> = {
-    memory: 'Knowledge',
     skills: 'Knowledge',
     'dreams-admin': 'Knowledge',
     servers: 'Configure',
@@ -262,7 +260,6 @@ export function buildAdminNavGroups({ isContainer, serversEnabled }: AdminNavCon
         {
             label: 'Knowledge',
             items: [
-                toolNavItem('memory'),
                 toolNavItem('skills'),
                 toolNavItem('dreams-admin'),
             ],

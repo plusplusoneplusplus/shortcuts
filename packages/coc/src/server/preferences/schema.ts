@@ -144,23 +144,6 @@ const stringRecordSchema = z.record(z.string(), z.unknown()).transform(rec => {
     return Object.keys(out).length > 0 ? out : undefined;
 });
 
-/**
- * Schema for the redesigned coc-memory v2 per-workspace preferences.
- *
- * - `enabled`  — master switch for the new memory feature (default: false).
- * - `isolated` — when true, this workspace uses its own isolated store and
- *                never reads/writes global memory. Defaults to false (global).
- * - `frozenSnapshotLimit` — how many top-importance facts to inject as the
- *                           frozen system-prompt snapshot (default: 10).
- * - `recallLimit` — how many per-turn recalled facts to inject (default: 5).
- */
-const MemoryV2Schema = z.object({
-    enabled: z.boolean(),
-    isolated: z.boolean().optional().catch(undefined),
-    frozenSnapshotLimit: z.number().int().min(1).max(50).optional().catch(undefined),
-    recallLimit: z.number().int().min(1).max(20).optional().catch(undefined),
-}).strip();
-
 const NotesGitAutoCommitSchema = z.object({
     enabled: z.boolean(),
     intervalMs: z.number().int().min(1).optional().catch(undefined),
@@ -298,7 +281,6 @@ export const PerRepoPreferencesSchema = z.object({
         )
         .optional(),
     filesViewMode: z.enum(['flat', 'tree']).optional(),
-    memoryV2: MemoryV2Schema.optional(),
     notesGit: NotesGitSchema.optional().catch(undefined),
     activityFilters: ActivityFiltersSchema.optional(),
     disabledLlmTools: z.array(z.unknown())
@@ -371,12 +353,6 @@ const LinkHandlersSchema = z.record(z.string(), z.unknown()).transform(rec => {
 const HtmlEmbedSchema = z.object({
     enabled: z.boolean(),
 }).strip();
-
-const GlobalMemoryV2Schema = z.object({
-    enabled: z.boolean().optional().catch(undefined),
-    frozenSnapshotLimit: z.number().int().min(1).max(50).optional().catch(undefined),
-    recallLimit: z.number().int().min(1).max(20).optional().catch(undefined),
-}).strip().transform(dropIfEmpty);
 
 const PromptAutocompleteAiSchema = z.object({
     enabled: z.boolean().optional().catch(undefined),
@@ -475,8 +451,6 @@ export const GlobalPreferencesSchema = z.object({
     htmlEmbed: HtmlEmbedSchema.optional().catch(undefined),
     /** Inline ghost-text autocomplete for the Queue Task and follow-up inputs. */
     promptAutocomplete: PromptAutocompleteSchema.optional().catch(undefined),
-    /** Global Memory V2 settings — independent of any workspace scope. */
-    memoryV2: GlobalMemoryV2Schema.optional().catch(undefined),
 }).strip();
 
 /** Global (cross-repo) UI preferences — derived from GlobalPreferencesSchema. */

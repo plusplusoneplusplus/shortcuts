@@ -18,7 +18,6 @@ import {
     useAdminServer,
 } from '../../../../src/server/spa/client/react/admin/adminTarget';
 import { getSpaCocClient, getSpaCocClientErrorMessage, resetSpaCocClientForTests } from '../../../../src/server/spa/client/react/api/cocClient';
-import { useMemoryV2Api } from '../../../../src/server/spa/client/react/features/memory/memoryV2Api';
 import { registerCloneBaseUrls } from '../../../../src/server/spa/client/react/repos/cloneRegistry';
 import { LogsView } from '../../../../src/server/spa/client/react/features/logs/LogsView';
 import { BrowserApprovedSites } from '../../../../src/server/spa/client/react/admin/BrowserApprovedSites';
@@ -244,20 +243,6 @@ describe('AC-02 routing and ownership', () => {
         const writes = calls.filter(c => c.method === 'PUT');
         expect(writes.map(c => c.url)).toEqual([`${B}/api/admin/config`]);
         expect(calls.some(c => c.url.startsWith(A))).toBe(false);
-    });
-
-    it('sends workspace-scoped memory writes to the target even when a local clone shares the workspace id', async () => {
-        registerCloneBaseUrls([{ workspaceId: 'ws-shared', baseUrl: 'http://127.0.0.1:5999' }] as any);
-        let api: ReturnType<typeof useMemoryV2Api> | undefined;
-        function MemoryProbe() { api = useMemoryV2Api(); return null; }
-        routes[`PATCH ${A}/api/workspaces/ws-shared/preferences`] = () => ({});
-        render(<Shell><ConfigProbe /><MemoryProbe /></Shell>);
-        await selectMachine('server:a');
-        await screen.findByText('remote-a|remote');
-        await act(async () => { await api!.enableWorkspaceScope('ws-shared').catch(() => undefined); });
-        const prefs = calls.filter(c => c.url.includes('/workspaces/ws-shared/'));
-        expect(prefs.length).toBeGreaterThan(0);
-        expect(prefs.every(c => c.url.startsWith(`${A}/api/`))).toBe(true);
     });
 
     it('takes capability metadata from the selected server', async () => {

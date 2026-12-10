@@ -200,10 +200,8 @@ the registry entry; offline, removed, unreachable and mismatched targets show an
 unavailable panel with Retry and never fall back locally. Network errors on a
 ready remote show a banner, keep drafts and refuse writes until Retry re-checks
 the same target. Remote saves skip local side effects (`applyRuntimeConfigPatch`,
-display-setting invalidation, onboarding, reload after restart). Memory uses
-`useMemoryV2Api()` so workspace writes stay on the target, provider-model hooks take an
-owner `{ baseUrl, client }`, the Servers view edits the target's registry, and
-memory process links are disabled for remote targets.
+display-setting invalidation, onboarding, reload after restart). Provider-model hooks take an
+owner `{ baseUrl, client }`, and the Servers view edits the target's registry.
 
 Ownership: config/features, preferences, AI provider routing/models/effort tiers,
 provider credentials, prompts, Teams/WhatsApp (including OAuth polling), memory,

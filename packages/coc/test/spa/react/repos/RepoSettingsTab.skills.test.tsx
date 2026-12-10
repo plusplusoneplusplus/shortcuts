@@ -269,7 +269,7 @@ describe('RepoSettingsTab redesigned sidebar', () => {
         mockClient.workspaces.updateInstruction.mockRejectedValueOnce(new Error('Save rejected')).mockResolvedValueOnce({});
         location.hash = '#repos/ws-1/chats';
         await act(async () => { await renderSettingsTab({ panel, initialSection: 'instructions' }); });
-        for (const section of ['info', 'preferences', 'tasks', 'notes', 'language-servers', 'mcp', 'skills', 'llm-tools', 'instructions', 'memory']) {
+        for (const section of ['info', 'preferences', 'tasks', 'notes', 'language-servers', 'mcp', 'skills', 'llm-tools', 'instructions']) {
             expect(screen.getByTestId(`nav-item-${section}`)).toBeTruthy();
         }
         const input = await screen.findByTestId('instr-textarea-base');
