@@ -557,6 +557,46 @@ export const CONFIG_SPEC = {
             },
         }),
     },
+    /** Voice dictation in the chat composer, transcribed on this machine. Disabled by default. */
+    voice: {
+        enabled: bool({
+            default: false, runtime: 'live', runtimeFlag: 'voiceDictationEnabled',
+            ui: {
+                tab: 'appearance', group: 'uiChat', order: 90, label: 'Voice dictation', badge: 'experimental',
+                hint: 'Mic button in the chat composer. Audio is transcribed locally by whisper.cpp (or a running Foundry Local) and never leaves this machine. Disabled by default.',
+                testId: 'toggle-voice-dictation-enabled',
+            },
+        }),
+        engine: enumOf({
+            values: ['whisper-cpp', 'foundry-local'] as const, default: 'whisper-cpp', runtime: 'live',
+            ui: {
+                tab: 'appearance', group: 'uiChat', order: 91, label: 'Voice transcription engine',
+                hint: 'whisper.cpp runs the whisper-cli binary (install: brew install whisper-cpp). Foundry Local uses its local service on localhost.',
+                dependsOn: 'voice.enabled', testId: 'select-voice-engine',
+                control: { type: 'select', options: [{ value: 'whisper-cpp', label: 'whisper.cpp' }, { value: 'foundry-local', label: 'Foundry Local' }] },
+            },
+        }),
+        model: enumOf({
+            values: ['tiny.en', 'base.en', 'small.en', 'tiny', 'base', 'small'] as const, default: 'base.en', runtime: 'live',
+            ui: {
+                tab: 'appearance', group: 'uiChat', order: 92, label: 'whisper.cpp model',
+                hint: 'Downloaded once into the CoC data folder on first use. .en models are English-only and faster; small is the most accurate.',
+                dependsOn: 'voice.enabled', testId: 'select-voice-model',
+                control: {
+                    type: 'select', options: [
+                        { value: 'tiny.en', label: 'tiny.en (75 MB)' }, { value: 'base.en', label: 'base.en (142 MB)' }, { value: 'small.en', label: 'small.en (466 MB)' },
+                        { value: 'tiny', label: 'tiny, multilingual (75 MB)' }, { value: 'base', label: 'base, multilingual (142 MB)' }, { value: 'small', label: 'small, multilingual (466 MB)' },
+                    ],
+                },
+            },
+        }),
+        /** Path to whisper-cli when it is not on PATH or in /opt/homebrew/bin, /usr/local/bin. */
+        whisperPath: str({ default: undefined }),
+        /** Spoken language for multilingual models ('auto' detects). */
+        language: str({ default: 'auto' }),
+        /** Foundry Local model id or alias to transcribe with. */
+        foundryModel: str({ default: 'whisper-tiny' }),
+    },
     /** Excalidraw diagram support. Disabled by default. */
     excalidraw: {
         enabled: bool({

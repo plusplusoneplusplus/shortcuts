@@ -135,6 +135,7 @@ vi.mock('../../../../src/server/spa/client/react/contexts/ReposContext', () => (
 
 vi.mock('../../../../src/server/spa/client/react/utils/config', () => ({
     isContainerMode: () => false,
+    isVoiceDictationEnabled: () => false,
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),
     getFeatureValue: () => mockSentinelEnabled.value,

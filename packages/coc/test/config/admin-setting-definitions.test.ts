@@ -1160,6 +1160,9 @@ describe('feature toggle settings-tab placement', () => {
         'features.sentinelDesktopMirror': 'sentinel',
         // Appearance — every UI-only preference and feature toggle
         'features.composerWordHint': 'appearance',
+        'voice.enabled': 'appearance',
+        'voice.engine': 'appearance',
+        'voice.model': 'appearance',
         'features.chatFolders': 'appearance',
         'features.repoGroupAggregatedChats': 'appearance',
         'features.sentinelResultCards': 'appearance',
@@ -1307,6 +1310,9 @@ describe('feature toggle settings-tab placement', () => {
             'features.sentinelResultCards',
             'features.commitChatLens',
             'features.commitChatLensDormantMode',
+            'voice.enabled',
+            'voice.engine',
+            'voice.model',
         ]);
         expect(FEATURE_CARD_GROUPS.filter(g => ['uiGeneral', 'uiChat', 'editorFiles'].includes(g.id)).map(g => g.heading))
             .toEqual(['Layout & Navigation', 'Chat Interface', 'Editors & Files']);

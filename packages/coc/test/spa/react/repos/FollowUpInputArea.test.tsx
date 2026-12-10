@@ -54,6 +54,7 @@ vi.mock('../../../../src/server/spa/client/react/utils/config', () => ({
     getFeatureValue: () => false,
     isBrowserControlEnabled: () => mockBrowserEnabled.value,
     isComposerWordHintEnabled: () => false,
+    isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => mockRalphEnabled.value,
     isForEachEnabled: () => mockForEachEnabled.value,

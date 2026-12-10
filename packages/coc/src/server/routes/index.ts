@@ -55,6 +55,7 @@ import { registerTaskGenerationRoutes } from '../tasks/task-generation-handler';
 import { registerPromptRoutes } from '../prompts/prompt-handler';
 import { registerLanguageServerRoutes } from '../language-servers';
 import { readRepoPreferences, registerPreferencesRoutes } from '../preferences-handler';
+import { registerVoiceRoutes } from '../voice/voice-routes';
 import { registerAdminRoutes } from '../admin/admin-handler';
 import { registerTaskCommentsRoutes } from '../tasks/comments/task-comments-handler';
 import { registerDiffCommentsRoutes } from '../tasks/comments/diff-comments-handler';
@@ -1110,6 +1111,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerReplicateApplyRoutes(routes, store);
     registerPromptRoutes(routes, store);
+    registerVoiceRoutes(routes, {
+        dataDir,
+        getConfig: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.voice,
+    });
     registerPreferencesRoutes(
         routes,
         dataDir,

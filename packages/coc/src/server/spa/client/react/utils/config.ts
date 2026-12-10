@@ -135,6 +135,8 @@ interface DashboardConfig {
     schedulerDelayHintEnabled?: boolean;
     /** Whether chat composers show the client-side English word hint. Default true. */
     composerWordHintEnabled?: boolean;
+    /** Whether chat composers show the local voice dictation mic button. Default false. */
+    voiceDictationEnabled?: boolean;
     /** Whether the File Explorer shows VS Code-style multiple editor tabs. Default true. */
     explorerEditorTabsEnabled?: boolean;
     /** Whether unified right-panel Markdown file tabs offer a rendered preview. Default true. */
@@ -741,6 +743,11 @@ export function isRepoGroupAggregatedChatsEnabled(): boolean {
  */
 export function isComposerWordHintEnabled(): boolean {
     return getConfig().composerWordHintEnabled !== false;
+}
+
+/** Returns true when chat composers show the voice dictation mic button (`voice.enabled`, default off). */
+export function isVoiceDictationEnabled(): boolean {
+    return getConfig().voiceDictationEnabled === true;
 }
 
 /**
