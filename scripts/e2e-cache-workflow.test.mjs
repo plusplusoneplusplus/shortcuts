@@ -4,9 +4,8 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-
-const ciWorkflow = fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url));
+import { dump } from "js-yaml";
+import { expandedSteps, loadWorkflow } from "./ci/workflow.mjs";
 
 // actions/cache picks its archive format from what the job can run: zstd when
 // the `zstd` binary is on PATH, gzip otherwise. That choice is baked into the
@@ -18,47 +17,29 @@ const ciWorkflow = fileURLToPath(new URL("../.github/workflows/ci.yml", import.m
 // timeout-minutes, and any slow archive.ubuntu.com mirror failed all shards.
 // So: a containerised job that caches must install zstd before it caches.
 
-function parseJobs() {
-    const lines = readFileSync(ciWorkflow, "utf8").split(/\r?\n/);
-    const jobs = new Map();
-    let current = null;
-    for (const line of lines) {
-        const jobHeader = /^ {2}([\w-]+):\s*$/.exec(line);
-        if (jobHeader) {
-            current = { name: jobHeader[1], lines: [] };
-            jobs.set(current.name, current);
-            continue;
-        }
-        if (current && line.trim() !== "" && !/^ {2,}/.test(line)) current = null;
-        if (current) current.lines.push(line);
-    }
-    return [...jobs.values()];
+// Each job with its local composite actions expanded; steps are rendered as
+// YAML so the checks below read the commands that actually run.
+const jobs = Object.entries(loadWorkflow().jobs).map(([name, job]) => ({
+    name,
+    container: Boolean(job.container),
+    steps: expandedSteps(job).map((step) => ({ step, text: dump([step], { lineWidth: -1 }) })),
+}));
+const parseSteps = (job) => job.steps.map(({ text }) => text);
+/** The `run` script of the first step in `jobName` whose name matches. */
+function runOf(jobName, name) {
+    const found = jobs.find((job) => job.name === jobName).steps.find(({ step }) => name.test(step.name ?? ""));
+    assert.ok(found, `${jobName} has no step matching ${name}`);
+    return found.step.run;
 }
+const containerJobs = jobs.filter((job) => job.container);
 
-// Steps are the `- ` entries under `steps:`; everything indented past the dash
-// belongs to the step that opened it.
-function parseSteps(job) {
-    const steps = [];
-    let inSteps = false;
-    let current = null;
-    for (const line of job.lines) {
-        if (/^ {4}steps:\s*$/.test(line)) {
-            inSteps = true;
-            continue;
-        }
-        if (!inSteps) continue;
-        if (/^ {6}- /.test(line)) {
-            current = [];
-            steps.push(current);
-        }
-        if (current) current.push(line);
-    }
-    return steps.map((step) => step.join("\n"));
-}
-
-const containerJobs = parseJobs().filter((job) =>
-    job.lines.some((line) => /^ {4}container:/.test(line)),
-);
+// Cache keys a host-runner job also uses. Only those entries cross the
+// container boundary; a cache that one container job alone reads and writes
+// (coc-native's binaries) stays on a single archive format either way.
+const isCache = (step) => /^actions\/cache@/.test(step.uses ?? "");
+const hostKeys = new Set(jobs.filter((job) => !job.container)
+    .flatMap((job) => job.steps.filter(({ step }) => isCache(step)).map(({ step }) => step.with.key)));
+const sharedCacheStep = (job) => job.steps.findIndex(({ step }) => isCache(step) && hostKeys.has(step.with.key));
 
 test("ci.yml exposes container jobs to scan", () => {
     assert.ok(containerJobs.length > 0, "expected at least one container job in ci.yml");
@@ -67,7 +48,7 @@ test("ci.yml exposes container jobs to scan", () => {
 test("container jobs install zstd before restoring any actions/cache entry", () => {
     for (const job of containerJobs) {
         const steps = parseSteps(job);
-        const cacheStep = steps.findIndex((step) => /uses:\s*actions\/cache@/.test(step));
+        const cacheStep = sharedCacheStep(job);
         if (cacheStep === -1) continue;
 
         const zstdStep = steps.findIndex((step) => /\bzstd\b/.test(step));
@@ -86,11 +67,11 @@ test("container jobs install zstd before restoring any actions/cache entry", () 
 test("container jobs install zstd before setup-node primes its npm cache", () => {
     for (const job of containerJobs) {
         const steps = parseSteps(job);
-        const cacheStep = steps.findIndex((step) => /uses:\s*actions\/cache@/.test(step));
+        const cacheStep = sharedCacheStep(job);
         if (cacheStep === -1) continue;
 
         const setupNodeStep = steps.findIndex(
-            (step) => /uses:\s*actions\/setup-node@/.test(step) && /cache:\s*'npm'/.test(step),
+            (step) => /uses:\s*actions\/setup-node@/.test(step) && /cache:\s*'?npm'?$/m.test(step),
         );
         if (setupNodeStep === -1) continue;
 
@@ -122,7 +103,7 @@ test("container jobs run apt-get update before their first apt-get install", () 
 });
 
 test("desktop CI installs the pinned Electron binary even when node_modules is cached", () => {
-    const job = parseJobs().find((job) => job.name === "coc-desktop-test");
+    const job = jobs.find((job) => job.name === "coc-desktop-test");
     assert.ok(job, "expected the desktop CI job");
     const steps = parseSteps(job);
     const dependencies = steps.findIndex((step) => /run: npm ci/.test(step));
@@ -139,9 +120,7 @@ test("desktop CI installs the pinned Electron binary even when node_modules is c
 });
 
 function runElectronSetup(failures) {
-    const job = parseJobs().find((job) => job.name === "coc-desktop-test");
-    const step = parseSteps(job).find((step) => /name: Install Electron binary/.test(step));
-    const script = step.split("        run: |\n")[1].replace(/^ {10}/gm, "");
+    const script = runOf("coc-desktop-test", /^Install Electron binary/);
     const dir = mkdtempSync(join(tmpdir(), "desktop-electron-"));
     try {
         const stateFile = join(dir, "state.json");
@@ -186,12 +165,7 @@ for (const failures of [0, 1, 2, 3]) {
 }
 
 function runZstdSetup(updateFailures = 0, installFailures = 0) {
-    const job = containerJobs.find((job) => job.name === "e2e");
-    const step = parseSteps(job).find((step) => /name: Install zstd for cache archive compatibility/.test(step));
-    const lines = step.split("\n");
-    const runIndex = lines.findIndex((line) => /^ {8}run: /.test(line));
-    const run = lines[runIndex].slice("        run: ".length);
-    const script = run === "|" ? lines.slice(runIndex + 1).map((line) => line.replace(/^ {10}/, "")).join("\n") : run;
+    const script = runOf("e2e", /^Install zstd for cache archive compatibility$/);
     const dir = mkdtempSync(join(tmpdir(), "e2e-zstd-"));
     try {
         const stateFile = join(dir, "state.json");

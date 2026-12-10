@@ -289,8 +289,14 @@ describe('ChatDetail Chat Pad', () => {
         const pill = await screen.findByTestId('chat-pad-pill');
         expect(pill.style.right).toBe('16px');
         expect(screen.queryByTestId('chat-pad-card')).toBeNull();
-        fireEvent.click(pill);
-        const sheet = screen.getByTestId('bottomsheet-panel');
+        // ChatDetail can still re-render the pill after its first appearance,
+        // and a click on the replaced node is lost. Click the current one.
+        const sheet = await waitFor(() => {
+            const open = screen.queryByTestId('bottomsheet-panel');
+            if (open) return open;
+            fireEvent.click(screen.getByTestId('chat-pad-pill'));
+            return screen.getByTestId('bottomsheet-panel');
+        });
         expect(sheet.contains(screen.getByTestId('chat-pad-card'))).toBe(true);
         expect(sheet.textContent).toContain('abc-123');
     });
