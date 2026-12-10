@@ -77,7 +77,6 @@ vi.mock('../../../../src/server/spa/client/react/contexts/QueueContext', () => (
 
 vi.mock('../../../../src/server/spa/client/react/utils/config', () => ({
     isGitCommitLookupEnabled: () => lookupEnabled,
-    isGitCrossCloneCherryPickEnabled: () => false,
 }));
 let lookupEnabled = true;
 

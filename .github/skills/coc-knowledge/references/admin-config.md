@@ -94,7 +94,6 @@ browser control. The registry derives validation, merge and source tracking.
 
 | Flag | Default | Gates |
 |------|---------|-------|
-| `gitCrossCloneCherryPick` | on | Cross-clone cherry-pick commit context menu |
 | `diffFilePicker` | on | Searchable changed-file picker on multi-file diff header paths (Unified/Split banners, `FileDiffPanel`); live, explicit false restores passive paths |
 | `diffContentSearch` | off | Live opt-in for multi-file review content search; runtime `diffContentSearchEnabled`, under Appearance → Editors & Files |
 | `diffEngineToggle` | off | Live opt-in Classic/Editor switch in file diff toolbars; runtime `diffEngineToggleEnabled`. Off uses Monaco, with automatic Classic fallback; under Appearance → Editors & Files |

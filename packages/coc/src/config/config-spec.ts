@@ -877,15 +877,6 @@ export const CONFIG_SPEC = {
         }),
         /** Direct commit SHA lookup in the Git tab. Disabled by default. */
         gitCommitLookup: bool({ default: false, sourceTracked: false }),
-        /** Cross-clone cherry-pick transfer UI in the Git tab. Enabled by default. */
-        gitCrossCloneCherryPick: bool({
-            default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'gitCrossCloneCherryPickEnabled',
-            ui: {
-                group: 'review', order: 20, label: 'Cross-clone cherry-pick', badge: 'experimental',
-                hint: 'Adds a Git commit context-menu action that transfers one commit to another registered clone using patch export/apply. Enabled by default.',
-                testId: 'toggle-git-cross-clone-cherry-pick-enabled',
-            },
-        }),
         /** Searchable changed-file navigation from diff headers. Enabled by default. */
         diffFilePicker: bool({
             default: true, runtime: 'live', runtimeFlag: 'diffFilePickerEnabled',

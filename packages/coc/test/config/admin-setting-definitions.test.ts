@@ -1206,7 +1206,6 @@ describe('feature toggle settings-tab placement', () => {
         'features.queryPullRequestTool': 'features',
         'features.sensitiveInput': 'browser',
         'features.focusedDiff': 'features',
-        'features.gitCrossCloneCherryPick': 'features',
         'features.nativeCliSessions': 'features',
         'features.adminMachineSwitch': 'features',
         'features.repoGroupExclusiveWriter': 'features',

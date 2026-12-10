@@ -56,7 +56,6 @@ function build(overrides: {
     fixupGroups?: FixupGroupMap;
     skills?: Array<{ name: string }>;
     skillUsageMap?: Record<string, string>;
-    crossCloneCherryPickEnabled?: boolean;
     touchOnly?: boolean;
     mobileSelecting?: boolean;
     h?: GitContextMenuHandlers;
@@ -69,7 +68,6 @@ function build(overrides: {
         fixupGroups: overrides.fixupGroups ?? EMPTY_FIXUPS,
         skills: overrides.skills ?? [],
         skillUsageMap: overrides.skillUsageMap ?? {},
-        crossCloneCherryPickEnabled: overrides.crossCloneCherryPickEnabled ?? false,
         touchOnly: overrides.touchOnly ?? false,
         mobileSelecting: overrides.mobileSelecting ?? false,
         handlers: h,
@@ -133,12 +131,9 @@ describe('buildGitContextMenuItems', () => {
             expect(labels(items)).toContain('Cherry-pick to branch…');
         });
 
-        it('gates cross-clone cherry-pick behind the feature flag', () => {
-            const off = build({ menu: { x: 0, y: 0, type: 'commit', commit: HEAD }, crossCloneCherryPickEnabled: false });
-            expect(labels(off.items)).not.toContain('Cherry-pick to another clone...');
-
-            const on = build({ menu: { x: 0, y: 0, type: 'commit', commit: HEAD }, crossCloneCherryPickEnabled: true });
-            expect(labels(on.items)).toContain('Cherry-pick to another clone...');
+        it('always offers cross-clone cherry-pick', () => {
+            const { items } = build({ menu: { x: 0, y: 0, type: 'commit', commit: HEAD } });
+            expect(labels(items)).toContain('Cherry-pick to another clone...');
         });
 
         it('orders Open as Popup after View Diff', () => {
@@ -150,7 +145,6 @@ describe('buildGitContextMenuItems', () => {
         it('routes each action to its handler with the menu target', () => {
             const { items, h } = build({
                 menu: { x: 0, y: 0, type: 'commit', commit: SECOND },
-                crossCloneCherryPickEnabled: true,
             });
             clickItem(items, 'View Diff');
             expect(h.selectCommit).toHaveBeenCalledWith(SECOND);
@@ -226,15 +220,9 @@ describe('buildGitContextMenuItems', () => {
             expect(names).not.toContain('Push to Here');
         });
 
-        it('gates its cross-clone cherry-pick behind the same flag', () => {
-            const off = build({ menu: { x: 0, y: 0, type: 'multi-commit', commits: [HEAD, SECOND] } });
-            expect(labels(off.items)).not.toContain('Cherry-pick to another clone...');
-
-            const on = build({
-                menu: { x: 0, y: 0, type: 'multi-commit', commits: [HEAD, SECOND] },
-                crossCloneCherryPickEnabled: true,
-            });
-            expect(labels(on.items)).toContain('Cherry-pick to another clone...');
+        it('offers cross-clone cherry-pick for the selection', () => {
+            const { items } = build({ menu: { x: 0, y: 0, type: 'multi-commit', commits: [HEAD, SECOND] } });
+            expect(labels(items)).toContain('Cherry-pick to another clone...');
         });
 
         it('routes its actions to the whole selection', () => {

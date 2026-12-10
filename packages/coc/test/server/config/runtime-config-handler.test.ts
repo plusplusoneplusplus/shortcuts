@@ -37,7 +37,7 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         cron: { enabled: false },
         excalidraw: { enabled: false },
         mcpOauth: { enabled: false },
-        features: { focusedDiff: false, autoMemoryPromotion: false, gitCommitLookup: false, gitCrossCloneCherryPick: true, sessionContextAttachments: false, commitChatLens: false, ralphMultiAgentGrill: false },
+        features: { focusedDiff: false, autoMemoryPromotion: false, gitCommitLookup: false, sessionContextAttachments: false, commitChatLens: false, ralphMultiAgentGrill: false },
         memoryPromotion: { enabled: false },
         defaultModels: {},
         ...overrides,
@@ -96,7 +96,7 @@ describe('buildRuntimeDashboardConfig', () => {
         expect((result.features as Record<string, unknown>).explorationEnabled).toBeUndefined();
         expect(result.features.mcpOauthEnabled).toBe(false);
         expect(result.features.focusedDiffEnabled).toBe(false);
-        expect(result.features.gitCrossCloneCherryPickEnabled).toBe(true);
+        expect(result.features).not.toHaveProperty('gitCrossCloneCherryPickEnabled');
         expect(result.features.sessionContextAttachmentsEnabled).toBe(false);
         expect(result.features.commitChatLensEnabled).toBe(false);
         expect(result.features.autoAgentProviderRoutingEnabled).toBe(false);
@@ -204,7 +204,7 @@ describe('buildRuntimeDashboardConfig', () => {
                 focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
-                gitCrossCloneCherryPick: true,
+               
                 sessionContextAttachments: false,
                 gitWorktreeExecution: true,
             },
@@ -219,7 +219,7 @@ describe('buildRuntimeDashboardConfig', () => {
                 focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
-                gitCrossCloneCherryPick: true,
+               
                 sessionContextAttachments: false,
                 autoAgentProviderRouting: true,
             },
@@ -234,7 +234,7 @@ describe('buildRuntimeDashboardConfig', () => {
                 focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
-                gitCrossCloneCherryPick: true,
+               
                 sessionContextAttachments: false,
                 ralphMultiAgentGrill: true,
             },
@@ -262,7 +262,7 @@ describe('buildRuntimeDashboardConfig', () => {
                 focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
-                gitCrossCloneCherryPick: true,
+               
                 sessionContextAttachments: false,
                 autoAgentProviderRouting: true,
             },
@@ -344,7 +344,6 @@ describe('buildRuntimeDashboardConfig', () => {
                 focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
-                gitCrossCloneCherryPick: false,
                 sessionContextAttachments: true,
             },
         } as any);
@@ -830,14 +829,11 @@ describe('AC-08: live-classified route registration', () => {
         const { ADMIN_CONFIG_FIELDS } = await import('../../../src/server/admin/admin-config-fields');
         const excalidrawField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'excalidraw.enabled');
         const focusedDiffField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'features.focusedDiff');
-        const crossCloneField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'features.gitCrossCloneCherryPick');
         const sessionContextField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'features.sessionContextAttachments');
         expect(excalidrawField).toBeDefined();
         expect(excalidrawField!.runtime).toBe('live');
         expect(focusedDiffField).toBeDefined();
         expect(focusedDiffField!.runtime).toBe('live');
-        expect(crossCloneField).toBeDefined();
-        expect(crossCloneField!.runtime).toBe('live');
         expect(sessionContextField).toBeDefined();
         expect(sessionContextField!.runtime).toBe('live');
     });

@@ -12,7 +12,6 @@ describe('loadRuntimeConfig', () => {
     let isForEachEnabled: () => boolean;
     let isDreamsEnabled: () => boolean;
     let isKustoEnabled: () => boolean;
-    let isGitCrossCloneCherryPickEnabled: () => boolean;
     let isSessionContextAttachmentsEnabled: () => boolean;
     let isCommitChatLensEnabled: () => boolean;
     let isPullRequestsAutoClassifyTeamEnabled: () => boolean;
@@ -30,7 +29,6 @@ describe('loadRuntimeConfig', () => {
         isForEachEnabled = mod.isForEachEnabled;
         isDreamsEnabled = mod.isDreamsEnabled;
         isKustoEnabled = mod.isKustoEnabled;
-        isGitCrossCloneCherryPickEnabled = mod.isGitCrossCloneCherryPickEnabled;
         isSessionContextAttachmentsEnabled = mod.isSessionContextAttachmentsEnabled;
         isCommitChatLensEnabled = mod.isCommitChatLensEnabled;
         isPullRequestsAutoClassifyTeamEnabled = mod.isPullRequestsAutoClassifyTeamEnabled;
@@ -55,7 +53,6 @@ describe('loadRuntimeConfig', () => {
         expect(isForEachEnabled()).toBe(false);
         expect(isDreamsEnabled()).toBe(false);
         expect(isKustoEnabled()).toBe(false);
-        expect(isGitCrossCloneCherryPickEnabled()).toBe(false);
         expect(isSessionContextAttachmentsEnabled()).toBe(false);
         expect(isCommitChatLensEnabled()).toBe(false);
         expect(isPullRequestsAutoClassifyTeamEnabled()).toBe(false);
@@ -83,7 +80,6 @@ describe('loadRuntimeConfig', () => {
                     excalidrawEnabled: false,
                     mcpOauthEnabled: false,
                     focusedDiffEnabled: false,
-                    gitCrossCloneCherryPickEnabled: true,
                     sessionContextAttachmentsEnabled: true,
                     commitChatLensEnabled: true,
                 },
@@ -97,7 +93,6 @@ describe('loadRuntimeConfig', () => {
         expect(isForEachEnabled()).toBe(true);
         expect(isDreamsEnabled()).toBe(true);
         expect(isKustoEnabled()).toBe(true);
-        expect(isGitCrossCloneCherryPickEnabled()).toBe(true);
         expect(isSessionContextAttachmentsEnabled()).toBe(true);
         expect(isCommitChatLensEnabled()).toBe(true);
         expect(isPullRequestsAutoClassifyTeamEnabled()).toBe(true);
