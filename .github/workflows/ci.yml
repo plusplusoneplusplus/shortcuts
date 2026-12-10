@@ -1,13 +1,17 @@
 name: CI
 
-# Pull requests run the full gate. A push to main only refreshes the native
-# binary cache pull requests restore from (a cache saved on a pull request is
-# private to it); the full suite runs on main nightly and on demand.
+# Two tiers. A draft pull request runs the fast Linux checks on every push;
+# marking it ready runs the full matrix, which every later push repeats. Drafts
+# cannot merge, so the gate passes on the fast tier alone. A push to main only
+# refreshes the native binary cache pull requests restore from (a cache saved on
+# a pull request is private to it); the full suite runs on main nightly and on
+# demand.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     - cron: '0 9 * * *'
   workflow_dispatch:
@@ -30,6 +34,7 @@ jobs:
       coc_test_exclude: ${{ steps.platforms.outputs.coc_test_exclude }}
       docs_only: ${{ steps.platforms.outputs.docs_only }}
       deps_changed: ${{ steps.platforms.outputs.deps_changed }}
+      full: ${{ steps.platforms.outputs.full }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,6 +47,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = pull_request ]; then
@@ -488,8 +494,8 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    if: github.event_name != 'push'
-    needs: [coc-native]
+    if: github.event_name != 'push' && needs.changes.outputs.full == 'true'
+    needs: [coc-native, changes]
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
       options: --ipc=host
@@ -554,8 +560,8 @@ jobs:
 
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
-    if: github.event_name != 'push'
-    needs: [coc-native]
+    if: github.event_name != 'push' && needs.changes.outputs.full == 'true'
+    needs: [coc-native, changes]
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -599,7 +605,7 @@ jobs:
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && needs.changes.outputs.full == 'true'
     needs: [coc-native, changes]
     strategy:
       fail-fast: false
@@ -693,8 +699,8 @@ jobs:
   # same-netns sidecar path, and the CLI.
   docker-build-smoke:
     runs-on: ubuntu-latest
-    if: github.event_name != 'push'
-    needs: [coc-native]
+    if: github.event_name != 'push' && needs.changes.outputs.full == 'true'
+    needs: [coc-native, changes]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -780,9 +786,10 @@ jobs:
       - name: Verify all required jobs succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
-          # Docs-only pull requests and pushes to main skip the suites on purpose,
-          # and a pull request that changes no dependency manifest skips the audit.
-          SKIPS_ALLOWED: ${{ needs.changes.outputs.docs_only == 'true' || github.event_name == 'push' }}
+          # Docs-only and draft pull requests and pushes to main skip suites on
+          # purpose, and a pull request that changes no dependency manifest skips
+          # the audit.
+          SKIPS_ALLOWED: ${{ needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.full != 'true' || github.event_name == 'push' }}
           AUDIT_SKIPPABLE: ${{ needs.changes.outputs.deps_changed != 'true' }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"

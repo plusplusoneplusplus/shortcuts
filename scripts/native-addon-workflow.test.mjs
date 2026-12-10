@@ -556,7 +556,7 @@ test("docs-only pull requests skip the build and test suites", () => {
     const { env } = gateResults();
     assert.equal(jobOf("ci").if, "always()");
     assert.equal(env.NEEDS, "${{ toJSON(needs) }}");
-    assert.equal(env.SKIPS_ALLOWED, "${{ needs.changes.outputs.docs_only == 'true' || github.event_name == 'push' }}");
+    assert.equal(env.SKIPS_ALLOWED, "${{ needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.full != 'true' || github.event_name == 'push' }}");
     assert.equal(env.AUDIT_SKIPPABLE, "${{ needs.changes.outputs.deps_changed != 'true' }}");
 });
 
@@ -584,6 +584,25 @@ test("the gate fails anything but success, except the skips it was told to allow
     assert.ok(!gatePasses({ "dependency-security": "failure" }, { auditSkippable: true }));
 });
 
+// Drafts get the fast Linux tier; marking a pull request ready runs the rest.
+// Drafts cannot merge, so the gate lets the full-tier jobs skip on them.
+const FULL_TIER = ["e2e", "coc-serve-smoke", "coc-desktop-test", "docker-build-smoke"];
+
+test("draft pull requests skip the full-tier jobs, and marking one ready runs them", () => {
+    assert.deepEqual(ciWorkflow.on.pull_request.types, ["opened", "synchronize", "reopened", "ready_for_review"]);
+    const changes = jobOf("changes");
+    assert.equal(changes.outputs.full, "${{ steps.platforms.outputs.full }}");
+    assert.equal(changes.steps.find((step) => step.id === "platforms").env.DRAFT, "${{ github.event.pull_request.draft }}");
+    for (const name of FULL_TIER) {
+        assert.equal(jobOf(name).if, "github.event_name != 'push' && needs.changes.outputs.full == 'true'", name);
+        assert.ok(needsOf(name).includes("changes"), `${name} must wait for the tier choice`);
+    }
+    for (const name of Object.keys(ciWorkflow.jobs).filter((name) => !FULL_TIER.includes(name))) {
+        assert.doesNotMatch(jobOf(name).if ?? "", /outputs\.full/, `${name} belongs to the fast tier`);
+    }
+    assert.match(gateResults().env.SKIPS_ALLOWED, /needs\.changes\.outputs\.full != 'true'/);
+});
+
 test("a new push to a pull request cancels its superseded run, never a main run", () => {
     assert.deepEqual(ciWorkflow.concurrency, {
         group: "ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}",
@@ -599,7 +618,7 @@ test("a new push to a pull request cancels its superseded run, never a main run"
 test("main runs the full suite nightly, and a push only refreshes the native cache", () => {
     const on = ciWorkflow.on;
     assert.deepEqual(on.push, { branches: ["main"] });
-    assert.deepEqual(on.pull_request, { branches: ["main"] });
+    assert.deepEqual(on.pull_request.branches, ["main"]);
     assert.ok(on.schedule?.[0]?.cron, "main needs a nightly run");
     assert.ok("workflow_dispatch" in on);
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
