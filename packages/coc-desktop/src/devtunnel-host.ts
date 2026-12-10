@@ -15,16 +15,25 @@
  *   3. Serializes Start / Stop / Retry / reconnect transitions so a second host
  *      child can never exist.
  *   4. On an unexpected exit while enabled, reconnects with exponential backoff
- *      starting at 2s and capped at 30s, resetting the backoff after a successful
- *      Online transition. Retry cancels a pending backoff and attempts now. Stop
- *      and app quit cancel timers and terminate/reap the whole tunnel process
- *      tree.
+ *      starting at 2s and capped at 2 minutes, with ±20% jitter, resetting the
+ *      backoff after a successful Online transition. A failed launch (auto-start)
+ *      attempt also retries on this schedule, so a machine that boots offline
+ *      recovers once the network is back. Retry cancels a pending backoff and
+ *      attempts now. Stop and app quit cancel timers and terminate/reap the whole
+ *      tunnel process tree.
  *   5. While Online, re-hosts the tunnel on a fixed interval (default 6 hours,
  *      overridable with `COC_DEVTUNNEL_RESTART_INTERVAL_HOURS`). Dev Tunnel host
  *      connections expire after long uptime — the child stays alive but stops
  *      serving — so this mirrors the shell serve-loop, which re-hosts the tunnel
  *      on every iteration. The restart is silent: no failure notification, just
  *      `online → starting → online`.
+ *   6. While Online, when a liveness probe is supplied, asks the Dev Tunnels
+ *      service every minute (default; `COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC`
+ *      overrides) how many hosts are connected. Two consecutive probes that
+ *      report zero host connections mean the host silently dropped: the child is
+ *      killed and the reconnect episode in (4) takes over. A probe that errors or
+ *      cannot be parsed counts as unknown, never as a miss, so a flaky CLI call
+ *      cannot tear down a working tunnel.
  *
  * The manager only ever owns the `devtunnel host` child — it holds no reference
  * to the CoC server handle, so stopping the tunnel or quitting Desktop can never
@@ -33,10 +42,12 @@
 
 import { spawn, ChildProcess } from 'child_process';
 import {
+    DevTunnelCliRunner,
     DevTunnelConfigureResult,
     DevTunnelErrorCategory,
     defaultDevTunnelMessage,
     ensureDevTunnelHttpBinding,
+    defaultDevTunnelCliRunner,
     resolveDevTunnelCliPath,
 } from './devtunnel-cli';
 
@@ -44,8 +55,14 @@ import {
 export const DEVTUNNEL_URL_TIMEOUT_DEFAULT_SEC = 30;
 /** Exponential-backoff floor for reconnects (2s), per AC-03. */
 export const DEVTUNNEL_BACKOFF_BASE_MS = 2_000;
-/** Exponential-backoff ceiling for reconnects (30s), per AC-03. */
-export const DEVTUNNEL_BACKOFF_CAP_MS = 30_000;
+/** Exponential-backoff ceiling for reconnects (2 minutes). */
+export const DEVTUNNEL_BACKOFF_CAP_MS = 120_000;
+/** Jitter applied to each backoff delay: ±20%. */
+export const DEVTUNNEL_BACKOFF_JITTER = 0.2;
+/** Default liveness-probe interval while Online: 60 seconds. */
+export const DEVTUNNEL_LIVENESS_INTERVAL_DEFAULT_MS = 60_000;
+/** Consecutive zero-host-connection probes that declare the host dropped. */
+export const DEVTUNNEL_LIVENESS_MISS_THRESHOLD = 2;
 /** Default periodic re-host interval while Online: 6 hours. */
 export const DEVTUNNEL_RESTART_INTERVAL_DEFAULT_MS = 6 * 60 * 60 * 1_000;
 /** Cap on captured host output kept in memory / surfaced as bounded detail. */
@@ -102,14 +119,62 @@ export function resolveRestartIntervalMs(env: NodeJS.ProcessEnv = process.env): 
 }
 
 /**
- * The backoff delay (ms) for reconnect attempt `index` (0-based): 2s, 4s, 8s,
- * 16s, then capped at 30s. Ported from AC-03's "starting at 2 seconds and capped
- * at 30 seconds" rule.
+ * Resolve the liveness-probe interval in milliseconds.
+ * `COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC` overrides it with a positive integer
+ * number of seconds; anything else falls back to the 60-second default.
  */
-export function computeBackoffMs(index: number): number {
-    const safe = Number.isFinite(index) && index > 0 ? Math.floor(index) : 0;
-    const raw = DEVTUNNEL_BACKOFF_BASE_MS * 2 ** safe;
-    return Math.min(raw, DEVTUNNEL_BACKOFF_CAP_MS);
+export function resolveLivenessIntervalMs(env: NodeJS.ProcessEnv = process.env): number {
+    const raw = env.COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC?.trim();
+    if (raw && /^[1-9][0-9]*$/.test(raw)) {
+        return Number(raw) * 1_000;
+    }
+    return DEVTUNNEL_LIVENESS_INTERVAL_DEFAULT_MS;
+}
+
+/**
+ * The backoff delay (ms) for reconnect attempt `index` (0-based): 2s, 4s, 8s,
+ * … doubling up to the 2-minute cap. `random` (a `[0, 1)` sample) applies ±20%
+ * jitter so many machines recovering from one outage do not retry in lockstep;
+ * `0.5` yields the exact un-jittered delay. The result never exceeds the cap.
+ */
+export function computeBackoffMs(index: number, random = 0.5): number {
+    const safe = Number.isFinite(index) && index > 0 ? Math.min(Math.floor(index), 30) : 0;
+    const raw = Math.min(DEVTUNNEL_BACKOFF_BASE_MS * 2 ** safe, DEVTUNNEL_BACKOFF_CAP_MS);
+    const r = Number.isFinite(random) ? Math.min(Math.max(random, 0), 1) : 0.5;
+    const jittered = raw * (1 - DEVTUNNEL_BACKOFF_JITTER + 2 * DEVTUNNEL_BACKOFF_JITTER * r);
+    return Math.min(Math.round(jittered), DEVTUNNEL_BACKOFF_CAP_MS);
+}
+
+/**
+ * Parse the number of connected hosts from `devtunnel show <id>` output — the
+ * `Host connections : N` row, or a `"hostConnections"`/`"hostConnectionCount"`
+ * JSON field. Returns `undefined` when no count is present.
+ */
+export function parseDevTunnelHostConnections(output: string): number | undefined {
+    const match =
+        /host\s*connections?\s*:\s*(\d+)/i.exec(output ?? '') ??
+        /"hostConnections?(?:Count)?"\s*:\s*(\d+)/i.exec(output ?? '');
+    return match ? Number(match[1]) : undefined;
+}
+
+/**
+ * Default liveness probe: run `devtunnel show <id>` and return the connected
+ * host count, or `undefined` when the CLI fails or the count is not reported.
+ */
+export async function probeDevTunnelHostConnections(
+    cliPath: string,
+    tunnelId: string,
+    runner: DevTunnelCliRunner = defaultDevTunnelCliRunner,
+): Promise<number | undefined> {
+    try {
+        const result = await runner(cliPath, ['show', tunnelId]);
+        if (result.exitCode !== 0 || result.spawnError) {
+            return undefined;
+        }
+        return parseDevTunnelHostConnections(`${result.stdout}\n${result.stderr}`);
+    } catch {
+        return undefined;
+    }
 }
 
 /**
@@ -313,6 +378,15 @@ export interface DevTunnelHostManagerDeps {
     urlTimeoutMs?: number;
     /** Override the periodic re-host interval (else `resolveRestartIntervalMs(env)`). */
     restartIntervalMs?: number;
+    /**
+     * Liveness probe: the number of hosts the service sees connected to the
+     * tunnel, or `undefined` when unknown. Omitted → no liveness checks.
+     */
+    probeHostConnections?: (opts: { cliPath: string; tunnelId: string }) => Promise<number | undefined>;
+    /** Override the liveness-probe interval (else `resolveLivenessIntervalMs(env)`). */
+    livenessIntervalMs?: number;
+    /** `[0, 1)` sampler for backoff jitter (defaults to `Math.random`). */
+    random?: () => number;
     env?: NodeJS.ProcessEnv;
     setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
     clearTimer?: (timer: ReturnType<typeof setTimeout>) => void;
@@ -346,6 +420,9 @@ export class DevTunnelHostManager {
     private readonly _onFailureNotification?: (error: DevTunnelHostErrorInfo) => void;
     private readonly _urlTimeoutMs: number;
     private readonly _restartIntervalMs: number;
+    private readonly _probeHostConnections?: NonNullable<DevTunnelHostManagerDeps['probeHostConnections']>;
+    private readonly _livenessIntervalMs: number;
+    private readonly _random: () => number;
     private readonly _setTimer: (fn: () => void, ms: number) => Timer;
     private readonly _clearTimer: (timer: Timer) => void;
     private readonly _log: (message: string) => void;
@@ -364,6 +441,9 @@ export class DevTunnelHostManager {
     private _urlTimer: Timer | undefined;
     private _backoffTimer: Timer | undefined;
     private _restartTimer: Timer | undefined;
+    private _livenessTimer: Timer | undefined;
+    private _livenessMisses = 0;
+    private _cliPath = '';
     private _settleResolve: ((state: DevTunnelHostState) => void) | undefined;
 
     /** True while inside an auto-reconnect episode (post-online unexpected exit). */
@@ -378,6 +458,9 @@ export class DevTunnelHostManager {
         this._onFailureNotification = deps.onFailureNotification;
         this._urlTimeoutMs = deps.urlTimeoutMs ?? resolveUrlTimeoutMs(deps.env);
         this._restartIntervalMs = deps.restartIntervalMs ?? resolveRestartIntervalMs(deps.env);
+        this._probeHostConnections = deps.probeHostConnections;
+        this._livenessIntervalMs = deps.livenessIntervalMs ?? resolveLivenessIntervalMs(deps.env);
+        this._random = deps.random ?? Math.random;
         this._setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
         this._clearTimer = deps.clearTimer ?? ((t) => clearTimeout(t));
         this._log = deps.log ?? ((message) => process.stderr.write(`${message}\n`));
@@ -526,6 +609,7 @@ export class DevTunnelHostManager {
         }
 
         this._child = child;
+        this._cliPath = cliPath;
         this._attemptPort = binding.port;
         this._outputBuffer = '';
         this._phase = 'awaiting-url';
@@ -559,6 +643,8 @@ export class DevTunnelHostManager {
         this._reconnectAttempts = 0;
         this._endEpisode();
         this._scheduleRestart();
+        this._livenessMisses = 0;
+        this._scheduleLiveness();
         this._emit({ status: 'online', publicUrl: url });
         this._resolveSettle();
     }
@@ -582,6 +668,7 @@ export class DevTunnelHostManager {
         this._child = undefined;
         this._clearUrlTimer();
         this._clearRestartTimer();
+        this._clearLivenessTimer();
 
         if (this._desired === 'stopped') {
             // Expected stop/quit — status was already set to off.
@@ -619,8 +706,12 @@ export class DevTunnelHostManager {
             // backoff rather than leaving a previously-Online tunnel stuck failed.
             this._openEpisode(error);
             this._scheduleReconnect();
+        } else if (this._attemptTrigger === 'launch') {
+            // App-initiated auto-start failure: notify once, then keep retrying with
+            // backoff so a machine that launched offline recovers on its own.
+            this._openEpisode(error);
+            this._scheduleReconnect();
         } else if (this._attemptTrigger !== 'manual') {
-            // App-initiated (launch) one-shot failure → a single notification.
             this._fireFailureNotification(error);
         }
         // Manual one-shot failure → caller inspects the returned state (modal).
@@ -653,7 +744,7 @@ export class DevTunnelHostManager {
         if (!this._wantsRunning() || this._backoffTimer) {
             return;
         }
-        const delay = computeBackoffMs(this._reconnectAttempts);
+        const delay = computeBackoffMs(this._reconnectAttempts, this._random());
         this._reconnectAttempts += 1;
         this._backoffTimer = this._setTimer(() => {
             this._backoffTimer = undefined;
@@ -692,6 +783,58 @@ export class DevTunnelHostManager {
         void this._beginAttempt('restart');
     }
 
+    /** Arm the next liveness probe (only while Online, with a probe configured). */
+    private _scheduleLiveness(): void {
+        this._clearLivenessTimer();
+        if (!this._probeHostConnections || this._phase !== 'online') {
+            return;
+        }
+        this._livenessTimer = this._setTimer(() => {
+            this._livenessTimer = undefined;
+            void this._onLivenessDue();
+        }, this._livenessIntervalMs);
+    }
+
+    /**
+     * Ask the service whether a host is still connected. Two consecutive
+     * zero-host answers mean the host silently dropped: kill it and hand off to
+     * the reconnect episode. Unknown answers neither count nor reset.
+     */
+    private async _onLivenessDue(): Promise<void> {
+        const child = this._child;
+        if (!child || this._phase !== 'online' || !this._probeHostConnections) {
+            return;
+        }
+        let hosts: number | undefined;
+        try {
+            hosts = await this._probeHostConnections({ cliPath: this._cliPath, tunnelId: this._tunnelId });
+        } catch {
+            hosts = undefined;
+        }
+        // The world may have moved on while the probe ran (stop, exit, restart).
+        if (child !== this._child || this._phase !== 'online' || !this._wantsRunning()) {
+            return;
+        }
+        if (hosts === 0) {
+            this._livenessMisses += 1;
+        } else if (hosts !== undefined) {
+            this._livenessMisses = 0;
+        }
+        if (this._livenessMisses < DEVTUNNEL_LIVENESS_MISS_THRESHOLD) {
+            this._scheduleLiveness();
+            return;
+        }
+        this._log(`[devtunnel] host for "${this._tunnelId}" shows no service connection; reconnecting`);
+        this._livenessMisses = 0;
+        this._clearRestartTimer();
+        // Detach-then-kill: the resulting exit is stale and opens no second episode.
+        this._teardownChild();
+        this._beginEpisodeReconnect({
+            category: 'host-disconnected',
+            message: defaultDevTunnelMessage('host-disconnected'),
+        });
+    }
+
     private _fireFailureNotification(error: DevTunnelHostErrorInfo): void {
         try {
             this._onFailureNotification?.(error);
@@ -709,6 +852,7 @@ export class DevTunnelHostManager {
 
     private _teardownChild(): void {
         this._clearUrlTimer();
+        this._clearLivenessTimer();
         const child = this._child;
         this._child = undefined;
         this._phase = 'idle';
@@ -736,6 +880,13 @@ export class DevTunnelHostManager {
         if (this._backoffTimer) {
             this._clearTimer(this._backoffTimer);
             this._backoffTimer = undefined;
+        }
+    }
+
+    private _clearLivenessTimer(): void {
+        if (this._livenessTimer) {
+            this._clearTimer(this._livenessTimer);
+            this._livenessTimer = undefined;
         }
     }
 
