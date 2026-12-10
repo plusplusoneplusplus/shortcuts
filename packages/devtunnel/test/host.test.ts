@@ -22,7 +22,9 @@ import {
     resolveLivenessIntervalMs,
     deriveDevTunnelPublicUrl,
     devTunnelUrlMatchesPort,
-    parseDevTunnelCluster,
+    parseDevTunnelPublicUrl,
+    canonicalDevTunnelPublicUrl,
+    readDevTunnelPublicUrl,
     killProcessTree,
     resolveRestartIntervalMs,
     resolveUrlTimeoutMs,
@@ -41,6 +43,11 @@ const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 /** A public URL whose host label encodes the active port. */
 function urlFor(port: number): string {
     return `https://${TUNNEL}-${port}.usw2.devtunnels.ms/`;
+}
+
+/** The canonical form the manager reports for {@link urlFor} (no trailing slash). */
+function canonicalUrlFor(port: number): string {
+    return urlFor(port).replace(/\/$/, '');
 }
 
 /** A controllable fake `devtunnel host` process. */
@@ -187,7 +194,19 @@ describe('selectDevTunnelUrl', () => {
             'Hosting port 22 at https://box-coc-22.usw2.devtunnels.ms/',
             'Hosting port 4000 at https://box-coc-4000.usw2.devtunnels.ms/',
         ].join('\n');
-        expect(selectDevTunnelUrl(text, 4000)).toBe('https://box-coc-4000.usw2.devtunnels.ms/');
+        expect(selectDevTunnelUrl(text, 4000)).toBe('https://box-coc-4000.usw2.devtunnels.ms');
+    });
+
+    it('returns the canonical <code>-<port> form when host prints both shapes', () => {
+        const text = [
+            'Hosting port: 4000',
+            'Connect via browser: https://k0n84s8w.usw2.devtunnels.ms:4000, https://k0n84s8w-4000.usw2.devtunnels.ms',
+            'Inspect network activity: https://k0n84s8w-4000-inspect.usw2.devtunnels.ms',
+        ].join('\n');
+        expect(selectDevTunnelUrl(text, 4000)).toBe('https://k0n84s8w-4000.usw2.devtunnels.ms');
+        expect(selectDevTunnelUrl('Connect via browser: https://k0n84s8w.usw2.devtunnels.ms:4000', 4000)).toBe(
+            'https://k0n84s8w-4000.usw2.devtunnels.ms',
+        );
     });
 
     it('falls back to the first devtunnels URL when none matches the port', () => {
@@ -197,7 +216,7 @@ describe('selectDevTunnelUrl', () => {
 
     it('strips trailing punctuation from a captured URL', () => {
         const text = 'Open (https://box-coc-4000.usw2.devtunnels.ms/).';
-        expect(selectDevTunnelUrl(text, 4000)).toBe('https://box-coc-4000.usw2.devtunnels.ms/');
+        expect(selectDevTunnelUrl(text, 4000)).toBe('https://box-coc-4000.usw2.devtunnels.ms');
     });
 
     it('returns undefined when no devtunnels URL is present', () => {
@@ -221,72 +240,100 @@ describe('devTunnelUrlMatchesPort', () => {
     });
 });
 
-describe('parseDevTunnelCluster', () => {
-    it('extracts the cluster label from a public URL', () => {
-        expect(parseDevTunnelCluster('https://box-coc-4000.usw2.devtunnels.ms/')).toBe('usw2');
-        expect(parseDevTunnelCluster('https://box-coc-4000.euw.devtunnels.ms')).toBe('euw');
+describe('parseDevTunnelPublicUrl', () => {
+    it('parses the <code>-<port> shape', () => {
+        expect(parseDevTunnelPublicUrl('https://k0n84s8w-4000.usw2.devtunnels.ms/')).toEqual({
+            code: 'k0n84s8w', port: 4000, cluster: 'usw2',
+        });
     });
 
-    it('lowercases the cluster and ignores a path or explicit port', () => {
-        expect(parseDevTunnelCluster('https://box-4000.USW2.devtunnels.ms:443/repos')).toBe('usw2');
+    it('parses the <code>:<port> shape and lowercases', () => {
+        expect(parseDevTunnelPublicUrl('https://K0N84S8W.USW2.devtunnels.ms:8080/repos')).toEqual({
+            code: 'k0n84s8w', port: 8080, cluster: 'usw2',
+        });
     });
 
-    it('returns undefined for a clusterless devtunnels host', () => {
-        expect(parseDevTunnelCluster('https://box-coc-4000.devtunnels.ms/')).toBeUndefined();
+    it('rejects inspect URLs, clusterless hosts, non-devtunnels and junk', () => {
+        expect(parseDevTunnelPublicUrl('https://k0n84s8w-4000-inspect.usw2.devtunnels.ms')).toBeUndefined();
+        expect(parseDevTunnelPublicUrl('https://k0n84s8w-4000.devtunnels.ms/')).toBeUndefined();
+        expect(parseDevTunnelPublicUrl('https://k0n84s8w-4000.usw2.example.com/')).toBeUndefined();
+        expect(parseDevTunnelPublicUrl('http://k0n84s8w-4000.usw2.devtunnels.ms/')).toBeUndefined();
+        expect(parseDevTunnelPublicUrl('https://k0n84s8w.usw2.devtunnels.ms/')).toBeUndefined();
+        expect(parseDevTunnelPublicUrl('not-a-url')).toBeUndefined();
+        expect(parseDevTunnelPublicUrl('')).toBeUndefined();
     });
+});
 
-    it('returns undefined for a non-devtunnels URL or unparseable input', () => {
-        expect(parseDevTunnelCluster('https://box-4000.usw2.example.com/')).toBeUndefined();
-        expect(parseDevTunnelCluster('not-a-url')).toBeUndefined();
-        expect(parseDevTunnelCluster('')).toBeUndefined();
+describe('canonicalDevTunnelPublicUrl', () => {
+    it('normalizes either shape to https://<code>-<port>.<cluster>.devtunnels.ms', () => {
+        expect(canonicalDevTunnelPublicUrl('https://k0n84s8w.usw2.devtunnels.ms:4000')).toBe(
+            'https://k0n84s8w-4000.usw2.devtunnels.ms',
+        );
+        expect(canonicalDevTunnelPublicUrl(' https://k0n84s8w-4000.usw2.devtunnels.ms/ ')).toBe(
+            'https://k0n84s8w-4000.usw2.devtunnels.ms',
+        );
+        expect(canonicalDevTunnelPublicUrl('https://example.com')).toBeUndefined();
     });
 });
 
 describe('deriveDevTunnelPublicUrl', () => {
-    it('rebuilds the URL from the tunnel ID, port, and cached cluster', () => {
-        expect(deriveDevTunnelPublicUrl({ tunnelId: 'box-coc', port: 4000, cluster: 'usw2' })).toBe(
-            'https://box-coc-4000.usw2.devtunnels.ms',
+    const known = 'https://k0n84s8w-4000.usw2.devtunnels.ms';
+
+    it('returns the cached URL unchanged for the same port', () => {
+        expect(deriveDevTunnelPublicUrl({ knownUrl: known, port: 4000 })).toBe(known);
+        expect(deriveDevTunnelPublicUrl({ knownUrl: `${known}/` })).toBe(known);
+    });
+
+    it('keeps the service-assigned code and cluster but swaps the port', () => {
+        expect(deriveDevTunnelPublicUrl({ knownUrl: known, port: 5123 })).toBe(
+            'https://k0n84s8w-5123.usw2.devtunnels.ms',
         );
     });
 
-    it('round-trips the cluster parsed from a live URL', () => {
-        const live = urlFor(PORT);
-        const cluster = parseDevTunnelCluster(live);
-        expect(deriveDevTunnelPublicUrl({ tunnelId: TUNNEL, port: PORT, cluster })).toBe(
-            live.replace(/\/$/, ''),
-        );
+    it('never builds a URL from the tunnel ID: nothing cached means undefined', () => {
+        expect(deriveDevTunnelPublicUrl({ port: 4000 })).toBeUndefined();
+        expect(deriveDevTunnelPublicUrl({ knownUrl: '', port: 4000 })).toBeUndefined();
+        expect(deriveDevTunnelPublicUrl({ knownUrl: 'https://example.com', port: 4000 })).toBeUndefined();
     });
 
-    it('normalizes case and surrounding whitespace', () => {
-        expect(deriveDevTunnelPublicUrl({ tunnelId: ' Box-COC ', port: 80, cluster: ' USW2 ' })).toBe(
-            'https://box-coc-80.usw2.devtunnels.ms',
-        );
+    it('returns undefined for an out-of-range port', () => {
+        expect(deriveDevTunnelPublicUrl({ knownUrl: known, port: 0 })).toBeUndefined();
+        expect(deriveDevTunnelPublicUrl({ knownUrl: known, port: 70000 })).toBeUndefined();
+        expect(deriveDevTunnelPublicUrl({ knownUrl: known, port: 4000.5 })).toBeUndefined();
+    });
+});
+
+describe('readDevTunnelPublicUrl', () => {
+    const listOutput = [
+        'Found 1 tunnel port.',
+        '',
+        'Port Number  Protocol  Current Connections  Port URI',
+        '4000         http      0                    https://k0n84s8w-4000.usw2.devtunnels.ms/',
+    ].join('\n');
+
+    it('returns the canonical Port URI for the requested port', async () => {
+        const runner = vi.fn(async () => ({ exitCode: 0, stdout: listOutput, stderr: '' }));
+        await expect(
+            readDevTunnelPublicUrl({ tunnelId: 'box-coc', port: 4000, cliPath: 'devtunnel', runner }),
+        ).resolves.toBe('https://k0n84s8w-4000.usw2.devtunnels.ms');
+        expect(runner).toHaveBeenCalledWith('devtunnel', ['port', 'list', 'box-coc']);
     });
 
-    it('returns undefined when the cluster has never been observed', () => {
-        expect(deriveDevTunnelPublicUrl({ tunnelId: 'box-coc', port: 4000 })).toBeUndefined();
-        expect(
-            deriveDevTunnelPublicUrl({ tunnelId: 'box-coc', port: 4000, cluster: '' }),
-        ).toBeUndefined();
+    it('reads a JSON portUri too', async () => {
+        const json = JSON.stringify({ ports: [{ portNumber: 4000, protocol: 'http', portUri: 'https://k0n84s8w-4000.usw2.devtunnels.ms/' }] });
+        const runner = vi.fn(async () => ({ exitCode: 0, stdout: json, stderr: '' }));
+        await expect(
+            readDevTunnelPublicUrl({ tunnelId: 'box-coc', port: 4000, cliPath: 'devtunnel', runner }),
+        ).resolves.toBe('https://k0n84s8w-4000.usw2.devtunnels.ms');
     });
 
-    it('returns undefined for a missing/out-of-range port or a malformed label', () => {
-        expect(deriveDevTunnelPublicUrl({ tunnelId: 'box-coc', cluster: 'usw2' })).toBeUndefined();
-        expect(
-            deriveDevTunnelPublicUrl({ tunnelId: 'box-coc', port: 0, cluster: 'usw2' }),
-        ).toBeUndefined();
-        expect(
-            deriveDevTunnelPublicUrl({ tunnelId: 'box-coc', port: 70000, cluster: 'usw2' }),
-        ).toBeUndefined();
-        expect(
-            deriveDevTunnelPublicUrl({ tunnelId: 'box-coc', port: 4000.5, cluster: 'usw2' }),
-        ).toBeUndefined();
-        expect(
-            deriveDevTunnelPublicUrl({ tunnelId: 'bad id', port: 4000, cluster: 'usw2' }),
-        ).toBeUndefined();
-        expect(
-            deriveDevTunnelPublicUrl({ tunnelId: 'box-coc', port: 4000, cluster: 'a.b' }),
-        ).toBeUndefined();
+    it('returns undefined for another port, a CLI failure, or a thrown runner', async () => {
+        const ok = vi.fn(async () => ({ exitCode: 0, stdout: listOutput, stderr: '' }));
+        await expect(readDevTunnelPublicUrl({ tunnelId: 't', port: 5000, cliPath: 'd', runner: ok })).resolves.toBeUndefined();
+        const failed = vi.fn(async () => ({ exitCode: 1, stdout: listOutput, stderr: '' }));
+        await expect(readDevTunnelPublicUrl({ tunnelId: 't', port: 4000, cliPath: 'd', runner: failed })).resolves.toBeUndefined();
+        const thrown = vi.fn(async () => { throw new Error('boom'); });
+        await expect(readDevTunnelPublicUrl({ tunnelId: 't', port: 4000, cliPath: 'd', runner: thrown })).resolves.toBeUndefined();
     });
 });
 
@@ -366,7 +413,7 @@ describe('DevTunnelHostManager.start', () => {
         const proc = await bringOnline(h);
         expect(proc.tunnelId).toBe(TUNNEL);
         expect(h.manager.state.status).toBe('online');
-        expect(h.manager.state.publicUrl).toBe(urlFor(PORT));
+        expect(h.manager.state.publicUrl).toBe(canonicalUrlFor(PORT));
         expect(h.states.map((s) => s.status)).toEqual(['starting', 'online']);
     });
 
@@ -376,7 +423,7 @@ describe('DevTunnelHostManager.start', () => {
         await flush();
         h.last().emit(`ssh https://box-coc-22.usw2.devtunnels.ms/\nhttp ${urlFor(PORT)}\n`);
         const state = await started;
-        expect(state.publicUrl).toBe(urlFor(PORT));
+        expect(state.publicUrl).toBe(canonicalUrlFor(PORT));
     });
 
     it('never spawns devtunnel host when the HTTP binding is not ok (failed/ambiguous)', async () => {
@@ -641,7 +688,7 @@ describe('DevTunnelHostManager.reconfigure', () => {
         h.last().emit('https://other-coc-4000.usw2.devtunnels.ms/');
         const state = await reconfigured;
         expect(state.status).toBe('online');
-        expect(state.publicUrl).toBe('https://other-coc-4000.usw2.devtunnels.ms/');
+        expect(state.publicUrl).toBe('https://other-coc-4000.usw2.devtunnels.ms');
     });
 
     it('while disabled only records the new id and stays off', async () => {
@@ -685,7 +732,7 @@ describe('DevTunnelHostManager periodic restart', () => {
         h.last().emit(`Connect via browser: ${urlFor(PORT)}\n`);
         await flush();
         expect(h.manager.state.status).toBe('online');
-        expect(h.manager.state.publicUrl).toBe(urlFor(PORT));
+        expect(h.manager.state.publicUrl).toBe(canonicalUrlFor(PORT));
         expect(h.states.map((s) => s.status)).toEqual(['starting', 'online']);
         // A scheduled restart is not a failure episode.
         expect(h.notifications).toHaveLength(0);

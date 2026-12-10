@@ -4,7 +4,7 @@
  * The machine-global, opt-in DevTunnel exposure preference. It is persisted in a
  * dedicated versioned `desktop-devtunnel.json` under the shared `~/.coc` data dir
  * (never workspace- or repository-scoped) with three required fields —
- * `tunnelId`, `enabled`, and `version` — plus the optional `cluster` cache, all
+ * `tunnelId`, `enabled`, and `version` — plus the optional `publicUrl` cache, all
  * written atomically (temp file + rename) so a crash mid-write can never leave a
  * half-written config behind.
  *
@@ -26,6 +26,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { canonicalDevTunnelPublicUrl } from './host';
 
 /** The on-disk schema version for `desktop-devtunnel.json`. */
 export const DESKTOP_DEVTUNNEL_VERSION = 1;
@@ -42,17 +43,16 @@ export interface DevTunnelConfig {
     /** On-disk schema version, for future migrations. */
     version: number;
     /**
-     * The service-assigned cluster (region) label of the last observed public
-     * URL, e.g. `usw2`. Cached because it is the only part of the URL that cannot
-     * be derived from the tunnel ID and port, so keeping it lets the menu show
-     * the expected address before a host reports one. Absent until the first
-     * successful Online transition; a stale value is overwritten by the next one.
+     * The persistent tunnel's public URL as last reported by the Dev Tunnels
+     * service, in canonical `https://<code>-<port>.<cluster>.devtunnels.ms` form.
+     * Dev Tunnels never derives the URL from the tunnel ID — the `<code>` label
+     * is service-assigned — but it is stable for the life of the tunnel, so it is
+     * cached here and offered by Copy Public URL even while the host is starting
+     * or offline. Absent until the URL is first observed; cleared when the tunnel
+     * ID changes. (Replaces the older `cluster`-only cache, which is ignored.)
      */
-    cluster?: string;
+    publicUrl?: string;
 }
-
-/** A single DNS label — the shape a cached cluster id is allowed to take. */
-const CLUSTER_LABEL_RE = /^[a-z0-9]([a-z0-9-]{0,20}[a-z0-9])?$/;
 
 /**
  * A malformed or unreadable `desktop-devtunnel.json`. Distinct from a *missing*
@@ -152,11 +152,11 @@ export function parseDevTunnelConfig(raw: unknown): DevTunnelConfig {
         enabled: obj.enabled,
         version: obj.version,
     };
-    // The cluster is a derived cache, not user intent: a missing or malformed
+    // The public URL is a derived cache, not user intent: a missing or malformed
     // value is dropped rather than rejected, so it can never wedge the file.
-    const cluster = typeof obj.cluster === 'string' ? obj.cluster.trim().toLowerCase() : '';
-    if (cluster && CLUSTER_LABEL_RE.test(cluster)) {
-        config.cluster = cluster;
+    const publicUrl = typeof obj.publicUrl === 'string' ? canonicalDevTunnelPublicUrl(obj.publicUrl) : undefined;
+    if (publicUrl) {
+        config.publicUrl = publicUrl;
     }
     return config;
 }
@@ -266,32 +266,33 @@ export function setDevTunnelId(
         tunnelId: trimmed,
         version: DESKTOP_DEVTUNNEL_VERSION,
     };
-    // A different tunnel may land in a different region, so the cached cluster
-    // stops being trustworthy the moment the ID changes.
+    // A different tunnel has a different service-assigned URL, so the cached
+    // one stops being trustworthy the moment the ID changes.
     if (trimmed !== current.tunnelId) {
-        delete next.cluster;
+        delete next.publicUrl;
     }
     writeDevTunnelConfig(dataDir, next, store);
     return next;
 }
 
 /**
- * Cache the cluster (region) label observed on a live public URL, preserving the
- * tunnel ID and enabled flag. Returns the persisted config. A malformed cluster
- * is rejected before anything is written, so a bad parse never corrupts the file.
+ * Cache the public URL the tunnel reported, preserving the tunnel ID and enabled
+ * flag. The URL is stored in canonical `<code>-<port>` form. Returns the
+ * persisted config. A URL that is not a Dev Tunnels web-forwarding URL is
+ * rejected before anything is written, so a bad parse never corrupts the file.
  */
-export function setDevTunnelCluster(
+export function setDevTunnelPublicUrl(
     dataDir: string,
-    cluster: string,
+    publicUrl: string,
     store: DevTunnelConfigStore = {},
 ): DevTunnelConfig {
-    const normalized = (cluster ?? '').trim().toLowerCase();
-    if (!CLUSTER_LABEL_RE.test(normalized)) {
-        throw new DevTunnelConfigError(`Invalid dev tunnel cluster "${cluster}"`);
+    const normalized = canonicalDevTunnelPublicUrl(publicUrl ?? '');
+    if (!normalized) {
+        throw new DevTunnelConfigError(`Invalid dev tunnel public URL "${publicUrl}"`);
     }
     const next: DevTunnelConfig = {
         ...currentOrDefault(dataDir, store),
-        cluster: normalized,
+        publicUrl: normalized,
         version: DESKTOP_DEVTUNNEL_VERSION,
     };
     writeDevTunnelConfig(dataDir, next, store);
