@@ -8,12 +8,8 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
 import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
-import {
-    githubIssueContentRevision,
-    parseGitHubWorkItemIssue,
-    type GitHubWorkItemIssue,
-    type GitHubWorkItemIssueTransport,
-} from '../../../src/server/work-items';
+import { githubIssueContentRevision, parseGitHubWorkItemIssue } from '../../../src/server/work-items/work-item-sync-github-issue';
+import { type GitHubWorkItemIssue, type GitHubWorkItemIssueTransport } from '../../../src/server/work-items/work-item-sync-github-provider';
 import type { AvailableGitHubWorkItemSyncRepo } from '../../../src/server/work-items/work-item-sync-github-provider';
 
 const REPO_ID = 'github-edit-test-repo';

@@ -8,7 +8,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, AIProcessStatus, ProcessStore } from '@plusplusoneplusplus/forge';
 import { OutputPruner } from '../../src/server/processes/output-pruner';
 import { OutputFileManager } from '../../src/server/processes/output-file-manager';
@@ -29,12 +29,12 @@ function makeProcess(id: string, overrides?: Partial<AIProcess>): AIProcess {
 
 describe('OutputPruner', () => {
     let tmpDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let pruner: OutputPruner;
 
     beforeEach(async () => {
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-pruner-test-'));
-        store = new FileProcessStore({ dataDir: tmpDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         pruner = new OutputPruner(store, tmpDir);
     });
 
@@ -203,60 +203,6 @@ describe('OutputPruner', () => {
 
             await new Promise(r => setTimeout(r, 50));
             await expect(fs.access(filePath!)).rejects.toThrow();
-        });
-    });
-
-    // ========================================================================
-    // handlePrunedEntries (prune hook)
-    // ========================================================================
-
-    describe('handlePrunedEntries', () => {
-        it('should delete output files for pruned entries', async () => {
-            const maxProcesses = 5;
-            const prunerStore = new FileProcessStore({ dataDir: tmpDir, maxProcesses });
-            const prunerInstance = new OutputPruner(prunerStore, tmpDir);
-
-            // Wire the prune hook
-            prunerStore.onPrune = (entries) => prunerInstance.handlePrunedEntries(entries);
-
-            // Add processes at limit with output files
-            for (let i = 0; i < 5; i++) {
-                const id = `proc-${i}`;
-                const filePath = await OutputFileManager.saveOutput(id, `content-${i}`, tmpDir, TEST_WORKSPACE);
-                await prunerStore.addProcess(makeProcess(id, {
-                    status: 'completed',
-                    startTime: new Date(Date.now() + i * 1000),
-                    rawStdoutFilePath: filePath!,
-                }));
-            }
-
-            // Add 3 more to trigger pruning of 3 oldest
-            for (let i = 5; i < 8; i++) {
-                await prunerStore.addProcess(makeProcess(`proc-${i}`, {
-                    status: 'completed',
-                    startTime: new Date(Date.now() + i * 1000),
-                }));
-            }
-
-            // Give async delete a tick
-            await new Promise(r => setTimeout(r, 500));
-
-            const outputsDir = path.join(tmpDir, 'repos', TEST_WORKSPACE, 'outputs');
-
-            // The 3 oldest output files should be deleted
-            for (let i = 0; i < 3; i++) {
-                await expect(
-                    fs.access(path.join(outputsDir, `proc-${i}.md`))
-                ).rejects.toThrow();
-            }
-
-            // Remaining files should still exist
-            for (let i = 3; i < 5; i++) {
-                const content = await fs.readFile(
-                    path.join(outputsDir, `proc-${i}.md`), 'utf-8'
-                );
-                expect(content).toBe(`content-${i}`);
-            }
         });
     });
 

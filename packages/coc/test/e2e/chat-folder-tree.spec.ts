@@ -62,7 +62,6 @@ async function makeWorkspace(serverUrl: string, slug: string): Promise<{ wsId: s
 // Chat-folder membership is only visible to the SPA through the process
 // summaries index, which only the SQLite store denormalizes `folderId` onto —
 // and that is the product's default backend.
-test.use({ processStoreBackend: 'sqlite' });
 
 test.describe('Chat folders — tree, CRUD and filing', () => {
     let cleanup: () => void = () => {};

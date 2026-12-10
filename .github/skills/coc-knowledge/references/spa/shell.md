@@ -38,7 +38,7 @@ spa/client/react/
 │   ├── pull-requests/             # PR dashboard, BatchCommandPanel
 │   └── terminal/  # TerminalView, pin/unpin
 ├── processes/     # Process detail, DAG visualization
-├── queue/         # EnqueueDialog, QueueView
+├── queue/         # EnqueueDialog
 ├── repos/         # Repo views, clone/add dialogs, explorer, Monaco editor
 ├── shared/        # MarkdownView, RichTextInput, SourceEditor, markdown-document
 ├── tasks/         # Task/plan management, inline comments

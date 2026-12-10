@@ -2,15 +2,12 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FileProcessStore } from '../src/file-process-store';
 import { SqliteProcessStore } from '../src/sqlite-process-store';
-import type { ProcessStore } from '../src/process-store';
 
-describe.each(['file', 'sqlite'] as const)('%s pending-message removal', backend => {
+describe('sqlite pending-message removal', () => {
     it('removes one message atomically with concurrent appends and isolates conversations', async () => {
         const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pending-removal-'));
-        const store: ProcessStore = backend === 'file' ? new FileProcessStore({ dataDir: dir })
-            : new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });
+        const store = new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });
         const message = (id: string) => ({ id, content: id, createdAt: new Date().toISOString() });
         try {
             for (const id of ['a', 'b']) await store.addProcess({ id, type: 'chat', status: 'running', startTime: new Date(),
@@ -25,7 +22,7 @@ describe.each(['file', 'sqlite'] as const)('%s pending-message removal', backend
             await store.removePendingMessage('a', 'missing');
             expect((await store.getProcess('a'))?.pendingMessages).toHaveLength(2);
         } finally {
-            if (store instanceof SqliteProcessStore) store.close();
+            store.close();
             await fs.rm(dir, { recursive: true, force: true });
         }
     });

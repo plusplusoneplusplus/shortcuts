@@ -8,6 +8,8 @@
 
 import { vi } from 'vitest';
 import { HistoryAwareProcessMap } from '@plusplusoneplusplus/forge';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { createTestDatabase } from '../../helpers/test-database';
 import type { ProcessStore, AIProcess, WorkspaceInfo, ConversationTurn, TimelineItem, ProcessIndexEntry } from '@plusplusoneplusplus/forge';
 
 // ---------------------------------------------------------------------------
@@ -55,6 +57,7 @@ export function createMockProcessStore(options?: MockProcessStoreOptions): MockP
     const processes = new HistoryAwareProcessMap();
     const outputs = new Map<string, string[]>();
     const completions = new Map<string, { status: string; duration: string }>();
+    let db: NativeDatabase | undefined;
 
     const workspaces = new Map<string, WorkspaceInfo>();
 
@@ -74,6 +77,9 @@ export function createMockProcessStore(options?: MockProcessStoreOptions): MockP
         processes,
         outputs,
         completions,
+        // Created on first use: server subsystems (queue, crons, bindings) keep
+        // their tables in the process store's database.
+        getDatabase: vi.fn(() => (db ??= createTestDatabase())),
         addProcess: vi.fn(async (process: AIProcess) => {
             processes.set(process.id, { ...process });
         }),

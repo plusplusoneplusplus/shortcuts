@@ -221,7 +221,7 @@ describe('bindDetectedPullRequestsForProcess', () => {
     });
 
     describe('no-ops cleanly', () => {
-        it('when the store has no getDatabase (e.g. FileProcessStore)', async () => {
+        it('when the store has no getDatabase', async () => {
             const store = makeStore({ getDatabase: undefined });
             await expect(bindDetectedPullRequestsForProcess(store, PROCESS_ID, WORKSPACE_ID)).resolves.toEqual([]);
         });

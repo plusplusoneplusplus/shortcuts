@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { SqliteProcessStore, FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { migrateWorkspaceRegistryIfNeeded } from '../../src/server/storage/startup-workspace-migration';
 
@@ -71,17 +71,6 @@ describe('migrateWorkspaceRegistryIfNeeded', () => {
         const result = await migrateWorkspaceRegistryIfNeeded(dataDir, store);
 
         expect(result).toEqual({ migrated: false, workspaceCount: 0 });
-    });
-
-    it('is a no-op when store is FileProcessStore', async () => {
-        const fileStore = new FileProcessStore({ dataDir });
-        fs.writeFileSync(path.join(dataDir, 'workspaces.json'), JSON.stringify([makeWorkspace('ws-1', 'proj')]));
-
-        const result = await migrateWorkspaceRegistryIfNeeded(dataDir, fileStore);
-
-        expect(result).toEqual({ migrated: false, workspaceCount: 0 });
-        // File should still be there — not renamed
-        expect(fs.existsSync(path.join(dataDir, 'workspaces.json'))).toBe(true);
     });
 
     // --- Idempotency ---

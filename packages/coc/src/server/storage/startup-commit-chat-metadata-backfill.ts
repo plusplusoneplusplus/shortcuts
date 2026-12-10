@@ -10,12 +10,10 @@
  * - Workspace-scoped (a binding only ever updates a process in its own workspace)
  * - Tolerant of both bare and `queue_`-prefixed task IDs
  * - Hash-only: the binding table has no commit message, so none is invented
- * - A no-op for file-backed stores, which have no durable table to join
  */
 
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 const PREFIX = '[CommitChatBackfill]';
 
@@ -102,16 +100,8 @@ export function backfillCommitChatMetadata(db: NativeDatabase): CommitChatBackfi
     return result;
 }
 
-/**
- * Startup entry point. Runs the backfill for SQLite-backed stores only; legacy
- * file-backed processes are left unchanged rather than guessing hashes from
- * prompt text (newly created file-backed processes still get metadata from the
- * task payload).
- */
+/** Startup entry point for the commit-chat metadata backfill. */
 export function backfillCommitChatMetadataIfNeeded(store: ProcessStore): CommitChatBackfillResult {
-    if (!(store instanceof SqliteProcessStore)) {
-        return { updated: 0, skipped: 0 };
-    }
     try {
         const result = backfillCommitChatMetadata(store.getDatabase());
         if (result.updated > 0) {

@@ -7,7 +7,7 @@
  * Storage layout: `<dataDir>/repos/<workspaceId>/git-ops.json` — one file per workspace
  * containing an array of the last N job records (default 10).
  *
- * Follows the same atomic-write and write-queue patterns as FileProcessStore.
+ * Uses atomic writes (write to .tmp, then rename) and a serialized write queue.
  */
 
 import * as fs from 'fs/promises';

@@ -12,7 +12,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import {
     registerRepoGroupRoutes,
     REPO_GROUP_PULL_ALL_CONCURRENCY,
@@ -43,7 +43,7 @@ async function startServer(routes: Route[]): Promise<{ server: http.Server; base
 describe('POST /api/repo-groups/:id/git/pull-all', { timeout: 120_000 }, () => {
     let tmpDir: string;
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let server: http.Server;
     let baseUrl: string;
     let broadcasts: string[];
@@ -60,7 +60,7 @@ describe('POST /api/repo-groups/:id/git/pull-all', { timeout: 120_000 }, () => {
         tmpDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'repo-group-pull-all-')));
         dataDir = path.join(tmpDir, 'data');
         fs.mkdirSync(dataDir);
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
 
         const pusher = path.join(tmpDir, 'pusher');
         const remote = path.join(tmpDir, 'remote.git');
@@ -150,7 +150,7 @@ describe('pull-all concurrency', () => {
 
     it(`pulls at most ${REPO_GROUP_PULL_ALL_CONCURRENCY} members at once`, async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-group-pull-all-limit-'));
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         const ids = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
         for (const id of ids) {
             const rootPath = path.join(dataDir, 'checkouts', id);

@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { parseFinalCheckResult, type FinalCheckResult } from '../../../src/server/ralph/final-check-result-parser';
+import { parseFinalCheckResult, type FinalCheckResult } from '@plusplusoneplusplus/coc-workflow/ralph';
 
 const MARKER = 'RALPH_FINAL_CHECK_RESULT';
 

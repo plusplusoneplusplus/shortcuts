@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as workflowRalph from '@plusplusoneplusplus/coc-workflow/ralph';
 import {
-    appendProgress,
-    parseRalphSignal,
-} from '../../../src/server/executors/ralph-signal-parser';
-import { buildFinalCheckPrompt } from '../../../src/server/ralph/final-check-prompt';
-import { parseFinalCheckResult } from '../../../src/server/ralph/final-check-result-parser';
-import { buildRalphIterationPrompt } from '../../../src/server/ralph/iteration-prompt';
-import {
     RalphSessionStore,
     parseProgressSections,
 } from '../../../src/server/ralph/ralph-session-store';
@@ -29,14 +22,6 @@ function acceptsWorkflowFinalCheckRecord(record: WorkflowFinalCheckRecord): Work
 }
 
 describe('Ralph CoC compatibility exports', () => {
-    it('re-exports portable parser and prompt helpers from coc-workflow/ralph', () => {
-        expect(parseRalphSignal).toBe(workflowRalph.parseRalphSignal);
-        expect(appendProgress).toBe(workflowRalph.appendProgress);
-        expect(buildRalphIterationPrompt).toBe(workflowRalph.buildRalphIterationPrompt);
-        expect(buildFinalCheckPrompt).toBe(workflowRalph.buildFinalCheckPrompt);
-        expect(parseFinalCheckResult).toBe(workflowRalph.parseFinalCheckResult);
-    });
-
     it('keeps CoC progress-section parsing compatible with the portable helper', () => {
         const progress = [
             '# Ralph Session: sess-1',

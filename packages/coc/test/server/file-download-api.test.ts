@@ -4,7 +4,7 @@ import * as http from 'http';
 import * as path from 'path';
 import * as os from 'os';
 import { randomUUID } from 'crypto';
-import { FileProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { registerTaskRoutes } from '../../src/server/tasks/tasks-read-handler';
 import { createRouter } from '../../src/server/shared/router';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
@@ -15,7 +15,7 @@ const TEMP_ROOTS = [...new Set([os.tmpdir(), ...(process.platform === 'darwin' ?
 describe('File download API', () => {
     let fixtureDir: string;
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let workspace: WorkspaceInfo;
     let server: http.Server;
     let baseUrl: string;
@@ -26,7 +26,7 @@ describe('File download API', () => {
         workspace = { id: 'download-repo', name: 'Download repo', rootPath: path.join(fixtureDir, 'repo') };
         fs.mkdirSync(workspace.rootPath, { recursive: true });
         fs.mkdirSync(dataDir, { recursive: true });
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         await store.registerWorkspace(workspace);
         const routes: Route[] = [];
         registerTaskRoutes(routes, store, dataDir);

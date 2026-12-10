@@ -11,7 +11,7 @@ import * as http from 'http';
 import * as childProcess from 'child_process';
 import { createExecutionServer } from '../../src/server/index';
 import { sendJSON, sendError, parseQueryParams, stripExcludedFields } from '@plusplusoneplusplus/coc-server';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -109,7 +109,7 @@ describe('API Handler', () => {
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         const { service: mockAiService } = createMockSDKService();
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir, aiService: mockAiService as any });
         return server;
@@ -1696,8 +1696,10 @@ describe('API Handler', () => {
             const proc = makeProcess({ id: 'tc-default' });
             await postJSON(`${srv.url}/api/processes`, proc);
             // Use addProcess to set conversationTurns (API POST doesn't accept them)
+            const existing = await srv.store.getProcess('tc-default');
+            await srv.store.removeProcess('tc-default');
             await srv.store.addProcess({
-                ...await srv.store.getProcess('tc-default')!,
+                ...existing!,
                 conversationTurns: [
                     {
                         role: 'assistant',
@@ -1730,8 +1732,10 @@ describe('API Handler', () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'tc-exclude' });
             await postJSON(`${srv.url}/api/processes`, proc);
+            const existing = await srv.store.getProcess('tc-exclude');
+            await srv.store.removeProcess('tc-exclude');
             await srv.store.addProcess({
-                ...await srv.store.getProcess('tc-exclude')!,
+                ...existing!,
                 conversationTurns: [
                     {
                         role: 'assistant',
@@ -1756,8 +1760,10 @@ describe('API Handler', () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'tc-list-exclude' });
             await postJSON(`${srv.url}/api/processes`, proc);
+            const existing = await srv.store.getProcess('tc-list-exclude');
+            await srv.store.removeProcess('tc-list-exclude');
             await srv.store.addProcess({
-                ...await srv.store.getProcess('tc-list-exclude')!,
+                ...existing!,
                 conversationTurns: [
                     {
                         role: 'assistant',
@@ -1783,8 +1789,10 @@ describe('API Handler', () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'tc-preserve' });
             await postJSON(`${srv.url}/api/processes`, proc);
+            const existing = await srv.store.getProcess('tc-preserve');
+            await srv.store.removeProcess('tc-preserve');
             await srv.store.addProcess({
-                ...await srv.store.getProcess('tc-preserve')!,
+                ...existing!,
                 conversationTurns: [
                     {
                         role: 'assistant',

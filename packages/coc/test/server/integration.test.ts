@@ -14,7 +14,7 @@ import * as path from 'path';
 import { WebSocket } from 'ws';
 import { createExecutionServer } from '../../src/server/index';
 import { safeRm, safeRmSync } from '../helpers/safe-rm';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 
@@ -81,7 +81,7 @@ function makeWorkspaceBody(id: string, name: string): string {
 describe('Server Integration', () => {
     let server: ExecutionServer;
     let stubServer: ExecutionServer;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let baseUrl: string;
     let stubBaseUrl: string;
     let tmpDir: string;
@@ -89,7 +89,7 @@ describe('Server Integration', () => {
 
     beforeAll(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'integ-'));
-        store = new FileProcessStore({ dataDir: tmpDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         const { service: mockAiService } = createMockSDKService();
         server = await createExecutionServer({ store, port: 0, host: '127.0.0.1', dataDir: tmpDir, fileConfig: {}, aiService: mockAiService as any });
         baseUrl = server.url;
@@ -703,50 +703,15 @@ describe('Server Integration', () => {
     });
 
     // ------------------------------------------------------------------
-    // FileProcessStore Persistence
+    // SqliteProcessStore Persistence
     // ------------------------------------------------------------------
-    describe('file process store persistence', () => {
-        it('should persist processes to disk via FileProcessStore', async () => {
-            const persistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'integ-persist-'));
-            const persistStore = new FileProcessStore({ dataDir: persistDir });
-            const { service: persistMockAi } = createMockSDKService();
-            const persistServer = await createExecutionServer({ store: persistStore, port: 0, host: '127.0.0.1', dataDir: persistDir, fileConfig: {}, aiService: persistMockAi as any });
-
-            try {
-                // Create a process via API
-                const createRes = await request(`${persistServer.url}/api/processes`, {
-                    method: 'POST',
-                    body: makeProcessBody('persist-1', { workspaceId: 'ws-persist' }),
-                });
-                expect(createRes.status).toBe(201);
-
-                // Verify repos/<workspaceId>/processes/index.json exists on disk (per-repo directory format)
-                const indexFile = path.join(persistDir, 'repos', 'ws-persist', 'processes', 'index.json');
-                // FileProcessStore writes asynchronously — wait briefly
-                await new Promise(r => setTimeout(r, 200));
-                expect(fs.existsSync(indexFile)).toBe(true);
-
-                const indexRaw = fs.readFileSync(indexFile, 'utf-8');
-                const index = JSON.parse(indexRaw) as Array<{ id: string }>;
-                expect(index.some((e: any) => e.id === 'persist-1')).toBe(true);
-
-                // Verify individual process file exists
-                const processFile = path.join(persistDir, 'repos', 'ws-persist', 'processes', 'persist-1.json');
-                expect(fs.existsSync(processFile)).toBe(true);
-                const processRaw = fs.readFileSync(processFile, 'utf-8');
-                const processData = JSON.parse(processRaw);
-                expect(processData.process.id).toBe('persist-1');
-            } finally {
-                await persistServer.close();
-                safeRmSync(persistDir);
-            }
-        });
-
-        it('should survive server restart with FileProcessStore', async () => {
+    describe('process store persistence', () => {
+        it('should survive server restart with SqliteProcessStore', async () => {
             const restartDir = fs.mkdtempSync(path.join(os.tmpdir(), 'integ-restart-'));
 
             // --- First server lifecycle ---
-            const store1 = new FileProcessStore({ dataDir: restartDir });
+            const dbPath = path.join(restartDir, 'processes.db');
+            const store1 = new SqliteProcessStore({ dbPath });
             const { service: s1MockAi } = createMockSDKService();
             const server1 = await createExecutionServer({ store: store1, port: 0, host: '127.0.0.1', dataDir: restartDir, fileConfig: {}, aiService: s1MockAi as any });
 
@@ -760,9 +725,10 @@ describe('Server Integration', () => {
             });
 
             await server1.close();
+            store1.close();
 
-            // --- Second server lifecycle (same dataDir) ---
-            const store2 = new FileProcessStore({ dataDir: restartDir });
+            // --- Second server lifecycle (same database) ---
+            const store2 = new SqliteProcessStore({ dbPath });
             const { service: s2MockAi } = createMockSDKService();
             const server2 = await createExecutionServer({ store: store2, port: 0, host: '127.0.0.1', dataDir: restartDir, fileConfig: {}, aiService: s2MockAi as any });
 
@@ -775,36 +741,11 @@ describe('Server Integration', () => {
                 expect(ids).toContain('restart-2');
             } finally {
                 await server2.close();
+                store2.close();
                 safeRmSync(restartDir);
             }
         });
 
-        it('should persist workspaces.json on workspace registration', async () => {
-            const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'integ-ws-'));
-            const wsStore = new FileProcessStore({ dataDir: wsDir });
-            const { service: wsMockAi } = createMockSDKService();
-            const wsServer = await createExecutionServer({ store: wsStore, port: 0, host: '127.0.0.1', dataDir: wsDir, fileConfig: {}, aiService: wsMockAi as any });
-
-            try {
-                const res = await request(`${wsServer.url}/api/workspaces`, {
-                    method: 'POST',
-                    body: makeWorkspaceBody('ws-file-1', 'my-workspace'),
-                });
-                expect(res.status).toBe(201);
-
-                // Wait for async file write
-                await new Promise(r => setTimeout(r, 200));
-                const wsFile = path.join(wsDir, 'workspaces.json');
-                expect(fs.existsSync(wsFile)).toBe(true);
-
-                const raw = fs.readFileSync(wsFile, 'utf-8');
-                const data = JSON.parse(raw);
-                expect(data.some((w: any) => w.id === 'ws-file-1')).toBe(true);
-            } finally {
-                await wsServer.close();
-                safeRmSync(wsDir);
-            }
-        });
     });
 
     // ------------------------------------------------------------------

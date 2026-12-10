@@ -9,7 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 
 type Server = Awaited<ReturnType<typeof createExecutionServer>>;
@@ -31,7 +31,7 @@ describe('CoC MCP server (end to end)', () => {
     });
 
     async function start(mcp?: boolean): Promise<string> {
-        server = await createExecutionServer({ port: 0, host: '127.0.0.1', store: new FileProcessStore({ dataDir }), dataDir, configPath, mcp });
+        server = await createExecutionServer({ port: 0, host: '127.0.0.1', store: new SqliteProcessStore({ dbPath: ':memory:' }), dataDir, configPath, mcp });
         return `http://127.0.0.1:${server.port}`;
     }
 

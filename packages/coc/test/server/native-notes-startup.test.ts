@@ -48,7 +48,8 @@ describe('native Notes capability at server startup', () => {
         if (!binaryPath) throw new Error('The native addon must be built before running startup tests');
         fs.writeFileSync(addonPath,
             `const real = require(${JSON.stringify(binaryPath)});\n${source}\n` +
-                'module.exports.NativeDatabaseHandle = real.NativeDatabaseHandle;\n');
+                'module.exports.NativeDatabaseHandle = real.NativeDatabaseHandle;\n' +
+                'module.exports.NativeWatchService = real.NativeWatchService;\n');
         process.env.COC_NATIVE_PATH = addonPath;
         resetNativeAddonCache();
         return addonPath;

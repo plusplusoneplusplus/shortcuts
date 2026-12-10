@@ -3,18 +3,16 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createProcessEventBus, type ProcessEventBus } from '../src/process-event-bus';
-import { FileProcessStore } from '../src/file-process-store';
 import { SqliteProcessStore } from '../src/sqlite-process-store';
 
-describe.each(['factory', 'file', 'sqlite'] as const)('%s process event bus', kind => {
+describe.each(['factory', 'sqlite'] as const)('%s process event bus', kind => {
     let bus: ProcessEventBus;
     let dir: string;
 
     beforeEach(async () => {
         dir = await mkdtemp(join(tmpdir(), 'process-event-bus-'));
-        bus = kind === 'file' ? new FileProcessStore({ dataDir: dir })
-            : kind === 'sqlite' ? new SqliteProcessStore({ dbPath: join(dir, 'processes.db') })
-                : createProcessEventBus();
+        bus = kind === 'sqlite' ? new SqliteProcessStore({ dbPath: join(dir, 'processes.db') })
+            : createProcessEventBus();
     });
     afterEach(async () => {
         if (bus instanceof SqliteProcessStore) bus.close();

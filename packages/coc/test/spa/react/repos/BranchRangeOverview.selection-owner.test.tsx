@@ -4,9 +4,6 @@ import { BranchRangeOverview } from '../../../../src/server/spa/client/react/fea
 import type { BranchRangeInfo } from '../../../../src/server/spa/client/react/features/git/branches/BranchChanges';
 import { registerCloneBaseUrls, setActiveCloneForRouting } from '../../../../src/server/spa/client/react/repos/cloneRegistry';
 
-vi.mock('../../../../src/server/spa/client/react/features/git/branches/BranchCommitStrip', () => ({
-    BranchCommitStrip: () => null,
-}));
 vi.mock('../../../../src/server/spa/client/react/features/git/branches/BranchAllFilesDiff', () => ({
     BranchAllFilesDiff: () => null,
 }));

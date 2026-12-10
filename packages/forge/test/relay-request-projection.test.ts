@@ -1,5 +1,5 @@
 /**
- * Relay request projections: SQLite and file stores answer request
+ * Relay request projections: the SQLite store answers request
  * admission/result questions with the same semantics as the in-memory
  * reference, and SQLite answers them through indexes without reading
  * transcripts.
@@ -10,17 +10,14 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import {
-    FileProcessStore,
     projectRelayRequest,
     SqliteProcessStore,
     type AIProcess,
     type ConversationTurn,
-    type ProcessStore,
 } from '../src/index';
 
 let tmpDir: string;
 let sqlite: SqliteProcessStore;
-let file: FileProcessStore;
 
 const turn = (turnIndex: number, role: 'user' | 'assistant', content: string, extra: Partial<ConversationTurn> = {}): ConversationTurn => ({
     role, content, turnIndex, timestamp: new Date(1_700_000_000_000 + turnIndex), timeline: [], ...extra,
@@ -71,8 +68,6 @@ function processWith(id: string, turns: ConversationTurn[], extra: Partial<AIPro
 beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'relay-projection-'));
     sqlite = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'p.db') });
-    file = new FileProcessStore({ dataDir: path.join(tmpDir, 'file') });
-    await file.registerWorkspace({ id: 'ws', name: 'ws', rootPath: tmpDir });
 });
 
 afterEach(async () => {
@@ -84,11 +79,10 @@ describe('relay request projections', () => {
     it.each(Object.keys(FIXTURES))('matches the reference semantics: %s', async name => {
         const turns = FIXTURES[name];
         const expected = projectRelayRequest(turns, 'r1');
-        for (const store of [sqlite, file] as ProcessStore[]) {
-            await store.addProcess(processWith('p', turns));
-            expect(await store.getRelayRequestProjection!('p', 'r1')).toEqual(expected);
-            expect(await store.hasRelayRequestAdmission!('p', 'r1')).toBe(expected.found);
-        }
+        const store = sqlite;
+        await store.addProcess(processWith('p', turns));
+        expect(await store.getRelayRequestProjection!('p', 'r1')).toEqual(expected);
+        expect(await store.hasRelayRequestAdmission!('p', 'r1')).toBe(expected.found);
     });
 
     it('agrees with the documented reference cases', () => {
@@ -102,27 +96,25 @@ describe('relay request projections', () => {
     });
 
     it('detects pending-message admission and notice receipts without a user turn', async () => {
-        for (const store of [sqlite, file] as ProcessStore[]) {
-            await store.addProcess(processWith('p', [turn(0, 'assistant', 'notice', { displayOnly: true, relayRequestId: 'notice-1' })], {
-                pendingMessages: [{ id: 'm1', content: 'later', relayRequestId: 'r-pending', createdAt: new Date().toISOString() } as never],
-            }));
-            expect(await store.hasRelayRequestAdmission!('p', 'r-pending')).toBe(true);
-            expect(await store.getRelayRequestProjection!('p', 'r-pending')).toEqual({ found: false, pending: true, closed: false });
-            expect(await store.hasRelayRequestAdmission!('p', 'notice-1')).toBe(false);
-            expect(await store.hasRelayReceiptTurn!('p', 'notice-1')).toBe(true);
-            expect(await store.hasRelayReceiptTurn!('p', 'missing')).toBe(false);
-            expect(await store.hasRelayRequestAdmission!('missing', 'r-pending')).toBe(false);
-        }
+        const store = sqlite;
+        await store.addProcess(processWith('p', [turn(0, 'assistant', 'notice', { displayOnly: true, relayRequestId: 'notice-1' })], {
+            pendingMessages: [{ id: 'm1', content: 'later', relayRequestId: 'r-pending', createdAt: new Date().toISOString() } as never],
+        }));
+        expect(await store.hasRelayRequestAdmission!('p', 'r-pending')).toBe(true);
+        expect(await store.getRelayRequestProjection!('p', 'r-pending')).toEqual({ found: false, pending: true, closed: false });
+        expect(await store.hasRelayRequestAdmission!('p', 'notice-1')).toBe(false);
+        expect(await store.hasRelayReceiptTurn!('p', 'notice-1')).toBe(true);
+        expect(await store.hasRelayReceiptTurn!('p', 'missing')).toBe(false);
+        expect(await store.hasRelayRequestAdmission!('missing', 'r-pending')).toBe(false);
     });
 
     it('projects owner fields without turns', async () => {
-        for (const store of [sqlite, file] as ProcessStore[]) {
-            await store.addProcess(processWith('p', FIXTURES['answered and closed'], { status: 'failed', error: 'boom' }));
-            expect(await store.getProcessOwnerProjection!('p')).toEqual({
-                id: 'p', status: 'failed', workspaceId: 'ws', mode: 'sentinel', error: 'boom',
-            });
-            expect(await store.getProcessOwnerProjection!('missing')).toBeUndefined();
-        }
+        const store = sqlite;
+        await store.addProcess(processWith('p', FIXTURES['answered and closed'], { status: 'failed', error: 'boom' }));
+        expect(await store.getProcessOwnerProjection!('p')).toEqual({
+            id: 'p', status: 'failed', workspaceId: 'ws', mode: 'sentinel', error: 'boom',
+        });
+        expect(await store.getProcessOwnerProjection!('missing')).toBeUndefined();
     });
 
     it('tolerates malformed metadata JSON', async () => {

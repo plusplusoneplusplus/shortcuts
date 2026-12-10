@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { WebSocket } from 'ws';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { safeRmSync } from '../helpers/safe-rm';
 
@@ -102,7 +102,7 @@ describe('Per-Repo WebSocket Events', () => {
 
     beforeAll(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'per-repo-ws-'));
-        const store = new FileProcessStore({ dataDir: tmpDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({
             port: 0,
             host: '127.0.0.1',

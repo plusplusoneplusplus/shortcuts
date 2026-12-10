@@ -2,7 +2,7 @@
  * Tests for the POST /api/processes/:id/message REST endpoint:
  * success path, 404/400/409/410 error paths, and turn appending.
  *
- * Uses a real FileProcessStore with temp dir and OS-assigned port.
+ * Uses a real SqliteProcessStore with temp dir and OS-assigned port.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -12,7 +12,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { Writable } from 'stream';
 import pino from 'pino';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
@@ -83,14 +83,14 @@ function postJSON(url: string, data: unknown) {
 describe('POST /api/processes/:id/message', () => {
     let server: http.Server | undefined;
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let baseUrl: string;
     let mockBridge: QueueExecutorBridge;
     let providerSwitchingEnabled: boolean;
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'follow-up-api-test-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
 
         mockBridge = createMockBridge();
         providerSwitchingEnabled = true;
@@ -182,10 +182,10 @@ describe('POST /api/processes/:id/message', () => {
         const persisted = status === 'running' ? proc!.pendingMessages![0].displayContent : proc!.conversationTurns![0].content;
         expect(persisted).toContain(markdown);
         fs.rmSync(path.dirname(savedPath), { recursive: true, force: true });
-        const reloaded = await new FileProcessStore({ dataDir }).getProcess('demo-history', 'demo-owner');
+        const reloaded = await store.getProcess('demo-history', 'demo-owner');
         expect(status === 'running' ? reloaded!.pendingMessages![0].displayContent : reloaded!.conversationTurns![0].content)
             .toContain(markdown);
-        expect(await store.getProcess('demo-history', 'other-owner')).toBeUndefined();
+        expect(await store.getProcessHistory('demo-history', 'other-owner')).toBeUndefined();
     });
 
     it('routes demo restrictions to the exact owner and rejects invalid grants', async () => {

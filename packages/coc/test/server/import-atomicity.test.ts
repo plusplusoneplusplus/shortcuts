@@ -15,7 +15,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { importData, DataWiper, EXPORT_SCHEMA_VERSION } from '@plusplusoneplusplus/coc-server';
 import type { CoCExportPayload, ImportOptions } from '@plusplusoneplusplus/coc-server';
 
@@ -64,12 +64,12 @@ function makeProcess(id: string) {
 
 describe('Import Atomicity and Error Recovery — Section 5', () => {
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let wiper: DataWiper;
 
     beforeEach(async () => {
         dataDir = createTempDir();
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         wiper = new DataWiper(dataDir, store);
     });
 

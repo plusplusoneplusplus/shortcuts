@@ -1,8 +1,10 @@
 # Process Store
 
-Abstract `ProcessStore` interface with a production `SqliteProcessStore` and a
-test-only `FileProcessStore`. Location: `packages/forge/src/` (`process-store.ts`,
-`sqlite-process-store.ts`, `file-process-store.ts`).
+`ProcessStore` interface with one implementation, `SqliteProcessStore`.
+Location: `packages/forge/src/` (`process-store.ts`, `sqlite-process-store.ts`).
+Tests use `new SqliteProcessStore({ dbPath: ':memory:' })` (or a temp `.db`
+file when they reopen the store); `createExecutionServer` defaults to the same
+in-memory store when none is injected.
 
 ```typescript
 import { createProcessStore } from 'packages/coc/src/config';
@@ -22,7 +24,9 @@ opening existing process databases. Synchronous `run`, `get`, and `all`/`iterate
 reuse SQLite's bounded per-writer statement cache, with bindings cleared
 between calls.
 
-`getDatabase()` returns the shared `NativeDatabase` handle used by queue, cron,
+`getDatabase()` is part of the `ProcessStore` interface, so server code calls it
+directly with no backend check. Mock stores in `packages/coc/test/helpers/` back it
+with a lazily created in-memory database. It returns the shared `NativeDatabase` handle used by queue, cron,
 wakeup, schedule, trigger, turn-performance, chat-binding, task-group, startup
 repair, Sentinel to-do, and route stores. The admin database browser opens `processes.db` by path
 through its own short-lived native handle so each request closes what it owns.
@@ -398,7 +402,7 @@ unauthorized links are omitted without discarding valid provenance.
   recorded before the target provider reports a session. Executors supply both (the follow-up
   executor directly; `ChatBaseExecutor` hands them back on `ChatModeExecutionResult` for the
   lifecycle runner to write). Carried through fork copies and the shared
-  `serializeProcess`/`deserializeProcess` path used by `FileProcessStore`; build the fields with
+  `serializeProcess`/`deserializeProcess` path; build the fields with
   `turnProviderAttribution()` in `packages/coc/src/server/processes/active-provider-session.ts`.
 - **Teams reply correlation** — optional `ConversationTurn.relayRequestId` (`relay_request_id`
   in SQLite) binds a Teams-origin user turn to its workspace-scoped outbound receipt.
@@ -511,12 +515,12 @@ under a dedicated `/chat-folders` namespace — generic task-group mutation is n
 HTTP, so a client cannot touch a live for-each run's group record. UI is gated by the
 `features.chatFolders` flag; the routes and schema are not.
 
-## FileProcessStore
+## Legacy file history
 
-Tests may inject this forge implementation directly. It uses per-repo directories
-under `~/.coc/repos/<workspaceId>/processes/` and has a 500-process cap.
-Production accepts a configured `store.backend: file` value for existing config
-files, warns at store creation, and uses native SQLite.
+Pre-SQLite history lived in `~/.coc/repos/<workspaceId>/processes/` as
+`index.json` plus one `StoredProcessEntry` JSON file per process. The startup
+migration and the directory importer still read that layout; nothing writes it.
+A configured `store.backend: file` value warns at store creation and uses SQLite.
 
 ## Queue Persistence
 

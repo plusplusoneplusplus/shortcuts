@@ -593,12 +593,14 @@ describe('Sentinel to-do conversation references', () => {
             const item = pendingItem();
             todos.attachReference(owner, item.id, 1, { processId: 'queue_design', workspaceId: 'ws-a', openLink: '#x' }, 'user');
             const domain = createSentinelTodosDomain();
-            const ctx = { dataDir: database.dataDir, store: undefined } as never;
-            database.close();
+            let ledgerDb = database.db;
+            const ctx = { dataDir: database.dataDir, store: { getDatabase: () => ledgerDb } } as never;
             const result = { errors: [] as string[] };
             await domain.executeWipe(ctx, [], result);
             expect(result.errors).toEqual([]);
+            database.close();
             const reopened = createTodoTestDatabase(database.dataDir);
+            ledgerDb = reopened.db;
             try {
                 expect(reopened.db.prepare('SELECT COUNT(*) AS count FROM sentinel_todo_references').get()).toEqual({ count: 0 });
                 reopened.db.exec('DROP TABLE sentinel_todo_references');

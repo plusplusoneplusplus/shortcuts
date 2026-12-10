@@ -16,7 +16,7 @@ import * as os from 'os';
 import * as http from 'http';
 import { nextCronTime } from '../../src/server/schedule/schedule-manager';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 // ============================================================================
 // Helpers
@@ -129,7 +129,7 @@ describe('Schedule API — nextRun is UTC ISO format', () => {
 
     it('active schedule has nextRun in UTC ISO format', async () => {
         dataDir = createTempDir();
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
         try {
@@ -161,7 +161,7 @@ describe('Schedule API — nextRun is UTC ISO format', () => {
 
     it('paused schedule has null nextRun', async () => {
         dataDir = createTempDir();
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
         try {

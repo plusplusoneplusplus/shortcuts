@@ -10,7 +10,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { safeRm } from '../helpers/safe-rm';
@@ -102,7 +102,7 @@ describe('Notes Write Handler — PUT /notes/content security', { timeout: 30_00
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir });
         return server;
     }
@@ -290,7 +290,7 @@ describe('Notes Write Handler — PUT /notes/content mtime optimistic locking', 
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir });
         return server;
     }

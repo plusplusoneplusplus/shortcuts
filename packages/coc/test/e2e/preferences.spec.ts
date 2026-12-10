@@ -5,7 +5,7 @@
  * model <select> elements in AI dialogs, and cross-dialog synchronization.
  *
  * Preferences are stored server-side in the temp data directory
- * (via the FileProcessStore fixture) — NOT in localStorage.
+ * (via the server fixture's process store) — NOT in localStorage.
  */
 
 import * as fs from 'fs';

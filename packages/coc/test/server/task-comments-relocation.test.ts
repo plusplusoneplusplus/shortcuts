@@ -15,6 +15,7 @@ import { TaskCommentsManager } from '../../src/server/tasks/comments/task-commen
 import type { TaskComment, CommentsStorage, CommentAnchor } from '../../src/server/tasks/comments/task-comments-handler';
 import { createAnchorData, needsRelocationCheck } from '@plusplusoneplusplus/forge';
 import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
+import { createTestDatabase } from '../helpers/test-database';
 
 // ============================================================================
 // HTTP Helpers
@@ -213,7 +214,9 @@ describe('Task Comments Anchor Relocation', () => {
         fs.writeFileSync(path.join(taskRootDir, taskPath), ORIGINAL_CONTENT, 'utf8');
 
         // Create a minimal process store mock that resolves our workspace
+        const db = createTestDatabase();
         const mockStore = {
+            getDatabase: () => db,
             getWorkspaces: async () => [{ id: wsId, rootPath: workspaceDir }],
             addProcess: async () => {},
             updateProcess: async () => {},

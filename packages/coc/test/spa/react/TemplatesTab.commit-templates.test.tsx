@@ -1,5 +1,5 @@
 /**
- * Tests for RepoTemplatesTab — dashboard Templates sub-tab.
+ * Tests for the commit-template section of the dashboard TemplatesTab.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -41,6 +41,21 @@ vi.mock('../../../src/server/spa/client/react/utils/config', () => ({
 
 vi.mock('../../../src/server/spa/client/react/utils/format', () => ({
     formatRelativeTime: (d: string) => d || 'unknown',
+}));
+
+// TemplatesTab also lists skill and script templates; keep those sections empty.
+vi.mock('../../../src/server/spa/client/react/features/templates/hooks/useSkillTemplates', () => ({
+    useSkillTemplates: vi.fn().mockReturnValue({ templates: [], deleteTemplate: vi.fn(), loaded: true }),
+}));
+
+vi.mock('../../../src/server/spa/client/react/features/templates/hooks/useScriptTemplates', () => ({
+    useScriptTemplates: vi.fn().mockReturnValue({
+        templates: [],
+        saveTemplate: vi.fn(),
+        updateTemplate: vi.fn(),
+        deleteTemplate: vi.fn(),
+        loaded: true,
+    }),
 }));
 
 function Wrap({ children }: { children: ReactNode }) {
@@ -88,16 +103,16 @@ async function renderTemplatesTab(templates = SAMPLE_TEMPLATES) {
     mockTemplatesClient.update.mockResolvedValue({ name: 'add-config-field', path: '/repo/.vscode/templates/add-config-field.yaml' });
     mockTemplatesClient.delete.mockResolvedValue({ deleted: 'add-config-field' });
     mockTemplatesClient.replicate.mockResolvedValue({ taskId: 'task-1' });
-    const { RepoTemplatesTab } = await import(
-        '../../../src/server/spa/client/react/features/templates/RepoTemplatesTab'
+    const { TemplatesTab } = await import(
+        '../../../src/server/spa/client/react/features/templates/TemplatesTab'
     );
     const result = render(
         <Wrap>
-            <RepoTemplatesTab workspaceId="ws-1" />
+            <TemplatesTab repo={{ workspace: { id: 'ws-1' }, workflows: [] } as any} />
         </Wrap>,
     );
     await waitFor(() => {
-        expect(screen.getByTestId('templates-tab')).toBeTruthy();
+        expect(screen.getByTestId('templates-new-btn')).toBeTruthy();
     });
     return result;
 }
@@ -106,7 +121,7 @@ async function renderTemplatesTab(templates = SAMPLE_TEMPLATES) {
 // Empty State
 // ============================================================================
 
-describe('RepoTemplatesTab — empty state', () => {
+describe('TemplatesTab commit templates — empty state', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
@@ -124,7 +139,7 @@ describe('RepoTemplatesTab — empty state', () => {
         await waitFor(() => {
             expect(screen.getByTestId('templates-empty-detail')).toBeTruthy();
         });
-        expect(screen.getByText('Select a template to view details')).toBeTruthy();
+        expect(screen.getByText('Select a workflow or template')).toBeTruthy();
     });
 });
 
@@ -132,7 +147,7 @@ describe('RepoTemplatesTab — empty state', () => {
 // Template List
 // ============================================================================
 
-describe('RepoTemplatesTab — template list', () => {
+describe('TemplatesTab commit templates — template list', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
@@ -174,7 +189,7 @@ describe('RepoTemplatesTab — template list', () => {
 // Template Selection and Detail
 // ============================================================================
 
-describe('RepoTemplatesTab — detail view', () => {
+describe('TemplatesTab commit templates — detail view', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
@@ -182,12 +197,12 @@ describe('RepoTemplatesTab — detail view', () => {
     it('fetches detail when a template is selected', async () => {
         mockTemplatesClient.list.mockResolvedValue(SAMPLE_TEMPLATES);
         mockTemplatesClient.detail.mockResolvedValue(SAMPLE_DETAIL);
-        const { RepoTemplatesTab } = await import(
-            '../../../src/server/spa/client/react/features/templates/RepoTemplatesTab'
+        const { TemplatesTab } = await import(
+            '../../../src/server/spa/client/react/features/templates/TemplatesTab'
         );
         render(
             <Wrap>
-                <RepoTemplatesTab workspaceId="ws-1" />
+                <TemplatesTab repo={{ workspace: { id: 'ws-1' }, workflows: [] } as any} />
             </Wrap>,
         );
         await waitFor(() => {
@@ -204,7 +219,7 @@ describe('RepoTemplatesTab — detail view', () => {
 // Create Form
 // ============================================================================
 
-describe('RepoTemplatesTab — create form', () => {
+describe('TemplatesTab commit templates — create form', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
@@ -258,7 +273,7 @@ describe('RepoTemplatesTab — create form', () => {
 // Name Validation
 // ============================================================================
 
-describe('RepoTemplatesTab — name validation', () => {
+describe('TemplatesTab commit templates — name validation', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
@@ -292,7 +307,7 @@ describe('RepoTemplatesTab — name validation', () => {
 // WebSocket Events
 // ============================================================================
 
-describe('RepoTemplatesTab — WebSocket events', () => {
+describe('TemplatesTab commit templates — WebSocket events', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
@@ -313,7 +328,7 @@ describe('RepoTemplatesTab — WebSocket events', () => {
 // Delete
 // ============================================================================
 
-describe('RepoTemplatesTab — delete', () => {
+describe('TemplatesTab commit templates — delete', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
@@ -354,42 +369,10 @@ const TEMPLATES_DIR = path.join(
 );
 const readTemplateSource = (...parts: string[]) => fs.readFileSync(path.join(TEMPLATES_DIR, ...parts), 'utf-8');
 
-const SOURCE = readTemplateSource('RepoTemplatesTab.tsx');
 const COMPONENTS_SOURCE = readTemplateSource('commit-templates', 'components.tsx');
 const CONTEXT_MENU_SOURCE = readTemplateSource('commit-templates', 'ContextMenu.tsx');
 const HELPERS_SOURCE = readTemplateSource('commit-templates', 'helpers.ts');
 const CONTROLLER_SOURCE = readTemplateSource('commit-templates', 'useCommitTemplatesController.ts');
-
-describe('RepoTemplatesTab — source structure', () => {
-    it('exports RepoTemplatesTab as a named export', () => {
-        expect(SOURCE).toContain('export function RepoTemplatesTab');
-    });
-
-    it('accepts workspaceId prop', () => {
-        expect(SOURCE).toContain('workspaceId: string');
-    });
-
-    it('drives state through the shared useCommitTemplatesController', () => {
-        expect(SOURCE).toContain('useCommitTemplatesController(workspaceId)');
-    });
-
-    it('imports the shared commit-template components', () => {
-        expect(SOURCE).toContain("from './commit-templates'");
-    });
-
-    it('renders split panel layout with left (list) and right (detail) panels', () => {
-        expect(SOURCE).toContain('LEFT PANEL');
-        expect(SOURCE).toContain('RIGHT PANEL');
-    });
-
-    it('renders Spinner for loading states', () => {
-        expect(SOURCE).toContain('<Spinner');
-    });
-
-    it('has dark mode classes throughout', () => {
-        expect(SOURCE).toContain('dark:');
-    });
-});
 
 describe('commit-templates shared module — source structure', () => {
     it('exports the presentational commit-template components', () => {

@@ -2,7 +2,7 @@
  * Tests for TasksPanel, TaskTree, TaskTreeItem, and TaskActions React components.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { AppProvider } from '../../../src/server/spa/client/react/contexts/AppContext';
@@ -15,7 +15,6 @@ import { buildColumnsForFolderPath, getFolderKey } from '../../../src/server/spa
 import { buildFileTooltip } from '../../../src/server/spa/client/react/tasks/TaskTreeItem';
 import { TaskSearchResults, highlightMatch } from '../../../src/server/spa/client/react/tasks/TaskSearchResults';
 import type { TaskFolder } from '../../../src/server/spa/client/react/tasks/hooks/useTaskTree';
-import { useTaskGeneration } from '../../../src/server/spa/client/react/tasks/hooks/useTaskGeneration';
 import type { TasksPanelNavState } from '../../../src/server/spa/client/react/types/dashboard';
 
 function Wrap({ children }: { children: ReactNode }) {
@@ -1413,33 +1412,12 @@ describe('TasksPanel — preserves navigation on refresh', () => {
 // TasksPanel — GenerateTaskDialog integration
 // ============================================================================
 
-vi.mock('../../../src/server/spa/client/react/tasks/hooks/useTaskGeneration', () => ({
-    useTaskGeneration: vi.fn(),
-}));
-
-const mockUseTaskGeneration = useTaskGeneration as Mock;
-
-function makeGenHookReturn(overrides: Record<string, unknown> = {}) {
-    return {
-        status: 'idle',
-        chunks: [],
-        progressMessage: null,
-        result: null,
-        error: null,
-        generate: vi.fn(),
-        cancel: vi.fn(),
-        reset: vi.fn(),
-        ...overrides,
-    };
-}
-
 describe('TasksPanel — GenerateTaskDialog (now in RepoDetail)', () => {
     let fetchSpy: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
         fetchSpy = vi.fn();
         global.fetch = fetchSpy;
-        mockUseTaskGeneration.mockReturnValue(makeGenHookReturn());
     });
 
     afterEach(() => {

@@ -19,7 +19,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
 import { ProcessLifecycleRunner } from '../../src/server/executors/process-lifecycle-runner';
 import {
@@ -144,13 +144,13 @@ describe('mode directive disclosure on the first turn', () => {
 describe('mode directive disclosure on follow-up turns', () => {
     let server: http.Server | undefined;
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let baseUrl: string;
     let mockBridge: QueueExecutorBridge;
 
     async function startServer() {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mode-directive-followup-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         mockBridge = createMockBridge();
 
         const routes: Route[] = [];
@@ -293,10 +293,10 @@ describe('mode directive disclosure on follow-up turns', () => {
     it('re-discloses when there is no SDK session to resume', async () => {
         await startServer();
         await seedProcess('p-nosession');
-        await store.updateProcess('p-nosession', { sdkSessionId: undefined });
+        await store.updateProcess('p-nosession', { sdkSessionId: null as unknown as string });
 
         await sendTurn('p-nosession', 'first');
-        await store.updateProcess('p-nosession', { sdkSessionId: undefined });
+        await store.updateProcess('p-nosession', { sdkSessionId: null as unknown as string });
         await sendTurn('p-nosession', 'second');
 
         // AC-04: history is rebuilt from persisted turns, where the block is

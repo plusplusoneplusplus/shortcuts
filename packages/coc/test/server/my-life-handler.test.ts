@@ -16,7 +16,7 @@ import { registerMyLifeRoutes } from '../../src/server/workspaces/my-life-handle
 import { MY_LIFE_WORKSPACE_ID } from '../../src/server/workspaces/my-life-workspace';
 import { createRequestHandler } from '../../src/server/router';
 import type { Route } from '../../src/server/types';
-import { FileProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
 
 // ============================================================================
 // Test Helpers
@@ -67,13 +67,13 @@ function postJSON(url: string, data?: unknown) {
 
 describe('My Life Handler', () => {
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let server: http.Server;
     let baseUrl: string;
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'my-life-handler-test-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
 
         // Register my_life workspace
         await store.registerWorkspace({

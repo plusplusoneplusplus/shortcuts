@@ -9,7 +9,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ScheduleSnapshot } from '../storage/export-import-types';
 import { getRepoDataPath } from '../paths';
 import {
@@ -160,7 +159,6 @@ export class ScheduleSnapshotRepository {
     }
 
     countScheduleRuns(store: ProcessStore): number {
-        if (!(store instanceof SqliteProcessStore)) { return 0; }
         try {
             return (store.getDatabase().prepare('SELECT COUNT(*) as cnt FROM schedule_runs').get() as { cnt: number }).cnt;
         } catch {
@@ -169,7 +167,6 @@ export class ScheduleSnapshotRepository {
     }
 
     deleteScheduleRuns(store: ProcessStore): void {
-        if (!(store instanceof SqliteProcessStore)) { return; }
         try {
             store.getDatabase().prepare('DELETE FROM schedule_runs').run();
         } catch {
@@ -179,7 +176,6 @@ export class ScheduleSnapshotRepository {
 
     private readScheduleRunsByRepo(store: ProcessStore): Map<string, unknown[]> {
         const runsByRepo = new Map<string, unknown[]>();
-        if (!(store instanceof SqliteProcessStore)) { return runsByRepo; }
 
         try {
             const rows = store.getDatabase()
@@ -220,7 +216,7 @@ export class ScheduleSnapshotRepository {
     }
 
     private writeScheduleRuns(store: ProcessStore, repoId: string, runs: unknown[]): void {
-        if (!(store instanceof SqliteProcessStore) || runs.length === 0) { return; }
+        if (runs.length === 0) { return; }
 
         const db = store.getDatabase();
         const stmt = db.prepare(`

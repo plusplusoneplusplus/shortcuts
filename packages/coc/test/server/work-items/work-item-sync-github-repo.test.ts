@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectWorkItemSyncProviderFromRemoteUrl } from '../../../src/server/work-items';
+import { detectWorkItemSyncProviderFromRemoteUrl } from '../../../src/server/work-items/work-item-sync-provider';
 import {
     parseGitHubRemoteUrl,
     resolveGitHubWorkItemSyncRepo,

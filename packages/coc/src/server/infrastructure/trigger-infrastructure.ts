@@ -4,8 +4,8 @@
  * `QueueActionExecutor`, and a dedicated `ScheduleTimerRegistry`) used by the
  * execution server.
  *
- * Mirrors `cron-infrastructure.ts`: reuses the shared SQLite DB handle from
- * `SqliteProcessStore`, re-arms active triggers from their persisted
+ * Mirrors `cron-infrastructure.ts`: reuses the process store's shared SQLite
+ * database, re-arms active triggers from their persisted
  * `nextTickAt` on startup, and exposes a `dispose()` for shutdown.
  *
  * The CI-failure monitor's checks-fetch is injected (the production fetcher
@@ -13,9 +13,8 @@
  * builder stays free of provider/HTTP details and is unit-testable.
  */
 
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { TaskQueueManager, ProcessStore } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore, initializeDatabase, getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
 import { createTrigger, type CreateTriggerFn } from '../triggers/create-trigger-service';
 import { TriggerStore } from '../triggers/trigger-store';
 import { TriggerManager } from '../triggers/trigger-manager';
@@ -67,7 +66,7 @@ export interface TriggerInfrastructureOptions {
     /** Owner-routed queue admission; enqueueAdmitted is used under the shared process lock. */
     deliveryBridge: QueueExecutorBridge;
     recoverPendingMessages?: (workspaceId: string, processId: string) => Promise<void>;
-    /** Process store instance (SQLite DB is extracted from SqliteProcessStore). */
+    /** Process store instance (its SQLite database is shared). */
     store: ProcessStore;
     /** Emit trigger change events (for WebSocket broadcasting). */
     emit: TriggerEventEmit;
@@ -110,19 +109,7 @@ export async function createTriggerInfrastructure(
     // (completed owners are absent from the queue after a restart).
     const resolveWorkspaceId = createProcessWorkspaceResolver(options.deliveryBridge, store);
 
-    // Obtain SQLite DB handle: reuse from SqliteProcessStore, or open processes.db in dataDir.
-    let db: NativeDatabase;
-    let ownsDb = false;
-    if (store instanceof SqliteProcessStore) {
-        db = store.getDatabase();
-    } else {
-        const path = require('path');
-        const fs = require('fs');
-        fs.mkdirSync(dataDir, { recursive: true });
-        db = new NativeDatabase(path.join(dataDir, 'processes.db'));
-        initializeDatabase(db);
-        ownsDb = true;
-    }
+    const db = store.getDatabase();
 
     const triggerStore = new TriggerStore(db);
     const timerRegistry = new ScheduleTimerRegistry();
@@ -261,9 +248,6 @@ export async function createTriggerInfrastructure(
 
     const dispose = () => {
         triggerManager.shutdownAll();
-        if (ownsDb) {
-            try { db.close(); } catch { /* already closed */ }
-        }
     };
 
     return {

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FileProcessStore, RepoQueueRegistry, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, RepoQueueRegistry, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
 import { McpTransport } from '@plusplusoneplusplus/coc-connector/teams';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
@@ -44,7 +44,7 @@ describe('Teams answer relay through the real multi-repo queues', () => {
 
     it.each(['mcp', 'graph'] as const)('keeps admitted answers bound across channel rebinding (%s reads)', { timeout: 20_000 }, async channelReadBackend => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-answer-relay-integration-'));
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         for (const [id, name] of [['ws-a', 'Alpha'], ['ws-b', 'Beta']]) {
             fs.mkdirSync(path.join(dataDir, id));
             await store.registerWorkspace({ id, name, rootPath: path.join(dataDir, id) });

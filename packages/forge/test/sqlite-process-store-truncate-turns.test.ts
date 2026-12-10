@@ -16,7 +16,6 @@ import * as os from 'os';
 
 import {
     SqliteProcessStore,
-    FileProcessStore,
     AIProcess,
     AIProcessStatus,
     ConversationTurn,
@@ -162,40 +161,5 @@ describe('SqliteProcessStore — truncateConversationTurns', () => {
         const read = await store.getProcess('p-trunc-6');
         expect(read?.conversationTurns?.map(t => t.turnIndex)).toEqual([0, 1, 2]);
         expect(read?.conversationTurns?.[2].content).toBe('edited resend');
-    });
-});
-
-describe('FileProcessStore — truncateConversationTurns', () => {
-    let fileTmpDir: string;
-    let fileStore: FileProcessStore;
-
-    beforeEach(async () => {
-        fileTmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'file-store-truncate-test-'));
-        fileStore = new FileProcessStore({ dataDir: fileTmpDir });
-    });
-
-    afterEach(async () => {
-        await fs.rm(fileTmpDir, { recursive: true, force: true });
-    });
-
-    it('removes the target turn and everything after it and recomputes the preview', async () => {
-        await fileStore.addProcess(makeProcess('pf-1', {
-            metadata: { type: 'chat', workspaceId: 'ws-a' },
-            conversationTurns: fourTurns(),
-        }));
-
-        const result = await fileStore.truncateConversationTurns('pf-1', 2);
-
-        expect(result!.removed.map(t => t.turnIndex)).toEqual([2, 3]);
-        expect(result!.allTurns.map(t => t.turnIndex)).toEqual([0, 1]);
-
-        const read = await fileStore.getProcess('pf-1', 'ws-a');
-        expect(read?.conversationTurns?.map(t => t.turnIndex)).toEqual([0, 1]);
-        expect(read?.lastMessagePreview).toBe('first question');
-    });
-
-    it('returns undefined for an unknown process', async () => {
-        const result = await fileStore.truncateConversationTurns('missing', 0);
-        expect(result).toBeUndefined();
     });
 });

@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { FileProcessStore, getBundledSkillsPath } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, getBundledSkillsPath } from '@plusplusoneplusplus/forge';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import {
     resolveEffectiveSkillPaths,
@@ -21,7 +21,7 @@ const NO_AUTODETECT = { autoDetectDefaultFolders: false as const };
 
 describe('resolveSkillConfig — repo-group member skill folders', () => {
     let tmpDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let repoA: string;
     let repoB: string;
 
@@ -40,7 +40,7 @@ describe('resolveSkillConfig — repo-group member skill folders', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-group-skills-'));
-        store = new FileProcessStore(tmpDir);
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         repoA = await registerRepo('ws-v2-aaa', 'Repo A');
         repoB = await registerRepo('ws-v2-bbb', 'Repo B');
     });
@@ -150,11 +150,11 @@ describe('resolveSkillConfig — repo-group member skill folders', () => {
 
 describe('resolveRepoGroupMemberSkillRoots', () => {
     let tmpDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-group-skill-roots-'));
-        store = new FileProcessStore(tmpDir);
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         const rootPath = path.join(tmpDir, 'checkouts', 'ws-v2-aaa');
         fs.mkdirSync(rootPath, { recursive: true });
         await store.registerWorkspace({ id: 'ws-v2-aaa', name: 'Repo A', rootPath });
@@ -188,7 +188,7 @@ describe('resolveRepoGroupMemberSkillRoots', () => {
  */
 describe('resolveEffectiveSkillPaths — repo-group member skill folders', () => {
     let tmpDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let repoA: string;
     let repoB: string;
 
@@ -208,7 +208,7 @@ describe('resolveEffectiveSkillPaths — repo-group member skill folders', () =>
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-group-eff-paths-'));
-        store = new FileProcessStore(tmpDir);
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         repoA = await registerRepo('ws-v2-aaa', 'Repo A');
         repoB = await registerRepo('ws-v2-bbb', 'Repo B');
     });

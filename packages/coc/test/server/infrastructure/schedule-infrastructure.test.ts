@@ -34,8 +34,9 @@ function makeQueueFacade(): any {
     };
 }
 
-function makeStubStore(): any {
+function makeStubStore(db: Database): any {
     return {
+        getDatabase: () => db,
         getAllProcesses: vi.fn().mockResolvedValue([]),
         getWorkspaces: vi.fn().mockResolvedValue([]),
     };
@@ -57,7 +58,7 @@ describe('createScheduleInfrastructure', () => {
 
     it('returns scheduleManager and scheduleRunPersistence', async () => {
         const queueFacade = makeQueueFacade();
-        const result = await createScheduleInfrastructure(dataDir, queueFacade, makeStubStore());
+        const result = await createScheduleInfrastructure(dataDir, queueFacade, makeStubStore(db));
 
         expect(result.scheduleManager).toBeInstanceOf(ScheduleManager);
         expect(result.scheduleRunPersistence).toBeInstanceOf(SqliteScheduleRunPersistence);
@@ -65,7 +66,7 @@ describe('createScheduleInfrastructure', () => {
 
     it('scheduleManager has restore and dispose methods', async () => {
         const queueFacade = makeQueueFacade();
-        const { scheduleManager } = await createScheduleInfrastructure(dataDir, queueFacade, makeStubStore());
+        const { scheduleManager } = await createScheduleInfrastructure(dataDir, queueFacade, makeStubStore(db));
 
         expect(typeof scheduleManager.restore).toBe('function');
         expect(typeof scheduleManager.dispose).toBe('function');
@@ -73,7 +74,7 @@ describe('createScheduleInfrastructure', () => {
 
     it('works with a fresh empty dataDir', async () => {
         const queueFacade = makeQueueFacade();
-        await expect(createScheduleInfrastructure(dataDir, queueFacade, makeStubStore())).resolves.toBeDefined();
+        await expect(createScheduleInfrastructure(dataDir, queueFacade, makeStubStore(db))).resolves.toBeDefined();
     });
 
     it('migrates existing JSON schedules during construction', async () => {
@@ -83,7 +84,7 @@ describe('createScheduleInfrastructure', () => {
         fs.mkdirSync(reposDir, { recursive: true });
 
         const queueFacade = makeQueueFacade();
-        await expect(createScheduleInfrastructure(dataDir, queueFacade, makeStubStore())).resolves.toBeDefined();
+        await expect(createScheduleInfrastructure(dataDir, queueFacade, makeStubStore(db))).resolves.toBeDefined();
     });
 
     it('restoreRunHistory is called with scheduleRunPersistence', async () => {
@@ -92,7 +93,7 @@ describe('createScheduleInfrastructure', () => {
         const { scheduleManager, scheduleRunPersistence } = await createScheduleInfrastructure(
             dataDir,
             queueFacade,
-            makeStubStore(),
+            makeStubStore(db),
         );
         expect(() => scheduleManager.restoreRunHistory(scheduleRunPersistence)).not.toThrow();
     });

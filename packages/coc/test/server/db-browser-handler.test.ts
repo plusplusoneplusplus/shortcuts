@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
-import { SqliteProcessStore, FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '../../src/server/index';
 
 // ============================================================================
@@ -80,12 +80,6 @@ describe('DB Browser Handler', () => {
         return server;
     }
 
-    async function startFileServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
-        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
-        return server;
-    }
-
     // ── GET /api/db-browser/sources ─────────────────────────────────────
 
     describe('GET /api/db-browser/sources', () => {
@@ -129,14 +123,6 @@ describe('DB Browser Handler', () => {
             }
         });
 
-        it('should return 501 when store is not SQLite', async () => {
-            const srv = await startFileServer();
-            const res = await request(`${srv.url}/api/db-browser/process-db/tables`);
-            expect(res.status).toBe(501);
-
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('SQLite');
-        });
     });
 
     // ── GET /api/db-browser/process-db/tables/:name ───────────────────────────────────
@@ -204,15 +190,6 @@ describe('DB Browser Handler', () => {
             const body = JSON.parse(res.body);
             expect(body.error).toBeDefined();
             expect(body.error).toMatch(/not found/i);
-        });
-
-        it('should return 501 when store is not SQLite', async () => {
-            const srv = await startFileServer();
-            const res = await request(`${srv.url}/api/db-browser/process-db/tables/processes`);
-            expect(res.status).toBe(501);
-
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('SQLite');
         });
 
         it('should return rows when data exists', async () => {
@@ -374,19 +351,6 @@ describe('DB Browser Handler', () => {
                 updates: { name: 'Hacked' },
             });
             expect(res.status).toBe(404);
-        });
-
-        it('should return 501 for non-SQLite store', async () => {
-            const srv = await startFileServer();
-
-            const res = await putRows(srv.url, 'test_items', {
-                pkColumns: { id: 1 },
-                updates: { name: 'No SQLite' },
-            });
-            expect(res.status).toBe(501);
-
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('SQLite');
         });
 
         it('should return 400 for non-existent table', async () => {
@@ -572,18 +536,6 @@ describe('DB Browser Handler', () => {
                 pkColumns: { id: 1 },
             });
             expect(res.status).toBe(404);
-        });
-
-        it('should return 501 for non-SQLite store', async () => {
-            const srv = await startFileServer();
-
-            const res = await deleteRows(srv.url, 'test_items', {
-                pkColumns: { id: 1 },
-            });
-            expect(res.status).toBe(501);
-
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('SQLite');
         });
 
         it('should return 404 on second delete of same row', async () => {
@@ -940,18 +892,6 @@ describe('DB Browser Handler', () => {
 
             const body = JSON.parse(res.body);
             expect(body.error).toMatch(/not found/i);
-        });
-
-        it('should return 501 for non-SQLite store', async () => {
-            const srv = await startFileServer();
-
-            const res = await bulkDelete(srv.url, 'test_items', {
-                rows: [{ id: 1 }],
-            });
-            expect(res.status).toBe(501);
-
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('SQLite');
         });
 
         it('should handle composite primary keys', async () => {

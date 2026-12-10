@@ -445,24 +445,6 @@ describe('createQueueInfrastructure', () => {
         expect(result.bridge.findExecutorForTask(secondTaskId)?.isRunning()).toBe(false);
     });
 
-    it('creates in-memory DB when store is not SqliteProcessStore', () => {
-        const mockStore = {
-            getAllProcesses: vi.fn(),
-            getStorageStats: vi.fn(),
-        } as any;
-
-        const result = createQueueInfrastructure(
-            mockStore,
-            dataDir,
-            { queue: { autoStart: false } },
-            DEFAULT_QUEUE_RUNTIME_CONFIG,
-            getWsServer,
-        );
-
-        expect(result.queuePersistence).toBeInstanceOf(SqliteQueuePersistence);
-        expect(result.registry).toBeInstanceOf(RepoQueueRegistry);
-    });
-
     it('persists enqueued tasks in queue_tasks table', () => {
         const { queueFacade } = createQueueInfrastructure(
             store,

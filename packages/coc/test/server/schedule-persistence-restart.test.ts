@@ -12,7 +12,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as http from 'http';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 
 // ============================================================================
@@ -68,6 +68,7 @@ function patchJSON(url: string, data: unknown) {
 describe('Schedule Persistence Across Restart (Section 6)', () => {
     let server: ExecutionServer | undefined;
     let dataDir: string;
+    const stores: SqliteProcessStore[] = [];
 
     const WORKSPACE_ID = 'test-ws-restart';
 
@@ -80,11 +81,14 @@ describe('Schedule Persistence Across Restart (Section 6)', () => {
             await server.close();
             server = undefined;
         }
+        stores.splice(0).forEach(store => store.close());
         cleanupDir(dataDir);
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        // A file database shared by every restart within one test.
+        const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+        stores.push(store);
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         return server;
     }

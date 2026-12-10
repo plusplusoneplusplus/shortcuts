@@ -1,6 +1,6 @@
 /**
  * JSON-file-backed StateStore for serve mode.
- * Follows the FileProcessStore atomic-write pattern (write to .tmp, then rename).
+ * Uses an atomic-write pattern (write to .tmp, then rename).
  */
 
 import * as fs from 'fs';

@@ -15,7 +15,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { safeRmSync } from '../helpers/safe-rm';
@@ -107,7 +107,7 @@ describe('repository files — functional multi-repo walk-through', () => {
         fs.mkdirSync(dataDir);
         makeRepo(repoA, 'alphaMarker');
         makeRepo(repoB, 'bravoMarker');
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         expect((await request(api('/api/workspaces'), 'POST', { id: A, name: 'Alpha', rootPath: repoA })).status).toBeLessThan(300);
         expect((await request(api('/api/workspaces'), 'POST', { id: B, name: 'Bravo', rootPath: repoB })).status).toBeLessThan(300);
