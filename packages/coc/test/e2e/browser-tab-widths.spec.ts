@@ -1,7 +1,8 @@
 /**
  * Browser tabs in the unified panel strip are sized by the strip, not by their
- * titles: equal widths at a shared 160px basis, shrinking evenly to 96px before
- * the row scrolls. Measured in a real browser because jsdom has no layout.
+ * titles: one shared width inside their group block, and the row scrolls
+ * rather than squeezing them. Measured in a real browser because jsdom has no
+ * layout.
  *
  * The CSS is compiled from the strip source here rather than read from the
  * client dist, so the check never depends on a rebuilt bundle.
@@ -13,7 +14,8 @@ import tailwindcss from 'tailwindcss';
 import { readFile } from 'node:fs/promises';
 
 const STRIP = './src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip.tsx';
-const TITLES = ['Google', 'Search - Microsoft Bing and a much longer page title', 'YouTube', 'Apple'];
+// Three pages: the Web group shows at most three tabs.
+const TITLES = ['Google', 'Search - Microsoft Bing and a much longer page title', 'YouTube'];
 
 let script: string;
 let css: string;
@@ -43,7 +45,7 @@ test.beforeAll(async () => {
                 window.setStripWidth = setWidth;
                 window.setShortcuts = setShortcuts;
                 return <div style={{ width }} data-testid="host">
-                    <UnifiedPanelTabStrip tabs={tabs} activeId={tabs[3].id} browserShortcuts={shortcuts}
+                    <UnifiedPanelTabStrip tabs={tabs} activeId={tabs[0].id} browserShortcuts={shortcuts}
                         onActivate={() => {}} onClose={() => {}} onCloseMany={() => {}} onMove={() => {}} />
                 </div>;
             }
@@ -91,34 +93,26 @@ async function measure(page: Page) {
     });
 }
 
-test('browser tabs share one width regardless of title, then shrink evenly and scroll', async ({ page }) => {
+test('browser tabs share one width regardless of title, and the row scrolls when narrow', async ({ page }) => {
     await page.setContent(`<!doctype html><html><head><style>${css}</style></head><body><div id="fixture"></div></body></html>`);
     await page.addScriptTag({ content: script });
     await expect(page.getByTestId('unified-panel-tab-list')).toBeVisible();
 
     const wide = await measure(page);
-    const browser = wide.tabs.filter(tab => tab.kind === 'browser');
-    expect(browser.map(tab => tab.width)).toEqual([160, 160, 160, 160]);
-    expect(browser[1].ellipsized).toBe(true);
-    expect(browser.every(tab => tab.height === 35 && tab.closeInside)).toBe(true);
+    const browser = wide.tabs.filter(tab => tab.kind === 'browser').map(tab => tab.width);
+    // Equal widths within the shared 96–160px range, whatever the title length.
+    expect(Math.max(...browser) - Math.min(...browser)).toBeLessThan(1);
+    expect(browser[0]).toBeGreaterThanOrEqual(96);
+    expect(browser[0]).toBeLessThanOrEqual(160);
+    expect(wide.tabs.filter(tab => tab.kind === 'browser')[1].ellipsized).toBe(true);
+    expect(wide.tabs.every(tab => tab.height === 35 && tab.closeInside)).toBe(true);
     expect(wide.overflow).toBe(false);
 
-    // Constrained: browser tabs shrink together while other kinds hold their width.
-    const terminalWidth = wide.tabs.find(tab => tab.kind === 'work-items')!.width;
-    await page.evaluate(() => (window as any).setStripWidth(560));
-    await expect.poll(async () => (await measure(page)).tabs[0].width).toBeLessThan(160);
-    const narrow = await measure(page);
-    const shrunk = narrow.tabs.filter(tab => tab.kind === 'browser').map(tab => tab.width);
-    expect(Math.max(...shrunk) - Math.min(...shrunk)).toBeLessThan(1);
-    expect(shrunk[0]).toBeGreaterThan(96);
-    expect(narrow.tabs.find(tab => tab.kind === 'work-items')!.width).toBe(terminalWidth);
-    expect(narrow.overflow).toBe(false);
-
-    // Below the floor the row scrolls instead of squeezing further.
+    // Group blocks keep their size; a narrow strip scrolls instead of squeezing tabs.
     await page.evaluate(() => (window as any).setStripWidth(240));
     await expect.poll(async () => (await measure(page)).overflow).toBe(true);
     const tight = await measure(page);
-    expect(tight.tabs.filter(tab => tab.kind === 'browser').map(tab => tab.width)).toEqual([96, 96, 96, 96]);
+    expect(tight.tabs.map(tab => tab.width)).toEqual(wide.tabs.map(tab => tab.width));
     expect(tight.tabs.every(tab => tab.closeInside)).toBe(true);
 });
 
@@ -139,7 +133,7 @@ test('held-modifier shortcut pills fit inside browser tabs without moving the st
             .toEqual(before.tabs.map(tab => [tab.left, tab.width, tab.height, tab.closeLeft]));
         expect(after.overflow).toBe(before.overflow);
         const browser = after.tabs.filter(tab => tab.kind === 'browser');
-        expect(browser.map(tab => tab.hint?.text)).toEqual(['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4']);
+        expect(browser.map(tab => tab.hint?.text)).toEqual(['Ctrl+1', 'Ctrl+2', 'Ctrl+3']);
         expect(browser.every(tab => tab.hint!.trailing && tab.hint!.inside && tab.hint!.height <= 16 && tab.closeInside)).toBe(true);
         // The long title keeps its ellipsis; other kinds get no pill.
         expect(browser[1].ellipsized).toBe(true);
