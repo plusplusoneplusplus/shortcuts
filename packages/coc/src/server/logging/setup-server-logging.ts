@@ -11,7 +11,7 @@
  * here so BOTH entry points can share identical wiring:
  *   - `packages/coc/src/commands/serve.ts` (the `coc serve` CLI), and
  *   - `packages/coc-desktop/src/server-entry.ts` (the desktop-forked server),
- *     which reaches this helper via `require('@plusplusoneplusplus/coc/dist/server')`.
+ *     which reaches this helper via `require('@plusplusoneplusplus/coc/server')`.
  *
  * Keeping it in one place guarantees the desktop-forked server captures logs
  * exactly like the CLI, and that `setServerLogger()` is invoked exactly once

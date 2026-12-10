@@ -29,12 +29,12 @@ async function main(): Promise<void> {
     const dataDir = process.env.COC_DESKTOP_DATA_DIR;
 
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { resolveConfig, ensureDataDir } = require('@plusplusoneplusplus/coccontainer/dist/config') as {
+    const { resolveConfig, ensureDataDir } = require('@plusplusoneplusplus/coccontainer/config') as {
         resolveConfig: ResolveConfig;
         ensureDataDir: EnsureDataDir;
     };
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { createContainerServer } = require('@plusplusoneplusplus/coccontainer/dist/server') as {
+    const { createContainerServer } = require('@plusplusoneplusplus/coccontainer/server') as {
         createContainerServer: CreateContainerServer;
     };
 

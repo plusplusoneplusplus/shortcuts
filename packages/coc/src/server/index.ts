@@ -1347,7 +1347,7 @@ export type { PromptFileInfo } from './prompts/prompt-utils';
 // Logging
 export { captureEntry, clearLogBuffer } from './logging/server-log-capture';
 // Shared logger wiring, reused by both `coc serve` and the desktop-forked
-// server (which reaches it via `require('@plusplusoneplusplus/coc/dist/server')`).
+// server (which reaches it via `require('@plusplusoneplusplus/coc/server')`).
 export { setupServerLogging } from './logging/setup-server-logging';
 export type { SetupServerLoggingOptions } from './logging/setup-server-logging';
 

@@ -52,7 +52,7 @@ describe('desktop launch scripts', () => {
         const root = scripts(readJson('../../../package.json'));
         expect(root['dev:desktop']).toBeDefined();
         // It rebuilds the coc server first — the desktop app forks the *built*
-        // `@plusplusoneplusplus/coc/dist/server`, so without this the launched
+        // `@plusplusoneplusplus/coc/server` (built into coc/dist), so without this the launched
         // background server would run stale code. The `(?:\s|&)` guard makes sure
         // this matches `packages/coc` exactly and not `packages/coc-desktop`.
         expect(root['dev:desktop']).toMatch(/npm run build -w packages\/coc(?:\s|&|$)/);

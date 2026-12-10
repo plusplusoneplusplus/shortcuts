@@ -75,12 +75,12 @@ async function main(): Promise<void> {
 
     // Required lazily so this module stays importable without the coc runtime.
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { createExecutionServer, setupServerLogging } = require('@plusplusoneplusplus/coc/dist/server') as {
+    const { createExecutionServer, setupServerLogging } = require('@plusplusoneplusplus/coc/server') as {
         createExecutionServer: CreateExecutionServer;
         setupServerLogging: SetupServerLogging;
     };
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { createProcessStore, loadConfigFile } = require('@plusplusoneplusplus/coc/dist/config') as {
+    const { createProcessStore, loadConfigFile } = require('@plusplusoneplusplus/coc/config') as {
         createProcessStore: CreateProcessStore;
         loadConfigFile: LoadConfigFile;
     };

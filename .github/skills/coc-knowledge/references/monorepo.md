@@ -38,6 +38,17 @@ Reusable behavior belongs behind package contracts. Workspace dependencies
 resolve through npm symlinks during development; published manifests use
 caret ranges or `*`.
 
+Cross-package imports go through the target's package.json `exports` only:
+no `/dist/` or `/src/` subpaths and no relative paths into another package.
+Dashboard client code (`coc/src/server/spa/client/`) imports only its own
+folder, `coc-client` and the tiptap packages. coc-desktop starts the servers via
+`@plusplusoneplusplus/coc/server|config` and
+`@plusplusoneplusplus/coccontainer/server|config`.
+`scripts/check-package-boundaries.mjs` (`npm run lint:boundaries`, part of
+`npm run lint`) enforces this against `scripts/package-boundaries-baseline.json`,
+which lists existing violations and may only shrink: after removing one, run
+`npm run lint:boundaries -- --update`.
+
 ## Development
 
 ### Commands

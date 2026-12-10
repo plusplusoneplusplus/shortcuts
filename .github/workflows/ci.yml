@@ -92,8 +92,8 @@ jobs:
           submodules: recursive
       - uses: ./.github/actions/node-deps
       - run: npm run lint
-      - name: ESLint config guard tests
-        run: node --test scripts/eslint-config.test.mjs
+      - name: ESLint config and package boundary guard tests
+        run: node --test scripts/eslint-config.test.mjs scripts/check-package-boundaries.test.mjs
 
   forge-test:
     runs-on: ${{ matrix.os }}
