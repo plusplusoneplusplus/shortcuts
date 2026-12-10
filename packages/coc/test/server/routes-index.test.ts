@@ -45,6 +45,7 @@ import * as reactionReply from '../../src/server/messaging/teams-reaction-reply'
 import * as reactionOutcome from '../../src/server/messaging/teams-reaction-outcome';
 import * as ownCommandsRuntime from '../../src/server/messaging/teams-ic3-own-commands-runtime';
 import { createDecisionService } from '../../src/server/decisions/decision-service';
+import { BackgroundScheduler } from '../../src/server/schedule/background-scheduler';
 
 // ── Minimal stubs ─────────────────────────────────────────────────────────────
 
@@ -172,6 +173,7 @@ function makeOpts(overrides: Partial<RegisterRoutesOptions> = {}): RegisterRoute
     const wsServer = makeWsServer();
     return {
         store: makeStore(),
+        backgroundScheduler: new BackgroundScheduler(),
         bridge: makeBridge(),
         queueFacade: makeQueueFacade(),
         scheduleManager: makeScheduleManager(),

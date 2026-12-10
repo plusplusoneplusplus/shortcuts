@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScrubberScheduler } from '../../../src/server/sentinel-coda/scrubber-scheduler';
 import { CodaStore, type CodaRunRecord } from '../../../src/server/sentinel-coda/coda-store';
 import { createTodoTestDatabase, createTodoTestDirectory } from '../sentinel-todos/test-db';
+import { BackgroundScheduler } from '../../../src/server/schedule/background-scheduler';
 
 const owner = { workspaceId: 'ws-a', processId: 'parent' };
 const others = [{ ...owner, workspaceId: 'ws-b' }, { ...owner, processId: 'other' }];
@@ -32,7 +33,7 @@ beforeEach(() => {
     enabled = exists = true;
     start.mockReset().mockResolvedValue({});
     assertOwner.mockReset().mockImplementation(async () => { if (!exists) throw new Error('Missing owner'); });
-    scheduler = new ScrubberScheduler({ scrubber: store, runs: { start }, getEnabled: () => enabled, assertOwner });
+    scheduler = new ScrubberScheduler({ scrubber: store, runs: { start }, getEnabled: () => enabled, assertOwner, scheduler: new BackgroundScheduler() });
 });
 afterEach(() => { scheduler.dispose(); fixture.dispose(); vi.useRealTimers(); });
 
