@@ -9,7 +9,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { createRepoFixture, createDeepTasksFixture } from './fixtures/repo-fixtures';
@@ -18,9 +18,10 @@ async function setupDeepRepo(
     page: import('@playwright/test').Page,
     serverUrl: string,
     tmpDir: string,
+    dataDir: string,
 ): Promise<string> {
     const repoDir = createRepoFixture(tmpDir);
-    createDeepTasksFixture(repoDir);
+    createDeepTasksFixture(getTaskRoot(dataDir, 'ws-scroll'));
 
     await seedWorkspace(serverUrl, 'ws-scroll', 'scroll-repo', repoDir);
 
@@ -50,10 +51,10 @@ async function getScrollMetrics(page: import('@playwright/test').Page) {
 
 test.describe('Miller Column Auto-Scroll', () => {
 
-    test('auto-scrolls right when clicking a folder to open a new column', async ({ page, serverUrl }) => {
+    test('auto-scrolls right when clicking a folder to open a new column', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-scroll-'));
         try {
-            await setupDeepRepo(page, serverUrl, tmpDir);
+            await setupDeepRepo(page, serverUrl, tmpDir, dataDir);
 
             const initialScroll = await getScrollLeft(page);
 
@@ -83,10 +84,10 @@ test.describe('Miller Column Auto-Scroll', () => {
         }
     });
 
-    test('auto-scrolls right when clicking a file to open preview', async ({ page, serverUrl }) => {
+    test('auto-scrolls right when clicking a file to open preview', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-scroll-'));
         try {
-            await setupDeepRepo(page, serverUrl, tmpDir);
+            await setupDeepRepo(page, serverUrl, tmpDir, dataDir);
 
             // Drill into level1 → level2 → level3
             await page.locator('[data-testid="task-tree-item-level1"]').click();
@@ -119,10 +120,10 @@ test.describe('Miller Column Auto-Scroll', () => {
         }
     });
 
-    test('auto-scrolls to show preview when clicking a root-level file', async ({ page, serverUrl }) => {
+    test('auto-scrolls to show preview when clicking a root-level file', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-scroll-'));
         try {
-            await setupDeepRepo(page, serverUrl, tmpDir);
+            await setupDeepRepo(page, serverUrl, tmpDir, dataDir);
 
             const scrollBefore = await getScrollLeft(page);
 
@@ -144,10 +145,10 @@ test.describe('Miller Column Auto-Scroll', () => {
         }
     });
 
-    test('scroll container is scrolled to the rightmost edge after deep navigation', async ({ page, serverUrl }) => {
+    test('scroll container is scrolled to the rightmost edge after deep navigation', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-scroll-'));
         try {
-            await setupDeepRepo(page, serverUrl, tmpDir);
+            await setupDeepRepo(page, serverUrl, tmpDir, dataDir);
 
             // Drill all the way down and open the deepest file
             await page.locator('[data-testid="task-tree-item-level1"]').click();

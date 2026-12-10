@@ -9,7 +9,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace, seedProcess, request } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace, openWorkspacePanel } from './fixtures/remote-shell';
@@ -55,11 +55,11 @@ test.describe('Repo real-time: stats badge', () => {
 // ================================================================
 
 test.describe('Repo real-time: task list', () => {
-    test('tasks-changed refreshes task list', async ({ page, serverUrl }) => {
+    test('tasks-changed refreshes task list', async ({ page, serverUrl, dataDir }) => {
         // Create a real repo fixture with tasks
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-rt-tasks-'));
         const repoDir = createRepoFixture(tmpDir);
-        createTasksFixture(repoDir);
+        createTasksFixture(getTaskRoot(dataDir, 'ws-rt-tasks'));
 
         try {
             // Register workspace pointing to the real repo (triggers TaskWatcher auto-watch)

@@ -9,7 +9,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { createRepoFixture, createDeepTasksFixture } from './fixtures/repo-fixtures';
@@ -18,10 +18,11 @@ async function setupDeepRepo(
     page: import('@playwright/test').Page,
     serverUrl: string,
     tmpDir: string,
+    dataDir: string,
     wsId = 'ws-overflow',
 ): Promise<string> {
     const repoDir = createRepoFixture(tmpDir);
-    createDeepTasksFixture(repoDir);
+    createDeepTasksFixture(getTaskRoot(dataDir, wsId));
 
     await seedWorkspace(serverUrl, wsId, 'overflow-repo', repoDir);
 
@@ -35,10 +36,10 @@ async function setupDeepRepo(
 
 test.describe('Miller Column Overflow & Navigation', () => {
 
-    test('overflow indicator appears when columns exceed MAX_VISIBLE_COLUMNS', async ({ page, serverUrl }) => {
+    test('overflow indicator appears when columns exceed MAX_VISIBLE_COLUMNS', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-overflow-'));
         try {
-            await setupDeepRepo(page, serverUrl, tmpDir);
+            await setupDeepRepo(page, serverUrl, tmpDir, dataDir);
 
             // Drill level1 → level2 → 3 columns total (root + level1 + level2)
             await page.locator('[data-testid="task-tree-item-level1"]').click();
@@ -56,10 +57,10 @@ test.describe('Miller Column Overflow & Navigation', () => {
         }
     });
 
-    test('overflow indicator shows correct hidden count for deeply nested columns', async ({ page, serverUrl }) => {
+    test('overflow indicator shows correct hidden count for deeply nested columns', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-overflow-'));
         try {
-            await setupDeepRepo(page, serverUrl, tmpDir);
+            await setupDeepRepo(page, serverUrl, tmpDir, dataDir);
 
             // Drill level1 → level2 → level3 → 4 columns total
             await page.locator('[data-testid="task-tree-item-level1"]').click();
@@ -80,10 +81,10 @@ test.describe('Miller Column Overflow & Navigation', () => {
         }
     });
 
-    test('clicking overflow indicator navigates back and decrements hidden count', async ({ page, serverUrl }) => {
+    test('clicking overflow indicator navigates back and decrements hidden count', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-overflow-'));
         try {
-            await setupDeepRepo(page, serverUrl, tmpDir);
+            await setupDeepRepo(page, serverUrl, tmpDir, dataDir);
 
             // Drill level1 → level2 → level3 → 4 columns (overflow = 2)
             await page.locator('[data-testid="task-tree-item-level1"]').click();
@@ -117,11 +118,11 @@ test.describe('Miller Column Overflow & Navigation', () => {
         }
     });
 
-    test('navigate-back updates URL hash to parent folder path', async ({ page, serverUrl }) => {
+    test('navigate-back updates URL hash to parent folder path', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-overflow-'));
         try {
             const wsId = 'ws-overflow';
-            await setupDeepRepo(page, serverUrl, tmpDir, wsId);
+            await setupDeepRepo(page, serverUrl, tmpDir, dataDir, wsId);
 
             // Drill into level1 → level2
             await page.locator('[data-testid="task-tree-item-level1"]').click();
@@ -142,10 +143,10 @@ test.describe('Miller Column Overflow & Navigation', () => {
         }
     });
 
-    test('opening a file collapses stale deeper folder columns', async ({ page, serverUrl }) => {
+    test('opening a file collapses stale deeper folder columns', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-overflow-'));
         try {
-            await setupDeepRepo(page, serverUrl, tmpDir);
+            await setupDeepRepo(page, serverUrl, tmpDir, dataDir);
 
             // Drill into level1 → level2 (3 columns visible as overflow window)
             await page.locator('[data-testid="task-tree-item-level1"]').click();
@@ -167,11 +168,11 @@ test.describe('Miller Column Overflow & Navigation', () => {
         }
     });
 
-    test('deep-link via URL hash restores columns after page reload', async ({ page, serverUrl }) => {
+    test('deep-link via URL hash restores columns after page reload', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-overflow-'));
         try {
             const wsId = 'ws-overflow';
-            await setupDeepRepo(page, serverUrl, tmpDir, wsId);
+            await setupDeepRepo(page, serverUrl, tmpDir, dataDir, wsId);
 
             // Drill into level1 → level2 to establish navigation state + URL hash
             await page.locator('[data-testid="task-tree-item-level1"]').click();
@@ -207,10 +208,10 @@ test.describe('Miller Column Overflow & Navigation', () => {
         }
     });
 
-    test('clicking active folder again does NOT create duplicate column', async ({ page, serverUrl }) => {
+    test('clicking active folder again does NOT create duplicate column', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-overflow-'));
         try {
-            await setupDeepRepo(page, serverUrl, tmpDir);
+            await setupDeepRepo(page, serverUrl, tmpDir, dataDir);
 
             // Click level1 folder → column 1 appears
             await page.locator('[data-testid="task-tree-item-level1"]').click();

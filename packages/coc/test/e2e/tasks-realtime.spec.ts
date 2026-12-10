@@ -41,7 +41,7 @@ test.describe('Tasks real-time: API create (015)', () => {
     test('15.1 API-created task appears without page refresh', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-rt-tasks-create-'));
         const repoDir = createRepoFixture(tmpDir);
-        createTasksFixture(repoDir);
+        createTasksFixture(getTaskRoot(dataDir, 'ws-rt-create'));
         const taskRoot = getTaskRoot(dataDir, 'ws-rt-create');
 
         try {
@@ -74,7 +74,7 @@ test.describe('Tasks real-time: API delete (015)', () => {
     test('15.2 API-deleted task disappears without page refresh', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-rt-tasks-delete-'));
         const repoDir = createRepoFixture(tmpDir);
-        createTasksFixture(repoDir);
+        createTasksFixture(getTaskRoot(dataDir, 'ws-rt-delete'));
         const taskRoot = getTaskRoot(dataDir, 'ws-rt-delete');
 
         try {
@@ -119,7 +119,7 @@ test.describe('Tasks real-time: file rename (015)', () => {
     test('15.3 renamed task file reflects in UI without page refresh', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-rt-tasks-rename-'));
         const repoDir = createRepoFixture(tmpDir);
-        createTasksFixture(repoDir);
+        createTasksFixture(getTaskRoot(dataDir, 'ws-rt-rename'));
         const taskRoot = getTaskRoot(dataDir, 'ws-rt-rename');
 
         try {

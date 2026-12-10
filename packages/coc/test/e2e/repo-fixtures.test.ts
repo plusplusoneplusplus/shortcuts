@@ -68,15 +68,14 @@ describe('repo-fixtures', () => {
     });
 
     describe('createTasksFixture', () => {
-        let repoDir: string;
+        let tasksDir: string;
 
         beforeEach(() => {
-            repoDir = createRepoFixture(tmpDir);
+            tasksDir = path.join(tmpDir, 'repos', 'ws-1', 'tasks');
         });
 
         it('creates root-level task files with correct frontmatter', () => {
-            createTasksFixture(repoDir);
-            const tasksDir = path.join(repoDir, '.vscode', 'tasks');
+            createTasksFixture(tasksDir);
 
             const taskA = fs.readFileSync(path.join(tasksDir, 'task-a.md'), 'utf-8');
             expect(taskA).toContain('status: pending');
@@ -87,8 +86,7 @@ describe('repo-fixtures', () => {
         });
 
         it('creates document group files (feature.plan.md, feature.spec.md)', () => {
-            createTasksFixture(repoDir);
-            const tasksDir = path.join(repoDir, '.vscode', 'tasks');
+            createTasksFixture(tasksDir);
 
             const plan = fs.readFileSync(path.join(tasksDir, 'feature.plan.md'), 'utf-8');
             expect(plan).toContain('status: in-progress');
@@ -98,8 +96,8 @@ describe('repo-fixtures', () => {
         });
 
         it('creates nested folder with task file', () => {
-            createTasksFixture(repoDir);
-            const itemPath = path.join(repoDir, '.vscode', 'tasks', 'backlog', 'item.md');
+            createTasksFixture(tasksDir);
+            const itemPath = path.join(tasksDir, 'backlog', 'item.md');
             expect(fs.existsSync(itemPath)).toBe(true);
 
             const content = fs.readFileSync(itemPath, 'utf-8');
@@ -107,8 +105,8 @@ describe('repo-fixtures', () => {
         });
 
         it('creates archive folder with archived task', () => {
-            createTasksFixture(repoDir);
-            const archivePath = path.join(repoDir, '.vscode', 'tasks', 'archive', 'old.md');
+            createTasksFixture(tasksDir);
+            const archivePath = path.join(tasksDir, 'archive', 'old.md');
             expect(fs.existsSync(archivePath)).toBe(true);
 
             const content = fs.readFileSync(archivePath, 'utf-8');
@@ -116,8 +114,7 @@ describe('repo-fixtures', () => {
         });
 
         it('all task files contain valid YAML frontmatter', () => {
-            createTasksFixture(repoDir);
-            const tasksDir = path.join(repoDir, '.vscode', 'tasks');
+            createTasksFixture(tasksDir);
 
             const files = [
                 'task-a.md',

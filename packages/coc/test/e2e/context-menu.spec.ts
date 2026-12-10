@@ -9,7 +9,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
@@ -19,10 +19,11 @@ async function setupRepoWithTasks(
     page: import('@playwright/test').Page,
     serverUrl: string,
     tmpDir: string,
+    dataDir: string,
     wsId = 'ws-ctxmenu',
 ): Promise<string> {
     const repoDir = createRepoFixture(tmpDir);
-    createTasksFixture(repoDir);
+    createTasksFixture(getTaskRoot(dataDir, wsId));
 
     await seedWorkspace(serverUrl, wsId, 'ctxmenu-repo', repoDir);
 
@@ -35,10 +36,10 @@ async function setupRepoWithTasks(
 
 test.describe('Context Menu (014)', () => {
 
-    test('14.1 right-click file shows context menu with Rename, Delete, Archive, Change Status', async ({ page, serverUrl }) => {
+    test('14.1 right-click file shows context menu with Rename, Delete, Archive, Change Status', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ctxmenu-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Right-click on task-a file row
             const taskRow = page.locator('[data-testid="task-tree-item-task-a"]');
@@ -58,10 +59,10 @@ test.describe('Context Menu (014)', () => {
         }
     });
 
-    test('14.2 right-click folder shows folder menu with Rename, Delete but no Change Status', async ({ page, serverUrl }) => {
+    test('14.2 right-click folder shows folder menu with Rename, Delete but no Change Status', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ctxmenu-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Right-click on "backlog" folder row (folder rows use data-testid="task-tree-item-NAME")
             const folderRow = page.locator('[data-testid="task-tree-item-backlog"]');
@@ -80,10 +81,10 @@ test.describe('Context Menu (014)', () => {
         }
     });
 
-    test('14.3 click outside dismisses context menu', async ({ page, serverUrl }) => {
+    test('14.3 click outside dismisses context menu', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ctxmenu-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Open context menu by right-clicking a file row
             const taskRow = page.locator('.miller-file-row', { hasText: 'task-a' });

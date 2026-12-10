@@ -97,7 +97,7 @@ export function createRepoFixture(tmpDir: string): string {
 }
 
 /**
- * Populate the tasks directory inside an existing repo directory.
+ * Populate a workspace task root (see `getTaskRoot` in server-fixture).
  *
  * Structure created:
  *   <tasksDir>/
@@ -110,8 +110,7 @@ export function createRepoFixture(tmpDir: string): string {
  *   └── archive/
  *       └── old.md             (done)
  */
-export function createTasksFixture(repoDir: string): void {
-    const tasksDir = path.join(repoDir, '.vscode', 'tasks');
+export function createTasksFixture(tasksDir: string): void {
     fs.mkdirSync(path.join(tasksDir, 'backlog'), { recursive: true });
     fs.mkdirSync(path.join(tasksDir, 'archive'), { recursive: true });
 
@@ -144,8 +143,7 @@ export function createTasksFixture(repoDir: string): void {
  *   │   └── old.md             (done)
  *   └── empty-folder/          (no files)
  */
-export function createTasksWithEmptyFolderFixture(repoDir: string): void {
-    const tasksDir = path.join(repoDir, '.vscode', 'tasks');
+export function createTasksWithEmptyFolderFixture(tasksDir: string): void {
     fs.mkdirSync(path.join(tasksDir, 'backlog'), { recursive: true });
     fs.mkdirSync(path.join(tasksDir, 'archive'), { recursive: true });
     fs.mkdirSync(path.join(tasksDir, 'empty-folder'), { recursive: true });
@@ -177,8 +175,7 @@ export function createTasksWithEmptyFolderFixture(repoDir: string): void {
  *   │       └── level3/
  *   │           └── deep-task.md
  */
-export function createDeepTasksFixture(repoDir: string): void {
-    const tasksDir = path.join(repoDir, '.vscode', 'tasks');
+export function createDeepTasksFixture(tasksDir: string): void {
     fs.mkdirSync(path.join(tasksDir, 'level1', 'level2', 'level3'), { recursive: true });
 
     const files: Record<string, string> = {
