@@ -16,8 +16,11 @@ const store = createProcessStore(dataDir, backend?); // always SqliteProcessStor
 Single `processes.db` at `~/.coc/processes.db`. Schema version 42.
 
 `SqliteProcessStore` opens the file through `NativeDatabase` from `coc-native`.
-The schema definition and migration ladder stay in TypeScript and run
-through that synchronous handle. Startup treats a missing or stale native addon
+The schema definition and migration steps stay in TypeScript and run
+through that synchronous handle. The CREATE statements hold the full schema;
+only steps above `MIN_SUPPORTED_SCHEMA_VERSION` (39) remain, and an older or
+unversioned database that already has a `processes` table fails startup with
+`UnsupportedSchemaVersionError` before anything is written. Startup treats a missing or stale native addon
 as a hard failure; the process store has no JavaScript SQLite fallback.
 The process writer runs in WAL mode with `synchronous=NORMAL`, including when
 opening existing process databases. Synchronous `run`, `get`, and `all`/`iterate`
@@ -515,8 +518,8 @@ HTTP, so a client cannot touch a live for-each run's group record. UI is gated b
 CoC upgrades data written by releases from 1 October 2026 (SQLite schema v39)
 onward. Older upgrade paths are deleted: pre-SQLite JSON process history
 (`~/.coc/repos/<id>/processes/`), `workspaces.json`, path-only `ws-*` workspace
-IDs, `.vscode/tasks/`, and the task-group and commit-chat backfills. Older data
-must first be opened once with v3.5.59. A configured `store.backend: file` value
+IDs, `.vscode/tasks/`, the task-group and commit-chat backfills, and SQLite
+schema steps below v39. Older data must first be opened once with v3.5.59. A configured `store.backend: file` value
 warns at store creation and uses SQLite. New startup migrations state when they
 can be removed, and the floor moves forward about once a quarter.
 
