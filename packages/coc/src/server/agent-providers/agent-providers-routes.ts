@@ -21,7 +21,7 @@ import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import type { AgentProviderStatus, AgentProvidersResponse } from '@plusplusoneplusplus/coc-client';
 import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-agent-sdk/model-reasoning';
 import type { CopilotSDKService, IAvailabilityResult, CodexSDKService, ClaudeSDKService, ModelInfo, ISDKService } from '@plusplusoneplusplus/forge';
-import { getAllModels, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '@plusplusoneplusplus/forge';
+import { getAllModels, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '@plusplusoneplusplus/forge';
 import { getResolvedInstallState } from '../providers/provider-install-routes';
 import type { CLIConfig } from '../../config';
 import { AgentProvidersQuotaCache, type AgentProvidersQuotaContext } from './quota-cache';
@@ -34,6 +34,8 @@ export interface AgentProvidersRouteContext extends AgentProvidersQuotaContext {
     getClaudeAvailability: () => Promise<IAvailabilityResult>;
     /** Checks OpenCode SDK availability. Resolved per-request; the service caches the result. */
     getOpenCodeAvailability: () => Promise<IAvailabilityResult>;
+    /** Checks Freehand availability (an ACP handshake with `freehand acp`). Optional; the service caches the result. */
+    getFreehandAvailability?: () => Promise<IAvailabilityResult>;
     /** Optional: getter for Copilot account quota. Used by the quota endpoint. */
     getCopilotSdkService?: () => CopilotSDKService;
     /** Optional: getter for Codex account quota. Used by the quota endpoint. */
@@ -42,6 +44,8 @@ export interface AgentProvidersRouteContext extends AgentProvidersQuotaContext {
     getClaudeSdkService?: () => ClaudeSDKService | undefined;
     /** Optional: getter for OpenCode SDK service. Used for model queries. OpenCode has no quota API. */
     getOpenCodeSdkService?: () => ISDKService | undefined;
+    /** Optional: getter for the Freehand ACP service. Used for model queries. Freehand has no quota API. */
+    getFreehandSdkService?: () => ISDKService | undefined;
     configPath?: string;
     loadConfigFile: (p?: string) => CLIConfig | undefined;
     writeConfigFile: (p: string, c: CLIConfig) => void;
@@ -163,7 +167,16 @@ export async function buildAgentProvidersResponse(ctx: AgentProvidersRouteContex
         }
     }
 
-    return { providers: [copilot, codexProvider, claudeProvider, opencodeProvider] };
+    const freehandEnabled = config.freehand?.enabled ?? false;
+    let freehandProvider: AgentProviderStatus = { id: 'freehand', label: 'Freehand', enabled: freehandEnabled, available: false };
+    if (freehandEnabled) {
+        const availability = await (ctx.getFreehandAvailability?.() ?? Promise.resolve({ available: false, error: 'Freehand provider is not registered.' }));
+        freehandProvider = availability.available
+            ? { ...freehandProvider, available: true }
+            : { ...freehandProvider, reason: availability.error ?? 'Freehand is not available.' };
+    }
+
+    return { providers: [copilot, codexProvider, claudeProvider, opencodeProvider, freehandProvider] };
 }
 
 // ── Effort-tier types ────────────────────────────────────────────────────────
@@ -180,12 +193,13 @@ const VALID_TIER_KEYS_LABEL = 'very-low, low, medium, high';
 
 // ── Provider-scoped model helpers ────────────────────────────────────────────
 
-const VALID_PROVIDERS = new Set(['copilot', 'codex', 'claude', 'opencode']);
+const VALID_PROVIDERS = new Set(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
 const PROVIDER_SDK_KEYS: Record<string, string> = {
     copilot: SDK_PROVIDER_COPILOT,
     codex: SDK_PROVIDER_CODEX,
     claude: SDK_PROVIDER_CLAUDE,
     opencode: SDK_PROVIDER_OPENCODE,
+    freehand: SDK_PROVIDER_FREEHAND,
 };
 
 function getProviderModelSettings(cfg: CLIConfig | undefined, provider: string): { enabled: string[]; reasoningEfforts: Record<string, string>; effortTiers: EffortTiersMap } {
@@ -241,6 +255,9 @@ function getProviderSdkService(ctx: AgentProvidersRouteContext, provider: string
     }
     if (provider === 'opencode') {
         return ctx.getOpenCodeSdkService?.();
+    }
+    if (provider === 'freehand') {
+        return ctx.getFreehandSdkService?.();
     }
     return undefined;
 }
@@ -613,6 +630,10 @@ export function registerAgentProvidersRoutes(routes: Route[], ctx: AgentProvider
             }
             if (provider === 'opencode' && !(config.opencode?.enabled ?? false)) {
                 sendJson(res, { success: false, provider, error: 'OpenCode provider is not enabled' }, 400);
+                return;
+            }
+            if (provider === 'freehand' && !(config.freehand?.enabled ?? false)) {
+                sendJson(res, { success: false, provider, error: 'Freehand provider is not enabled' }, 400);
                 return;
             }
 

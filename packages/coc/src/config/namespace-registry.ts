@@ -47,6 +47,7 @@ export type ResolvedConfigNamespaceValues = Pick<
     | 'codex'
     | 'claude'
     | 'opencode'
+    | 'freehand'
     | 'features'
     | 'teamsIc3OwnCommands'
     | 'teamsRouting'

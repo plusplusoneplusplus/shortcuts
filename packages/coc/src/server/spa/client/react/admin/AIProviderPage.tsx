@@ -58,6 +58,8 @@ export interface AIProviderPageProps {
     setClaudeEnabled: (v: boolean) => void;
     opencodeEnabled: boolean;
     setOpencodeEnabled: (v: boolean) => void;
+    freehandEnabled: boolean;
+    setFreehandEnabled: (v: boolean) => void;
     autoAgentProviderRoutingEnabled: boolean;
     setAutoAgentProviderRoutingEnabled: (v: boolean) => void;
     autoRoutingConfig: AdminAutoProviderRoutingConfig | null | undefined;
@@ -81,7 +83,7 @@ export interface AIProviderPageProps {
 }
 
 const DEFAULT_PROVIDER_LABELS: Record<DefaultProvider, string> = PROVIDER_LABELS;
-const PROVIDER_IDS: Provider[] = ['copilot', 'codex', 'claude', 'opencode'];
+const PROVIDER_IDS: Provider[] = ['copilot', 'codex', 'claude', 'opencode', 'freehand'];
 export const DEFAULT_AUTO_PROVIDER_ROUTING_CONFIG: NormalizedAutoProviderRoutingConfig = {
     rules: [
         {
@@ -385,6 +387,7 @@ export function AIProviderPage(props: AIProviderPageProps) {
         codexEnabled, setCodexEnabled,
         claudeEnabled, setClaudeEnabled,
         opencodeEnabled, setOpencodeEnabled,
+        freehandEnabled, setFreehandEnabled,
         autoAgentProviderRoutingEnabled, setAutoAgentProviderRoutingEnabled, autoRoutingConfig, setAutoRoutingConfig,
         providerAvailability, sdkInstallStatuses, sdkInstallErrors, onInstallSdk,
         dirty, saving, onSave, onCancel,
@@ -395,7 +398,7 @@ export function AIProviderPage(props: AIProviderPageProps) {
     const [activeModelProvider, setActiveModelProvider] = useState<Provider>(
         () => {
             const provider = readEffortTierSettingsTarget()?.provider;
-            return provider === 'copilot' || provider === 'codex' || provider === 'claude' || provider === 'opencode' ? provider : defaultProvider;
+            return provider === 'copilot' || provider === 'codex' || provider === 'claude' || provider === 'opencode' || provider === 'freehand' ? provider : defaultProvider;
         },
     );
     const [activeSubTab, setActiveSubTab] = useState<AIProviderSubTab>(() => readEffortTierSettingsTarget() ? 'models' : 'routing');
@@ -450,7 +453,18 @@ export function AIProviderPage(props: AIProviderPageProps) {
             note: 'opencode',
             installStatus: sdkInstallStatuses['opencode'],
         },
+        {
+            id: 'freehand',
+            label: 'Freehand',
+            enabled: freehandEnabled,
+            available: providerAvailability['freehand']?.available ?? false,
+            locked: false,
+            source: 'config',
+            note: 'freehand acp (uv tool install freehand-ai)',
+        },
     ];
+    const providerEnabled = (id: Provider): boolean =>
+        id === 'copilot' || (providers.find(p => p.id === id)?.enabled ?? false);
 
     const availableCount = providers.filter(p => p.available || p.locked).length;
     const enabledModelCount = '—';
@@ -472,6 +486,11 @@ export function AIProviderPage(props: AIProviderPageProps) {
                     enabled: opencodeEnabled,
                     available: providerAvailability['opencode']?.available ?? false,
                     error: providerAvailability['opencode']?.error,
+                },
+                freehand: {
+                    enabled: freehandEnabled,
+                    available: providerAvailability['freehand']?.available ?? false,
+                    error: providerAvailability['freehand']?.error,
                 },
             },
             quotaData,
@@ -783,7 +802,7 @@ export function AIProviderPage(props: AIProviderPageProps) {
                                                     <InstallBadge status={provider.installStatus} />
                                                 )}
                                                 {provider.locked && <span className="ar-badge">Built in</span>}
-                                                {!provider.locked && (!provider.installStatus || provider.installStatus === 'not-installed' || provider.installStatus === 'install-failed') && (
+                                                {!provider.locked && provider.id !== 'freehand' && (!provider.installStatus || provider.installStatus === 'not-installed' || provider.installStatus === 'install-failed') && (
                                                     <button
                                                         type="button"
                                                         className="ar-btn ar-btn-secondary ar-btn-sm"
@@ -821,10 +840,11 @@ export function AIProviderPage(props: AIProviderPageProps) {
                                                     if (provider.id === 'codex') setCodexEnabled(v);
                                                     if (provider.id === 'claude') setClaudeEnabled(v);
                                                     if (provider.id === 'opencode') setOpencodeEnabled(v);
+                                                    if (provider.id === 'freehand') setFreehandEnabled(v);
                                                 }}
                                                 disabled={provider.locked}
                                                 label={`Toggle ${provider.label}`}
-                                                testId={provider.id === 'codex' ? 'toggle-codex-enabled' : provider.id === 'claude' ? 'toggle-claude-enabled' : provider.id === 'opencode' ? 'toggle-opencode-enabled' : undefined}
+                                                testId={provider.id === 'codex' ? 'toggle-codex-enabled' : provider.id === 'claude' ? 'toggle-claude-enabled' : provider.id === 'opencode' ? 'toggle-opencode-enabled' : provider.id === 'freehand' ? 'toggle-freehand-enabled' : undefined}
                                             />
                                         </td>
                                     </tr>
@@ -842,6 +862,11 @@ export function AIProviderPage(props: AIProviderPageProps) {
                 {defaultProvider === 'claude' && providerAvailability['claude'] && !providerAvailability['claude'].available && (
                     <div className="aip-unavailable-banner" data-testid="claude-sdk-unavailable-banner">
                         ⚠ {providerAvailability['claude'].error}
+                    </div>
+                )}
+                {freehandEnabled && providerAvailability['freehand'] && !providerAvailability['freehand'].available && (
+                    <div className="aip-unavailable-banner" data-testid="freehand-unavailable-banner">
+                        ⚠ {providerAvailability['freehand'].error}
                     </div>
                 )}
                 {/* Save/Cancel footer */}
@@ -886,10 +911,10 @@ export function AIProviderPage(props: AIProviderPageProps) {
                         activeModelProvider === 'copilot'
                             ? true
                             : (providerAvailability[activeModelProvider]?.available ?? false)
-                                && (activeModelProvider === 'codex' ? codexEnabled : activeModelProvider === 'claude' ? claudeEnabled : opencodeEnabled)
+                                && providerEnabled(activeModelProvider)
                     }
                     unavailableMessage={
-                        activeModelProvider !== 'copilot' && !(activeModelProvider === 'codex' ? codexEnabled : activeModelProvider === 'claude' ? claudeEnabled : opencodeEnabled)
+                        activeModelProvider !== 'copilot' && !providerEnabled(activeModelProvider)
                             ? `Enable the ${PROVIDER_LABELS[activeModelProvider]} provider above to access its model catalog.`
                             : providerAvailability[activeModelProvider]?.error
                     }

@@ -97,7 +97,7 @@ export const SENTINEL_REFRAINS_TOOL_PARAMETERS = {
         itemIds: { type: 'array', items: { type: 'string' }, description: 'Coda run_now: open to-do item ids to check (default all eligible).' },
         name: { type: 'string' },
         instructions: { type: 'string' },
-        provider: { type: 'string', enum: ['copilot', 'codex', 'claude', 'opencode'] },
+        provider: { type: 'string', enum: ['copilot', 'codex', 'claude', 'opencode', 'freehand'] },
         model: { type: 'string' },
         effort: { type: 'string', enum: ['', 'low', 'medium', 'high', 'xhigh'], description: 'Empty string clears it on update.' },
         mode: { type: 'string', enum: ['ask', 'autopilot'] },

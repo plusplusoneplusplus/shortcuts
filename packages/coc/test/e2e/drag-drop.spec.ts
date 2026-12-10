@@ -25,7 +25,7 @@ async function setupRepoWithTasks(
     wsId = 'ws-dragdrop',
 ): Promise<{ repoDir: string; taskRoot: string }> {
     const repoDir = createRepoFixture(tmpDir);
-    createTasksFixture(repoDir);
+    createTasksFixture(getTaskRoot(dataDir, wsId));
 
     await seedWorkspace(serverUrl, wsId, 'dragdrop-repo', repoDir);
 

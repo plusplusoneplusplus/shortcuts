@@ -16,6 +16,7 @@ Forge imports directly from this package.
 | `claude-sdk-service.ts` | `ClaudeSDKService` — optional Claude backend. Turns stream input through `ClaudeInputGate`; `steerSession` pushes a `priority: 'next'` user message into the running turn's gate and returns false once the turn has a terminal signal or ended. A steer that misses a tool step runs as a follow-on turn inside the same invocation. |
 | `opencode-sdk-service.ts` | `OpenCodeSDKService` — server-backed adapter starting/connecting to a local opencode HTTP server. No warm client (per-turn server requests). `softAbortSession` delegates to `abortSession`; `steerSession` returns false. |
 | `acp/acp-sdk-service.ts`, `acp/acp-connection.ts` | `AcpSDKService` — generic ACP v1 client driven by an `AcpAgentSpec` (command, args builder for model/effort, model listing, install hint); `registerAcpSDKService(spec)` registers it under `spec.provider`. Each turn is cold: spawn, `initialize`, `session/new` or `session/load` (replayed history is dropped), `session/prompt`, kill. Maps message chunks, tool calls (start/progress/complete/failed), `usage_update` and `session/request_permission` (via the Copilot-shaped `onPermissionRequest`, deny by default); CoC tools reach the agent through the stdio LLM-tools MCP bridge. Does not host fs/terminal for the agent. `softAbortSession` sends `session/cancel` (kill after 5 s); `abortSession` kills; steer returns false; rewind/compact/fork are unsupported. `isAvailable` probes the ACP handshake. Tests run against `test/fixtures/mock-acp-agent.mjs`. |
+| `acp/freehand-provider.ts` | Freehand (`freehand-ai`, macOS/Linux/WSL) as an ACP agent: spawns `freehand [--model M] [--effort E] acp` (`COC_FREEHAND_PATH` overrides the binary), lists models via `freehand models`, registered under `freehand` by `registerFreehandSDKService()`. CoC gates it with `freehand.enabled` (default off); it has no npm install, quota, rewind or compaction, and its CLI resume command is `freehand --resume <id>`. |
 | `sdk-service-interface.ts` | `ISDKService` provider-agnostic contract; `TransformOptions`/`TransformResult` |
 | `sdk-service-registry.ts` | `SDKServiceRegistry` — named-provider registry |
 | `testing/` | Shared vitest-free `ISDKService` mock (`createMockSDKService` + presets); `./testing` subpath export |
@@ -67,7 +68,7 @@ vision support for the explicit selected model.
 
 ## SDKServiceRegistry
 
-`sdkServiceRegistry` registers `ISDKService` instances under `copilot`, `codex`, `claude`, or `opencode`; callers use `getOrThrow(provider)`. Each key has `<NAME>_PROVIDER` and `SDK_PROVIDER_<NAME>` constants. `CopilotSDKService.getInstance()` re-registers the singleton when absent. Hosts can register explicitly constructed providers, including a typed-configured Copilot instance.
+`sdkServiceRegistry` registers `ISDKService` instances under `copilot`, `codex`, `claude`, `opencode`, or `freehand`; callers use `getOrThrow(provider)`. Each key has `<NAME>_PROVIDER` and `SDK_PROVIDER_<NAME>` constants. `CopilotSDKService.getInstance()` re-registers the singleton when absent. Hosts can register explicitly constructed providers, including a typed-configured Copilot instance.
 
 ## CopilotSDKService Architecture
 

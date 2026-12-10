@@ -21,7 +21,7 @@
  * Secret-safety: only the main process's own `[coc-desktop]` lines and the
  * forked CoC server's stdout/stderr — the same output `coc serve` prints — are
  * captured. The devtunnel CLI child's raw output is handled separately with the
- * bounded/credential-safe treatment in `devtunnel-host.ts` and is never routed
+ * bounded/credential-safe treatment in `@plusplusoneplusplus/devtunnel`'s host module and is never routed
  * through these streams, so no tunnel token or auth can reach this file.
  */
 

@@ -3,7 +3,7 @@ import type { ChatStyle } from './common';
 export type AdminOutputFormat = 'table' | 'json' | 'csv' | 'markdown';
 export type AdminImportMode = 'replace' | 'merge';
 export type AdminStorageBackend = 'file' | 'sqlite';
-export type AdminConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode';
+export type AdminConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 export type AdminDefaultProvider = AdminConcreteAgentProvider;
 
 export interface AdminAutoProviderRoutingRule {
@@ -97,6 +97,7 @@ export interface AdminResolvedConfig {
   codex?: { enabled?: boolean };
   claude?: { enabled?: boolean };
   opencode?: { enabled?: boolean };
+  freehand?: { enabled?: boolean };
   defaultProvider?: AdminDefaultProvider;
   agentProviderRouting?: {
     auto?: AdminAutoProviderRoutingConfig;
@@ -216,6 +217,7 @@ export interface AdminConfigUpdate {
   'codex.enabled'?: boolean;
   'claude.enabled'?: boolean;
   'opencode.enabled'?: boolean;
+  'freehand.enabled'?: boolean;
   defaultProvider?: AdminDefaultProvider;
   'agentProviderRouting.auto'?: AdminAutoProviderRoutingConfig;
   'workItems.hierarchy.enabled'?: boolean;
@@ -298,6 +300,7 @@ export interface RuntimeDashboardConfig {
     codexEnabled: boolean;
     claudeEnabled: boolean;
     opencodeEnabled: boolean;
+    freehandEnabled: boolean;
     defaultProvider: AdminDefaultProvider;
     autoAgentProviderRoutingEnabled: boolean;
     ralphMultiAgentGrillEnabled: boolean;
@@ -465,64 +468,10 @@ export interface AdminStorageStatusResponse {
   dbPath?: string;
 }
 
-export interface AdminStorageScanRequest {
-  path: string;
-}
-
-export interface AdminStorageMatchedWorkspace {
-  workspaceId: string;
-  activeCount: number;
-  archivedCount: number;
-  archivedBuckets: string[];
-  registeredName: string;
-  registeredRootPath: string;
-}
-
-export interface AdminStorageUnmatchedWorkspace {
-  workspaceId: string;
-  activeCount: number;
-  archivedCount: number;
-}
-
-export interface AdminStorageDirectoryMatchResult {
-  matched: AdminStorageMatchedWorkspace[];
-  unmatched: AdminStorageUnmatchedWorkspace[];
-  totalProcesses: number;
-  totalMatchedProcesses: number;
-}
-
-export interface AdminStorageMigrationStreamOptions {
-  token: string;
-  skipValidation?: boolean;
-  signal?: AbortSignal;
-}
-
-export interface AdminStorageDirectoryImportStreamOptions {
-  token: string;
-  path: string;
-  signal?: AbortSignal;
-}
-
-export interface AdminStorageDirectoryImportSummary {
-  imported: number;
-  skipped: number;
-  failed: number;
-  perWorkspace: Array<{
-    workspaceId: string;
-    name: string;
-    imported: number;
-    skipped: number;
-  }>;
-}
-
-export interface AdminStorageCancelMigrationResponse {
-  success: boolean;
-}
-
 // ── Agent Providers types ──────────────────────────────────────────
 
 /** Wire-format identifier for an AI agent provider. */
-export type AgentProviderId = 'copilot' | 'codex' | 'claude' | 'opencode';
+export type AgentProviderId = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 
 /** SDK package install status for optional providers (Codex, Claude). */
 export type ProviderInstallStatus = 'not-installed' | 'installing' | 'installed' | 'install-failed';

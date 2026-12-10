@@ -33,7 +33,7 @@ import {
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ModelInfo } from '@plusplusoneplusplus/forge';
 import { warmWslDistroCache, disposeAdoTokenResolver } from '@plusplusoneplusplus/forge';
-import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService } from '@plusplusoneplusplus/forge';
+import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService, registerFreehandSDKService } from '@plusplusoneplusplus/forge';
 import { cleanupAllStalePasteFiles, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
@@ -70,10 +70,6 @@ import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
 import { gitInfoCache } from './git/git-info-cache';
 import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
-import { migrateWorkspaceRegistryIfNeeded } from './storage/startup-workspace-migration';
-import { migrateProcessHistoryIfNeeded } from './storage/startup-process-migration';
-import { migrateWorkspaceIdsToV2IfNeeded } from './storage/startup-workspace-id-migration';
-import { backfillCommitChatMetadataIfNeeded } from './storage/startup-commit-chat-metadata-backfill';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
 import { SshConnector } from './servers/ssh-connector';
 import { RemoteServerStore } from './servers/remote-server-store';
@@ -377,9 +373,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // resolve OpenCode. Live config gates actual usage.
     registerOpenCodeSDKService();
 
+    // Register the Freehand ACP provider unconditionally; spawning `freehand acp`
+    // happens per turn, and live config gates actual usage.
+    registerFreehandSDKService();
+
     const requestedProvider = resolvedConfig.defaultProvider === 'codex' ? 'codex'
         : resolvedConfig.defaultProvider === 'claude' ? 'claude'
         : resolvedConfig.defaultProvider === 'opencode' ? 'opencode'
+        : resolvedConfig.defaultProvider === 'freehand' ? 'freehand'
         : 'copilot';
     const effectiveProvider = requestedProvider === 'codex' && sdkServiceRegistry.has(SDK_PROVIDER_CODEX)
         ? 'codex'
@@ -387,7 +388,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             ? 'claude'
             : requestedProvider === 'opencode' && sdkServiceRegistry.has(SDK_PROVIDER_OPENCODE)
                 ? 'opencode'
-                : 'copilot';
+                : requestedProvider === 'freehand' && sdkServiceRegistry.has(SDK_PROVIDER_FREEHAND)
+                    ? 'freehand'
+                    : 'copilot';
     if (requestedProvider === 'codex' && effectiveProvider !== 'codex') {
         process.stderr.write('[ExecutionServer] defaultProvider=codex requested, but Codex provider is not registered; falling back to Copilot\n');
     }
@@ -401,6 +404,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         effectiveProvider === 'codex' ? SDK_PROVIDER_CODEX
             : effectiveProvider === 'claude' ? SDK_PROVIDER_CLAUDE
             : effectiveProvider === 'opencode' ? SDK_PROVIDER_OPENCODE
+            : effectiveProvider === 'freehand' ? SDK_PROVIDER_FREEHAND
             : SDK_PROVIDER_COPILOT,
     );
 
@@ -438,6 +442,17 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             const svc = sdkServiceRegistry.get(SDK_PROVIDER_OPENCODE);
             if (!svc) {
                 throw new Error('OpenCode SDK service is not available. Install @opencode-ai/sdk and restart the server.');
+            }
+            return svc;
+        }
+        if (provider === 'freehand') {
+            const liveConfig = runtimeConfigService.config;
+            if (!liveConfig.freehand?.enabled) {
+                throw new Error('Freehand provider is currently disabled. Enable Freehand in Admin settings to use it.');
+            }
+            const svc = sdkServiceRegistry.get(SDK_PROVIDER_FREEHAND);
+            if (!svc) {
+                throw new Error('Freehand provider is not registered on this server.');
             }
             return svc;
         }
@@ -701,21 +716,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     const heapMonitor = new HeapMonitor(resolvedConfig.monitoring.heapCheck);
     heapMonitor.start();
-
-    // Auto-migrate legacy workspace registries from JSON to SQLite
-    await migrateWorkspaceRegistryIfNeeded(dataDir, store);
-
-    // Auto-migrate legacy file-based process histories to SQLite
-    await migrateProcessHistoryIfNeeded(dataDir, store);
-
-    // Auto-migrate legacy path-only workspace IDs to the machine-scoped
-    // (ws-v2-) scheme so colliding clones on different machines stay distinct.
-    // Uses the RAW OS hostname as the machine identity.
-    await migrateWorkspaceIdsToV2IfNeeded(dataDir, store, os.hostname());
-
-    // Give commit chats bound before metadata.commitChat existed their commit
-    // association back, so the i menu can name the commit they belong to.
-    backfillCommitChatMetadataIfNeeded(store);
 
     // Auto-update stale globally-installed bundled skills (non-blocking on errors)
     if (resolvedConfig.skills.autoUpdate) {
@@ -1310,9 +1310,9 @@ export type { CoCExportPayload, ImportOptions } from './storage/export-import-ty
 export { EXPORT_SCHEMA_VERSION, validateExportPayload } from './storage/export-import-types';
 
 // Admin & tokens
-export { registerAdminRoutes, resetWipeToken, resetMigrateToken, resetDirectoryImportToken, getBuiltInPrompts } from './admin/admin-handler';
+export { registerAdminRoutes, resetWipeToken, getBuiltInPrompts } from './admin/admin-handler';
 export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
-export { generateImportToken, generateWipeToken, generateMigrateToken, importTokenManager, resetImportToken, wipeTokenManager, migrateTokenManager, directoryImportTokenManager, validateImportToken, validateMigrateToken, validateWipeToken, TOKEN_EXPIRY_MS, TokenManager } from './admin/admin-handler';
+export { generateImportToken, generateWipeToken, importTokenManager, resetImportToken, wipeTokenManager, validateImportToken, validateWipeToken, TOKEN_EXPIRY_MS, TokenManager } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';
@@ -1347,7 +1347,7 @@ export type { PromptFileInfo } from './prompts/prompt-utils';
 // Logging
 export { captureEntry, clearLogBuffer } from './logging/server-log-capture';
 // Shared logger wiring, reused by both `coc serve` and the desktop-forked
-// server (which reaches it via `require('@plusplusoneplusplus/coc/dist/server')`).
+// server (which reaches it via `require('@plusplusoneplusplus/coc/server')`).
 export { setupServerLogging } from './logging/setup-server-logging';
 export type { SetupServerLoggingOptions } from './logging/setup-server-logging';
 

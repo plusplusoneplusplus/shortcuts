@@ -6,7 +6,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
@@ -26,11 +26,11 @@ async function navigateToTask(
 }
 
 test.describe('Comment Sidebar Layout', () => {
-    test('sidebar is not shown when there are no comments', async ({ page, serverUrl }) => {
+    test('sidebar is not shown when there are no comments', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-sidebar-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, 'ws-no-comments'));
             await seedWorkspace(serverUrl, 'ws-no-comments', 'no-comments-repo', repoDir);
 
             await navigateToTask(page, serverUrl, 'ws-no-comments', 'task-b');

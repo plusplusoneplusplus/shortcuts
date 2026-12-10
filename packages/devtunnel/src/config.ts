@@ -1,5 +1,5 @@
 /**
- * CoC Desktop — DevTunnel preference store (AC-01).
+ * DevTunnel preference store (AC-01).
  *
  * The machine-global, opt-in DevTunnel exposure preference. It is persisted in a
  * dedicated versioned `desktop-devtunnel.json` under the shared `~/.coc` data dir

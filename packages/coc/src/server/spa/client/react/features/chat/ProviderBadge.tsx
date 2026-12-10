@@ -20,7 +20,7 @@
 import { cn } from '../../ui/cn';
 import { resolveActiveChatProvider } from '../../utils/providerSelection';
 
-export type ChatProvider = 'copilot' | 'codex' | 'claude' | 'opencode';
+export type ChatProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 export type ProviderBadgeProvider = ChatProvider | 'auto-pending';
 
 interface ProviderColorVariant {
@@ -60,6 +60,13 @@ const PROVIDER_VARIANTS: Record<ChatProvider, ProviderColorVariant> = {
         avatar:
             'bg-[#e0f2fe] text-[#0284c7] border-[#bae6fd]'
             + ' dark:bg-[#0c2d4d] dark:text-[#7dd3fc] dark:border-[#1e5a8a]',
+    },
+    freehand: {
+        pill: 'border-[#ff8a2a]/45 bg-[#ff8a2a]/12 text-[#c2580c] dark:text-[#fdba74]',
+        dot: 'bg-[#ff8a2a] dark:bg-[#fdba74]',
+        avatar:
+            'bg-[#fff1e6] text-[#c2580c] border-[#fed7aa]'
+            + ' dark:bg-[#3d2210] dark:text-[#fdba74] dark:border-[#7c3f12]',
     },
 };
 
@@ -113,7 +120,9 @@ export function getProviderLabel(provider: ChatProvider | undefined): string {
             ? 'Claude'
             : provider === 'opencode'
                 ? 'OpenCode'
-                : 'Copilot';
+                : provider === 'freehand'
+                    ? 'Freehand'
+                    : 'Copilot';
 }
 
 export function getProviderDotClasses(provider: ChatProvider | undefined): string {

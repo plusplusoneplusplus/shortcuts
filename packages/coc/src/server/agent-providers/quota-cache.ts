@@ -112,6 +112,11 @@ export async function fetchAgentProvidersQuota(ctx: AgentProvidersQuotaContext):
         providers.push({ id: 'opencode', quotaTypes: [] });
     }
 
+    if (config.freehand?.enabled ?? false) {
+        // Freehand has no quota API either.
+        providers.push({ id: 'freehand', quotaTypes: [] });
+    }
+
     return { providers, lastUpdated: null };
 }
 

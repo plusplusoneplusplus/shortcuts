@@ -7,6 +7,7 @@ const PROVIDER_LABELS: Record<ConcreteChatProvider, string> = {
     codex: 'Codex',
     claude: 'Claude',
     opencode: 'OpenCode',
+    freehand: 'Freehand',
 };
 
 export interface ProviderSwitchConfirmDialogProps {

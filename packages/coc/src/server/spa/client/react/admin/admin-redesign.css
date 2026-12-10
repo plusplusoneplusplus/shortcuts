@@ -1541,6 +1541,11 @@
   background: #131010;
   color: #fff;
 }
+.admin-redesign .aip-avatar-freehand,
+[data-theme="light"] .admin-redesign .aip-avatar-freehand {
+  background: #ff8a2a;
+  color: #0b0b0c;
+}
 .admin-redesign .aip-provider-main {
   min-width: 0;
   display: block;

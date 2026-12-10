@@ -152,10 +152,10 @@ function resolveClassificationContext(payload: Record<string, unknown>): {
     return {};
 }
 
-function readProvider(payload: unknown, fallback: 'copilot' | 'codex' | 'claude' | 'opencode'): 'copilot' | 'codex' | 'claude' | 'opencode' {
+function readProvider(payload: unknown, fallback: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'): 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand' {
     if (payload && typeof payload === 'object') {
         const provider = (payload as { provider?: unknown }).provider;
-        if (provider === 'copilot' || provider === 'codex' || provider === 'claude' || provider === 'opencode') {
+        if (provider === 'copilot' || provider === 'codex' || provider === 'claude' || provider === 'opencode' || provider === 'freehand') {
             return provider;
         }
     }

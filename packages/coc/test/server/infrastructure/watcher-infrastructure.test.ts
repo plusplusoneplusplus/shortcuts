@@ -5,10 +5,6 @@ import { FakeNativeWatchService } from '../../helpers/fake-native-watch-service'
 import { createWatcherInfrastructure } from '../../../src/server/infrastructure/watcher-infrastructure';
 import { getRepoDataPath } from '../../../src/server/paths';
 
-vi.mock('../../../src/server/tasks/task-migration', () => ({
-    isMigrationNeeded: () => false,
-    migrateTasksToRepoScoped: vi.fn(),
-}));
 vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
     resolveTaskRoot: ({ dataDir, workspaceId }: { dataDir: string; workspaceId: string }) => ({
         absolutePath: path.join(dataDir, workspaceId, 'resolved-tasks'),

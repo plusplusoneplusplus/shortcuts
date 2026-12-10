@@ -35,7 +35,7 @@ describe('shared AI selection parsing', () => {
     it.each([null, '', 'auto', 'COPILOT', 1, false, {}, []])('rejects invalid provider %j', provider => {
         expect(() => parseChatProvider(provider)).toThrow(AiSelectionParseError);
         expect(() => parseChatProvider(provider)).toThrow(
-            `Invalid provider: '${String(provider)}'. Valid providers: copilot, codex, claude, opencode`,
+            `Invalid provider: '${String(provider)}'. Valid providers: copilot, codex, claude, opencode, freehand`,
         );
     });
 
@@ -74,7 +74,7 @@ describe('shared AI selection parsing', () => {
             expect(error).toBeInstanceOf(APIError);
             expect(error).toMatchObject({
                 statusCode: 400,
-                message: "Invalid provider: 'auto'. Valid providers: copilot, codex, claude, opencode",
+                message: "Invalid provider: 'auto'. Valid providers: copilot, codex, claude, opencode, freehand",
             });
         }
     });
@@ -244,7 +244,7 @@ describe('caller-specific AI selection semantics', () => {
 
     it('Ralph returns detailed errors, rejecting empty effort rather than falling back', () => {
         expect(parseRalphAiSelection({ provider: null })).toStrictEqual({
-            error: "Invalid provider: 'null'. Valid providers: copilot, codex, claude, opencode",
+            error: "Invalid provider: 'null'. Valid providers: copilot, codex, claude, opencode, freehand",
         });
         expect(parseRalphAiSelection({ config: { reasoningEffort: '' }, reasoningEffort: 'high' })).toStrictEqual({
             error: "Invalid reasoningEffort: ''. Valid reasoningEffort values: low, medium, high, xhigh",

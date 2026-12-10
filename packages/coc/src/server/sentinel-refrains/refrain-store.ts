@@ -8,7 +8,7 @@ import type { SentinelTodoOwner } from '../sentinel-todos/sentinel-todo-store';
 export const refrainInputSchema = z.object({
     name: z.string().trim().min(1).max(120),
     instructions: z.string().trim().min(1).max(32_000),
-    provider: z.enum(['copilot', 'codex', 'claude', 'opencode']),
+    provider: z.enum(['copilot', 'codex', 'claude', 'opencode', 'freehand']),
     model: z.string().trim().min(1).max(200).optional(),
     effort: z.enum(['', 'low', 'medium', 'high', 'xhigh']).optional(),
     effortTier: z.enum(['', 'very-low', 'low', 'medium', 'high']).optional(),

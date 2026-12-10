@@ -16,7 +16,7 @@ export const RALPH_GRILL_AGENT_ROLES = [
 ] as const;
 export type RalphGrillAgentRole = typeof RALPH_GRILL_AGENT_ROLES[number];
 
-export type RalphGrillAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode';
+export type RalphGrillAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 export const RALPH_GRILL_EFFORT_TIERS = ['very-low', 'low', 'medium', 'high'] as const;
 export type RalphGrillEffortTier = typeof RALPH_GRILL_EFFORT_TIERS[number];
 

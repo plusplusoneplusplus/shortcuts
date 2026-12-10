@@ -2,7 +2,7 @@
  * Unit tests for the DevTunnel launch orchestration (AC-01 auto-start, AC-04
  * non-blocking).
  *
- * `devtunnel-launch.ts` is electron-free, so the two guarantees it encodes are
+ * `launch.ts` is electron-free, so the two guarantees it encodes are
  * asserted here under plain Node:
  *
  *   - AC-01 DoD#2 relaunch: Start persists `enabled: true` → a later launch
@@ -20,14 +20,14 @@ import {
     defaultDevTunnelConfig,
     readDevTunnelConfig,
     setDevTunnelEnabled,
-} from '../src/devtunnel-config';
+} from '../src/config';
 import {
     AutoStartDevTunnelDeps,
     DevTunnelLaunchManager,
     autoStartDevTunnelOnLaunch,
     shouldAutoStartTunnel,
-} from '../src/devtunnel-launch';
-import type { DevTunnelHostState } from '../src/devtunnel-host';
+} from '../src/launch';
+import type { DevTunnelHostState } from '../src/host';
 
 const DATA_DIR = '/home/user/.coc';
 

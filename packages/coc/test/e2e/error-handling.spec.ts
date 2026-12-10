@@ -9,7 +9,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedProcess, seedQueueTask, seedWorkspace, request } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
@@ -92,11 +92,11 @@ test.describe('Error Handling (008)', () => {
     // TC3: Toast shows error on failed enqueue
     // ----------------------------------------------------------------
 
-    test('8.13 toast shows error on failed enqueue', async ({ page, serverUrl }) => {
+    test('8.13 toast shows error on failed enqueue', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-err-enqueue-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, 'ws-err-enqueue'));
             createPromptFixtures(repoDir);
 
             await seedWorkspace(serverUrl, 'ws-err-enqueue', 'err-enqueue-repo', repoDir);

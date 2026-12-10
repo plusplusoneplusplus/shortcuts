@@ -98,7 +98,9 @@ export {
     CLAUDE_PROVIDER,
     SDK_PROVIDER_CLAUDE,
     OPENCODE_PROVIDER,
+    FREEHAND_PROVIDER,
     SDK_PROVIDER_OPENCODE,
+    SDK_PROVIDER_FREEHAND,
     // Codex SDK Service and auth
     registerCodexSDKService,
     CodexSDKService,
@@ -114,6 +116,11 @@ export {
     registerOpenCodeSDKService,
     flattenOpenCodeProvidersToModelInfo,
     parseOpenCodeModelRef,
+    // ACP agents (generic client + Freehand)
+    AcpSDKService,
+    registerAcpSDKService,
+    registerFreehandSDKService,
+    FREEHAND_INSTALL_HINT,
     // Model Metadata Store
     modelMetadataStore,
     resolveReasoningEffort,

@@ -13,6 +13,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `coc/` | CLI, HTTP server, dashboard and runtime composition; [server](server-architecture.md), [SPA](spa/shell.md) |
 | `coccontainer/` | Messaging-integrated server and native agent/message stores |
 | `coc-desktop/` | Private Electron host embedding CoC/CoCContainer servers |
+| `devtunnel/` | Private, Electron-free Dev Tunnels host management (CLI reconcile, host lifecycle/reconnect, preference store, launch gate) used by `coc-desktop`; [devtunnel](../../../../packages/devtunnel/AGENTS.md) |
 | `coc-client/` | Node/browser REST and realtime client; [clone routing](spa/clone-routing.md) |
 | `coc-mobile/` | Expo iOS/Android app wrapping the dashboard in a WebView via its Dev Tunnel URL; outside root workspaces and CI; [mobile rules](../../../../packages/coc-mobile/AGENTS.md) |
 | `coc-workflow/` | DAG compiler/executor, scheduling and portable Ralph contracts; [workflow engine](workflow-engine.md) |
@@ -38,6 +39,17 @@ shortcuts Changesets ignores these three packages.
 Reusable behavior belongs behind package contracts. Workspace dependencies
 resolve through npm symlinks during development; published manifests use
 caret ranges or `*`.
+
+Cross-package imports go through the target's package.json `exports` only:
+no `/dist/` or `/src/` subpaths and no relative paths into another package.
+Dashboard client code (`coc/src/server/spa/client/`) imports only its own
+folder, `coc-client`, `monaco-kit` and the tiptap packages. coc-desktop starts the servers via
+`@plusplusoneplusplus/coc/server|config` and
+`@plusplusoneplusplus/coccontainer/server|config`.
+`scripts/check-package-boundaries.mjs` (`npm run lint:boundaries`, part of
+`npm run lint`) enforces this against `scripts/package-boundaries-baseline.json`,
+which lists existing violations and may only shrink: after removing one, run
+`npm run lint:boundaries -- --update`.
 
 ## Development
 
@@ -92,7 +104,7 @@ coc-native -> coc-agent-sdk -> coc-workflow -> forge -> coc-client
 
 Forge's prebuild builds native, SDK, workflow and memory before forge itself.
 CoC's prebuild builds those plus forge, client, connector, tiptap-kit and tiptap-react, then emits build
-metadata; CoC's build cleans `dist` and compiles/copies the SPA.
+metadata; CoC's build cleans `dist` and compiles/copies the SPA. coc-desktop's prebuild builds `devtunnel`.
 See `packages/forge/scripts/prebuild.mjs` and `packages/coc/scripts/prebuild.mjs`.
 SDK imports native Git output, so native TypeScript emission must precede SDK.
 Desktop packaging needs both server packages built.
@@ -462,7 +474,7 @@ Docker contracts live in `packages/coc/test/docker/`.
 
 ### npm and runtime contracts
 
-All workspaces except private `coc-desktop` have public npm configuration under
+All workspaces except private `coc-desktop` and `devtunnel` have public npm configuration under
 `@plusplusoneplusplus`. Changesets uses independent versions, `main` as base, and
 patch updates to internal dependencies (`.changeset/config.json`).
 `npm run changeset` adds a changeset; `npm run version-packages` applies it.

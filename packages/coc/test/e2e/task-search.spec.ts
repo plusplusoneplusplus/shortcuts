@@ -10,7 +10,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
@@ -20,10 +20,11 @@ async function setupRepoWithTasks(
     page: import('@playwright/test').Page,
     serverUrl: string,
     tmpDir: string,
+    dataDir: string,
     wsId = 'ws-search',
 ): Promise<string> {
     const repoDir = createRepoFixture(tmpDir);
-    createTasksFixture(repoDir);
+    createTasksFixture(getTaskRoot(dataDir, wsId));
 
     await seedWorkspace(serverUrl, wsId, 'search-repo', repoDir);
 
@@ -36,10 +37,10 @@ async function setupRepoWithTasks(
 
 test.describe('Task Search (017)', () => {
 
-    test('17.1 search input filters results in TaskSearchResults', async ({ page, serverUrl }) => {
+    test('17.1 search input filters results in TaskSearchResults', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-search-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Search input should be present
             const searchInput = page.locator('[data-testid="task-search-input"]');
@@ -59,10 +60,10 @@ test.describe('Task Search (017)', () => {
         }
     });
 
-    test('17.2 search empty state when no results match', async ({ page, serverUrl }) => {
+    test('17.2 search empty state when no results match', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-search-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             const searchInput = page.locator('[data-testid="task-search-input"]');
             await expect(searchInput).toBeVisible();
@@ -79,10 +80,10 @@ test.describe('Task Search (017)', () => {
         }
     });
 
-    test('17.3 clear button resets search and restores task tree', async ({ page, serverUrl }) => {
+    test('17.3 clear button resets search and restores task tree', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-search-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             const searchInput = page.locator('[data-testid="task-search-input"]');
             await searchInput.fill('task-a');
@@ -104,10 +105,10 @@ test.describe('Task Search (017)', () => {
         }
     });
 
-    test('17.4 Ctrl+F focuses the search input', async ({ page, serverUrl }) => {
+    test('17.4 Ctrl+F focuses the search input', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-search-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             const searchInput = page.locator('[data-testid="task-search-input"]');
 
@@ -119,10 +120,10 @@ test.describe('Task Search (017)', () => {
         }
     });
 
-    test('17.5 Escape clears search and blurs input', async ({ page, serverUrl }) => {
+    test('17.5 Escape clears search and blurs input', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-search-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             const searchInput = page.locator('[data-testid="task-search-input"]');
             await searchInput.fill('task-a');
@@ -138,10 +139,10 @@ test.describe('Task Search (017)', () => {
         }
     });
 
-    test('17.6 clicking search result opens file preview', async ({ page, serverUrl }) => {
+    test('17.6 clicking search result opens file preview', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-search-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             const searchInput = page.locator('[data-testid="task-search-input"]');
             await searchInput.fill('task-a');

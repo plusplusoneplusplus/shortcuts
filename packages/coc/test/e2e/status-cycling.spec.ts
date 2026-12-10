@@ -10,7 +10,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
@@ -20,10 +20,11 @@ async function setupRepoWithTasks(
     page: import('@playwright/test').Page,
     serverUrl: string,
     tmpDir: string,
+    dataDir: string,
     wsId = 'ws-status',
 ): Promise<string> {
     const repoDir = createRepoFixture(tmpDir);
-    createTasksFixture(repoDir);
+    createTasksFixture(getTaskRoot(dataDir, wsId));
 
     await seedWorkspace(serverUrl, wsId, 'status-repo', repoDir);
 
@@ -37,10 +38,10 @@ async function setupRepoWithTasks(
 
 test.describe('Status Cycling (011)', () => {
 
-    test('11.1 status icon reflects file status', async ({ page, serverUrl }) => {
+    test('11.1 status icon reflects file status', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-status-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // task-a is pending → should show ⏳
             const taskARow = page.locator('.miller-file-row', { hasText: 'task-a' });
@@ -56,10 +57,10 @@ test.describe('Status Cycling (011)', () => {
         }
     });
 
-    test('11.2 click status cycles to next', async ({ page, serverUrl }) => {
+    test('11.2 click status cycles to next', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-status-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Right-click on task-a (pending) to open context menu
             const taskRow = page.locator('.miller-file-row', { hasText: 'task-a' });
@@ -84,11 +85,11 @@ test.describe('Status Cycling (011)', () => {
         }
     });
 
-    test('11.3 status persists after refresh', async ({ page, serverUrl }) => {
+    test('11.3 status persists after refresh', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-status-'));
         try {
             const wsId = 'ws-status';
-            await setupRepoWithTasks(page, serverUrl, tmpDir, wsId);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir, wsId);
 
             // Change task-a from pending → in-progress via context menu
             const taskRow = page.locator('.miller-file-row', { hasText: 'task-a' });
@@ -121,10 +122,10 @@ test.describe('Status Cycling (011)', () => {
         }
     });
 
-    test('11.4 future status icon and persistence', async ({ page, serverUrl }) => {
+    test('11.4 future status icon and persistence', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-status-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // backlog/item.md has status: future in the fixture — verify 📋 icon
             // First navigate into backlog folder

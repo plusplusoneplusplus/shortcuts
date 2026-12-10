@@ -37,7 +37,7 @@ interface ProviderModelsSectionProps {
     onProviderChange?: (provider: AgentProvider) => void;
 }
 
-const PROVIDER_TAB_LABELS: Record<AgentProvider, string> = { copilot: 'Copilot', codex: 'Codex', claude: 'Claude' };
+const PROVIDER_TAB_LABELS: Record<AgentProvider, string> = { copilot: 'Copilot', codex: 'Codex', claude: 'Claude', opencode: 'OpenCode', freehand: 'Freehand' };
 
 export function ProviderModelsSection({ provider, available, unavailableMessage, allProviders, onProviderChange }: ProviderModelsSectionProps) {
     const adminServer = useAdminServer();

@@ -10,7 +10,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
@@ -20,9 +20,10 @@ async function setupRepoWithTasks(
     page: import('@playwright/test').Page,
     serverUrl: string,
     tmpDir: string,
+    dataDir: string,
 ): Promise<string> {
     const repoDir = createRepoFixture(tmpDir);
-    createTasksFixture(repoDir);
+    createTasksFixture(getTaskRoot(dataDir, 'ws-miller'));
 
     await seedWorkspace(serverUrl, 'ws-miller', 'miller-repo', repoDir);
 
@@ -36,10 +37,10 @@ async function setupRepoWithTasks(
 
 test.describe('Miller Column Navigation (009)', () => {
 
-    test('9.1 root column shows tasks and folders', async ({ page, serverUrl }) => {
+    test('9.1 root column shows tasks and folders', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-miller-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Root column should be visible
             const rootColumn = page.locator('[data-testid="miller-column-0"]');
@@ -57,10 +58,10 @@ test.describe('Miller Column Navigation (009)', () => {
         }
     });
 
-    test('9.2 click folder opens new column', async ({ page, serverUrl }) => {
+    test('9.2 click folder opens new column', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-miller-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Initially only root column visible
             await expect(page.locator('[data-testid="miller-column-0"]')).toBeVisible();
@@ -79,10 +80,10 @@ test.describe('Miller Column Navigation (009)', () => {
         }
     });
 
-    test('9.3 click file opens preview column', async ({ page, serverUrl }) => {
+    test('9.3 click file opens preview column', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-miller-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Click task-a.md file row
             await page.locator('[data-testid="task-tree-item-task-a"]').click();
@@ -95,10 +96,10 @@ test.describe('Miller Column Navigation (009)', () => {
         }
     });
 
-    test('9.4 close preview column', async ({ page, serverUrl }) => {
+    test('9.4 close preview column', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-miller-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Open a file preview first
             await page.locator('[data-testid="task-tree-item-task-a"]').click();
@@ -114,10 +115,10 @@ test.describe('Miller Column Navigation (009)', () => {
         }
     });
 
-    test('9.5 folder count badges show item counts', async ({ page, serverUrl }) => {
+    test('9.5 folder count badges show item counts', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-miller-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // "backlog" folder has 1 item (item.md)
             const backlogRow = page.locator('[data-testid="task-tree-item-backlog"]');

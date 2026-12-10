@@ -43,6 +43,7 @@ const SCHEDULE_PROVIDERS: ReadonlyArray<{ value: ConcreteChatProvider; label: st
     { value: 'codex', label: 'Codex' },
     { value: 'claude', label: 'Claude' },
     { value: 'opencode', label: 'OpenCode' },
+    { value: 'freehand', label: 'Freehand' },
 ];
 
 function defaultOutputFolder(workspaceId: string): string {

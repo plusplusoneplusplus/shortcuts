@@ -72,7 +72,7 @@ describe('queued job provider', () => {
     }
 
     it('offers enabled, available providers and Auto from the owning server', async () => {
-        expect(await request()).toEqual({ status: 200, body: { providers: ['auto', 'copilot', 'codex', 'opencode'] } });
+        expect(await request()).toEqual({ status: 200, body: { providers: ['auto', 'copilot', 'codex', 'opencode', 'freehand'] } });
         auto = false;
         expect((await request()).body.providers).not.toContain('auto');
     });

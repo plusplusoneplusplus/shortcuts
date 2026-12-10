@@ -24,10 +24,6 @@ describe('AdminClient', () => {
     await client.wipeData({ token: 'wipe-token' });
     await client.restart();
     await client.getStorageStatus();
-    await client.getStorageMigrateToken();
-    await client.cancelStorageMigration();
-    await client.scanStorageDirectory({ path: 'C:\\coc\\repos' });
-    await client.getStorageImportDirectoryToken();
 
     expect(adapter.calls).toMatchObject([
       { path: '/admin/prompts' },
@@ -51,13 +47,6 @@ describe('AdminClient', () => {
       },
       { path: '/admin/restart', options: { method: 'POST' } },
       { path: '/admin/storage/status' },
-      { path: '/admin/storage/migrate-token' },
-      { path: '/admin/storage/migrate/cancel', options: { method: 'POST' } },
-      {
-        path: '/admin/storage/scan-directory',
-        options: { method: 'POST', body: { path: 'C:\\coc\\repos' } },
-      },
-      { path: '/admin/storage/import-directory-token' },
     ]);
   });
 

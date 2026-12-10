@@ -75,7 +75,7 @@ export interface TaskGroupPlanApproveArgs<TDraft extends TaskGroupPlanDraftBase,
     /** Draft with validated/normalized fields applied. */
     draft: TDraft;
     scanPlanTurnIndex?: number;
-    provider?: 'copilot' | 'codex' | 'claude' | 'opencode';
+    provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
     model?: string;
     reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh';
 }
@@ -127,7 +127,7 @@ export interface TaskGroupPlanReviewCardProps<TDraft extends TaskGroupPlanDraftB
     meta: TMeta;
     turns: ClientConversationTurn[];
     config: TaskGroupPlanReviewConfig<TDraft, TMeta>;
-    provider?: 'copilot' | 'codex' | 'claude' | 'opencode';
+    provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
     model?: string;
     reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh';
     onApprovedRun?: (runId: string) => void;
