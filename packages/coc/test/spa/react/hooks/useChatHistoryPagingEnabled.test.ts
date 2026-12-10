@@ -10,13 +10,11 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 describe('owning server paging capability', () => {
-    it('defaults off locally and follows live runtime updates', () => {
+    it('always pages the local server, whatever the runtime config says', () => {
         const { result } = renderHook(() => useChatHistoryPagingEnabled());
-        expect(result.current).toBe(false);
-        act(() => patchRuntimeConfig({ chatHistoryPagingEnabled: true }));
         expect(result.current).toBe(true);
         act(() => patchRuntimeConfig({ chatHistoryPagingEnabled: false }));
-        expect(result.current).toBe(false);
+        expect(result.current).toBe(true);
     });
     it('waits for the owner endpoint, does not copy local flags and re-probes a false capability on config updates', async () => {
         patchRuntimeConfig({ chatHistoryPagingEnabled: true });

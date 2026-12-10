@@ -227,7 +227,8 @@ describe('SSE replay', () => {
         await handleProcessStream(req, res, 'p3', store);
 
         const beforeFrames = parseSSEFrames(res._chunks);
-        expect(beforeFrames.filter(f => f.event === 'conversation-snapshot')).toHaveLength(0);
+        const emptySnapshots = beforeFrames.filter(f => f.event === 'conversation-snapshot');
+        expect(emptySnapshots.map(f => (f.data as any).turns)).toEqual([[]]);
 
         outputCallback!({ type: 'chunk', content: 'live data' });
 
@@ -267,7 +268,7 @@ describe('SSE replay', () => {
     });
 
     // Test 5: Empty conversationTurns array
-    it('sends only status + done when conversationTurns is empty', async () => {
+    it('sends an empty snapshot, status and done when conversationTurns is empty', async () => {
         const proc = createProcessFixture({
             id: 'p5',
             status: 'completed',
@@ -282,7 +283,8 @@ describe('SSE replay', () => {
         await handleProcessStream(req, res, 'p5', store);
 
         const frames = parseSSEFrames(res._chunks);
-        expect(frames.filter(f => f.event === 'conversation-snapshot')).toHaveLength(0);
+        const snapshots = frames.filter(f => f.event === 'conversation-snapshot');
+        expect(snapshots.map(f => (f.data as any).turns)).toEqual([[]]);
         expect(frames.filter(f => f.event === 'chunk')).toHaveLength(0);
         expect(frames.filter(f => f.event === 'status')).toHaveLength(1);
         expect(frames.filter(f => f.event === 'done')).toHaveLength(1);
