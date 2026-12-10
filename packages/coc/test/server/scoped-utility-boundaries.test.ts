@@ -4,7 +4,7 @@ import { getRepoDataPath } from '../../src/server/paths';
 import { clampIntegerLimit } from '../../src/server/core/limit-utils';
 import { isImageDataUrl as serverImageDataUrl } from '../../src/server/core/image-utils';
 import { isDisplayImageDataUrl } from '@plusplusoneplusplus/coc-client';
-import { isImageDataUrl as renderedImageDataUrl } from '../../src/server/spa/client/react/features/chat/conversation/tool-calls/toolCallRenderModel';
+import { isImageDataUrl as renderedImageDataUrl } from '../../../coc-dashboard/src/react/features/chat/conversation/tool-calls/toolCallRenderModel';
 import { getNotesRoot } from '../../src/server/notes/notes-paths';
 import { resolveNotesRoot } from '../../src/server/notes/notes-root-resolver';
 

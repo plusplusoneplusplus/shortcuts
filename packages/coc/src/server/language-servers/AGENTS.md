@@ -38,7 +38,7 @@ Language-neutral LSP host. Language behavior stays inside a definition and its a
 From `packages/coc`:
 
 - `node scripts/run-vitest.mjs test/server/language-servers`
-- `node scripts/run-vitest.mjs --environment jsdom test/spa/react/language-servers`
+- `node scripts/run-vitest.mjs --environment jsdom packages/coc-dashboard/test/react/language-servers`
 - `npm run test:e2e -- test/e2e/explorer-lsp.spec.ts`
 
 `typescript-integration.test.ts`, `rust-integration.test.ts`, and `python-integration.test.ts` hard-fail when the real server is missing. `clangd-integration.test.ts` skips when clangd is absent. Generic protocol coverage uses `fixtures/echo-language-server.mjs`, not tsserver. `teardown.test.ts` watches real pids.

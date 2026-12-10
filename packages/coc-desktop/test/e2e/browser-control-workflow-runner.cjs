@@ -121,7 +121,7 @@ const server = createServer((req, res) => {
     if (req.url.startsWith('/large')) res.setHeader('content-security-policy', "default-src 'none'; script-src 'unsafe-inline'; require-trusted-types-for 'script'");
     res.setHeader('content-type', req.url === '/renderer.js' ? 'application/javascript' : req.url === '/style.css' ? 'text/css' : 'text/html');
     res.end(req.url === '/renderer.js' ? renderer : req.url === '/style.css'
-        ? readFileSync(path.join(__dirname, '../../../coc/src/server/spa/client/dist/bundle.css'))
+        ? readFileSync(path.join(__dirname, '../../../coc-dashboard/dist/bundle.css'))
         : frameWorkflow && req.url.startsWith('/route-frame')
             ? '<!doctype html><title>Synthetic route frame</title><p>Route frame sentinel</p><input aria-label="Route frame input"><button onclick="document.querySelector(\'p\').textContent=document.querySelector(\'input\').value">Route frame save</button>'
         : req.url.startsWith('/large') ? largePage : req.url.startsWith('/page') ? page

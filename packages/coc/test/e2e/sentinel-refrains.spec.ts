@@ -6,16 +6,16 @@ import path from 'node:path';
 let script: string;
 let css: string;
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
-    css += await readFile(path.resolve('src/server/spa/client/react/features/repo-detail/unified-right-panel/sentinelAutomationCard.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
+    css += await readFile(path.resolve('../coc-dashboard/src/react/features/repo-detail/unified-right-panel/sentinelAutomationCard.css'), 'utf8');
     const result = await build({
         stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
-            import { SentinelRefrains } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/SentinelRefrains';
-            import { UnifiedTodoTab } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedTodoTab';
-            import { applyRuntimeConfigPatch } from './src/server/spa/client/react/utils/config';
-            import { registerCloneBaseUrls } from './src/server/spa/client/react/repos/cloneRegistry';
+            import { SentinelRefrains } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/SentinelRefrains';
+            import { UnifiedTodoTab } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedTodoTab';
+            import { applyRuntimeConfigPatch } from '../coc-dashboard/src/react/utils/config';
+            import { registerCloneBaseUrls } from '../coc-dashboard/src/react/repos/cloneRegistry';
             const state = window.jobsFixture;
             const policy = { sentinelEnabled: true, sentinelTodoJobsEnabled: state.enabled, sentinelTodoScrubberEnabled: true, effortLevelsEnabled: state.tiers };
             const diagnostic = 'Unsupported reasoning effort "medium" requested. ' + 'long-unbroken-diagnostic/'.repeat(80) + '\\nFull error ending';

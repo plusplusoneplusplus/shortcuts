@@ -25,7 +25,7 @@ tracked = subprocess.run(
 ).stdout.split("\n")
 
 # Index every path suffix that starts at a segment boundary, so `features/chat/X.tsx`
-# resolves against packages/coc/src/server/spa/client/react/features/chat/X.tsx.
+# resolves against packages/coc-dashboard/src/react/features/chat/X.tsx.
 suffixes = set()
 for path in tracked:
     if not path:

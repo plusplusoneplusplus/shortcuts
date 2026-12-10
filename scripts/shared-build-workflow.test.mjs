@@ -196,6 +196,9 @@ test("every workspace package the coc suite imports is aliased to src or packed"
         if (aliased) continue;
 
         const pkg = specifier.split("/")[1];
+        // A self-reference (coc's own `@plusplusoneplusplus/coc/server`) never
+        // resolves through the shared build.
+        if (pkg === "coc") continue;
         assert.ok(
             packedPackages.has(pkg),
             `packages/coc imports "${specifier}", which no vitest alias redirects to src/, ` +
@@ -225,14 +228,15 @@ test("no fully aliased package is packed into the shared build", () => {
     }
 });
 
-// The SPA bundle is not a package dist: test/server/spa-test-helpers.ts and
+// The dashboard bundle: test/server/spa-test-helpers.ts and
 // test/server/queue-resolved-prompt.test.ts read
-// src/server/spa/client/dist/bundle.js off disk, so the esbuild output has to
-// travel with the tarball or those tests hit ENOENT.
-test("the shared build carries the SPA client bundle", () => {
+// packages/coc-dashboard/dist/bundle.js off disk (the server serves it from
+// there in the monorepo), so the esbuild output has to travel with the tarball
+// or those tests hit ENOENT.
+test("the shared build carries the dashboard bundle", () => {
     assert.ok(
-        packedPaths().includes("packages/coc/src/server/spa/client/dist"),
-        "the coc suite reads src/server/spa/client/dist/bundle.js from disk",
+        packedPaths().includes("packages/coc-dashboard/dist"),
+        "the coc suite reads packages/coc-dashboard/dist/bundle.js from disk",
     );
 });
 
@@ -402,7 +406,7 @@ function spaWorkspaceImports() {
             for (const m of source.matchAll(statik)) found.add(m[1].split("/").slice(0, 2).join("/"));
         }
     };
-    walk(path.join(repoRoot, "packages", "coc", "src", "server", "spa", "client"));
+    walk(path.join(repoRoot, "packages", "coc-dashboard", "src"));
     return [...found].sort();
 }
 
@@ -440,8 +444,8 @@ test("build-shared builds every workspace package the SPA bundle imports", () =>
 // bundle step is the same failure with a step in the job to disprove it.
 test("the SPA bundle step runs after every package build step it depends on", () => {
     const commands = buildCommands();
-    const bundleStep = commands.findIndex(({ script, pkg }) => script === "build:client" && pkg === "coc");
-    assert.notEqual(bundleStep, -1, "build-shared must have a step building the SPA bundle");
+    const bundleStep = commands.findIndex(({ script, pkg }) => script === "build" && pkg === "coc-dashboard");
+    assert.notEqual(bundleStep, -1, "build-shared must have a step building the dashboard bundle");
 
     const builtAfter = commands.slice(bundleStep + 1).map(({ pkg }) => pkg);
     for (const specifier of spaWorkspaceImports()) {

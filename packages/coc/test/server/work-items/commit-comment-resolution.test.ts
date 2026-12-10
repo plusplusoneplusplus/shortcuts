@@ -270,7 +270,7 @@ describe('WorkItemDetail layout — commit resolution UI', () => {
     let src: string;
 
     beforeEach(async () => {
-        const srcPath = path.join(__dirname, '..', '..', '..', 'src', 'server', 'spa', 'client', 'react', 'features', 'work-items', 'WorkItemDetail.tsx');
+        const srcPath = path.join(__dirname, '..', '..', '..', '..', 'coc-dashboard', 'src', 'react', 'features', 'work-items', 'WorkItemDetail.tsx');
         src = await fs.readFile(srcPath, 'utf-8');
     });
 

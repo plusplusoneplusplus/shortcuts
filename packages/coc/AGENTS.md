@@ -12,7 +12,7 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 | Processes | [Process store](../../.github/skills/coc-knowledge/references/process-store.md) |
 | REST | [REST API](../../.github/skills/coc-knowledge/references/rest-api.md) |
 | SSE/WebSockets | [Streaming](../../.github/skills/coc-knowledge/references/streaming-architecture.md) |
-| Dashboard routing | [Shell](../../.github/skills/coc-knowledge/references/spa/shell.md), [clones](../../.github/skills/coc-knowledge/references/spa/clone-routing.md) |
+| Dashboard (`packages/coc-dashboard`) | [Dashboard rules](../coc-dashboard/AGENTS.md), [shell](../../.github/skills/coc-knowledge/references/spa/shell.md), [clones](../../.github/skills/coc-knowledge/references/spa/clone-routing.md) |
 | Chat | [Conversation](../../.github/skills/coc-knowledge/references/spa/chat-conversation.md), [composer](../../.github/skills/coc-knowledge/references/spa/chat-composer.md) |
 | Git, PRs, work items | [Git/PRs](../../.github/skills/coc-knowledge/references/spa/git-and-prs.md), [work items](../../.github/skills/coc-knowledge/references/spa/work-items.md) |
 | Notes, canvas | [Notes](../../.github/skills/coc-knowledge/references/spa/notes.md), [canvas](../../.github/skills/coc-knowledge/references/spa/canvas.md) |
@@ -92,7 +92,7 @@ Product names: **Refrains** (wire `jobs`), **Coda** (wire `scrubber`), **Overtur
 ## Filesystem and search
 
 - Whole-repo listing and content search require Rust `RepoFiles`. One handle per workspace. Dispose it on root change, removal, or shutdown. Health reports `nativeFileIndex` and `nativeContentSearch` from that same capability.
-- Explorer deletion uses native `deleteEntry`, a physical workspace, and live default-on `features.explorerDelete`. Refresh indexes after any mutation. Never report success on failure. See `spa/client/react/features/repo-detail/AGENTS.md`.
+- Explorer deletion uses native `deleteEntry`, a physical workspace, and live default-on `features.explorerDelete`. Refresh indexes after any mutation. Never report success on failure. See `coc-dashboard/src/react/features/repo-detail/AGENTS.md`.
 - Workspace watches share `NativeWatchService`: one OS watch per real root. Workflow watchers share the workspace `.vscode` root and do not watch the repository root recursively.
 - Quick Open uses the server index for the current root and `showIgnored` variant. Payload caps do not cap candidates. The fuzzy reference is `test/support/fuzzy-file-score.ts`.
 - Register persisted families in `src/server/storage/snapshot/` and pass `test/server/snapshot-domain-contract.test.ts`.
@@ -114,7 +114,7 @@ Product names: **Refrains** (wire `jobs`), **Coda** (wire `scrubber`), **Overtur
 
 ## Build
 
-- Root `npm run build` builds workspaces. `npm run build -w packages/coc` runs this package. Node.js ≥ 24. Keep scripts cross-platform.
+- Root `npm run build` builds workspaces. `npm run build -w packages/coc` runs this package and builds `coc-dashboard` first. Node.js ≥ 24. Keep scripts cross-platform.
 - `npm run test:run -w packages/coc -- test/server/<test>.test.ts`. `test:run` is non-watch. `test` is watch mode.
 - Playwright workers default to `min(4, cores)` via `test/e2e/playwright-workers.ts`. Check memory before raising `--workers`.
 - Docker changes keep `test/docker/` green: loopback bind, no published CoC port, `COC_BUILD_COMMIT` without `.git`.

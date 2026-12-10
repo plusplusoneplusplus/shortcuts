@@ -15,16 +15,16 @@ const renderer = buildSync({
         contents: `
             import React, { useState, useRef } from 'react';
             import { createRoot } from 'react-dom/client';
-            import { BrowserWebviewLayer } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/BrowserWebviewLayer';
-            import { UnifiedBrowserTab } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab';
-            import { UnifiedHtmlPageTab } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedHtmlPageTab';
-            import { closeBrowserPanelView } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
-            import { setBrowserWebviewBackground } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/browserWebviewLayerStore';
-            import { BrowserAnnotationChips } from './src/server/spa/client/react/shared/file-path/BrowserAnnotationChips';
-            import { getBrowserAnnotationChips, usePublishBrowserAnnotationSend } from './src/server/spa/client/react/shared/file-path/browser-annotation-chips';
-            import { useSendMessage } from './src/server/spa/client/react/features/chat/hooks/useSendMessage';
-            import { ChatPreferencesProvider } from './src/server/spa/client/react/contexts/ChatPreferencesContext';
-            import { WorkspaceOwnerContext } from './src/server/spa/client/react/repos/workspaceOwnerContext';
+            import { BrowserWebviewLayer } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/BrowserWebviewLayer';
+            import { UnifiedBrowserTab } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab';
+            import { UnifiedHtmlPageTab } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedHtmlPageTab';
+            import { closeBrowserPanelView } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+            import { setBrowserWebviewBackground } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/browserWebviewLayerStore';
+            import { BrowserAnnotationChips } from '../coc-dashboard/src/react/shared/file-path/BrowserAnnotationChips';
+            import { getBrowserAnnotationChips, usePublishBrowserAnnotationSend } from '../coc-dashboard/src/react/shared/file-path/browser-annotation-chips';
+            import { useSendMessage } from '../coc-dashboard/src/react/features/chat/hooks/useSendMessage';
+            import { ChatPreferencesProvider } from '../coc-dashboard/src/react/contexts/ChatPreferencesContext';
+            import { WorkspaceOwnerContext } from '../coc-dashboard/src/react/repos/workspaceOwnerContext';
             const owner = { workspaceId: 'workspace-a', routingRef: 'workspace-a', processId: 'chat-a' };
             const bridge = window.cocDesktop.browser;
             const ignore = () => {};
@@ -112,7 +112,7 @@ const server = createServer((req, res) => {
         res.end(renderer);
     } else if (req.url === '/style.css') {
         res.setHeader('content-type', 'text/css');
-        res.end(readFileSync(path.join(cocRoot, 'src/server/spa/client/dist/bundle.css')));
+        res.end(readFileSync(path.join(cocRoot, '../coc-dashboard/dist/bundle.css')));
     } else if (req.url.startsWith('/page')) {
         res.setHeader('content-type', 'text/html');
         res.end('<!doctype html><title>Live fixture</title><style>html,body{margin:0;background:rgb(20,170,90)}body{height:1800px}</style><input id="draft"><a href="/page?next">Next</a><button id="target" style="position:absolute;left:40px;top:60px;width:120px;height:40px;background:rgb(200,20,40);border:0">Pick me</button><script>window.annotationClicks=0;document.getElementById("target").onclick=()=>window.annotationClicks++;</script>');

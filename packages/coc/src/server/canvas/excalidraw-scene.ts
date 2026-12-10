@@ -11,7 +11,7 @@
  *
  * Why this normalizer is pure and dependency-free:
  *   The richer client-side completion in
- *   `spa/client/react/features/diagrams/diagram-scene.ts` pipes elements
+ *   `coc-dashboard/src/react/features/diagrams/diagram-scene.ts` pipes elements
  *   through `convertToExcalidrawElements` / `restoreElements` from
  *   `@excalidraw/excalidraw`. That package cannot be imported in Node — it
  *   imports `open-color.json` without a JSON import attribute, which throws on

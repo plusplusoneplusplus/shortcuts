@@ -8,17 +8,17 @@ let script: string;
 let css: string;
 test.use({ hasTouch: true });
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
     const result = await build({
         stdin: {
             resolveDir: process.cwd(), loader: 'tsx', contents: `
                 import React from 'react';
                 import { createRoot } from 'react-dom/client';
-                import { CanvasEmbed } from './src/server/spa/client/react/shared/CanvasEmbed';
-                import { ChatRenderContextProvider } from './src/server/spa/client/react/features/chat/conversation/ChatRenderContext';
-                import { UnifiedPanelHostProvider } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
-                import { readUnifiedPanelState } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
-                import { visibleTabs } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
+                import { CanvasEmbed } from '../coc-dashboard/src/react/shared/CanvasEmbed';
+                import { ChatRenderContextProvider } from '../coc-dashboard/src/react/features/chat/conversation/ChatRenderContext';
+                import { UnifiedPanelHostProvider } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
+                import { readUnifiedPanelState } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+                import { visibleTabs } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
                 window.readCanvasTabs = () => visibleTabs(readUnifiedPanelState('ws-fixture'), 'chat-fixture');
                 createRoot(document.getElementById('fixture')).render(
                     <UnifiedPanelHostProvider host={{ workspaceId: 'ws-fixture', chatId: 'chat-fixture' }}>

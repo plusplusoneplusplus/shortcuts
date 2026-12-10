@@ -1,0 +1,1829 @@
+/**
+ * Tests for Router hash-parsing utilities — tabFromHash, VALID_REPO_SUB_TABS.
+ *
+ * Covers deep-link and refresh routing for all repo sub-tabs.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { tabFromHash, VALID_REPO_SUB_TABS, parseProcessDeepLink, parseWorkflowsDeepLink, parseWorkflowsRunDeepLink, parseWorkflowDeepLink, parseActivityDeepLink, parseRalphSessionDeepLink, REPO_TAB_SHORTCUTS, VIRTUAL_WORKSPACE_TAB_SHORTCUTS, parseSettingsSection, VALID_SETTINGS_SECTIONS, parseChatTemplateDeepLink, parseAdminSubTab, VALID_ADMIN_SUB_TABS, VALID_PR_DETAIL_TABS, parsePrDetailTab, parseAdminDatabaseDeepLink, buildDbBrowserHash, buildRepoSubTabSuffix } from '../../src/react/layout/Router';
+import type { AppContextState, AppAction } from '../../src/react/contexts/AppContext';
+import { appReducer } from '../../src/react/contexts/AppContext';
+
+// ─── tabFromHash ─────────────────────────────────────────────────
+
+describe('tabFromHash', () => {
+    it('returns "repos" for #repos', () => {
+        expect(tabFromHash('#repos')).toBe('repos');
+    });
+
+    it('returns "repos" for #repos/some-id', () => {
+        expect(tabFromHash('#repos/my-repo')).toBe('repos');
+    });
+
+    it('returns "repos" for #repos/some-id/queue (deep link)', () => {
+        expect(tabFromHash('#repos/my-repo/queue')).toBe('repos');
+    });
+
+    it('returns "repos" for #repos/some-id/tasks', () => {
+        expect(tabFromHash('#repos/my-repo/tasks')).toBe('repos');
+    });
+
+    it('returns "repos" for #repos/some-id/templates', () => {
+        expect(tabFromHash('#repos/my-repo/templates')).toBe('repos');
+    });
+
+    it('returns "repos" for #repos/some-id/info', () => {
+        expect(tabFromHash('#repos/my-repo/info')).toBe('repos');
+    });
+
+    it('returns "repos" for #tasks (alias)', () => {
+        expect(tabFromHash('#tasks')).toBe('repos');
+    });
+
+    it('returns null for #processes (no longer routed)', () => {
+        expect(tabFromHash('#processes')).toBeNull();
+    });
+
+    it('returns null for #process (no longer routed)', () => {
+        expect(tabFromHash('#process')).toBeNull();
+    });
+
+    it('returns null for #session (no longer routed)', () => {
+        expect(tabFromHash('#session')).toBeNull();
+    });
+
+    it('returns null for the retired #wiki route', () => {
+        expect(tabFromHash('#wiki')).toBeNull();
+        expect(tabFromHash('#wiki/my-wiki/browse')).toBeNull();
+    });
+
+    it('returns "admin" for #admin', () => {
+        expect(tabFromHash('#admin')).toBe('admin');
+    });
+
+    it('returns "reports" for #reports', () => {
+        expect(tabFromHash('#reports')).toBe('reports');
+    });
+
+    it('returns "servers" for #servers', () => {
+        expect(tabFromHash('#servers')).toBe('servers');
+    });
+
+    it('returns "dreams-admin" for #dreams-admin', () => {
+        expect(tabFromHash('#dreams-admin')).toBe('dreams-admin');
+    });
+
+    it('returns null for unknown hash', () => {
+        expect(tabFromHash('#unknown')).toBeNull();
+    });
+
+    it('returns null for empty hash', () => {
+        expect(tabFromHash('#')).toBeNull();
+    });
+
+    it('returns null for empty string', () => {
+        expect(tabFromHash('')).toBeNull();
+    });
+});
+
+// ─── VALID_REPO_SUB_TABS ────────────────────────────────────────
+
+describe('VALID_REPO_SUB_TABS', () => {
+    it('does not include "queue" (removed in Activity migration)', () => {
+        expect(VALID_REPO_SUB_TABS.has('queue')).toBe(false);
+    });
+
+    it('does not include "info" (merged into Settings tab)', () => {
+        expect(VALID_REPO_SUB_TABS.has('info')).toBe(false);
+    });
+
+    it('does not include "copilot" (replaced by settings)', () => {
+        expect(VALID_REPO_SUB_TABS.has('copilot')).toBe(false);
+    });
+
+    it('includes "settings"', () => {
+        expect(VALID_REPO_SUB_TABS.has('settings')).toBe(true);
+    });
+
+    it('includes "tasks"', () => {
+        expect(VALID_REPO_SUB_TABS.has('tasks')).toBe(true);
+    });
+
+    it('includes "templates"', () => {
+        expect(VALID_REPO_SUB_TABS.has('templates')).toBe(true);
+    });
+
+    it('includes "schedules"', () => {
+        expect(VALID_REPO_SUB_TABS.has('schedules')).toBe(true);
+    });
+
+    it('does not include "chat" (removed in Activity migration)', () => {
+        expect(VALID_REPO_SUB_TABS.has('chat')).toBe(false);
+    });
+
+    it('includes "git"', () => {
+        expect(VALID_REPO_SUB_TABS.has('git')).toBe(true);
+    });
+
+    it('does not include the retired "wiki" sub-tab', () => {
+        expect(VALID_REPO_SUB_TABS.has('wiki')).toBe(false);
+    });
+
+    it('includes "workflow"', () => {
+        expect(VALID_REPO_SUB_TABS.has('workflow')).toBe(true);
+    });
+
+    it('includes "explorer"', () => {
+        expect(VALID_REPO_SUB_TABS.has('explorer')).toBe(true);
+    });
+
+    it('includes "activity"', () => {
+        expect(VALID_REPO_SUB_TABS.has('activity')).toBe(true);
+    });
+
+    it('excludes the Pull Requests panel tool', () => {
+        expect(VALID_REPO_SUB_TABS.has('pull-requests')).toBe(false);
+    });
+
+    it('includes "cli-sessions"', () => {
+        expect(VALID_REPO_SUB_TABS.has('cli-sessions')).toBe(true);
+        expect(VALID_REPO_SUB_TABS.has('copilot-sessions')).toBe(true);
+    });
+
+    it('includes "today" (My Work Today view)', () => {
+        expect(VALID_REPO_SUB_TABS.has('today')).toBe(true);
+    });
+
+    it('has exactly 16 entries', () => {
+        expect(VALID_REPO_SUB_TABS.size).toBe(16);
+    });
+});
+
+// ─── Deep-link parsing simulation ───────────────────────────────
+// Mirrors the parsing logic in Router's handleHash effect to verify
+// that queue deep-links resolve correctly.
+
+describe('repo sub-tab deep-link parsing', () => {
+    function parseRepoDeepLink(rawHash: string): { repoId: string | null; subTab: string | null } {
+        const hash = rawHash.replace(/^#/, '');
+        const parts = hash.split('/');
+        if (parts[0] !== 'repos') return { repoId: null, subTab: null };
+        const repoId = parts.length >= 2 && parts[1] ? decodeURIComponent(parts[1]) : null;
+        const subTab = parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2]) ? parts[2] : null;
+        return { repoId, subTab };
+    }
+
+    it('returns null subTab for removed #repos/my-repo/queue', () => {
+        const result = parseRepoDeepLink('#repos/my-repo/queue');
+        expect(result.repoId).toBe('my-repo');
+        expect(result.subTab).toBeNull();
+    });
+
+    it('returns null subTab for #repos/my-repo/info (redirected to settings)', () => {
+        const result = parseRepoDeepLink('#repos/my-repo/info');
+        expect(result.repoId).toBe('my-repo');
+        expect(result.subTab).toBeNull();
+    });
+
+    it('parses #repos/my-repo/tasks correctly', () => {
+        const result = parseRepoDeepLink('#repos/my-repo/tasks');
+        expect(result.repoId).toBe('my-repo');
+        expect(result.subTab).toBe('tasks');
+    });
+
+    it('parses #repos/my-repo/templates correctly', () => {
+        const result = parseRepoDeepLink('#repos/my-repo/templates');
+        expect(result.repoId).toBe('my-repo');
+        expect(result.subTab).toBe('templates');
+    });
+
+    it('parses #repos/my-repo/schedules correctly', () => {
+        const result = parseRepoDeepLink('#repos/my-repo/schedules');
+        expect(result.repoId).toBe('my-repo');
+        expect(result.subTab).toBe('schedules');
+    });
+
+    it('returns null subTab for removed #repos/my-repo/chat', () => {
+        const result = parseRepoDeepLink('#repos/my-repo/chat');
+        expect(result.repoId).toBe('my-repo');
+        expect(result.subTab).toBeNull();
+    });
+
+    it('returns null subTab for #repos/my-repo (no sub-tab)', () => {
+        const result = parseRepoDeepLink('#repos/my-repo');
+        expect(result.repoId).toBe('my-repo');
+        expect(result.subTab).toBeNull();
+    });
+
+    it('parses #repos/my-repo/settings correctly', () => {
+        const result = parseRepoDeepLink('#repos/my-repo/settings');
+        expect(result.repoId).toBe('my-repo');
+        expect(result.subTab).toBe('settings');
+    });
+
+    it('handles URL-encoded repo IDs', () => {
+        const result = parseRepoDeepLink('#repos/my%20repo/activity');
+        expect(result.repoId).toBe('my repo');
+        expect(result.subTab).toBe('activity');
+    });
+
+    it('returns null for #repos alone', () => {
+        const result = parseRepoDeepLink('#repos');
+        expect(result.repoId).toBeNull();
+        expect(result.subTab).toBeNull();
+    });
+
+    it('returns null for non-repo hash', () => {
+        const result = parseRepoDeepLink('#processes');
+        expect(result.repoId).toBeNull();
+        expect(result.subTab).toBeNull();
+    });
+});
+
+describe('buildRepoSubTabSuffix', () => {
+    function stateWith(overrides: Partial<AppContextState> = {}): AppContextState {
+        return {
+            settingsSection: 'info',
+            selectedNotePath: null,
+            ...overrides,
+        } as AppContextState;
+    }
+
+    it('preserves settings section state', () => {
+        expect(buildRepoSubTabSuffix('settings', stateWith({ settingsSection: 'llm-tools' })))
+            .toBe('/settings/llm-tools');
+    });
+
+    it('builds the git tab path when no commit is selected', () => {
+        expect(buildRepoSubTabSuffix('git', stateWith())).toBe('/git');
+    });
+
+    it('preserves notes path state by encoding each path segment', () => {
+        expect(buildRepoSubTabSuffix('notes', stateWith({ selectedNotePath: 'Notebook/Section One/Page.md' })))
+            .toBe('/notes/Notebook/Section%20One/Page.md');
+    });
+
+    it.each(['chats', 'activity', 'tasks'] as const)('preserves selected task state for %s', (tab) => {
+        expect(buildRepoSubTabSuffix(tab, stateWith(), 'queue task/1'))
+            .toBe(`/${tab}/queue%20task%2F1`);
+    });
+
+    it('does not append empty selected task state', () => {
+        expect(buildRepoSubTabSuffix('chats', stateWith(), null)).toBe('/chats');
+    });
+
+    it('falls back to the plain tab path for tabs without nested state', () => {
+        expect(buildRepoSubTabSuffix('workflows', stateWith(), 'queue_1')).toBe('/workflows');
+    });
+});
+
+describe('process deep-link parsing', () => {
+    it('parses #process/:id', () => {
+        expect(parseProcessDeepLink('#process/proc-1')).toBe('proc-1');
+    });
+
+    it('parses MarkdownView #/process/:id hrefs', () => {
+        expect(parseProcessDeepLink('#/process/proc-1')).toBe('proc-1');
+    });
+
+    it('parses #session/:id', () => {
+        expect(parseProcessDeepLink('#session/proc-2')).toBe('proc-2');
+    });
+
+    it('parses MarkdownView #/session/:id hrefs', () => {
+        expect(parseProcessDeepLink('#/session/proc-2')).toBe('proc-2');
+    });
+
+    it('parses #processes/:id', () => {
+        expect(parseProcessDeepLink('#processes/proc-3')).toBe('proc-3');
+    });
+
+    it('parses MarkdownView #/processes/:id hrefs', () => {
+        expect(parseProcessDeepLink('#/processes/proc-3')).toBe('proc-3');
+    });
+
+    it('handles URL-encoded process ids', () => {
+        expect(parseProcessDeepLink('#process/queue_task%2F1')).toBe('queue_task/1');
+    });
+
+    it('returns null when process id missing', () => {
+        expect(parseProcessDeepLink('#process')).toBeNull();
+    });
+
+    it('returns null for unrelated hashes', () => {
+        expect(parseProcessDeepLink('#repos/my-repo')).toBeNull();
+    });
+});
+
+// ─── parseWorkflowsDeepLink ──────────────────────────────────────
+
+describe('parseWorkflowsDeepLink', () => {
+    it('parses #repos/my-repo/workflows/my-pipe', () => {
+        expect(parseWorkflowsDeepLink('#repos/my-repo/workflows/my-pipe')).toBe('my-pipe');
+    });
+
+    it('URL-decodes the pipeline name', () => {
+        expect(parseWorkflowsDeepLink('#repos/my-repo/workflows/my%20pipe')).toBe('my pipe');
+    });
+
+    it('returns null when pipeline name is missing', () => {
+        expect(parseWorkflowsDeepLink('#repos/my-repo/workflows')).toBeNull();
+    });
+
+    it('returns null for non-workflows sub-tab', () => {
+        expect(parseWorkflowsDeepLink('#repos/my-repo/info')).toBeNull();
+    });
+
+    it('returns null for non-repo hash', () => {
+        expect(parseWorkflowsDeepLink('#wiki/something')).toBeNull();
+    });
+
+    it('returns null for empty hash', () => {
+        expect(parseWorkflowsDeepLink('#')).toBeNull();
+    });
+
+    it('returns null for empty string', () => {
+        expect(parseWorkflowsDeepLink('')).toBeNull();
+    });
+
+    it('handles URL-encoded repo ID', () => {
+        expect(parseWorkflowsDeepLink('#repos/my%20repo/workflows/pipe1')).toBe('pipe1');
+    });
+
+    it('returns null from bare #repos', () => {
+        expect(parseWorkflowsDeepLink('#repos')).toBeNull();
+    });
+
+    it('returns null from #repos/ws-abc with no sub-tab', () => {
+        expect(parseWorkflowsDeepLink('#repos/ws-abc')).toBeNull();
+    });
+
+    it('returns null from #processes/some-id', () => {
+        expect(parseWorkflowsDeepLink('#processes/some-id')).toBeNull();
+    });
+
+    it('returns null for chat-template sub-path', () => {
+        expect(parseWorkflowsDeepLink('#repos/my-repo/workflows/chat-template/st-1')).toBeNull();
+    });
+
+    it('parses #repos/my-repo/templates/my-pipe (new URL form)', () => {
+        expect(parseWorkflowsDeepLink('#repos/my-repo/templates/my-pipe')).toBe('my-pipe');
+    });
+
+    it('returns null for chat-template sub-path under templates', () => {
+        expect(parseWorkflowsDeepLink('#repos/my-repo/templates/chat-template/st-1')).toBeNull();
+    });
+});
+
+// ─── parseChatTemplateDeepLink ───────────────────────────────────
+
+describe('parseChatTemplateDeepLink', () => {
+    it('parses #repos/my-repo/workflows/chat-template/st-1', () => {
+        expect(parseChatTemplateDeepLink('#repos/my-repo/workflows/chat-template/st-1')).toBe('st-1');
+    });
+
+    it('URL-decodes the template ID', () => {
+        expect(parseChatTemplateDeepLink('#repos/my-repo/workflows/chat-template/my%20template')).toBe('my template');
+    });
+
+    it('returns null when template ID is missing', () => {
+        expect(parseChatTemplateDeepLink('#repos/my-repo/workflows/chat-template')).toBeNull();
+    });
+
+    it('returns null for regular workflow deep-link', () => {
+        expect(parseChatTemplateDeepLink('#repos/my-repo/workflows/my-pipe')).toBeNull();
+    });
+
+    it('returns null for non-repo hash', () => {
+        expect(parseChatTemplateDeepLink('#wiki/something')).toBeNull();
+    });
+
+    it('returns null for empty hash', () => {
+        expect(parseChatTemplateDeepLink('#')).toBeNull();
+    });
+
+    it('returns null for empty string', () => {
+        expect(parseChatTemplateDeepLink('')).toBeNull();
+    });
+
+    it('parses #repos/my-repo/templates/chat-template/st-1 (new URL form)', () => {
+        expect(parseChatTemplateDeepLink('#repos/my-repo/templates/chat-template/st-1')).toBe('st-1');
+    });
+});
+
+// ─── workflow deep-link integration ────────────────────────────
+
+describe('workflow deep-link integration', () => {
+    it('tabFromHash returns "repos" for #repos/ws-abc/templates/my-pipeline', () => {
+        expect(tabFromHash('#repos/ws-abc/templates/my-pipeline')).toBe('repos');
+    });
+
+    it('parseWorkflowsDeepLink and tabFromHash compose correctly for a pipeline deep link', () => {
+        const hash = '#repos/ws-abc/templates/my-pipeline';
+        expect(tabFromHash(hash)).toBe('repos');
+        expect(parseWorkflowsDeepLink(hash)).toBe('my-pipeline');
+    });
+
+    it('legacy #repos/ws-abc/workflows/my-pipeline still parses', () => {
+        const hash = '#repos/ws-abc/workflows/my-pipeline';
+        expect(tabFromHash(hash)).toBe('repos');
+        expect(parseWorkflowsDeepLink(hash)).toBe('my-pipeline');
+    });
+});
+
+// ─── handleHash pipeline integration (dispatch simulation) ──────
+
+describe('handleHash workflow dispatch simulation', () => {
+    // Mirrors the repos-branch logic from Router's handleHash effect
+    function simulateHandleHash(rawHash: string): Array<{ type: string; [key: string]: any }> {
+        const dispatches: Array<{ type: string; [key: string]: any }> = [];
+        const hash = rawHash.replace(/^#/, '');
+        const tab = tabFromHash('#' + hash);
+        if (tab === 'repos') {
+            const parts = hash.split('/');
+            if (parts.length >= 2 && parts[0] === 'repos' && parts[1]) {
+                dispatches.push({ type: 'SET_SELECTED_REPO', id: decodeURIComponent(parts[1]) });
+                if (parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2])) {
+                    dispatches.push({ type: 'SET_REPO_SUB_TAB', tab: parts[2] });
+                }
+                if (parts[2] === 'templates' && parts[3]) {
+                    dispatches.push({ type: 'SET_SELECTED_WORKFLOW', name: decodeURIComponent(parts[3]) });
+                } else if (parts[2] === 'templates') {
+                    dispatches.push({ type: 'SET_SELECTED_WORKFLOW', name: null });
+                } else if (parts[2] && parts[2] !== 'templates') {
+                    dispatches.push({ type: 'SET_SELECTED_WORKFLOW', name: null });
+                }
+            }
+        }
+        return dispatches;
+    }
+
+    it('dispatches SET_SELECTED_WORKFLOW with name for #repos/r1/templates/pipe1', () => {
+        const dispatches = simulateHandleHash('#repos/r1/templates/pipe1');
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'templates' });
+        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_WORKFLOW', name: 'pipe1' });
+    });
+
+    it('dispatches SET_SELECTED_WORKFLOW with null for #repos/r1/templates (no name)', () => {
+        const dispatches = simulateHandleHash('#repos/r1/templates');
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'templates' });
+        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_WORKFLOW', name: null });
+    });
+
+    it('dispatches SET_SELECTED_WORKFLOW with null for #repos/r1/tasks (different sub-tab)', () => {
+        const dispatches = simulateHandleHash('#repos/r1/tasks');
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'tasks' });
+        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_WORKFLOW', name: null });
+    });
+
+    it('does not dispatch SET_SELECTED_WORKFLOW when no sub-tab', () => {
+        const dispatches = simulateHandleHash('#repos/r1');
+        expect(dispatches.find(d => d.type === 'SET_SELECTED_WORKFLOW')).toBeUndefined();
+    });
+});
+
+// ─── handleHash repo sub-tab restore end-to-end (URL precedence + reducer) ──
+//
+// AC-01 (hash-navigation entry point) + the URL-precedence constraint: a bare
+// `#repos/:id` must let the reducer restore the repo's remembered tab, while an
+// explicit `#repos/:id/:subTab` always wins. This drives the Router hash-handler's
+// dispatch output through the REAL appReducer to lock the whole path, not just the
+// parsing (which the pure-reducer tests exercise in isolation).
+
+describe('handleHash repo sub-tab restore (URL precedence + reducer)', () => {
+    // Mirrors the repo-restore subset of Router's handleHash effect: always select
+    // the repo, and only re-dispatch the sub-tab when the hash carries a valid one.
+    function repoHashDispatches(
+        rawHash: string,
+        remembered: { repoRouteState?: Record<string, string>; repoTabState?: Record<string, any> } = {},
+    ): AppAction[] {
+        const dispatches: AppAction[] = [];
+        let hash = rawHash.replace(/^#/, '');
+        if (tabFromHash('#' + hash) !== 'repos') return dispatches;
+        let parts = hash.split('/');
+        if (parts.length >= 2 && parts[0] === 'repos' && parts[1]) {
+            const repoId = decodeURIComponent(parts[1]);
+            if (!parts[2]) {
+                const suffix = remembered.repoRouteState?.[repoId] ?? '/' + (remembered.repoTabState?.[repoId] ?? 'chats');
+                hash = 'repos/' + parts[1] + suffix;
+                parts = hash.split('/');
+            }
+            dispatches.push({ type: 'SET_SELECTED_REPO', id: repoId });
+            if (parts.length >= 3) {
+                dispatches.push({ type: 'RECORD_REPO_ROUTE_SUFFIX', repoId, suffix: '/' + parts.slice(2).join('/') });
+            }
+            if (parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2])) {
+                dispatches.push({ type: 'SET_REPO_SUB_TAB', tab: parts[2] as any });
+            }
+        }
+        return dispatches;
+    }
+
+    function makeReducerState(overrides: Partial<AppContextState> = {}): AppContextState {
+        return {
+            selectedRepoId: null,
+            activeRepoSubTab: 'chats',
+            repoTabState: {},
+            repoRouteState: {},
+            notePathState: {},
+            selectedNotePath: null,
+            selectedWorkflowName: null,
+            selectedWorkflowProcessId: null,
+            ...overrides,
+        } as AppContextState;
+    }
+
+    // Feed a hash through the parser + reducer, returning the resulting state.
+    function navigate(state: AppContextState, rawHash: string): AppContextState {
+        return repoHashDispatches(rawHash, {
+            repoRouteState: state.repoRouteState,
+            repoTabState: state.repoTabState,
+        }).reduce(appReducer, state);
+    }
+
+    it('bare #repos/:id expands to chats when no route or tab memory exists', () => {
+        const dispatches = repoHashDispatches('#repos/repo-a');
+        expect(dispatches).toEqual([
+            { type: 'SET_SELECTED_REPO', id: 'repo-a' },
+            { type: 'RECORD_REPO_ROUTE_SUFFIX', repoId: 'repo-a', suffix: '/chats' },
+            { type: 'SET_REPO_SUB_TAB', tab: 'chats' },
+        ]);
+    });
+
+    it('bare #repos/:id expands to a remembered deep route suffix', () => {
+        const dispatches = repoHashDispatches('#repos/repo-a', {
+            repoRouteState: { 'repo-a': '/git/abc123/src%2Ffile.ts' },
+        });
+        expect(dispatches).toContainEqual({ type: 'RECORD_REPO_ROUTE_SUFFIX', repoId: 'repo-a', suffix: '/git/abc123/src%2Ffile.ts' });
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'git' });
+    });
+
+    it('bare #repos/:id expands to old tab memory when no route suffix exists', () => {
+        const dispatches = repoHashDispatches('#repos/repo-a', {
+            repoTabState: { 'repo-a': 'notes' },
+        });
+        expect(dispatches).toContainEqual({ type: 'RECORD_REPO_ROUTE_SUFFIX', repoId: 'repo-a', suffix: '/notes' });
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'notes' });
+    });
+
+    it('explicit #repos/:id/git emits SET_REPO_SUB_TAB git', () => {
+        const dispatches = repoHashDispatches('#repos/repo-a/git');
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'git' });
+    });
+
+    it('explicit deep repo hashes record the full route suffix', () => {
+        const dispatches = repoHashDispatches('#repos/repo-a/panel/work-items/repo-a/item-1/session/task-1');
+        expect(dispatches).toContainEqual({
+            type: 'RECORD_REPO_ROUTE_SUFFIX',
+            repoId: 'repo-a',
+            suffix: '/panel/work-items/repo-a/item-1/session/task-1',
+        });
+        const next = navigate(makeReducerState(), '#repos/repo-a/panel/work-items/repo-a/item-1/session/task-1');
+        expect(next.repoRouteState['repo-a']).toBe('/panel/work-items/repo-a/item-1/session/task-1');
+        expect(next.repoTabState['repo-a']).toBe('activity');
+    });
+
+    it('bare #repos/:id restores the repo remembered route tab', () => {
+        const start = makeReducerState({ selectedRepoId: null, repoRouteState: { 'repo-a': '/git/abc123/src%2Ffile.ts' } });
+        const next = navigate(start, '#repos/repo-a');
+        expect(next.activeRepoSubTab).toBe('git');
+        expect(next.repoRouteState['repo-a']).toBe('/git/abc123/src%2Ffile.ts');
+    });
+
+    it('bare #repos/:id for an unremembered repo lands on the chats default', () => {
+        const start = makeReducerState({ selectedRepoId: null });
+        const next = navigate(start, '#repos/repo-new');
+        expect(next.activeRepoSubTab).toBe('chats');
+        expect(next.repoRouteState['repo-new']).toBe('/chats');
+    });
+
+    it('explicit deep-link sub-tab wins over the remembered tab and updates memory', () => {
+        const start = makeReducerState({ selectedRepoId: null, repoTabState: { 'repo-a': 'git' } });
+        const next = navigate(start, '#repos/repo-a/notes');
+        expect(next.activeRepoSubTab).toBe('notes');
+        expect(next.repoTabState['repo-a']).toBe('notes');
+    });
+
+    it('an unknown sub-tab segment does not clobber the remembered tab', () => {
+        const start = makeReducerState({ selectedRepoId: null, repoTabState: { 'repo-a': 'git' } });
+        const next = navigate(start, '#repos/repo-a/bogus-tab');
+        expect(next.activeRepoSubTab).toBe('git');
+    });
+
+    it('drives a full A(git) → B → A(bare) hash cycle and restores git', () => {
+        // A opens on git via explicit deep-link.
+        let state = navigate(makeReducerState({ selectedRepoId: null }), '#repos/repo-a/git');
+        expect(state.activeRepoSubTab).toBe('git');
+        // Switch to B (bare) — B has no memory, defaults to chats, A's git is saved.
+        state = navigate(state, '#repos/repo-b');
+        expect(state.activeRepoSubTab).toBe('chats');
+        expect(state.repoTabState['repo-a']).toBe('git');
+        // Set B to explorer.
+        state = navigate(state, '#repos/repo-b/explorer');
+        expect(state.activeRepoSubTab).toBe('explorer');
+        // Back to A (bare) — remembered git restored, not clobbered to default.
+        state = navigate(state, '#repos/repo-a');
+        expect(state.activeRepoSubTab).toBe('git');
+        // Back to B (bare) — remembered explorer restored.
+        state = navigate(state, '#repos/repo-b');
+        expect(state.activeRepoSubTab).toBe('explorer');
+    });
+});
+
+
+// ─── parseActivityDeepLink ───────────────────────────────────────
+
+describe('parseActivityDeepLink', () => {
+    it('parses #repos/my-repo/activity/task-1', () => {
+        expect(parseActivityDeepLink('#repos/my-repo/activity/task-1')).toBe('task-1');
+    });
+
+    it('URL-decodes the task ID', () => {
+        expect(parseActivityDeepLink('#repos/my-repo/activity/task%2F1')).toBe('task/1');
+    });
+
+    it('strips a trailing ?query (e.g. ?view=agents) from the task ID', () => {
+        expect(parseActivityDeepLink('#repos/my-repo/activity/task-1?view=agents')).toBe('task-1');
+        expect(parseActivityDeepLink('#repos/my-repo/chats/task-1?view=thread')).toBe('task-1');
+    });
+
+    it('returns null when task ID is missing', () => {
+        expect(parseActivityDeepLink('#repos/my-repo/activity')).toBeNull();
+    });
+
+    it('returns null for non-activity sub-tab', () => {
+        expect(parseActivityDeepLink('#repos/my-repo/queue')).toBeNull();
+    });
+
+    it('returns null for non-repo hash', () => {
+        expect(parseActivityDeepLink('#wiki/something')).toBeNull();
+    });
+
+    it('returns null for empty hash', () => {
+        expect(parseActivityDeepLink('#')).toBeNull();
+    });
+
+    it('returns null for empty string', () => {
+        expect(parseActivityDeepLink('')).toBeNull();
+    });
+
+    it('handles URL-encoded repo ID', () => {
+        expect(parseActivityDeepLink('#repos/my%20repo/activity/task-1')).toBe('task-1');
+    });
+
+    it('returns null from bare #repos', () => {
+        expect(parseActivityDeepLink('#repos')).toBeNull();
+    });
+
+    it('returns null from #repos/ws-abc with no sub-tab', () => {
+        expect(parseActivityDeepLink('#repos/ws-abc')).toBeNull();
+    });
+
+    it('returns null from #processes/some-id', () => {
+        expect(parseActivityDeepLink('#processes/some-id')).toBeNull();
+    });
+
+    it('handles task IDs with special characters', () => {
+        expect(parseActivityDeepLink('#repos/r1/activity/task%20with%20spaces')).toBe('task with spaces');
+    });
+
+    it('preserves queue_ processId prefix (no stripping)', () => {
+        expect(parseActivityDeepLink('#repos/ws1/activity/queue_abc123')).toBe('queue_abc123');
+    });
+});
+
+// ─── parseRalphSessionDeepLink ────────────────────────────────────
+
+describe('parseRalphSessionDeepLink', () => {
+    it('parses an activity-segment ralph link', () => {
+        expect(parseRalphSessionDeepLink('#repos/ws-1/activity/ralph/sess-42'))
+            .toEqual({ workspaceId: 'ws-1', sessionId: 'sess-42' });
+    });
+
+    it('parses a chats-segment ralph link', () => {
+        expect(parseRalphSessionDeepLink('#repos/ws-1/chats/ralph/sess-42'))
+            .toEqual({ workspaceId: 'ws-1', sessionId: 'sess-42' });
+    });
+
+    it('parses a tasks-segment ralph link', () => {
+        expect(parseRalphSessionDeepLink('#repos/ws-1/tasks/ralph/sess-42'))
+            .toEqual({ workspaceId: 'ws-1', sessionId: 'sess-42' });
+    });
+
+    it('parses a bare session URL without a selected file', () => {
+        expect(parseRalphSessionDeepLink('#repos/ws-1/activity/ralph/sess-42'))
+            .toEqual({ workspaceId: 'ws-1', sessionId: 'sess-42' });
+    });
+
+    it('treats a trailing slash after the session URL as no selected file', () => {
+        expect(parseRalphSessionDeepLink('#repos/ws-1/activity/ralph/sess-42/'))
+            .toEqual({ workspaceId: 'ws-1', sessionId: 'sess-42' });
+    });
+
+    it('parses an optional selected filename after the session id', () => {
+        expect(parseRalphSessionDeepLink('#repos/ws-1/activity/ralph/sess-42/progress.md'))
+            .toEqual({ workspaceId: 'ws-1', sessionId: 'sess-42', fileName: 'progress.md' });
+    });
+
+    it('decodes URL-encoded session ids and workspace ids', () => {
+        expect(parseRalphSessionDeepLink('#repos/ws%201/chats/ralph/sess%2F42'))
+            .toEqual({ workspaceId: 'ws 1', sessionId: 'sess/42' });
+    });
+
+    it('decodes URL-encoded selected filenames', () => {
+        expect(parseRalphSessionDeepLink('#repos/ws%201/chats/ralph/sess%2F42/session%20data.json'))
+            .toEqual({ workspaceId: 'ws 1', sessionId: 'sess/42', fileName: 'session data.json' });
+    });
+
+    it('returns null when the ralph segment is missing', () => {
+        expect(parseRalphSessionDeepLink('#repos/ws-1/activity/sess-42')).toBeNull();
+    });
+
+    it('returns null when the session id is missing', () => {
+        expect(parseRalphSessionDeepLink('#repos/ws-1/activity/ralph')).toBeNull();
+    });
+
+    it('returns null for unrelated hashes', () => {
+        expect(parseRalphSessionDeepLink('#repos/ws-1/git/abc')).toBeNull();
+        expect(parseRalphSessionDeepLink('#wiki/foo')).toBeNull();
+        expect(parseRalphSessionDeepLink('')).toBeNull();
+    });
+});
+
+// ─── activity deep-link integration ─────────────────────────────
+
+describe('activity deep-link integration', () => {
+    it('tabFromHash returns "repos" for #repos/ws-abc/activity/task-1', () => {
+        expect(tabFromHash('#repos/ws-abc/activity/task-1')).toBe('repos');
+    });
+
+    it('parseActivityDeepLink and tabFromHash compose correctly for an activity deep link', () => {
+        const hash = '#repos/ws-abc/activity/task-1';
+        expect(tabFromHash(hash)).toBe('repos');
+        expect(parseActivityDeepLink(hash)).toBe('task-1');
+    });
+});
+
+// ─── handleHash activity dispatch simulation ────────────────────
+
+describe('handleHash activity dispatch simulation', () => {
+    function simulateActivityHash(rawHash: string): Array<{ type: string; [key: string]: any }> {
+        const dispatches: Array<{ type: string; [key: string]: any }> = [];
+        const hash = rawHash.replace(/^#/, '');
+        const tab = tabFromHash('#' + hash);
+        if (tab === 'repos') {
+            const parts = hash.split('/');
+            if (parts.length >= 2 && parts[0] === 'repos' && parts[1]) {
+                dispatches.push({ type: 'SET_SELECTED_REPO', id: decodeURIComponent(parts[1]) });
+                if (parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2])) {
+                    dispatches.push({ type: 'SET_REPO_SUB_TAB', tab: parts[2] });
+                }
+                if (parts[2] === 'activity' && parts[3]) {
+                    dispatches.push({ type: 'SELECT_QUEUE_TASK', id: decodeURIComponent(parts[3]) });
+                } else if (parts[2] === 'activity') {
+                    dispatches.push({ type: 'SELECT_QUEUE_TASK', id: null });
+                }
+            }
+        }
+        return dispatches;
+    }
+
+    it('dispatches SELECT_QUEUE_TASK with task ID for #repos/r1/activity/task-1', () => {
+        const dispatches = simulateActivityHash('#repos/r1/activity/task-1');
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'activity' });
+        expect(dispatches).toContainEqual({ type: 'SELECT_QUEUE_TASK', id: 'task-1' });
+    });
+
+    it('dispatches SELECT_QUEUE_TASK with null for #repos/r1/activity (no task)', () => {
+        const dispatches = simulateActivityHash('#repos/r1/activity');
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'activity' });
+        expect(dispatches).toContainEqual({ type: 'SELECT_QUEUE_TASK', id: null });
+    });
+
+    it('does not dispatch SELECT_QUEUE_TASK for #repos/r1/templates', () => {
+        const dispatches = simulateActivityHash('#repos/r1/templates');
+        expect(dispatches.find(d => d.type === 'SELECT_QUEUE_TASK')).toBeUndefined();
+    });
+
+    it('does not dispatch SELECT_QUEUE_TASK for #repos/r1 (no sub-tab)', () => {
+        const dispatches = simulateActivityHash('#repos/r1');
+        expect(dispatches.find(d => d.type === 'SELECT_QUEUE_TASK')).toBeUndefined();
+    });
+
+    it('URL-decodes the task ID in dispatch', () => {
+        const dispatches = simulateActivityHash('#repos/r1/activity/task%2Fone');
+        expect(dispatches).toContainEqual({ type: 'SELECT_QUEUE_TASK', id: 'task/one' });
+    });
+
+    it('dispatches SET_SELECTED_REPO alongside activity task selection', () => {
+        const dispatches = simulateActivityHash('#repos/r1/activity/task-1');
+        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_REPO', id: 'r1' });
+        expect(dispatches).toContainEqual({ type: 'SELECT_QUEUE_TASK', id: 'task-1' });
+    });
+
+    it('dispatches SELECT_QUEUE_TASK with full processId (queue_ prefix preserved)', () => {
+        const dispatches = simulateActivityHash('#repos/r1/activity/queue_abc123');
+        expect(dispatches).toContainEqual({ type: 'SELECT_QUEUE_TASK', id: 'queue_abc123' });
+    });
+});
+
+// ─── repo sub-tab deep-link parsing — activity ──────────────────
+
+describe('repo sub-tab deep-link parsing — activity', () => {
+    function parseRepoDeepLink(rawHash: string): { repoId: string | null; subTab: string | null } {
+        const hash = rawHash.replace(/^#/, '');
+        const parts = hash.split('/');
+        if (parts[0] !== 'repos') return { repoId: null, subTab: null };
+        const repoId = parts.length >= 2 && parts[1] ? decodeURIComponent(parts[1]) : null;
+        const subTab = parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2]) ? parts[2] : null;
+        return { repoId, subTab };
+    }
+
+    it('parses #repos/my-repo/activity correctly', () => {
+        const result = parseRepoDeepLink('#repos/my-repo/activity');
+        expect(result.repoId).toBe('my-repo');
+        expect(result.subTab).toBe('activity');
+    });
+
+    it('tabFromHash returns "repos" for #repos/ws-abc/activity', () => {
+        expect(tabFromHash('#repos/ws-abc/activity')).toBe('repos');
+    });
+
+    it('handles URL-encoded repo IDs with activity sub-tab', () => {
+        const result = parseRepoDeepLink('#repos/my%20repo/activity');
+        expect(result.repoId).toBe('my repo');
+        expect(result.subTab).toBe('activity');
+    });
+});
+
+describe('Bare W key dispatches no navigation', () => {
+    type MockEvent = {
+        key: string;
+        code?: string;
+        ctrlKey?: boolean;
+        metaKey?: boolean;
+        altKey?: boolean;
+        target?: { tagName?: string; isContentEditable?: boolean };
+    };
+    type MockState = { activeTab: string; selectedRepoId: string | null };
+
+    function simulateKeyHandler(
+        e: MockEvent,
+        state: MockState,
+    ): Array<{ type: string; [key: string]: any }> {
+        const dispatches: Array<{ type: string; [key: string]: any }> = [];
+        const target = e.target ?? { tagName: 'BODY', isContentEditable: false };
+        if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return dispatches;
+        if (state.activeTab !== 'repos' || !state.selectedRepoId) return dispatches;
+        if (e.altKey && !e.ctrlKey && !e.metaKey) {
+            const tab = REPO_TAB_SHORTCUTS[e.code?.replace('Key', '').toLowerCase() ?? ''];
+            if (tab) {
+                dispatches.push({ type: 'SET_REPO_SUB_TAB', tab });
+            }
+        }
+        return dispatches;
+    }
+
+    const repoState: MockState = { activeTab: 'repos', selectedRepoId: 'my-repo' };
+
+    it('bare W does NOT dispatch any navigation', () => {
+        const dispatches = simulateKeyHandler({ key: 'w' }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('bare uppercase W does NOT dispatch any navigation', () => {
+        const dispatches = simulateKeyHandler({ key: 'W' }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+
+});
+
+// ─── Alt+<letter> repo sub-tab keyboard shortcuts ─────────────────
+// Mirrors the consolidated useEffect handler logic from Router.tsx
+
+describe('Alt+<letter> repo sub-tab keyboard shortcuts', () => {
+    type MockEvent = {
+        key: string;
+        code?: string;
+        ctrlKey?: boolean;
+        metaKey?: boolean;
+        altKey?: boolean;
+        target?: { tagName?: string; isContentEditable?: boolean };
+    };
+    type MockState = { activeTab: string; selectedRepoId: string | null };
+
+    function simulateAltKeyHandler(
+        e: MockEvent,
+        state: MockState,
+    ): Array<{ type: string; [key: string]: any }> {
+        const dispatches: Array<{ type: string; [key: string]: any }> = [];
+        const target = e.target ?? { tagName: 'BODY', isContentEditable: false };
+        if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return dispatches;
+        if (state.activeTab !== 'repos' || !state.selectedRepoId) return dispatches;
+        if (e.altKey && !e.ctrlKey && !e.metaKey) {
+            const tab = REPO_TAB_SHORTCUTS[e.code?.replace('Key', '').toLowerCase() ?? ''];
+            if (tab) {
+                dispatches.push({ type: 'SET_REPO_SUB_TAB', tab });
+            }
+        }
+        return dispatches;
+    }
+
+    const repoState: MockState = { activeTab: 'repos', selectedRepoId: 'my-repo' };
+
+    it('REPO_TAB_SHORTCUTS maps 7 letters to sub-tabs, with no Notes/Settings page shortcut', () => {
+        expect(Object.keys(REPO_TAB_SHORTCUTS)).toHaveLength(7);
+        expect(REPO_TAB_SHORTCUTS['i']).toBeUndefined();
+        expect(REPO_TAB_SHORTCUTS['d']).toBe('dreams');
+        expect(Object.values(REPO_TAB_SHORTCUTS)).not.toContain('notes');
+        expect(Object.values(REPO_TAB_SHORTCUTS)).not.toContain('settings');
+    });
+
+    it('keeps Alt+N / Alt+C only for My Work and My Life pages', () => {
+        expect(VIRTUAL_WORKSPACE_TAB_SHORTCUTS).toEqual({ n: 'notes', c: 'settings' });
+        expect(simulateAltKeyHandler({ key: 'c', code: 'KeyC', altKey: true }, repoState)).toHaveLength(0);
+        expect(simulateAltKeyHandler({ key: 'n', code: 'KeyN', altKey: true }, repoState)).toHaveLength(0);
+    });
+
+    it.each([
+        ['g', 'KeyG', 'git'],
+        ['e', 'KeyE', 'explorer'],
+        ['t', 'KeyT', 'tasks'],
+        ['a', 'KeyA', 'chats'],
+        ['w', 'KeyW', 'workflows'],
+        ['s', 'KeyS', 'schedules'],
+    ] as [string, string, string][])('Alt+%s dispatches SET_REPO_SUB_TAB %s', (letter, code, tab) => {
+        const dispatches = simulateAltKeyHandler({ key: letter, code, altKey: true }, repoState);
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab });
+    });
+
+    it.each([
+        ['å', 'KeyA', 'chats'],
+        ['ê', 'KeyE', 'explorer'],
+    ] as [string, string, string][])('macOS Option+key: e.key="%s" e.code="%s" dispatches SET_REPO_SUB_TAB %s', (key, code, tab) => {
+        // On macOS, Option+letter produces a Unicode char in e.key but e.code reflects the physical key
+        const dispatches = simulateAltKeyHandler({ key, code, altKey: true }, repoState);
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab });
+    });
+
+    it('does not dispatch when activeTab is not repos', () => {
+        const dispatches = simulateAltKeyHandler({ key: 'a', code: 'KeyA', altKey: true }, { activeTab: 'stats', selectedRepoId: 'my-repo' });
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch when selectedRepoId is null', () => {
+        const dispatches = simulateAltKeyHandler({ key: 'a', code: 'KeyA', altKey: true }, { activeTab: 'repos', selectedRepoId: null });
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch when target is INPUT', () => {
+        const dispatches = simulateAltKeyHandler({ key: 'a', code: 'KeyA', altKey: true, target: { tagName: 'INPUT' } }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch when target is TEXTAREA', () => {
+        const dispatches = simulateAltKeyHandler({ key: 'a', code: 'KeyA', altKey: true, target: { tagName: 'TEXTAREA' } }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch when target is contentEditable', () => {
+        const dispatches = simulateAltKeyHandler({ key: 'a', code: 'KeyA', altKey: true, target: { tagName: 'DIV', isContentEditable: true } }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch when ctrlKey is also pressed', () => {
+        const dispatches = simulateAltKeyHandler({ key: 'a', code: 'KeyA', altKey: true, ctrlKey: true }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch when metaKey is also pressed', () => {
+        const dispatches = simulateAltKeyHandler({ key: 'a', code: 'KeyA', altKey: true, metaKey: true }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch for bare A (no alt modifier)', () => {
+        const dispatches = simulateAltKeyHandler({ key: 'a', code: 'KeyA' }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch for unrelated Alt+key combinations', () => {
+        const dispatches = simulateAltKeyHandler({ key: 'z', code: 'KeyZ', altKey: true }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('Alt+Q does NOT dispatch SET_REPO_SUB_TAB (reserved for queue dialog)', () => {
+        const dispatches = simulateAltKeyHandler({ key: 'q', code: 'KeyQ', altKey: true }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+});
+
+// ─── Alt+Q queue dialog keyboard shortcut ──────────────────────────
+
+describe('Alt+Q queue dialog keyboard shortcut', () => {
+    type MockEvent = {
+        key: string;
+        code?: string;
+        ctrlKey?: boolean;
+        metaKey?: boolean;
+        altKey?: boolean;
+        target?: { tagName?: string; isContentEditable?: boolean };
+    };
+    type MockState = { activeTab: string; selectedRepoId: string | null };
+
+    /**
+     * Simulates the full Alt+key handler from Router.tsx, including the Alt+Q
+     * branch that dispatches OPEN_DIALOG to the queue reducer.
+     */
+    function simulateFullAltKeyHandler(
+        e: MockEvent,
+        state: MockState,
+    ): Array<{ type: string; [key: string]: any }> {
+        const dispatches: Array<{ type: string; [key: string]: any }> = [];
+        const target = e.target ?? { tagName: 'BODY', isContentEditable: false };
+        if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return dispatches;
+        if (state.activeTab !== 'repos' || !state.selectedRepoId) return dispatches;
+        if (e.altKey && !e.ctrlKey && !e.metaKey) {
+            const letter = e.code?.replace('Key', '').toLowerCase() ?? '';
+            if (letter === 'q') {
+                dispatches.push({ type: 'OPEN_DIALOG', workspaceId: state.selectedRepoId });
+                return dispatches;
+            }
+            const tab = REPO_TAB_SHORTCUTS[letter];
+            if (tab) {
+                dispatches.push({ type: 'SET_REPO_SUB_TAB', tab });
+            }
+        }
+        return dispatches;
+    }
+
+    const repoState: MockState = { activeTab: 'repos', selectedRepoId: 'my-repo' };
+
+    it('Alt+Q dispatches OPEN_DIALOG with workspaceId', () => {
+        const dispatches = simulateFullAltKeyHandler({ key: 'q', code: 'KeyQ', altKey: true }, repoState);
+        expect(dispatches).toEqual([{ type: 'OPEN_DIALOG', workspaceId: 'my-repo' }]);
+    });
+
+    it('macOS Option+Q (Unicode e.key) dispatches OPEN_DIALOG via e.code', () => {
+        const dispatches = simulateFullAltKeyHandler({ key: 'œ', code: 'KeyQ', altKey: true }, repoState);
+        expect(dispatches).toEqual([{ type: 'OPEN_DIALOG', workspaceId: 'my-repo' }]);
+    });
+
+    it('does not dispatch when activeTab is not repos', () => {
+        const dispatches = simulateFullAltKeyHandler({ key: 'q', code: 'KeyQ', altKey: true }, { activeTab: 'stats', selectedRepoId: 'my-repo' });
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch when selectedRepoId is null', () => {
+        const dispatches = simulateFullAltKeyHandler({ key: 'q', code: 'KeyQ', altKey: true }, { activeTab: 'repos', selectedRepoId: null });
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch when target is INPUT', () => {
+        const dispatches = simulateFullAltKeyHandler({ key: 'q', code: 'KeyQ', altKey: true, target: { tagName: 'INPUT' } }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch when target is TEXTAREA', () => {
+        const dispatches = simulateFullAltKeyHandler({ key: 'q', code: 'KeyQ', altKey: true, target: { tagName: 'TEXTAREA' } }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch when target is contentEditable', () => {
+        const dispatches = simulateFullAltKeyHandler({ key: 'q', code: 'KeyQ', altKey: true, target: { tagName: 'DIV', isContentEditable: true } }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch when ctrlKey is also pressed', () => {
+        const dispatches = simulateFullAltKeyHandler({ key: 'q', code: 'KeyQ', altKey: true, ctrlKey: true }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch when metaKey is also pressed', () => {
+        const dispatches = simulateFullAltKeyHandler({ key: 'q', code: 'KeyQ', altKey: true, metaKey: true }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('does not dispatch without alt modifier', () => {
+        const dispatches = simulateFullAltKeyHandler({ key: 'q', code: 'KeyQ' }, repoState);
+        expect(dispatches).toHaveLength(0);
+    });
+
+    it('Alt+A still dispatches SET_REPO_SUB_TAB (not broken by Q handler)', () => {
+        const dispatches = simulateFullAltKeyHandler({ key: 'a', code: 'KeyA', altKey: true }, repoState);
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'chats' });
+    });
+});
+
+// ─── parseWorkflowDeepLink ──────────────────────────────────────
+
+describe('parseWorkflowDeepLink', () => {
+    it('parses #repos/my-repo/workflow/proc-1', () => {
+        const result = parseWorkflowDeepLink('#repos/my-repo/workflow/proc-1');
+        expect(result).toEqual({ repoId: 'my-repo', processId: 'proc-1' });
+    });
+
+    it('URL-decodes both repoId and processId', () => {
+        const result = parseWorkflowDeepLink('#repos/my%20repo/workflow/proc%2F1');
+        expect(result).toEqual({ repoId: 'my repo', processId: 'proc/1' });
+    });
+
+    it('returns null when processId is missing', () => {
+        expect(parseWorkflowDeepLink('#repos/my-repo/workflow')).toBeNull();
+    });
+
+    it('returns null for non-workflow sub-tab', () => {
+        expect(parseWorkflowDeepLink('#repos/my-repo/workflows/pipe1')).toBeNull();
+    });
+
+    it('returns null for non-repo hash', () => {
+        expect(parseWorkflowDeepLink('#wiki/something')).toBeNull();
+    });
+
+    it('returns null for empty hash', () => {
+        expect(parseWorkflowDeepLink('#')).toBeNull();
+    });
+
+    it('returns null for empty string', () => {
+        expect(parseWorkflowDeepLink('')).toBeNull();
+    });
+
+    it('handles URL-encoded repo ID', () => {
+        const result = parseWorkflowDeepLink('#repos/my%20repo/workflow/proc-1');
+        expect(result?.repoId).toBe('my repo');
+        expect(result?.processId).toBe('proc-1');
+    });
+
+    it('returns null from bare #repos', () => {
+        expect(parseWorkflowDeepLink('#repos')).toBeNull();
+    });
+
+    it('returns null from #repos/ws-abc with no sub-tab', () => {
+        expect(parseWorkflowDeepLink('#repos/ws-abc')).toBeNull();
+    });
+
+    it('returns null from #processes/some-id', () => {
+        expect(parseWorkflowDeepLink('#processes/some-id')).toBeNull();
+    });
+});
+
+// ─── workflow deep-link integration ─────────────────────────────
+
+describe('workflow deep-link integration', () => {
+    it('tabFromHash returns "repos" for #repos/ws-abc/workflow/proc-1', () => {
+        expect(tabFromHash('#repos/ws-abc/workflow/proc-1')).toBe('repos');
+    });
+
+    it('parseWorkflowDeepLink and tabFromHash compose correctly for a workflow deep link', () => {
+        const hash = '#repos/ws-abc/workflow/proc-1';
+        expect(tabFromHash(hash)).toBe('repos');
+        const result = parseWorkflowDeepLink(hash);
+        expect(result?.repoId).toBe('ws-abc');
+        expect(result?.processId).toBe('proc-1');
+    });
+});
+
+// ─── handleHash workflow dispatch simulation ────────────────────
+
+describe('handleHash workflow dispatch simulation', () => {
+    function simulateWorkflowHash(rawHash: string): Array<{ type: string; [key: string]: any }> {
+        const dispatches: Array<{ type: string; [key: string]: any }> = [];
+        const hash = rawHash.replace(/^#/, '');
+        const tab = tabFromHash('#' + hash);
+        if (tab === 'repos') {
+            const parts = hash.split('/');
+            if (parts.length >= 2 && parts[0] === 'repos' && parts[1]) {
+                dispatches.push({ type: 'SET_SELECTED_REPO', id: decodeURIComponent(parts[1]) });
+                if (parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2])) {
+                    dispatches.push({ type: 'SET_REPO_SUB_TAB', tab: parts[2] });
+                }
+                // Workflow deep-link handling (mirrors Router.tsx)
+                if (parts[2] === 'workflow' && parts[3]) {
+                    dispatches.push({ type: 'SET_WORKFLOW_PROCESS', processId: decodeURIComponent(parts[3]) });
+                } else if (parts[2] === 'workflow') {
+                    dispatches.push({ type: 'SET_WORKFLOW_PROCESS', processId: null });
+                }
+            }
+        }
+        return dispatches;
+    }
+
+    it('dispatches SET_WORKFLOW_PROCESS with processId for #repos/r1/workflow/proc-1', () => {
+        const dispatches = simulateWorkflowHash('#repos/r1/workflow/proc-1');
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'workflow' });
+        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_PROCESS', processId: 'proc-1' });
+    });
+
+    it('dispatches SET_WORKFLOW_PROCESS with null for #repos/r1/workflow (no processId)', () => {
+        const dispatches = simulateWorkflowHash('#repos/r1/workflow');
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'workflow' });
+        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_PROCESS', processId: null });
+    });
+
+    it('does not dispatch SET_WORKFLOW_PROCESS for #repos/r1/workflows', () => {
+        const dispatches = simulateWorkflowHash('#repos/r1/workflows');
+        expect(dispatches.find(d => d.type === 'SET_WORKFLOW_PROCESS')).toBeUndefined();
+    });
+
+    it('does not dispatch SET_WORKFLOW_PROCESS for #repos/r1 (no sub-tab)', () => {
+        const dispatches = simulateWorkflowHash('#repos/r1');
+        expect(dispatches.find(d => d.type === 'SET_WORKFLOW_PROCESS')).toBeUndefined();
+    });
+
+    it('URL-decodes the processId in dispatch', () => {
+        const dispatches = simulateWorkflowHash('#repos/r1/workflow/proc%2Fone');
+        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_PROCESS', processId: 'proc/one' });
+    });
+
+    it('dispatches SET_SELECTED_REPO alongside workflow process selection', () => {
+        const dispatches = simulateWorkflowHash('#repos/r1/workflow/proc-1');
+        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_REPO', id: 'r1' });
+        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_PROCESS', processId: 'proc-1' });
+    });
+});
+
+// ─── parseWorkflowsRunDeepLink ────────────────────────────────────
+
+describe('parseWorkflowsRunDeepLink', () => {
+    it('parses #repos/my-repo/workflows/my-pipe/run/proc-1', () => {
+        const result = parseWorkflowsRunDeepLink('#repos/my-repo/workflows/my-pipe/run/proc-1');
+        expect(result).toEqual({ workflowName: 'my-pipe', processId: 'proc-1' });
+    });
+
+    it('URL-decodes workflowName and processId', () => {
+        const result = parseWorkflowsRunDeepLink('#repos/my-repo/workflows/my%20pipe/run/proc%2F1');
+        expect(result).toEqual({ workflowName: 'my pipe', processId: 'proc/1' });
+    });
+
+    it('handles queue_ prefixed processId', () => {
+        const result = parseWorkflowsRunDeepLink('#repos/ws-1/workflows/pipe1/run/queue_abc123');
+        expect(result).toEqual({ workflowName: 'pipe1', processId: 'queue_abc123' });
+    });
+
+    it('returns null when processId is missing', () => {
+        expect(parseWorkflowsRunDeepLink('#repos/my-repo/workflows/my-pipe/run')).toBeNull();
+    });
+
+    it('returns null when "run" segment is absent', () => {
+        expect(parseWorkflowsRunDeepLink('#repos/my-repo/workflows/my-pipe')).toBeNull();
+    });
+
+    it('returns null for non-workflows sub-tab', () => {
+        expect(parseWorkflowsRunDeepLink('#repos/my-repo/workflow/proc-1')).toBeNull();
+    });
+
+    it('returns null for non-repo hash', () => {
+        expect(parseWorkflowsRunDeepLink('#wiki/something')).toBeNull();
+    });
+
+    it('returns null for empty hash', () => {
+        expect(parseWorkflowsRunDeepLink('#')).toBeNull();
+    });
+
+    it('returns null for empty string', () => {
+        expect(parseWorkflowsRunDeepLink('')).toBeNull();
+    });
+});
+
+// ─── handleHash workflow run dispatch simulation ─────────────────
+
+describe('handleHash workflow run dispatch simulation', () => {
+    function simulateWorkflowRunHash(rawHash: string): Array<{ type: string; [key: string]: any }> {
+        const dispatches: Array<{ type: string; [key: string]: any }> = [];
+        const hash = rawHash.replace(/^#/, '');
+        const tab = tabFromHash('#' + hash);
+        if (tab === 'repos') {
+            const parts = hash.split('/');
+            if (parts.length >= 2 && parts[0] === 'repos' && parts[1]) {
+                dispatches.push({ type: 'SET_SELECTED_REPO', id: decodeURIComponent(parts[1]) });
+                if (parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2])) {
+                    dispatches.push({ type: 'SET_REPO_SUB_TAB', tab: parts[2] });
+                }
+                // Workflow deep-link handling (mirrors Router.tsx)
+                if (parts[2] === 'templates' && parts[3]) {
+                    dispatches.push({ type: 'SET_SELECTED_WORKFLOW', name: decodeURIComponent(parts[3]) });
+                    if (parts[4] === 'run' && parts[5]) {
+                        dispatches.push({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: decodeURIComponent(parts[5]) });
+                    } else {
+                        dispatches.push({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
+                    }
+                } else if (parts[2] === 'templates') {
+                    dispatches.push({ type: 'SET_SELECTED_WORKFLOW', name: null });
+                    dispatches.push({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
+                } else if (parts[2] && parts[2] !== 'templates') {
+                    dispatches.push({ type: 'SET_SELECTED_WORKFLOW', name: null });
+                    dispatches.push({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
+                }
+            }
+        }
+        return dispatches;
+    }
+
+    it('dispatches SET_WORKFLOW_RUN_PROCESS for #repos/r1/templates/pipe1/run/proc-1', () => {
+        const dispatches = simulateWorkflowRunHash('#repos/r1/templates/pipe1/run/proc-1');
+        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_WORKFLOW', name: 'pipe1' });
+        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: 'proc-1' });
+    });
+
+    it('dispatches SET_WORKFLOW_RUN_PROCESS null for #repos/r1/templates/pipe1 (no run)', () => {
+        const dispatches = simulateWorkflowRunHash('#repos/r1/templates/pipe1');
+        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_WORKFLOW', name: 'pipe1' });
+        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
+    });
+
+    it('dispatches SET_WORKFLOW_RUN_PROCESS null for #repos/r1/templates (no name)', () => {
+        const dispatches = simulateWorkflowRunHash('#repos/r1/templates');
+        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_WORKFLOW', name: null });
+        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
+    });
+
+    it('dispatches SET_WORKFLOW_RUN_PROCESS null for non-templates sub-tab', () => {
+        const dispatches = simulateWorkflowRunHash('#repos/r1/tasks');
+        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
+    });
+
+    it('URL-decodes processId in dispatch', () => {
+        const dispatches = simulateWorkflowRunHash('#repos/r1/templates/pipe1/run/queue_abc%2F1');
+        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: 'queue_abc/1' });
+    });
+});
+
+// ─── Router source-level smoke: Alt+<letter> shortcuts ───────────
+
+describe('Router source-level: Alt+<letter> keyboard shortcuts', () => {
+    const ROUTER_SOURCE = require('fs').readFileSync(
+        require('path').join(__dirname, '..', '..', 'src', 'react', 'layout', 'Router.tsx'),
+        'utf-8',
+    );
+
+    it('exports REPO_TAB_SHORTCUTS constant', () => {
+        expect(ROUTER_SOURCE).toContain('REPO_TAB_SHORTCUTS');
+    });
+
+    it('uses e.altKey to guard the shortcut handler', () => {
+        expect(ROUTER_SOURCE).toContain('e.altKey');
+    });
+
+    it('uses REPO_TAB_SHORTCUTS lookup by e.code (physical key)', () => {
+        expect(ROUTER_SOURCE).toContain("e.code.replace('Key', '').toLowerCase()");
+    });
+
+    it('dispatches chats sub-tab via Alt+A', () => {
+        expect(ROUTER_SOURCE).toContain("a: 'chats'");
+    });
+
+    it('dispatches workflows sub-tab via Alt+W', () => {
+        expect(ROUTER_SOURCE).toContain("w: 'workflows'");
+    });
+
+    it('bare W has no shortcut', () => {
+        expect(ROUTER_SOURCE).not.toContain("e.key === 'w' || e.key === 'W'");
+    });
+
+    it('Alt+I and Alt+R open panel routes without page taxonomy', () => {
+        expect(ROUTER_SOURCE).toContain("letter === 'i' || letter === 'r'");
+        expect(ROUTER_SOURCE).toContain('buildWorkResourceHash(state.selectedRepoId');
+        expect(REPO_TAB_SHORTCUTS['i']).toBeUndefined();
+        expect(REPO_TAB_SHORTCUTS['r']).toBeUndefined();
+    });
+
+    it('bare A is no longer a shortcut (replaced by Alt+A)', () => {
+        expect(ROUTER_SOURCE).not.toContain("e.key === 'a' || e.key === 'A'");
+    });
+
+    it('no longer has a C-key handler for chat', () => {
+        expect(ROUTER_SOURCE).not.toContain("tab: 'chat'");
+    });
+
+    it('Alt+Q handler dispatches OPEN_DIALOG to queueDispatch', () => {
+        expect(ROUTER_SOURCE).toContain("letter === 'q'");
+        expect(ROUTER_SOURCE).toContain("type: 'OPEN_DIALOG'");
+    });
+
+    it('Alt+Q handler strips remote clone keys to the source workspace id', () => {
+        expect(ROUTER_SOURCE).toContain('workspaceId: getWorkspaceIdFromSelectionId(state.selectedRepoId)');
+    });
+
+    it('uses the shared repo sub-tab suffix builder for shortcut navigation', () => {
+        expect(ROUTER_SOURCE).toContain('buildRepoSubTabSuffix(tab, state, selectedTaskId)');
+    });
+
+    it('activity route is in VALID_REPO_SUB_TABS', () => {
+        expect(VALID_REPO_SUB_TABS.has('activity')).toBe(true);
+    });
+});
+
+// ─── pull-requests deep-link dispatch simulation ──────────────────
+
+describe('parsePrDetailTab', () => {
+    it('returns "overview" for hash without sub-tab', () => {
+        expect(parsePrDetailTab('#repos/r1/panel/pull-requests/r1/42')).toBe('overview');
+    });
+
+    it('returns "overview" for explicit overview sub-tab', () => {
+        expect(parsePrDetailTab('#repos/r1/panel/pull-requests/r1/42/overview')).toBe('overview');
+    });
+
+    it('returns "files" for files sub-tab', () => {
+        expect(parsePrDetailTab('#repos/r1/panel/pull-requests/r1/42/files')).toBe('files');
+    });
+
+    it('returns "commits" for commits sub-tab', () => {
+        expect(parsePrDetailTab('#repos/r1/panel/pull-requests/r1/42/commits')).toBe('commits');
+    });
+
+    it('returns "checks" for checks sub-tab', () => {
+        expect(parsePrDetailTab('#repos/r1/panel/pull-requests/r1/42/checks')).toBe('checks');
+    });
+
+    it('returns "overview" for invalid sub-tab', () => {
+        expect(parsePrDetailTab('#repos/r1/panel/pull-requests/r1/42/invalid')).toBe('overview');
+    });
+
+    it('returns "overview" for list-level hash', () => {
+        expect(parsePrDetailTab('#repos/r1/pull-requests')).toBe('overview');
+    });
+
+    it('returns "overview" for non-PR hash', () => {
+        expect(parsePrDetailTab('#repos/r1/git')).toBe('overview');
+    });
+});
+
+// ─── VALID_PR_DETAIL_TABS ──────────────────────────────────────────
+
+describe('VALID_PR_DETAIL_TABS', () => {
+    it('contains overview, files, commits, checks', () => {
+        expect(VALID_PR_DETAIL_TABS.has('overview')).toBe(true);
+        expect(VALID_PR_DETAIL_TABS.has('files')).toBe(true);
+        expect(VALID_PR_DETAIL_TABS.has('commits')).toBe(true);
+        expect(VALID_PR_DETAIL_TABS.has('checks')).toBe(true);
+    });
+
+    it('has exactly 4 entries', () => {
+        expect(VALID_PR_DETAIL_TABS.size).toBe(4);
+    });
+});
+
+// ─── parseSettingsSection ──────────────────────────────────────────
+
+describe('parseSettingsSection', () => {
+    it('returns "info" for #repos/r1/settings (no section)', () => {
+        expect(parseSettingsSection('#repos/r1/settings')).toBe('info');
+    });
+
+    it('returns "info" for #repos/r1/settings/info', () => {
+        expect(parseSettingsSection('#repos/r1/settings/info')).toBe('info');
+    });
+
+    it('returns "preferences" for #repos/r1/settings/preferences', () => {
+        expect(parseSettingsSection('#repos/r1/settings/preferences')).toBe('preferences');
+    });
+
+    it('returns "mcp" for #repos/r1/settings/mcp', () => {
+        expect(parseSettingsSection('#repos/r1/settings/mcp')).toBe('mcp');
+    });
+
+    it('returns "skills" for #repos/r1/settings/skills', () => {
+        expect(parseSettingsSection('#repos/r1/settings/skills')).toBe('skills');
+    });
+
+    it('returns "instructions" for #repos/r1/settings/instructions', () => {
+        expect(parseSettingsSection('#repos/r1/settings/instructions')).toBe('instructions');
+    });
+
+    it('returns default "info" for the removed memory settings section', () => {
+        expect(parseSettingsSection('#repos/r1/settings/memory')).toBe('info');
+    });
+
+    it('returns "run-script-template" for #repos/r1/settings/run-script-template', () => {
+        expect(parseSettingsSection('#repos/r1/settings/run-script-template')).toBe('run-script-template');
+    });
+
+    it('returns "tasks" for #repos/r1/settings/tasks', () => {
+        expect(parseSettingsSection('#repos/r1/settings/tasks')).toBe('tasks');
+    });
+
+    it('falls back to "info" for an unknown section', () => {
+        expect(parseSettingsSection('#repos/r1/settings/unknown')).toBe('info');
+    });
+
+    it('falls back to "info" for a non-settings hash', () => {
+        expect(parseSettingsSection('#repos/r1/git')).toBe('info');
+    });
+
+    it('falls back to "info" for empty hash', () => {
+        expect(parseSettingsSection('')).toBe('info');
+    });
+
+    it('URL-decodes the section', () => {
+        expect(parseSettingsSection('#repos/r1/settings/skill%73')).toBe('skills');
+    });
+});
+
+// ─── VALID_SETTINGS_SECTIONS ───────────────────────────────────────
+
+describe('VALID_SETTINGS_SECTIONS', () => {
+    it('includes "info"', () => {
+        expect(VALID_SETTINGS_SECTIONS.has('info')).toBe(true);
+    });
+
+    it('includes "preferences"', () => {
+        expect(VALID_SETTINGS_SECTIONS.has('preferences')).toBe(true);
+    });
+
+    it('includes "mcp"', () => {
+        expect(VALID_SETTINGS_SECTIONS.has('mcp')).toBe(true);
+    });
+
+    it('includes "skills"', () => {
+        expect(VALID_SETTINGS_SECTIONS.has('skills')).toBe(true);
+    });
+
+    it('includes "instructions"', () => {
+        expect(VALID_SETTINGS_SECTIONS.has('instructions')).toBe(true);
+    });
+
+    it('does not include the removed "memory" section', () => {
+        expect(VALID_SETTINGS_SECTIONS.has('memory' as never)).toBe(false);
+    });
+
+    it('includes "run-script-template"', () => {
+        expect(VALID_SETTINGS_SECTIONS.has('run-script-template')).toBe(true);
+    });
+
+    it('includes "tasks"', () => {
+        expect(VALID_SETTINGS_SECTIONS.has('tasks')).toBe(true);
+    });
+
+    it('does not include unknown values', () => {
+        expect(VALID_SETTINGS_SECTIONS.has('unknown')).toBe(false);
+    });
+});
+
+// ─── Settings hash dispatching simulation ─────────────────────────
+
+describe('settings section hash routing', () => {
+    function simulateSettingsHash(rawHash: string): Array<{ type: string; [key: string]: any }> {
+        const dispatches: Array<{ type: string; [key: string]: any }> = [];
+        const hash = rawHash.replace(/^#/, '');
+        const tab = tabFromHash('#' + hash);
+        if (tab === 'repos') {
+            const parts = hash.split('/');
+            if (parts.length >= 2 && parts[0] === 'repos' && parts[1]) {
+                dispatches.push({ type: 'SET_SELECTED_REPO', id: decodeURIComponent(parts[1]) });
+                if (parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2])) {
+                    dispatches.push({ type: 'SET_REPO_SUB_TAB', tab: parts[2] });
+                }
+                if (parts[2] === 'settings') {
+                    dispatches.push({ type: 'SET_SETTINGS_SECTION', section: parseSettingsSection('#' + hash) });
+                }
+            }
+        }
+        return dispatches;
+    }
+
+    it('dispatches SET_REPO_SUB_TAB settings for #repos/r1/settings', () => {
+        const dispatches = simulateSettingsHash('#repos/r1/settings');
+        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'settings' });
+    });
+
+    it('dispatches SET_SETTINGS_SECTION info for #repos/r1/settings (default)', () => {
+        const dispatches = simulateSettingsHash('#repos/r1/settings');
+        expect(dispatches).toContainEqual({ type: 'SET_SETTINGS_SECTION', section: 'info' });
+    });
+
+    it('dispatches SET_SETTINGS_SECTION mcp for #repos/r1/settings/mcp', () => {
+        const dispatches = simulateSettingsHash('#repos/r1/settings/mcp');
+        expect(dispatches).toContainEqual({ type: 'SET_SETTINGS_SECTION', section: 'mcp' });
+    });
+
+    it('dispatches SET_SETTINGS_SECTION skills for #repos/r1/settings/skills', () => {
+        const dispatches = simulateSettingsHash('#repos/r1/settings/skills');
+        expect(dispatches).toContainEqual({ type: 'SET_SETTINGS_SECTION', section: 'skills' });
+    });
+
+    it('dispatches SET_SETTINGS_SECTION instructions for #repos/r1/settings/instructions', () => {
+        const dispatches = simulateSettingsHash('#repos/r1/settings/instructions');
+        expect(dispatches).toContainEqual({ type: 'SET_SETTINGS_SECTION', section: 'instructions' });
+    });
+
+    it('dispatches SET_SETTINGS_SECTION preferences for #repos/r1/settings/preferences', () => {
+        const dispatches = simulateSettingsHash('#repos/r1/settings/preferences');
+        expect(dispatches).toContainEqual({ type: 'SET_SETTINGS_SECTION', section: 'preferences' });
+    });
+
+    it('dispatches run-script-template section for #repos/r1/settings/run-script-template', () => {
+        const dispatches = simulateSettingsHash('#repos/r1/settings/run-script-template');
+        expect(dispatches).toContainEqual({ type: 'SET_SETTINGS_SECTION', section: 'run-script-template' });
+    });
+
+    it('dispatches SET_SETTINGS_SECTION tasks for #repos/r1/settings/tasks', () => {
+        const dispatches = simulateSettingsHash('#repos/r1/settings/tasks');
+        expect(dispatches).toContainEqual({ type: 'SET_SETTINGS_SECTION', section: 'tasks' });
+    });
+
+    it('falls back to info for #repos/r1/settings/invalid-section', () => {
+        const dispatches = simulateSettingsHash('#repos/r1/settings/invalid-section');
+        expect(dispatches).toContainEqual({ type: 'SET_SETTINGS_SECTION', section: 'info' });
+    });
+
+    it('does not dispatch SET_SETTINGS_SECTION for non-settings tabs', () => {
+        const dispatches = simulateSettingsHash('#repos/r1/git');
+        expect(dispatches.find(d => d.type === 'SET_SETTINGS_SECTION')).toBeUndefined();
+    });
+
+    it('dispatches SET_SELECTED_REPO alongside settings section action', () => {
+        const dispatches = simulateSettingsHash('#repos/my-repo/settings/mcp');
+        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_REPO', id: 'my-repo' });
+        expect(dispatches).toContainEqual({ type: 'SET_SETTINGS_SECTION', section: 'mcp' });
+    });
+
+    it('settings is in VALID_REPO_SUB_TABS', () => {
+        expect(VALID_REPO_SUB_TABS.has('settings')).toBe(true);
+    });
+});
+
+// ─── admin sub-tab deep-link parsing ────────────────────────────
+
+describe('admin sub-tab deep-link parsing', () => {
+    it('VALID_ADMIN_SUB_TABS contains all 8 tabs', () => {
+        expect(VALID_ADMIN_SUB_TABS).toEqual(new Set(['settings', 'providers', 'data', 'server', 'prompts', 'database', 'agents', 'whatsapp', 'browser']));
+    });
+
+    it('returns "settings" for #admin/settings', () => {
+        expect(parseAdminSubTab('#admin/settings')).toBe('settings');
+    });
+
+    it('returns "providers" for #admin/providers', () => {
+        expect(parseAdminSubTab('#admin/providers')).toBe('providers');
+    });
+
+    it('returns "data" for #admin/data', () => {
+        expect(parseAdminSubTab('#admin/data')).toBe('data');
+    });
+
+    it('returns "server" for #admin/server', () => {
+        expect(parseAdminSubTab('#admin/server')).toBe('server');
+    });
+
+    it('returns "prompts" for #admin/prompts', () => {
+        expect(parseAdminSubTab('#admin/prompts')).toBe('prompts');
+    });
+
+    it('returns null for #admin (no sub-tab)', () => {
+        expect(parseAdminSubTab('#admin')).toBeNull();
+    });
+
+    it('returns null for #admin/unknown', () => {
+        expect(parseAdminSubTab('#admin/unknown')).toBeNull();
+    });
+
+    it('returns null for non-admin hash', () => {
+        expect(parseAdminSubTab('#repos/my-repo')).toBeNull();
+    });
+
+    it('returns "database" for #admin/database', () => {
+        expect(parseAdminSubTab('#admin/database')).toBe('database');
+    });
+
+    it('returns "database" for #admin/database/processes (extra segments ignored)', () => {
+        expect(parseAdminSubTab('#admin/database/processes')).toBe('database');
+    });
+
+    it('handles hash without # prefix', () => {
+        expect(parseAdminSubTab('admin/data')).toBe('data');
+    });
+
+    it('returns "messaging" for #admin/messaging (container-only tab)', () => {
+        expect(parseAdminSubTab('#admin/messaging')).toBe('messaging');
+    });
+
+    it('returns "whatsapp" for #admin/whatsapp', () => {
+        expect(parseAdminSubTab('#admin/whatsapp')).toBe('whatsapp');
+        expect(parseAdminSubTab('#admin/browser')).toBe('browser');
+    });
+});
+
+// ─── parseAdminDatabaseDeepLink ─────────────────────────────────
+
+describe('parseAdminDatabaseDeepLink', () => {
+    it('returns defaults for #admin/database (no table)', () => {
+        const r = parseAdminDatabaseDeepLink('#admin/database');
+        expect(r).toEqual({ table: null, page: 1, sort: null, order: null });
+    });
+
+    it('parses table name from #admin/database/processes', () => {
+        const r = parseAdminDatabaseDeepLink('#admin/database/processes');
+        expect(r.table).toBe('processes');
+        expect(r.page).toBe(1);
+        expect(r.sort).toBeNull();
+        expect(r.order).toBeNull();
+    });
+
+    it('parses page from query string', () => {
+        const r = parseAdminDatabaseDeepLink('#admin/database/processes?page=3');
+        expect(r.table).toBe('processes');
+        expect(r.page).toBe(3);
+    });
+
+    it('parses sort and order from query string', () => {
+        const r = parseAdminDatabaseDeepLink('#admin/database/processes?sort=created_at&order=desc');
+        expect(r.table).toBe('processes');
+        expect(r.sort).toBe('created_at');
+        expect(r.order).toBe('desc');
+    });
+
+    it('parses all params together', () => {
+        const r = parseAdminDatabaseDeepLink('#admin/database/processes?page=2&sort=id&order=asc');
+        expect(r).toEqual({ table: 'processes', page: 2, sort: 'id', order: 'asc' });
+    });
+
+    it('decodes URL-encoded table names', () => {
+        const r = parseAdminDatabaseDeepLink('#admin/database/my%20table');
+        expect(r.table).toBe('my table');
+    });
+
+    it('defaults page to 1 for non-numeric page param', () => {
+        const r = parseAdminDatabaseDeepLink('#admin/database/t?page=abc');
+        expect(r.page).toBe(1);
+    });
+
+    it('clamps page to minimum 1', () => {
+        const r = parseAdminDatabaseDeepLink('#admin/database/t?page=0');
+        expect(r.page).toBe(1);
+    });
+
+    it('ignores invalid order values', () => {
+        const r = parseAdminDatabaseDeepLink('#admin/database/t?sort=col&order=invalid');
+        expect(r.sort).toBe('col');
+        expect(r.order).toBeNull();
+    });
+
+    it('returns defaults for non-admin hash', () => {
+        const r = parseAdminDatabaseDeepLink('#repos/some-id');
+        expect(r).toEqual({ table: null, page: 1, sort: null, order: null });
+    });
+
+    it('returns defaults for #admin/settings (wrong sub-tab)', () => {
+        const r = parseAdminDatabaseDeepLink('#admin/settings');
+        expect(r).toEqual({ table: null, page: 1, sort: null, order: null });
+    });
+
+    it('works without # prefix', () => {
+        const r = parseAdminDatabaseDeepLink('admin/database/processes?page=5');
+        expect(r.table).toBe('processes');
+        expect(r.page).toBe(5);
+    });
+});
+
+// ─── buildDbBrowserHash ─────────────────────────────────────────
+
+describe('buildDbBrowserHash', () => {
+    it('returns base path when no table selected', () => {
+        expect(buildDbBrowserHash(null, 1, null, null)).toBe('admin/database');
+    });
+
+    it('includes table name', () => {
+        expect(buildDbBrowserHash('processes', 1, null, null)).toBe('admin/database/processes');
+    });
+
+    it('omits page when page=1 (default)', () => {
+        expect(buildDbBrowserHash('processes', 1, null, null)).toBe('admin/database/processes');
+    });
+
+    it('includes page when page > 1', () => {
+        expect(buildDbBrowserHash('processes', 3, null, null)).toBe('admin/database/processes?page=3');
+    });
+
+    it('includes sort and order', () => {
+        expect(buildDbBrowserHash('processes', 1, 'created_at', 'desc')).toBe('admin/database/processes?sort=created_at&order=desc');
+    });
+
+    it('includes all params together', () => {
+        expect(buildDbBrowserHash('processes', 2, 'id', 'asc')).toBe('admin/database/processes?page=2&sort=id&order=asc');
+    });
+
+    it('encodes special characters in table name', () => {
+        expect(buildDbBrowserHash('my table', 1, null, null)).toBe('admin/database/my%20table');
+    });
+
+    it('omits sort/order when sort is null', () => {
+        expect(buildDbBrowserHash('t', 2, null, null)).toBe('admin/database/t?page=2');
+    });
+
+    it('omits sort/order when order is null', () => {
+        expect(buildDbBrowserHash('t', 1, 'col', null)).toBe('admin/database/t');
+    });
+
+    it('roundtrips with parseAdminDatabaseDeepLink', () => {
+        const hash = buildDbBrowserHash('processes', 5, 'created_at', 'desc');
+        const parsed = parseAdminDatabaseDeepLink('#' + hash);
+        expect(parsed).toEqual({ table: 'processes', page: 5, sort: 'created_at', order: 'desc' });
+    });
+
+    it('roundtrips defaults', () => {
+        const hash = buildDbBrowserHash('processes', 1, null, null);
+        const parsed = parseAdminDatabaseDeepLink('#' + hash);
+        expect(parsed).toEqual({ table: 'processes', page: 1, sort: null, order: null });
+    });
+});

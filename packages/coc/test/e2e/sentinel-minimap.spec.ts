@@ -7,18 +7,18 @@ import path from 'node:path';
 let script: string;
 let css: string;
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
     const result = await build({
         stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
-            import { AppProvider } from './src/server/spa/client/react/contexts/AppContext';
-            import { QueueProvider } from './src/server/spa/client/react/contexts/QueueContext';
-            import { TaskProvider } from './src/server/spa/client/react/contexts/TaskContext';
-            import { NotificationProvider } from './src/server/spa/client/react/contexts/NotificationContext';
-            import { ToastProvider } from './src/server/spa/client/react/contexts/ToastContext';
-            import { ChatPreferencesProvider } from './src/server/spa/client/react/contexts/ChatPreferencesContext';
-            import { ChatDetail } from './src/server/spa/client/react/features/chat/ChatDetail';
+            import { AppProvider } from '../coc-dashboard/src/react/contexts/AppContext';
+            import { QueueProvider } from '../coc-dashboard/src/react/contexts/QueueContext';
+            import { TaskProvider } from '../coc-dashboard/src/react/contexts/TaskContext';
+            import { NotificationProvider } from '../coc-dashboard/src/react/contexts/NotificationContext';
+            import { ToastProvider } from '../coc-dashboard/src/react/contexts/ToastContext';
+            import { ChatPreferencesProvider } from '../coc-dashboard/src/react/contexts/ChatPreferencesContext';
+            import { ChatDetail } from '../coc-dashboard/src/react/features/chat/ChatDetail';
             const root = createRoot(document.getElementById('fixture'));
             window.showChat = (id) => root.render(
                 <AppProvider><QueueProvider><TaskProvider><NotificationProvider>
@@ -33,7 +33,7 @@ test.beforeAll(async () => {
         ` },
         bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
         conditions: ['production'], loader: { '.css': 'empty', '.ttf': 'dataurl' },
-        alias: { '@spa/features': './src/server/spa/client/react/features', '@spa/ui': './src/server/spa/client/react/ui', '@spa/shared': './src/server/spa/client/react/shared' },
+        alias: { '@spa/features': '../coc-dashboard/src/react/features', '@spa/ui': '../coc-dashboard/src/react/ui', '@spa/shared': '../coc-dashboard/src/react/shared' },
     });
     script = result.outputFiles[0].text;
 });

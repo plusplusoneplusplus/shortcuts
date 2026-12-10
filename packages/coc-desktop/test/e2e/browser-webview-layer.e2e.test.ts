@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const skip = (!!process.env.CI && process.env.COC_DESKTOP_E2E !== '1')
     || (process.platform === 'linux' && !process.env.DISPLAY)
     || !existsSync(path.join(here, '../../dist/browser-view-host.js'))
-    || !existsSync(path.join(here, '../../../coc/src/server/spa/client/dist/bundle.css'));
+    || !existsSync(path.join(here, '../../../coc-dashboard/dist/bundle.css'));
 
 describe.skipIf(skip)('real SPA webview layer in Electron', () => {
     it('keeps page state and overlays, and sends native annotation crops through the composer', async () => {

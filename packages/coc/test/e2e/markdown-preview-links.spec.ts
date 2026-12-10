@@ -12,11 +12,11 @@ test.beforeAll(async () => {
     // Nothing is written to the running server's dist directory.
     const utilityCss = (await postcss([tailwindcss({
         content: [
-            './src/server/spa/client/react/features/repo-detail/explorer/PreviewPane.tsx',
-            './src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip.tsx',
-            './src/server/spa/client/react/shared/file-path/MarkdownFileLinkScope.tsx',
-            './src/server/spa/client/react/shared/file-viewer/MonacoFileEditor.tsx',
-            './src/server/spa/client/react/features/canvas/components/CanvasBodyRenderer.tsx',
+            '../coc-dashboard/src/react/features/repo-detail/explorer/PreviewPane.tsx',
+            '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip.tsx',
+            '../coc-dashboard/src/react/shared/file-path/MarkdownFileLinkScope.tsx',
+            '../coc-dashboard/src/react/shared/file-viewer/MonacoFileEditor.tsx',
+            '../coc-dashboard/src/react/features/canvas/components/CanvasBodyRenderer.tsx',
         ],
         corePlugins: { preflight: true },
     })]).process('@tailwind base; @tailwind components; @tailwind utilities;', { from: undefined })).css;
@@ -24,15 +24,15 @@ test.beforeAll(async () => {
         stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
-            import './src/server/spa/client/react/features/repo-detail/explorer/monaco-setup';
-            import './src/server/spa/client/react/shared/file-path/file-path-preview';
-            import { CanvasBodyRenderer } from './src/server/spa/client/react/features/canvas/components/CanvasBodyRenderer';
-            import { PreviewPane } from './src/server/spa/client/react/features/repo-detail/explorer/PreviewPane';
-            import { ThemeProvider } from './src/server/spa/client/react/layout/ThemeProvider';
-            import { UnifiedPanelHostProvider } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
-            import { useUnifiedPanelTabs } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/useUnifiedPanelTabs';
-            import { UnifiedPanelTabStrip } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip';
-            import { openUnifiedPanelTab } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
+            import '../coc-dashboard/src/react/features/repo-detail/explorer/monaco-setup';
+            import '../coc-dashboard/src/react/shared/file-path/file-path-preview';
+            import { CanvasBodyRenderer } from '../coc-dashboard/src/react/features/canvas/components/CanvasBodyRenderer';
+            import { PreviewPane } from '../coc-dashboard/src/react/features/repo-detail/explorer/PreviewPane';
+            import { ThemeProvider } from '../coc-dashboard/src/react/layout/ThemeProvider';
+            import { UnifiedPanelHostProvider } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
+            import { useUnifiedPanelTabs } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/useUnifiedPanelTabs';
+            import { UnifiedPanelTabStrip } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip';
+            import { openUnifiedPanelTab } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
             const host = { workspaceId: 'ws', chatId: 'chat' };
             openUnifiedPanelTab('ws', { kind: 'file', ownerWorkspaceId: 'ws', ownerRoutingRef: null,
                 chatId: 'chat', resourceId: 'docs/plan.md', label: 'plan.md' });

@@ -33,8 +33,8 @@ import { createSubAgentMock, type SubAgentSpec } from '../../helpers/mock-sdk-se
 import {
     buildAgentRunTreeFromTurns,
     countRuns,
-} from '../../../src/server/spa/client/react/features/chat/agent-canvas/buildAgentRunTree';
-import type { ClientConversationTurn } from '../../../src/server/spa/client/react/types/dashboard';
+} from '../../../../coc-dashboard/src/react/features/chat/agent-canvas/buildAgentRunTree';
+import type { ClientConversationTurn } from '../../../../coc-dashboard/src/react/types/dashboard';
 
 // ============================================================================
 // Mocks — mirror chat-mode-executors.test.ts so execute() never touches disk.

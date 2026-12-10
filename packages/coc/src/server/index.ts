@@ -22,6 +22,7 @@ import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket'
 import { generateDashboardHtml } from './spa';
 import { getBundleETag } from './spa/html-template';
 import { generateIconSvg } from './spa/icon-template';
+import { DASHBOARD_DIST_DIR } from './spa/dashboard-dist';
 import type { ExecutionServerOptions, ExecutionServer, ServerCloseOptions } from './types';
 import type { Route } from './types';
 import {
@@ -1017,7 +1018,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             });
         },
         store, spaETag: () => getBundleETag(runtimeConfigService.revision),
-        staticDir: path.join(__dirname, 'spa', 'client', 'dist'),
+        staticDir: DASHBOARD_DIST_DIR,
         getIconSvg: () => generateIconSvg(rawHostname),
     });
     const handleMcp = createMcpRequestHandler({

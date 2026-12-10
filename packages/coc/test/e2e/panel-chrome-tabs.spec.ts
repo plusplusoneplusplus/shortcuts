@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
 
-const PANEL = './src/server/spa/client/react/features/repo-detail/unified-right-panel';
+const PANEL = '../coc-dashboard/src/react/features/repo-detail/unified-right-panel';
 let script: string;
 let css: string;
 

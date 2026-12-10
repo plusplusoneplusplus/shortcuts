@@ -1,15 +1,15 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserWebviewLayer } from '../../../coc/src/server/spa/client/react/features/repo-detail/unified-right-panel/BrowserWebviewLayer';
-import { UnifiedBrowserTab } from '../../../coc/src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab';
-import { UnifiedHtmlPageTab } from '../../../coc/src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedHtmlPageTab';
-import { readUnifiedPanelState, useUnifiedPanelState } from '../../../coc/src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
-import { useDockOpen, workspaceDockOpenStorageKey } from '../../../coc/src/server/spa/client/react/features/repo-detail/WorkspaceDockToggle';
-import { createBrowserSocketRelay } from '../../../coc/src/server/spa/client/react/shared/file-path/browser-control-relay';
-import { desktopBrowserBridge, type BrowserViewState } from '../../../coc/src/server/spa/client/react/shared/file-path/browser-bridge';
-import { getActiveMetaCommands, parseSlashCommands } from '../../../coc/src/server/spa/client/react/features/chat/slash-command-parser';
-import { getBrowserControlActivity } from '../../../coc/src/server/spa/client/react/shared/file-path/browser-control-activity';
-import { applyRuntimeConfigPatch } from '../../../coc/src/server/spa/client/react/utils/config';
+import { BrowserWebviewLayer } from '../../../coc-dashboard/src/react/features/repo-detail/unified-right-panel/BrowserWebviewLayer';
+import { UnifiedBrowserTab } from '../../../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab';
+import { UnifiedHtmlPageTab } from '../../../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedHtmlPageTab';
+import { readUnifiedPanelState, useUnifiedPanelState } from '../../../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { useDockOpen, workspaceDockOpenStorageKey } from '../../../coc-dashboard/src/react/features/repo-detail/WorkspaceDockToggle';
+import { createBrowserSocketRelay } from '../../../coc-dashboard/src/react/shared/file-path/browser-control-relay';
+import { desktopBrowserBridge, type BrowserViewState } from '../../../coc-dashboard/src/react/shared/file-path/browser-bridge';
+import { getActiveMetaCommands, parseSlashCommands } from '../../../coc-dashboard/src/react/features/chat/slash-command-parser';
+import { getBrowserControlActivity } from '../../../coc-dashboard/src/react/shared/file-path/browser-control-activity';
+import { applyRuntimeConfigPatch } from '../../../coc-dashboard/src/react/utils/config';
 
 const workspaceId = new URLSearchParams(location.search).get('workspace')!;
 const socket = new WebSocket(location.origin.replace('http:', 'ws:') + '/ws');

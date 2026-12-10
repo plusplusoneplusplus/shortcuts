@@ -263,7 +263,7 @@ no layout-mode picker; preference reads strip retired layout-mode keys silently.
 
 ## Admin UI Styling
 
-The admin route uses a self-contained design system in `packages/coc/src/server/spa/client/react/admin/admin-redesign.css`, imported once at the top of `AdminPanel.tsx` so esbuild bundles it into the SPA CSS. Every selector is scoped under the `.admin-redesign` root class wrapping the admin page, so styles never leak to other dashboard surfaces; light/dark themes ride the existing `<html data-theme="…">` attribute. Do not use Tailwind utilities or inline `bg-*`/`text-*` classes for admin-only UI — extend `admin-redesign.css`.
+The admin route uses a self-contained design system in `packages/coc-dashboard/src/react/admin/admin-redesign.css`, imported once at the top of `AdminPanel.tsx` so esbuild bundles it into the SPA CSS. Every selector is scoped under the `.admin-redesign` root class wrapping the admin page, so styles never leak to other dashboard surfaces; light/dark themes ride the existing `<html data-theme="…">` attribute. Do not use Tailwind utilities or inline `bg-*`/`text-*` classes for admin-only UI — extend `admin-redesign.css`.
 
 ### Layout Invariants
 

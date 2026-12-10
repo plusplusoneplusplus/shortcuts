@@ -10,7 +10,7 @@ test.beforeAll(async () => {
         stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
-            import { WorkingTreeAllFilesDiff } from './src/server/spa/client/react/features/git/working-tree/WorkingTreeAllFilesDiff';
+            import { WorkingTreeAllFilesDiff } from '../coc-dashboard/src/react/features/git/working-tree/WorkingTreeAllFilesDiff';
             window.fixtureClient = { git: { getWorkingTreeFileDiff: async (ws, path, options) => ({ diff: '@@ -1 +1 @@\\n-old\\n+' + options.stage }), getWorkingTreeFileContent: async () => ({ head: { content: 'new text' }, binary: false, tooLarge: false }), getWorkingTreeChanges: async () => ({ changes:
                 ['staged', 'unstaged', 'untracked'].map(stage => ({ stage, filePath: '/repo/src/a.ts',
                     repositoryRoot: '/repo', repositoryName: 'repo', status: stage === 'untracked' ? '?' : 'M' }))
@@ -32,7 +32,7 @@ test.beforeAll(async () => {
         } }],
     });
     script = result.outputFiles.find(file => file.path.endsWith('.js'))!.text;
-    css = await readFile('src/server/spa/client/dist/bundle.css', 'utf8') + result.outputFiles.filter(file => file.path.endsWith('.css')).map(file => file.text).join('\n');
+    css = await readFile('../coc-dashboard/dist/bundle.css', 'utf8') + result.outputFiles.filter(file => file.path.endsWith('.css')).map(file => file.text).join('\n');
 });
 
 for (const dark of [false, true]) {

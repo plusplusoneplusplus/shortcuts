@@ -6,13 +6,13 @@ import path from 'node:path';
 let script: string;
 let css: string;
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
     const result = await build({
         stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
-            import { UnifiedTodoTab } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedTodoTab';
-            import { applyRuntimeConfigPatch } from './src/server/spa/client/react/utils/config';
+            import { UnifiedTodoTab } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedTodoTab';
+            import { applyRuntimeConfigPatch } from '../coc-dashboard/src/react/utils/config';
             const at = '2026-10-12T00:00:00.000Z';
             const item = (id, extra = {}) => ({ id, title: 'Tracked item ' + id, notes: '', completionCondition: 'Reviewed outcome',
                 status: 'todo', priority: 'regular', type: 'normal', archived: false, revision: 1,

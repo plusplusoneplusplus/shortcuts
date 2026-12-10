@@ -10,9 +10,10 @@ import * as path from 'path';
 
 import type { DashboardOptions } from './types';
 import { escapeHtml } from './helpers';
+import { DASHBOARD_DIST_DIR } from './dashboard-dist';
 
-const bundleCssPath = path.join(__dirname, 'client', 'dist', 'bundle.css');
-const bundleJsPath = path.join(__dirname, 'client', 'dist', 'bundle.js');
+const bundleCssPath = path.join(DASHBOARD_DIST_DIR, 'bundle.css');
+const bundleJsPath = path.join(DASHBOARD_DIST_DIR, 'bundle.js');
 
 let cachedCss: { content: string; mtime: number } | null = null;
 let cachedJs: { content: string; mtime: number } | null = null;

@@ -21,13 +21,13 @@ declare global {
 let script: string;
 let css: string;
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
     const bundle = await build({
         stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
-            import { BrowserAddressBar } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/BrowserAddressBar';
-            import { BrowserHistoryPanel } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/BrowserHistoryPanel';
+            import { BrowserAddressBar } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/BrowserAddressBar';
+            import { BrowserHistoryPanel } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/BrowserHistoryPanel';
             const entries = Array.from({ length: 10 }, (_, i) => ({
                 url: i === 0 ? 'https://Example.test/Case?Q=Value#Hash' : 'https://example.test/' + i,
                 title: 'Fixture page ' + i, lastVisited: 1000, visitCount: 1,

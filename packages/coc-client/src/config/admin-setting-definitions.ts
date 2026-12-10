@@ -5,7 +5,7 @@
  * `runtime` become ADMIN_SETTING_DEFINITIONS, which drives:
  *   - PUT /api/admin/config validation + merge      (server/admin/admin-config-fields.ts)
  *   - runtime dashboard feature flags + SPA embed   (server/config/runtime-config-handler.ts, server/index.ts)
- *   - the admin Features card UI                    (server/spa/client/react/admin/AdminPanel.tsx)
+ *   - the admin Features card UI                    (coc-dashboard/src/react/admin/AdminPanel.tsx)
  *   - the generic contract test suite               (test/config/admin-setting-definitions.test.ts)
  *
  * This module must stay free of Node and zod imports — it is bundled into the

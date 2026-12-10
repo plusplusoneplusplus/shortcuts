@@ -181,20 +181,20 @@ Measured on Windows against `gpt-4.1` after pre-warm and warm-client reuse: cach
 | `packages/coc/test/server/prompt-autocomplete-service.test.ts` | Deterministic vs AI fallback, cache, model override, hybrid default, prefix-stripping in `validateAiCompletion`. |
 | `packages/coc/test/server/prompt-suggestion-handler.test.ts` | Query parsing, silent disable, error swallowing. |
 | `packages/coc/test/server/preferences-handler.test.ts` | Validator round-trip and bounds for `promptAutocomplete.ai.*`. |
-| `packages/coc/test/spa/react/hooks/usePromptAutocomplete.test.ts` | Debounce, stale-response drop, Escape dismissal, cursor-at-end gating. |
-| `packages/coc/test/spa/react/RichTextInput.ghostText.test.tsx` | Overlay render condition, Tab acceptance, transparent-mirror sizing. |
-| `packages/coc/test/spa/react/repos/NewChatArea.test.tsx` | Tab accepts, Escape dismisses, no-op with no completion; word hint shows/accepts/dismisses, server completion wins, menus hide it. |
-| `packages/coc/test/spa/react/utils/wordHint.test.ts`, `hooks/useWordHint.test.ts` | Word-hint rules (prefix length, candidate cap, gain, context skips, casing), tech list shape and English-first ranking, lazy load, dismissal, source merging. |
-| `packages/coc/test/spa/react/features/chat/file-mention-followup.test.tsx` | `FollowUpInputArea` word hint: show, Tab, Escape, server wins, menus and slash hint win, flag off. |
+| `packages/coc-dashboard/test/react/hooks/usePromptAutocomplete.test.ts` | Debounce, stale-response drop, Escape dismissal, cursor-at-end gating. |
+| `packages/coc-dashboard/test/react/RichTextInput.ghostText.test.tsx` | Overlay render condition, Tab acceptance, transparent-mirror sizing. |
+| `packages/coc-dashboard/test/react/repos/NewChatArea.test.tsx` | Tab accepts, Escape dismisses, no-op with no completion; word hint shows/accepts/dismisses, server completion wins, menus hide it. |
+| `packages/coc-dashboard/test/react/utils/wordHint.test.ts`, `hooks/useWordHint.test.ts` | Word-hint rules (prefix length, candidate cap, gain, context skips, casing), tech list shape and English-first ranking, lazy load, dismissal, source merging. |
+| `packages/coc-dashboard/test/react/features/chat/file-mention-followup.test.tsx` | `FollowUpInputArea` word hint: show, Tab, Escape, server wins, menus and slash hint win, flag off. |
 | `packages/forge/test/sqlite-process-store-prompt-{completion,autocomplete-context}.test.ts` | `ProcessStore` history queries grounding both paths. |
 
 ## Sources
 
 - `packages/coc/src/server/processes/prompt-autocomplete-service.ts`, `prompt-suggestion-handler.ts`
 - `packages/coc/src/server/preferences-handler.ts` (`promptAutocomplete` schema + validator)
-- `.../spa/client/react/hooks/usePromptAutocomplete.ts`, `usePromptAutocompleteEnabled.ts`, `useWordHint.ts`, `feature-flags/useComposerWordHintEnabled.ts`
-- `.../spa/client/react/utils/wordHint.ts`, `.../spa/client/react/data/english-words.ts`, `tech-words.ts`
-- `.../spa/client/react/shared/RichTextInput.tsx` (ghost overlay)
-- `.../spa/client/react/queue/EnqueueDialog.tsx`, `.../features/chat/NewChatArea.tsx`, `.../features/chat/FollowUpInputArea.tsx`
+- `.../coc-dashboard/src/react/hooks/usePromptAutocomplete.ts`, `usePromptAutocompleteEnabled.ts`, `useWordHint.ts`, `feature-flags/useComposerWordHintEnabled.ts`
+- `.../coc-dashboard/src/react/utils/wordHint.ts`, `.../coc-dashboard/src/react/data/english-words.ts`, `tech-words.ts`
+- `.../coc-dashboard/src/react/shared/RichTextInput.tsx` (ghost overlay)
+- `.../coc-dashboard/src/react/queue/EnqueueDialog.tsx`, `.../features/chat/NewChatArea.tsx`, `.../features/chat/FollowUpInputArea.tsx`
 - `packages/forge/src/sqlite-process-store.ts` (`getBestPromptCompletion`, `getPromptAutocompleteContext`)
 - `packages/coc-client/src/domains/suggestions.ts`

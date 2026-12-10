@@ -1,6 +1,6 @@
 # Dashboard SPA — Shell & Routing
 
-React SPA served by `coc serve`, at `packages/coc/src/server/spa/client/`: entry point,
+React SPA served by `coc serve`, at `packages/coc-dashboard/src/`: entry point,
 module layout, routing, pop-out windows, contexts, hooks, the per-conversation request
 budget, feature flags, and coc-client integration.
 
@@ -11,7 +11,7 @@ budget, feature flags, and coc-client integration.
 - `client/dist/` is served at the **site root**, not `/static`. Alongside the bundle it
   holds separately-loaded assets: Monaco workers, `pdf.worker.js`, and `canvas-vendor/`
   (`react.js`, `recharts.js`, `papaparse.js`, `tailwind.css`) — the library globals an
-  extension canvas loads into its sandboxed iframe. Built by `scripts/build-client.mjs`;
+  extension canvas loads into its sandboxed iframe. Built by `packages/coc-dashboard/scripts/build.mjs`;
   `dist/` is gitignored. Monaco worker entries and URLs come from
   `@plusplusoneplusplus/monaco-kit/workers` (`MONACO_WORKERS`, `monacoWorkerUrl`);
   `test/server/monaco-worker-urls.test.ts` checks them against the build and the router, because an unresolved asset URL
@@ -20,7 +20,7 @@ budget, feature flags, and coc-client integration.
 ## Module layout
 
 ```
-spa/client/react/
+coc-dashboard/src/react/
 ├── App.tsx        # Root component
 ├── admin/         # Admin panel & preferences UI
 ├── chat/          # Reusable conversation rendering

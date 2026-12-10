@@ -564,7 +564,7 @@ header retains a `canvas-embed-kusto-connection-slot` into which `KustoView` —
 given `connectionInHeader` + `connectionSlot` — `createPortal`s its cluster/database
 editors, which stay owned by `KustoView` and are hidden/inert while collapsed.
 
-The SPA client no-emit gate (`npx tsc -p tsconfig.client.json --noEmit`) is intentionally
+The SPA client no-emit gate (`npx tsc -p tsconfig.json --noEmit`) is intentionally
 scoped to this Canvas/Kusto surface and its imported helpers.
 
 ## Source canvas

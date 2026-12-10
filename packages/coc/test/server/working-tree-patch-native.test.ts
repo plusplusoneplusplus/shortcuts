@@ -10,9 +10,9 @@ import type { Route } from '../../src/server/types';
 import { createRouter } from '../../src/server/shared/router';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { gitCache } from '../../src/server/git/git-cache';
-import { compileReviewContentQuery } from '../../src/server/spa/client/react/features/git/diff/reviewContentSearch';
-import { computeDiffLines } from '../../src/server/spa/client/react/features/git/diff/UnifiedDiffViewer';
-import { createDiffLineIndexResolver } from '../../src/server/spa/client/react/features/git/diff/diffCoords';
+import { compileReviewContentQuery } from '../../../coc-dashboard/src/react/features/git/diff/reviewContentSearch';
+import { computeDiffLines } from '../../../coc-dashboard/src/react/features/git/diff/UnifiedDiffViewer';
+import { createDiffLineIndexResolver } from '../../../coc-dashboard/src/react/features/git/diff/diffCoords';
 
 const roots: string[] = [];
 const servers: http.Server[] = [];

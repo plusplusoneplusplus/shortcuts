@@ -7,12 +7,12 @@ import path from 'node:path';
 let script: string;
 let css: string;
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
     const result = await build({
         stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
-            import { ConversationTurnBubble } from './src/server/spa/client/react/features/chat/conversation/ConversationTurnBubble';
+            import { ConversationTurnBubble } from '../coc-dashboard/src/react/features/chat/conversation/ConversationTurnBubble';
             const root = createRoot(document.getElementById('fixture'));
             window.renderTurn = (overrides = {}) => root.render(
                 <ConversationTurnBubble wsId="workspace-one" taskId="chat-one" turn={{
@@ -28,7 +28,7 @@ test.beforeAll(async () => {
         ` },
         bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
         conditions: ['production'], loader: { '.css': 'empty', '.ttf': 'dataurl' },
-        alias: { '@spa/features': './src/server/spa/client/react/features', '@spa/ui': './src/server/spa/client/react/ui', '@spa/shared': './src/server/spa/client/react/shared' },
+        alias: { '@spa/features': '../coc-dashboard/src/react/features', '@spa/ui': '../coc-dashboard/src/react/ui', '@spa/shared': '../coc-dashboard/src/react/shared' },
     });
     script = result.outputFiles[0].text;
 });

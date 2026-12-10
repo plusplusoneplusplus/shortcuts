@@ -18,10 +18,10 @@ import { MONACO_WORKERS, monacoWorkerUrl } from '@plusplusoneplusplus/monaco-kit
 const LABELS = ['editorWorkerService', 'json', 'css', 'scss', 'less', 'html', 'handlebars', 'razor', 'typescript', 'javascript'];
 const SPA_HTML = '<!doctype html><html><body>spa</body></html>';
 
-/** Worker file names `scripts/build-client.mjs` writes into `client/dist/`. */
+/** Worker file names coc-dashboard's `scripts/build.mjs` writes into its `dist/`. */
 function builtWorkerFiles(): string[] {
-    const script = fs.readFileSync(path.join(__dirname, '..', '..', 'scripts', 'build-client.mjs'), 'utf-8');
-    expect(script, 'build-client.mjs builds monaco-kit\'s worker list').toContain(
+    const script = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'coc-dashboard', 'scripts', 'build.mjs'), 'utf-8');
+    expect(script, 'build.mjs builds monaco-kit\'s worker list').toContain(
         "import { MONACO_WORKERS } from '../../monaco-kit/src/workers.ts';",
     );
     return MONACO_WORKERS.map(worker => worker.out);

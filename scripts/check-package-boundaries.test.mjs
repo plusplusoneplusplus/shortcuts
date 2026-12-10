@@ -35,6 +35,7 @@ function fixture() {
     pkg(root, 'app', { name: '@plusplusoneplusplus/app' });
     pkg(root, 'coc', { name: '@plusplusoneplusplus/coc' });
     pkg(root, 'coc-client', { name: '@plusplusoneplusplus/coc-client' });
+    pkg(root, 'coc-dashboard', { name: '@plusplusoneplusplus/coc-dashboard' });
     pkg(root, 'sub', { name: '@plusplusoneplusplus/sub' });
     write(root, '.gitmodules', '[submodule "packages/sub"]\n\tpath = packages/sub\n\turl = https://example.invalid/sub.git\n');
     return root;
@@ -99,12 +100,13 @@ test('scan reports each kind of boundary violation', (t) => {
         "import { c } from '@plusplusoneplusplus/core/internal';",
         "import { d } from '../../core/src/d';",
     ].join('\n'));
-    write(root, 'packages/coc/src/server/spa/client/view.tsx', [
+    write(root, 'packages/coc-dashboard/src/view.tsx', [
         "import { api } from '@plusplusoneplusplus/coc-client';",
         "import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';",
         "import { helper } from './helper';",
         "import { core } from '@plusplusoneplusplus/core';",
-        "import { types } from '../../tasks/task-types';",
+        "import { types } from '../../coc/src/server/tasks/task-types';",
+        "import { build } from '../scripts/build-helper';",
     ].join('\n'));
     write(root, 'packages/coc/src/server/spa/index.ts', "import { t } from '../tasks/task-types';\n");
     write(root, 'packages/core/src/index.ts', "export { x } from './x';\nexport * from '@plusplusoneplusplus/core';\n");
@@ -119,8 +121,9 @@ test('scan reports each kind of boundary violation', (t) => {
         'dist-or-src packages/app/src/bad.ts -> @plusplusoneplusplus/core/dist/index',
         'dist-or-src packages/app/src/bad.ts -> @plusplusoneplusplus/core/src/b',
         'relative-cross-package packages/app/src/bad.ts -> ../../core/src/d',
-        'spa-imports-server packages/coc/src/server/spa/client/view.tsx -> ../../tasks/task-types',
-        'spa-node-package packages/coc/src/server/spa/client/view.tsx -> @plusplusoneplusplus/core',
+        'relative-cross-package packages/coc-dashboard/src/view.tsx -> ../../coc/src/server/tasks/task-types',
+        'spa-imports-server packages/coc-dashboard/src/view.tsx -> ../scripts/build-helper',
+        'spa-node-package packages/coc-dashboard/src/view.tsx -> @plusplusoneplusplus/core',
         'unexported-subpath packages/app/src/bad.ts -> @plusplusoneplusplus/core/internal',
     ]);
 });

@@ -5,7 +5,7 @@
  * range-selection e2e suite (chat-list-range-selection.spec.ts).
  *
  * Grouping keys (see the SPA grouping modules under
- * src/server/spa/client/react/features/chat/):
+ * packages/coc-dashboard/src/react/features/chat/):
  *   - Ralph:      process `metadata.ralph.{sessionId,phase,currentIteration}`.
  *   - For Each:   a persisted run (POST .../for-each-runs) whose child chats
  *                 carry `metadata.forEach.runId`. Without the run seed the

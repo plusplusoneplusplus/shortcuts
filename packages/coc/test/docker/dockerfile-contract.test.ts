@@ -152,7 +152,7 @@ describe('Dockerfile contract', () => {
 
     it('.dockerignore keeps the build lean without dropping build inputs', () => {
         const lines = dockerignore.split('\n').map((l) => l.trim());
-        for (const required of ['node_modules', 'packages/*/node_modules', 'packages/*/dist', '.git', '.github', 'packages/coc/src/server/spa/client/dist']) {
+        for (const required of ['node_modules', 'packages/*/node_modules', 'packages/*/dist', '.git', '.github']) {
             expect(lines).toContain(required);
         }
         // Build inputs: forge resources (bundled skills) and the per-package build scripts.

@@ -7,13 +7,13 @@ import path from 'node:path';
 let script: string;
 let css: string;
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
     const result = await build({
         stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
-            import { UnifiedTodoTab } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedTodoTab';
-            import { registerCloneBaseUrls } from './src/server/spa/client/react/repos/cloneRegistry';
+            import { UnifiedTodoTab } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedTodoTab';
+            import { registerCloneBaseUrls } from '../coc-dashboard/src/react/repos/cloneRegistry';
             const at = new Date().toISOString();
             const job = (id, kind, execution) => ({ processId: id, workspaceId: 'repo1', kind, execution,
                 title: id, sessionId: kind === 'ralph' ? 'session' : undefined,

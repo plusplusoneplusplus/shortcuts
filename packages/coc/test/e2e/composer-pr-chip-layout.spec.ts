@@ -8,14 +8,14 @@ import path from 'node:path';
 let script: string;
 let css: string;
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
     const result = await build({
         stdin: {
             resolveDir: process.cwd(), loader: 'tsx', contents: `
                 import React from 'react';
                 import { createRoot } from 'react-dom/client';
-                import { ComposerPrFoldRow } from './src/server/spa/client/react/features/chat/conversation/ComposerPrFoldRow';
-                import { ComposerPrChip } from './src/server/spa/client/react/features/chat/conversation/ComposerPrChip';
+                import { ComposerPrFoldRow } from '../coc-dashboard/src/react/features/chat/conversation/ComposerPrFoldRow';
+                import { ComposerPrChip } from '../coc-dashboard/src/react/features/chat/conversation/ComposerPrChip';
                 const ready = {
                     key: 'pr', repoId: 'ws', number: 850, state: 'ready',
                     pr: { number: 850, title: 'A pull request with a long title', status: 'merged',

@@ -1,10 +1,9 @@
 # Build context for the CoC server image (Dockerfile at repo root).
 # Keep .claude/ and packages/forge/resources/ — forge bundles skills from resources at build time.
-# Keep packages/*/scripts/ — they are build scripts (prebuild.mjs, build-client.mjs).
+# Keep packages/*/scripts/ — they are build scripts (prebuild.mjs, coc-dashboard's build.mjs).
 node_modules
 packages/*/node_modules
 packages/*/dist
-packages/coc/src/server/spa/client/dist
 packages/coc-desktop/release
 packages/coc-native/rust/target
 .git

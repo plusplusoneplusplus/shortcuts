@@ -386,16 +386,16 @@ jobs:
       - uses: ./.github/actions/node-deps
 
       # forge's `prebuild` builds coc-core, coc-native, coc-agent-sdk,
-      # and coc-workflow first. The SPA bundle resolves coc-client and the tiptap
-      # packages through their dist/ (tiptap-react and -embeds import -kit).
-      - name: Build the shared packages and the SPA bundle
+      # and coc-workflow first. The dashboard bundle resolves coc-client and the
+      # tiptap packages through their dist/ (tiptap-react and -embeds import -kit).
+      - name: Build the shared packages and the dashboard bundle
         run: |
           npm run build -w packages/forge
           npm run build -w packages/coc-client
           npm run build -w packages/tiptap-kit
           npm run build -w packages/tiptap-react
           npm run build -w packages/tiptap-embeds
-          npm run build:client -w packages/coc
+          npm run build -w packages/coc-dashboard
 
       # coc's vitest config aliases coc-client and coc-connector to src/, so
       # their dist/ stays out; coc-workflow is imported for real. The list is
@@ -408,7 +408,7 @@ jobs:
             packages/coc-agent-sdk/dist \
             packages/coc-workflow/dist \
             packages/forge/dist \
-            packages/coc/src/server/spa/client/dist
+            packages/coc-dashboard/dist
 
       - uses: actions/upload-artifact@v4
         with:
@@ -486,6 +486,11 @@ jobs:
             ${{ runner.temp }}/coc-test-${{ matrix.shard }}-samples
           if-no-files-found: warn
           retention-days: 7
+
+      # The dashboard suite (packages/coc-dashboard) shards the same way.
+      - name: Run dashboard tests (shard ${{ matrix.shard }}/5)
+        working-directory: packages/coc-dashboard
+        run: npm run test:run -- --shard=${{ matrix.shard }}/5
 
       - name: Run coc tests with coverage (shard ${{ matrix.shard }}/5)
         if: matrix.os == 'ubuntu-latest'

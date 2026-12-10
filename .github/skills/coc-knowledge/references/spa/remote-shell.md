@@ -177,7 +177,7 @@ predicate per section: `groupMatchesSearch` for clusters, `repoGroupMatchesSearc
 groups, name-match for the virtual scopes — OR-ed, with headers kept so results stay
 attributable. Icons and badges live in `scopePickerGlyphs.tsx` (inline SVG, never emoji).
 
-`test/spa/react/remote-shell/ScopePickerSheet.test.tsx` asserts model↔desktop-picker
+`packages/coc-dashboard/test/react/remote-shell/ScopePickerSheet.test.tsx` asserts model↔desktop-picker
 row parity, so a row added to one surface cannot silently skip the other.
 
 Row helpers `getServerName` / `isRepoOffline` / `shortPath` sit in

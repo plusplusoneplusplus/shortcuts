@@ -13,7 +13,7 @@ import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
 import { readFile } from 'node:fs/promises';
 
-const STRIP = './src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip.tsx';
+const STRIP = '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip.tsx';
 // Three pages: the Web group shows at most three tabs.
 const TITLES = ['Google', 'Search - Microsoft Bing and a much longer page title', 'YouTube'];
 
@@ -25,13 +25,13 @@ test.beforeAll(async () => {
         darkMode: 'class',
         corePlugins: { preflight: true },
     })]).process('@tailwind base; @tailwind components; @tailwind utilities;', { from: undefined })).css;
-    css += await readFile('./src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelTabs.css', 'utf8');
+    css += await readFile('../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelTabs.css', 'utf8');
     const bundle = await build({
         stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
             import { UnifiedPanelTabStrip } from '${STRIP}';
-            import { EMPTY_UNIFIED_PANEL, openTab, visibleTabs } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
+            import { EMPTY_UNIFIED_PANEL, openTab, visibleTabs } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
             let state = EMPTY_UNIFIED_PANEL;
             for (const label of ${JSON.stringify(TITLES)}) {
                 state = openTab(state, { kind: 'browser', ownerWorkspaceId: 'ws', chatId: 'chat', resourceId: label, label });

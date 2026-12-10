@@ -67,7 +67,7 @@ describe.skipIf(skip).each(engines)('%s browser-mode end-to-end relay', engine =
 
     it('activates /browser and opens, snapshots, types, clicks and reads through the real desktop with isolated owners', async () => {
         for (const file of ['../../dist/browser-control-command.js', '../../../coc/dist/server/executors/chat-turn-context-builder.js',
-            '../../../coc/src/server/spa/client/dist/bundle.css']) {
+            '../../../coc-dashboard/dist/bundle.css']) {
             expect(existsSync(path.join(here, file)), `Build packages before running e2e: ${file}`).toBe(true);
         }
         const directory = mkdtempSync(path.join(here, '../../.e2e-browser-workflow-'));

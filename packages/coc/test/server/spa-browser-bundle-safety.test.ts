@@ -9,7 +9,7 @@ import * as path from 'path';
 
 import { getClientBundle } from './spa-test-helpers';
 
-const CLIENT_REACT_DIR = path.resolve(__dirname, '..', '..', 'src', 'server', 'spa', 'client', 'react');
+const CLIENT_REACT_DIR = path.resolve(__dirname, '..', '..', '..', 'coc-dashboard', 'src', 'react');
 const AI_MENU_FILE = path.join(CLIENT_REACT_DIR, 'tasks', 'comments', 'AICommandMenu.tsx');
 const MARKDOWN_EDITOR_FILE = path.join(CLIENT_REACT_DIR, 'shared', 'MarkdownReviewEditor.tsx');
 const AI_COMMANDS_FILE = path.join(CLIENT_REACT_DIR, 'shared', 'ai-commands.ts');

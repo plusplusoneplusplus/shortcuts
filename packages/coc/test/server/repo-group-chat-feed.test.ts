@@ -25,8 +25,8 @@ import type { RepoGroupMember } from '../../src/server/workspaces/repo-group-wor
 import { registerRepoGroupRoutes } from '../../src/server/workspaces/repo-group-handler';
 import { createRequestHandler } from '../../src/server/router';
 import type { Route } from '../../src/server/types';
-import { getTaskTimestamp } from '../../src/server/spa/client/react/features/chat/task-group-grouping';
-import { allRepoGroupChatRows, appendRepoGroupChatFeedPage, buildRepoGroupChatFeedModel } from '../../src/server/spa/client/react/repos/repoGroupChatFeed';
+import { getTaskTimestamp } from '../../../coc-dashboard/src/react/features/chat/task-group-grouping';
+import { allRepoGroupChatRows, appendRepoGroupChatFeedPage, buildRepoGroupChatFeedModel } from '../../../coc-dashboard/src/react/repos/repoGroupChatFeed';
 import { serializeTaskSummary } from '../../src/server/routes/queue-shared';
 
 const GROUP = 'group-platform';
