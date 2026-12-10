@@ -1,11 +1,10 @@
 import type { CopilotSession } from '@github/copilot-sdk';
-import type { Tool } from './types';
+import { bareCocLlmToolName, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import { createRuntimeToolInventory, unavailableToolInventory, type RuntimeToolInventory } from './tool-inventory';
 
 /** Read the active session catalog, never the client-wide built-in catalog or MCP configuration. */
 export async function captureCopilotToolInventory(
     session: CopilotSession,
-    tools: readonly Tool<any>[],
     signal?: AbortSignal,
     timeoutMs = 5000,
 ): Promise<RuntimeToolInventory> {
@@ -29,14 +28,17 @@ export async function captureCopilotToolInventory(
             cancelled,
         ]);
         if (!Array.isArray(metadata?.tools) || signal?.aborted) return unavailableToolInventory('copilot');
-        const cocNames = new Set(tools.map(tool => tool.name));
-        return createRuntimeToolInventory('copilot', metadata.tools.map(tool => ({
-            name: tool.name,
-            source: tool.mcpServerName ? 'mcp' : cocNames.has(tool.name) ? 'coc' : 'builtin',
-            ...(tool.mcpServerName ? { serverName: tool.mcpServerName } : {}),
-            description: tool.description,
-            ...(tool.input_schema !== undefined ? { inputSchema: tool.input_schema } : {}),
-        })), [
+        return createRuntimeToolInventory('copilot', metadata.tools.map(tool => {
+            // CoC tools arrive through the coc_llm_tools MCP server; list them by bare name.
+            const isCoc = tool.mcpServerName === COC_LLM_TOOLS_MCP_SERVER_NAME;
+            return {
+                name: bareCocLlmToolName(tool.name, tool.mcpServerName, tool.mcpToolName),
+                source: isCoc ? 'coc' as const : tool.mcpServerName ? 'mcp' as const : 'builtin' as const,
+                ...(tool.mcpServerName && !isCoc ? { serverName: tool.mcpServerName } : {}),
+                description: tool.description,
+                ...(tool.input_schema !== undefined ? { inputSchema: tool.input_schema } : {}),
+            };
+        }), [
             { source: 'builtin', status: 'complete' },
             { source: 'coc', status: 'complete' },
             // Metadata describes initialized callable tools, but does not prove

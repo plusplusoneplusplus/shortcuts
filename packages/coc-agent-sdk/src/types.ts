@@ -122,12 +122,11 @@ export interface Tool<TArgs = unknown> {
 // ----------------------------------------------------------------------------
 // Compile-time drift guard
 // ----------------------------------------------------------------------------
-// Asserts the native tool contract above stays structurally interchangeable
-// with the Copilot SDK's, in both directions. The Copilot provider path assigns
-// the same `Tool[]` bundle straight to the SDK's `SessionConfig.tools` (see
-// request-runner.ts), so if the SDK's shape drifts — a field type changes or a
-// required field is added — one of these assertions fails its constraint and
-// the build breaks here, pointing at the exact contract to reconcile.
+// Asserts the tool contract above stays structurally interchangeable with the
+// Copilot SDK's, in both directions, so tool code written against either shape
+// keeps compiling. Every provider, Copilot included, now receives CoC tools over
+// MCP through `CocToolRuntime`, so no `Tool` reaches the SDK directly; if the
+// SDK's shape drifts, one of these assertions fails and points at the contract.
 // Type-only; emits no runtime code.
 type _Extends<A, B> = [A] extends [B] ? true : false;
 type _Assert<_T extends true> = never;
@@ -646,9 +645,9 @@ export interface SendMessageOptions {
     onBackgroundTasksChanged?: (tasks: import('./streaming-session').BackgroundTasksInfo) => void;
 
     /**
-     * Custom tools to register on the AI session.
-     * These are SDK-native tools (not MCP) — each tool has a name, optional
-     * description/parameters, and a handler function invoked by the AI.
+     * CoC's own tools for this turn. Each tool has a name, optional
+     * description/parameters, and a handler run in this process. Every provider
+     * exposes them to its agent as the `coc_llm_tools` MCP server.
      */
     tools?: Tool<any>[];
 

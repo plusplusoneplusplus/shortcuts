@@ -76,10 +76,10 @@ describe('Copilot runtime discovery', () => {
     it('initializes then reports effective built-in, CoC and MCP tools, including unused ones', async () => {
         const active = session([
             { name: 'read', description: 'Read', input_schema: { type: 'object' } },
-            { name: 'never_called', description: 'Available' },
+            { name: 'coc_llm_tools-never_called', mcpServerName: 'coc_llm_tools', mcpToolName: 'never_called', description: 'Available' },
             { name: 'remote_search', mcpServerName: 'search', description: 'Search', input_schema: { type: 'object' } },
         ]);
-        const inventory = await captureCopilotToolInventory(active as unknown as CopilotSession, [{ name: 'never_called' }, { name: 'filtered_out' }]);
+        const inventory = await captureCopilotToolInventory(active as unknown as CopilotSession);
         expect(active.rpc.tools.initializeAndValidate.mock.invocationCallOrder[0]).toBeLessThan(active.rpc.tools.getCurrentMetadata.mock.invocationCallOrder[0]);
         expect(inventory.tools.map(t => [t.name, t.source, t.serverName])).toEqual([
             ['read', 'builtin', undefined], ['never_called', 'coc', undefined], ['remote_search', 'mcp', 'search'],
@@ -90,7 +90,7 @@ describe('Copilot runtime discovery', () => {
 
     it('does not substitute configured tools when discovery is missing or uninitialized', async () => {
         for (const active of [{}, session(null)]) {
-            const inventory = await captureCopilotToolInventory(active as CopilotSession, [{ name: 'configured_only' }]);
+            const inventory = await captureCopilotToolInventory(active as CopilotSession);
             expect(inventory.tools).toEqual([]);
             expect(inventory.categories.every(c => c.status === 'unavailable')).toBe(true);
         }
@@ -99,7 +99,7 @@ describe('Copilot runtime discovery', () => {
     it('does not leak provider errors', async () => {
         const active = session([]);
         active.rpc.tools.initializeAndValidate.mockRejectedValue(new Error('Bearer secret connection command'));
-        const inventory = await captureCopilotToolInventory(active as unknown as CopilotSession, []);
+        const inventory = await captureCopilotToolInventory(active as unknown as CopilotSession);
         expect(JSON.stringify(inventory)).not.toContain('secret');
         expect(inventory.categories.every(c => c.status === 'unavailable')).toBe(true);
     });
@@ -109,7 +109,7 @@ describe('Copilot runtime discovery', () => {
         try {
             const active = session([]);
             active.rpc.tools.getCurrentMetadata.mockReturnValue(new Promise(() => {}));
-            const pending = captureCopilotToolInventory(active as unknown as CopilotSession, [], undefined, 100);
+            const pending = captureCopilotToolInventory(active as unknown as CopilotSession, undefined, 100);
             await vi.advanceTimersByTimeAsync(100);
             expect((await pending).tools).toEqual([]);
             expect(vi.getTimerCount()).toBe(0);
@@ -121,7 +121,7 @@ describe('Copilot runtime discovery', () => {
         active.rpc.tools.initializeAndValidate.mockReturnValue(new Promise(() => {}));
         const controller = new AbortController();
         const remove = vi.spyOn(controller.signal, 'removeEventListener');
-        const pending = captureCopilotToolInventory(active as unknown as CopilotSession, [], controller.signal);
+        const pending = captureCopilotToolInventory(active as unknown as CopilotSession, controller.signal);
         controller.abort();
         expect((await pending).categories.every(c => c.status === 'unavailable')).toBe(true);
         expect(remove).toHaveBeenCalledWith('abort', expect.any(Function));
@@ -133,7 +133,7 @@ describe('Copilot runtime discovery', () => {
             const active = session([]);
             let finish!: (value: unknown) => void;
             active.rpc.tools.initializeAndValidate.mockReturnValue(new Promise(resolve => { finish = resolve; }));
-            const pending = captureCopilotToolInventory(active as unknown as CopilotSession, [], undefined, 100);
+            const pending = captureCopilotToolInventory(active as unknown as CopilotSession, undefined, 100);
             await vi.advanceTimersByTimeAsync(100);
             expect((await pending).categories.every(c => c.status === 'unavailable')).toBe(true);
             finish({});

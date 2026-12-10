@@ -3,6 +3,7 @@ import type { CopilotClient } from '@github/copilot-sdk';
 import { RequestRunner } from '../../src/request-runner';
 import { SessionManager } from '../../src/session-manager';
 import { createMockSession } from '../helpers/mock-sdk';
+import { cocToolBridgeServer } from '../../src/llm-tools/bridge-server';
 
 describe('CoC canvas ownership', () => {
     it.each(['create', 'resume', 'fallback'] as const)(
@@ -37,9 +38,12 @@ describe('CoC canvas ownership', () => {
                 expect(config).not.toHaveProperty('requestExtensions');
                 expect(config).not.toHaveProperty('requestCanvasRenderer');
                 expect(config).not.toHaveProperty('enableConfigDiscovery');
-                expect(config.tools).toBe(tools);
+                expect(config).not.toHaveProperty('tools');
+                expect(Object.keys(config.mcpServers)).toEqual(['coc_llm_tools']);
+                expect(config.mcpServers.coc_llm_tools.tools).toEqual(['*']);
                 expect(config).not.toHaveProperty('excludedTools');
             }
+            expect(cocToolBridgeServer.activeCount).toBe(0);
         },
     );
 });

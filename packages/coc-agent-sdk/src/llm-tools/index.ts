@@ -1,9 +1,8 @@
 /**
  * Provider-neutral CoC LLM-tool runtime + MCP bridge wiring.
  *
- * This module adapts the existing Copilot SDK-native `Tool<any>[]` bundle into a
- * provider-neutral shape so the same CoC tools can be exposed to Codex and
- * Claude through MCP, not just to Copilot through native tools.
+ * This module adapts the `Tool<any>[]` bundle into a provider-neutral shape so
+ * every provider gets the same CoC tools through MCP.
  */
 
 export {

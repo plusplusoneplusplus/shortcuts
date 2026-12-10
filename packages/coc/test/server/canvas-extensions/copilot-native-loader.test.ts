@@ -120,7 +120,9 @@ describe('Copilot native canvas loader ownership', () => {
         return {
             model: 'fixture-model', onPermissionRequest: () => ({ kind: 'approved' }),
             provider: { type: 'openai', baseUrl, apiKey: 'fixture', wireApi: 'completions' },
-            availableTools: [...names, 'open_canvas', 'extensions_reload', 'extensions_manage'],
+            // CoC tools arrive over the coc_llm_tools MCP server (`mcp:*`); the bare names
+            // request Copilot's own canvas tools so tests can prove they stay off.
+            availableTools: ['mcp:*', ...names, 'open_canvas', 'extensions_reload', 'extensions_manage'],
             extensionSdkPath: path.resolve(path.dirname(executable), '..', '..', 'copilot-sdk'),
         };
     }
@@ -154,7 +156,9 @@ describe('Copilot native canvas loader ownership', () => {
             sessionId: 'recorded-session', disconnect: vi.fn(),
             rpc: { tools: {
                 initializeAndValidate: vi.fn(async () => ({})),
-                getCurrentMetadata: vi.fn(async () => ({ tools: recorded.cocOwned.map(name => ({ name })) })),
+                getCurrentMetadata: vi.fn(async () => ({ tools: recorded.cocOwned.map(name => (names.includes(name)
+                    ? { name: `coc_llm_tools-${name}`, mcpServerName: 'coc_llm_tools', mcpToolName: name }
+                    : { name })) })),
             } },
             sendAndWait: vi.fn(async () => {
                 for (const action of actions) {
@@ -169,7 +173,8 @@ describe('Copilot native canvas loader ownership', () => {
                 expect(config).not.toHaveProperty('requestExtensions');
                 expect(config).not.toHaveProperty('requestCanvasRenderer');
                 expect(config).not.toHaveProperty('enableConfigDiscovery');
-                expect(config.tools).toBe(tools);
+                expect(config).not.toHaveProperty('tools');
+                expect(Object.keys(config.mcpServers ?? {})).toEqual(['coc_llm_tools']);
                 return session;
             }),
             stop: vi.fn(),
@@ -201,7 +206,7 @@ describe('Copilot native canvas loader ownership', () => {
                     message: action ? {
                         role: 'assistant', content: null,
                         tool_calls: [{ id: `call_${requests}`, type: 'function', function: {
-                            name: action.name, arguments: JSON.stringify(action.arguments),
+                            name: `coc_llm_tools-${action.name}`, arguments: JSON.stringify(action.arguments),
                         } }],
                     } : { role: 'assistant', content: 'Canvas ready' },
                 }],
@@ -217,6 +222,8 @@ describe('Copilot native canvas loader ownership', () => {
             vi.spyOn(client, 'createSession').mockImplementation(config => create({
                 ...sessionConfig(`http://127.0.0.1:${address.port}/v1`), ...config,
             }));
+            // Run the compiled bridge; the source tree has no bridge.js next to mcp-config.ts.
+            vi.stubEnv('COC_LLM_TOOLS_BRIDGE_PATH', path.resolve('../coc-agent-sdk/dist/llm-tools/bridge.js'));
             let inventorySeen = false;
             const runner = new RequestRunner(async () => ({ available: true }), async () => client, new SessionManager());
             const result = await runner.send({
@@ -235,7 +242,7 @@ describe('Copilot native canvas loader ownership', () => {
             expect(inventorySeen).toBe(true);
             expect(requests).toBe(5);
             for (const advertised of modelTools) {
-                for (const name of names) expect(advertised.filter(tool => tool === name)).toHaveLength(1);
+                for (const name of names) expect(advertised.filter(tool => tool === `coc_llm_tools-${name}`)).toHaveLength(1);
                 expect(advertised.some(name => name.startsWith('extensions_') || name === 'open_canvas')).toBe(false);
             }
             expect(startHost).toHaveBeenCalledOnce();
