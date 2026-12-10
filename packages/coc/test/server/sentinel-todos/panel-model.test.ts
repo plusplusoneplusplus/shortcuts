@@ -11,19 +11,21 @@ import {
     SENTINEL_TODO_PRIORITIES,
     SENTINEL_TODO_PRIORITY_LABELS,
     sentinelTodoJobStateLabel,
-    sentinelTodoDisplayStatus,
     sentinelTodoDependencyChain,
     sentinelTodoFoldNotes,
     sentinelTodoLineCount,
-    sentinelTodoPriority,
     sentinelTodoReviewLabel,
     sentinelTodoSaveError,
-    sentinelTodoSections,
-    sentinelTodoType,
     sentinelTodoStatusReason,
     sentinelTodoTabInput,
     shouldAutoOpenSentinelTodoTab,
 } from '../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/sentinelTodoPanelModel';
+import {
+    sentinelTodoDisplayStatus,
+    sentinelTodoPriority,
+    sentinelTodoSections,
+    sentinelTodoType,
+} from '@plusplusoneplusplus/coc-client';
 import {
     EMPTY_UNIFIED_PANEL,
     activateTab,
@@ -35,7 +37,7 @@ import {
 } from '../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import { canvasPageInput, notesPageInput, openCocPageTab } from '../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedBrowserTabs';
 import { openMenuActions } from '../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelOpenMenuModel';
-import { sentinelTodoRecentPage } from '../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/sentinelTodoStatusModel';
+import { sentinelTodoRecentPage } from '@plusplusoneplusplus/coc-client';
 
 let seq = 0;
 function item(overrides: Partial<SentinelTodoItem> = {}): SentinelTodoItem {

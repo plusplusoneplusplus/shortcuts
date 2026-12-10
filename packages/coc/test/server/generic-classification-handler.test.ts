@@ -16,7 +16,7 @@ import * as http from 'http';
 import { registerGenericClassificationRoutes } from '../../src/server/repos/generic-classification-handler';
 import { writeClassification, writePending } from '../../src/server/repos/classification-store';
 import type { Route } from '../../src/server/types';
-import type { DiffClassificationResult } from '../../src/server/spa/client/react/features/pull-requests/classification-types';
+import type { DiffClassificationResult } from '@plusplusoneplusplus/coc-client';
 
 // ── Minimal fake bridge ──────────────────────────────────────────────────────
 

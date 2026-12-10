@@ -18,10 +18,7 @@
  * original input order is preserved as the final tiebreaker (stable sort).
  */
 
-import type {
-    HunkCategory,
-    HunkIntensity,
-} from '../../pull-requests/classification-types';
+import type { HunkCategory, HunkIntensity } from '@plusplusoneplusplus/coc-client';
 import type { FileChange } from './FileTree';
 
 export interface FileBadgeLike {

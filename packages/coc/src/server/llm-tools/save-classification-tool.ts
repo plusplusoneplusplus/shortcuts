@@ -11,7 +11,7 @@
 
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { HunkClassification } from '../spa/client/react/features/pull-requests/classification-types';
+import type { HunkClassification } from '@plusplusoneplusplus/coc-client';
 import type { PullRequestStorageScopeInput } from '../repos/pr-origin-scope';
 import {
     validateClassificationResult,

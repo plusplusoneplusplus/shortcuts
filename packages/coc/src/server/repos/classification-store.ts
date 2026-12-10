@@ -27,7 +27,7 @@ import type {
     HunkCategory,
     HunkClassification,
     HunkIntensity,
-} from '../spa/client/react/features/pull-requests/classification-types';
+} from '@plusplusoneplusplus/coc-client';
 
 // ============================================================================
 // Types

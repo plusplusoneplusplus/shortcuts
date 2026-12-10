@@ -6,11 +6,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    classificationPriority,
-    pickDominantClassification,
-} from '../../../../src/server/spa/client/react/features/pull-requests/classification-types';
-import type { HunkClassification } from '../../../../src/server/spa/client/react/features/pull-requests/classification-types';
+import { classificationPriority, pickDominantClassification } from '@plusplusoneplusplus/coc-client';
+import type { HunkClassification } from '@plusplusoneplusplus/coc-client';
 
 function c(
     category: HunkClassification['category'],

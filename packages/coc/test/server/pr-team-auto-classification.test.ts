@@ -13,7 +13,7 @@ import {
     TEAM_PR_AUTO_CLASSIFICATION_ENQUEUE_LIMIT,
     type TeamAutoClassifiablePullRequest,
 } from '../../src/server/repos/pr-team-auto-classification';
-import type { DiffClassificationResult } from '../../src/server/spa/client/react/features/pull-requests/classification-types';
+import type { DiffClassificationResult } from '@plusplusoneplusplus/coc-client';
 
 const WORKSPACE_ID = 'ws-1';
 const REPO_ID = 'repo-1';

@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createSaveClassificationTool } from '../../../src/server/llm-tools/save-classification-tool';
 import { readClassification } from '../../../src/server/repos/classification-store';
-import type { HunkClassification } from '../../../src/server/spa/client/react/features/pull-requests/classification-types';
+import type { HunkClassification } from '@plusplusoneplusplus/coc-client';
 
 function makeTempDir(): string {
     return fs.mkdtempSync(path.join(os.tmpdir(), 'save-classification-test-'));

@@ -10,7 +10,7 @@ import {
     type FileBadgeLike,
 } from '../../../../src/server/spa/client/react/features/git/diff/prPopoutPriority';
 import type { FileChange } from '../../../../src/server/spa/client/react/features/git/diff/FileTree';
-import type { HunkCategory } from '../../../../src/server/spa/client/react/features/pull-requests/classification-types';
+import type { HunkCategory } from '@plusplusoneplusplus/coc-client';
 
 function file(path: string, status = 'M'): FileChange {
     return { path, status };
