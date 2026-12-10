@@ -30,8 +30,7 @@ export interface TurnActionStore {
 // Route registration
 // ============================================================================
 
-export function registerTurnActionRoutes(routes: Route[], store: TurnActionStore, getWsServer?: () => ProcessWebSocketServer,
-    chatHistoryPagingEnabled: () => boolean = () => false): void {
+export function registerTurnActionRoutes(routes: Route[], store: TurnActionStore, getWsServer?: () => ProcessWebSocketServer): void {
     // PATCH /api/processes/:id/turns/:turnIndex/pin — toggle pin state
     routes.push({
         method: 'PATCH',
@@ -93,11 +92,8 @@ export function registerTurnActionRoutes(routes: Route[], store: TurnActionStore
         handler: async (_req, res, match) => {
             let processId = decodeURIComponent(match![1]);
             const workspaceId = parseQueryParams(_req.url || '/').workspaceId;
-            const history = chatHistoryPagingEnabled() && store.getProcessHistory
-                ? await readChatHistory({ getProcessHistory: store.getProcessHistory.bind(store) }, processId, workspaceId, { limit: 1 })
-                : undefined;
-            const proc = chatHistoryPagingEnabled()
-                ? history?.process
+            const proc = store.getProcessHistory
+                ? (await readChatHistory({ getProcessHistory: store.getProcessHistory.bind(store) }, processId, workspaceId, { limit: 1 }))?.process
                 : await store.getProcess(processId);
             if (!proc) return handleAPIError(res, notFound('Process'));
             processId = proc.id;

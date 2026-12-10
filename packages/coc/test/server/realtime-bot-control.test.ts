@@ -226,7 +226,9 @@ describe('bot control realtime read boundary', () => {
         await add('teams', { conversationTurns: [] });
         expect((await snapshot()).frames[0].data).toMatchObject({ turns: [], botControl: presentation('teams') });
         enabled = false;
-        expect((await snapshot()).frames.some(frame => frame.event === 'conversation-snapshot')).toBe(false);
+        const empty = (await snapshot()).frames.find(frame => frame.event === 'conversation-snapshot');
+        expect(empty?.data).toMatchObject({ turns: [] });
+        expect(empty?.data).not.toHaveProperty('botControl');
     });
 
     it.each([

@@ -44,7 +44,7 @@ describe('owner-scoped preview HTTP contract', () => {
         registerApiProcessRoutes({ routes, store, getLiveFeatureFlags: () => ({
             excalidrawEnabled: false, canvasEnabled: false, kustoEnabled: false,
             chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
-            chatHistoryPagingEnabled: true, defaultChatStyle: 'default',
+            defaultChatStyle: 'default',
         }), bridge: {
             executeFollowUp: vi.fn(), isSessionAlive: vi.fn(), cancelProcess: vi.fn(),
             getTask: id => id === 'pending' ? { id, repoId: 'owner', type: 'chat', status: 'queued', payload: { prompt: 'Private queued prompt', workspaceId: 'owner' }, createdAt: at } as any : undefined,
