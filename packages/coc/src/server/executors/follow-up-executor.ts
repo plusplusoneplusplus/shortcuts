@@ -226,6 +226,24 @@ export class FollowUpExecutor extends ChatBaseExecutor {
         return true;
     }
 
+    /**
+     * Keep `metadata.reasoningEffort` on the effort this turn actually runs with,
+     * the same way `metadata.model` tracks the latest model. The follow-up
+     * composer restores its effort from it when the chat is reopened, so without
+     * this it fell back to the first turn's effort. Re-reads the process so
+     * concurrent metadata writes are preserved.
+     */
+    private async persistTurnReasoningEffort(processId: string, effort: string | undefined): Promise<void> {
+        const current = await this.store.getProcess(processId);
+        if (!current) return;
+        const recorded = current.metadata?.reasoningEffort;
+        if ((recorded ?? undefined) === (effort ?? undefined)) return;
+        const metadata: Record<string, unknown> = { type: current.metadata?.type ?? 'chat', ...(current.metadata ?? {}) };
+        if (effort) metadata.reasoningEffort = effort;
+        else delete metadata.reasoningEffort;
+        await this.store.updateProcess(processId, { metadata: metadata as typeof current.metadata });
+    }
+
     protected async buildModeOptions(
         _task: QueuedTask,
         _prompt: string,
@@ -692,6 +710,9 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 }),
             });
             this.recordSentinelRefrainDefaults(processId, sessionProvider, policy.resolvedModel, policy.reasoningEffort);
+            await this.persistTurnReasoningEffort(processId, policy.reasoningEffort).catch((err: unknown) => {
+                logger.debug(LogCategory.AI, `[FollowUp] Failed to record reasoning effort for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
+            });
 
             await this.assertChatImageModel(sessionProvider, followUpAiService, policy.modelId, attachments);
             imagesAccepted = true;
