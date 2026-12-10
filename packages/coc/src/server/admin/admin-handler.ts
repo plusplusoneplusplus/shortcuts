@@ -31,20 +31,14 @@ export type { AdminConfigFunctions, AdminRouteOptions } from './admin-route-type
 export type { BuiltInPrompt } from './admin-prompt-catalog';
 export { getBuiltInPrompts, getPromptsWithOverrides, validatePromptOverride } from './admin-prompt-catalog';
 export {
-    directoryImportTokenManager,
     generateImportToken,
-    generateMigrateToken,
     generateWipeToken,
     importTokenManager,
-    migrateTokenManager,
-    resetDirectoryImportToken,
     resetImportToken,
-    resetMigrateToken,
     resetWipeToken,
     TOKEN_EXPIRY_MS,
     TokenManager,
     validateImportToken,
-    validateMigrateToken,
     validateWipeToken,
     wipeTokenManager,
 } from './token-manager';

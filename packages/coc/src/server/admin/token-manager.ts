@@ -60,8 +60,6 @@ export class TokenManager {
 // Legacy exported singleton managers, preserved for backward compatibility.
 export const wipeTokenManager = new TokenManager();
 export const importTokenManager = new TokenManager();
-export const migrateTokenManager = new TokenManager();
-export const directoryImportTokenManager = new TokenManager();
 
 // Thin wrappers preserving the original exported API
 export function generateWipeToken() { return wipeTokenManager.generate(); }
@@ -72,8 +70,3 @@ export function generateImportToken() { return importTokenManager.generate(); }
 export function validateImportToken(token: string) { return importTokenManager.validate(token); }
 export function resetImportToken() { importTokenManager.reset(); }
 
-export function generateMigrateToken() { return migrateTokenManager.generate(); }
-export function validateMigrateToken(token: string) { return migrateTokenManager.validate(token); }
-export function resetMigrateToken() { migrateTokenManager.reset(); }
-
-export function resetDirectoryImportToken() { directoryImportTokenManager.reset(); }

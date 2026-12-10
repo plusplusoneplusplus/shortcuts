@@ -9,7 +9,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace, seedProcess, seedQueueTask, request } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import {
@@ -930,10 +930,10 @@ test.describe('Sub-tab Badges', () => {
         await expect(page.locator('#repo-sub-tab-content')).toBeVisible();
     });
 
-    test('tasks count badge appears when repo has tasks', async ({ page, serverUrl }) => {
+    test('tasks count badge appears when repo has tasks', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-tasks-badge-'));
         const repoDir = createRepoFixture(tmpDir);
-        createTasksFixture(repoDir);
+        createTasksFixture(getTaskRoot(dataDir, 'ws-badge-tasks'));
 
         try {
             await seedWorkspace(serverUrl, 'ws-badge-tasks', 'badge-tasks-repo', repoDir);

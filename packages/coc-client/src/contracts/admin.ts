@@ -465,60 +465,6 @@ export interface AdminStorageStatusResponse {
   dbPath?: string;
 }
 
-export interface AdminStorageScanRequest {
-  path: string;
-}
-
-export interface AdminStorageMatchedWorkspace {
-  workspaceId: string;
-  activeCount: number;
-  archivedCount: number;
-  archivedBuckets: string[];
-  registeredName: string;
-  registeredRootPath: string;
-}
-
-export interface AdminStorageUnmatchedWorkspace {
-  workspaceId: string;
-  activeCount: number;
-  archivedCount: number;
-}
-
-export interface AdminStorageDirectoryMatchResult {
-  matched: AdminStorageMatchedWorkspace[];
-  unmatched: AdminStorageUnmatchedWorkspace[];
-  totalProcesses: number;
-  totalMatchedProcesses: number;
-}
-
-export interface AdminStorageMigrationStreamOptions {
-  token: string;
-  skipValidation?: boolean;
-  signal?: AbortSignal;
-}
-
-export interface AdminStorageDirectoryImportStreamOptions {
-  token: string;
-  path: string;
-  signal?: AbortSignal;
-}
-
-export interface AdminStorageDirectoryImportSummary {
-  imported: number;
-  skipped: number;
-  failed: number;
-  perWorkspace: Array<{
-    workspaceId: string;
-    name: string;
-    imported: number;
-    skipped: number;
-  }>;
-}
-
-export interface AdminStorageCancelMigrationResponse {
-  success: boolean;
-}
-
 // ── Agent Providers types ──────────────────────────────────────────
 
 /** Wire-format identifier for an AI agent provider. */

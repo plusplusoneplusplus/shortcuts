@@ -11,7 +11,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
@@ -33,10 +33,11 @@ async function setupRepoForPrefs(
     page: import('@playwright/test').Page,
     serverUrl: string,
     tmpDir: string,
+    dataDir: string,
     wsId = 'ws-prefs',
 ): Promise<string> {
     const repoDir = createRepoFixture(tmpDir);
-    createTasksFixture(repoDir);
+    createTasksFixture(getTaskRoot(dataDir, wsId));
     createPromptFixtures(repoDir);
 
     await seedWorkspace(serverUrl, wsId, 'prefs-repo', repoDir);
@@ -156,10 +157,10 @@ test.describe('Preferences (007)', () => {
         );
     });
 
-    test('7P.1 model picker shows no override and lists provider models by default', async ({ page, serverUrl }) => {
+    test('7P.1 model picker shows no override and lists provider models by default', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
-            await setupRepoForPrefs(page, serverUrl, tmpDir);
+            await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
             await openFollowPromptDialog(page);
             const scope = runSkillScope(page);
@@ -181,10 +182,10 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.2 selecting a model in Run Skill updates the model chip', async ({ page, serverUrl }) => {
+    test('7P.2 selecting a model in Run Skill updates the model chip', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
-            await setupRepoForPrefs(page, serverUrl, tmpDir);
+            await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
             await openFollowPromptDialog(page);
             const scope = runSkillScope(page);
 
@@ -197,10 +198,10 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.3 selecting a model in Update Document updates the model chip', async ({ page, serverUrl }) => {
+    test('7P.3 selecting a model in Update Document updates the model chip', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
-            await setupRepoForPrefs(page, serverUrl, tmpDir);
+            await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
             await openUpdateDocumentDialog(page);
             const scope = updateDocScope(page);
 
@@ -213,10 +214,10 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.4 selecting a provider in Run Skill persists lastChatProvider to server', async ({ page, serverUrl }) => {
+    test('7P.4 selecting a provider in Run Skill persists lastChatProvider to server', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
-            await setupRepoForPrefs(page, serverUrl, tmpDir);
+            await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
             await openFollowPromptDialog(page);
             const scope = runSkillScope(page);
 
@@ -233,10 +234,10 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.5 persisted provider preference is applied to Run Skill dialog on open', async ({ page, serverUrl }) => {
+    test('7P.5 persisted provider preference is applied to Run Skill dialog on open', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
-            await setupRepoForPrefs(page, serverUrl, tmpDir);
+            await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
             // Pre-set provider preference via per-workspace API.
             await page.request.patch(`${serverUrl}/api/workspaces/ws-prefs/preferences`, {
@@ -257,10 +258,10 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.6 provider preference syncs across dialogs within same page', async ({ page, serverUrl }) => {
+    test('7P.6 provider preference syncs across dialogs within same page', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
-            await setupRepoForPrefs(page, serverUrl, tmpDir);
+            await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
             // Switch provider in Run Skill (persists to server).
             await openFollowPromptDialog(page);
@@ -277,10 +278,10 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.7 provider preference survives page reload', async ({ page, serverUrl }) => {
+    test('7P.7 provider preference survives page reload', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
-            await setupRepoForPrefs(page, serverUrl, tmpDir);
+            await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
             // Set provider via Run Skill dialog.
             await openFollowPromptDialog(page);
@@ -302,10 +303,10 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.8 clearing a model override returns the chip to the default', async ({ page, serverUrl }) => {
+    test('7P.8 clearing a model override returns the chip to the default', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
-            await setupRepoForPrefs(page, serverUrl, tmpDir);
+            await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
             await openFollowPromptDialog(page);
             const scope = runSkillScope(page);
 
@@ -327,10 +328,10 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.9 lastSkills preference persistence and restoration', async ({ page, serverUrl }) => {
+    test('7P.9 lastSkills preference persistence and restoration', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
-            await setupRepoForPrefs(page, serverUrl, tmpDir);
+            await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
             // Pre-set lastSkills via per-workspace API
             await page.request.patch(`${serverUrl}/api/workspaces/ws-prefs/preferences`, {
@@ -346,12 +347,12 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.10 workspace selector change loads skills for new workspace', async ({ page, serverUrl }) => {
+    test('7P.10 workspace selector change loads skills for new workspace', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
             // Create first workspace with skills
             const repoDir1 = createRepoFixture(path.join(tmpDir, 'repo1'));
-            createTasksFixture(repoDir1);
+            createTasksFixture(getTaskRoot(dataDir, 'ws-prefs'));
             createPromptFixtures(repoDir1);
 
             // Add a skill to first workspace
@@ -366,7 +367,7 @@ test.describe('Preferences (007)', () => {
 
             // Create second workspace with a different skill
             const repoDir2 = createRepoFixture(path.join(tmpDir, 'repo2'));
-            createTasksFixture(repoDir2);
+            createTasksFixture(getTaskRoot(dataDir, 'ws-prefs-2'));
             const skill2Dir = path.join(repoDir2, '.github', 'skills', 'review');
             fs.mkdirSync(skill2Dir, { recursive: true });
             fs.writeFileSync(
@@ -410,10 +411,10 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.11 depth and effort preference persistence', async ({ page, serverUrl }) => {
+    test('7P.11 depth and effort preference persistence', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
-            await setupRepoForPrefs(page, serverUrl, tmpDir);
+            await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
             // Set depth and effort preferences via API
             await page.request.patch(`${serverUrl}/api/workspaces/ws-prefs/preferences`, {
@@ -430,10 +431,10 @@ test.describe('Preferences (007)', () => {
         }
     });
 
-    test('7P.12 per-mode model preferences strip legacy plan mode', async ({ page, serverUrl }) => {
+    test('7P.12 per-mode model preferences strip legacy plan mode', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prefs-'));
         try {
-            await setupRepoForPrefs(page, serverUrl, tmpDir);
+            await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
             // Set per-mode models via API; legacy Plan is accepted but not re-exposed.
             await page.request.patch(`${serverUrl}/api/workspaces/ws-prefs/preferences`, {

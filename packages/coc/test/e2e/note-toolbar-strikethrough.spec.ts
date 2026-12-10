@@ -12,7 +12,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
@@ -54,12 +54,12 @@ async function openTaskInEditor(
 
 test.describe('Note Editor Toolbar — Strikethrough regression', () => {
 
-    test('compact skill and zoom controls fit one row and wrap without clipping in a narrow editor', async ({ page, serverUrl }, testInfo) => {
+    test('compact skill and zoom controls fit one row and wrap without clipping in a narrow editor', async ({ page, serverUrl, dataDir }, testInfo) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-toolbar-'));
         try {
             await page.setViewportSize({ width: 1600, height: 900 });
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, WS_ID));
             await mockTasksContent(page, 'Keep the editor selection.');
             await openTaskInEditor(page, serverUrl, repoDir);
             const toolbar = page.getByTestId('note-editor-toolbar');
@@ -124,7 +124,7 @@ test.describe('Note Editor Toolbar — Strikethrough regression', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-strike-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, WS_ID));
             await mockTasksContent(page, '# Test Note\n\nHello world for strikethrough test.');
 
             await openTaskInEditor(page, serverUrl, repoDir);
@@ -158,7 +158,7 @@ test.describe('Note Editor Toolbar — Strikethrough regression', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-strike-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, WS_ID));
             await mockTasksContent(page, '# Toolbar\n\nClick the button to strike.');
 
             await openTaskInEditor(page, serverUrl, repoDir);
@@ -199,7 +199,7 @@ test.describe('Note Editor Toolbar — Strikethrough regression', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-strike-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, WS_ID));
             await mockTasksContent(page, 'Apply both bold and strike.');
 
             await openTaskInEditor(page, serverUrl, repoDir);
@@ -244,7 +244,7 @@ test.describe('Note Editor Toolbar — Strikethrough regression', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-strike-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, WS_ID));
             // Use only a paragraph (no heading) to avoid multi-node selection issues
             await mockTasksContent(page, 'Strike on then off.');
 

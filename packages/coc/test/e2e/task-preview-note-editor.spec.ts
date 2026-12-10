@@ -16,7 +16,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
@@ -60,7 +60,7 @@ test.describe('TaskPreview — NoteEditor swap (011)', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-tp-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, 'ws-tp-1'));
 
             let tasksApiCalled = false;
             await mockTasksContent(page, '# Task A\n\nRoot-level pending task.', () => {
@@ -95,7 +95,7 @@ test.describe('TaskPreview — NoteEditor swap (011)', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-tp-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, 'ws-tp-2'));
 
             let notesApiCalled = false;
             await page.route('**/api/workspaces/*/notes/content*', (route) => {
@@ -125,7 +125,7 @@ test.describe('TaskPreview — NoteEditor swap (011)', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-tp-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, 'ws-tp-3'));
             await mockTasksContent(page, '# Task A\n\nClose-button test.');
 
             await setupTasksTab(page, serverUrl, 'ws-tp-3', repoDir);
@@ -154,7 +154,7 @@ test.describe('TaskPreview — NoteEditor swap (011)', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-tp-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, 'ws-tp-4'));
             await mockTasksContent(page, '# Feature Plan\n\nPlanning document.');
 
             await setupTasksTab(page, serverUrl, 'ws-tp-4', repoDir);
@@ -181,7 +181,7 @@ test.describe('TaskPreview — NoteEditor swap (011)', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-tp-'));
         try {
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, 'ws-tp-5'));
 
             // Return distinct content per file so we can distinguish them
             let callCount = 0;

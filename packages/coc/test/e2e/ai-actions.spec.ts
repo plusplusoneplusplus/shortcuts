@@ -11,7 +11,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace, request } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
@@ -64,10 +64,11 @@ async function setupRepoWithAIActions(
     page: import('@playwright/test').Page,
     serverUrl: string,
     tmpDir: string,
+    dataDir: string,
     wsId = 'ws-ai-actions',
 ): Promise<string> {
     const repoDir = createRepoFixture(tmpDir);
-    createTasksFixture(repoDir);
+    createTasksFixture(getTaskRoot(dataDir, wsId));
     createPromptAndSkillFixtures(repoDir);
 
     await seedWorkspace(serverUrl, wsId, 'ai-actions-repo', repoDir);
@@ -82,10 +83,10 @@ async function setupRepoWithAIActions(
 
 test.describe('AI Actions (007)', () => {
 
-    test('7.1 right-click file row shows AI actions in context menu', async ({ page, serverUrl }) => {
+    test('7.1 right-click file row shows AI actions in context menu', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir);
+            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             const fileRow = page.locator('.miller-file-row').first();
             await expect(fileRow).toBeVisible();
@@ -100,10 +101,10 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.2 Run Skill via context menu opens submenu with skills', async ({ page, serverUrl }) => {
+    test('7.2 Run Skill via context menu opens submenu with skills', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir);
+            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             const fileRow = page.locator('.miller-file-row').first();
             await fileRow.click({ button: 'right' });
@@ -123,10 +124,10 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.3 Run Skill enqueues task when skill item clicked', async ({ page, serverUrl, mockAI }) => {
+    test('7.3 Run Skill enqueues task when skill item clicked', async ({ page, serverUrl, mockAI, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir);
+            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             // Capture the queue POST response to extract the task ID for mock AI verification
             const queueResponsePromise = page.waitForResponse(res =>
@@ -184,10 +185,10 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.4 Update Document via context menu opens modal with instruction textarea', async ({ page, serverUrl }) => {
+    test('7.4 Update Document via context menu opens modal with instruction textarea', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir);
+            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             const fileRow = page.locator('.miller-file-row').first();
             await fileRow.click({ button: 'right' });
@@ -212,10 +213,10 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.5 Update Document submits instruction and enqueues task', async ({ page, serverUrl, mockAI }) => {
+    test('7.5 Update Document submits instruction and enqueues task', async ({ page, serverUrl, mockAI, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir);
+            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             // Capture queue POST response to extract task ID for mock AI verification
             const queueResponsePromise = page.waitForResponse(res =>
@@ -273,10 +274,10 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.6 Update Document cancel closes modal without API call', async ({ page, serverUrl }) => {
+    test('7.6 Update Document cancel closes modal without API call', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir);
+            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             const fileRow = page.locator('.miller-file-row').first();
             await fileRow.click({ button: 'right' });
@@ -295,10 +296,10 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.7 Update Document close button dismisses modal', async ({ page, serverUrl }) => {
+    test('7.7 Update Document close button dismisses modal', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir);
+            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             const fileRow = page.locator('.miller-file-row').first();
             await fileRow.click({ button: 'right' });
@@ -315,10 +316,10 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.8 Run Skill close button dismisses submenu', async ({ page, serverUrl }) => {
+    test('7.8 Run Skill close button dismisses submenu', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir);
+            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             const fileRow = page.locator('.miller-file-row').first();
             await fileRow.click({ button: 'right' });
@@ -336,10 +337,10 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.9 Additional Info field included in Run Skill payload', async ({ page, serverUrl }) => {
+    test('7.9 Additional Info field included in Run Skill payload', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir);
+            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             const queueResponsePromise = page.waitForResponse(res =>
                 res.url().includes('/api/queue') &&
@@ -379,12 +380,12 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.10 Multi-skill selection and submission', async ({ page, serverUrl }) => {
+    test('7.10 Multi-skill selection and submission', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
             // Create repo with two skills
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, 'ws-multi-skill'));
             createPromptAndSkillFixtures(repoDir);
 
             // Add a second skill
@@ -440,12 +441,12 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.13 No-skills empty state in Run Skill dialog', async ({ page, serverUrl }) => {
+    test('7.13 No-skills empty state in Run Skill dialog', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
             // Create a repo without any .github/skills/ directory
             const repoDir = createRepoFixture(tmpDir);
-            createTasksFixture(repoDir);
+            createTasksFixture(getTaskRoot(dataDir, 'ws-no-skills'));
             // Deliberately NOT calling createPromptAndSkillFixtures
 
             await seedWorkspace(serverUrl, 'ws-no-skills', 'no-skills-repo', repoDir);
@@ -475,10 +476,10 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.14 Ctrl+Enter keyboard shortcut submits Update Document', async ({ page, serverUrl }) => {
+    test('7.14 Ctrl+Enter keyboard shortcut submits Update Document', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir);
+            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             const queueResponsePromise = page.waitForResponse(res =>
                 res.url().includes('/api/queue') &&
@@ -511,10 +512,10 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.15 Update Document submit disabled when prompt is empty/whitespace', async ({ page, serverUrl }) => {
+    test('7.15 Update Document submit disabled when prompt is empty/whitespace', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir);
+            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             const fileRow = page.locator('.miller-file-row').first();
             await fileRow.click({ button: 'right' });
@@ -542,10 +543,10 @@ test.describe('AI Actions (007)', () => {
         }
     });
 
-    test('7.16 Folder context menu does not show AI action items', async ({ page, serverUrl }) => {
+    test('7.16 Folder context menu does not show AI action items', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ai-'));
         try {
-            await setupRepoWithAIActions(page, serverUrl, tmpDir);
+            await setupRepoWithAIActions(page, serverUrl, tmpDir, dataDir);
 
             // Find a folder row (backlog/ or archive/ from createTasksFixture)
             const folderRow = page.locator('[data-testid^="task-tree-item-"]').filter({ hasText: '📁' }).first();

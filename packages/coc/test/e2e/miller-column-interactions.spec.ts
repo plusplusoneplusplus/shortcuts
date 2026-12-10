@@ -9,7 +9,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { test, expect, safeRmSync } from './fixtures/server-fixture';
+import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { createRepoFixture, createTasksWithEmptyFolderFixture } from './fixtures/repo-fixtures';
@@ -18,10 +18,11 @@ async function setupRepoWithTasks(
     page: import('@playwright/test').Page,
     serverUrl: string,
     tmpDir: string,
+    dataDir: string,
     wsId = 'ws-interact',
 ): Promise<string> {
     const repoDir = createRepoFixture(tmpDir);
-    createTasksWithEmptyFolderFixture(repoDir);
+    createTasksWithEmptyFolderFixture(getTaskRoot(dataDir, wsId));
 
     await seedWorkspace(serverUrl, wsId, 'interact-repo', repoDir);
 
@@ -35,10 +36,10 @@ async function setupRepoWithTasks(
 
 test.describe('Miller Column Interactions', () => {
 
-    test('file double-click dispatches coc-open-markdown-review event', async ({ page, serverUrl }) => {
+    test('file double-click dispatches coc-open-markdown-review event', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-interact-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Set up a listener for the custom event before double-clicking
             await page.evaluate(() => {
@@ -62,10 +63,10 @@ test.describe('Miller Column Interactions', () => {
         }
     });
 
-    test('folder right-click opens context menu with expected actions', async ({ page, serverUrl }) => {
+    test('folder right-click opens context menu with expected actions', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-interact-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Right-click the backlog folder
             await page.locator('[data-testid="task-tree-item-backlog"]').click({ button: 'right' });
@@ -82,10 +83,10 @@ test.describe('Miller Column Interactions', () => {
         }
     });
 
-    test('file right-click opens context menu with expected actions', async ({ page, serverUrl }) => {
+    test('file right-click opens context menu with expected actions', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-interact-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Right-click task-a file
             await page.locator('[data-testid="task-tree-item-task-a"]').click({ button: 'right' });
@@ -102,10 +103,10 @@ test.describe('Miller Column Interactions', () => {
         }
     });
 
-    test('file checkbox is rendered and toggleable', async ({ page, serverUrl }) => {
+    test('file checkbox is rendered and toggleable', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-interact-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // File rows should have checkboxes
             const taskARow = page.locator('[data-testid="task-tree-item-task-a"]');
@@ -125,10 +126,10 @@ test.describe('Miller Column Interactions', () => {
         }
     });
 
-    test('future-status file renders with dimmed italic styling', async ({ page, serverUrl }) => {
+    test('future-status file renders with dimmed italic styling', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-interact-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // Navigate into backlog folder which contains item.md with status: future
             await page.locator('[data-testid="task-tree-item-backlog"]').click();
@@ -147,10 +148,10 @@ test.describe('Miller Column Interactions', () => {
         }
     });
 
-    test('archived folder renders with dimmed italic styling', async ({ page, serverUrl }) => {
+    test('archived folder renders with dimmed italic styling', async ({ page, serverUrl, dataDir }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-interact-'));
         try {
-            await setupRepoWithTasks(page, serverUrl, tmpDir);
+            await setupRepoWithTasks(page, serverUrl, tmpDir, dataDir);
 
             // The archive folder row itself should have dimmed italic styling
             const archiveRow = page.locator('[data-testid="task-tree-item-archive"]');
