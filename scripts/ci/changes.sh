@@ -6,7 +6,11 @@
 # file holds the added and removed lines of its non-Markdown files, with
 # "<<no patch>>" for a file GitHub sends no patch for (binary or too large).
 #
-# Main (push, schedule, dispatch) covers everything. A pull request:
+# A draft pull request (DRAFT=true in the environment) gets the fast tier:
+# Linux only, and full=false, which skips the e2e, smoke, desktop and docker
+# jobs. Drafts cannot merge; marking one ready runs the full tier below.
+#
+# Main (push, schedule, dispatch) covers everything. A ready pull request:
 #   - runs macOS only when it touches non-Markdown files in the native or
 #     desktop packages, or this workflow, where macOS-specific breakage lives.
 #     GitHub's macOS ARM64 pool is small and often out of capacity;
@@ -21,9 +25,11 @@ set -euo pipefail
 
 macos=true
 coc_test_macos=true
+windows=true
 coc_test_windows=true
 docs_only=false
 deps_changed=true
+full=true
 if [ "${1:-}" = pull_request ]; then
     files="$(cat)"
     coc_test_macos=false
@@ -45,11 +51,15 @@ if [ "${1:-}" = pull_request ]; then
     fi
 fi
 
+if [ "${1:-}" = pull_request ] && [ "${DRAFT:-false}" = true ]; then
+    full=false macos=false coc_test_macos=false coc_test_windows=false windows=false
+fi
+
 # A matrix exclude list for the platforms that are off.
 exclude() {
     local off=()
     [ "$1" = true ] || off+=('{"os":"macos-15"}')
-    [ "${2:-true}" = true ] || off+=('{"os":"windows-latest"}')
+    [ "${2:-$windows}" = true ] || off+=('{"os":"windows-latest"}')
     (IFS=,; echo "[${off[*]}]")
 }
 [ "$macos" = true ] || coc_test_macos=false
@@ -57,3 +67,4 @@ echo "exclude=$(exclude "$macos")"
 echo "coc_test_exclude=$(exclude "$coc_test_macos" "$coc_test_windows")"
 echo "docs_only=$docs_only"
 echo "deps_changed=$deps_changed"
+echo "full=$full"
