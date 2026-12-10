@@ -3,8 +3,6 @@ import { CodexSDKService } from '../../src/codex-sdk-service';
 import { cocToolBridgeServer } from '../../src/llm-tools/bridge-server';
 import {
     COC_LLM_TOOLS_MCP_SERVER_NAME,
-    COC_LLM_TOOLS_ENDPOINT_ENV,
-    COC_LLM_TOOLS_TOKEN_ENV,
 } from '../../src/llm-tools/mcp-config';
 import type { Tool } from '../../src/types';
 
@@ -92,15 +90,13 @@ describe('CodexSDKService MCP tool wiring', () => {
         expect(servers).toBeDefined();
         const entry = servers![COC_LLM_TOOLS_MCP_SERVER_NAME];
         expect(entry).toBeDefined();
-        expect(entry.command).toBe(process.execPath);
-        expect(Array.isArray(entry.args)).toBe(true);
+        expect(entry.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+        expect(entry.http_headers.Authorization).toMatch(/^Bearer .+/);
+        expect(entry).not.toHaveProperty('command');
         expect(entry.enabled_tools).toEqual(['ask_user', 'create_update_work_item']);
         // Blocking tools (e.g. ask_user) must not be aborted by Codex's default MCP
         // tool timeout: the server entry pins an effectively-unbounded tool_timeout_sec.
         expect(entry.tool_timeout_sec).toBe(31_536_000);
-        expect(entry.env[COC_LLM_TOOLS_ENDPOINT_ENV]).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-        expect(typeof entry.env[COC_LLM_TOOLS_TOKEN_ENV]).toBe('string');
-        expect(entry.env[COC_LLM_TOOLS_TOKEN_ENV].length).toBeGreaterThan(0);
 
         // The per-request client (not the default) ran the thread.
         expect(instances[0].client.startThread).toHaveBeenCalledTimes(1);

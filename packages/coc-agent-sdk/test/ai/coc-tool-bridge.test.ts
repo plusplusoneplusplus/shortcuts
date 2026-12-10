@@ -230,6 +230,72 @@ describe('CocToolBridgeServer', () => {
     });
 });
 
+describe('CocToolBridgeServer Streamable HTTP /mcp', () => {
+    let server: CocToolBridgeServer | undefined;
+    afterEach(() => { server?.closeAll(); server = undefined; });
+
+    function post(reg: { mcpUrl: string; token: string }, body: unknown, token: string | undefined = reg.token) {
+        return fetch(reg.mcpUrl, {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json', accept: 'application/json, text/event-stream',
+                ...(token ? { authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify(body),
+        });
+    }
+
+    it('answers initialize and tools/list as JSON and acknowledges notifications', async () => {
+        server = new CocToolBridgeServer();
+        const reg = await server.register(new CocToolRuntime([tool('echo', async () => 'e')]));
+        expect(reg.mcpUrl).toBe(`${reg.endpoint}/mcp`);
+
+        const init = await post(reg, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+        expect(init.headers.get('content-type')).toContain('application/json');
+        expect((await init.json()).result).toMatchObject({ protocolVersion: '2025-06-18', capabilities: { tools: {} } });
+
+        const note = await post(reg, { jsonrpc: '2.0', method: 'notifications/initialized' });
+        expect(note.status).toBe(202);
+
+        const list = await post(reg, { jsonrpc: '2.0', id: 2, method: 'tools/list' });
+        expect((await list.json()).result.tools.map((t: { name: string }) => t.name)).toEqual(['echo']);
+    });
+
+    it('streams tools/call as SSE with keep-alives until a blocking tool resolves', async () => {
+        server = new CocToolBridgeServer(10);
+        let resolveAnswer!: (value: unknown) => void;
+        const pending = new Promise(resolve => { resolveAnswer = resolve; });
+        const reg = await server.register(new CocToolRuntime([tool('ask_user', async () => pending)]));
+
+        const res = await post(reg, { jsonrpc: '2.0', id: 'c', method: 'tools/call', params: { name: 'ask_user', arguments: {} } });
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('text/event-stream');
+        const reader = res.body!.getReader();
+        const first = new TextDecoder().decode((await reader.read()).value);
+        expect(first).toBe(': keep-alive\n\n');
+
+        resolveAnswer('yes');
+        let text = '';
+        for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+            text += new TextDecoder().decode(chunk.value);
+        }
+        const data = text.split('\n').find(line => line.startsWith('data: '))!;
+        expect(text).toContain('event: message\n');
+        expect(JSON.parse(data.slice('data: '.length))).toEqual({
+            jsonrpc: '2.0', id: 'c', result: { content: [{ type: 'text', text: 'yes' }], isError: false },
+        });
+    });
+
+    it('rejects unknown tokens, GET streams and batches', async () => {
+        server = new CocToolBridgeServer();
+        const reg = await server.register(new CocToolRuntime([tool('echo', async () => 'e')]));
+        expect((await post(reg, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, 'nope')).status).toBe(401);
+        const get = await fetch(reg.mcpUrl, { headers: { authorization: `Bearer ${reg.token}`, accept: 'text/event-stream' } });
+        expect(get.status).toBe(405);
+        expect((await post(reg, [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }])).status).toBe(400);
+    });
+});
+
 describe('bridge JSON-RPC handlers', () => {
     it('answers initialize echoing the requested protocol version', async () => {
         const { handleMessage } = createBridgeHandlers({ transport: vi.fn() });

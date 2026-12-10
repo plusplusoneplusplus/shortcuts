@@ -3,10 +3,10 @@
  *
  * Copilot receives the per-turn CoC tool bundle the same way as every other
  * provider: a per-invocation {@link CocToolRuntime} registered on the loopback
- * {@link cocToolBridgeServer}, exposed as the `coc_llm_tools` stdio MCP server.
+ * {@link cocToolBridgeServer}, reached as the `coc_llm_tools` Streamable HTTP MCP server.
  * This module keeps the Copilot specifics in one place:
  *
- * - **Server spec** — Copilot's `local` MCP config with a call timeout long
+ * - **Server spec** — Copilot's `http` MCP config with a call timeout long
  *   enough for blocking tools (`ask_user`, approval-gated calls).
  * - **Built-in overrides** — a CoC tool with `overridesBuiltInTool` (e.g.
  *   `ask_user`) now arrives through MCP, so the built-in of the same name is
@@ -22,15 +22,8 @@
 import type { SessionConfig } from '@github/copilot-sdk';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
-import { buildCocLlmToolsMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
+import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_CALL_TIMEOUT_MS, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import type { PermissionRequest, Tool } from './types';
-
-/**
- * Per-call timeout for the CoC tool server. Blocking tools wait on the user, so
- * this is the largest delay a Node timer accepts (~24.8 days); a larger value
- * would overflow to an immediate timeout.
- */
-export const COPILOT_COC_TOOLS_TIMEOUT_MS = 2 ** 31 - 1;
 
 type McpServers = NonNullable<SessionConfig['mcpServers']>;
 
@@ -56,16 +49,13 @@ export async function registerCopilotCocTools(
     if (tools.length === 0) {return undefined;}
     const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId });
     const registration = await cocToolBridgeServer.register(runtime);
-    const config = buildCocLlmToolsMcpConfig({ endpoint: registration.endpoint, token: registration.token });
     return {
         mcpServers: {
             [COC_LLM_TOOLS_MCP_SERVER_NAME]: {
-                type: 'local',
-                command: config.command,
-                args: config.args,
-                env: config.env,
+                type: 'http',
+                ...buildCocLlmToolsHttpMcpConfig(registration),
                 tools: ['*'],
-                timeout: COPILOT_COC_TOOLS_TIMEOUT_MS,
+                timeout: COC_LLM_TOOLS_CALL_TIMEOUT_MS,
             },
         },
         excludedTools: tools.filter(tool => tool.overridesBuiltInTool).map(tool => `builtin:${tool.name}`),

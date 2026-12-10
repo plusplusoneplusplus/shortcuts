@@ -1,6 +1,6 @@
 /**
  * Covers exposing CoC LLM tools to Copilot through the coc_llm_tools MCP bridge:
- * - the session gets a local MCP server entry instead of native `tools`
+ * - the session gets an HTTP MCP server entry instead of native `tools`
  * - built-ins a CoC tool overrides are excluded; caller-excluded CoC tools are not served;
  *   caller MCP servers and exclusions are kept
  * - bridged CoC tool permission requests are approved without the caller's handler
@@ -14,13 +14,24 @@ import { RequestRunner } from '../../src/request-runner';
 import { SessionManager } from '../../src/session-manager';
 import { StreamingSession, type ISessionEvent, type IStreamableSession } from '../../src/streaming-session';
 import { cocToolBridgeServer } from '../../src/llm-tools/bridge-server';
-import { COC_LLM_TOOLS_ENDPOINT_ENV, COC_LLM_TOOLS_TOKEN_ENV } from '../../src/llm-tools/mcp-config';
-import { COPILOT_COC_TOOLS_TIMEOUT_MS, registerCopilotCocTools, isCocToolPermissionRequest } from '../../src/copilot-coc-tools';
+import { COC_LLM_TOOLS_CALL_TIMEOUT_MS } from '../../src/llm-tools/mcp-config';
+import { registerCopilotCocTools, isCocToolPermissionRequest } from '../../src/copilot-coc-tools';
 import { createMockSession } from '../helpers/mock-sdk';
 import type { PermissionRequest, Tool, ToolEvent } from '../../src/types';
 
 function tool(name: string, extra: Partial<Tool<any>> = {}): Tool<any> {
     return { name, description: `desc ${name}`, parameters: { type: 'object', properties: {} }, handler: vi.fn(async () => `ran ${name}`), ...extra };
+}
+
+/** tools/list over the server's Streamable HTTP endpoint, as Copilot would call it. */
+async function listToolNames(server: { url: string; headers: Record<string, string> }): Promise<string[]> {
+    const res = await fetch(server.url, {
+        method: 'POST',
+        headers: { ...server.headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    const body = await res.json() as { result: { tools: Array<{ name: string }> } };
+    return body.result.tools.map(t => t.name);
 }
 
 function makeRunner(client: object) {
@@ -38,19 +49,11 @@ describe('registerCopilotCocTools', () => {
         const reg = (await registerCopilotCocTools([tool('ask_user', { overridesBuiltInTool: true }), tool('pad_read')], { sessionId: 'sess-1' }))!;
         try {
             const server = reg.mcpServers.coc_llm_tools as Record<string, any>;
-            expect(server).toMatchObject({ type: 'local', tools: ['*'], timeout: COPILOT_COC_TOOLS_TIMEOUT_MS });
-            expect(COPILOT_COC_TOOLS_TIMEOUT_MS).toBeLessThanOrEqual(2 ** 31 - 1);
-            expect(server.args).toHaveLength(1);
+            expect(server).toMatchObject({ type: 'http', tools: ['*'], timeout: COC_LLM_TOOLS_CALL_TIMEOUT_MS });
+            expect(COC_LLM_TOOLS_CALL_TIMEOUT_MS).toBeLessThanOrEqual(2 ** 31 - 1);
+            expect(server.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
             expect(reg.excludedTools).toEqual(['builtin:ask_user']);
-
-            const endpoint = server.env[COC_LLM_TOOLS_ENDPOINT_ENV];
-            const res = await fetch(`${endpoint}/list`, {
-                method: 'POST',
-                headers: { 'content-type': 'application/json', authorization: `Bearer ${server.env[COC_LLM_TOOLS_TOKEN_ENV]}` },
-                body: '{}',
-            });
-            const body = await res.json() as { tools: Array<{ name: string }> };
-            expect(body.tools.map(t => t.name)).toEqual(['ask_user', 'pad_read']);
+            expect(await listToolNames(server)).toEqual(['ask_user', 'pad_read']);
         } finally {
             reg.cleanup();
         }
@@ -61,11 +64,7 @@ describe('registerCopilotCocTools exclusions', () => {
     it('leaves out CoC tools the caller excluded by bare name', async () => {
         const reg = (await registerCopilotCocTools([tool('pad_read'), tool('create_pull_request')], { excludedTools: ['create_pull_request', 'bash'] }))!;
         try {
-            const env = (reg.mcpServers.coc_llm_tools as Record<string, any>).env;
-            const res = await fetch(`${env[COC_LLM_TOOLS_ENDPOINT_ENV]}/list`, {
-                method: 'POST', headers: { authorization: `Bearer ${env[COC_LLM_TOOLS_TOKEN_ENV]}` }, body: '{}',
-            });
-            expect(((await res.json()) as { tools: Array<{ name: string }> }).tools.map(t => t.name)).toEqual(['pad_read']);
+            expect(await listToolNames(reg.mcpServers.coc_llm_tools as Record<string, any>)).toEqual(['pad_read']);
         } finally {
             reg.cleanup();
         }

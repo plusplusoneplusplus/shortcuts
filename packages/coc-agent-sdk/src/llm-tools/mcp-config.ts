@@ -1,10 +1,10 @@
 /**
  * Provider-neutral MCP config generation for the CoC LLM-tool bridge.
  *
- * Produces the `{ command, args, env }` stdio MCP server spec that points a
- * provider's MCP client (Codex CLI `mcp_servers`, Claude Code `mcpServers`) at
- * the bundled bridge process, wiring the bridge back to a {@link CocToolBridgeServer}
- * registration via env vars.
+ * Providers reach a {@link CocToolBridgeServer} registration either directly
+ * over Streamable HTTP ({@link buildCocLlmToolsHttpMcpConfig}: Copilot, Claude,
+ * Codex, HTTP-capable ACP agents) or through the bundled stdio bridge process
+ * ({@link buildCocLlmToolsMcpConfig}: ACP agents without HTTP MCP support).
  */
 
 import * as path from 'path';
@@ -111,4 +111,26 @@ export function buildCocLlmToolsMcpConfig(options: {
  */
 export function bareCocLlmToolName(name: string, mcpServerName?: string, mcpToolName?: string): string {
     return mcpServerName === COC_LLM_TOOLS_MCP_SERVER_NAME && mcpToolName ? mcpToolName : name;
+}
+
+/**
+ * Per-call timeout (ms) for clients that take one. Blocking tools (`ask_user`,
+ * approval-gated calls) wait on the user, so this is the largest delay a Node
+ * timer accepts (~24.8 days); a larger value would overflow to an immediate
+ * timeout. Claude Code otherwise stops a call after 60 s.
+ */
+export const COC_LLM_TOOLS_CALL_TIMEOUT_MS = 2 ** 31 - 1;
+
+/** Streamable HTTP MCP server spec for a bridge registration: no child process. */
+export interface CocLlmToolsHttpMcpServerConfig {
+    url: string;
+    headers: Record<string, string>;
+}
+
+/**
+ * Build the Streamable HTTP spec that points a provider's MCP client straight
+ * at a {@link CocToolBridgeServer} registration's `/mcp` endpoint.
+ */
+export function buildCocLlmToolsHttpMcpConfig(registration: { mcpUrl: string; token: string }): CocLlmToolsHttpMcpServerConfig {
+    return { url: registration.mcpUrl, headers: { Authorization: `Bearer ${registration.token}` } };
 }

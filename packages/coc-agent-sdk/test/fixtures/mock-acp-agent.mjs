@@ -64,7 +64,7 @@ async function runPrompt(session, params) {
     if (promptText.includes('INFO')) {
         text(sid, 'agent_message_chunk', JSON.stringify({
             argv: process.argv.slice(2), sessionId: sid, cwd: session.cwd, systemPrompt: session.systemPrompt ?? null,
-            mcpServers: session.mcpServers.map(s => s.name), turns: session.history.length, images, prompt: promptText,
+            mcpServers: session.mcpServers.map(s => s.name), mcpServerTypes: session.mcpServers.map(s => s.type ?? 'stdio'), turns: session.history.length, images, prompt: promptText,
         }));
         return { stopReason: 'end_turn' };
     }
@@ -119,7 +119,7 @@ async function handle(msg) {
                 agentCapabilities: {
                     loadSession: process.env.MOCK_ACP_NO_LOAD !== '1',
                     promptCapabilities: { image: true },
-                    mcpCapabilities: { http: true, sse: false },
+                    mcpCapabilities: { http: process.env.MOCK_ACP_NO_HTTP !== '1', sse: false },
                     ...(process.env.MOCK_ACP_SYSTEM_PROMPT === '1' ? { sessionCapabilities: { systemPrompt: {} } } : {}),
                 },
                 authMethods: [],
