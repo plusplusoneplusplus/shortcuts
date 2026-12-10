@@ -1210,6 +1210,8 @@ timeout: 300
                 '  enabled: true',
                 'opencode:',
                 '  enabled: true',
+                'freehand:',
+                '  enabled: true',
                 'defaultProvider: codex',
                 'features:',
                 '  arxivPaperIngest: true',
@@ -1720,6 +1722,9 @@ timeout: 300
                   "forEach": {
                     "enabled": false,
                   },
+                  "freehand": {
+                    "enabled": false,
+                  },
                   "groupSingleLineMessages": false,
                   "idleTimeout": 720,
                   "kusto": {
@@ -1992,6 +1997,7 @@ timeout: 300
                   "features.toolScripting": "default",
                   "features.toolScriptingMcp": "default",
                   "forEach.enabled": "file",
+                  "freehand.enabled": "default",
                   "groupSingleLineMessages": "file",
                   "idleTimeout": "file",
                   "kusto.azureCli.account": "default",

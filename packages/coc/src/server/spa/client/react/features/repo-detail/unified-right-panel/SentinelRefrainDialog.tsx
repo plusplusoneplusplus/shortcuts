@@ -16,7 +16,7 @@ type Draft = {
     mode: 'ask' | 'autopilot'; cron: string; enabled: boolean; threshold: string; gateScript: string;
 };
 function concreteProvider(value?: string): AgentProvider {
-    return value === 'codex' || value === 'claude' || value === 'opencode' ? value : 'copilot';
+    return value === 'codex' || value === 'claude' || value === 'opencode' || value === 'freehand' ? value : 'copilot';
 }
 function tierKey(value?: string): EffortTierKey | '' {
     return TIER_KEYS.find(key => key === value) ?? '';
@@ -75,7 +75,7 @@ export function SentinelRefrainDialog({ job, client, baseUrl, effortLevelsEnable
                 <div><label htmlFor={`${id}-provider`}>Provider</label>
                     <select id={`${id}-provider`} className={INPUT} value={draft.provider} disabled={busy}
                         onChange={event => setDraft(previous => ({ ...previous, provider: concreteProvider(event.target.value), model: '', effort: '', effortTier: '' }))}>
-                        <option value="copilot">Copilot</option><option value="codex">Codex</option><option value="claude">Claude</option><option value="opencode">OpenCode</option>
+                        <option value="copilot">Copilot</option><option value="codex">Codex</option><option value="claude">Claude</option><option value="opencode">OpenCode</option><option value="freehand">Freehand</option>
                     </select></div>
                 {tierMode ? <div><span id={`${id}-tier`}>Effort tier</span>
                     <div role="group" aria-labelledby={`${id}-tier`}>

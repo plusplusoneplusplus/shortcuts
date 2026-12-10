@@ -1,7 +1,7 @@
 import type { ChatStyle, JsonObject } from './common';
 
 /** Concrete AI providers a conversation turn can run on. */
-export type ChatProviderId = 'copilot' | 'codex' | 'claude' | 'opencode';
+export type ChatProviderId = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 
 export type ConversationToolSource = 'builtin' | 'coc' | 'mcp';
 
@@ -299,7 +299,7 @@ export type RalphGrillAgentRole =
   | 'quality-test'
   | 'deduplication'
   | 'provenance';
-export type RalphGrillAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode';
+export type RalphGrillAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 export type RalphGrillEffortTier = 'very-low' | 'low' | 'medium' | 'high';
 
 export interface RalphGrillAgentModelSelection {

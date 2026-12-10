@@ -244,6 +244,8 @@ const PROVIDER_LABELS: Record<ChatProvider, string> = {
     copilot: 'Copilot',
     codex: 'Codex',
     claude: 'Claude',
+    opencode: 'OpenCode',
+    freehand: 'Freehand',
 };
 
 const EFFORT_TIER_LABELS: Record<EffortTierKey, string> = {

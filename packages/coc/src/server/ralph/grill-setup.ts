@@ -11,7 +11,7 @@ import type {
 import { RALPH_GRILL_AGENT_ROLES, RALPH_GRILL_EFFORT_TIERS } from './grill-planning-types';
 import { getRalphGrillAgentDefinitions, normalizeRalphGrillDepth } from './grill-agent-config';
 
-const PROVIDERS = new Set<RalphGrillAgentProvider>(['copilot', 'codex', 'claude', 'opencode']);
+const PROVIDERS = new Set<RalphGrillAgentProvider>(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
 const EFFORT_TIERS = new Set<RalphGrillEffortTier>(RALPH_GRILL_EFFORT_TIERS);
 const REASONING_EFFORTS = new Set<ReasoningEffort>(['low', 'medium', 'high', 'xhigh']);
 

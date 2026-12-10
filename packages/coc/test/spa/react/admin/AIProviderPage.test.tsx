@@ -37,6 +37,8 @@ function makeProps(overrides: Partial<AIProviderPageProps> = {}): AIProviderPage
         setCodexEnabled: vi.fn(),
         claudeEnabled: false,
         setClaudeEnabled: vi.fn(),
+        freehandEnabled: false,
+        setFreehandEnabled: vi.fn(),
         autoAgentProviderRoutingEnabled: false,
         setAutoAgentProviderRoutingEnabled: vi.fn(),
         autoRoutingConfig: undefined,
@@ -208,7 +210,7 @@ describe('AIProviderPage', () => {
 
     it('shows provider health count', () => {
         renderPage();
-        expect(screen.getByText(/2 \/ 4/)).toBeDefined();
+        expect(screen.getByText(/2 \/ 5/)).toBeDefined();
     });
 
     it('shows "All providers available" when all are available', () => {
@@ -217,6 +219,7 @@ describe('AIProviderPage', () => {
                 codex: { available: true },
                 claude: { available: true },
                 opencode: { available: true },
+                freehand: { available: true },
             },
         });
         expect(screen.getByText('All providers available')).toBeDefined();
@@ -224,16 +227,33 @@ describe('AIProviderPage', () => {
 
     it('shows unavailable count when some providers are down', () => {
         renderPage();
-        expect(screen.getByText(/2 unavailable/)).toBeDefined();
+        expect(screen.getByText(/3 unavailable/)).toBeDefined();
     });
 
     // ────────────── Provider routing table ──────────────
-    it('renders four provider rows in the routing table', () => {
+    it('renders five provider rows in the routing table', () => {
         renderPage();
         expect(screen.getByTestId('provider-row-copilot')).toBeDefined();
         expect(screen.getByTestId('provider-row-codex')).toBeDefined();
         expect(screen.getByTestId('provider-row-claude')).toBeDefined();
         expect(screen.getByTestId('provider-row-opencode')).toBeDefined();
+        expect(screen.getByTestId('provider-row-freehand')).toBeDefined();
+    });
+
+    it('shows Freehand without an npm install button and toggles it', () => {
+        const setFreehandEnabled = vi.fn();
+        renderPage({ setFreehandEnabled });
+        expect(screen.queryByTestId('btn-install-freehand')).toBeNull();
+        fireEvent.click(screen.getByTestId('toggle-freehand-enabled'));
+        expect(setFreehandEnabled).toHaveBeenCalledWith(true);
+    });
+
+    it('explains why an enabled Freehand is unavailable', () => {
+        renderPage({
+            freehandEnabled: true,
+            providerAvailability: { freehand: { available: false, error: 'Freehand is not available: install freehand-ai' } },
+        });
+        expect(screen.getByTestId('freehand-unavailable-banner').textContent).toContain('install freehand-ai');
     });
 
     it('renders provider avatars with SVG icons', () => {
@@ -978,7 +998,7 @@ describe('AIProviderPage', () => {
         renderPage();
         expect(screen.getByText('default')).toBeDefined();
         const configLabels = screen.getAllByText('config');
-        expect(configLabels.length).toBe(3);
+        expect(configLabels.length).toBe(4);
     });
 
     // ────────────── Provider notes ──────────────

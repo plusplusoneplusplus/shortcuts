@@ -24,7 +24,7 @@ import { buildSpecDefaults, type FileConfigOf, type ResolvedConfigOf } from './c
 // Types
 // ============================================================================
 
-export type ConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode';
+export type ConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 export type DefaultAgentProvider = ConcreteAgentProvider;
 export type AutoProviderRoutingRule = {
     provider: ConcreteAgentProvider;

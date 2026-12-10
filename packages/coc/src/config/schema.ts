@@ -16,7 +16,7 @@ import { flattenSpec } from './setting-spec';
 // Hand-written sub-schemas (non-admin-editable structures)
 // ============================================================================
 
-const concreteAgentProviderEnum = z.enum(['copilot', 'codex', 'claude', 'opencode']);
+const concreteAgentProviderEnum = z.enum(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
 const percentSchema = z.number().int().min(0).max(100);
 const kustoGuidSchema = z.string().length(36).regex(
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,

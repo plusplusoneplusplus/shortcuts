@@ -401,7 +401,7 @@ in-process queue path as `POST /api/queue`. It defaults to the caller workspace 
 can target another registered workspace, links spawned chats via
 `payload.context.spawnedFromProcessId`, and accepts `provider: "auto"` or a concrete provider
 (`copilot`, `codex`, `claude`,
-`opencode`) plus optional `effortTier` (`very-low`…`high`). Create mode defaults to
+`opencode`, `freehand`) plus optional `effortTier` (`very-low`…`high`). Create mode defaults to
 `medium` when both model and tier are omitted, without inheriting parent model/effort;
 an explicit model wins over tier selection. Post and cancel modes have no default tier.
 Enabled Auto carries

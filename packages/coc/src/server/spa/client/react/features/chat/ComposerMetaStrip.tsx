@@ -38,7 +38,7 @@ export interface ComposerMetaStripProps {
      * which provider is handling their chat. When `undefined` or `'copilot'`
      * no badge is shown (copilot is the default and the badge adds no value).
      */
-    activeProvider?: 'copilot' | 'codex' | 'claude' | 'opencode';
+    activeProvider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
     className?: string;
     /** System-prompt token count when the provider reports a breakdown. */
     sessionSystemTokens?: number;

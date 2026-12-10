@@ -1884,7 +1884,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         // displayed transcript is never rewritten.
         compactClient: client,
         messageClient: historyOwnerAvailable ? client : undefined,
-        compactDisabled: !historyOwnerAvailable || readOnly || isCompacting || compactionQueued || conversationProvider === 'opencode',
+        compactDisabled: !historyOwnerAvailable || readOnly || isCompacting || compactionQueued || conversationProvider === 'opencode' || conversationProvider === 'freehand',
         compactionPending: isCompacting || compactionQueued,
         notifyCompact: addToast,
         notify: addToast,
@@ -1897,7 +1897,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         available: !!metadataProcess,
         jobManaged: isJobManagedChat(metadataProcess?.metadata),
         readOnly: readOnly || !historyOwnerAvailable,
-        providerUnsupported: conversationProvider === 'opencode',
+        providerUnsupported: conversationProvider === 'opencode' || conversationProvider === 'freehand',
         processId,
         workspaceId: owningWorkspaceId,
         client,
@@ -1906,7 +1906,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         tokenLimit: sessionTokenLimit,
         manualCompact: {
             onCompact: compactNow,
-            disabled: !historyOwnerAvailable || readOnly || !processId || inputDisabled || sending || isActiveGeneration || isCompacting || compactionQueued || conversationProvider === 'opencode',
+            disabled: !historyOwnerAvailable || readOnly || !processId || inputDisabled || sending || isActiveGeneration || isCompacting || compactionQueued || conversationProvider === 'opencode' || conversationProvider === 'freehand',
             pending: isCompacting,
         },
         onState: handleAutoCompactState,

@@ -20,7 +20,7 @@ import { registerSentinelRefrainRoutes } from '../sentinel-refrains/refrain-rout
 import { SentinelRefrainCommands } from '../sentinel-refrains/refrain-commands';
 import type { Route } from '../types';
 import type { ProcessStore, TaskQueueManager, ISDKService, AIInvoker, CreateTaskInput } from '@plusplusoneplusplus/forge';
-import { modelMetadataStore, sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_OPENCODE, getLogger, LogCategory, toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import { modelMetadataStore, sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, getLogger, LogCategory, toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { SqliteQueuePersistence } from '../queue/sqlite-queue-persistence';
@@ -384,6 +384,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         if (defaultProvider === 'codex') return 'codex';
         if (defaultProvider === 'claude') return 'claude';
         if (defaultProvider === 'opencode') return 'opencode';
+        if (defaultProvider === 'freehand') return 'freehand';
         return 'copilot';
     };
     const concreteDefaultProviderResolution = (provider: ChatProvider = concreteDefaultProvider()): AutoProviderResolutionResult => ({
@@ -427,6 +428,15 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             availability.opencode = svc
                 ? { enabled: true, ...(await svc.isAvailable()) }
                 : { enabled: true, available: false, reason: 'OpenCode SDK service is not registered.' };
+        }
+
+        if (!(config?.freehand?.enabled ?? false)) {
+            availability.freehand = { enabled: false, available: false, reason: 'Freehand provider is disabled.' };
+        } else {
+            const svc = sdkServiceRegistry.get(SDK_PROVIDER_FREEHAND);
+            availability.freehand = svc
+                ? { enabled: true, ...(await svc.isAvailable()) }
+                : { enabled: true, available: false, reason: 'Freehand provider is not registered.' };
         }
 
         return availability;
@@ -1252,6 +1262,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 return svc instanceof ClaudeSDKService ? svc : undefined;
             },
             getOpenCodeSdkService: () => sdkServiceRegistry.get(SDK_PROVIDER_OPENCODE) ?? undefined,
+            getFreehandAvailability: async () => {
+                const svc = sdkServiceRegistry.get(SDK_PROVIDER_FREEHAND);
+                if (!svc) return { available: false, error: 'Freehand provider not registered. Restart the server to enable Freehand.' };
+                return svc.isAvailable();
+            },
+            getFreehandSdkService: () => sdkServiceRegistry.get(SDK_PROVIDER_FREEHAND) ?? undefined,
             configPath,
             loadConfigFile,
             writeConfigFile,

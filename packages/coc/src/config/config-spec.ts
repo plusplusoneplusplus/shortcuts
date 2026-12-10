@@ -64,7 +64,7 @@ export const DEFAULT_BUNDLED_SKILLS: readonly string[] = [
 
 // ── agentProviderRouting.auto custom validation ───────────────────────────────
 
-const VALID_CONCRETE_PROVIDER_VALUES = ['copilot', 'codex', 'claude', 'opencode'] as const;
+const VALID_CONCRETE_PROVIDER_VALUES = ['copilot', 'codex', 'claude', 'opencode', 'freehand'] as const;
 
 function isObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -490,7 +490,7 @@ export const CONFIG_SPEC = {
         }),
         /** Default provider for idle-triggered Dream runs. Defaults to the global provider when unset. */
         provider: enumOf({
-            values: ['copilot', 'codex', 'claude', 'opencode'], nullable: true, message: 'dreams.provider must be "copilot", "codex", "claude", or "opencode"',
+            values: ['copilot', 'codex', 'claude', 'opencode', 'freehand'], nullable: true, message: 'dreams.provider must be "copilot", "codex", "claude", "opencode", or "freehand"',
             default: undefined,
             runtime: 'live',
         }),
@@ -798,12 +798,16 @@ export const CONFIG_SPEC = {
     opencode: {
         enabled: bool({ default: false, runtime: 'live', runtimeFlag: 'opencodeEnabled' }),
     },
+    /** Freehand ACP agent support (`freehand acp`). Disabled by default. */
+    freehand: {
+        enabled: bool({ default: false, runtime: 'live', runtimeFlag: 'freehandEnabled' }),
+    },
     /**
      * Concrete default AI provider when Auto routing is disabled.
      * Per-chat provider selection overrides this value.
      */
     defaultProvider: enumOf({
-        values: ['copilot', 'codex', 'claude', 'opencode'], message: 'defaultProvider must be "copilot", "codex", "claude", or "opencode"',
+        values: ['copilot', 'codex', 'claude', 'opencode', 'freehand'], message: 'defaultProvider must be "copilot", "codex", "claude", "opencode", or "freehand"',
         default: 'copilot',
         runtime: 'restartRequired',
         runtimeFlag: 'defaultProvider',

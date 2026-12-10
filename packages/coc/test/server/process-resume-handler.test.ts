@@ -369,6 +369,32 @@ describe('POST /api/processes/:id/resume-cli', () => {
             }
         });
 
+        it('launch:false returns the bare freehand resume command', async () => {
+            await store.addProcess({
+                id: 'proc-bare-freehand',
+                type: 'clarification',
+                promptPreview: 'p',
+                status: 'completed',
+                startTime: new Date(),
+                sdkSessionId: 'sess-bare-freehand',
+                workingDirectory: dataDir,
+                metadata: { provider: 'freehand' },
+            } as AIProcess);
+
+            const res = await request(`${baseUrl}/api/processes/proc-bare-freehand/resume-cli`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ launch: false }),
+            });
+
+            expect(res.status).toBe(200);
+            const body = JSON.parse(res.body);
+            expect(body.provider).toBe('freehand');
+            expect(body.command).toMatch(/^freehand --resume /);
+            expect(body.command).toContain('sess-bare-freehand');
+            expect(mockLauncher).not.toHaveBeenCalled();
+        });
+
         it('launch:false returns the bare claude command and does not spawn', async () => {
             await store.addProcess({
                 id: 'proc-bare-claude',

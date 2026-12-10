@@ -90,7 +90,7 @@ export interface CLITaskExecutorOptions {
     /** Ignored when `queueConfig` is supplied. */
     askUser?: { enabled: boolean };
     /** Default AI provider name recorded on new processes when the task has no provider override. */
-    provider?: 'copilot' | 'codex' | 'claude' | 'opencode';
+    provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
     /** Enables the gated multi-agent Ralph grilling prompt contract. */
     ralphMultiAgentGrillEnabled?: boolean;
     /** Resolve Auto provider routing when a queued chat task starts execution. */

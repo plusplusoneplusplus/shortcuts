@@ -224,7 +224,7 @@ describe('Dream routes', () => {
     });
 
     it.each([
-        { body: { provider: 'auto' }, message: "Invalid provider: 'auto'. Valid providers: copilot, codex, claude, opencode" },
+        { body: { provider: 'auto' }, message: "Invalid provider: 'auto'. Valid providers: copilot, codex, claude, opencode, freehand" },
         { body: { config: [] }, message: 'config must be an object' },
         { body: { provider: 'invalid', config: [] }, message: 'config must be an object' },
         { body: { config: { model: 7 } }, message: 'config.model must be a string' },

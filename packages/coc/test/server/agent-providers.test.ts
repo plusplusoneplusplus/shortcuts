@@ -179,21 +179,59 @@ describe('Claude provider when enabled but SDK unavailable', () => {
     });
 });
 
+// ── Freehand provider ─────────────────────────────────────────────────────────
+
+describe('Freehand provider', () => {
+    function freehandConfig(enabled: boolean): RuntimeConfigService {
+        return new RuntimeConfigService({ fileConfig: { freehand: { enabled } } });
+    }
+
+    it('is listed but disabled by default, without probing the CLI', async () => {
+        const probe = vi.fn(async (): Promise<IAvailabilityResult> => ({ available: true }));
+        const { providers } = await buildAgentProvidersResponse({
+            runtimeConfigService: makeService(false),
+            getCodexAvailability: codexUnavailable,
+            getClaudeAvailability: claudeUnavailable,
+            getFreehandAvailability: probe,
+        });
+        expect(providers.find(p => p.id === 'freehand')).toEqual({ id: 'freehand', label: 'Freehand', enabled: false, available: false });
+        expect(probe).not.toHaveBeenCalled();
+    });
+
+    it('is available when enabled and the ACP handshake succeeds', async () => {
+        const { providers } = await buildAgentProvidersResponse({
+            runtimeConfigService: freehandConfig(true),
+            getCodexAvailability: codexUnavailable,
+            getClaudeAvailability: claudeUnavailable,
+            getFreehandAvailability: async () => ({ available: true }),
+        });
+        expect(providers.find(p => p.id === 'freehand')).toMatchObject({ enabled: true, available: true });
+    });
+
+    it('reports why an enabled Freehand is unavailable', async () => {
+        const { providers } = await buildAgentProvidersResponse({
+            runtimeConfigService: freehandConfig(true),
+            getCodexAvailability: codexUnavailable,
+            getClaudeAvailability: claudeUnavailable,
+            getFreehandAvailability: async () => ({ available: false, error: 'Freehand is not available: install freehand-ai' }),
+        });
+        expect(providers.find(p => p.id === 'freehand')).toMatchObject({
+            enabled: true, available: false, reason: 'Freehand is not available: install freehand-ai',
+        });
+    });
+});
+
 // ── Response shape ────────────────────────────────────────────────────────────
 
 describe('response shape', () => {
-    it('always returns four providers in order: copilot, codex, claude, opencode', async () => {
+    it('always returns five providers in order: copilot, codex, claude, opencode, freehand', async () => {
         const svc = makeService(false);
         const { providers } = await buildAgentProvidersResponse({
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeUnavailable,
         });
-        expect(providers).toHaveLength(4);
-        expect(providers[0].id).toBe('copilot');
-        expect(providers[1].id).toBe('codex');
-        expect(providers[2].id).toBe('claude');
-        expect(providers[3].id).toBe('opencode');
+        expect(providers.map(p => p.id)).toEqual(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
     });
 
     it('codex is visible in the providers list even when disabled', async () => {
