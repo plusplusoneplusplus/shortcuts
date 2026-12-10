@@ -60,15 +60,21 @@ export function loadNativeTranscripts(): NativeTranscriptsAddon {
 /**
  * A read-only Claude Code or Codex transcript store with a stat-keyed
  * metadata cache (files are re-parsed only when their mtime or size changes).
+ * The native store is created on first use and throws
+ * {@link NativeAddonLoadError} then if the capability is missing.
  *
  * `TConversation` is the caller's turn type; the native side produces
  * `ReconstructedConversationTurn` JSON.
  */
 export class NativeTranscriptStore<TConversation = unknown> {
-    private readonly native: Bindings.TranscriptStore;
+    private store: Bindings.TranscriptStore | undefined;
 
-    constructor(options: { format: NativeTranscriptFormat; capacity?: number }) {
-        this.native = new (loadNativeTranscripts().TranscriptStore)(options);
+    /** The addon loads on first use, so constructing a store never touches it. */
+    constructor(private readonly options: { format: NativeTranscriptFormat; capacity?: number }) {}
+
+    private get native(): Bindings.TranscriptStore {
+        this.store ??= new (loadNativeTranscripts().TranscriptStore)(this.options);
+        return this.store;
     }
 
     /** Metadata for every usable `.jsonl` transcript under `roots`, in walk order. */
