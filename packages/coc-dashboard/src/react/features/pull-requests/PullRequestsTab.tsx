@@ -40,7 +40,6 @@ import {
     isFocusedDiffEnabled,
     isPullRequestsAutoClassifyTeamEnabled,
     isPullRequestsSuggestionsEnabled,
-    isSessionContextAttachmentsEnabled,
 } from '../../utils/config';
 import { SHOW_FOCUSED_DIFF } from '../../featureFlags';
 import { PullRequestDetail } from './PullRequestDetail';
@@ -196,7 +195,6 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
         () => resolveCanonicalOriginId({ workspaceId, remoteUrl }),
         [workspaceId, remoteUrl],
     );
-    const sessionContextDragEnabled = isSessionContextAttachmentsEnabled();
     const [prs, setPrs] = useState<PullRequest[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -1625,9 +1623,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                 <div className="flex-1 overflow-y-auto" data-testid="pr-list">
                     {!error && !unconfigured && !(loading && prs.length === 0) && filteredByPill.length > 0 && (
                         filteredByPill.map(pr => {
-                            const sessionContextPayload = sessionContextDragEnabled
-                                ? createPullRequestContextDragPayload(pr, { activeWorkspaceId: workspaceId })
-                                : null;
+                            const sessionContextPayload = createPullRequestContextDragPayload(pr, { activeWorkspaceId: workspaceId });
                             return (
                                 <PullRequestRow
                                     key={pr.id}

@@ -61,7 +61,7 @@ test.beforeAll(async () => {
                 events: { connect: () => ({ close() {} }) },
                 triggers: { listSentinelTodo: async () => [], sentinelTodoCapabilities: async () => ({ dateTime: false }) },
             };
-            applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true,
+            applyRuntimeConfigPatch({
                 sentinelTodoDependenciesEnabled: true, sentinelTodoScrubberEnabled: false });
             createRoot(document.getElementById('fixture')).render(<UnifiedTodoTab scopeWorkspaceId="parent"
                 chatId="sentinel" owner={{ ownerWorkspaceId: 'parent',

@@ -667,7 +667,7 @@ branch (not detached), so `unpushedCount: 0` alone never means "all pushed".
 dot) and the rest pushed (hollow blue dot), each with tooltip and screen-reader text.
 Without it no row is marked.
 
-With `features.sessionContextAttachments` on, recent-commit rows are also copy-drag
+Recent-commit rows are also copy-drag
 commit-context sources (`picker.contextDrag`, `cursor: copy` like changed-file rows).
 `RepoGitDetailPane` builds it with `useCommitContextPayloadBuilder`, the same
 owner/workspace-name logic as commit list rows, so a member or remote clone keeps its

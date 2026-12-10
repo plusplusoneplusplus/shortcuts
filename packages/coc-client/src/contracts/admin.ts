@@ -115,7 +115,6 @@ export interface AdminResolvedConfig {
     diffFilePicker?: boolean;
     diffContentSearch?: boolean;
     diffEngineToggle?: boolean;
-    sessionContextAttachments?: boolean;
     chatPad?: boolean;
     commitChatLens?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill';
@@ -224,7 +223,6 @@ export interface AdminConfigUpdate {
   'features.diffFilePicker'?: boolean;
   'features.diffContentSearch'?: boolean;
   'features.diffEngineToggle'?: boolean;
-  'features.sessionContextAttachments'?: boolean;
   'features.chatPad'?: boolean;
   'features.ralphMultiAgentGrill'?: boolean;
   'features.commitChatLens'?: boolean;
@@ -309,7 +307,6 @@ export interface RuntimeDashboardConfig {
     diffContentSearchEnabled: boolean;
     /** Classic/Editor switch in file diff toolbars (`features.diffEngineToggle`), default off. */
     diffEngineToggleEnabled: boolean;
-    sessionContextAttachmentsEnabled: boolean;
     /** Chat Pad sticky note (`features.chatPad`), default off. */
     chatPadEnabled: boolean;
     commitChatLensEnabled: boolean;

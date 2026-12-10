@@ -723,7 +723,7 @@ describe('UnifiedTodoTab', () => {
         render(<UnifiedTodoTab owner={OWNER} />);
         let row = await screen.findByTestId('sentinel-todo-row-dependent');
         expect(screen.queryByTestId('sentinel-todo-row-source')).toBeNull();
-        fireEvent.click(within(row).getByRole('button', { name: /Dependent/ }));
+        fireEvent.click(within(row).getByRole('button', { name: /^(?!Attach ).*Dependent/ }));
         row = screen.getByTestId(row.dataset.testid!.replace('sentinel-todo-row-', 'sentinel-todo-detail-'));
         await within(row).findByText('Waiting');
         const chain = within(row).getByRole('list', { name: 'Dependency chain' });
@@ -760,7 +760,7 @@ describe('UnifiedTodoTab', () => {
         });
         render(<UnifiedTodoTab owner={OWNER} />);
         let row = await screen.findByTestId('sentinel-todo-row-dependent');
-        fireEvent.click(within(row).getByRole('button', { name: /Dependent/ }));
+        fireEvent.click(within(row).getByRole('button', { name: /^(?!Attach ).*Dependent/ }));
         row = screen.getByTestId(row.dataset.testid!.replace('sentinel-todo-row-', 'sentinel-todo-detail-'));
         await within(row).findByText('Waiting');
         const chain = within(row).getByRole('list', { name: 'Dependency chain' });
@@ -837,7 +837,7 @@ describe('UnifiedTodoTab', () => {
         fireEvent.click(within(details).getByRole('button', { name: 'History (0)' }));
         expect(within(host).getByRole('region', { name: 'Coda run history' })).toBeVisible();
         expect(within(list).queryByRole('region', { name: 'Coda run history' })).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: /Fix login/ }));
+        fireEvent.click(screen.getByRole('button', { name: /^(?!Attach ).*Fix login/ }));
         expect(screen.getAllByTestId('sentinel-coda-strip')).toHaveLength(1);
         expect(within(host).queryByTestId('sentinel-coda-details')).toBeNull();
         expect(scrubGet).toHaveBeenCalledOnce();
@@ -866,7 +866,7 @@ describe('UnifiedTodoTab', () => {
         expect(within(row).getByTestId('sentinel-todo-job-owner').textContent).toBe('shortcuts-2');
         expect(within(row).getByTestId('sentinel-todo-job-mode').textContent).toBe('Ralph');
         expect(within(row).getByTestId('sentinel-todo-earlier-jobs-i1').textContent).toBe('+3 earlier jobs');
-        fireEvent.click(within(row).getByRole('button', { name: /Fix login/ }));
+        fireEvent.click(within(row).getByRole('button', { name: /^(?!Attach ).*Fix login/ }));
         row = screen.getByTestId(row.dataset.testid!.replace('sentinel-todo-row-', 'sentinel-todo-detail-'));
         for (const [title, label, mode] of [
             ['Current job', null, 'Ask'],
@@ -886,8 +886,7 @@ describe('UnifiedTodoTab', () => {
         expect(connect).toHaveBeenCalledTimes(2);
         expect(create).not.toHaveBeenCalled(); expect(update).not.toHaveBeenCalled();
     });
-    it.each([true, false])('selects card text without dragging or opening details (attachments=%s)', async enabled => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: enabled });
+    it('selects card text without dragging or opening details', async () => {
         get.mockResolvedValue(ledger([item({ targetRepo: { workspaceId: 'ws-child', label: 'Child repo' } })]));
         render(<UnifiedTodoTab owner={OWNER} />);
         const row = await screen.findByTestId('sentinel-todo-row-i1');
@@ -923,7 +922,6 @@ describe('UnifiedTodoTab', () => {
 
     it.each(['{Enter}', ' '])('does not block keyboard opening (%s) or controls when card text is selected', async key => {
         const user = userEvent.setup();
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
         get.mockResolvedValue(ledger([item()]));
         render(<UnifiedTodoTab owner={OWNER} />);
         const row = await screen.findByTestId('sentinel-todo-row-i1');
@@ -961,7 +959,6 @@ describe('UnifiedTodoTab', () => {
     });
 
     it.each(['normal', 'manual'] as const)('copy-drags and attaches a %s row without ledger writes or execution', async type => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
         get.mockResolvedValue(ledger([item({ type })]));
         render(<UnifiedTodoTab owner={OWNER} />);
         await screen.findByText('Fix login');
@@ -1043,7 +1040,6 @@ describe('UnifiedTodoTab', () => {
 
     it.each(['normal', 'manual'] as const)('isolates the %s card menu and supports keyboard dismissal and attachment', async type => {
         const user = userEvent.setup();
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
         get.mockResolvedValue(ledger([item({ type })]));
         const bubbled = vi.fn();
         render(<div onPointerDown={bubbled} onMouseDown={bubbled} onClick={bubbled}
@@ -1087,7 +1083,6 @@ describe('UnifiedTodoTab', () => {
     });
 
     it('keeps the card popup inside the viewport near its lower right corner', async () => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
         get.mockResolvedValue(ledger([item()]));
         render(<UnifiedTodoTab owner={OWNER} />);
         const row = await screen.findByTestId('sentinel-todo-row-i1');
@@ -1108,23 +1103,7 @@ describe('UnifiedTodoTab', () => {
         }
     });
 
-    it('keeps bookkeeping actions but disables attachment and dragging when context attachments are disabled', async () => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: false });
-        get.mockResolvedValue(ledger([item(), item({ id: 'manual', type: 'manual' })]));
-        render(<UnifiedTodoTab owner={OWNER} />);
-        for (const id of ['i1', 'manual']) {
-            const row = await screen.findByTestId(`sentinel-todo-row-${id}`);
-            expect(row.draggable).toBe(false);
-            expect(within(row).queryByRole('button', { name: /Attach .* as context/ })).toBeNull();
-            fireEvent.click(within(row).getByRole('button', { name: 'More actions' }));
-            expect(screen.queryByRole('menuitem', { name: 'Attach' })).toBeNull();
-            fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-        }
-        expect(screen.queryByRole('menu')).toBeNull();
-    });
-
     it('routes menu attachments only to the concrete owning clone', async () => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
         registerCloneBaseUrls([{ workspaceId: 'ws-1', serverId: 'srv-2', baseUrl: 'https://owner.example' }]);
         const owner = { ...OWNER, ownerRoutingRef: 'remote:srv-2:ws-1' };
         get.mockResolvedValue(ledger([item()]));
@@ -1153,7 +1132,6 @@ describe('UnifiedTodoTab', () => {
     });
 
     it('shows collapsed-row feedback when the owning Sentinel composer is unavailable', async () => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
         get.mockResolvedValue(ledger([item()]));
         render(<UnifiedTodoTab owner={OWNER} />);
         await screen.findByText('Fix login');
@@ -1510,7 +1488,7 @@ describe('UnifiedTodoTab', () => {
         expect(update).toHaveBeenCalledExactlyOnceWith('ws-1', 'queue_sentinel', 'i1', { expectedRevision: 7, title: 'Renamed title' });
         expect(current).toEqual({ ...before, title: 'Renamed title', revision: 8 });
         expect(within(screen.getByTestId('sentinel-todo-row-i1')).getByRole('button', { pressed: true }).title).toBe('Renamed title');
-        expect(within(detail).getByRole('heading', { name: /Renamed title/ })).toBeTruthy();
+        expect(within(detail).getByRole('heading', { name: /^(?!Attach ).*Renamed title/ })).toBeTruthy();
         expect(within(detail).getByRole('link', { name: 'Original linked chat title' })).toBeTruthy();
         expect(document.activeElement).toBe(within(detail).getByRole('button', { name: 'Edit title' }));
         expect(clientRefs).toContain(owner.ownerRoutingRef);
@@ -2061,7 +2039,7 @@ describe('UnifiedTodoTab', () => {
         fireEvent.click(within(row).getByRole('button', { pressed: false }));
         row = screen.getByTestId('sentinel-todo-detail-i1');
         const refs = within(row).getByRole('list', { name: 'Referenced conversations for Fix login' });
-        const link = within(refs).getByRole('link', { name: /Browser control design/ });
+        const link = within(refs).getByRole('link', { name: /^(?!Attach ).*Browser control design/ });
         expect(link.getAttribute('href')).toBe('#repos/ws-other/chats/queue_design');
         expect(link.getAttribute('target')).toBeNull();
         expect(link.getAttribute('title')).toBe('Browser control design interview with a long title');
@@ -2091,7 +2069,7 @@ describe('UnifiedTodoTab', () => {
         get.mockResolvedValue(ledger([legacy]));
         render(<UnifiedTodoTab owner={OWNER} />);
         const row = await screen.findByTestId('sentinel-todo-row-i1');
-        expect(within(row).queryByRole('list', { name: /Referenced conversations/ })).toBeNull();
+        expect(within(row).queryByRole('list', { name: /^(?!Attach ).*Referenced conversations/ })).toBeNull();
     });
 
     describe('compact rows', () => {
@@ -2337,7 +2315,6 @@ describe('UnifiedTodoTab split layout', () => {
             observe() {}
             disconnect() { observers.delete(this.callback); }
         });
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: false });
     });
     afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
     async function resize(width: number) {
@@ -2524,7 +2501,7 @@ describe('UnifiedTodoTab split layout', () => {
         await waitFor(() => expect(refresh.getAttribute('aria-busy')).toBe('false'));
         expect(within(detail()).getByLabelText(label)).toBe(draft);
         expect((draft as HTMLInputElement).value).toBe('Keep unsaved draft');
-        expect(screen.getByRole('region', { name: /Fresh item/ })).toBeTruthy();
+        expect(screen.getByRole('region', { name: /^(?!Attach ).*Fresh item/ })).toBeTruthy();
         if (width < 660) fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
         expect(screen.getByRole('button', { pressed: true, name: /Fresh item/ })).toBeTruthy();
         expect(update).not.toHaveBeenCalled();
@@ -2542,10 +2519,10 @@ describe('UnifiedTodoTab split layout', () => {
         await screen.findByTestId('sentinel-todo-row-i1');
         select();
         mounted.rerender(<UnifiedTodoTab owner={{ ...OWNER, processId: 'other-chat' }} chatId="other-chat" />);
-        await screen.findByRole('button', { name: /Other owner/ });
+        await screen.findByRole('button', { name: /^(?!Attach ).*Other owner/ });
         expect(screen.getByText('Select an item to view its details.')).toBeTruthy();
         mounted.rerender(<UnifiedTodoTab owner={{ ...OWNER, ownerWorkspaceId: 'other-workspace' }} />);
-        await screen.findByRole('button', { name: /Other owner/ });
+        await screen.findByRole('button', { name: /^(?!Attach ).*Other owner/ });
         tracked = { ...tracked, status: 'done', revision: 2 };
         mounted.rerender(<UnifiedTodoTab owner={OWNER} chatId={OWNER.processId} />);
         const row = await screen.findByTestId('sentinel-todo-row-i1');
@@ -2659,23 +2636,23 @@ describe('UnifiedTodoTab split layout', () => {
         await screen.findByTestId('sentinel-todo-row-i1');
         expect(screen.getByText('Select an item to view its details.')).toBeTruthy();
         select();
-        expect(screen.getByRole('region', { name: /Fix login/ })).toBe(screen.getByTestId('sentinel-todo-details'));
+        expect(screen.getByRole('region', { name: /^(?!Attach ).*Fix login/ })).toBe(screen.getByTestId('sentinel-todo-details'));
         fireEvent.click(within(detail()).getByRole('button', { name: 'Edit' }));
         const notes = within(detail()).getByLabelText('Notes');
         fireEvent.change(notes, { target: { value: 'Keep draft on resize' } });
         await resize(659);
-        expect(screen.queryByRole('button', { name: /Second/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^(?!Attach ).*Second/ })).toBeNull();
         expect(within(detail()).getByLabelText('Notes')).toBe(notes);
         fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
         await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('sentinel-todo-row-i1').querySelector('[data-todo-select]')));
-        expect(screen.queryByRole('heading', { name: /Fix login/ })).toBeNull();
+        expect(screen.queryByRole('heading', { name: /^(?!Attach ).*Fix login/ })).toBeNull();
         expect(screen.getByRole('button', { pressed: true, name: /Fix login/ })).toBeTruthy();
         select();
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: /Fix login/ })));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: /^(?!Attach ).*Fix login/ })));
         await resize(660);
         expect(within(detail()).getByLabelText('Notes')).toBe(notes);
         expect((notes as HTMLTextAreaElement).value).toBe('Keep draft on resize');
-        expect(screen.getByRole('button', { name: /Second/ })).toBeTruthy();
+        expect(screen.getByRole('button', { name: /^(?!Attach ).*Second/ })).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Back to list' })).toBeNull();
     });
 
@@ -2734,7 +2711,7 @@ describe('UnifiedTodoTab split layout', () => {
         fireEvent.change(within(detail()).getByLabelText('Title'), { target: { value: 'Keep this draft' } });
         fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
         expect(screen.getByRole('form', { name: 'Add item' })).toBeTruthy();
-        expect(screen.queryByRole('heading', { name: /Fix login/ })).toBeNull();
+        expect(screen.queryByRole('heading', { name: /^(?!Attach ).*Fix login/ })).toBeNull();
         fireEvent.click(within(screen.getByRole('form', { name: 'Add item' })).getByRole('button', { name: 'Cancel' }));
         select();
         expect((within(detail()).getByLabelText('Title') as HTMLInputElement).value).toBe('Keep this draft');
@@ -2756,7 +2733,7 @@ describe('UnifiedTodoTab split layout', () => {
         fireEvent.click(within(coda).getByLabelText('More actions for Coda'));
         fireEvent.click(within(coda).getAllByRole('link', { name: 'Open chat' })[0]);
         select();
-        expect(screen.getByRole('heading', { name: /Fix login/ })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: /^(?!Attach ).*Fix login/ })).toBeTruthy();
         expect(screen.getByRole('button', { pressed: true, name: /Fix login/ })).toBeTruthy();
         fireEvent.click(within(detail()).getByRole('button', { name: 'Accept' }));
         await waitFor(() => expect(scrubAccept).toHaveBeenCalledWith('ws-1', 'queue_sentinel', 'r1', 'i1', { expectedItemRevision: 1 }));
@@ -2764,7 +2741,6 @@ describe('UnifiedTodoTab split layout', () => {
     });
 
     it.each(['normal', 'manual'] as const)('retains compact %s context drag and Attach without writes', async type => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
         get.mockResolvedValue(ledger([item({ type })]));
         render(<UnifiedTodoTab owner={OWNER} />);
         const row = await screen.findByTestId('sentinel-todo-row-i1');
@@ -2831,7 +2807,7 @@ describe('UnifiedTodoTab split layout', () => {
         expect(second.getAttribute('aria-pressed')).toBe('false');
         fireEvent.click(second);
         expect(second.getAttribute('aria-pressed')).toBe('true');
-        expect(screen.getByRole('heading', { name: /Second/ })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: /^(?!Attach ).*Second/ })).toBeTruthy();
         fireEvent.keyDown(second, { key: 'Home' });
         expect(document.activeElement).toBe(first);
         expect(second.getAttribute('aria-pressed')).toBe('true');
@@ -2851,7 +2827,7 @@ describe('UnifiedTodoTab split layout', () => {
         first.unmount();
         returnFromSentinelTodoExcursion();
         render(<UnifiedTodoTab owner={OWNER} scopeWorkspaceId="ws-1" chatId={OWNER.processId} />);
-        await screen.findByRole('heading', { name: /Fix login/ });
+        await screen.findByRole('heading', { name: /^(?!Attach ).*Fix login/ });
         expect(recallSentinelTodoView(OWNER).selectedId).toBe('i1');
         expect(screen.getByTestId('sentinel-todo-list').scrollTop).toBe(120);
         expect(document.activeElement).toBe(within(detail()).getByRole('link', { name: 'Reference' }));
@@ -2871,7 +2847,7 @@ describe('UnifiedTodoTab split layout', () => {
         get.mockReturnValueOnce(oldRead.promise).mockResolvedValue(ledger([item({ title: 'New owner' })]));
         mounted.rerender(<UnifiedTodoTab owner={{ ...OWNER, processId: 'other-chat' }} />);
         mounted.rerender(<UnifiedTodoTab owner={{ ...OWNER, ownerWorkspaceId: 'other-repo', processId: 'other-chat' }} />);
-        await screen.findByRole('button', { name: /New owner/ });
+        await screen.findByRole('button', { name: /^(?!Attach ).*New owner/ });
         expect(screen.getByText('Select an item to view its details.')).toBeTruthy();
         const readCount = get.mock.calls.length;
         await act(async () => { pending.resolve({}); oldRead.resolve(ledger([item({ title: 'Late old owner' })])); });
@@ -3215,7 +3191,7 @@ describe('UnifiedTodoTab Manual tracking', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Add manual item' }));
         const form = screen.getByRole('form', { name: 'Add manual item' });
         expect(form.className).toMatch(/flex-col/);
-        const header = screen.getByRole('button', { name: /Manual tracking/ }).closest('h3')!.parentElement!;
+        const header = screen.getByRole('button', { name: /^(?!Attach ).*Manual tracking/ }).closest('h3')!.parentElement!;
         expect(header.className).toMatch(/flex-wrap/);
     });
 });
@@ -3235,14 +3211,12 @@ describe('Done card drop reopening', () => {
         const section = await screen.findByTestId(type === 'manual' ? 'sentinel-todo-manual-done-section' : 'sentinel-todo-done-section');
         fireEvent.click(within(section).getByRole('button', { name: 'Done (1)' }));
         const row = within(section).getByTestId('sentinel-todo-row-i1');
-        return { row, grip: within(row).getByRole('button', { name: /Attach Fix login as context|Reopen Fix login as To do/ }),
+        return { row, grip: within(row).getByTestId('sentinel-todo-grip-i1'),
             target: screen.getByTestId(`sentinel-todo-reopen-${type}`) };
     }
     it.each([
-        { type: 'normal' as const, enabled: true }, { type: 'normal' as const, enabled: false },
-        { type: 'manual' as const, enabled: true }, { type: 'manual' as const, enabled: false },
-    ])('persists Done -> To do in an empty $type list (context attachments=$enabled)', async ({ type, enabled }) => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: enabled });
+        { type: 'normal' as const }, { type: 'manual' as const },
+    ])('persists Done -> To do in an empty $type list', async ({ type }) => {
         let current = item({ type, status: 'done', revision: 4, priority: 'high' });
         get.mockImplementation(async () => ledger([current], current.revision));
         update.mockImplementation(async (_ws, _process, _id, { expectedRevision, ...patch }) => {
@@ -3259,7 +3233,7 @@ describe('Done card drop reopening', () => {
         subscribeActiveChatAttach('ws-1', localAttach);
         fireEvent.dragStart(grip, { dataTransfer });
         expect(dataTransfer.effectAllowed).toBe('copyMove');
-        if (enabled) expect(dataTransfer.types).toContain(POINTER_CONTEXT_DRAG_MIME);
+        expect(dataTransfer.types).toContain(POINTER_CONTEXT_DRAG_MIME);
         expect(fireEvent.dragOver(target, { dataTransfer })).toBe(false);
         expect(dataTransfer.dropEffect).toBe('move');
         fireEvent.drop(target, { dataTransfer });
@@ -3280,7 +3254,6 @@ describe('Done card drop reopening', () => {
         expect(update).toHaveBeenCalledTimes(1);
     });
     it('keeps the Done row until persistence and refresh complete, serializes repeated drops and preserves active items', async () => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
         let current = item({ status: 'done', revision: 3 });
         const other = item({ id: 'other', title: 'Existing work', status: 'in_progress', priority: 'high' });
         get.mockImplementation(async () => ledger([current, other], current.revision));
@@ -3303,7 +3276,6 @@ describe('Done card drop reopening', () => {
         expect(screen.queryByTestId('sentinel-todo-reopening')).toBeNull();
     });
     it.each(['cancelled', 'text', 'external', 'wrong-type', 'bad-marker'] as const)('rejects a %s drop without mutation', async kind => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
         get.mockResolvedValue(ledger([item({ status: 'done' })]));
         render(<UnifiedTodoTab owner={OWNER} />);
         const { row, grip, target } = await openDone();
@@ -3322,7 +3294,6 @@ describe('Done card drop reopening', () => {
         expect(screen.queryByTestId('sentinel-todo-reopening')).toBeNull();
     });
     it.each(['todo', 'in_progress', 'deferred', 'needs_attention', 'archived'] as const)('does not reopen or restore a %s item by dropping its context drag', async state => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
         get.mockResolvedValue(ledger([item({ status: state === 'archived' ? 'done' : state, archived: state === 'archived' })]));
         render(<UnifiedTodoTab owner={OWNER} />);
         if (state === 'archived') fireEvent.click(await screen.findByRole('button', { name: 'Archived (1)' }));
@@ -3333,7 +3304,6 @@ describe('Done card drop reopening', () => {
         expect(update).not.toHaveBeenCalled();
     });
     it.each(['failure', 'conflict'] as const)('shows %s feedback without optimistically reopening or retrying', async kind => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: false });
         let current = item({ status: 'done', revision: 3 });
         get.mockImplementation(async () => ledger([current], current.revision));
         update.mockImplementationOnce(async () => {
@@ -3353,7 +3323,7 @@ describe('Done card drop reopening', () => {
         expect(update).toHaveBeenCalledTimes(1);
         if (kind === 'conflict') {
             const nextTransfer = transfer();
-            fireEvent.dragStart(screen.getByRole('button', { name: 'Reopen Fix login as To do' }), { dataTransfer: nextTransfer });
+            fireEvent.dragStart(screen.getByTestId('sentinel-todo-grip-i1'), { dataTransfer: nextTransfer });
             fireEvent.drop(target, { dataTransfer: nextTransfer });
             await waitFor(() => expect(update).toHaveBeenLastCalledWith('ws-1', 'queue_sentinel', 'i1', {
                 expectedRevision: 8, status: 'todo', statusReason: null,
@@ -3361,7 +3331,6 @@ describe('Done card drop reopening', () => {
         }
     });
     it.each(['archived', 'active', 'removed'] as const)('rejects an item that becomes %s before the drop', async state => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: false });
         let items = [item({ status: 'done' })];
         get.mockImplementation(async () => ledger(items, 2));
         render(<UnifiedTodoTab owner={OWNER} />);
@@ -3373,25 +3342,7 @@ describe('Done card drop reopening', () => {
         fireEvent.drop(target, { dataTransfer });
         expect(update).not.toHaveBeenCalled();
     });
-    it('keeps a keyboard alternative on the Done handle when context attachments are disabled', async () => {
-        const user = userEvent.setup();
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: false });
-        let current = item({ status: 'done', revision: 4 });
-        get.mockImplementation(async () => ledger([current], current.revision));
-        update.mockImplementation(async (_ws, _process, _id, patch) => {
-            current = { ...current, status: 'todo', revision: 5 };
-            return { item: current, ledgerRevision: 5 };
-        });
-        render(<UnifiedTodoTab owner={OWNER} />);
-        const { grip } = await openDone();
-        grip.focus();
-        await user.keyboard('{Enter}');
-        await waitFor(() => expect(update).toHaveBeenCalledWith('ws-1', 'queue_sentinel', 'i1', {
-            expectedRevision: 4, status: 'todo', statusReason: null,
-        }));
-    });
     it('uses the revision captured at drag start when the ledger changes during the gesture', async () => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: false });
         let current = item({ status: 'done', revision: 3 });
         get.mockImplementation(async () => ledger([current], current.revision));
         update.mockRejectedValue(conflict({ ...current, revision: 9 }));
@@ -3407,7 +3358,6 @@ describe('Done card drop reopening', () => {
         expect(update).toHaveBeenCalledWith('ws-1', 'queue_sentinel', 'i1', { expectedRevision: 3, status: 'todo', statusReason: null });
     });
     it.each(['workspace', 'process', 'server'] as const)('routes reopening to the remote ledger owner and rejects a drag after $0 replacement', async change => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: false });
         registerCloneBaseUrls([{ workspaceId: 'ws-1', serverId: 'srv-2', baseUrl: 'https://owner.example' }]);
         const owner = { ...OWNER, ownerRoutingRef: 'remote:srv-2:ws-1' };
         get.mockResolvedValue(ledger([item({ status: 'done', revision: 6 })], 6));
@@ -3421,7 +3371,7 @@ describe('Done card drop reopening', () => {
         expect(clientRefs).toContain(owner.ownerRoutingRef);
         expect(update).toHaveBeenCalledWith(owner.ownerWorkspaceId, owner.processId, 'i1', { expectedRevision: 6, status: 'todo', statusReason: null });
         const nextTransfer = transfer();
-        fireEvent.dragStart(screen.getByRole('button', { name: 'Reopen Fix login as To do' }), { dataTransfer: nextTransfer });
+        fireEvent.dragStart(screen.getByTestId('sentinel-todo-grip-i1'), { dataTransfer: nextTransfer });
         const nextOwner = change === 'workspace' ? { ...owner, ownerWorkspaceId: 'other-workspace', ownerRoutingRef: 'remote:srv-2:other-workspace' }
             : change === 'process' ? { ...owner, processId: 'other-parent' } : { ...OWNER, ownerRoutingRef: null };
         if (change === 'workspace') registerCloneBaseUrls([{ workspaceId: 'other-workspace', serverId: 'srv-2', baseUrl: 'https://owner.example' }]);
@@ -3488,8 +3438,7 @@ describe('To-do card status and priority menu', () => {
         fireEvent.click(screen.getByRole('menuitemradio', { name: label }));
     }
 
-    it.each(['normal', 'manual'] as const)('checks saved values and no-ops current choices for %s without the attachment flag', async type => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: false });
+    it.each(['normal', 'manual'] as const)('checks saved values and no-ops current choices for %s', async type => {
         get.mockResolvedValue(ledger([item({ type, status: 'in_progress', priority: 'high' })]));
         render(<UnifiedTodoTab owner={OWNER} />);
         await openMenu();
@@ -3498,7 +3447,7 @@ describe('To-do card status and priority menu', () => {
         expect(screen.getAllByRole('menuitemradio')).toHaveLength(7);
         expect(screen.getByRole('menuitemradio', { name: 'In progress', checked: true })).toBeTruthy();
         expect(screen.getByRole('menuitemradio', { name: 'High', checked: true })).toBeTruthy();
-        expect(screen.queryByRole('menuitem', { name: 'Attach' })).toBeNull();
+        expect(screen.getByRole('menuitem', { name: 'Attach' })).toBeTruthy();
         expect(screen.queryByRole('menuitemradio', { name: 'In review' })).toBeNull();
         choose('In progress');
         await openMenu();
@@ -3603,7 +3552,6 @@ describe('To-do card status and priority menu', () => {
     });
 
     it('saves immediately in a narrow panel and leaves archived items read-only', async () => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: false });
         vi.mocked(Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')!.get!).mockReturnValue(320);
         let current = item();
         const archived = item({ id: 'archived', archived: true });
@@ -3622,7 +3570,6 @@ describe('To-do card status and priority menu', () => {
         expect(screen.getByTestId('sentinel-todo-list').hidden).toBe(true);
         fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
         fireEvent.click(screen.getByRole('button', { name: 'Archived (1)' }));
-        expect(within(screen.getByTestId('sentinel-todo-row-archived')).queryByRole('button', { name: 'More actions' })).toBeNull();
         expect(update).toHaveBeenCalledTimes(1);
     });
 });
@@ -3685,7 +3632,7 @@ describe('To-do card priority conflicts', () => {
 
 
 describe('Sentinel To-do message controller', () => {
-    const gates = { sentinelTodos: true, sessionContextAttachments: true };
+    const gates = { sentinelTodos: true };
     let health: ReturnType<typeof vi.fn>;
     let process: ReturnType<typeof vi.fn>;
     let send: ReturnType<typeof vi.fn>;
@@ -3803,7 +3750,7 @@ describe('Sentinel To-do message controller', () => {
         expect(get).toHaveBeenCalledTimes(2);
     });
 
-    it.each(['sentinelTodos', 'sessionContextAttachments'] as const)('fails closed when %s is disabled live, retaining the draft', async flag => {
+    it.each(['sentinelTodos'] as const)('fails closed when %s is disabled live, retaining the draft', async flag => {
         const p = props();
         const view = render(<SentinelTodoMessageComposer {...p} />);
         await loaded();
@@ -3899,7 +3846,7 @@ describe('Sentinel To-do message controller', () => {
         expect(message().value).toBe('Please check this item');
     });
 
-    it('aborts in-flight preflight when the attachment gate is disabled', async () => {
+    it('aborts in-flight preflight when the Sentinel gate is disabled', async () => {
         const validation = deferred<SentinelTodoLedgerResponse>();
         const p = props();
         const view = render(<SentinelTodoMessageComposer {...p} />);
@@ -3909,7 +3856,7 @@ describe('Sentinel To-do message controller', () => {
         fireEvent.click(queue());
         await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
         const signal = get.mock.calls[1][2].signal as AbortSignal;
-        view.rerender(<SentinelTodoMessageComposer {...p} gates={{ ...gates, sessionContextAttachments: false }} />);
+        view.rerender(<SentinelTodoMessageComposer {...p} gates={{ ...gates, sentinelTodos: false }} />);
         expect(signal.aborted).toBe(true);
         await act(async () => validation.resolve(ledger([item()])));
         expect(send).not.toHaveBeenCalled();
@@ -3980,8 +3927,8 @@ describe('Sentinel To-do message controller', () => {
         expect(send).not.toHaveBeenCalled();
     });
     describe('production Message Sentinel action', () => {
-        beforeEach(() => applyRuntimeConfigPatch({ sentinelEnabled: true, sessionContextAttachmentsEnabled: true }));
-        afterEach(() => act(() => applyRuntimeConfigPatch({ sentinelEnabled: false, sessionContextAttachmentsEnabled: false })));
+        beforeEach(() => applyRuntimeConfigPatch({ sentinelEnabled: true }));
+        afterEach(() => act(() => applyRuntimeConfigPatch({ sentinelEnabled: false })));
 
         async function openFromRow(gesture = 'right-click') {
             const row = await screen.findByTestId('sentinel-todo-row-i1');
@@ -4049,7 +3996,7 @@ describe('Sentinel To-do message controller', () => {
             expect(screen.queryByText('Message queued to Login Sentinel')).toBeNull();
         });
 
-        it.each(['sentinelEnabled', 'sessionContextAttachmentsEnabled'])('subscribes to live %s without discarding a draft', async flag => {
+        it.each(['sentinelEnabled'])('subscribes to live %s without discarding a draft', async flag => {
             act(() => applyRuntimeConfigPatch({ [flag]: false }));
             render(<UnifiedTodoTab owner={OWNER} />);
             const row = await screen.findByTestId('sentinel-todo-row-i1');

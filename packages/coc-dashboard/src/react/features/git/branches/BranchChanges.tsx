@@ -19,7 +19,6 @@ import type { FileChange } from '../diff/FileTree';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
 import { UnifiedDiffViewer } from '../diff/UnifiedDiffViewer';
 import { createGitRangeContextDragPayload, writePointerContextDragData } from '../../chat/sessionContextDrag';
-import { isSessionContextAttachmentsEnabled } from '../../../utils/config';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
 
 export interface BranchRangeInfo {
@@ -65,7 +64,7 @@ interface BranchRangeFile extends FileChange {}
 
 export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDefaultBranch, onFileSelect, selectedFile, onBranchContextMenu, onBranchRangeSelect, compact, baseMode }: BranchChangesProps) {
     const rangeInfo = branchRangeData ?? null;
-    const sessionContextPayload = isSessionContextAttachmentsEnabled() && rangeInfo
+    const sessionContextPayload = rangeInfo
         ? createGitRangeContextDragPayload(rangeInfo, { activeWorkspaceId: workspaceId })
         : null;
     const [files, setFiles] = useState<BranchRangeFile[]>([]);

@@ -59,7 +59,6 @@ import { TAB_GROUP_INDEX, computeVisibleSubTabs } from './repoSubTabs';
 import type { RepoData } from '../../repos/repoGrouping';
 import { getRepoSelectionId, parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import type { RepoSubTab, TasksPanelNavState } from '../../types/dashboard';
-import { isSessionContextAttachmentsEnabled } from '../../utils/config';
 import {
     dataTransferHasSessionContext,
     readSessionContextDropPayload,
@@ -218,8 +217,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
         [ws.id, panelChatId, explorerRoutingRef],
     );
     const showHeaderDockControls = !chromeless;
-    const sessionContextAttachmentsEnabled = isSessionContextAttachmentsEnabled();
-    const canRetrieveConversations = useConversationRetrievalCapability(ws.id, sessionContextAttachmentsEnabled);
+    const canRetrieveConversations = useConversationRetrievalCapability(ws.id);
     const [headerContextDropTarget, setHeaderContextDropTarget] = useState<'task' | 'ask' | null>(null);
     const [headerContextDropFeedback, setHeaderContextDropFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -319,7 +317,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     function handleHeaderContextDragOver(mode: 'task' | 'ask') {
         return (e: React.DragEvent<HTMLElement>) => {
             e.preventDefault();
-            if (sessionContextAttachmentsEnabled && dataTransferHasSessionContext(e.dataTransfer)) {
+            if (dataTransferHasSessionContext(e.dataTransfer)) {
                 e.dataTransfer.dropEffect = 'copy';
                 setHeaderContextDropTarget(mode);
                 return;
@@ -346,7 +344,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
             setHeaderContextDropTarget(null);
             const validation = validateSessionContextDrop({
                 payload: readSessionContextDropPayload(e.dataTransfer),
-                featureEnabled: sessionContextAttachmentsEnabled,
                 activeWorkspaceId: ws.id,
                 currentProcessId: null,
                 existingItems: [],

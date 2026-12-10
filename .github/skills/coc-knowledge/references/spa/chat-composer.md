@@ -383,13 +383,13 @@ is independent of mounted conversations.
 `UnifiedTodoTab` hosts it above ledger
 owner/transport remounts, preserving the captured destination and draft through
 row refreshes. One menu action serves context gestures and overflow with origin
-focus restoration. Live default-off `sentinelEnabled` and
-`sessionContextAttachmentsEnabled` gate entry/admission; capture errors and
+focus restoration. Live default-off `sentinelEnabled` gates
+entry/admission; capture errors and
 confirmed queued notices stay on the current page without changing selections.
 
 ### Session-context attachments
 
-With `features.sessionContextAttachments` enabled, chat/process rows, Ralph
+Chat/process rows, Ralph
 session group rows, Work Item list and hierarchy rows, Git commit rows, review-header commit switcher
 rows, branch range headers, Git review changed-file rows, right-panel source-file tabs, and Pull Request rows become copy-drag context sources. `NewChatArea`,
 `FollowUpInputArea`, and the desktop repo header Queue Task / Ask buttons accept them.

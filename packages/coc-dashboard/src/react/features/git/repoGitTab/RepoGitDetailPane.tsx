@@ -18,7 +18,6 @@ import { CommitDetail } from '../commits/CommitDetail';
 import type { CommitDetailProps } from '../commits/CommitDetail';
 import type { CommitPickerOptions, CommitPickerView } from '../commits/CommitHashPicker';
 import { useCommitContextPayloadBuilder } from '../commits/useCommitListDragController';
-import { isSessionContextAttachmentsEnabled } from '../../../utils/config';
 import { BranchRangeOverview } from '../branches/BranchRangeOverview';
 import { BranchRangeAllComments } from '../branches/BranchRangeAllComments';
 import { WorkingTreeAllComments } from '../working-tree/WorkingTreeAllComments';
@@ -82,7 +81,7 @@ export function RepoGitDetailPane({
     // One switcher for every review header, so a commit, the branch range and
     // uncommitted changes can always reach each other.
     const contextDrag = useCommitContextPayloadBuilder({
-        workspaceId, sourceSelectionId: attachmentDestinationId, sourceWorkspaceName, enabled: isSessionContextAttachmentsEnabled(),
+        workspaceId, sourceSelectionId: attachmentDestinationId, sourceWorkspaceName,
     });
     const switcher: CommitPickerOptions | undefined = onSelectCommit && {
         commits, loading: commitsLoading, error: commitsError, onRefresh: onRefreshCommits, onSelect: onSelectCommit, contextDrag,

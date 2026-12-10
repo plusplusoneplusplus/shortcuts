@@ -63,7 +63,6 @@ import {
     chatCommitPanelTarget, gitTabOpenSource, gitTabOwnerClient, openPanelGitBranchChanges, openPanelGitCommit, type UnifiedPanelGitOpenSource,
 } from './panelGitCommit';
 import { cn } from '../../../ui/cn';
-import { isSessionContextAttachmentsEnabled } from '../../../utils/config';
 import { usePanelFeatureFlags } from './usePanelFeatureFlags';
 import { useTabBlameState, useTabDirtyAndErrorState, useTabReloadControls } from './usePanelTabStatus';
 import { useDismissableMenu } from './useDismissableMenu';
@@ -2017,7 +2016,7 @@ export function UnifiedRightPanel({
                     gitSwitchSource={gitSwitchSourceFor}
                     onMenuAction={handleTabMenuAction}
                     onTabDragChange={handleTabDragChange}
-                    contextDragPayload={tab => tab.kind === 'file' && isSessionContextAttachmentsEnabled()
+                    contextDragPayload={tab => tab.kind === 'file'
                         ? createWorkingTreeFileContextPayload(tab) : null}
                     onOpenMenu={toggleMenu}
                     leadingControls={(

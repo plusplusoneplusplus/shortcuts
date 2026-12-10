@@ -10,7 +10,6 @@ import {
     type DiffSelectionLineRange,
     type DiffSelectionRef,
 } from '../../chat/sessionContextDrag';
-import { isSessionContextAttachmentsEnabled } from '../../../utils/config';
 import { extractFilePathFromDiffHeader, type DiffLine } from './UnifiedDiffViewer';
 
 /** In Split view a selection lives on one column; `old` = left, `new` = right. */
@@ -199,7 +198,6 @@ export function writeDiffSelectionDragStart(
     },
 ): boolean {
     if (!options.source || !options.container || !event.dataTransfer) return false;
-    if (!isSessionContextAttachmentsEnabled()) return false;
     const payload = createDiffSelectionDragPayloadFromDomSelection({
         selection: typeof window !== 'undefined' ? window.getSelection() : null,
         container: options.container,
@@ -227,7 +225,7 @@ export function writeMonacoDiffSelectionDragStart(
     },
 ): boolean {
     const { source, selection, selectedText } = options;
-    if (!source || !event.dataTransfer || !selectedText || !isSessionContextAttachmentsEnabled()) return false;
+    if (!source || !event.dataTransfer || !selectedText) return false;
     const payload = createMonacoDiffSelectionDragPayload(selection, selectedText, source);
     if (!payload) return false;
     writeDiffSelectionContextDragData(event.dataTransfer, payload);
