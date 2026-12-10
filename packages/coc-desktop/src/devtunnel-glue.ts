@@ -5,7 +5,7 @@
  * Every behavioural decision lives in the electron-free modules (config store,
  * CLI reconciler, host lifecycle, launch gate, modal renderer). This module
  * provides only the thin wiring that both entry points duplicated: safe config
- * reads, menu-input snapshots, cluster caching, error dialogs, notifications,
+ * reads, menu-input snapshots, public-URL caching, error dialogs, notifications,
  * modal lifecycle, config persistence with reconfigure, and start/stop flows.
  *
  * Call sites inject their own `dataDir`, `logPrefix`, `menuRebuild` callback,
@@ -19,7 +19,7 @@ import {
     defaultDevTunnelConfig,
     defaultTunnelId,
     readDevTunnelConfig,
-    setDevTunnelCluster,
+    setDevTunnelPublicUrl,
     setDevTunnelEnabled,
     setDevTunnelId,
     type DevTunnelConfigStore,
@@ -31,7 +31,7 @@ import {
     DevTunnelHostErrorInfo,
     DevTunnelHostManager,
     DevTunnelHostState,
-    parseDevTunnelCluster,
+    readDevTunnelPublicUrl,
     probeDevTunnelHostConnections,
 } from '@plusplusoneplusplus/devtunnel';
 import {
@@ -67,6 +67,11 @@ export interface DevTunnelGlueOptions {
     preloadPath: string;
     /** Electron APIs that differ between test and real usage. */
     electron: DevTunnelElectronApis;
+    /**
+     * Look up the tunnel's public URL from the Dev Tunnels service without
+     * hosting (defaults to `devtunnel port list`). Injectable for tests.
+     */
+    readPublicUrl?: (params: { tunnelId: string; port: number }) => Promise<string | undefined>;
 }
 
 export interface DevTunnelElectronApis {
@@ -104,13 +109,14 @@ export interface DevTunnelGlue {
     stop(): Promise<void>;
     /** Show the last error dialog. */
     showLastError(): void;
-    /** Copy the live public URL to the clipboard. */
+    /** Copy the tunnel's stable public URL (live or cached) to the clipboard. */
     copyPublicUrl(): void;
     /** Dispose the manager (on quit). */
     dispose(): void;
 }
 
 export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
+    const lookupPublicUrl = opts.readPublicUrl ?? ((params) => readDevTunnelPublicUrl(params));
     let manager: DevTunnelHostManager | null = null;
     let modalWindow: BrowserWindow | null = null;
     let modalIpcRegistered = false;
@@ -133,11 +139,7 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
         return {
             state: manager.state,
             enabled: config.enabled,
-            expectedUrl: deriveDevTunnelPublicUrl({
-                tunnelId: config.tunnelId,
-                port: opts.getServerPort(),
-                cluster: config.cluster,
-            }),
+            stableUrl: stablePublicUrl(config),
             handlers: {
                 onConfigure: () => glue.openConfigModal(opts.getParentWindow(), opts.preloadPath),
                 onStart: () => void glue.start(),
@@ -149,23 +151,51 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
         };
     }
 
-    function cacheCluster(state: DevTunnelHostState): void {
-        if (state.status !== 'online' || !state.publicUrl) {
-            return;
+    /**
+     * The persistent tunnel's public URL: the live one while Online, otherwise
+     * the cached one (re-targeted at the active port). Dev Tunnels keeps this
+     * URL for the life of the tunnel, so it is safe to copy even while the host
+     * is starting, failed, or off.
+     */
+    function stablePublicUrl(config: DevTunnelConfig = readConfigSafe()): string | undefined {
+        const state = manager?.state;
+        if (state?.status === 'online' && state.publicUrl) {
+            return state.publicUrl;
         }
-        const cluster = parseDevTunnelCluster(state.publicUrl);
-        if (!cluster) {
+        return deriveDevTunnelPublicUrl({ knownUrl: config.publicUrl, port: opts.getServerPort() });
+    }
+
+    function cachePublicUrl(url: string | undefined, tunnelId?: string): void {
+        if (!url) {
             return;
         }
         try {
-            if (readConfigSafe().cluster === cluster) {
+            const config = readConfigSafe();
+            // A lookup that finished after the tunnel ID changed is stale.
+            if (tunnelId !== undefined && config.tunnelId !== tunnelId) {
                 return;
             }
-            setDevTunnelCluster(opts.dataDir(), cluster, opts.store);
+            if (config.publicUrl === url) {
+                return;
+            }
+            setDevTunnelPublicUrl(opts.dataDir(), url, opts.store);
+            opts.rebuildMenu();
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
-            process.stderr.write(`${opts.logPrefix} failed to cache devtunnel cluster: ${message}\n`);
+            process.stderr.write(`${opts.logPrefix} failed to cache devtunnel public URL: ${message}\n`);
         }
+    }
+
+    /** Fill the cache from the service when this machine has never seen the URL. */
+    function primePublicUrl(port: number): void {
+        const config = readConfigSafe();
+        if (deriveDevTunnelPublicUrl({ knownUrl: config.publicUrl, port })) {
+            return;
+        }
+        const tunnelId = config.tunnelId;
+        void lookupPublicUrl({ tunnelId, port })
+            .then((url) => cachePublicUrl(url, tunnelId))
+            .catch(() => { /* best-effort */ });
     }
 
     function showErrorDialog(title: string, error: DevTunnelHostErrorInfo): void {
@@ -217,6 +247,9 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
             return;
         }
         const port = opts.getServerPort();
+        if (port !== undefined) {
+            primePublicUrl(port);
+        }
         if (manager && port !== undefined) {
             try {
                 await manager.reconfigure({ tunnelId, port });
@@ -243,12 +276,15 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
                 spawn: defaultDevTunnelHostSpawner,
                 probeHostConnections: ({ cliPath, tunnelId }) => probeDevTunnelHostConnections(cliPath, tunnelId),
                 onStateChange: (state) => {
-                    cacheCluster(state);
+                    if (state.status === 'online') {
+                        cachePublicUrl(state.publicUrl);
+                    }
                     opts.rebuildMenu();
                 },
                 onFailureNotification: (error) => showNotification(error),
             });
             opts.rebuildMenu();
+            primePublicUrl(port);
             autoStartDevTunnelOnLaunch({
                 port,
                 readConfig: () => readDevTunnelConfig(opts.dataDir(), opts.store),
@@ -334,7 +370,7 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
         },
 
         copyPublicUrl(): void {
-            const url = manager?.state.publicUrl;
+            const url = stablePublicUrl();
             if (url) {
                 opts.electron.clipboard.writeText(url);
             }

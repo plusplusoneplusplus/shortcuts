@@ -4,7 +4,7 @@ Follow [root guidance](../../AGENTS.md). Private workspace package with Electron
 
 - `cli.ts`: resolves the `devtunnel` binary (PATH, then `~/.coc/bin`), creates or reuses the tunnel (never anonymous access), and keeps exactly one HTTP port binding on the active port.
 - `host.ts`: `DevTunnelHostManager` runs one `devtunnel host` child, selects the public URL for the port, probes liveness, reconnects with jittered backoff, re-hosts periodically, and serializes Start/Stop/Retry. `COC_DEVTUNNEL_*` env vars tune timeouts.
-- `config.ts`: the versioned `desktop-devtunnel.json` preference (`tunnelId`, `enabled`, `version`, optional `cluster`) under a caller-supplied data dir, written atomically. Missing means off.
+- `config.ts`: the versioned `desktop-devtunnel.json` preference (`tunnelId`, `enabled`, `version`, optional `publicUrl`) under a caller-supplied data dir, written atomically. Missing means off. `publicUrl` caches the persistent tunnel's web URL: Dev Tunnels assigns the `<code>` in `https://<code>-<port>.<cluster>.devtunnels.ms` itself (the tunnel ID never appears in it), and the URL stays the same for the life of the tunnel, so Copy Public URL offers the cached one in every state.
 - `launch.ts`: the launch gate (`shouldAutoStartTunnel`) and non-blocking auto-start.
 - Every process, filesystem, clock, and env dependency is injectable, so tests run under plain Node. Keep it that way.
 - Ships CommonJS from `dist/`, since Electron's main process loads it. `coc-desktop`'s `prebuild` builds it; `coc-desktop`'s vitest aliases it to `src/`.
