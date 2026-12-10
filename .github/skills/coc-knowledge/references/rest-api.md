@@ -1,6 +1,6 @@
 # REST API
 
-Single-file endpoint lookup catalog. Route registration: `packages/coc/src/server/routes/index.ts`; typed clients: `packages/coc-client/src/`.
+Single-file endpoint lookup catalog. Route registration: `packages/coc/src/server/routes/index.ts` (work item and Dreams wiring in `routes/work-item-wiring.ts` and `routes/dream-wiring.ts`); typed clients: `packages/coc-client/src/`.
 
 ## Conventions
 
