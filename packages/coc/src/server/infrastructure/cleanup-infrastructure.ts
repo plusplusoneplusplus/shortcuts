@@ -5,7 +5,6 @@
 
 import { OutputPruner } from '../processes/output-pruner';
 import { StaleTaskDetector } from '../processes/stale-task-detector';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
 import { getServerLogger } from '../logging/server-logger';
 import type { ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
 
@@ -31,10 +30,6 @@ export function createCleanupInfrastructure(
     queueFacade: TaskQueueManager,
 ): CleanupInfrastructure {
     const outputPruner = new OutputPruner(store, dataDir);
-
-    if (store instanceof FileProcessStore) {
-        store.onPrune = (entries) => outputPruner.handlePrunedEntries(entries);
-    }
 
     const staleDetector = new StaleTaskDetector(queueFacade, store);
     staleDetector.start();

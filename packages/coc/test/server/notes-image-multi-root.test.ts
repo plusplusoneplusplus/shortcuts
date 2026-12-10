@@ -14,7 +14,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { writeRepoPreferences } from '../../src/server/preferences-handler';
@@ -96,7 +96,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir });
         return server;
     }

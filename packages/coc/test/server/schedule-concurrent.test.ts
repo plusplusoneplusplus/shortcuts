@@ -15,7 +15,7 @@ import { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../../src/server/schedule/schedule-yaml-persistence';
 import { SqliteScheduleRunPersistence } from '../../src/server/schedule/sqlite-schedule-run-persistence';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore, initializeDatabase } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, initializeDatabase } from '@plusplusoneplusplus/forge';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 
@@ -290,7 +290,7 @@ describe('Schedule Concurrency With Queue (Section 5)', () => {
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         return server;
     }

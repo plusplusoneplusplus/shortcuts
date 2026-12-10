@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '../../src/server/types';
 import { ORDER_FILE_NAME, SYSTEM_FOLDER_NAMES } from '../../src/server/notes/notes-constants';
 
@@ -98,7 +98,7 @@ describe('Notes Order — Integration', () => {
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir });
         // The server's display URL uses localhost; match requests to the bound address.
         return { ...server, url: `http://${server.host}:${server.port}` };

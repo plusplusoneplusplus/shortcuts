@@ -16,7 +16,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createRepoGroup, updateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import {
     REPO_GROUP_CONTEXT_TAG,
@@ -29,7 +29,7 @@ import { repoGroupRootsOverlap } from '../../src/server/workspaces/repo-group-ac
 
 describe('repo-group-chat-context', () => {
     let tmpDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let repoA: string;
     let repoB: string;
 
@@ -43,7 +43,7 @@ describe('repo-group-chat-context', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-repo-group-ctx-'));
-        store = new FileProcessStore({ dataDir: tmpDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         repoA = await registerRepo('ws-v2-aaa', 'Repo A');
         repoB = await registerRepo('ws-v2-bbb', 'Repo B');
     });

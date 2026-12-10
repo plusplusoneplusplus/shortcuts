@@ -9,7 +9,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { getActiveModels, modelMetadataStore, ensureQueueProcessId, toQueueProcessId, isQueueProcessId, toTaskId, SqliteProcessStore, sdkServiceRegistry, mergeEffortTiersWithDefaults, isEffortTierKey, resolveModelForProvider, getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getActiveModels, modelMetadataStore, ensureQueueProcessId, toQueueProcessId, isQueueProcessId, toTaskId, sdkServiceRegistry, mergeEffortTiersWithDefaults, isEffortTierKey, resolveModelForProvider, getLogger, LogCategory } from '@plusplusoneplusplus/forge';
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
 import { sendJSON, sendError, parseBody } from '../core/api-handler';
 import { setStaticConfigCacheHeaders } from '../shared/router';
@@ -68,15 +68,11 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
 
     /**
      * Note-chat binding store. Lazily resolved because we only need it when an
-     * enqueued chat payload carries a `notePath` and we can only access the
-     * shared DB through SqliteProcessStore.
+     * enqueued chat payload carries a `notePath`.
      */
     let bindingStore: NoteChatBindingStore | undefined;
     const getBindingStore = (): NoteChatBindingStore | undefined => {
-        if (bindingStore) return bindingStore;
-        if (store instanceof SqliteProcessStore) {
-            bindingStore = new NoteChatBindingStore(store.getDatabase());
-        }
+        if (store) bindingStore ??= new NoteChatBindingStore(store.getDatabase());
         return bindingStore;
     };
 

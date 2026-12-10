@@ -6,8 +6,7 @@
 import { sendJSON } from '../core/api-handler';
 import { parseBodyOrReject } from '../shared/handler-utils';
 import type { Route } from '../types';
-import type { ProcessIndexEntry } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import type { ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { projectProcessIndexBotControl } from './bot-control-read-model';
 import { projectQueueJobModes } from '../shared/queue-job-mode';
 
@@ -16,7 +15,7 @@ import { projectQueueJobModes } from '../shared/queue-job-mode';
 // ============================================================================
 
 /** Narrow interface for the pin/archive store methods. */
-export interface PinArchiveStore {
+export interface PinArchiveStore extends Pick<ProcessStore, 'getDatabase'> {
     pinProcess(id: string, pinnedAt: string): void;
     unpinProcess(id: string): void;
     archiveProcess(id: string): void;
@@ -122,7 +121,7 @@ export function registerPinArchiveRoutes(
             const jobs = entries.map(entry => ({
                 ...entry, repoId: workspaceId, processId: entry.id, payload: { mode: entry.mode },
             }));
-            const modes = projectQueueJobModes(store instanceof SqliteProcessStore ? store : undefined, jobs);
+            const modes = projectQueueJobModes(store, jobs);
             const enabled = getBotManagedConversationsEnabled?.() === true;
             sendJSON(res, 200, { entries: entries.map((entry, index) => ({
                 ...projectProcessIndexBotControl(entry, enabled),

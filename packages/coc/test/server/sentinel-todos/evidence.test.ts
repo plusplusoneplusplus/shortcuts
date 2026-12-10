@@ -400,7 +400,7 @@ describe('Sentinel exact dependency evidence', () => {
             expect(new SentinelTodoStore(reopened.db).get(owner).items[0].evidence)
                 .toEqual([expect.objectContaining({ kind: 'pr_binding', outputSlot: 'implementation', recordedBy: 'sentinel' })]);
             const domain = createSentinelTodosDomain();
-            const context = { dataDir: root, store: {} } as StorageSnapshotContext;
+            const context = { dataDir: root, store: { getDatabase: () => reopened.db } } as unknown as StorageSnapshotContext;
             expect((await domain.collect(context)).data).toEqual({});
             const result = { errors: [] } as any;
             await domain.executeWipe(context, [], result);

@@ -13,7 +13,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
 import { createMockBridge } from '../helpers/mock-sdk-service';
@@ -103,7 +103,7 @@ function httpGet(
 describe('Pending Messages API', () => {
     let server: http.Server | undefined;
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let baseUrl: string;
 
     async function startServer(): Promise<void> {
@@ -136,7 +136,7 @@ describe('Pending Messages API', () => {
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pending-messages-api-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         await startServer();
     });
 
@@ -251,7 +251,7 @@ describe('Pending Messages API', () => {
             expect(delRes.status).toBe(204);
 
             const proc = await store.getProcess('proc-del-1');
-            expect(proc?.pendingMessages).toHaveLength(0);
+            expect(proc?.pendingMessages ?? []).toHaveLength(0);
         });
 
         it('removes only the targeted message', async () => {

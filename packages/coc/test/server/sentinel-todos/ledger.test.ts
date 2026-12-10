@@ -669,7 +669,7 @@ describe('Sentinel to-do snapshot policy', () => {
         store.create(otherOwners[0], { title: 'Other ledger' }, { actor: 'user' });
         expect(createSnapshotDomains().map(domain => domain.id)).toContain('sentinel-todos');
         const domain = createSentinelTodosDomain();
-        const context = { dataDir } as StorageSnapshotContext;
+        const context = { dataDir, store: { getDatabase: () => db } } as unknown as StorageSnapshotContext;
         expect(await domain.collect(context)).toEqual({ data: {}, metadata: {}, warnings: [] });
         const before = store.get(owner);
         const restoreResult = { errors: [] };

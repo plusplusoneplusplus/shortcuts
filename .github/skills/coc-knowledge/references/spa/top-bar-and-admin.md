@@ -256,9 +256,8 @@ before per-repo extras, because the Config tab owns those folders.
 
 `useWorkspaceSkillsController.ts` owns workspace list/config/detail loading,
 toggle/delete mutations, extra folders, linked-repo preferences, optimistic rollback,
-refresh, and visible errors. `RepoSettingsTab` injects `getCocClientForWorkspace` while
-`RepoCopilotTab` injects the default SPA client, so both hosts share behavior without
-losing clone routing ([clone-routing.md](clone-routing.md)). The panel composes
+refresh, and visible errors. `RepoSettingsTab` injects `getCocClientForWorkspace` so
+the controller keeps clone routing ([clone-routing.md](clone-routing.md)). The panel composes
 `SkillsSourceRail`, `SkillsResolutionOrder`, `WorkspaceSkillCard`, `SkillFilePreview`,
 `LinkSkillSourcePopover`, and `InstallSkillsDialog`; `useSkillInstallController` uses
 coc-client scan/install contracts. Request generations guard workspace, config, detail,

@@ -18,7 +18,7 @@ import { registerRepoGroupRoutes } from '../../src/server/workspaces/repo-group-
 import { createRequestHandler } from '../../src/server/router';
 import { RepoTreeService } from '../../src/server/repos/tree-service';
 import type { Route } from '../../src/server/types';
-import { FileProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 
 // ============================================================================
 // Test Helpers
@@ -72,7 +72,7 @@ const patchJSON = sendJSONBody('PATCH');
 
 describe('Repo Group Handler', () => {
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let server: http.Server;
     let baseUrl: string;
     let repoA: WorkspaceInfo;
@@ -84,7 +84,7 @@ describe('Repo Group Handler', () => {
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-group-handler-test-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
 
         repoA = { id: 'repo-a', name: 'Repo A', rootPath: path.join(dataDir, 'checkouts', 'repo-a') };
         repoB = { id: 'repo-b', name: 'Repo B', rootPath: path.join(dataDir, 'checkouts', 'repo-b') };

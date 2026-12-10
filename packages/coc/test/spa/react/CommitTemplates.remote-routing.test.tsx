@@ -21,7 +21,8 @@ import {
     registerCloneBaseUrls,
     resetCloneRegistryForTests,
 } from '../../../src/server/spa/client/react/repos/cloneRegistry';
-import { RepoTemplatesTab } from '../../../src/server/spa/client/react/features/templates/RepoTemplatesTab';
+import { TemplatesTab } from '../../../src/server/spa/client/react/features/templates/TemplatesTab';
+import type { RepoData } from '../../../src/server/spa/client/react/repos/repoGrouping';
 import { AppProvider } from '../../../src/server/spa/client/react/contexts/AppContext';
 import { QueueProvider } from '../../../src/server/spa/client/react/contexts/QueueContext';
 import { ToastProvider } from '../../../src/server/spa/client/react/contexts/ToastContext';
@@ -56,6 +57,10 @@ function Wrap({ children }: { children: ReactNode }) {
     );
 }
 
+function makeRepo(workspaceId: string): RepoData {
+    return { workspace: { id: workspaceId }, workflows: [] } as unknown as RepoData;
+}
+
 function makeFetchSpy(urls: string[]) {
     return vi.fn((input: string | URL | Request) => {
         const url = String(input);
@@ -88,7 +93,7 @@ describe('commit templates — remote-clone request routing', () => {
     it('regression: the template list loads from the remote clone server, never the local one', async () => {
         registerCloneBaseUrls([{ workspaceId: REMOTE_WS, baseUrl: REMOTE_BASE }]);
 
-        render(<Wrap><RepoTemplatesTab workspaceId={REMOTE_WS} /></Wrap>);
+        render(<Wrap><TemplatesTab repo={makeRepo(REMOTE_WS)} /></Wrap>);
 
         await waitFor(() => {
             expect(urls.some(u => u.includes(`/workspaces/${REMOTE_WS}/templates`))).toBe(true);
@@ -104,7 +109,7 @@ describe('commit templates — remote-clone request routing', () => {
     });
 
     it('the template list for a local (unregistered) workspace keeps using the local origin', async () => {
-        render(<Wrap><RepoTemplatesTab workspaceId={LOCAL_WS} /></Wrap>);
+        render(<Wrap><TemplatesTab repo={makeRepo(LOCAL_WS)} /></Wrap>);
 
         await waitFor(() => {
             expect(urls.some(u => u.includes(`/workspaces/${LOCAL_WS}/templates`))).toBe(true);
@@ -117,7 +122,7 @@ describe('commit templates — remote-clone request routing', () => {
     it('regression: commit-hash validation on blur hits the remote clone server', async () => {
         registerCloneBaseUrls([{ workspaceId: REMOTE_WS, baseUrl: REMOTE_BASE }]);
 
-        render(<Wrap><RepoTemplatesTab workspaceId={REMOTE_WS} /></Wrap>);
+        render(<Wrap><TemplatesTab repo={makeRepo(REMOTE_WS)} /></Wrap>);
 
         await waitFor(() => expect(screen.getByTestId('templates-new-btn')).toBeTruthy());
         fireEvent.click(screen.getByTestId('templates-new-btn'));
@@ -138,7 +143,7 @@ describe('commit templates — remote-clone request routing', () => {
     });
 
     it('commit-hash validation for a local workspace uses the local origin', async () => {
-        render(<Wrap><RepoTemplatesTab workspaceId={LOCAL_WS} /></Wrap>);
+        render(<Wrap><TemplatesTab repo={makeRepo(LOCAL_WS)} /></Wrap>);
 
         await waitFor(() => expect(screen.getByTestId('templates-new-btn')).toBeTruthy());
         fireEvent.click(screen.getByTestId('templates-new-btn'));

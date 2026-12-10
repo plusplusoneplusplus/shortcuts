@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { parseRalphSignal, appendProgress } from '../../../src/server/executors/ralph-signal-parser';
+import { parseRalphSignal, appendProgress } from '@plusplusoneplusplus/coc-workflow/ralph';
 
 // ============================================================================
 // parseRalphSignal — signal detection

@@ -24,13 +24,14 @@ describe('scheduled job definitions and durable runs', () => {
         new SentinelTodoStore(fixture.db);
         const job = store.create(owner, input);
         store.createRun(owner, job.id, 'manual', 'queue_job', new Date().toISOString());
-        fixture.close();
         const domain = createSentinelTodosDomain();
-        const context = { dataDir: fixture.dataDir, store: undefined };
+        const db = fixture.db;
+        const context = { dataDir: fixture.dataDir, store: { getDatabase: () => db } };
         expect(await domain.collect(context as never)).toMatchObject({ data: {}, metadata: {}, warnings: [] });
         const result = { errors: [] as string[] };
         await domain.executeWipe(context as never, (await domain.planWipe(context as never)).plan, result);
         expect(result.errors).toEqual([]);
+        fixture.close();
         fixture = createTodoTestDatabase(fixture.dataDir);
         const restored = new SentinelRefrainStore(fixture.db);
         expect(restored.list(owner)).toEqual([]);

@@ -8,7 +8,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, Attachment } from '@plusplusoneplusplus/forge';
 import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
@@ -82,14 +82,14 @@ function createProcess(id: string): AIProcess {
 describe('POST /api/processes/:id/message — image attachments', () => {
     let server: http.Server | undefined;
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let baseUrl: string;
     let mockExecuteFollowUp: ReturnType<typeof vi.fn>;
     let mockBridge: QueueExecutorBridge;
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'follow-up-images-test-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
 
         mockExecuteFollowUp = vi.fn().mockResolvedValue(undefined);
         mockBridge = {

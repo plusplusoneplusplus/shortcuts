@@ -7,11 +7,9 @@ import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemSyncRoutes } from '../../../src/server/routes/work-item-sync-routes';
 import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
-import {
-    parseGitHubWorkItemIssue,
-    type WorkItem,
-    type WorkItemSyncProviderAdapter,
-} from '../../../src/server/work-items';
+import { parseGitHubWorkItemIssue } from '../../../src/server/work-items/work-item-sync-github-issue';
+import { type WorkItem } from '../../../src/server/work-items/types';
+import { type WorkItemSyncProviderAdapter } from '../../../src/server/work-items/work-item-sync-provider';
 import type {
     AvailableGitHubWorkItemSyncRepo,
     GitHubWorkItemIssue,

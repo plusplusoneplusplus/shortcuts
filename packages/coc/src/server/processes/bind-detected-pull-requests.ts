@@ -34,8 +34,8 @@ const logger = getLogger();
 
 /**
  * The slice of `ProcessStore` this pass needs. `getDatabase` and
- * `getConversationTurns` are optional because not every implementation has them
- * (`FileProcessStore` has neither); an absent method is a clean no-op.
+ * `getConversationTurns` are optional so narrow test doubles can omit them; an
+ * absent method is a clean no-op.
  */
 export interface PrBindingProcessStore {
     getDatabase?(): NativeDatabase;

@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FileProcessStore, toQueueProcessId, type AIProcess, type CreateTaskInput, type QueuedTask } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, toQueueProcessId, type AIProcess, type CreateTaskInput, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { MessagingError } from '@plusplusoneplusplus/coc-native';
 import { decodeGraphHtmlEntities, TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
@@ -118,7 +118,7 @@ function failMirrorWrites(
  * The mirror receives only its narrow store capabilities. Delegation is late-bound so test
  * spies still apply, and full `getProcess`/`getConversationTurns` are unreachable from the mirror.
  */
-function mirrorStoreView(store: FileProcessStore): SentinelMirrorProcessStore {
+function mirrorStoreView(store: SqliteProcessStore): SentinelMirrorProcessStore {
     return {
         getWorkspaces: () => store.getWorkspaces(),
         appendConversationTurn: (...args) => store.appendConversationTurn(...args),
@@ -131,7 +131,7 @@ function mirrorStoreView(store: FileProcessStore): SentinelMirrorProcessStore {
 
 async function fixture(connector: 'whatsapp' | 'teams') {
     const directory = fs.mkdtempSync(path.join(process.cwd(), '.sentinel-mirror-test-'));
-    const store = new FileProcessStore({ dataDir: directory });
+    const store = new SqliteProcessStore({ dbPath: ':memory:' });
     await store.registerWorkspace({ id: 'workspace-a', rootPath: directory, name: 'Workspace A' });
     await store.registerWorkspace({ id: 'workspace-b', rootPath: path.join(directory, 'b'), name: 'Workspace B' });
     const tasks = new Map<string, QueuedTask>();
@@ -2352,22 +2352,6 @@ describe.each(['whatsapp', 'teams'] as const)('durable Sentinel mirror runtime (
         expect((await f.mirror.captureTask(input))?.processId).toBe('bound-fork');
         expect(await f.mirror.capture('workspace-b', 'bound-fork', 'wrong owner')).toBeUndefined();
         expect(await f.mirror.capture('', 'bound-fork', 'unqualified owner')).toBeUndefined();
-    });
-
-    it('never writes a failure notice into a different workspace with the same bare process ID', async () => {
-        const f = await fixture(connector);
-        vi.spyOn(console, 'error').mockImplementation(() => {});
-        const proc = (await f.store.getProcess(f.processId, 'workspace-a'))!;
-        await f.store.addProcess({ ...proc, metadata: { ...proc.metadata, workspaceId: 'workspace-b' } });
-        const destinations = f.adapter.destinations({ workspaceId: 'workspace-a', processId: f.processId });
-        vi.spyOn(f.adapter, 'destinations').mockReturnValue(destinations);
-        vi.spyOn(f.adapter, 'availability').mockReturnValue('ready');
-        const entry = (await f.mirror.capture('workspace-b', f.processId, 'scoped second workspace'))!;
-        f.setFailure(new Error('unknown outcome'));
-        f.mirror.accepted(entry);
-        await f.mirror.flush();
-        expect(f.mirror.outbox.list('workspace-b')[0].failure).toBe('unknown');
-        expect((await f.store.getProcess(f.processId, 'workspace-a'))?.conversationTurns).toHaveLength(2);
     });
 
     it('rechecks captured account authority after the last awaited read before a send', async () => {

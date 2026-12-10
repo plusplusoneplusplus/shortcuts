@@ -5,9 +5,8 @@
  * Follows the same pattern as `schedule-infrastructure.ts`.
  */
 
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { TaskQueueManager, ProcessStore } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore, initializeDatabase, getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
 import { CronStore } from '../cron/cron-store';
 import { CronExecutor } from '../cron/cron-executor';
 import type { CronEventEmit } from '../cron/cron-executor';
@@ -42,7 +41,7 @@ export interface CronInfrastructureOptions {
     dataDir: string;
     /** Aggregate queue facade for follow-up execution. */
     queueFacade: TaskQueueManager;
-    /** Process store instance (SQLite DB is extracted from SqliteProcessStore). */
+    /** Process store instance (its SQLite database is shared). */
     store: ProcessStore;
     /** Emit cron change events (for WebSocket broadcasting). */
     emit: CronEventEmit;
@@ -67,21 +66,9 @@ export interface CronInfrastructureOptions {
  * continue across server restarts.
  */
 export async function createCronInfrastructure(options: CronInfrastructureOptions): Promise<CronInfrastructure> {
-    const { dataDir, queueFacade, store, emit, resolveWorkspaceId, executeFollowUp, emitWakeup } = options;
+    const { queueFacade, store, emit, resolveWorkspaceId, executeFollowUp, emitWakeup } = options;
 
-    // Obtain SQLite DB handle: reuse from SqliteProcessStore, or open processes.db in dataDir.
-    let db: NativeDatabase;
-    let ownsDb = false;
-    if (store instanceof SqliteProcessStore) {
-        db = store.getDatabase();
-    } else {
-        const path = require('path');
-        const fs = require('fs');
-        fs.mkdirSync(dataDir, { recursive: true });
-        db = new NativeDatabase(path.join(dataDir, 'processes.db'));
-        initializeDatabase(db);
-        ownsDb = true;
-    }
+    const db = store.getDatabase();
 
     const cronStore = new CronStore(db);
     const timerRegistry = new ScheduleTimerRegistry();
@@ -148,9 +135,6 @@ export async function createCronInfrastructure(options: CronInfrastructureOption
 
     const dispose = () => {
         timerRegistry.clear();
-        if (ownsDb) {
-            try { db.close(); } catch { /* already closed */ }
-        }
     };
 
     return { cronStore, cronExecutor, wakeupStore, wakeupExecutor, timerRegistry, emit, dispose };

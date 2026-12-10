@@ -15,7 +15,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as http from 'http';
 import { createExecutionServer } from '../../src/server/index';
-import { FileProcessStore, initializeDatabase } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, initializeDatabase } from '@plusplusoneplusplus/forge';
 import { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../../src/server/schedule/schedule-yaml-persistence';
 import { SqliteScheduleRunPersistence } from '../../src/server/schedule/sqlite-schedule-run-persistence';
@@ -288,7 +288,7 @@ describe('Schedule Deleted While Running (Section 3)', () => {
     });
 
     async function startServer(): Promise<ExecutionServer> {
-        const store = new FileProcessStore({ dataDir });
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         return server;
     }

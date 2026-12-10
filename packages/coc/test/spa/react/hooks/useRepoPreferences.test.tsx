@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { useRepoPreferences } from '../../../../src/server/spa/client/react/hooks/preferences/useRepoPreferences';
 import { usePreferences } from '../../../../src/server/spa/client/react/hooks/preferences/usePreferences';
-import { useChatPreferences } from '../../../../src/server/spa/client/react/features/chat/hooks/useChatPreferences';
 import { useDefaultModelForMode } from '../../../../src/server/spa/client/react/hooks/useDefaultModelForMode';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/server/spa/client/react/repos/cloneRegistry';
 
@@ -23,28 +22,24 @@ afterEach(() => {
 });
 
 describe('shared repo preference consumers', () => {
-    it('chat lists, model defaults, and last-used choices share one GET and warm reopening', async () => {
+    it('model defaults and last-used choices share one GET and warm reopening', async () => {
         fetchMock.mockImplementation(async () => response({
             lastModels: { task: 'last-model' },
             defaultModelsByProvider: { copilot: { ask: 'ask-model' }, codex: { ask: 'codex-model' } },
             lastChatProvider: 'codex',
-            pinnedChats: { 'ws-1': ['pinned'] },
         }));
         const preferences = renderHook(() => usePreferences('ws-1'));
-        const chats = renderHook(() => useChatPreferences('ws-1'));
         const defaults = renderHook(({ provider }) => useDefaultModelForMode('ws-1', 'ask', [], provider), {
             initialProps: { provider: 'copilot' },
         });
         await waitFor(() => {
             expect(preferences.result.current.models.task).toBe('last-model');
-            expect(chats.result.current.pinnedChatIds.has('pinned')).toBe(true);
             expect(defaults.result.current.effectiveModel).toBe('ask-model');
         });
         defaults.rerender({ provider: 'codex' });
         expect(defaults.result.current.effectiveModel).toBe('codex-model');
         expect(fetchMock).toHaveBeenCalledTimes(1);
         preferences.unmount();
-        chats.unmount();
         defaults.unmount();
         const reopened = renderHook(() => useRepoPreferences('ws-1'));
         expect(reopened.result.current?.lastChatProvider).toBe('codex');

@@ -41,7 +41,7 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 - Model order: task, then repo mode default, then repo default, then provider. Explicit `reasoningEffort: false` wins.
 - Delivery buffers with `appendPendingMessage`. Draining owns deferred turns. `resolveFollowUpMode` keeps the chat mode when mode is omitted. Terminal Sentinel wins. Never default a follow-up to `'ask'`.
 - Queue restore stays stopped until wiring and listen finish. Do not substitute a delay.
-- Add an admin setting once in `admin-setting-definitions.ts`. Generated consumers stay derived. Browser controls use `ui.tab: 'browser'`. Other UI-only controls use `appearance`. Sentinel controls use `sentinel`.
+- Declare every config setting once in `src/config/config-spec.ts`; types, defaults, schema and the admin registry are derived. Do not hand-write them elsewhere. Browser controls use `ui.tab: 'browser'`. Other UI-only controls use `appearance`. Sentinel controls use `sentinel`.
 - New experimental flags default off and gate server, tools, and UI together.
 - Late-bound capabilities belong only in `executor-runtime-contracts.ts`. The queue bridge extends the runtime once.
 - Use `src/server/cache/`. Do not add TTL maps. SPA Git and queue readers share `api/workspaceReads.ts`. Repo preferences share `api/repoPreferences.ts` (30s, invalidated on mutation).

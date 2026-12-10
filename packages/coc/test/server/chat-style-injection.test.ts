@@ -16,7 +16,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
 import { ProcessLifecycleRunner } from '../../src/server/executors/process-lifecycle-runner';
@@ -301,7 +301,7 @@ describe('chat style on the first turn of a conversation', () => {
 describe('chat style on follow-up turns', () => {
     let server: http.Server | undefined;
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let baseUrl: string;
     let mockBridge: QueueExecutorBridge;
     let flagEnabled: boolean;
@@ -309,7 +309,7 @@ describe('chat style on follow-up turns', () => {
 
     async function startServer() {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-style-followup-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         mockBridge = createMockBridge();
 
         const routes: Route[] = [];

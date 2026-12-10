@@ -18,7 +18,7 @@ import { registerSystemRoutes } from '../../src/server/admin/admin-system-routes
 import { registerStorageRoutes } from '../../src/server/admin/admin-storage-routes';
 import { registerProviderRoutes } from '../../src/server/admin/admin-provider-routes';
 import { registerBrowserRoutes } from '../../src/server/admin/admin-browser-routes';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { Route } from '../../src/server/types';
 import type { AdminRouteOptions } from '../../src/server/admin/admin-route-types';
 
@@ -60,7 +60,7 @@ describe('Admin Routes Composition', () => {
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-routes-comp-'));
-        options = { store: new FileProcessStore({ dataDir }), dataDir };
+        options = { store: new SqliteProcessStore({ dbPath: ':memory:' }), dataDir };
     });
 
     afterEach(() => {

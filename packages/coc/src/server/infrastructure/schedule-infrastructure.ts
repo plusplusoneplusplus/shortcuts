@@ -4,9 +4,7 @@
  * used by the execution server and returns them as a plain object.
  */
 
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { TaskQueueManager } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore, initializeDatabase } from '@plusplusoneplusplus/forge';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { ScheduleYamlPersistence } from '../schedule/schedule-yaml-persistence';
 import { SqliteScheduleRunPersistence } from '../schedule/sqlite-schedule-run-persistence';
@@ -36,7 +34,7 @@ export interface ScheduleInfrastructure {
  * @param dataDir     - Root data directory (e.g. `~/.coc/`).
  * @param queueFacade - Aggregate queue facade used by the schedule manager to
  *                      enqueue triggered jobs.
- * @param store       - Process store instance (SQLite DB is extracted from SqliteProcessStore).
+ * @param store       - Process store instance (its SQLite database is shared).
  */
 export async function createScheduleInfrastructure(
     dataDir: string,
@@ -44,19 +42,7 @@ export async function createScheduleInfrastructure(
     store: ProcessStore,
     watchService?: NativeWatchServiceLike,
 ): Promise<ScheduleInfrastructure> {
-    // Obtain SQLite DB handle: reuse from SqliteProcessStore, or open processes.db in dataDir.
-    let db: NativeDatabase;
-    let ownsDb = false;
-    if (store instanceof SqliteProcessStore) {
-        db = store.getDatabase();
-    } else {
-        const path = require('path');
-        const fs = require('fs');
-        fs.mkdirSync(dataDir, { recursive: true });
-        db = new NativeDatabase(path.join(dataDir, 'processes.db'));
-        initializeDatabase(db);
-        ownsDb = true;
-    }
+    const db = store.getDatabase();
 
     const schedulePersistence = new ScheduleYamlPersistence(dataDir);
     await schedulePersistence.migrateAllFromJson(); // non-destructive, idempotent
@@ -72,11 +58,8 @@ export async function createScheduleInfrastructure(
     await scheduleManager.restore();
     scheduleManager.restoreRunHistory(scheduleRunPersistence);
 
-    const dispose = () => {
-        if (ownsDb) {
-            try { db.close(); } catch { /* already closed */ }
-        }
-    };
+    // The process store owns the shared database; nothing to close here.
+    const dispose = (): void => {};
 
     return { scheduleManager, scheduleRunPersistence, dispose };
 }

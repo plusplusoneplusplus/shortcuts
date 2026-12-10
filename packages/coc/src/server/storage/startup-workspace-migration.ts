@@ -13,7 +13,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 const PREFIX = '[WorkspaceMigration]';
 
@@ -50,11 +49,6 @@ export async function migrateWorkspaceRegistryIfNeeded(
     store: ProcessStore,
 ): Promise<MigrationResult> {
     const noOp: MigrationResult = { migrated: false, workspaceCount: 0 };
-
-    // Only migrate when using SQLite backend
-    if (!(store instanceof SqliteProcessStore)) {
-        return noOp;
-    }
 
     const workspacesPath = path.join(dataDir, 'workspaces.json');
     if (!fs.existsSync(workspacesPath)) {

@@ -17,7 +17,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { FileProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
 import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
 import type { Route } from '@plusplusoneplusplus/coc-server';
@@ -74,12 +74,12 @@ const TINY_PNG_DATA_URL =
 describe('Buffered follow-up attachments — POST /api/processes/:id/message', () => {
     let server: http.Server | undefined;
     let dataDir: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
     let baseUrl: string;
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'buffered-attach-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
     });
 
     afterEach(async () => {

@@ -12,7 +12,7 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { validateExportPayload, EXPORT_SCHEMA_VERSION } from '@plusplusoneplusplus/coc-server';
-import { FileProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 // ============================================================================
 // Helpers
@@ -56,11 +56,11 @@ describe('Export Completeness — Section 7', () => {
     let server: ExecutionServer | undefined;
     let dataDir: string;
     let baseUrl: string;
-    let store: FileProcessStore;
+    let store: SqliteProcessStore;
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'export-completeness-test-'));
-        store = new FileProcessStore({ dataDir });
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         baseUrl = server.url;
     });
