@@ -44,6 +44,7 @@ COPY packages/coc-native/package.json      packages/coc-native/
 COPY packages/tiptap-kit/package.json      packages/tiptap-kit/
 COPY packages/tiptap-react/package.json    packages/tiptap-react/
 COPY packages/tiptap-embeds/package.json   packages/tiptap-embeds/
+COPY packages/monaco-kit/package.json      packages/monaco-kit/
 # Workspace prepare hooks run during both development and production installs.
 COPY packages/tiptap-kit/scripts/prepare.mjs packages/tiptap-kit/scripts/
 COPY packages/tiptap-react/scripts/prepare.mjs packages/tiptap-react/scripts/
@@ -86,6 +87,7 @@ COPY packages/coc-native/package.json      packages/coc-native/
 COPY packages/tiptap-kit/package.json      packages/tiptap-kit/
 COPY packages/tiptap-react/package.json    packages/tiptap-react/
 COPY packages/tiptap-embeds/package.json   packages/tiptap-embeds/
+COPY packages/monaco-kit/package.json      packages/monaco-kit/
 # Workspace prepare hooks run during both development and production installs.
 COPY packages/tiptap-kit/scripts/prepare.mjs packages/tiptap-kit/scripts/
 COPY packages/tiptap-react/scripts/prepare.mjs packages/tiptap-react/scripts/

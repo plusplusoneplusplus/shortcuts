@@ -59,7 +59,7 @@ vi.mock(
                 };
                 return map[parts[parts.length - 1].toLowerCase()] ?? 'plaintext';
             },
-            EXPLORER_EDITOR_OPTIONS: {},
+            COMPACT_EDITOR_OPTIONS: {},
             revealEditorLine: () => {},
             buildHighlightDecorations: () => [],
             EDITOR_HIGHLIGHT_CLASS: 'source-canvas-line-highlight',

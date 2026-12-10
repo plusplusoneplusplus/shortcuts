@@ -13,7 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createRequestHandler } from '@plusplusoneplusplus/coc-server';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { monacoWorkerUrl } from '../../src/server/spa/client/react/features/repo-detail/explorer/monacoWorkerUrls';
+import { MONACO_WORKERS, monacoWorkerUrl } from '@plusplusoneplusplus/monaco-kit/workers';
 
 const LABELS = ['editorWorkerService', 'json', 'css', 'scss', 'less', 'html', 'handlebars', 'razor', 'typescript', 'javascript'];
 const SPA_HTML = '<!doctype html><html><body>spa</body></html>';
@@ -21,9 +21,10 @@ const SPA_HTML = '<!doctype html><html><body>spa</body></html>';
 /** Worker file names `scripts/build-client.mjs` writes into `client/dist/`. */
 function builtWorkerFiles(): string[] {
     const script = fs.readFileSync(path.join(__dirname, '..', '..', 'scripts', 'build-client.mjs'), 'utf-8');
-    const block = /const MONACO_WORKERS = \[([\s\S]*?)\];/.exec(script);
-    expect(block, 'MONACO_WORKERS list in build-client.mjs').not.toBeNull();
-    return [...block![1].matchAll(/out: '([^']+)'/g)].map(m => m[1]);
+    expect(script, 'build-client.mjs builds monaco-kit\'s worker list').toContain(
+        "import { MONACO_WORKERS } from '../../monaco-kit/src/workers.ts';",
+    );
+    return MONACO_WORKERS.map(worker => worker.out);
 }
 
 function get(port: number, urlPath: string): Promise<{ status: number; type: string; body: string }> {
@@ -49,15 +50,6 @@ describe('monacoWorkerUrl', () => {
             expect(url.startsWith('/'), url).toBe(true);
             expect(built, `${label} → ${url}`).toContain(url.slice(1));
         }
-    });
-
-    it('routes language labels to their own worker and others to the editor worker', () => {
-        expect(monacoWorkerUrl('json')).toBe('/json.worker.js');
-        expect(monacoWorkerUrl('scss')).toBe('/css.worker.js');
-        expect(monacoWorkerUrl('razor')).toBe('/html.worker.js');
-        expect(monacoWorkerUrl('javascript')).toBe('/ts.worker.js');
-        expect(monacoWorkerUrl('editorWorkerService')).toBe('/editor.worker.js');
-        expect(monacoWorkerUrl('unknown')).toBe('/editor.worker.js');
     });
 });
 
