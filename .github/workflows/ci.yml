@@ -29,6 +29,7 @@ jobs:
       exclude: ${{ steps.platforms.outputs.exclude }}
       coc_test_exclude: ${{ steps.platforms.outputs.coc_test_exclude }}
       docs_only: ${{ steps.platforms.outputs.docs_only }}
+      deps_changed: ${{ steps.platforms.outputs.deps_changed }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -47,9 +48,12 @@ jobs:
             gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename'
           fi | bash scripts/ci/changes.sh "$EVENT" | tee -a "$GITHUB_OUTPUT"
 
+  # Pull requests audit only when they change a dependency manifest; main
+  # audits nightly, which is also where newly published advisories surface.
   dependency-security:
     runs-on: ubuntu-latest
-    if: github.event_name != 'push'
+    needs: [changes]
+    if: github.event_name != 'push' && needs.changes.outputs.deps_changed == 'true'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -94,6 +98,8 @@ jobs:
       - run: npm run lint
       - name: ESLint config guard tests
         run: node --test scripts/eslint-config.test.mjs
+      - name: Run workflow policy tests
+        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/ci/changes.test.mjs
 
   forge-test:
     runs-on: ${{ matrix.os }}
@@ -557,7 +563,11 @@ jobs:
         with:
           submodules: recursive
       - uses: ./.github/actions/node-deps
-      - run: npm run build:packages
+      - name: Build packages and coccontainer
+        run: |
+          npm run build:packages
+          npm run build -w packages/coccontainer
+      # coccontainer's agent and messaging stores open SQLite through coc-native.
       - uses: ./.github/actions/native-artifact
         with:
           os: ${{ matrix.os }}
@@ -573,30 +583,6 @@ jobs:
           bash scripts/ci/wait-for-health.sh http://127.0.0.1:4111/api/health 60 native || status=$?
           kill "$server" 2>/dev/null || true
           exit "$status"
-
-  coccontainer-serve-smoke:
-    runs-on: ${{ matrix.os }}
-    if: github.event_name != 'push'
-    needs: [coc-native]
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/node-deps
-      - name: Build packages and coccontainer
-        run: |
-          npm run build:packages
-          npm run build -w packages/coccontainer
-
-      # Its agent and messaging stores open SQLite through coc-native.
-      - uses: ./.github/actions/native-artifact
-        with:
-          os: ${{ matrix.os }}
 
       - name: Start coccontainer serve and verify health
         shell: bash
@@ -693,17 +679,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  workflow-policy-test:
-    runs-on: ubuntu-latest
-    if: github.event_name != 'push'
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/node-deps
-      - name: Run workflow policy tests
-        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/ci/changes.test.mjs
-
   # The server image (Dockerfile + docker/entrypoint.sh): a real linux/amd64
   # build (no push), then health, the loopback-only bind, graceful drain, the
   # same-netns sidecar path, and the CLI.
@@ -790,19 +765,22 @@ jobs:
   # The single required check.
   ci:
     runs-on: ubuntu-latest
-    needs: [changes, dependency-security, lint, forge-test, coc-native, build-shared, coc-test, coc-coverage, e2e, coc-serve-smoke, coccontainer-serve-smoke, coc-desktop-test, workflow-policy-test, docker-build-smoke]
+    needs: [changes, dependency-security, lint, forge-test, coc-native, build-shared, coc-test, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, docker-build-smoke]
     if: always()
     steps:
       - name: Verify all required jobs succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
-          # Docs-only pull requests and pushes to main skip the suites on purpose.
+          # Docs-only pull requests and pushes to main skip the suites on purpose,
+          # and a pull request that changes no dependency manifest skips the audit.
           SKIPS_ALLOWED: ${{ needs.changes.outputs.docs_only == 'true' || github.event_name == 'push' }}
+          AUDIT_SKIPPABLE: ${{ needs.changes.outputs.deps_changed != 'true' }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          ok='["success"]'
-          [ "$SKIPS_ALLOWED" = true ] && ok='["success","skipped"]'
-          if jq -e --argjson ok "$ok" 'any(.[]; .result as $r | $ok | index($r) | not)' <<<"$NEEDS" >/dev/null; then
+          if jq -e --argjson all "$SKIPS_ALLOWED" --argjson audit "$AUDIT_SKIPPABLE" '
+              any(to_entries[]; .value.result != "success" and
+                  ((.value.result == "skipped" and ($all or ($audit and .key == "dependency-security"))) | not))
+            ' <<<"$NEEDS" >/dev/null; then
             echo "::error::One or more required CI jobs did not succeed."
             exit 1
           fi

@@ -9,12 +9,14 @@
 #     desktop packages, or this workflow, where macOS-specific breakage lives.
 #     GitHub's macOS ARM64 pool is small and often out of capacity;
 #   - leaves the five macOS coc-test shards to main either way;
-#   - skips every build and test suite when it changes only Markdown or docs/.
+#   - skips every build and test suite when it changes only Markdown or docs/;
+#   - audits dependencies only when it changes a dependency manifest or lockfile.
 set -euo pipefail
 
 macos=true
 coc_test_macos=true
 docs_only=false
+deps_changed=true
 if [ "${1:-}" = pull_request ]; then
     files="$(cat)"
     coc_test_macos=false
@@ -25,6 +27,9 @@ if [ "${1:-}" = pull_request ]; then
     if [ -n "$files" ] && ! grep -qvE '(\.md$|^docs/)' <<<"$files"; then
         docs_only=true
     fi
+    if ! grep -qE '(^|/)(package\.json|package-lock\.json|Cargo\.toml|Cargo\.lock)$|^scripts/ci-npm-audit\.sh$|^\.github/workflows/ci\.yml$' <<<"$files"; then
+        deps_changed=false
+    fi
 fi
 
 exclude() { if [ "$1" = true ]; then echo '[]'; else echo '[{"os":"macos-15"}]'; fi; }
@@ -32,3 +37,4 @@ exclude() { if [ "$1" = true ]; then echo '[]'; else echo '[{"os":"macos-15"}]';
 echo "exclude=$(exclude "$macos")"
 echo "coc_test_exclude=$(exclude "$coc_test_macos")"
 echo "docs_only=$docs_only"
+echo "deps_changed=$deps_changed"
