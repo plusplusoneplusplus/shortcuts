@@ -20,7 +20,8 @@ const downloadsOwnAddon = (name) => stepAt(name, "name: coc-native-${{ matrix.os
     || stepsOf(name).some((step) => step.with?.name === "coc-native-${{ matrix.os }}");
 const gateResults = () => {
     const gate = jobOf("ci");
-    return { needs: [].concat(gate.needs), run: gate.steps.map((step) => step.run ?? "").join("\n"), env: gate.steps[0].env ?? {} };
+    const verify = gate.steps.find((step) => step.name === "Verify all required jobs succeeded");
+    return { needs: [].concat(gate.needs), run: verify.run, env: verify.env ?? {}, steps: gate.steps };
 };
 
 /**
@@ -52,7 +53,7 @@ const BOOTS_THE_SERVER = ["coc-test", "e2e", "coc-serve-smoke", "docker-build-sm
 
 test("every job that boots the coc server supplies the addon", () => {
     for (const name of BOOTS_THE_SERVER) {
-        assert.equal(needsOf(name)[0], "coc-native", `${name} must wait for the coc-native build`);
+        assert.equal(needsOf(name)[0], "native-ready", `${name} must wait for the coc-native build`);
         assert.ok(stepsOf(name).some((step) => /^coc-native-/.test(step.with?.name ?? "")), `${name} must download the coc-native artifact`);
         assert.doesNotMatch(jobBlock(ci, name), /COC_NATIVE[=:] ?'?0'?/, `${name} cannot disable the addon — the COC_NATIVE=0 opt-out is gone`);
     }
@@ -249,7 +250,7 @@ const READS_GIT_NATIVELY = ["forge-test"];
 
 test("the suites that read git natively download the addon", () => {
     for (const name of READS_GIT_NATIVELY) {
-        assert.ok(needsOf(name).includes("coc-native"), `${name} must wait for the coc-native build`);
+        assert.ok(needsOf(name).includes("native-ready"), `${name} must wait for the coc-native build`);
         assert.ok(downloadsOwnAddon(name), `${name} must download its platform addon`);
     }
 });
@@ -446,7 +447,7 @@ test('messaging consumer regressions run on all three native platforms', () => {
     const job = jobOf('forge-test');
     assert.equal(job['runs-on'], '${{ matrix.os }}');
     assert.deepEqual(job.strategy.matrix.os, ['ubuntu-latest', 'macos-15', 'windows-latest']);
-    assert.ok(needsOf('forge-test').includes('coc-native'));
+    assert.ok(needsOf('forge-test').includes('native-ready'));
     assert.ok(gateResults().needs.includes('forge-test'));
 });
 
@@ -504,7 +505,8 @@ test("pull requests run macOS only when native or desktop code changes", () => {
     for (const name of PLATFORM_MATRICES) {
         const output = name === "coc-test" ? "coc_test_exclude" : "exclude";
         assert.ok(needsOf(name).includes("changes"), `${name} must wait for the platform choice`);
-        assert.equal(jobOf(name).strategy.matrix.exclude, `\${{ fromJSON(needs.changes.outputs.${output}) }}`,
+        const from = name === "coc-native" ? "changes" : "native-ready";
+        assert.equal(jobOf(name).strategy.matrix.exclude, `\${{ fromJSON(needs.${from}.outputs.${output}) }}`,
             `${name} must drop macOS when the platform choice says so`);
     }
     assert.equal(gateResults().needs[0], "changes");
@@ -595,10 +597,10 @@ test("docs-only pull requests skip the build and test suites", () => {
 });
 
 /** Runs the gate's script against job results; true when it passes. */
-function gatePasses(results, { skipsAllowed = false, skippable = [] } = {}) {
+function gatePasses(results, { skipsAllowed = false, skippable = [], stranded = [] } = {}) {
     const needs = Object.fromEntries(Object.entries(results).map(([name, result]) => [name, { result }]));
     const run = spawnSync("bash", ["-e", "-o", "pipefail", "-c", gateResults().run], {
-        env: { ...process.env, NEEDS: JSON.stringify(needs), SKIPS_ALLOWED: String(skipsAllowed), SKIPPABLE: JSON.stringify(skippable) },
+        env: { ...process.env, NEEDS: JSON.stringify(needs), SKIPS_ALLOWED: String(skipsAllowed), SKIPPABLE: JSON.stringify(skippable), STRANDED: JSON.stringify(stranded) },
         encoding: "utf8",
     });
     assert.ifError(run.error);
@@ -616,6 +618,38 @@ test("the gate fails anything but success, except the skips it was told to allow
     assert.ok(!gatePasses({ lint: "success", "dependency-security": "skipped" }), "a job skips only when this pull request leaves it out");
     assert.ok(!gatePasses({ lint: "skipped", "dependency-security": "skipped" }, { skippable: ["dependency-security"] }), "only the jobs named in SKIPPABLE may skip for that reason");
     assert.ok(!gatePasses({ "dependency-security": "failure" }, { skippable: ["dependency-security"] }));
+    assert.ok(gatePasses({ lint: "success", "coc-native": "cancelled" }, { stranded: ["coc-native"] }), "a stranded macOS leg does not block a pull request");
+    assert.ok(gatePasses({ lint: "success", "coc-native": "failure" }, { stranded: ["coc-native"] }));
+    assert.ok(!gatePasses({ lint: "failure", "coc-native": "cancelled" }, { stranded: ["coc-native"] }), "a stranded leg excuses only its own job");
+    assert.ok(!gatePasses({ lint: "success", "coc-test": "skipped" }, { stranded: ["coc-native"] }), "a stranded leg never excuses a skipped consumer");
+});
+
+// GitHub's macOS pool sometimes never assigns a runner and cancels the job
+// after ~15 minutes. On a pull request that must not block the merge or skip
+// the Linux and Windows suites; nightly main still requires macOS.
+test("a macOS leg GitHub never found a runner for drops out instead of blocking", () => {
+    const ready = jobOf("native-ready");
+    assert.deepEqual(needsOf("native-ready"), ["changes", "coc-native"]);
+    assert.match(ready.if, /^\$\{\{ !cancelled\(\) && /, "it runs even when a coc-native leg was cancelled");
+    assert.equal(ready.permissions.actions, "read");
+    const step = ready.steps.find((s) => s.id === "excludes");
+    assert.match(step.run, /actions\/runs\/\$GITHUB_RUN_ID\/jobs\?filter=latest/);
+    assert.match(step.run, /node scripts\/ci\/stranded\.mjs native "\$jobs" "\$EXCLUDE" "\$COC_TEST_EXCLUDE" \| tee -a "\$GITHUB_OUTPUT"/);
+    for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
+        if (name === "native-ready" || name === "ci") continue;
+        assert.ok(!needsOf(name).includes("coc-native"), `${name} must wait on native-ready, which tolerates a stranded macOS leg`);
+        if (needsOf(name).includes("native-ready")) {
+            assert.match(job.if, /^\$\{\{ !cancelled\(\) && needs\.native-ready\.result == 'success' && /, name);
+        }
+    }
+    assert.match(jobOf("coc-test").if, /needs\.build-shared\.result == 'success'/);
+    const gate = gateResults();
+    assert.ok(gate.needs.includes("native-ready"));
+    assert.equal(jobOf("ci").permissions.actions, "read");
+    const find = gate.steps.find((s) => s.id === "stranded");
+    assert.equal(find.if, "github.event_name == 'pull_request'", "main and nightly still require macOS");
+    assert.match(find.run, /node scripts\/ci\/stranded\.mjs needs/);
+    assert.equal(gate.env.STRANDED, "${{ steps.stranded.outputs.jobs || '[]' }}");
 });
 
 // Drafts get the fast Linux tier; marking a pull request ready runs the rest.
@@ -628,7 +662,7 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
     assert.equal(changes.outputs.full, "${{ steps.platforms.outputs.full }}");
     assert.equal(changes.steps.find((step) => step.id === "platforms").env.DRAFT, "${{ github.event.pull_request.draft }}");
     for (const name of FULL_TIER) {
-        assert.equal(jobOf(name).if, "github.event_name != 'push' && needs.changes.outputs.full == 'true'", name);
+        assert.equal(jobOf(name).if, "${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}", name);
         assert.ok(needsOf(name).includes("changes"), `${name} must wait for the tier choice`);
     }
     for (const name of Object.keys(ciWorkflow.jobs).filter((name) => !FULL_TIER.includes(name))) {
@@ -656,7 +690,7 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
     assert.ok(on.schedule?.[0]?.cron, "main needs a nightly run");
     assert.ok("workflow_dispatch" in on);
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
-        const pushSkipped = /^github\.event_name != 'push'( && |$)/.test(job.if ?? "");
+        const pushSkipped = /(^|\$\{\{ .*&& )github\.event_name != 'push'( && | \}\}|$)/.test(job.if ?? "");
         if (["changes", "coc-native", "ci"].includes(name)) {
             assert.ok(!pushSkipped, `${name} must run on a push to main`);
         } else if (name !== "coc-coverage") {
