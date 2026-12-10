@@ -26,8 +26,8 @@ import {
     computeCategoryCounts,
     type CategoryCounts,
 } from './prPopoutPriority';
-import type { HunkCategory } from '../../pull-requests/classification-types';
-import { HUNK_CATEGORIES } from '../../pull-requests/classification-types';
+import type { HunkCategory } from '@plusplusoneplusplus/coc-client';
+import { HUNK_CATEGORIES } from '@plusplusoneplusplus/coc-client';
 
 export interface PopOutFilePanelProps {
     contentSearch?: Omit<ReviewContentSearchPanelProps, 'inputRef'>;

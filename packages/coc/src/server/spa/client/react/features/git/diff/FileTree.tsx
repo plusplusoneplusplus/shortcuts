@@ -15,8 +15,8 @@ import { ContextMenu } from '../../../tasks/comments/ContextMenu';
 import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import { copyToClipboard } from '../../../utils/format';
 import { writePointerContextDragData, type GitFileContextDragPayload } from '../../chat/sessionContextDrag';
-import type { HunkCategory } from '../../pull-requests/classification-types';
-import { CATEGORY_LABELS } from '../../pull-requests/classification-types';
+import type { HunkCategory } from '@plusplusoneplusplus/coc-client';
+import { CATEGORY_LABELS } from '@plusplusoneplusplus/coc-client';
 
 // ----- Types -----
 

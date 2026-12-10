@@ -51,7 +51,7 @@ import {
     validatePullRequestCoworkerRosterInput,
 } from './pr-coworker-roster-store';
 import { authorMatchesPrTeamRosterEntry, filterPullRequestsByPrTeamRoster, getPrTeamIdentityKey } from '@plusplusoneplusplus/coc-client';
-import { sortPullRequestsByCreatedDesc } from '../spa/client/react/features/pull-requests/pr-utils';
+import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-client';
 import { ProviderFactory } from '../providers/provider-factory';
 import type { AdoNoCredentialsSentinel } from '../providers/provider-factory';
 import { readProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';

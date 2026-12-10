@@ -2,7 +2,7 @@ import { SENTINEL_TODO_RECENT_LIMIT } from '@plusplusoneplusplus/coc-client';
 import { z } from 'zod';
 import { MAX_TODO_ITEMS, SentinelTodoError } from './sentinel-todo-store';
 import type { SentinelTodoLedgerView } from './sentinel-todo-service';
-import { sentinelTodoRecentPage } from '../spa/client/react/features/repo-detail/unified-right-panel/sentinelTodoStatusModel';
+import { sentinelTodoRecentPage } from '@plusplusoneplusplus/coc-client';
 
 const listSchema = z.object({
     limit: z.number().int().min(1).max(MAX_TODO_ITEMS).default(SENTINEL_TODO_RECENT_LIMIT),

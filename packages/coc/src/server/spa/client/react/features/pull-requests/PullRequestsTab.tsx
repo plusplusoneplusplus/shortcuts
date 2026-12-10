@@ -58,10 +58,10 @@ import type { QueueFilter, QueueFilterCounts } from './pr-derived-data';
 import {
     getCoworkerRosterIdentityKey,
     pullRequestMatchesCoworkerRoster,
-    sortPullRequestsByCreatedDesc,
     type PullRequest,
     type PrStatus,
 } from './pr-utils';
+import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-client';
 import { matchWorkspaceForPrUrl, parsePrInput, type WorkspaceLike } from './pr-open-utils';
 
 export interface PullRequestsTabProps {

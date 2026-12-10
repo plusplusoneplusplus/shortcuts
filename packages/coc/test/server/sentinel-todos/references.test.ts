@@ -16,7 +16,7 @@ import { SentinelTodoService, type SentinelTodoChange } from '../../../src/serve
 import { registerSentinelTodoRoutes } from '../../../src/server/sentinel-todos/sentinel-todo-routes';
 import { createSentinelTodosTool } from '../../../src/server/llm-tools/sentinel-todos-tool';
 import { createSentinelTodosDomain } from '../../../src/server/storage/snapshot/delegated-jobs-domain';
-import { sentinelTodoDisplayStatus } from '../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/sentinelTodoPanelModel';
+import { sentinelTodoDisplayStatus } from '@plusplusoneplusplus/coc-client';
 import { createRouter } from '../../../src/server/shared/router';
 import type { Route } from '../../../src/server/types';
 import { createTodoTestDatabase, createTodoTestDirectory } from './test-db';

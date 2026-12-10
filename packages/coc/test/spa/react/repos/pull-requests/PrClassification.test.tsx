@@ -11,7 +11,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { PrFilesPanel } from '../../../../../src/server/spa/client/react/features/pull-requests/PrFilesPanel';
 import { parseDiffFileList } from '../../../../../src/server/spa/client/react/features/git/diff';
 import type { UseClassificationReturn } from '../../../../../src/server/spa/client/react/features/git/diff/useClassification';
-import type { HunkCategory, DiffClassificationResult } from '../../../../../src/server/spa/client/react/features/pull-requests/classification-types';
+import type { HunkCategory, DiffClassificationResult } from '@plusplusoneplusplus/coc-client';
 
 let currentClassification: UseClassificationReturn;
 

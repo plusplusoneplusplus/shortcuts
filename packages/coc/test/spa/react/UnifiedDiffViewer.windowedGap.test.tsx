@@ -20,7 +20,7 @@ import {
     DIFF_LINE_ESTIMATE_PX,
     VIRTUALIZE_THRESHOLD,
 } from '../../../src/server/spa/client/react/features/git/diff/UnifiedDiffViewer';
-import type { HunkClassification } from '../../../src/server/spa/client/react/features/pull-requests/classification-types';
+import type { HunkClassification } from '@plusplusoneplusplus/coc-client';
 
 /** Preamble rows every diff below starts with (indices 0-3). */
 const PREAMBLE_ROWS = 4;

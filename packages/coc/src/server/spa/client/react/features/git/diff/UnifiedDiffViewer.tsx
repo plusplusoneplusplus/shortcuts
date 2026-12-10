@@ -12,8 +12,12 @@ import { diffLayoutRect } from './diffLayoutRect';
 import { getLanguageFromFileName, highlightBlock, escapeHtml } from '../hooks/useSyntaxHighlight';
 import { DiffContextMenu } from '../../../tasks/comments/DiffContextMenu';
 import type { DiffCommentSelection, DiffComment } from '../../../../comments/diff-comment-types';
-import type { HunkCategory, HunkClassification } from '../../pull-requests/classification-types';
-import { CATEGORY_LABELS, HUNK_CATEGORIES, pickDominantClassification } from '../../pull-requests/classification-types';
+import type { HunkCategory, HunkClassification } from '@plusplusoneplusplus/coc-client';
+import {
+    CATEGORY_LABELS,
+    HUNK_CATEGORIES,
+    pickDominantClassification,
+} from '@plusplusoneplusplus/coc-client';
 import {
     applyMatchHighlights,
     splitIntraPartsByRanges,

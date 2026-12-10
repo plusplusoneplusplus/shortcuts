@@ -14,7 +14,7 @@ import {
     sentinelTodoPriority,
     sentinelTodoRecentPage,
     sentinelTodoSections,
-} from '../spa/client/react/features/repo-detail/unified-right-panel/sentinelTodoStatusModel';
+} from '@plusplusoneplusplus/coc-client';
 import { SentinelTodoError, type SentinelTodoOwner } from '../sentinel-todos/sentinel-todo-store';
 import type { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';
 

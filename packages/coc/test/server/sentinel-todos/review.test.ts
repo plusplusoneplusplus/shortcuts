@@ -8,7 +8,7 @@ import { DelegatedJobStore, type DelegatedJobResult } from '../../../src/server/
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
 import { DelegatedJobReviews } from '../../../src/server/delegation/delegated-job-reviews';
 import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
-import { sentinelTodoDisplayStatus } from '../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/sentinelTodoPanelModel';
+import { sentinelTodoDisplayStatus } from '@plusplusoneplusplus/coc-client';
 import { createTodoTestDatabase, createTodoTestDirectory, failTodoWrites } from './test-db';
 
 const owner = { workspaceId: 'ws-parent', processId: 'queue_parent' };
