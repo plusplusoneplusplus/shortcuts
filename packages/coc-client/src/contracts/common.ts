@@ -1,6 +1,6 @@
 export type JsonObject = Record<string, unknown>;
 
-export type ChatProvider = 'copilot' | 'codex' | 'claude' | 'opencode';
+export type ChatProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh';
 
 /**

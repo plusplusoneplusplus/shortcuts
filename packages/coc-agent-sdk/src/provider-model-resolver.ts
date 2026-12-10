@@ -3,9 +3,10 @@ import {
     CODEX_PROVIDER,
     COPILOT_PROVIDER,
     OPENCODE_PROVIDER,
+    FREEHAND_PROVIDER,
 } from './sdk-service-registry';
 
-export type SupportedProvider = typeof COPILOT_PROVIDER | typeof CODEX_PROVIDER | typeof CLAUDE_PROVIDER | typeof OPENCODE_PROVIDER;
+export type SupportedProvider = typeof COPILOT_PROVIDER | typeof CODEX_PROVIDER | typeof CLAUDE_PROVIDER | typeof OPENCODE_PROVIDER | typeof FREEHAND_PROVIDER;
 
 export interface ProviderModelResolution {
     /** Model that is safe to send to the provider. Omitted means provider default. */
@@ -21,6 +22,7 @@ const PROVIDER_DEFAULT_MODELS: Readonly<Record<SupportedProvider, ReadonlySet<st
     [CODEX_PROVIDER]: new Set(['codex-default', 'provider-default', 'default']),
     [CLAUDE_PROVIDER]: new Set(['claude-provider-default', 'provider-default', 'default']),
     [OPENCODE_PROVIDER]: new Set(['opencode-default', 'provider-default', 'default']),
+    [FREEHAND_PROVIDER]: new Set(['freehand-default', 'provider-default', 'default']),
 };
 
 const CLAUDE_FAMILY_ALIAS_PATTERN = /^(opus|sonnet|haiku|fable)(\[[^\]]+\])?$/;
@@ -36,6 +38,9 @@ function isValidModelForProvider(provider: SupportedProvider, normalizedModel: s
             return normalizedModel.startsWith('gpt-');
         case CLAUDE_PROVIDER:
             return normalizedModel.startsWith('claude-') || CLAUDE_FAMILY_ALIAS_PATTERN.test(normalizedModel);
+        case FREEHAND_PROVIDER:
+            // Freehand passes the model to whichever model API it is signed in to.
+            return true;
         case OPENCODE_PROVIDER:
             // OpenCode accepts provider/model composite IDs (e.g. anthropic/claude-3-5-sonnet)
             // as well as bare model names. Accept anything — the server resolves.

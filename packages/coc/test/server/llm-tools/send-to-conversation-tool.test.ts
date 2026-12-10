@@ -154,7 +154,7 @@ describe('createSendToConversationTool — shape & description', () => {
         expect(Object.keys(props).sort()).toEqual(
             ['action', 'content', 'deliveryMode', 'effortTier', 'entryPoint', 'mode', 'model', 'priority', 'processId', 'provider', 'title', 'workspaceId'].sort(),
         );
-        expect(props.provider).toMatchObject({ type: 'string', enum: ['auto', 'copilot', 'codex', 'claude', 'opencode'] });
+        expect(props.provider).toMatchObject({ type: 'string', enum: ['auto', 'copilot', 'codex', 'claude', 'opencode', 'freehand'] });
         expect(props.effortTier).toMatchObject({ type: 'string', enum: ['very-low', 'low', 'medium', 'high'] });
         expect(props.effortTier).toMatchObject({
             description: expect.stringContaining('New-chat default: medium'),

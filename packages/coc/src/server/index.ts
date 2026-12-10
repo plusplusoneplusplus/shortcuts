@@ -33,7 +33,7 @@ import {
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ModelInfo } from '@plusplusoneplusplus/forge';
 import { warmWslDistroCache, disposeAdoTokenResolver } from '@plusplusoneplusplus/forge';
-import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService } from '@plusplusoneplusplus/forge';
+import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService, registerFreehandSDKService } from '@plusplusoneplusplus/forge';
 import { cleanupAllStalePasteFiles, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
@@ -373,9 +373,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // resolve OpenCode. Live config gates actual usage.
     registerOpenCodeSDKService();
 
+    // Register the Freehand ACP provider unconditionally; spawning `freehand acp`
+    // happens per turn, and live config gates actual usage.
+    registerFreehandSDKService();
+
     const requestedProvider = resolvedConfig.defaultProvider === 'codex' ? 'codex'
         : resolvedConfig.defaultProvider === 'claude' ? 'claude'
         : resolvedConfig.defaultProvider === 'opencode' ? 'opencode'
+        : resolvedConfig.defaultProvider === 'freehand' ? 'freehand'
         : 'copilot';
     const effectiveProvider = requestedProvider === 'codex' && sdkServiceRegistry.has(SDK_PROVIDER_CODEX)
         ? 'codex'
@@ -383,7 +388,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             ? 'claude'
             : requestedProvider === 'opencode' && sdkServiceRegistry.has(SDK_PROVIDER_OPENCODE)
                 ? 'opencode'
-                : 'copilot';
+                : requestedProvider === 'freehand' && sdkServiceRegistry.has(SDK_PROVIDER_FREEHAND)
+                    ? 'freehand'
+                    : 'copilot';
     if (requestedProvider === 'codex' && effectiveProvider !== 'codex') {
         process.stderr.write('[ExecutionServer] defaultProvider=codex requested, but Codex provider is not registered; falling back to Copilot\n');
     }
@@ -397,6 +404,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         effectiveProvider === 'codex' ? SDK_PROVIDER_CODEX
             : effectiveProvider === 'claude' ? SDK_PROVIDER_CLAUDE
             : effectiveProvider === 'opencode' ? SDK_PROVIDER_OPENCODE
+            : effectiveProvider === 'freehand' ? SDK_PROVIDER_FREEHAND
             : SDK_PROVIDER_COPILOT,
     );
 
@@ -434,6 +442,17 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             const svc = sdkServiceRegistry.get(SDK_PROVIDER_OPENCODE);
             if (!svc) {
                 throw new Error('OpenCode SDK service is not available. Install @opencode-ai/sdk and restart the server.');
+            }
+            return svc;
+        }
+        if (provider === 'freehand') {
+            const liveConfig = runtimeConfigService.config;
+            if (!liveConfig.freehand?.enabled) {
+                throw new Error('Freehand provider is currently disabled. Enable Freehand in Admin settings to use it.');
+            }
+            const svc = sdkServiceRegistry.get(SDK_PROVIDER_FREEHAND);
+            if (!svc) {
+                throw new Error('Freehand provider is not registered on this server.');
             }
             return svc;
         }

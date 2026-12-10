@@ -59,7 +59,7 @@ export interface MapReducePlanReviewCardProps {
     metadataProcess: any;
     mapReduce: MapReduceGenerationMetadata;
     turns: ClientConversationTurn[];
-    provider?: 'copilot' | 'codex' | 'claude' | 'opencode';
+    provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
     model?: string;
     reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh';
     onApprovedRun?: (runId: string) => void;

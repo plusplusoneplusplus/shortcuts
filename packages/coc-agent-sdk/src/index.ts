@@ -134,10 +134,12 @@ export {
     CODEX_PROVIDER,
     CLAUDE_PROVIDER,
     OPENCODE_PROVIDER,
+    FREEHAND_PROVIDER,
     SDK_PROVIDER_COPILOT,
     SDK_PROVIDER_CODEX,
     SDK_PROVIDER_CLAUDE,
     SDK_PROVIDER_OPENCODE,
+    SDK_PROVIDER_FREEHAND,
 } from './sdk-service-registry';
 
 export {
@@ -184,6 +186,14 @@ export {
     registerAcpSDKService,
     ACP_PROTOCOL_VERSION,
 } from './acp/acp-sdk-service';
+
+export {
+    registerFreehandSDKService,
+    createFreehandSpec,
+    parseFreehandModels,
+    FREEHAND_INSTALL_HINT,
+    FREEHAND_PATH_ENV,
+} from './acp/freehand-provider';
 
 export type {
     AcpAgentSpec,

@@ -496,7 +496,7 @@ describe('RuntimeConfigService', () => {
 
             await expect(
                 svc.updateConfig({ defaultProvider: 'auto' }),
-            ).rejects.toThrow('defaultProvider must be "copilot", "codex", "claude", or "opencode"');
+            ).rejects.toThrow('defaultProvider must be "copilot", "codex", "claude", "opencode", or "freehand"');
 
             expect(svc.revision).toBe(0);
             expect(svc.config.defaultProvider).toBe('copilot');

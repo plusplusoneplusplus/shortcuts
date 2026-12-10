@@ -12,7 +12,7 @@ import { sendError, sendJSON, parseBody } from '../core/api-handler';
 import type { Route } from '../types';
 import { readActiveProviderSession } from './active-provider-session';
 
-export type ResumeProvider = 'copilot' | 'codex' | 'claude' | 'opencode';
+export type ResumeProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 
 export interface LaunchResumeInput {
     sessionId: string;
@@ -34,12 +34,13 @@ function normalizeResumeProvider(value: unknown): ResumeProvider {
     return value === 'codex' ? 'codex'
         : value === 'claude' ? 'claude'
         : value === 'opencode' ? 'opencode'
+        : value === 'freehand' ? 'freehand'
         : 'copilot';
 }
 
 /** Return the validated provider, or undefined when the value is not a known provider. */
 function asResumeProvider(value: unknown): ResumeProvider | undefined {
-    return value === 'copilot' || value === 'codex' || value === 'claude' || value === 'opencode' ? value : undefined;
+    return value === 'copilot' || value === 'codex' || value === 'claude' || value === 'opencode' || value === 'freehand' ? value : undefined;
 }
 
 function toNonEmptyString(value: unknown): string | undefined {
@@ -87,6 +88,9 @@ function buildResumeInvocation(provider: ResumeProvider, quotedSessionId: string
     }
     if (provider === 'opencode') {
         return `opencode --resume ${quotedSessionId}`;
+    }
+    if (provider === 'freehand') {
+        return `freehand --resume ${quotedSessionId}`;
     }
     return `copilot --yolo --resume ${quotedSessionId}`;
 }

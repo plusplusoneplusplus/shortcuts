@@ -2,7 +2,7 @@ import type { AgentProviderId, QueueListResponse, QueueHistoryResponse, QueueTas
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient } from '../api/cocClient';
 
-const PROVIDER_IDS = new Set<AgentProviderId>(['copilot', 'codex', 'claude', 'opencode']);
+const PROVIDER_IDS = new Set<AgentProviderId>(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
 const ACTIVE_STATUSES = new Set(['queued', 'running']);
 
 export interface AgentProviderWorkActivity {

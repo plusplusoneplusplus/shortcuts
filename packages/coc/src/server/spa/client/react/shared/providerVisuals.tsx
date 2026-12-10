@@ -11,7 +11,7 @@ import type { AdminConcreteAgentProvider } from '@plusplusoneplusplus/coc-client
 
 export type Provider = AdminConcreteAgentProvider;
 
-export const PROVIDER_LABELS: Record<Provider, string> = { copilot: 'Copilot', codex: 'Codex', claude: 'Claude', opencode: 'OpenCode' };
+export const PROVIDER_LABELS: Record<Provider, string> = { copilot: 'Copilot', codex: 'Codex', claude: 'Claude', opencode: 'OpenCode', freehand: 'Freehand' };
 
 function CopilotIcon() {
     return (
@@ -50,11 +50,21 @@ function OpenCodeIcon() {
     );
 }
 
+function FreehandIcon() {
+    // Generic mark (no official logomark): a single freehand stroke.
+    return (
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 16c2.5-6 5-9 7-7s-2 7 1 7 4-9 7-8 1 6 3 6" />
+        </svg>
+    );
+}
+
 export const PROVIDER_ICONS: Record<Provider, () => JSX.Element> = {
     copilot: CopilotIcon,
     codex: OpenAIIcon,
     claude: ClaudeIcon,
     opencode: OpenCodeIcon,
+    freehand: FreehandIcon,
 };
 
 export function ProviderAvatar({ provider }: { provider: Provider }) {

@@ -376,7 +376,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 },
                 provider: {
                     type: 'string',
-                    enum: ['auto', 'copilot', 'codex', 'claude', 'opencode'],
+                    enum: ['auto', 'copilot', 'codex', 'claude', 'opencode', 'freehand'],
                     description: 'New-chat provider. Auto uses destination routing without parent settings; unavailable Auto or omission uses the parent provider. Ignored in post mode.',
                 },
                 effortTier: {

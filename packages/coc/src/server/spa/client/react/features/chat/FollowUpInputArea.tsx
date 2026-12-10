@@ -211,7 +211,7 @@ export interface FollowUpInputAreaProps {
     /** Chat auto-compact state and popover section for the context gauge. */
     contextAutoCompact?: ContextAutoCompact;
     /** Provider of the active native session; pending composer selection is kept separate. */
-    activeProvider?: 'copilot' | 'codex' | 'claude' | 'opencode';
+    activeProvider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
     /** Confirmed composer provider. It may differ from activeProvider until Send. */
     selectedProvider?: ConcreteChatProvider;
     /** Concrete providers reported by the server that owns this conversation. */
@@ -518,7 +518,7 @@ export function FollowUpInputArea({
             onProviderChange?.(currentProvider);
             return;
         }
-        if (provider === 'copilot' || provider === 'codex' || provider === 'claude' || provider === 'opencode') {
+        if (provider === 'copilot' || provider === 'codex' || provider === 'claude' || provider === 'opencode' || provider === 'freehand') {
             recordProviderSwitchUiTelemetry({
                 action: 'attempt',
                 sourceProvider: currentProvider,

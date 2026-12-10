@@ -127,7 +127,7 @@ describe('For Each routes', () => {
     });
 
     it.each([
-        { selection: { provider: null }, message: "Invalid provider: 'null'. Valid providers: copilot, codex, claude, opencode" },
+        { selection: { provider: null }, message: "Invalid provider: 'null'. Valid providers: copilot, codex, claude, opencode, freehand" },
         { selection: { config: null }, message: 'config must be an object' },
         { selection: { config: { model: 7 } }, message: 'config.model must be a string' },
         { selection: { config: { reasoningEffort: '' } }, message: "Invalid reasoningEffort: ''. Valid reasoningEffort values: low, medium, high, xhigh" },

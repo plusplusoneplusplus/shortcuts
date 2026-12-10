@@ -548,7 +548,7 @@ function resolveProviderId(provider: unknown): string {
 }
 
 function asProviderId(provider: unknown): string | undefined {
-    return provider === 'codex' || provider === 'claude' || provider === 'copilot' || provider === 'opencode'
+    return provider === 'codex' || provider === 'claude' || provider === 'copilot' || provider === 'opencode' || provider === 'freehand'
         ? provider
         : undefined;
 }
