@@ -107,17 +107,17 @@ jobs:
       - name: ESLint config and package boundary guard tests
         run: node --test scripts/eslint-config.test.mjs scripts/check-package-boundaries.test.mjs
       - name: Run workflow policy tests
-        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/ci/changes.test.mjs
+        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/ci/changes.test.mjs scripts/ci/stranded.test.mjs
 
   forge-test:
     runs-on: ${{ matrix.os }}
-    if: github.event_name != 'push'
-    needs: [coc-native, changes]
+    if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' }}
+    needs: [native-ready, changes]
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
-        exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
+        exclude: ${{ fromJSON(needs.native-ready.outputs.exclude) }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -307,6 +307,40 @@ jobs:
           retention-days: 1
 
 
+  # coc-native's consumers wait on this instead of on coc-native. GitHub
+  # sometimes never finds a macOS runner and cancels the leg after ~15 minutes
+  # (see scripts/ci/stranded.mjs); then only macOS drops out, and the Linux and
+  # Windows suites still run. Any other coc-native failure stops them.
+  native-ready:
+    runs-on: ubuntu-latest
+    needs: [changes, coc-native]
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.changes.result == 'success' && needs.coc-native.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      exclude: ${{ steps.excludes.outputs.exclude }}
+      coc_test_exclude: ${{ steps.excludes.outputs.coc_test_exclude }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/ci
+      - name: Drop a stranded macOS leg
+        id: excludes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIVE: ${{ needs.coc-native.result }}
+          EXCLUDE: ${{ needs.changes.outputs.exclude }}
+          COC_TEST_EXCLUDE: ${{ needs.changes.outputs.coc_test_exclude }}
+        run: |
+          set -euo pipefail
+          jobs="$RUNNER_TEMP/jobs.json"
+          if [ "$NATIVE" = success ]; then : > "$jobs"; else
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" --jq '.jobs[]' > "$jobs"
+          fi
+          node scripts/ci/stranded.mjs native "$jobs" "$EXCLUDE" "$COC_TEST_EXCLUDE" | tee -a "$GITHUB_OUTPUT"
+
   # The Rust formatting, lint and crate suites. Nothing downstream needs their
   # output, so they run beside coc-native instead of ahead of the addon build.
   # Pull requests run them only when they change the Rust sources; main runs
@@ -385,14 +419,14 @@ jobs:
 
   coc-test:
     runs-on: ${{ matrix.os }}
-    if: github.event_name != 'push'
-    needs: [coc-native, build-shared, changes]
+    if: ${{ !cancelled() && needs.native-ready.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' }}
+    needs: [native-ready, build-shared, changes]
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
-        exclude: ${{ fromJSON(needs.changes.outputs.coc_test_exclude) }}
+        exclude: ${{ fromJSON(needs.native-ready.outputs.coc_test_exclude) }}
         shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v5
@@ -517,8 +551,8 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    if: github.event_name != 'push' && needs.changes.outputs.full == 'true'
-    needs: [coc-native, changes]
+    if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [native-ready, changes]
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
       options: --ipc=host
@@ -583,8 +617,8 @@ jobs:
 
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
-    if: github.event_name != 'push' && needs.changes.outputs.full == 'true'
-    needs: [coc-native, changes]
+    if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [native-ready, changes]
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -628,13 +662,13 @@ jobs:
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}
-    if: github.event_name != 'push' && needs.changes.outputs.full == 'true'
-    needs: [coc-native, changes]
+    if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [native-ready, changes]
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
-        exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
+        exclude: ${{ fromJSON(needs.native-ready.outputs.exclude) }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -722,8 +756,8 @@ jobs:
   # same-netns sidecar path, and the CLI.
   docker-build-smoke:
     runs-on: ubuntu-latest
-    if: github.event_name != 'push' && needs.changes.outputs.full == 'true'
-    needs: [coc-native, changes]
+    if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [native-ready, changes]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -801,9 +835,27 @@ jobs:
   # The single required check.
   ci:
     runs-on: ubuntu-latest
-    needs: [changes, dependency-security, native-rust-checks, lint, forge-test, coc-native, build-shared, coc-test, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, docker-build-smoke]
+    needs: [changes, dependency-security, native-rust-checks, lint, forge-test, coc-native, native-ready, build-shared, coc-test, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, docker-build-smoke]
     if: always()
+    permissions:
+      actions: read
+      contents: read
     steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/ci
+      # A pull request may merge past a macOS leg GitHub never found a runner
+      # for; nightly main still requires macOS.
+      - name: Find stranded macOS legs
+        id: stranded
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" --jq '.jobs[]' > "$RUNNER_TEMP/jobs.json"
+          echo "jobs=$(node scripts/ci/stranded.mjs needs "$RUNNER_TEMP/jobs.json")" | tee -a "$GITHUB_OUTPUT"
       - name: Verify all required jobs succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -812,13 +864,17 @@ jobs:
           # out (see scripts/ci/changes.sh), such as the audit.
           SKIPS_ALLOWED: ${{ needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.full != 'true' || github.event_name == 'push' }}
           SKIPPABLE: ${{ needs.changes.outputs.skippable || '[]' }}
+          STRANDED: ${{ steps.stranded.outputs.jobs || '[]' }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          if jq -e --argjson all "$SKIPS_ALLOWED" --argjson skippable "$SKIPPABLE" '
-              any(to_entries[]; .value.result != "success" and
+          if jq -e --argjson all "$SKIPS_ALLOWED" --argjson skippable "$SKIPPABLE" --argjson stranded "$STRANDED" '
+              any(to_entries[]; .value.result != "success" and (.key as $k | $stranded | index($k) | not) and
                   ((.value.result == "skipped" and ($all or (.key as $k | $skippable | index($k) != null))) | not))
             ' <<<"$NEEDS" >/dev/null; then
             echo "::error::One or more required CI jobs did not succeed."
             exit 1
+          fi
+          if [ "$STRANDED" != '[]' ]; then
+            echo "::warning::GitHub found no macOS runner for: $STRANDED. Merging past it; nightly main still runs macOS."
           fi
           echo "All required CI jobs succeeded."

@@ -43,7 +43,7 @@ test("release notes tell users to run the image with host networking, not -p", (
 
 test("ci builds the image (no push) and smoke-tests health, loopback-only bind, drain, sidecar path, CLI", () => {
     const workflow = loadWorkflow();
-    assert.deepEqual(workflow.jobs["docker-build-smoke"].needs, ["coc-native", "changes"]);
+    assert.deepEqual(workflow.jobs["docker-build-smoke"].needs, ["native-ready", "changes"]);
     const job = jobText(workflow, "docker-build-smoke");
     assert.match(job, /name: coc-native-ubuntu-latest/);
     assert.match(job, /stage-native-binaries\.mjs packages\/coc-native\/artifacts/);
