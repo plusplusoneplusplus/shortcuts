@@ -1,11 +1,33 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { expandedSteps, jobText, loadAction, loadWorkflow } from "./ci/workflow.mjs";
 
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+const ciWorkflow = loadWorkflow();
+const jobOf = (name) => {
+    const job = ciWorkflow.jobs[name];
+    assert.ok(job, `ci.yml has no job named ${name}`);
+    return job;
+};
+const needsOf = (name) => [].concat(jobOf(name).needs ?? []);
+const stepsOf = (name) => expandedSteps(jobOf(name));
+/** Index of the first expanded step of `name` whose YAML includes `text`. */
+const stepAt = (name, text) => stepsOf(name).findIndex((step) => JSON.stringify(step).includes(JSON.stringify(text).slice(1, -1)));
+/** Whether the job downloads the coc-native artifact built for its own matrix OS. */
+const downloadsOwnAddon = (name) => stepAt(name, "name: coc-native-${{ matrix.os }}") >= 0
+    || stepsOf(name).some((step) => step.with?.name === "coc-native-${{ matrix.os }}");
+const gateResults = () => {
+    const gate = jobOf("ci");
+    return { needs: [].concat(gate.needs), run: gate.steps.map((step) => step.run ?? "").join("\n"), env: gate.steps[0].env ?? {} };
+};
 
-/** A top-level job's body, from its `  <name>:` line to the next job's. */
+/**
+ * A top-level job: for ci.yml the parsed job with local actions expanded (see
+ * scripts/ci/workflow.mjs); for other workflows, its text block.
+ */
 function jobBlock(workflow, name) {
+    if (workflow === ci) return jobText(ciWorkflow, name);
     const lines = workflow.split("\n");
     const start = lines.indexOf(`  ${name}:`);
     assert.notEqual(start, -1, `ci.yml has no job named ${name}`);
@@ -29,10 +51,9 @@ const BOOTS_THE_SERVER = ["coc-test", "e2e", "coc-serve-smoke", "coccontainer-se
 
 test("every job that boots the coc server supplies the addon", () => {
     for (const name of BOOTS_THE_SERVER) {
-        const job = jobBlock(ci, name);
-        assert.match(job, /^    needs: \[coc-native[,\]]/m, `${name} must wait for the coc-native build`);
-        assert.match(job, /name: coc-native-/, `${name} must download the coc-native artifact`);
-        assert.doesNotMatch(job, /COC_NATIVE[=:] ?'?0'?/, `${name} cannot disable the addon — the COC_NATIVE=0 opt-out is gone`);
+        assert.equal(needsOf(name)[0], "coc-native", `${name} must wait for the coc-native build`);
+        assert.ok(stepsOf(name).some((step) => /^coc-native-/.test(step.with?.name ?? "")), `${name} must download the coc-native artifact`);
+        assert.doesNotMatch(jobBlock(ci, name), /COC_NATIVE[=:] ?'?0'?/, `${name} cannot disable the addon — the COC_NATIVE=0 opt-out is gone`);
     }
 });
 
@@ -71,11 +92,12 @@ test("the coc-native job verifies both binaries after the suite and before the u
 // would not start, a long way from the packaging step that caused it.
 test("every job that spawns the symbols language server restores its executable bit", () => {
     for (const name of ["e2e"]) {
-        const job = jobBlock(ci, name);
-        const download = job.indexOf("name: coc-native-");
-        const chmod = job.indexOf("chmod +x packages/coc-native/coc-symbols-lsp");
+        const steps = stepsOf(name);
+        const download = steps.findIndex((step) => /^coc-native-/.test(step.with?.name ?? ""));
+        const chmod = steps.findIndex((step) => /chmod \+x .*coc-symbols-lsp\.\*/.test(step.run ?? ""));
         assert.notEqual(chmod, -1, `${name} must chmod +x the symbols language server`);
         assert.ok(download < chmod, `${name} must download the artifact before the chmod`);
+        assert.equal(steps[chmod]["working-directory"], "packages/coc-native");
     }
 });
 
@@ -85,10 +107,10 @@ test("every job that spawns the symbols language server restores its executable 
 test("macOS CI builds, tests and runs the real WKWebView helper", () => {
     const native = jobBlock(ci, "coc-native");
     for (const command of ["cargo clippy --locked", "cargo test --locked", "cargo build --locked"]) {
-        assert.match(native, new RegExp(`${command} --manifest-path packages/coc-native/rust/Cargo.toml -p skiff`),
+        assert.match(native, new RegExp(`${command} --manifest-path "\\$manifest" -p skiff`),
             `coc-native must run ${command} for skiff`);
     }
-    const debugBuild = native.indexOf("-p skiff\n");
+    const debugBuild = native.indexOf('cargo build --locked --manifest-path "$manifest" -p skiff\n');
     assert.ok(debugBuild >= 0 && debugBuild < native.indexOf("npm run test:run -w packages/coc-native"),
         "the debug helper must exist before the real-helper suite");
     assert.match(native, /CARGO_BUILD_TARGET=x86_64-apple-darwin node scripts\/build-wkwebview\.mjs/);
@@ -98,12 +120,20 @@ test("macOS CI builds, tests and runs the real WKWebView helper", () => {
             && verify < native.indexOf("uses: actions/upload-artifact@v4"), `the ${arch} helper must be verified before upload`);
     }
     assert.match(native, /packages\/coc-native\/skiff\.darwin-\*/);
-    const desktop = jobBlock(ci, "coc-desktop-test");
-    const chmod = desktop.indexOf("chmod +x packages/coc-native/skiff.darwin-*");
-    assert.ok(chmod > desktop.indexOf("name: coc-native-") && chmod < desktop.indexOf("npm run test:run"),
-        "coc-desktop-test must restore the helper's executable bit before the tests");
-    assert.match(desktop, /if: matrix\.os != 'ubuntu-latest' && \(runner\.os != 'macOS' \|\| github\.event_name != 'pull_request'\)\n.*browser-engines\.e2e\.test\.ts.*browser-control-workflow\.e2e\.test\.ts.*browser-annotation-capture-wkwebview\.e2e\.test\.ts.*wkwebview-approval\.e2e\.test\.ts.*wkwebview-window\.e2e\.test\.ts/);
-    assert.match(desktop, /if: runner\.os == 'macOS' && github\.event_name != 'pull_request'\n\s+run: npm run test:run -- test\/e2e\/browser-frame-control\.e2e\.test\.ts\n(?:.*\n){2}\s+COC_DESKTOP_E2E: '1'\n\s+COC_BROWSER_FRAME_ENGINES: wkwebview\n/,
+    const desktop = stepsOf("coc-desktop-test");
+    const chmod = desktop.findIndex((step) => /^chmod \+x .*skiff\.darwin-\*/.test(step.run ?? ""));
+    const download = desktop.findIndex((step) => step.with?.name === "coc-native-${{ matrix.os }}");
+    const tests = desktop.findIndex((step) => /npm run test:run/.test(step.run ?? ""));
+    assert.ok(download < chmod && chmod < tests, "coc-desktop-test must restore the helper's executable bit before the tests");
+    const live = desktop.find((step) => step.name === "Run live browser engine contracts");
+    assert.equal(live.if, "matrix.os != 'ubuntu-latest' && (runner.os != 'macOS' || github.event_name != 'pull_request')");
+    for (const spec of ["browser-engines", "browser-control-workflow", "browser-annotation-capture-wkwebview", "wkwebview-approval", "wkwebview-window"]) {
+        assert.ok(live.run.includes(`test/e2e/${spec}.e2e.test.ts`), `the native selector must run ${spec}`);
+    }
+    const frames = desktop.find((step) => step.name === "Run live WKWebView frame-control contract");
+    assert.equal(frames.if, "runner.os == 'macOS' && github.event_name != 'pull_request'");
+    assert.equal(frames.run, "npm run test:run -- test/e2e/browser-frame-control.e2e.test.ts");
+    assert.deepEqual(frames.env, { COC_DESKTOP_E2E: "1", COC_BROWSER_FRAME_ENGINES: "wkwebview" },
         "macOS CI must run the frame-control e2e on the real WKWebView helper");
 });
 
@@ -114,12 +144,11 @@ test("the cross-platform coc suite uses its matching addon", () => {
 
 test("macOS CI builds and consumes native artifacts on the same pinned ARM64 runner", () => {
     for (const name of ["coc-native", "forge-test", "coc-test", "coc-desktop-test"]) {
-        const job = jobBlock(ci, name);
-        const runners = new Set(job.match(/\bmacos-[\w-]+/g));
+        const runners = new Set(jobBlock(ci, name).match(/\bmacos-[\w-]+/g));
         assert.deepEqual(runners, new Set(["macos-15"]),
             `${name} must use the ARM64 pool and match the native artifact's architecture`);
-        assert.match(job, /^    runs-on: \$\{\{ matrix\.os \}\}$/m);
-        assert.match(job, /name: coc-native-\$\{\{ matrix\.os \}\}/);
+        assert.equal(jobOf(name)["runs-on"], "${{ matrix.os }}");
+        if (name !== "coc-native") assert.ok(downloadsOwnAddon(name), `${name} must download its own platform's addon`);
     }
 });
 
@@ -127,7 +156,12 @@ test("macOS CI builds and consumes native artifacts on the same pinned ARM64 run
 // architecture's native npm dependencies, and two formats store the same
 // node_modules twice in a cache budget the Rust caches already strain.
 test("every node_modules cache is keyed by OS and architecture", () => {
-    const keys = [...ci.matchAll(/^ +key: (.*-node-modules-.*)$/gm)].map(match => match[1]);
+    const keys = [];
+    for (const name of Object.keys(ciWorkflow.jobs)) {
+        for (const step of stepsOf(name)) {
+            if (/-node-modules-/.test(step.with?.key ?? "")) keys.push(step.with.key);
+        }
+    }
     assert.ok(keys.length >= 8, `expected the node_modules caches, found ${keys.length}`);
     for (const key of keys) {
         assert.equal(key, "${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}");
@@ -135,22 +169,22 @@ test("every node_modules cache is keyed by OS and architecture", () => {
 });
 
 test("the Rust target cache is saved from main only", () => {
-    const step = jobBlock(ci, "coc-native").split("- name: ").find(block => block.startsWith("Cache Rust build"));
+    const step = stepsOf("coc-native").find((candidate) => candidate.name === "Cache Rust build");
     assert.ok(step, "coc-native caches its Rust build");
-    assert.match(step, /uses: Swatinem\/rust-cache@v2/);
-    assert.match(step, /^ {10}save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}$/m);
+    assert.equal(step.uses, "Swatinem/rust-cache@v2");
+    assert.equal(step.with["save-if"], "${{ github.ref == 'refs/heads/main' }}");
 });
 
 test("desktop browser control builds its server contracts and runs the live relay workflow on every platform", () => {
     const job = jobBlock(ci, "coc-desktop-test");
-    const server = job.indexOf("npm run build -w packages/coc");
+    const server = job.indexOf("npm run build -w packages/coc\n");
     const desktop = job.indexOf("working-directory: packages/coc-desktop");
     assert.ok(server >= 0 && server < desktop, "server/client contracts and SPA artifacts must exist before desktop fixtures");
     for (const name of ["browser-control-page", "browser-control-relay", "browser-control-workflow"]) {
         assert.equal(job.split(`test/e2e/${name}.e2e.test.ts`).length - 1, 2,
             `${name} must run in both the headless Linux and native macOS/Windows selectors`);
     }
-    assert.match(job, /os: \[ubuntu-latest, macos-15, windows-latest\]/);
+    assert.deepEqual(jobOf("coc-desktop-test").strategy.matrix.os, ["ubuntu-latest", "macos-15", "windows-latest"]);
 });
 
 // The only CI check that launches the real desktop app against its forked
@@ -159,22 +193,22 @@ test("desktop browser control builds its server contracts and runs the live rela
 // dist, an explicit opt-in (plain `test:run` must never launch Electron),
 // a bounded step, and its sandbox uploaded when it fails.
 test("Windows desktop CI launches the real app against a late-ready forked server", () => {
-    const job = jobBlock(ci, "coc-desktop-test");
-    const step = job.slice(job.indexOf("- name: Run desktop startup smoke"));
-    assert.ok(job.includes("- name: Run desktop startup smoke"), "coc-desktop-test must run the startup smoke");
-    const smoke = step.slice(0, step.indexOf("\n      - name:", 1));
-    assert.match(smoke, /if: matrix\.os == 'windows-latest'/);
-    assert.match(smoke, /timeout-minutes: \d+/);
-    assert.match(smoke, /run: npm run test:run -- test\/e2e\/desktop-startup\.e2e\.test\.ts/);
-    assert.match(smoke, /COC_DESKTOP_STARTUP_SMOKE: '1'/);
-    assert.match(smoke, /COC_DESKTOP_STARTUP_SMOKE_DIR: \$\{\{ runner\.temp \}\}\/coc-desktop-startup-smoke/);
-    for (const prerequisite of ["name: coc-native-${{ matrix.os }}", "npm run build -w packages/coc", "- name: Build coc-desktop package"]) {
-        const at = job.indexOf(prerequisite);
-        assert.ok(at >= 0 && at < job.indexOf("- name: Run desktop startup smoke"), `${prerequisite} must precede the startup smoke`);
-    }
-    const upload = step.slice(step.indexOf("- name: Upload desktop startup smoke diagnostics"));
-    assert.match(upload, /if: failure\(\) && matrix\.os == 'windows-latest'/);
-    assert.match(upload, /path: \$\{\{ runner\.temp \}\}\/coc-desktop-startup-smoke\//);
+    const steps = stepsOf("coc-desktop-test");
+    const at = steps.findIndex((step) => step.name === "Run desktop startup smoke (delayed server readiness)");
+    assert.notEqual(at, -1, "coc-desktop-test must run the startup smoke");
+    const smoke = steps[at];
+    assert.equal(smoke.if, "matrix.os == 'windows-latest'");
+    assert.ok(Number.isInteger(smoke["timeout-minutes"]));
+    assert.equal(smoke.run, "npm run test:run -- test/e2e/desktop-startup.e2e.test.ts");
+    assert.equal(smoke.env.COC_DESKTOP_STARTUP_SMOKE, "1");
+    assert.equal(smoke.env.COC_DESKTOP_STARTUP_SMOKE_DIR, "${{ runner.temp }}/coc-desktop-startup-smoke");
+    const download = steps.findIndex((step) => step.with?.name === "coc-native-${{ matrix.os }}");
+    const builds = steps.findIndex((step) => /npm run build -w packages\/coc\n[^]*npm run build -w packages\/coc-desktop/.test(step.run ?? ""));
+    assert.ok(download >= 0 && download < at, "the addon must be downloaded before the startup smoke");
+    assert.ok(builds >= 0 && builds < at, "the server, SPA and desktop must be built before the startup smoke");
+    const upload = steps[at + 1];
+    assert.equal(upload.if, "failure() && matrix.os == 'windows-latest'");
+    assert.equal(upload.with.path, "${{ runner.temp }}/coc-desktop-startup-smoke/");
     const spec = readFileSync(new URL("../packages/coc-desktop/test/e2e/desktop-startup.e2e.test.ts", import.meta.url), "utf8");
     assert.match(spec, /const skip = process\.env\.COC_DESKTOP_STARTUP_SMOKE !== '1';/);
     assert.match(spec, /const DELAY_MS = (\d+)_000;/);
@@ -198,8 +232,8 @@ const BUILDS_THE_SDK = ["forge-test"];
 test("every job that builds coc-agent-sdk builds the addon package first", () => {
     for (const name of BUILDS_THE_SDK) {
         const job = jobBlock(ci, name);
-        const native = job.indexOf("- name: Build coc-native package");
-        const sdk = job.indexOf("- name: Build coc-agent-sdk package");
+        const native = job.indexOf("npm run build -w packages/coc-native");
+        const sdk = job.indexOf("npm run build -w packages/coc-agent-sdk");
         assert.notEqual(native, -1, `${name} must build the coc-native package`);
         assert.notEqual(sdk, -1, `${name} must build the coc-agent-sdk package`);
         assert.ok(native < sdk, `${name} must build coc-native before coc-agent-sdk`);
@@ -213,9 +247,8 @@ const READS_GIT_NATIVELY = ["forge-test"];
 
 test("the suites that read git natively download the addon", () => {
     for (const name of READS_GIT_NATIVELY) {
-        const job = jobBlock(ci, name);
-        assert.match(job, /^    needs: \[coc-native, changes\]$/m, `${name} must wait for the coc-native build`);
-        assert.match(job, /name: coc-native-\$\{\{ matrix\.os \}\}/, `${name} must download its platform addon`);
+        assert.ok(needsOf(name).includes("coc-native"), `${name} must wait for the coc-native build`);
+        assert.ok(downloadsOwnAddon(name), `${name} must download its platform addon`);
     }
 });
 
@@ -225,17 +258,13 @@ test("the suites that read git natively download the addon", () => {
 // a test failure. The linux binary has to be built against the image's own
 // glibc, in both workflows, or the one we ship cannot load it.
 test('the linux addon is built against the glibc the image ships', () => {
+    assert.equal(jobOf('coc-native').container, '${{ matrix.container }}', 'ci.yml: coc-native must honour a per-entry container');
+    assert.ok(jobOf('coc-native').strategy.matrix.include.some((entry) => entry.os.startsWith('ubuntu') && /^node:\d+-bookworm$/.test(entry.container)),
+        'ci.yml: the linux entry must build in a bookworm container');
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-    for (const [name, workflow, job] of [
-        ['ci.yml', ci, 'coc-native'],
-        ['release.yml', release, 'build-native'],
-    ]) {
-        const block = jobBlock(workflow, job);
-        assert.match(block, /^    container: \$\{\{ matrix\.container \}\}$/m,
-            `${name}: ${job} must honour a per-entry container`);
-        const linux = block.split('\n').filter(line => /container: node:\d+-bookworm/.test(line));
-        assert.ok(linux.length > 0, `${name}: the linux entry must build in a bookworm container`);
-    }
+    const block = jobBlock(release, 'build-native');
+    assert.match(block, /^    container: \$\{\{ matrix\.container \}\}$/m, 'release.yml: build-native must honour a per-entry container');
+    assert.ok(block.split('\n').some(line => /container: node:\d+-bookworm/.test(line)), 'release.yml: the linux entry must build in a bookworm container');
 });
 
 test('every linux build entry names a container', () => {
@@ -255,8 +284,8 @@ test('every linux build entry names a container', () => {
 // that both runs in a container and runs git against the workspace has to mark
 // it safe first.
 test('a containerised job trusts the workspace before running git on it', () => {
+    assert.equal(jobOf('coc-native').container, '${{ matrix.container }}');
     const job = jobBlock(ci, 'coc-native');
-    assert.match(job, /container: \$\{\{ matrix\.container \}\}/);
     const trust = job.indexOf('safe.directory');
     const usesGit = job.indexOf('git diff --exit-code');
     assert.notEqual(trust, -1, 'coc-native must mark the workspace safe.directory');
@@ -322,16 +351,15 @@ test('the coc-native TypeScript build stays free of the Rust toolchain', () => {
 });
 
 test('Teams SDK feature coverage is required by the aggregate CI gate', () => {
-    const gate = jobBlock(ci, 'ci');
-    assert.match(gate, /^    needs: \[[^\n]*\bcoc-native\b/m);
-    assert.match(gate, /\[coc-native\]="\$\{\{ needs\.coc-native\.result \}\}"/);
+    assert.ok(gateResults().needs.includes('coc-native'));
+    assert.equal(gateResults().env.NEEDS, '${{ toJSON(needs) }}', 'the gate must check every job it needs');
     assert.doesNotMatch(ci, /^  teams:|needs\.teams\.result/m);
+    assert.deepEqual(jobOf('coc-native').strategy.matrix.os, ['ubuntu-latest', 'macos-15', 'windows-latest'], 'native CI must test Teams SDK on every platform');
     const sdk = jobBlock(ci, 'coc-native');
-    assert.match(sdk, /^        os: \[ubuntu-latest, macos-15, windows-latest\]$/m, 'native CI must test Teams SDK on every platform');
     assert.match(sdk, /workspaces: packages\/coc-native\/rust/);
-    assert.ok(sdk.includes('cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --all-targets --all-features -- -D warnings'));
+    assert.ok(sdk.includes('cargo clippy --locked --manifest-path "$manifest" -p teams --all-targets --all-features -- -D warnings'));
     for (const features of ['', '--no-default-features', '--no-default-features --features cli', '--no-default-features --features graph']) {
-        assert.ok(sdk.includes(`cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams${features ? ` ${features}` : '\n'}`));
+        assert.ok(sdk.includes(`cargo test --locked --manifest-path "$manifest" -p teams${features ? ` ${features}` : '\n'}`));
     }
 });
 
@@ -368,9 +396,9 @@ test('Teams CLI is an installable native workspace project covered by CI and rel
     assert.equal(existsSync(new URL('teams/examples/read_chats.rs', root)), false);
     assert.match(readFileSync(new URL('Cargo.lock', root), 'utf8'), /^name = "teams"$/m);
     const job = jobBlock(ci, 'coc-native');
-    assert.ok(job.includes('cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --all-targets --all-features -- -D warnings'));
+    assert.ok(job.includes('cargo clippy --locked --manifest-path "$manifest" -p teams --all-targets --all-features -- -D warnings'));
     for (const features of ['', '--no-default-features --features cli']) {
-        assert.ok(job.includes(`cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams${features ? ` ${features}` : '\n'}`));
+        assert.ok(job.includes(`cargo test --locked --manifest-path "$manifest" -p teams${features ? ` ${features}` : '\n'}`));
     }
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
     assert.match(jobBlock(release, 'build-native'), /cargo test [^\n]*-p teams\b/);
@@ -412,38 +440,34 @@ test('Teams SDK shares the native workspace, lockfile, and release validation', 
 // addon. Root test:packages omits these workspaces, so smoke startup alone does
 // not exercise migration, ownership or uncertain-delivery regressions.
 test('messaging consumer regressions run on all three native platforms', () => {
-    const job = jobBlock(ci, 'forge-test');
-    assert.match(job, /runs-on: \$\{\{ matrix\.os \}\}/);
-    assert.match(job, /os: \[ubuntu-latest, macos-15, windows-latest\]/);
-    assert.match(job, /needs: \[coc-native, changes\]/);
-    const gate = jobBlock(ci, 'ci');
-    assert.match(gate, /needs: \[[^\n]*\bforge-test\b/);
-    assert.ok(gate.includes('[forge-test]="${{ needs.forge-test.result }}"'));
+    const job = jobOf('forge-test');
+    assert.equal(job['runs-on'], '${{ matrix.os }}');
+    assert.deepEqual(job.strategy.matrix.os, ['ubuntu-latest', 'macos-15', 'windows-latest']);
+    assert.ok(needsOf('forge-test').includes('coc-native'));
+    assert.ok(gateResults().needs.includes('forge-test'));
 });
 
 test('messaging consumer builds and tests follow the matching addon and dependencies', () => {
-    const job = jobBlock(ci, 'forge-test');
-    const steps = job.split(/(?=^      - name: )/m);
-    const findStep = (name) => {
-        const index = steps.findIndex(step => step.startsWith(`      - name: ${name}\n`));
-        assert.notEqual(index, -1, `missing step: ${name}`);
+    const steps = stepsOf('forge-test');
+    const find = (predicate, label) => {
+        const index = steps.findIndex(predicate);
+        assert.notEqual(index, -1, `missing step: ${label}`);
         return index;
     };
-    const forge = findStep('Build forge package');
-    const download = findStep('Download the addon');
-    const build = findStep('Build messaging consumers');
-    const connector = findStep('Run connector contracts and regressions');
-    const container = findStep('Run container messaging regressions');
-    assert.match(steps[download], /uses: actions\/download-artifact@v4/);
-    assert.ok(steps[download].includes('name: coc-native-${{ matrix.os }}'));
-    assert.match(steps[download], /path: packages\/coc-native/);
+    const forge = find((step) => /npm run build -w packages\/forge/.test(step.run ?? ''), 'forge build');
+    const download = find((step) => step.uses === 'actions/download-artifact@v4', 'addon download');
+    const build = find((step) => step.name === 'Build messaging consumers', 'Build messaging consumers');
+    const connector = find((step) => step.name === 'Run connector contracts and regressions', 'connector suite');
+    const container = find((step) => step.name === 'Run container messaging regressions', 'container suite');
+    assert.equal(steps[download].with.name, 'coc-native-${{ matrix.os }}');
+    assert.equal(steps[download].with.path, 'packages/coc-native');
     assert.ok(forge < build && download < build && build < connector && build < container);
-    assert.match(steps[build], /run: npm run build -w packages\/coc-connector -w packages\/coccontainer\n/);
-    assert.match(steps[connector], /run: npm run test:run -w packages\/coc-connector\n/);
-    assert.match(steps[container], /run: npm run test:run -w packages\/coccontainer -- test\/messaging test\/server\/messaging-config\.test\.ts test\/server\/messaging-routes\.test\.ts test\/config\.test\.ts\n/);
+    assert.equal(steps[build].run, 'npm run build -w packages/coc-connector -w packages/coccontainer');
+    assert.equal(steps[connector].run, 'npm run test:run -w packages/coc-connector');
+    assert.equal(steps[container].run, 'npm run test:run -w packages/coccontainer -- test/messaging test/server/messaging-config.test.ts test/server/messaging-routes.test.ts test/config.test.ts');
     for (const index of [forge, download, build, connector, container]) {
-        assert.doesNotMatch(steps[index], /^        (?:if|continue-on-error):/m,
-            'consumer validation and its prerequisites must run and fail normally on every platform');
+        assert.equal(steps[index].if, undefined, 'consumer validation and its prerequisites must run and fail normally on every platform');
+        assert.equal(steps[index]['continue-on-error'], undefined);
     }
 });
 
@@ -461,93 +485,84 @@ const PLATFORM_MATRICES = ["coc-native", "forge-test", "coc-test", "coc-desktop-
 // never gets a runner cancels coc-native as a whole, skipping every Linux and
 // Windows consumer behind it. Main always runs macOS; a pull request only when
 // it touches the code macOS-specific breakage lives in.
+// Which platforms and suites a run covers is decided by scripts/ci/changes.sh,
+// whose decisions scripts/ci/changes.test.mjs pins. Here: every platform matrix
+// and the gate actually consume them.
 test("pull requests run macOS only when native or desktop code changes", () => {
-    const changes = jobBlock(ci, "changes");
-    assert.match(changes, /if \[ "\$EVENT" = pull_request \]; then/);
-    assert.ok(changes.includes(`code="$(grep -vE '\\.md$' <<<"$files" || true)"`), "Markdown alone must not trigger macOS");
-    assert.ok(changes.includes("grep -qE '^(packages/coc-native/|packages/coc-desktop/|\\.github/workflows/ci\\.yml$)' <<<\"$code\""),
-        "the macOS path filter must cover the native and desktop packages and this workflow");
-    assert.match(changes, /echo 'exclude=\[\]'/);
-    assert.match(changes, /echo 'exclude=\[\{"os":"macos-15"\}\]'/);
+    const changes = jobOf("changes");
+    const run = changes.steps.find((step) => step.id === "platforms").run;
+    assert.match(run, /pulls\/\$PR\/files/, "the decision reads the pull request's changed files");
+    assert.match(run, /bash scripts\/ci\/changes\.sh "\$EVENT" \| tee -a "\$GITHUB_OUTPUT"/);
+    for (const output of ["exclude", "coc_test_exclude", "docs_only"]) {
+        assert.equal(changes.outputs[output], `\${{ steps.platforms.outputs.${output} }}`);
+    }
     for (const name of PLATFORM_MATRICES) {
-        const job = jobBlock(ci, name);
         const output = name === "coc-test" ? "coc_test_exclude" : "exclude";
-        assert.match(job, /^    needs: \[[^\n]*\bchanges\b/m, `${name} must wait for the platform choice`);
-        assert.match(job, new RegExp(`^        exclude: \\$\\{\\{ fromJSON\\(needs\\.changes\\.outputs\\.${output}\\) \\}\\}$`, "m"),
+        assert.ok(needsOf(name).includes("changes"), `${name} must wait for the platform choice`);
+        assert.equal(jobOf(name).strategy.matrix.exclude, `\${{ fromJSON(needs.changes.outputs.${output}) }}`,
             `${name} must drop macOS when the platform choice says so`);
     }
-    // The five macOS coc-test shards are the bulk of a run's macOS demand.
-    assert.match(changes, /if \[ "\$EVENT" = pull_request \]; then\n\s+coc_test_exclude='\[\{"os":"macos-15"\}\]'/,
-        "pull requests must leave the macOS coc-test shards to main");
-    assert.match(changes, /coc_test_exclude='\[\]'\n/, "main must run the macOS coc-test shards");
-    const gate = jobBlock(ci, "ci");
-    assert.match(gate, /^    needs: \[changes,/m);
-    assert.ok(gate.includes('[changes]="${{ needs.changes.result }}"'));
+    assert.equal(gateResults().needs[0], "changes");
 });
 
 // Most pull requests never touch the Rust, and rebuilding it took 15-40 minutes
 // on the critical path. The binaries are restored from an earlier run with the
-// same inputs; the N-API suite still runs against them every time.
+// same inputs; actions/cache saves them only once the whole job succeeded.
 test("coc-native reuses binaries built from the same sources", () => {
-    const job = jobBlock(ci, "coc-native");
-    const steps = job.split(/(?=^      - name: )/m);
-    const step = (name) => {
-        const found = steps.find(s => s.startsWith(`      - name: ${name}\n`));
+    const steps = stepsOf("coc-native");
+    const named = (name) => {
+        const found = steps.find((step) => step.name === name);
         assert.ok(found, `coc-native has no step named ${name}`);
         return found;
     };
-    const restore = step("Restore native binaries built from the same sources");
-    assert.match(restore, /uses: actions\/cache\/restore@v5/);
-    const key = restore.match(/key: (.*)$/m)[1];
+    const cache = named("Reuse native binaries built from the same sources");
+    assert.equal(cache.id, "native-cache");
+    assert.equal(cache.uses, "actions/cache@v5");
     for (const input of ["steps.native-key.outputs.rustc", "'packages/coc-native/rust/**'", "'!packages/coc-native/rust/target/**'",
         "'packages/coc-native/scripts/**'", "'packages/coc-native/src/**'", "'packages/coc-native/test/**'", "'packages/coc-native/package.json'",
-        "'packages/coc-native/tsconfig.json'", "'packages/coc-native/vitest.config.ts'", "'scripts/stage-native-binaries.mjs'"]) {
-        assert.ok(key.includes(input), `the native cache key must cover ${input}`);
+        "'packages/coc-native/tsconfig.json'", "'packages/coc-native/vitest.config.ts'", "'scripts/stage-native-binaries.mjs'", "runner.os", "runner.arch"]) {
+        assert.ok(cache.with.key.includes(input), `the native cache key must cover ${input}`);
     }
-    const save = step("Save the native binaries for runs with the same sources");
-    const paths = (block) => block.slice(block.indexOf("path: |")).split("\n").slice(1).filter(l => /^ {12}\S/.test(l)).join("\n");
-    assert.equal(paths(save), paths(restore), "save and restore must cover the same files");
+    const paths = cache.with.path.trim().split("\n");
     for (const binary of ["*.node", "coc-symbols-lsp.*", "skiff.*.exe", "skiff.darwin-*", "rust/target/debug/skiff"]) {
-        assert.ok(paths(restore).includes(`packages/coc-native/${binary}`), `the native cache must hold ${binary}`);
+        assert.ok(paths.includes(`packages/coc-native/${binary}`), `the native cache must hold ${binary}`);
     }
-    assert.ok(job.indexOf("- name: Save the native binaries") > job.indexOf("- name: Verify both native binaries survived the suite"),
-        "only binaries that survived the suite may be cached");
-
     const miss = "steps.native-cache.outputs.cache-hit != 'true'";
-    const first = steps.findIndex(s => s.startsWith("      - name: Cache Rust build\n"));
-    const npm = steps.findIndex(s => s.startsWith("      - name: Install dependencies\n"));
-    const gated = [...steps.slice(first, npm), step("Install dependencies"), step("Build the addon"), step("Build the Intel WKWebView helper"),
-        step("Check the generated bindings are current"), step("Run N-API boundary and parity tests"), save];
-    for (const s of gated) {
-        assert.ok(s.split("\n")[1].startsWith(`        if: ${miss}`), `this step must be skipped on a cache hit:\n${s.split("\n")[0]}`);
+    const gated = steps.slice(steps.indexOf(cache) + 1, steps.indexOf(named("Verify both native binaries survived the suite")));
+    assert.deepEqual(gated.map((step) => step.name), ["Cache Rust build", "Rust formatting, lint and crate suites", "Install dependencies",
+        "Build the addon", "Build the Intel WKWebView helper", "Check the generated bindings are current", "Run N-API boundary and parity tests"]);
+    for (const step of gated) {
+        assert.ok(step.if?.startsWith(miss), `${step.name} must be skipped on a cache hit`);
     }
     for (const name of ["Verify both native binaries survived the suite", "Upload the native binaries"]) {
-        assert.doesNotMatch(step(name), /native-cache/, `${name} must run on a cache hit too`);
+        assert.equal(named(name).if, undefined, `${name} must run on a cache hit too`);
     }
 });
 
 test("CI builds the addon without the shipping LTO settings", () => {
-    const job = jobBlock(ci, "coc-native");
-    assert.match(job, /^      CARGO_PROFILE_RELEASE_LTO: 'false'$/m);
-    assert.match(job, /^      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'$/m);
+    assert.deepEqual(jobOf("coc-native").env, { CARGO_PROFILE_RELEASE_LTO: "false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16" });
     const release = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
     assert.doesNotMatch(release, /CARGO_PROFILE_RELEASE_(LTO|CODEGEN_UNITS)/, "release builds keep the workspace profile");
 });
 
 // A docs-only pull request has nothing to build or test. Every job that boots
 // the server waits on coc-native, so skipping it there skips them all, and the
-// gate accepts those skips only for a docs-only change.
+// gate accepts those skips only for a docs-only change (or a push to main).
 test("docs-only pull requests skip the build and test suites", () => {
-    const changes = jobBlock(ci, "changes");
-    assert.ok(changes.includes(`! grep -qvE '(\\.md$|^docs/)' <<<"$files"`), "docs-only means every file is Markdown or under docs/");
-    assert.match(changes, /^ {6}docs_only: \$\{\{ steps\.platforms\.outputs\.docs_only \}\}$/m);
-    assert.match(jobBlock(ci, "coc-native"), /^    if: needs\.changes\.outputs\.docs_only != 'true'$/m);
-    const gate = jobBlock(ci, "ci");
-    assert.match(gate, /if \[\[ "\$status" == "skipped" && "\$docs_only" == "true" \]\]; then\n\s+continue/);
+    assert.equal(jobOf("coc-native").if, "needs.changes.outputs.docs_only != 'true'");
+    const { env, run } = gateResults();
+    assert.equal(jobOf("ci").if, "always()");
+    assert.equal(env.NEEDS, "${{ toJSON(needs) }}");
+    assert.equal(env.SKIPS_ALLOWED, "${{ needs.changes.outputs.docs_only == 'true' || github.event_name == 'push' }}");
+    assert.match(run, /ok='\["success"\]'\n\s*\[ "\$SKIPS_ALLOWED" = true \] && ok='\["success","skipped"\]'/);
+    assert.match(run, /exit 1/);
 });
 
 test("a new push to a pull request cancels its superseded run, never a main run", () => {
-    assert.match(ci, /^concurrency:\n  group: ci-\$\{\{ github\.event_name \}\}-\$\{\{ github\.event\.pull_request\.number \|\| github\.sha \}\}\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
+    assert.deepEqual(ciWorkflow.concurrency, {
+        group: "ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+    });
 });
 
 // Pull requests already ran the gate on the merged tree, so a push to main only
@@ -556,17 +571,18 @@ test("a new push to a pull request cancels its superseded run, never a main run"
 // macOS coc-test shards and live WKWebView contracts pull requests leave to
 // main, runs nightly and on demand.
 test("main runs the full suite nightly, and a push only refreshes the native cache", () => {
-    assert.match(ci, /^on:\n  push:\n    branches: \[main\]\n  pull_request:\n    branches: \[main\]\n  schedule:\n    - cron: '[^']+'\n  workflow_dispatch:\n/m);
-    const jobs = [...ci.matchAll(/^  ([\w-]+):\n    runs-on:/gm)].map(m => m[1]);
-    for (const name of jobs) {
-        const job = jobBlock(ci, name);
-        const pushOnly = /^    if: github\.event_name != 'push'$/m.test(job);
+    const on = ciWorkflow.on;
+    assert.deepEqual(on.push, { branches: ["main"] });
+    assert.deepEqual(on.pull_request, { branches: ["main"] });
+    assert.ok(on.schedule?.[0]?.cron, "main needs a nightly run");
+    assert.ok("workflow_dispatch" in on);
+    for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
+        const pushSkipped = job.if === "github.event_name != 'push'";
         if (["changes", "coc-native", "ci"].includes(name)) {
-            assert.ok(!pushOnly, `${name} must run on a push to main`);
+            assert.ok(!pushSkipped, `${name} must run on a push to main`);
         } else if (name !== "coc-coverage") {
-            assert.ok(pushOnly, `${name} must skip a push to main and run nightly instead`);
+            assert.ok(pushSkipped, `${name} must skip a push to main and run nightly instead`);
         }
     }
-    assert.match(jobBlock(ci, "coc-coverage"), /^    needs: \[coc-test\]$/m, "coc-coverage skips with coc-test");
-    assert.match(jobBlock(ci, "ci"), /if \[\[ "\$\{\{ github\.event_name \}\}" == "push" \]\]; then docs_only=true; fi/);
+    assert.deepEqual(needsOf("coc-coverage"), ["coc-test"], "coc-coverage skips with coc-test");
 });

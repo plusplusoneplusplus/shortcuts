@@ -1,9 +1,8 @@
 name: CI
 
 # Pull requests run the full gate. A push to main only refreshes the native
-# binary cache pull requests restore from (caches saved on a pull request are
-# private to it); the full suite runs on main nightly, macOS included, and on
-# demand from the Actions tab.
+# binary cache pull requests restore from (a cache saved on a pull request is
+# private to it); the full suite runs on main nightly and on demand.
 on:
   push:
     branches: [main]
@@ -13,23 +12,14 @@ on:
     - cron: '0 9 * * *'
   workflow_dispatch:
 
-# A new push to a pull request supersedes its older run, which would otherwise
-# keep competing for the account's few concurrent runners. Pushes to main are
-# grouped by commit, so a main run is never cancelled.
+# A new push to a pull request cancels its superseded run. Other events are
+# grouped by commit and never cancelled.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Picks what this run covers. GitHub's macOS ARM64 pool runs out of capacity
-  # for long stretches, and personal accounts get only five macOS jobs at once.
-  # Pushes to main always run everything. A pull request:
-  #   - runs macOS only when it touches non-Markdown files in the native or
-  #     desktop packages (or this workflow), where macOS-specific breakage
-  #     lives, and even then only the native build, forge-test and the desktop
-  #     unit suite: the five macOS coc-test shards and the live WKWebView
-  #     contracts run on main;
-  #   - skips every build and test suite when it changes only Markdown or docs/.
+  # What this run covers: see scripts/ci/changes.sh.
   changes:
     runs-on: ubuntu-latest
     permissions:
@@ -40,6 +30,10 @@ jobs:
       coc_test_exclude: ${{ steps.platforms.outputs.coc_test_exclude }}
       docs_only: ${{ steps.platforms.outputs.docs_only }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/ci
+
       - name: Choose the platforms
         id: platforms
         shell: bash
@@ -47,44 +41,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          macos=true
-          docs_only=false
-          coc_test_exclude='[]'
           if [ "$EVENT" = pull_request ]; then
-            coc_test_exclude='[{"os":"macos-15"}]'
-            files="$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')"
-            code="$(grep -vE '\.md$' <<<"$files" || true)"
-            if ! grep -qE '^(packages/coc-native/|packages/coc-desktop/|\.github/workflows/ci\.yml$)' <<<"$code"; then
-              macos=false
-            fi
-            if [ -n "$files" ] && ! grep -qvE '(\.md$|^docs/)' <<<"$files"; then
-              docs_only=true
-            fi
-          fi
-          if [ "$macos" = true ]; then
-            echo 'exclude=[]' >> "$GITHUB_OUTPUT"
-          else
-            echo 'exclude=[{"os":"macos-15"}]' >> "$GITHUB_OUTPUT"
-            coc_test_exclude='[{"os":"macos-15"}]'
-          fi
-          echo "coc_test_exclude=$coc_test_exclude" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
-          echo "macOS legs: $macos; macOS coc-test: $coc_test_exclude; docs only: $docs_only"
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename'
+          fi | bash scripts/ci/changes.sh "$EVENT" | tee -a "$GITHUB_OUTPUT"
 
   dependency-security:
     runs-on: ubuntu-latest
     if: github.event_name != 'push'
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24.x
           cache: 'npm'
@@ -92,65 +63,35 @@ jobs:
             package-lock.json
             scripts/skillopt/package-lock.json
 
-      - name: Install root dependencies
-        run: npm ci
+      - name: Audit the root dependency graph (production, then full)
+        run: |
+          npm ci
+          bash scripts/ci-npm-audit.sh --omit=dev
+          bash scripts/ci-npm-audit.sh
 
-      - name: Audit production dependency graph
-        run: bash "$GITHUB_WORKSPACE/scripts/ci-npm-audit.sh" --omit=dev
-
-      - name: Audit full dependency graph
-        run: bash "$GITHUB_WORKSPACE/scripts/ci-npm-audit.sh"
-
-      - name: Install SkillOpt dependencies
-        run: npm ci
+      - name: Audit the SkillOpt dependency graph
         working-directory: scripts/skillopt
+        run: |
+          npm ci
+          bash "$GITHUB_WORKSPACE/scripts/ci-npm-audit.sh"
 
-      - name: Audit SkillOpt dependency graph
-        run: bash "$GITHUB_WORKSPACE/scripts/ci-npm-audit.sh"
-        working-directory: scripts/skillopt
+      # The Rust capabilities ship in the release binaries too.
+      - uses: dtolnay/rust-toolchain@stable
 
-      # The Rust native capabilities ship in the release binaries, so their
-      # dependencies get the same gate the npm graph gets.
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
-
-      - name: Audit Rust dependency graph
-        run: cargo audit --file packages/coc-native/rust/Cargo.lock
+      - name: Audit the Rust dependency graph
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit --file packages/coc-native/rust/Cargo.lock
 
   lint:
     runs-on: ubuntu-latest
     if: github.event_name != 'push'
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 24.x
-          cache: 'npm'
-
-      - name: Cache node_modules
-        id: cache-node-modules
-        uses: actions/cache@v5
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
-
-      - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
+      - uses: ./.github/actions/node-deps
+      - run: npm run lint
       - name: ESLint config guard tests
         run: node --test scripts/eslint-config.test.mjs
 
@@ -158,57 +99,27 @@ jobs:
     runs-on: ${{ matrix.os }}
     if: github.event_name != 'push'
     needs: [coc-native, changes]
-
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
         exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
-        node-version: [24.x]
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
           fetch-depth: 0
+      - uses: ./.github/actions/node-deps
 
-      - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v5
+      - name: Build coc-native, coc-agent-sdk and forge
+        run: |
+          npm run build -w packages/coc-native
+          npm run build -w packages/coc-agent-sdk
+          npm run build -w packages/forge
+
+      - uses: ./.github/actions/native-artifact
         with:
-          node-version: ${{ matrix.node-version }}
-          cache: 'npm'
-
-      - name: Cache node_modules
-        id: cache-node-modules
-        uses: actions/cache@v5
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
-
-      - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      - name: Build coc-native package
-        run: npm run build
-        working-directory: packages/coc-native
-
-      - name: Build coc-agent-sdk package
-        run: npm run build
-        working-directory: packages/coc-agent-sdk
-
-      - name: Build forge package
-        run: npm run build
-        working-directory: packages/forge
-
-      - name: Download the addon
-        uses: actions/download-artifact@v4
-        with:
-          name: coc-native-${{ matrix.os }}
-          path: packages/coc-native
+          os: ${{ matrix.os }}
 
       # These consumers share the platform addon and Forge build above.
       - name: Build messaging consumers
@@ -221,17 +132,11 @@ jobs:
         run: npm run test:run -w packages/coccontainer -- test/messaging test/server/messaging-config.test.ts test/server/messaging-routes.test.ts test/config.test.ts
 
       - name: Run forge tests
-        if: matrix.os != 'ubuntu-latest'
-        run: npm run test:run
         working-directory: packages/forge
+        run: npm run ${{ matrix.os == 'ubuntu-latest' && 'coverage' || 'test:run' }}
 
-      - name: Run forge tests with coverage
-        if: matrix.os == 'ubuntu-latest'
-        run: npm run coverage
-        working-directory: packages/forge
-
-      # The publishable Tiptap packages are small and coc only reaches them
-      # through a vitest alias to src/, so their own typecheck and suites run here.
+      # coc reaches the Tiptap packages through a vitest alias to src/, so their
+      # own typecheck and suites run here.
       - name: Build and test tiptap packages
         run: |
           npm run build -w packages/tiptap-kit -w packages/tiptap-react -w packages/tiptap-embeds
@@ -239,44 +144,33 @@ jobs:
 
       - name: Generate diff coverage report
         if: matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request'
-        run: bash ../../scripts/coverage-diff.sh origin/main || true
         working-directory: packages/forge
+        run: bash ../../scripts/coverage-diff.sh origin/main || true
 
-      - name: Upload forge coverage report
-        if: matrix.os == 'ubuntu-latest'
+      - if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v4
         with:
           name: forge-coverage
           path: packages/forge/coverage/
           retention-days: 14
 
-  # Rust unit layer plus the N-API boundary suite, on every platform we ship a
-  # binary for. The binary each job builds is what its own tests run against.
+  # The Rust gate plus the N-API boundary suite on every platform we ship, and
+  # the binaries every server-booting job downloads.
   coc-native:
-    # Native artifacts and macOS consumers share the ARM64 runner pool.
-    # release.yml independently builds and tests macOS Intel too.
     runs-on: ${{ matrix.os }}
-    # The linux binary is built inside the image we ship, not on the runner. The
-    # addon spawns processes now, and that pulls Rust std's `pidfd_spawnp` and
-    # `pidfd_getpid` in. They are weak symbols, but they still record a
-    # GLIBC_2.39 dependency for the whole file, and the runner's glibc is newer
-    # than bookworm's — the server refused to start with "version `GLIBC_2.39'
-    # not found". Building against the older glibc keeps one binary loadable on
-    # the image and on every distro from 2.36 on, which is what the published
-    # prebuilt needs too.
+    # Linux builds inside the image we ship: building against the runner's newer
+    # glibc recorded a GLIBC_2.39 dependency the image (and the published
+    # prebuilt, for any distro from glibc 2.36) cannot load.
     container: ${{ matrix.container }}
     needs: [changes]
     # Everything that boots the server waits on this job, so a docs-only pull
     # request skips them all from here.
     if: needs.changes.outputs.docs_only != 'true'
-
-    # CI tests the code, not the shipping codegen. The workspace release profile
-    # (fat LTO, one codegen unit) is what release.yml ships; here it spent most
-    # of the addon build in a single-threaded link.
+    # CI tests the code, not the shipping codegen: release.yml keeps the fat-LTO
+    # profile, which here spent most of the build in a single-threaded link.
     env:
       CARGO_PROFILE_RELEASE_LTO: 'false'
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
-
     strategy:
       fail-fast: false
       matrix:
@@ -285,48 +179,40 @@ jobs:
         include:
           - os: ubuntu-latest
             container: node:24-bookworm
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      # Inside the container git runs as root against a checkout the runner
-      # user owns, and refuses the repository for dubious ownership — which is
-      # not an error the later `git diff` reports as one. It falls back to
-      # `--no-index`, wants two paths, prints its usage and exits non-zero, and
-      # the bindings check reads that as a stale generated file.
+      # In the container git runs as root against a checkout the runner user
+      # owns and refuses it, which the bindings check would misread as stale.
       - name: Trust the workspace
         shell: bash
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24.x
           cache: 'npm'
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
-      # Most pull requests never touch coc-native. Everything the job builds and
-      # tests is a function of the package's own files (Rust, scripts, src,
-      # tests, config), the one root script its tests import, and the compiler.
-      # When none of those changed, this exact tree was already built and
-      # tested on this OS, so the job only restores the binaries (the debug
-      # skiff helper too) and uploads the artifact downstream jobs need.
-      # Bump the version when the build environment changes.
       - name: Compute the native binary cache key
         id: native-key
         shell: bash
         run: echo "rustc=$(rustc -V | tr -c '[:alnum:].\n' '-')" >> "$GITHUB_OUTPUT"
 
-      - name: Restore native binaries built from the same sources
+      # Everything this job builds and tests is a function of the package's own
+      # files, the one root script its tests import, and the compiler. On a hit
+      # this exact tree was already built and tested on this OS, so the job only
+      # uploads the binaries (and the debug skiff helper the N-API suite spawns).
+      # The cache saves after the job succeeds. Bump the version when the build
+      # environment changes.
+      - name: Reuse native binaries built from the same sources
         id: native-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache@v5
         with:
           path: |
             packages/coc-native/*.node
@@ -337,9 +223,8 @@ jobs:
             packages/coc-native/rust/target/debug/skiff.exe
           key: coc-native-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/**', 'packages/coc-native/test/**', 'packages/coc-native/package.json', 'packages/coc-native/tsconfig.json', 'packages/coc-native/vitest.config.ts', 'scripts/stage-native-binaries.mjs') }}
 
-      # Saved from main only. The repository cache budget holds roughly one
-      # ~1 GB target cache per OS; PR-scoped copies no other branch can read
-      # evicted main's, and a miss doubles this job on the critical path.
+      # Saved from main only: the cache budget holds about one ~1 GB target per
+      # OS, and pull-request copies no other branch can read evicted main's.
       - name: Cache Rust build
         if: steps.native-cache.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
@@ -347,110 +232,10 @@ jobs:
           workspaces: packages/coc-native/rust
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - name: Check formatting
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: cargo fmt --manifest-path packages/coc-native/rust/Cargo.toml --all -- --check
-
-      # The addon links against Node's symbols; --all-targets is for pure-Rust crates.
-      - name: Lint
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: |
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff --no-default-features --all-targets -- -D warnings
-          cargo clippy --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core --all-targets -- -D warnings
-          cargo clippy --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native -- -D warnings
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --all-targets --all-features -- -D warnings
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --all-targets -- -D warnings
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --no-default-features --all-targets -- -D warnings
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --all-targets -- -D warnings
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p whatsapp --all-targets -- -D warnings
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p messaging-connector --all-targets -- -D warnings
-
-      - name: Run Rust unit tests
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: cargo test --no-fail-fast --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core
-
-      - name: Test shared native browser contracts
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff --no-default-features
-
-      - name: Test standalone authentication library and CLI
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth
-
-      - name: Test authentication library without CLI dependencies
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth --no-default-features
-
-      - name: Build authentication crate outside the workspace
+      - name: Rust formatting, lint and crate suites
         if: steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
-        run: |
-          standalone="$(mktemp -d)"
-          cp -R packages/coc-native/rust/auth "$standalone/auth"
-          cp packages/coc-native/rust/Cargo.lock "$standalone/auth/Cargo.lock"
-          cargo build --offline --manifest-path "$standalone/auth/Cargo.toml"
-          cargo check --offline --manifest-path "$standalone/auth/Cargo.toml" --no-default-features
-
-      - name: Test isolated native credential entry
-        if: steps.native-cache.outputs.cache-hit != 'true' && runner.os != 'Linux'
-        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth isolated_os_store_fixture -- --ignored
-
-      - name: Test isolated Linux Secret Service
-        if: steps.native-cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
-        shell: bash
-        run: |
-          apt-get update -qq
-          apt-get install -y --no-install-recommends dbus gnome-keyring
-          fixture="$(mktemp -d)"
-          mkdir -p "$fixture/data" "$fixture/config" "$fixture/runtime"
-          chmod 700 "$fixture/runtime"
-          XDG_DATA_HOME="$fixture/data" XDG_CONFIG_HOME="$fixture/config" XDG_RUNTIME_DIR="$fixture/runtime" \
-            dbus-run-session -- bash -c '
-              printf "%s" "synthetic-fixture-password" | gnome-keyring-daemon --unlock --components=secrets
-              cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p auth isolated_os_store_fixture -- --ignored
-            '
-
-      - name: Test Teams library and CLI feature sets
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: |
-          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams
-          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features
-          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --features cli
-          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p teams --no-default-features --features graph
-
-      - name: Test standalone WhatsApp library
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p whatsapp -p messaging-connector
-
-      - name: Build Teams crate outside the workspace
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          standalone="$(mktemp -d)"
-          cp -R packages/coc-native/rust/teams "$standalone/teams"
-          cp -R packages/coc-native/rust/auth "$standalone/auth"
-          cp packages/coc-native/rust/Cargo.lock "$standalone/teams/Cargo.lock"
-          cargo build --offline --manifest-path "$standalone/teams/Cargo.toml"
-          cargo check --offline --manifest-path "$standalone/teams/Cargo.toml" --no-default-features
-
-      # The macOS real-helper suite spawns the debug build before npm tests.
-      - name: Lint, test and build the native browser helper
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: |
-          cargo clippy --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff --all-targets -- -D warnings
-          cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff
-          cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff
-
-      # Test portable contracts on every platform and compile the selected backend.
-      - name: Test Skiff outside the CoC workspace
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          standalone="$(mktemp -d)"
-          cp -R packages/coc-native/rust/skiff "$standalone/skiff"
-          cp packages/coc-native/rust/Cargo.lock "$standalone/skiff/Cargo.lock"
-          cargo test --offline --manifest-path "$standalone/skiff/Cargo.toml" --target-dir "$GITHUB_WORKSPACE/packages/coc-native/rust/target" --no-default-features
-          cargo build --offline --manifest-path "$standalone/skiff/Cargo.toml" --target-dir "$GITHUB_WORKSPACE/packages/coc-native/rust/target"
+        run: bash scripts/ci/native-rust-checks.sh
 
       - name: Install dependencies
         if: steps.native-cache.outputs.cache-hit != 'true'
@@ -470,17 +255,14 @@ jobs:
           CARGO_BUILD_TARGET=x86_64-apple-darwin node scripts/build-wkwebview.mjs
           test "$(lipo -archs skiff.darwin-x64)" = x86_64
 
-      # src/native-bindings.ts is generated from the `#[napi]` macros but has to
-      # be committed, because `npm run build` is plain tsc and must work with no
-      # Rust toolchain. The build above just regenerated it, so a diff here means
-      # the committed copy no longer matches the Rust.
+      # native-bindings.ts is generated from the `#[napi]` macros but committed,
+      # so plain `tsc` builds need no Rust. The build above regenerated it.
       - name: Check the generated bindings are current
         if: steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           if ! git diff --exit-code -- packages/coc-native/src/native-bindings.ts; then
-            echo "::error::packages/coc-native/src/native-bindings.ts is stale."
-            echo "Run \`npm run build:native -w packages/coc-native\` and commit the result."
+            echo "::error::packages/coc-native/src/native-bindings.ts is stale. Run \`npm run build:native -w packages/coc-native\` and commit the result."
             exit 1
           fi
 
@@ -488,11 +270,8 @@ jobs:
         if: steps.native-cache.outputs.cache-hit != 'true'
         run: npm run test:run -w packages/coc-native
 
-      # Last thing before the upload, because the suite above runs the real
-      # `buildSymbolsLsp` against this directory. `if-no-files-found: error`
-      # only fires when *every* pattern misses, so a suite that removed one
-      # binary would otherwise ship a half-empty artifact and fail four jobs
-      # later, in a peek widget that never opens.
+      # After the suite, which runs the real `buildSymbolsLsp` here and could
+      # delete a binary; `if-no-files-found` only fires when every pattern misses.
       - name: Verify both native binaries survived the suite
         shell: bash
         run: |
@@ -506,24 +285,8 @@ jobs:
             test -f packages/coc-native/skiff.darwin-x64
           fi
 
-      - name: Save the native binaries for runs with the same sources
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: |
-            packages/coc-native/*.node
-            packages/coc-native/coc-symbols-lsp.*
-            packages/coc-native/skiff.*.exe
-            packages/coc-native/skiff.darwin-*
-            packages/coc-native/rust/target/debug/skiff
-            packages/coc-native/rust/target/debug/skiff.exe
-          key: ${{ steps.native-cache.outputs.cache-primary-key }}
-
-      # Both artifacts `build:native` produces, for the same reason release.yml
-      # ships both: the addon is dlopen'd and the symbol language server is
-      # spawned, and the C-family navigation the e2e suite drives has no lane
-      # left but that server. Uploading only *.node left every downstream job
-      # resolving it to "not built for this platform".
+      # The addon is dlopen'd; the symbols language server and skiff helper are
+      # spawned. Downstream jobs need all of them.
       - name: Upload the native binaries
         uses: actions/upload-artifact@v4
         with:
@@ -536,97 +299,35 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The build prelude every coc-test shard used to repeat, run once.
-  #
-  # The payload is plain `tsc` output plus esbuild bundles: no absolute paths,
-  # no sourcemap roots that escape the tree, no platform-conditional emit in
-  # packages/coc/scripts/build-client.mjs, and LF endings throughout. So one
-  # ubuntu build serves the macOS and Windows shards too, and this is one job
-  # rather than three.
-  #
-  # Tarred before upload because upload-artifact is dominated by per-file
-  # overhead and the SPA bundle pulls in monaco, excalidraw, pdf.js and mermaid
-  # — ~1600 files, 43MB raw, 11MB as a single .tar.gz.
-  #
-  # Deliberately NOT gated on coc-native. The addon's `.node` binary is a
-  # separate artifact that coc-test downloads on its own; the coc-native *package*
-  # this job builds is plain tsc over src/ against the committed bindings, so no
-  # Rust toolchain is involved. Running beside coc-native rather than behind it
-  # keeps coc-test's start time unchanged.
+  # The build every coc-test shard needs, done once. It is plain tsc and esbuild
+  # output with no platform-specific emit, so one Linux build serves every OS.
+  # Tarred because upload-artifact is dominated by per-file overhead (~1600
+  # files). Not gated on coc-native: the coc-native *package* is plain tsc over
+  # the committed bindings, and coc-test downloads the binary separately.
   build-shared:
     runs-on: ubuntu-latest
     if: github.event_name != 'push'
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
+      - uses: ./.github/actions/node-deps
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 24.x
-          cache: 'npm'
+      # forge's `prebuild` builds coc-native, coc-agent-sdk, coc-workflow and
+      # coc-memory first. The SPA bundle resolves coc-client and the tiptap
+      # packages through their dist/ (tiptap-react and -embeds import -kit).
+      - name: Build the shared packages and the SPA bundle
+        run: |
+          npm run build -w packages/forge
+          npm run build -w packages/coc-client
+          npm run build -w packages/tiptap-kit
+          npm run build -w packages/tiptap-react
+          npm run build -w packages/tiptap-embeds
+          npm run build:client -w packages/coc
 
-      - name: Cache node_modules
-        id: cache-node-modules
-        uses: actions/cache@v5
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
-
-      - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      # One step, five dist/ directories: npm runs forge's `prebuild` first, and
-      # packages/forge/scripts/prebuild.mjs builds coc-native, coc-agent-sdk,
-      # coc-workflow and coc-memory in dependency order before tsc runs over
-      # forge itself. The four explicit steps this replaces rebuilt exactly what
-      # the forge step rebuilt a moment later.
-      - name: Build forge and its workspace dependencies
-        run: npm run build
-        working-directory: packages/forge
-
-      # The SPA bundle imports @plusplusoneplusplus/coc-client, and esbuild
-      # resolves that through the package's `main` -- dist/index.js. Nothing
-      # *reads* this dist at test time (vitest aliases the specifier to src/),
-      # but the bundle cannot be built without it.
-      - name: Build coc-client package
-        run: npm run build
-        working-directory: packages/coc-client
-
-      # Same reason as coc-client: the SPA imports the tiptap packages, and esbuild
-      # resolves them through the package `exports` into dist/.
-      - name: Build tiptap-kit package
-        run: npm run build
-        working-directory: packages/tiptap-kit
-
-      # tiptap-react imports tiptap-kit, so it builds after it.
-      - name: Build tiptap-react package
-        run: npm run build
-        working-directory: packages/tiptap-react
-
-      # tiptap-embeds imports tiptap-kit too.
-      - name: Build tiptap-embeds package
-        run: npm run build
-        working-directory: packages/tiptap-embeds
-
-      - name: Build coc SPA client bundle
-        run: npm run build:client
-        working-directory: packages/coc
-
-      # coc-client and coc-connector are absent from the tarball on purpose:
-      # packages/coc's vitest.config.ts aliases both (and coc-connector/teams)
-      # straight to their src/, and nothing in the coc suite reaches their
-      # dist/. coc-client is built above only so the SPA bundle can compile.
-      # coc-workflow, by contrast, is imported for real (the Ralph prompt
-      # builders) and aliased nowhere, so it has to ride along. See
-      # scripts/shared-build-workflow.test.mjs, which derives this list from
-      # vitest.config.ts rather than trusting it.
+      # coc's vitest config aliases coc-client and coc-connector to src/, so
+      # their dist/ stays out; coc-workflow is imported for real. The list is
+      # derived from vitest.config.ts in scripts/shared-build-workflow.test.mjs.
       - name: Pack the shared build output
         run: |
           tar -czf shared-build.tar.gz \
@@ -637,8 +338,7 @@ jobs:
             packages/forge/dist \
             packages/coc/src/server/spa/client/dist
 
-      - name: Upload the shared build output
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: shared-build
           path: shared-build.tar.gz
@@ -650,78 +350,46 @@ jobs:
     if: github.event_name != 'push'
     needs: [coc-native, build-shared, changes]
     timeout-minutes: 60
-
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
         exclude: ${{ fromJSON(needs.changes.outputs.coc_test_exclude) }}
         shard: [1, 2, 3, 4, 5]
-        node-version: [24.x]
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
           fetch-depth: 0
+      - uses: ./.github/actions/node-deps
 
-      - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v5
-        with:
-          node-version: ${{ matrix.node-version }}
-          cache: 'npm'
-
-      - name: Cache node_modules
-        id: cache-node-modules
-        uses: actions/cache@v5
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
-
-      - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      # Fifteen shards used to run the same seven build steps. They now come
-      # from build-shared as one tarball -- see that job for why one ubuntu
-      # build is safe to unpack on macOS and Windows.
-      - name: Download the shared build output
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: shared-build
 
-      # Unpacked with bash on every OS: the tar on windows-latest is bsdtar,
-      # which reads gzip, but only the bash shell resolves the relative path the
-      # same way the linux and macOS runners do.
+      # bash on every OS, so the relative path resolves the same way everywhere.
       - name: Unpack the shared build output
         shell: bash
         run: tar -xzf shared-build.tar.gz && rm shared-build.tar.gz
 
-      # The addon is mandatory: the server refuses to compose without the Notes
-      # capability, and RepoTreeService has no JavaScript lane to fall back to.
-      # The suite needs the binary the coc-native job built.
-      - name: Download the addon
-        uses: actions/download-artifact@v4
+      - uses: ./.github/actions/native-artifact
         with:
-          name: coc-native-${{ matrix.os }}
-          path: packages/coc-native
+          os: ${{ matrix.os }}
 
       - name: Install rust-analyzer
         run: rustup component add rust-analyzer
 
       - name: Run coc tests (shard ${{ matrix.shard }}/5)
         if: runner.os == 'Windows'
-        run: npm run test:run -- --shard=${{ matrix.shard }}/5
         working-directory: packages/coc
+        run: npm run test:run -- --shard=${{ matrix.shard }}/5
 
       # Leave time to upload logs before the job deadline, even when a native call hangs.
       - name: Run macOS coc tests (shard ${{ matrix.shard }}/5)
         if: runner.os == 'macOS'
         timeout-minutes: 45
         shell: bash
+        working-directory: packages/coc
         env:
           COC_VITEST_TIMEOUT_MS: '2400000'
           COC_VITEST_SAMPLE_IDLE_MS: '120000'
@@ -735,7 +403,6 @@ jobs:
           tail -c 32768 "$log"
           printf '\nCoC test exit status: %s\n' "$status"
           exit "$status"
-        working-directory: packages/coc
 
       - name: Upload macOS coc test diagnostics
         if: always() && runner.os == 'macOS'
@@ -750,11 +417,10 @@ jobs:
 
       - name: Run coc tests with coverage (shard ${{ matrix.shard }}/5)
         if: matrix.os == 'ubuntu-latest'
-        run: npm run coverage -- --shard=${{ matrix.shard }}/5
         working-directory: packages/coc
+        run: npm run coverage -- --shard=${{ matrix.shard }}/5
 
-      - name: Upload coc coverage shard
-        if: matrix.os == 'ubuntu-latest'
+      - if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v4
         with:
           name: coc-coverage-shard-${{ matrix.shard }}
@@ -765,20 +431,17 @@ jobs:
     runs-on: ubuntu-latest
     needs: [coc-test]
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
           fetch-depth: 0
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24.x
           cache: 'npm'
 
-      - name: Download coc coverage shards
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           pattern: coc-coverage-shard-*
           path: packages/coc/coverage-shards/
@@ -790,23 +453,16 @@ jobs:
           mkdir -p .nyc_output coverage
           i=0
           for f in coverage-shards/coc-coverage-shard-*/coverage-final.json; do
-            if [ -f "$f" ]; then
-              i=$((i+1))
-              cp "$f" ".nyc_output/shard-$i.json"
-              echo "==> Loaded shard $i from $f"
-            fi
+            [ -f "$f" ] || continue
+            i=$((i+1))
+            cp "$f" ".nyc_output/shard-$i.json"
           done
           if [ "$i" -eq 0 ]; then
             echo "ERROR: no coverage-final.json shard inputs found under coverage-shards/" >&2
             exit 1
           fi
-          npx --yes nyc@15 report \
-            --temp-dir .nyc_output \
-            --report-dir coverage \
-            --reporter=lcov \
-            --reporter=cobertura \
-            --reporter=html \
-            --reporter=text
+          npx --yes nyc@15 report --temp-dir .nyc_output --report-dir coverage \
+            --reporter=lcov --reporter=cobertura --reporter=html --reporter=text
 
       - name: Generate diff coverage report
         if: github.event_name == 'pull_request'
@@ -815,8 +471,7 @@ jobs:
           SKIP_TESTS: '1'
         run: bash ../../scripts/coverage-diff.sh origin/main || true
 
-      - name: Upload merged coc coverage
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: coc-coverage
           path: packages/coc/coverage/
@@ -830,27 +485,19 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
       options: --ipc=host
     timeout-minutes: 15
-
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      # The Playwright image ships no zstd, so actions/cache silently falls back
-      # to gzip. That is a different cache *version* than the zstd archives every
-      # other Linux job writes, so this job could never restore their entries and
-      # paid a cold `npm ci` (plus an apt-get for build-essential) on every run --
-      # which left almost no room under timeout-minutes and turned any slow
-      # archive.ubuntu.com mirror into four failed shards. Installing zstd before
-      # the first cache step puts this job on the same archive format as the host
-      # runners. It also primes the apt lists, so the build-essential step below
-      # needs no second `apt-get update`.
+      # The Playwright image has no zstd, so actions/cache would fall back to
+      # gzip archives that never match the zstd ones the host runners write, and
+      # every shard paid a cold `npm ci`. This also primes the apt lists for the
+      # build-essential install below.
       - name: Install zstd for cache archive compatibility
         timeout-minutes: 4
         run: |
@@ -866,63 +513,30 @@ jobs:
           echo "::error::Unable to install zstd after three attempts."
           exit 1
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
+      - uses: ./.github/actions/node-deps
         with:
-          node-version: 24.x
-          cache: 'npm'
+          before-install: apt-get install -y --no-install-recommends build-essential
 
-      - name: Cache node_modules
-        id: cache-node-modules
-        uses: actions/cache@v5
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
-
-      - name: Install native build dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: apt-get install -y --no-install-recommends build-essential
-
-      - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      - name: Install rust-analyzer
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
           components: rust-analyzer
 
-      # e2e boots the real server, so unlike coc-test it needs every workspace
-      # dist/ and packages/coc's own. It gets them from this one step: npm runs
-      # `prebuild` first, and scripts/prebuild.mjs builds the whole
-      # REQUIRED_BUILD_WORKSPACES list, then `build` itself runs build:client.
-      # The seven steps that used to precede this one all rebuilt something this
-      # step rebuilds a moment later, and nothing read the first copy.
+      # e2e boots the real server, so it needs every workspace dist/: coc's
+      # `prebuild` builds them all, then `build` runs build:client.
       - name: Build coc package
-        run: npm run build
         working-directory: packages/coc
+        run: npm run build
 
-      - name: Download the addon
-        uses: actions/download-artifact@v4
+      - uses: ./.github/actions/native-artifact
         with:
-          name: coc-native-ubuntu-latest
-          path: packages/coc-native
-
-      # Artifact download drops the executable bit, and unlike the addon this
-      # one is spawned rather than dlopen'd -- without the chmod the symbols
-      # server fails at exec with EACCES, which the host reports as a server
-      # that would not start rather than a packaging problem.
-      - name: Restore the symbols language server's executable bit
-        run: chmod +x packages/coc-native/coc-symbols-lsp.*
+          os: ubuntu-latest
+          executables: coc-symbols-lsp.*
 
       - name: Run Playwright E2E tests (shard ${{ matrix.shard }}/4)
-        run: npx playwright test --config test/e2e/playwright.config.ts --shard=${{ matrix.shard }}/4
         working-directory: packages/coc
+        run: npx playwright test --config test/e2e/playwright.config.ts --shard=${{ matrix.shard }}/4
 
-      - name: Upload test results
-        if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-shard-${{ matrix.shard }}
@@ -934,250 +548,144 @@ jobs:
     if: github.event_name != 'push'
     needs: [coc-native]
     timeout-minutes: 10
-
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
+      - uses: ./.github/actions/node-deps
+      - run: npm run build:packages
+      - uses: ./.github/actions/native-artifact
         with:
-          node-version: 24.x
-          cache: 'npm'
+          os: ${{ matrix.os }}
 
-      - name: Cache node_modules
-        id: cache-node-modules
-        uses: actions/cache@v5
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
-
-      - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      - name: Build packages
-        run: npm run build:packages
-
-      - name: Download the addon
-        uses: actions/download-artifact@v4
-        with:
-          name: coc-native-${{ matrix.os }}
-          path: packages/coc-native
-
+      # stdin stays open through the pipe from sleep (Windows readline would
+      # otherwise read 'close' and shut down).
       - name: Start coc serve and verify health
         shell: bash
         run: |
-          # Pipe from sleep to keep stdin open (prevents Windows readline 'close' shutdown)
           sleep 120 | node packages/coc/dist/index.js serve --no-open --port 4111 &
-          SERVER_PID=$!
-          for i in $(seq 1 60); do
-            if HEALTH=$(curl -sf http://127.0.0.1:4111/api/health 2>/dev/null); then
-              printf '%s' "$HEALTH" \
-                | node -e 'const h=JSON.parse(require("fs").readFileSync(0,"utf8"));
-                           if (!h.nativeFileIndex?.loaded || !h.nativeNotesIndex?.loaded) process.exit(1);'
-              echo "✓ Server healthy after ${i}s"
-              kill $SERVER_PID 2>/dev/null || true
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "✗ Server failed to respond within 60s"
-          kill $SERVER_PID 2>/dev/null || true
-          exit 1
+          server=$!
+          status=0
+          bash scripts/ci/wait-for-health.sh http://127.0.0.1:4111/api/health 60 native || status=$?
+          kill "$server" 2>/dev/null || true
+          exit "$status"
 
   coccontainer-serve-smoke:
     runs-on: ${{ matrix.os }}
     if: github.event_name != 'push'
     needs: [coc-native]
     timeout-minutes: 10
-
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
+      - uses: ./.github/actions/node-deps
+      - name: Build packages and coccontainer
+        run: |
+          npm run build:packages
+          npm run build -w packages/coccontainer
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
+      # Its agent and messaging stores open SQLite through coc-native.
+      - uses: ./.github/actions/native-artifact
         with:
-          node-version: 24.x
-          cache: 'npm'
-
-      - name: Cache node_modules
-        id: cache-node-modules
-        uses: actions/cache@v5
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
-
-      - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      - name: Build packages
-        run: npm run build:packages
-
-      - name: Build coccontainer package
-        run: npm run build
-        working-directory: packages/coccontainer
-
-      # The agent and messaging stores open SQLite through coc-native.
-      - name: Download the addon
-        uses: actions/download-artifact@v4
-        with:
-          name: coc-native-${{ matrix.os }}
-          path: packages/coc-native
+          os: ${{ matrix.os }}
 
       - name: Start coccontainer serve and verify health
         shell: bash
         run: |
           sleep 120 | node packages/coccontainer/dist/index.js serve --no-open --port 4222 &
-          SERVER_PID=$!
-          for i in $(seq 1 60); do
-            if curl -sf http://127.0.0.1:4222/api/container/agents > /dev/null 2>&1; then
-              echo "✓ CoCContainer healthy after ${i}s"
-              kill $SERVER_PID 2>/dev/null || true
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "✗ CoCContainer failed to respond within 60s"
-          kill $SERVER_PID 2>/dev/null || true
-          exit 1
+          server=$!
+          status=0
+          bash scripts/ci/wait-for-health.sh http://127.0.0.1:4222/api/container/agents 60 || status=$?
+          kill "$server" 2>/dev/null || true
+          exit "$status"
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}
     if: github.event_name != 'push'
     needs: [coc-native, changes]
-
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
         exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
-        node-version: [24.x]
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
+      - uses: ./.github/actions/node-deps
 
-      - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v5
-        with:
-          node-version: ${{ matrix.node-version }}
-          cache: 'npm'
-
-      - name: Cache node_modules
-        id: cache-node-modules
-        uses: actions/cache@v5
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
-
-      - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      # Electron's package install does not guarantee the runtime binary is present.
-      # Run its pinned installer on cache hits as well as fresh dependency installs.
+      # Electron's package install does not guarantee the runtime binary, so run
+      # its pinned installer on cache hits too.
       - name: Install Electron binary
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            if node node_modules/electron/install.js; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              sleep "$((attempt * 10))"
-            fi
+            node node_modules/electron/install.js && exit 0
+            [ "$attempt" -lt 3 ] && sleep "$((attempt * 10))"
           done
           exit 1
 
-      - name: Download native desktop capability
-        uses: actions/download-artifact@v4
+      - uses: ./.github/actions/native-artifact
         with:
-          name: coc-native-${{ matrix.os }}
-          path: packages/coc-native
+          os: ${{ matrix.os }}
+          executables: ${{ runner.os == 'macOS' && 'skiff.darwin-*' || '' }}
 
-      # Artifact download drops the executable bit; the WKWebView helper is
-      # spawned, so without it the engine reports itself unavailable.
-      - name: Restore the WKWebView helper's executable bit
-        if: runner.os == 'macOS'
-        run: chmod +x packages/coc-native/skiff.darwin-*
-
-      - name: Build CoC server and SPA browser-control contracts
-        run: npm run build -w packages/coc
-
-      - name: Build coc-desktop package
-        run: npm run build
-        working-directory: packages/coc-desktop
+      - name: Build CoC server, SPA browser-control contracts and coc-desktop
+        run: |
+          npm run build -w packages/coc
+          npm run build -w packages/coc-desktop
 
       - name: Run coc-desktop tests
-        run: npm run test:run
         working-directory: packages/coc-desktop
+        run: npm run test:run
 
-      # The macOS live contracts run on pushes to main, where macOS capacity
-      # is spent once per merge rather than once per pull request push.
+      # macOS runs these on main only, where its scarce runners are spent once
+      # per day rather than once per pull request push.
       - name: Run live browser engine contracts
         if: matrix.os != 'ubuntu-latest' && (runner.os != 'macOS' || github.event_name != 'pull_request')
-        run: npm run test:run -- test/e2e/browser-view.e2e.test.ts test/e2e/browser-engines.e2e.test.ts test/e2e/browser-control-page.e2e.test.ts test/e2e/browser-control-relay.e2e.test.ts test/e2e/browser-control-workflow.e2e.test.ts test/e2e/browser-annotation-capture-wkwebview.e2e.test.ts test/e2e/wkwebview-approval.e2e.test.ts test/e2e/wkwebview-window.e2e.test.ts --fileParallelism=false
         working-directory: packages/coc-desktop
         env:
           COC_DESKTOP_E2E: '1'
+        run: npm run test:run -- test/e2e/browser-view.e2e.test.ts test/e2e/browser-engines.e2e.test.ts test/e2e/browser-control-page.e2e.test.ts test/e2e/browser-control-relay.e2e.test.ts test/e2e/browser-control-workflow.e2e.test.ts test/e2e/browser-annotation-capture-wkwebview.e2e.test.ts test/e2e/wkwebview-approval.e2e.test.ts test/e2e/wkwebview-window.e2e.test.ts --fileParallelism=false
 
-      # Frame control on the real WKWebView helper (cross-origin frames come
-      # from the helper's frame tracking instead of OOPIF sessions).
+      # Cross-origin frames come from the helper's frame tracking, not OOPIF sessions.
       - name: Run live WKWebView frame-control contract
         if: runner.os == 'macOS' && github.event_name != 'pull_request'
-        run: npm run test:run -- test/e2e/browser-frame-control.e2e.test.ts
         working-directory: packages/coc-desktop
         env:
           COC_DESKTOP_E2E: '1'
           COC_BROWSER_FRAME_ENGINES: wkwebview
+        run: npm run test:run -- test/e2e/browser-frame-control.e2e.test.ts
 
       - name: Run live Electron browser contracts on headless Linux
         if: matrix.os == 'ubuntu-latest'
-        run: xvfb-run -a npm run test:run -- test/e2e/browser-view.e2e.test.ts test/e2e/browser-engines.e2e.test.ts test/e2e/browser-control-page.e2e.test.ts test/e2e/browser-control-relay.e2e.test.ts test/e2e/browser-control-workflow.e2e.test.ts --fileParallelism=false
         working-directory: packages/coc-desktop
         env:
           COC_DESKTOP_E2E: '1'
           COC_DESKTOP_E2E_NO_SANDBOX: '1'
+        run: xvfb-run -a npm run test:run -- test/e2e/browser-view.e2e.test.ts test/e2e/browser-engines.e2e.test.ts test/e2e/browser-control-page.e2e.test.ts test/e2e/browser-control-relay.e2e.test.ts test/e2e/browser-control-workflow.e2e.test.ts --fileParallelism=false
 
-      # Launches the real source-built desktop app; its forked server holds
-      # readiness back 45s (past 30s, inside the 120s allowance) and Desktop must
-      # still wait for it and load the served SPA.
+      # The real source-built app against a forked server that holds readiness
+      # back 45s (past 30s, inside the 120s allowance).
       - name: Run desktop startup smoke (delayed server readiness)
         if: matrix.os == 'windows-latest'
         timeout-minutes: 8
-        run: npm run test:run -- test/e2e/desktop-startup.e2e.test.ts
         working-directory: packages/coc-desktop
         env:
           COC_DESKTOP_STARTUP_SMOKE: '1'
           COC_DESKTOP_STARTUP_SMOKE_DIR: ${{ runner.temp }}/coc-desktop-startup-smoke
+        run: npm run test:run -- test/e2e/desktop-startup.e2e.test.ts
 
-      - name: Upload desktop startup smoke diagnostics
-        if: failure() && matrix.os == 'windows-latest'
+      - if: failure() && matrix.os == 'windows-latest'
         uses: actions/upload-artifact@v4
         with:
           name: coc-desktop-startup-smoke-${{ github.run_attempt }}
@@ -1188,40 +696,30 @@ jobs:
   workflow-policy-test:
     runs-on: ubuntu-latest
     if: github.event_name != 'push'
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 24.x
-
+      - uses: ./.github/actions/node-deps
       - name: Run workflow policy tests
-        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs
+        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/ci/changes.test.mjs
 
-  # Guards the server image (Dockerfile + docker/entrypoint.sh) against rotting
-  # between releases: real linux/amd64 build (no push), then health, the
-  # loopback-only bind, graceful drain, the same-netns sidecar path, and the CLI.
+  # The server image (Dockerfile + docker/entrypoint.sh): a real linux/amd64
+  # build (no push), then health, the loopback-only bind, graceful drain, the
+  # same-netns sidecar path, and the CLI.
   docker-build-smoke:
     runs-on: ubuntu-latest
     if: github.event_name != 'push'
     needs: [coc-native]
     timeout-minutes: 40
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - name: Download the addon
-        uses: actions/download-artifact@v4
+      - uses: ./.github/actions/native-artifact
         with:
-          name: coc-native-ubuntu-latest
+          os: ubuntu-latest
           path: packages/coc-native/artifacts
 
       - name: Stage the addon
@@ -1229,8 +727,7 @@ jobs:
           node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
           test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native.linux-x64-gnu.node
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v3
 
       - name: Build image (linux/amd64, not pushed)
         uses: docker/build-push-action@v6
@@ -1246,29 +743,7 @@ jobs:
       - name: Start container (host network, loopback bind) and verify health
         run: |
           docker run -d --name coc --network host coc:ci --host 127.0.0.1 --port 4111 --data-dir /data/.coc
-          for i in $(seq 1 90); do
-            if curl -sf http://127.0.0.1:4111/api/health > /dev/null 2>&1; then
-              echo "✓ Server healthy after ${i}s"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "✗ Server failed to respond within 90s"
-          docker logs coc
-          exit 1
-
-      - name: Assert /api/health reports both native capabilities loaded
-        run: |
-          curl -sf http://127.0.0.1:4111/api/health \
-            | node -e 'const h=JSON.parse(require("fs").readFileSync(0,"utf8"));
-                       if (!h.nativeFileIndex?.loaded || !h.nativeNotesIndex?.loaded) {
-                         console.error("✗ native capabilities did not load:", {
-                           fileIndex: h.nativeFileIndex?.reason,
-                           notesIndex: h.nativeNotesIndex?.reason,
-                         });
-                         process.exit(1);
-                       }
-                       console.log("✓ native file and Notes indexes loaded");'
+          bash scripts/ci/wait-for-health.sh http://127.0.0.1:4111/api/health 90 native || { docker logs coc; exit 1; }
 
       - name: Assert the server is NOT reachable off-loopback
         run: |
@@ -1312,45 +787,22 @@ jobs:
           docker run --rm --entrypoint git coc:ci --version
           docker run --rm --entrypoint gh coc:ci --version
 
+  # The single required check.
   ci:
     runs-on: ubuntu-latest
     needs: [changes, dependency-security, lint, forge-test, coc-native, build-shared, coc-test, coc-coverage, e2e, coc-serve-smoke, coccontainer-serve-smoke, coc-desktop-test, workflow-policy-test, docker-build-smoke]
     if: always()
     steps:
       - name: Verify all required jobs succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          # Docs-only pull requests and pushes to main skip the suites on purpose.
+          SKIPS_ALLOWED: ${{ needs.changes.outputs.docs_only == 'true' || github.event_name == 'push' }}
         run: |
-          declare -A results=(
-            [changes]="${{ needs.changes.result }}"
-            [dependency-security]="${{ needs.dependency-security.result }}"
-            [lint]="${{ needs.lint.result }}"
-            [forge-test]="${{ needs.forge-test.result }}"
-            [coc-native]="${{ needs.coc-native.result }}"
-            [build-shared]="${{ needs.build-shared.result }}"
-            [coc-test]="${{ needs.coc-test.result }}"
-            [coc-coverage]="${{ needs.coc-coverage.result }}"
-            [e2e]="${{ needs.e2e.result }}"
-            [coc-serve-smoke]="${{ needs.coc-serve-smoke.result }}"
-            [coccontainer-serve-smoke]="${{ needs.coccontainer-serve-smoke.result }}"
-            [coc-desktop-test]="${{ needs.coc-desktop-test.result }}"
-            [workflow-policy-test]="${{ needs.workflow-policy-test.result }}"
-            [docker-build-smoke]="${{ needs.docker-build-smoke.result }}"
-          )
-          docs_only="${{ needs.changes.outputs.docs_only }}"
-          # A push to main only refreshes the native cache; nightly runs the suites.
-          if [[ "${{ github.event_name }}" == "push" ]]; then docs_only=true; fi
-          failed=0
-          for job in "${!results[@]}"; do
-            status="${results[$job]}"
-            echo "$job: $status"
-            # A docs-only pull request skips the build and test suites on purpose.
-            if [[ "$status" == "skipped" && "$docs_only" == "true" ]]; then
-              continue
-            fi
-            if [[ "$status" != "success" ]]; then
-              failed=1
-            fi
-          done
-          if [[ $failed -ne 0 ]]; then
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          ok='["success"]'
+          [ "$SKIPS_ALLOWED" = true ] && ok='["success","skipped"]'
+          if jq -e --argjson ok "$ok" 'any(.[]; .result as $r | $ok | index($r) | not)' <<<"$NEEDS" >/dev/null; then
             echo "::error::One or more required CI jobs did not succeed."
             exit 1
           fi
