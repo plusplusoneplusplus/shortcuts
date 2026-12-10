@@ -14,10 +14,9 @@
 
 import { CONFIG_SPEC } from './config-spec';
 import { flattenSpec, type SettingSpec } from './setting-spec';
-import type { CLIConfig } from '../config';
+import type { CLIConfig } from './config-types';
+import type { AdminConfigFieldRuntime } from '../contracts/admin';
 
-/** Runtime behavior classification for admin-editable config fields. */
-export type AdminConfigFieldRuntime = 'live' | 'reloadable' | 'restartRequired';
 
 // ── value specs ───────────────────────────────────────────────────────────────
 

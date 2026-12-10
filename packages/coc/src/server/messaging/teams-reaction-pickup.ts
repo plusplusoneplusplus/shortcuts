@@ -1,7 +1,7 @@
 import type { TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
 import type { Ic3ReactionClient } from '@plusplusoneplusplus/coc-connector/teams';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { CLIConfig } from '../../config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import { createTeamsReactionAdmission, type TeamsRobotReactionEvidence } from './teams-reaction-admission';
 import { collectTeamsReactionContext } from './teams-reaction-context';
 import { resolveTeamsReactionDispatcher } from './teams-reaction-dispatcher';

@@ -19,7 +19,7 @@ import type {
     AdminDefaultProvider,
     ProviderQuotaType,
 } from '@plusplusoneplusplus/coc-client';
-import { resolveAutoAgentProvider } from '../../../../agent-providers/auto-provider-router';
+import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-client';
 import {
     formatQuotaTypeLabel,
     getFiniteQuotaTypes,

@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-import type { CLIConfig } from '../../../src/config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 
 const captured = vi.hoisted(() => ({ whatsapp: undefined as any, teams: undefined as any }));
 

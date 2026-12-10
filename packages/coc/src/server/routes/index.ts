@@ -144,7 +144,7 @@ import { clearWorkItemResponseCacheForWorkspace } from '../work-items/work-item-
 import { execGitAsync } from '@plusplusoneplusplus/forge';
 import { TERMINAL_WORK_ITEM_STATUSES, WORK_ITEM_STATUSES, type WorkItemChangeCommit } from '../work-items/types';
 import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
-import type { ResolvedCLIConfig } from '../../config';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
 import { TaskDefs } from '@plusplusoneplusplus/coc-client';
@@ -205,7 +205,11 @@ import type { McpOauthManager } from '../mcp-oauth';
 import { registerAgentProvidersRoutes } from '../agent-providers/agent-providers-routes';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
-import { resolveAutoAgentProvider, type AutoProviderAvailabilityMap, type AutoProviderResolutionResult } from '../agent-providers/auto-provider-router';
+import {
+    resolveAutoAgentProvider,
+    type AutoProviderAvailabilityMap,
+    type AutoProviderResolutionResult,
+} from '@plusplusoneplusplus/coc-client';
 import { registerProviderInstallRoutes } from '../providers/provider-install-routes';
 import { registerRuntimeConfigRoutes } from '../config/runtime-config-handler';
 import { registerSyncRoutes } from '../sync/sync-handler';

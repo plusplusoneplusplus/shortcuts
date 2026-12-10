@@ -406,7 +406,7 @@ See [sdk-wrapper.md](sdk-wrapper.md) for provider mechanics.
 ### Ownership and precedence
 
 Server configuration defaults to `~/.coc/config.yaml`; precedence is CLI > file > defaults.
-`src/config/config-spec.ts` declares every setting; validation (`src/config/schema.ts`), types, defaults and the admin registry (`src/config/admin-setting-definitions.ts`) derive from it.
+`CONFIG_SPEC` (`coc-client/src/config/config-spec.ts`) declares every setting; validation (`src/config/schema.ts`), types, defaults and the admin registry (`coc-client/src/config/admin-setting-definitions.ts`) derive from it.
 `RuntimeConfigService` owns the resolved live server view.
 See [admin-config.md](admin-config.md) for runtime semantics and gates; use help for CLI-only options.
 

@@ -9,7 +9,8 @@ import { toQueueProcessId, type AIProcess, type ProcessStore, type QueuedTask } 
 import { NativeTeamsError } from '@plusplusoneplusplus/coc-native';
 import { Ic3DirectMessageClient, Ic3ReactionClient, TeamsOperationError, type Ic3DirectMessageOptions, type TrouterClient } from '@plusplusoneplusplus/coc-connector/teams';
 import type { TeamsIc3Chat, TeamsIc3Message, TeamsIc3Page, TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
-import { DEFAULT_CONFIG, mergeConfig, type CLIConfig } from '../../../src/config';
+import { DEFAULT_CONFIG, mergeConfig } from '../../../src/config';
+import { type CLIConfig } from '@plusplusoneplusplus/coc-client';
 import { CLIConfigSchema } from '../../../src/config/schema';
 import { createTeamsIc3OwnCommandsRuntime } from '../../../src/server/messaging/teams-ic3-own-commands-runtime';
 import type { ScheduleQueueEventBus } from '../../../src/server/schedule/schedule-queue-await';

@@ -14,7 +14,7 @@
 import type { Route } from '../types';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { TerminalSessionManager } from './terminal-session-manager';
-import type { ResolvedCLIConfig } from '../../config';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import { toSessionInfo, TerminalSessionRunningError } from './terminal-session-manager';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { sendJSON } from '../core/api-handler';

@@ -48,7 +48,7 @@ import { useAdminFeatureSettings } from './useAdminFeatureSettings';
 import { useAdminChatStyleSettings } from './useAdminChatStyleSettings';
 import { FeatureSettingsCard, TabFeatureSettingsCard } from './FeatureSettingsCard';
 import { TeamsIc3StatusCard } from './TeamsIc3StatusCard';
-import type { FeatureSettingTab } from '../../../../../config/admin-setting-definitions';
+import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 
 const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
     { tab: 'ai', label: 'AI & Execution features' },

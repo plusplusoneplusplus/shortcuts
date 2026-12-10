@@ -29,7 +29,7 @@ import {
 import { TaskDefs, VALID_ENQUEUE_TYPES, VISIBLE_TASK_TYPE_LABELS } from '@plusplusoneplusplus/coc-client';
 import { isAutoProviderRoutingRequested, parseAutoProviderRoutingContext } from '../tasks/auto-provider-routing';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
-import type { AutoProviderResolutionResult } from '../agent-providers/auto-provider-router';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
 import * as path from 'path';
 import type { ParsedUrlQuery } from 'querystring';
 

@@ -24,18 +24,18 @@
  * dashboard SPA client.
  */
 
-import { CHAT_STYLES } from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLES } from '../contracts/common';
 import {
     normalizeChatStylePromptOverrides,
     validateChatStylePromptOverrides,
     type ChatStylePromptOverrides,
-} from '@plusplusoneplusplus/coc-client';
+} from '../chat-style-prompts';
 import type {
     AutoProviderRoutingConfig,
     LoggingConfig,
     ProviderModelSettings,
     ResolvedAutoProviderRoutingConfig,
-} from '../config';
+} from './config-types';
 import { bool, custom, enumOf, num, setting, str, typed } from './setting-spec';
 
 /**

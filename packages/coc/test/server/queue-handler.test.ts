@@ -16,7 +16,7 @@ import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 import { SqliteProcessStore, SqliteQueueStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
-import type { CLIConfig } from '../../src/config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';

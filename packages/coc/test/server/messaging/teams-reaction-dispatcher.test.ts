@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type { CLIConfig } from '../../../src/config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import { resolveTeamsReactionDispatcher } from '../../../src/server/messaging/teams-reaction-dispatcher';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';

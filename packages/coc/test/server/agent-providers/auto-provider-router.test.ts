@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
-import type { ConcreteAgentProvider, ResolvedCLIConfig } from '../../../src/config';
+import type { ConcreteAgentProvider, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import { DEFAULT_CONFIG } from '../../../src/config';
 import {
     resolveAutoAgentProvider,
     resolveDefaultAgentProvider,
     type AutoProviderAvailabilityMap,
-} from '../../../src/server/agent-providers/auto-provider-router';
+} from '@plusplusoneplusplus/coc-client';
 
 function config(overrides: Partial<ResolvedCLIConfig> = {}): ResolvedCLIConfig {
     return {

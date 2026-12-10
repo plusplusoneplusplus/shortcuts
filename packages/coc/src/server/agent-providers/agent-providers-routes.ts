@@ -23,7 +23,7 @@ import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-agent-sdk
 import type { CopilotSDKService, IAvailabilityResult, CodexSDKService, ClaudeSDKService, ModelInfo, ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getAllModels, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getResolvedInstallState } from '../providers/provider-install-routes';
-import type { CLIConfig } from '../../config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import { AgentProvidersQuotaCache, type AgentProvidersQuotaContext } from './quota-cache';
 
 export interface AgentProvidersRouteContext extends AgentProvidersQuotaContext {

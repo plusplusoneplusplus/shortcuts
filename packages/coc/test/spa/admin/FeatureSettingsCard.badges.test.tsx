@@ -16,7 +16,7 @@ import {
     FEATURE_CARD_GROUPS,
     getFeatureCardSettings,
     type AdminSettingDefinition,
-} from '../../../src/config/admin-setting-definitions';
+} from '@plusplusoneplusplus/coc-client';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

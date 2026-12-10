@@ -1,12 +1,17 @@
-import type { AutoProviderRoutingConfig, CLIConfig, ConfigFieldSource, ResolvedCLIConfig } from '../config';
+import type { ConfigFieldSource } from '../config';
+import type {
+    AutoProviderRoutingConfig,
+    CLIConfig,
+    ResolvedCLIConfig,
+} from '@plusplusoneplusplus/coc-client';
 import {
     ADMIN_SETTING_DEFINITIONS,
     NAMESPACED_ADMIN_SETTING_KEYS,
     getConfigValueAtPath,
     setConfigValueAtPath,
-} from './admin-setting-definitions';
-import { CONFIG_SPEC } from './config-spec';
-import { flattenSpec } from './setting-spec';
+} from '@plusplusoneplusplus/coc-client';
+import { CONFIG_SPEC } from '@plusplusoneplusplus/coc-client';
+import { flattenSpec } from '@plusplusoneplusplus/coc-client';
 
 type ConfigObject = Record<string, unknown>;
 type ResolvedAutoProviderRoutingConfig = ResolvedCLIConfig['agentProviderRouting']['auto'];

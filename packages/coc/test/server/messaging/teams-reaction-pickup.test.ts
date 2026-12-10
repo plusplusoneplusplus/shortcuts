@@ -7,7 +7,7 @@ import { DEFAULT_TASK_CONFIG, toQueueProcessId, type QueuedTask } from '@plusplu
 import type { TeamsIc3Message, TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
 import type { Ic3ReactionClient } from '@plusplusoneplusplus/coc-connector/teams';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CLIConfig } from '../../../src/config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import { createTeamsReactionPickup } from '../../../src/server/messaging/teams-reaction-pickup';
 import { createTeamsReactionExecution } from '../../../src/server/messaging/teams-reaction-execution';
 import * as dispatcher from '../../../src/server/messaging/teams-reaction-dispatcher';

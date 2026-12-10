@@ -38,7 +38,7 @@ import {
 } from '../logger';
 import { createCLIPinoLogger, pinoAdapterForPipelineCore } from '../pino-setup';
 import { resolveLoggingConfig, loadConfigFile, createProcessStore } from '../config';
-import type { CLIConfig } from '../config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import { formatResults, formatSummary, formatDuration } from '../output-formatter';
 import type { OutputFormat } from '../output-formatter';
 import { resolvePipelinePath } from './validate';

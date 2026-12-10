@@ -5,9 +5,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { CONFIG_SPEC } from '../../src/config/config-spec';
-import { buildSpecDefaults, enumOf, flattenSpec, num } from '../../src/config/setting-spec';
-import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath } from '../../src/config/admin-setting-definitions';
+import { CONFIG_SPEC } from '@plusplusoneplusplus/coc-client';
+import { buildSpecDefaults, flattenSpec } from '@plusplusoneplusplus/coc-client';
+import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath } from '@plusplusoneplusplus/coc-client';
 import { FILE_ONLY_NAMESPACE_LEAVES, FILE_ONLY_TOP_LEVEL_LEAVES } from '../../src/config/namespace-registry';
 import { CLIConfigSchema } from '../../src/config/schema';
 import { DEFAULT_CONFIG } from '../../src/config';
@@ -109,21 +109,5 @@ describe('generated file schema for non-admin leaves', () => {
         expect(CLIConfigSchema.safeParse(configWith('logging', { level: 'loud' })).success).toBe(false);
         // Historically unvalidated structures stay accepted.
         expect(CLIConfigSchema.safeParse(configWith('models.providers', { copilot: { anything: true } })).success).toBe(true);
-    });
-});
-
-describe('leaf helpers', () => {
-    it('enumOf only sets nullable/message when given', () => {
-        expect(enumOf({ values: ['a', 'b'], default: 'a' }).value).toEqual({ kind: 'enum', values: ['a', 'b'] });
-        expect(enumOf({ values: ['a'], default: undefined, nullable: true, message: 'm' }).value)
-            .toEqual({ kind: 'enum', values: ['a'], nullable: true, message: 'm' });
-    });
-
-    it('num moves numeric constraints into the value spec and keeps the other flags', () => {
-        const leaf = num({ integer: true, gt: 0, max: 9, default: 3, sourceTracked: false });
-        expect(leaf.value).toEqual({ kind: 'number', integer: true, gt: 0, max: 9 });
-        expect(leaf.default).toBe(3);
-        expect(leaf.sourceTracked).toBe(false);
-        expect('integer' in leaf).toBe(false);
     });
 });

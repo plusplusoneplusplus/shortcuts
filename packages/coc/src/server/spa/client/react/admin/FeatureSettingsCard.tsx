@@ -13,8 +13,8 @@ import {
     FEATURE_CARD_GROUPS,
     getFeatureCardSettings,
     getFeatureSettingTab,
-} from '../../../../../config/admin-setting-definitions';
-import type { AdminSettingDefinition, FeatureSettingTab } from '../../../../../config/admin-setting-definitions';
+} from '@plusplusoneplusplus/coc-client';
+import type { AdminSettingDefinition, FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 import { getFeatureSettingTabLink } from './adminNavigation';
 import { isContainerMode } from '../utils/config';
 import type { FeatureValues } from './useAdminFeatureSettings';

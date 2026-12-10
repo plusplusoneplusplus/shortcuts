@@ -7,7 +7,7 @@
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ResolvedCLIConfig } from '../../config';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import { getServerLogger } from '../logging/server-logger';
 import type { TerminalSessionManager } from '../terminal/index';
 import type { TerminalWebSocketServer } from '../terminal/index';

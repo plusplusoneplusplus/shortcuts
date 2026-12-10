@@ -30,6 +30,9 @@ export * from './pr-team-matching';
 export * from './scrub-cron';
 export * from './sentinel-job-review-instructions';
 export * from './sentinel-target-reference';
+export * from './config';
+export * from './auto-provider-router';
+export * from './browser-approval-site';
 
 // Deprecated names kept for one release after the Refrains/Coda/Overtures rename.
 import type { SentinelCodaClient, SentinelRefrainsClient } from './domains';

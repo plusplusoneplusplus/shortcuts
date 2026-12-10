@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { ADMIN_CONFIG_FIELDS, ADMIN_EDITABLE_KEYS, getAdminFieldMetadata } from '../../src/server/admin/admin-config-fields';
 import type { AdminConfigFieldSpec } from '../../src/server/admin/admin-config-fields';
-import type { CLIConfig } from '../../src/config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 

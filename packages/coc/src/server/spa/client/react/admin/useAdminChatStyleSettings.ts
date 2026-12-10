@@ -17,10 +17,7 @@ import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { applyRuntimeConfigPatch } from '../utils/config';
 import { useAdminServer } from './adminTarget';
-import {
-    ADMIN_SETTING_DEFINITIONS,
-    readAdminSettingValue,
-} from '../../../../../config/admin-setting-definitions';
+import { ADMIN_SETTING_DEFINITIONS, readAdminSettingValue } from '@plusplusoneplusplus/coc-client';
 import {
     CHAT_STYLE_FOCUS_LINES,
     CHAT_STYLE_PROMPTS_KEY,

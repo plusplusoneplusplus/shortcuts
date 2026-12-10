@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { createCLIPinoLogger, pinoAdapterForPipelineCore } from '../src/pino-setup';
-import type { ResolvedLoggingConfig } from '../src/config';
+import type { ResolvedLoggingConfig } from '@plusplusoneplusplus/coc-client';
 import { setColorEnabled } from '../src/logger';
 
 function makeResolved(overrides: Partial<ResolvedLoggingConfig> = {}): ResolvedLoggingConfig {
