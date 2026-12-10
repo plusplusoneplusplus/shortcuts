@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const workflowDir = fileURLToPath(new URL("../.github/workflows/", import.meta.url));
+const actionsDir = fileURLToPath(new URL("../.github/actions/", import.meta.url));
 
 // GitHub runners no longer provide Node 20, so any action still declaring
 // `runs.using: node20` is force-run on Node 24 and logs a deprecation warning.
@@ -17,10 +18,18 @@ const minimumMajors = {
     "actions/setup-node": 5,
 };
 
+/** Workflow files plus the local composite actions they call. */
+function workflowFiles() {
+    const workflows = readdirSync(workflowDir).filter((name) => /\.ya?ml$/.test(name)).map((name) => path.join(workflowDir, name));
+    const actions = readdirSync(actionsDir).map((name) => path.join(actionsDir, name, "action.yml"));
+    return [...workflows, ...actions];
+}
+
 function readWorkflowUses() {
     const uses = [];
-    for (const file of readdirSync(workflowDir).filter((name) => /\.ya?ml$/.test(name))) {
-        const content = readFileSync(path.join(workflowDir, file), "utf8");
+    for (const full of workflowFiles()) {
+        const file = path.relative(path.dirname(workflowDir), full);
+        const content = readFileSync(full, "utf8");
         for (const match of content.matchAll(/uses:\s*(actions\/[\w-]+)@v(\d+)/g)) {
             uses.push({ file, action: match[1], major: Number(match[2]) });
         }

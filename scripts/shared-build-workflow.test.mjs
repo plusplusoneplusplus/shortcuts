@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { expandedSteps, loadWorkflow } from "./ci/workflow.mjs";
 
 // coc-test's fifteen shards used to repeat the same seven-step build prelude,
 // and e2e's four shards repeated it too -- on top of `Build coc package`, which
@@ -38,6 +39,16 @@ function jobBlock(name) {
 }
 
 const buildShared = jobBlock("build-shared");
+
+/**
+ * build-shared's workspace builds in run order: one entry per
+ * `npm run <script> -w packages/<pkg>` line across its steps.
+ */
+function buildCommands() {
+    return expandedSteps(loadWorkflow().jobs["build-shared"]).flatMap((step) =>
+        [...(step.run ?? "").matchAll(/^\s*npm run ([\w:-]+) -w packages\/([\w-]+)\s*$/gm)].map((m) => ({ script: m[1], pkg: m[2] })));
+}
+const builtPackages = () => buildCommands().filter(({ script }) => script === "build").map(({ pkg }) => pkg);
 const cocTest = jobBlock("coc-test");
 const e2e = jobBlock("e2e");
 
@@ -106,9 +117,7 @@ function requiredBuildWorkspaces(pkg) {
 // slots and every coc-test shard would fail on a runner. Tie the packed list to
 // what the job can actually produce.
 test("every packed path is something a step in the job produces", () => {
-    const explicit = [...buildShared.matchAll(/working-directory: packages\/([\w-]+)$/gm)].map(
-        (m) => m[1],
-    );
+    const explicit = buildCommands().map(({ pkg }) => pkg);
     const produced = new Set(explicit);
     if (explicit.includes("forge")) {
         for (const pkg of requiredBuildWorkspaces("forge")) produced.add(pkg);
@@ -406,9 +415,7 @@ function spaWorkspaceImports() {
 // Runtime resolution and build-time resolution are separate questions here, so
 // they need separate tests. This is the build-time one.
 test("build-shared builds every workspace package the SPA bundle imports", () => {
-    const built = new Set(
-        [...buildShared.matchAll(/working-directory: packages\/([\w-]+)$/gm)].map((m) => m[1]),
-    );
+    const built = new Set(builtPackages());
     for (const pkg of requiredBuildWorkspaces("forge")) built.add(pkg);
 
     for (const specifier of spaWorkspaceImports()) {
@@ -432,14 +439,11 @@ test("build-shared builds every workspace package the SPA bundle imports", () =>
 // Ordering matters as much as presence: a build step that lands *after* the
 // bundle step is the same failure with a step in the job to disprove it.
 test("the SPA bundle step runs after every package build step it depends on", () => {
-    const lines = buildShared.split("\n");
-    const bundleStep = lines.findIndex((l) => /- name: Build coc SPA client bundle/.test(l));
+    const commands = buildCommands();
+    const bundleStep = commands.findIndex(({ script, pkg }) => script === "build:client" && pkg === "coc");
     assert.notEqual(bundleStep, -1, "build-shared must have a step building the SPA bundle");
 
-    const after = lines.slice(bundleStep + 1).join("\n");
-    const builtAfter = [...after.matchAll(/working-directory: packages\/([\w-]+)$/gm)].map(
-        (m) => m[1],
-    );
+    const builtAfter = commands.slice(bundleStep + 1).map(({ pkg }) => pkg);
     for (const specifier of spaWorkspaceImports()) {
         const pkg = specifier.split("/")[1];
         assert.ok(
