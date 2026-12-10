@@ -21,8 +21,7 @@ import { SentinelRefrainCommands } from '../sentinel-refrains/refrain-commands';
 import type { Route } from '../types';
 import type { ProcessStore, TaskQueueManager, AIInvoker, CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
-import { modelMetadataStore, sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
+import { sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND } from '@plusplusoneplusplus/coc-agent-sdk';
 import { toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
@@ -31,7 +30,7 @@ import type { ScheduleManager } from '../schedule/schedule-manager';
 import { registerApiRoutes } from '../core/api-handler';
 import { registerQueueRoutes } from '../queue/queue-handler';
 import { prepareTaskForEnqueue } from './queue-enqueue';
-import { serializeTask, enqueueViaBridge } from './queue-shared';
+import { enqueueViaBridge } from './queue-shared';
 import type { QueueGlobalState } from './queue-shared';
 import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { cancelConversation } from '../processes/cancel-conversation';
@@ -54,7 +53,7 @@ import { registerTaskRoutes, registerTaskWriteRoutes } from '../tasks/tasks-hand
 import { registerTaskGenerationRoutes } from '../tasks/task-generation-handler';
 import { registerPromptRoutes } from '../prompts/prompt-handler';
 import { registerLanguageServerRoutes } from '../language-servers';
-import { readRepoPreferences, registerPreferencesRoutes } from '../preferences-handler';
+import { registerPreferencesRoutes } from '../preferences-handler';
 import { registerVoiceRoutes } from '../voice/voice-routes';
 import { registerAdminRoutes } from '../admin/admin-handler';
 import { registerTaskCommentsRoutes } from '../tasks/comments/task-comments-handler';
@@ -102,7 +101,7 @@ import { registerPromptHistoryRoutes } from '../processes/prompt-history-handler
 import { registerGroupPinRoutes } from '../processes/group-pin-handler';
 import { registerTaskGroupRoutes } from './task-group-routes';
 import { TaskGroupService } from '../task-groups/task-group-service';
-import { syncDreamRunToTaskGroup, syncForEachRunToTaskGroup, syncMapReduceRunToTaskGroup, syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
+import { syncForEachRunToTaskGroup, syncMapReduceRunToTaskGroup, syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
 import { registerRalphSessionChangeListener } from '../ralph/ralph-session-store';
 import { registerPinArchiveRoutes } from '../processes/pin-archive-handler';
 import { registerPinOrderRoutes } from '../processes/pin-order-handler';
@@ -123,31 +122,14 @@ import { registerMyLifeRoutes } from '../workspaces/my-life-handler';
 import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { readRepoQueueSnapshot } from './queue-stats';
-import { registerWorkItemRoutes } from './work-item-routes';
-import { registerWorkItemHierarchyRoutes } from './work-item-hierarchy-routes';
-import { registerWorkItemSyncRoutes } from './work-item-sync-routes';
-import { registerWorkItemPlanRoutes } from './work-item-plan-routes';
-import { registerWorkItemExecutionRoutes } from './work-item-execution-routes';
-import { registerWorkItemChangesRoutes } from './work-item-changes-routes';
-import { registerWorkItemAiRoutes } from './work-item-ai-routes';
 import { warmWorkItemWorkspaceCache } from './work-item-cache-warming';
-import { createWorkItemAiGenerators } from '../work-items/work-item-ai-generator';
 import { createWorkItemStore } from '../work-items/work-item-store';
-import { createAzureBoardsWorkItemSyncProviderAdapter } from '../work-items/work-item-sync-azure-boards-provider';
-import { createGitHubWorkItemSyncProviderAdapter } from '../work-items/work-item-sync-github-provider';
 import { WorkItemAzureBoardsPullPoller } from '../work-items/work-item-azure-boards-pull-poller';
 import { WorkItemGitHubPullPoller } from '../work-items/work-item-github-pull-poller';
-import { handleWorkItemTaskComplete, autoVersionPlanFromResolvedComments, saveGoalGrillingSpecFromResponse } from '../work-items/work-item-executor';
-import type { EnqueueFunction } from '../work-items/work-item-executor';
-import { upsertWorkItemTaskFile, toTaskFileStatus } from '../work-items/work-item-task-file';
-import { clearWorkItemResponseCacheForWorkspace } from '../work-items/work-item-response-cache';
-import { execGitAsync } from '@plusplusoneplusplus/forge';
-import { TERMINAL_WORK_ITEM_STATUSES, WORK_ITEM_STATUSES, type WorkItemChangeCommit } from '../work-items/types';
 import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import type { TerminalSessionManager } from '../terminal/index';
 import { registerRemoteServerRoutes } from '../servers/remote-server-routes';
 import { createWorkspaceDirectory, type RemoteServerSource } from '../servers/workspace-directory';
@@ -181,15 +163,9 @@ import { registerNativeCopilotSessionRoutes } from './native-copilot-session-rou
 import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
 import { createNativeCliSessionProviders } from '../native-copilot-sessions/native-cli-provider-registry';
 import { registerNativeCliSessionRoutes } from './native-cli-session-routes';
-import { registerDreamRoutes } from '../dreams/dream-routes';
 import { registerDecisionRoutes } from '../decisions/decision-routes';
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
-import { FileDreamStore } from '../dreams/dream-store';
-import { DreamRunExecutor, type DreamRunRequestOptions } from '../dreams/dream-runner';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
-import { DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS } from '../dreams/dream-analyzer';
-import { resolveDreamSystemPrompt } from '../dreams/dream-prompt-resolver';
-import { DreamInternalProcessExecutor } from '../executors/dream-internal-process-executor';
 import { registerCronRoutes } from '../cron/cron-handler';
 import type { CronStore } from '../cron/cron-store';
 import type { CronExecutor, CronEventEmit } from '../cron/cron-executor';
@@ -244,46 +220,8 @@ import type { ResolveDefaultProviderOptions } from './queue-shared';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { ActiveWorkspaceBackgroundRefresher } from '../dashboard/active-workspace-background-refresher';
 import type { NotesSearchService } from '../notes/notes-search-service';
-
-/** Collect git commits made between headBefore and current HEAD. Non-fatal — returns [] on error. */
-async function collectWorkItemCommits(
-    repoRoot: string,
-    headBefore: string,
-): Promise<WorkItemChangeCommit[]> {
-    try {
-        const output = await execGitAsync(
-            ['log', `${headBefore}..HEAD`, '--pretty=format:%H\x1f%s\x1f%an\x1f%aI'],
-            repoRoot,
-        );
-        if (!output.trim()) return [];
-        return output.split('\n').filter(Boolean).map(line => {
-            const [sha, message, author, date] = line.split('\x1f');
-            return { sha, message, author, date };
-        });
-    } catch {
-        return [];
-    }
-}
-
-function getLatestAssistantResponse(process: Awaited<ReturnType<ProcessStore['getProcess']>> | undefined): string | undefined {
-    const assistantTurn = [...(process?.conversationTurns ?? [])]
-        .reverse()
-        .find(turn => turn.role === 'assistant' && typeof turn.content === 'string' && turn.content.trim());
-    if (assistantTurn) return assistantTurn.content;
-
-    const result = process?.result;
-    if (typeof result !== 'string' || !result.trim()) return undefined;
-    try {
-        const parsed = JSON.parse(result) as unknown;
-        if (parsed && typeof parsed === 'object') {
-            const response = (parsed as Record<string, unknown>).response;
-            if (typeof response === 'string' && response.trim()) return response;
-        }
-    } catch {
-        return result;
-    }
-    return undefined;
-}
+import { registerWorkItemArea, wireWorkItemTaskCompletion } from './work-item-wiring';
+import { registerDreamArea } from './dream-wiring';
 
 export interface RegisterRoutesOptions {
     store: ProcessStore;
@@ -1832,123 +1770,19 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Dreams routes: reviewable, workspace-scoped cards plus manual run trigger.
     // Route registration is always present; the live config guard controls availability.
-    const dreamStore = new FileDreamStore({
-        dataDir,
-        onRunChanged: run => syncDreamRunToTaskGroup(taskGroupService, run),
-    });
-
-    const getDreamsEnabled = opts.runtimeConfigService
-        ? () => opts.runtimeConfigService!.config.dreams?.enabled ?? false
-        : () => opts.resolvedConfig?.dreams?.enabled ?? false;
-    const activeWorkItemStatuses = WORK_ITEM_STATUSES.filter(status => !TERMINAL_WORK_ITEM_STATUSES.has(status));
-    const dreamInternalProcessExecutor = new DreamInternalProcessExecutor({
-        store,
-        aiService: resolvedAiService,
-        dataDir,
-        provider: concreteDefaultProvider(),
-        ...(opts.resolveAiServiceForProvider ? { resolveAiServiceForProvider: opts.resolveAiServiceForProvider } : {}),
-    });
-    const dreamRunExecutor = new DreamRunExecutor({
-        store: dreamStore,
-        processStore: store,
-        runInternalStep: request => dreamInternalProcessExecutor.runStep(request),
-        resolveSystemPrompt: section => resolveDreamSystemPrompt(section, { dataDir }),
-        getDreamsEnabled,
-        getWorkspaceDreamsEnabled: (workspaceId) => readRepoPreferences(dataDir, workspaceId).dreams?.enabled === true,
-        listWorkspaceTasks: () => queueFacade.getAll(),
-        getRelatedRecords: async (workspaceId) => {
-            const result = await workItemStore.listWorkItems({
-                repoId: workspaceId,
-                status: activeWorkItemStatuses,
-            });
-            return result.items
-                .filter(item => !item.archivedAt)
-                .map(item => ({
-                    kind: 'work-item' as const,
-                    id: item.id,
-                    status: item.status,
-                    title: item.title,
-                    summary: item.description?.trim() || item.title,
-                    recommendation: item.title,
-                }));
-        },
-    });
-    bridge.setDreamRunExecutor(dreamRunExecutor);
-    const getDefaultDreamRunOptions = (): DreamRunRequestOptions => {
-        const dreams = (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.dreams;
-        return {
-            provider: dreams?.provider,
-            model: dreams?.model,
-            minIdleMs: dreams?.minIdleMs,
-            confidenceThreshold: dreams?.confidenceThreshold,
-            maxCandidates: dreams?.maxCandidates,
-            conversationLimit: dreams?.conversationLimit,
-            timeoutMs: dreams?.timeoutMs ?? DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS,
-        };
-    };
-    const buildDreamRunTask = (
-        workspaceId: string,
-        trigger: 'manual' | 'idle',
-        options: DreamRunRequestOptions,
-    ): CreateTaskInput => {
-        const mergedOptions: DreamRunRequestOptions = {
-            ...getDefaultDreamRunOptions(),
-            ...options,
-        };
-        const payload: Record<string, unknown> = {
-            kind: TaskDefs.dreamRun.kind,
-            workspaceId,
-            trigger,
-            ...(mergedOptions.provider ? { provider: mergedOptions.provider } : {}),
-            ...(mergedOptions.model ? { model: mergedOptions.model } : {}),
-            ...(mergedOptions.reasoningEffort ? { reasoningEffort: mergedOptions.reasoningEffort } : {}),
-            ...(mergedOptions.confidenceThreshold !== undefined ? { confidenceThreshold: mergedOptions.confidenceThreshold } : {}),
-            ...(mergedOptions.maxCandidates !== undefined ? { maxCandidates: mergedOptions.maxCandidates } : {}),
-            ...(mergedOptions.conversationLimit !== undefined ? { conversationLimit: mergedOptions.conversationLimit } : {}),
-            ...(mergedOptions.minIdleMs !== undefined ? { minIdleMs: mergedOptions.minIdleMs } : {}),
-            ...(mergedOptions.timeoutMs !== undefined ? { timeoutMs: mergedOptions.timeoutMs } : {}),
-        };
-        return {
-            type: TaskDefs.dreamRun.kind,
-            priority: trigger === 'idle' ? 'low' : 'normal',
-            repoId: workspaceId,
-            payload,
-            config: {
-                ...(mergedOptions.model ? { model: mergedOptions.model } : {}),
-                ...(mergedOptions.reasoningEffort ? { reasoningEffort: mergedOptions.reasoningEffort } : {}),
-                ...(mergedOptions.timeoutMs !== undefined ? { timeoutMs: mergedOptions.timeoutMs } : {}),
-            },
-            displayName: `Dream Run: ${trigger === 'idle' ? 'Idle' : 'Manual'}`,
-        };
-    };
-    const enqueueDreamRun = async (
-        workspaceId: string,
-        trigger: 'manual' | 'idle',
-        options: DreamRunRequestOptions,
-    ): Promise<Record<string, unknown>> => {
-        if (readRepoPreferences(dataDir, workspaceId).dreams?.enabled !== true) {
-            throw new Error(`Dreaming is not enabled for workspace '${workspaceId}'`);
-        }
-        const input = buildDreamRunTask(workspaceId, trigger, options);
-        await prepareEnqueueTask(input);
-        const taskId = await bridge.enqueue(input);
-        const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
-        return task ? serializeTask(task) : { id: taskId };
-    };
-    const dreamIdleScheduler = new DreamIdleScheduler({
-        getWorkspaceIds: async () => (await store.getWorkspaces()).map(workspace => workspace.id),
-        getDreamsEnabled,
-        getWorkspaceDreamsEnabled: (workspaceId) => readRepoPreferences(dataDir, workspaceId).dreams?.enabled === true,
-        checkIdleReadiness: (workspaceId, options) => dreamRunExecutor.checkIdleReadiness(workspaceId, options),
-        enqueueIdleRun: (workspaceId, options) => enqueueDreamRun(workspaceId, 'idle', options),
-        getRunOptions: getDefaultDreamRunOptions,
-        intervalMs: (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.dreams?.idleCheckIntervalMs,
-    });
-    registerDreamRoutes({
+    const { dreamIdleScheduler } = registerDreamArea({
         routes,
-        store: dreamStore,
-        enqueueRun: (workspaceId, options) => enqueueDreamRun(workspaceId, 'manual', options),
-        getDreamsEnabled,
+        config: opts,
+        store,
+        bridge,
+        queueFacade,
+        dataDir,
+        workItemStore,
+        aiService: resolvedAiService,
+        defaultProvider: concreteDefaultProvider(),
+        resolveAiServiceForProvider: opts.resolveAiServiceForProvider,
+        taskGroupService,
+        prepareEnqueueTask,
     });
 
     // Decision API — explicitly Copilot-backed, never the workspace's default chat provider.
@@ -1959,93 +1793,21 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
 
     // Work item routes
-    const enqueueForWorkItems = (async (input: Parameters<EnqueueFunction>[0]) => {
-        await prepareEnqueueTask(input as CreateTaskInput);
-        return bridge.enqueue(input as CreateTaskInput);
-    }) as EnqueueFunction;
-    const getWorkItemsHierarchyEnabled = opts.runtimeConfigService
-        ? () => opts.runtimeConfigService!.config.workItems?.hierarchy?.enabled ?? false
-        : () => opts.resolvedConfig?.workItems?.hierarchy?.enabled ?? false;
-    const getWorkItemsSyncEnabled = opts.runtimeConfigService
-        ? () => opts.runtimeConfigService!.config.workItems?.sync?.enabled ?? false
-        : () => opts.resolvedConfig?.workItems?.sync?.enabled ?? false;
-    workItemGitHubPullPoller = new WorkItemGitHubPullPoller({
-        dataDir,
-        processStore: store,
-        workItemStore,
-        getSyncEnabled: getWorkItemsSyncEnabled,
-    });
-    workItemAzureBoardsPullPoller = new WorkItemAzureBoardsPullPoller({
-        dataDir,
-        processStore: store,
-        workItemStore,
-        getSyncEnabled: getWorkItemsSyncEnabled,
-    });
-    opts.runtimeConfigService?.onChange?.(() => {
-        void Promise.all([
-            workItemGitHubPullPoller?.refreshWorkspaceTimers(),
-            workItemAzureBoardsPullPoller?.refreshWorkspaceTimers(),
-        ]).catch(error => {
-            const message = error instanceof Error ? error.message : String(error);
-            process.stderr.write(`[work-items/provider-poll] Failed to refresh polling after config change: ${message}\n`);
-        });
-    });
-    const getWorkItemsAiAuthoringEnabled = opts.runtimeConfigService
-        ? () => opts.runtimeConfigService!.config.workItems?.aiAuthoring?.enabled ?? false
-        : () => opts.resolvedConfig?.workItems?.aiAuthoring?.enabled ?? false;
-    const getWorkItemsWorkflowEnabled = opts.runtimeConfigService
-        ? () => opts.runtimeConfigService!.config.workItems?.workflow?.enabled ?? false
-        : () => opts.resolvedConfig?.workItems?.workflow?.enabled ?? false;
-    // getGitWorktreeExecutionEnabled is defined earlier (near the Ralph routes)
-    // and shared with the Ralph launch/start routes.
-    // AI-draft route must be registered before generic /:workItemId routes to prevent "ai-draft" from matching as an ID
-    const workItemAiGenerators = createWorkItemAiGenerators({ aiService: resolvedAiService });
-    registerWorkItemAiRoutes({
+    const workItemArea = registerWorkItemArea({
         routes,
+        config: opts,
+        store,
+        bridge,
+        dataDir,
         workItemStore,
-        processStore: store,
-        getAiAuthoringEnabled: getWorkItemsAiAuthoringEnabled,
-        getWorkflowEnabled: getWorkItemsWorkflowEnabled,
-        getHierarchyEnabled: getWorkItemsHierarchyEnabled,
         getWsServer,
-        generateNewItemDraft: workItemAiGenerators.generateNewItemDraft,
-        generateImproveItemDraft: workItemAiGenerators.generateImproveItemDraft,
+        aiService: resolvedAiService,
+        prepareEnqueueTask,
+        getGitWorktreeExecutionEnabled,
     });
-    // Hierarchy tree route must be registered before generic /:workItemId to win the match
-    registerWorkItemHierarchyRoutes({
-        routes,
-        workItemStore,
-        processStore: store,
-        getHierarchyEnabled: getWorkItemsHierarchyEnabled,
-    });
-    const workItemSyncProviders = [
-        createGitHubWorkItemSyncProviderAdapter(),
-        createAzureBoardsWorkItemSyncProviderAdapter({ dataDir }),
-    ];
-    registerWorkItemSyncRoutes({
-        routes,
-        workItemStore,
-        processStore: store,
-        dataDir,
-        getHierarchyEnabled: getWorkItemsHierarchyEnabled,
-        getSyncEnabled: getWorkItemsSyncEnabled,
-        providers: workItemSyncProviders,
-        onGitHubBackedEpicTreeChanged: (workspaceId) => workItemGitHubPullPoller?.configureWorkspace(workspaceId),
-        onAzureBoardsBackedEpicTreeChanged: (workspaceId) => workItemAzureBoardsPullPoller?.configureWorkspace(workspaceId),
-    });
-    registerWorkItemRoutes({
-        routes,
-        workItemStore,
-        processStore: store,
-        enqueue: enqueueForWorkItems,
-        getWsServer,
-        getHierarchyEnabled: getWorkItemsHierarchyEnabled,
-        getSyncEnabled: getWorkItemsSyncEnabled,
-        dataDir,
-    });
-    registerWorkItemPlanRoutes({ routes, workItemStore, processStore: store, getWsServer, getWorkflowEnabled: getWorkItemsWorkflowEnabled });
-    registerWorkItemExecutionRoutes({ routes, workItemStore, processStore: store, enqueue: enqueueForWorkItems, getWsServer, dataDir, getWorkflowEnabled: getWorkItemsWorkflowEnabled, getGitWorktreeExecutionEnabled });
-    registerWorkItemChangesRoutes({ routes, workItemStore, processStore: store, getWsServer });
+    workItemGitHubPullPoller = workItemArea.gitHubPullPoller;
+    workItemAzureBoardsPullPoller = workItemArea.azureBoardsPullPoller;
+    const { getHierarchyEnabled: getWorkItemsHierarchyEnabled, getSyncEnabled: getWorkItemsSyncEnabled, syncProviders: workItemSyncProviders } = workItemArea;
 
     const activeWorkspaceBackgroundRefresher = new ActiveWorkspaceBackgroundRefresher({
         tracker: activeWorkspaceTracker,
@@ -2079,136 +1841,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
 
     // Wire queue task completion → work item status update + commit collection
-    bridge.on('queueChange', (event: { type: string; task?: any }) => {
-        if (event.type !== 'updated' || !event.task) return;
-        const task = event.task;
-        const taskStatus: string = task.status;
-
-        if (taskStatus === 'completed' && getWorkItemsWorkflowEnabled()) {
-            const goalGrilling = task.payload?.context?.workItemGoalGrilling;
-            if (goalGrilling?.workspaceId && goalGrilling?.workItemId) {
-                void (async () => {
-                    try {
-                        const process = task.processId
-                            ? await store.getProcess(task.processId, goalGrilling.workspaceId).catch(() => undefined)
-                            : undefined;
-                        const updatedGoal = await saveGoalGrillingSpecFromResponse({
-                            workspaceId: goalGrilling.workspaceId,
-                            workItemId: goalGrilling.workItemId,
-                            responseText: getLatestAssistantResponse(process),
-                            processId: task.processId,
-                            store: workItemStore,
-                        });
-                        if (!updatedGoal) return;
-                        clearWorkItemResponseCacheForWorkspace(updatedGoal.repoId);
-                        getWsServer?.()?.broadcastProcessEvent({
-                            type: 'work-item-updated',
-                            workspaceId: updatedGoal.repoId,
-                            item: updatedGoal,
-                        });
-                    } catch (error) {
-                        getLogger().warn(
-                            LogCategory.AI,
-                            `[WorkItems] Failed to persist Goal grilling spec for ${goalGrilling.workItemId}: ${error instanceof Error ? error.message : String(error)}`,
-                        );
-                    }
-                })();
-            }
-        }
-
-        const workItemId = task.payload?.workItemId as string | undefined;
-        if (!workItemId) return;
-        if (taskStatus !== 'completed' && taskStatus !== 'failed' && taskStatus !== 'cancelled') return;
-        const workItemStorageRepoId = typeof task.payload?.workItemStorageRepoId === 'string'
-            ? task.payload.workItemStorageRepoId
-            : typeof task.payload?.context?.workItemExecution?.originId === 'string'
-                ? task.payload.context.workItemExecution.originId
-                : undefined;
-        const executionWorkspaceId = typeof task.payload?.workspaceId === 'string'
-            ? task.payload.workspaceId
-            : undefined;
-
-        handleWorkItemTaskComplete(
-            workItemId,
-            task.id,
-            {
-                status: taskStatus as 'completed' | 'failed' | 'cancelled',
-                error: task.error,
-                processId: task.processId,
-            },
-            workItemStore,
-            workItemStorageRepoId,
-        ).then(async () => {
-            try {
-                let updatedItem = await workItemStore.getWorkItem(workItemId, workItemStorageRepoId).catch(() => undefined);
-                if (!updatedItem) return;
-                const broadcastRepoId = workItemStorageRepoId ?? updatedItem.repoId;
-
-                // Auto-create plan version from resolved plan comments
-                if (taskStatus === 'completed') {
-                    const matchedExec = updatedItem.executionHistory?.find(e => e.taskId === task.id);
-                    if (matchedExec?.sessionCategory === 'resolve-plan-comments' && task.processId) {
-                        try {
-                            const process = await store.getProcess(task.processId, executionWorkspaceId).catch(() => undefined);
-                            const afterPlan = await autoVersionPlanFromResolvedComments(
-                                workItemId,
-                                process?.result,
-                                workItemStore,
-                                workItemStorageRepoId,
-                            );
-                            if (afterPlan) updatedItem = afterPlan;
-                        } catch { /* non-fatal: plan auto-versioning is best-effort */ }
-                    }
-                }
-
-                // Collect git commits for the just-closed change
-                let commitsAttached = false;
-                const changes = updatedItem.changes ?? [];
-                const justClosed = changes.find(
-                    c => c.taskId === task.id && c.status === 'closed' && c.headBefore,
-                );
-                if (justClosed?.headBefore) {
-                    const workspaces = await store.getWorkspaces().catch(() => []);
-                    const workspace = workspaces.find(w => w.id === (executionWorkspaceId ?? updatedItem.repoId));
-                    if (workspace?.rootPath) {
-                        const commits = await collectWorkItemCommits(workspace.rootPath, justClosed.headBefore);
-                        if (commits.length > 0) {
-                            await workItemStore.updateChange(workItemId, justClosed.id, { commits }, workItemStorageRepoId).catch(() => {});
-                            commitsAttached = true;
-                        }
-                    }
-                }
-
-                // Update the placeholder task file to reflect the final execution status.
-                try {
-                    const fileStatus = toTaskFileStatus(taskStatus as 'completed' | 'failed' | 'cancelled');
-                    const taskFileWorkspaceId = executionWorkspaceId ?? updatedItem.repoId;
-                    await upsertWorkItemTaskFile(dataDir, taskFileWorkspaceId, workItemId, updatedItem.title, fileStatus);
-                    getWsServer?.()?.broadcastProcessEvent({
-                        type: 'tasks-changed',
-                        workspaceId: taskFileWorkspaceId,
-                        timestamp: Date.now(),
-                    });
-                } catch { /* non-fatal — placeholder file update is best-effort */ }
-
-                // Re-fetch after commit attachment so the broadcast includes commits
-                const itemToSend = commitsAttached
-                    ? (await workItemStore.getWorkItem(workItemId, workItemStorageRepoId).catch(() => updatedItem)) ?? updatedItem
-                    : updatedItem;
-
-                clearWorkItemResponseCacheForWorkspace(broadcastRepoId);
-                getWsServer?.()?.broadcastProcessEvent({
-                    type: 'work-item-updated',
-                    workspaceId: broadcastRepoId,
-                    item: itemToSend,
-                });
-            } catch {
-                // Non-fatal
-            }
-        }).catch(() => {
-            // Non-fatal: don't crash the server on work item update failure
-        });
-    });
+    wireWorkItemTaskCompletion({ bridge, store, workItemStore, dataDir, getWsServer, getWorkflowEnabled: workItemArea.getWorkflowEnabled });
 
     // Sync routes (notes git sync — per-workspace)
     registerSyncRoutes(
