@@ -1,6 +1,6 @@
 /**
  * Owns the per-trigger lifecycle of the generic `event → action` framework:
- *  - Arms/disarms timers via `ScheduleTimerRegistry` (no new timer plumbing).
+ *  - Arms/disarms `trigger:<id>` jobs on the shared `BackgroundScheduler`.
  *  - On each tick, evaluates the trigger's event through a pluggable
  *    `EventEvaluator` (resolved by event type/monitor) and decides whether to
  *    fire the action.
@@ -18,7 +18,7 @@
 
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { randomUUID } from 'crypto';
-import type { ScheduleTimerRegistry } from '../schedule/schedule-timer-registry';
+import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { PeriodicEntryScheduler } from '../schedule/periodic-entry-scheduler';
 import type { TriggerStore } from './trigger-store';
 import type {
@@ -142,7 +142,8 @@ export interface PrOutcomeRegistrationPolling {
 
 export interface TriggerManagerDeps {
     store: TriggerStore;
-    timerRegistry: ScheduleTimerRegistry;
+    /** Shared background scheduler; trigger ticks are `trigger:<id>` jobs. */
+    scheduler: BackgroundScheduler;
     /** Resolve the evaluator for a given event (by type/monitor). */
     resolveEvaluator: (event: TriggerEvent) => EventEvaluator | undefined;
     actionExecutor: ActionExecutor;
@@ -173,7 +174,8 @@ export class TriggerManager {
         this.deps = deps;
         this.now = deps.now ?? Date.now;
         this.scheduler = new PeriodicEntryScheduler<Trigger | DependencyPollEntry | PrOutcomeRegistrationEntry>({
-            timerRegistry: deps.timerRegistry,
+            scheduler: deps.scheduler,
+            idPrefix: 'trigger:',
             getFallbackIntervalMs: trigger => !('registrationPoll' in trigger) && !('dependencyPoll' in trigger) && trigger.event.type === 'date-time'
                 ? trigger.delivery?.state === 'pending'
                     ? Math.min(30 * 60_000, 60_000 * 2 ** Math.min(trigger.delivery.consecutiveErrors ?? 0, 5))

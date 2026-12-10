@@ -99,7 +99,7 @@ describe('createTriggerInfrastructure', () => {
         expect(infra.triggerStore).toBeInstanceOf(TriggerStore);
         expect(infra.triggerManager).toBeInstanceOf(TriggerManager);
         expect(typeof infra.dispose).toBe('function');
-        expect(infra.timerRegistry.has('nope')).toBe(false);
+        expect(infra.scheduler.has('trigger:' + 'nope')).toBe(false);
 
         infra.dispose();
     });
@@ -114,8 +114,8 @@ describe('createTriggerInfrastructure', () => {
 
         // A fresh infra over the same store re-arms active triggers on startup.
         const infra2 = await build(makeFetcher({ prStatus: 'open', prNumber: 1, checks: [] }));
-        expect(infra2.timerRegistry.has('trigger_active')).toBe(true);
-        expect(infra2.timerRegistry.has('trigger_paused')).toBe(false);
+        expect(infra2.scheduler.has('trigger:' + 'trigger_active')).toBe(true);
+        expect(infra2.scheduler.has('trigger:' + 'trigger_paused')).toBe(false);
 
         infra2.dispose();
     });
@@ -161,7 +161,7 @@ describe('createTriggerInfrastructure', () => {
                 type: 'condition-monitor', monitor: 'ci-failure', originId: 'origin_1', prId: '42',
             } };
             const trigger = await infra.createTrigger('ws_a', body, true);
-            expect(infra.timerRegistry.has(trigger.id)).toBe(true);
+            expect(infra.scheduler.has('trigger:' + trigger.id)).toBe(true);
             expect(infra.triggerStore.getById(trigger.id)).toEqual(trigger);
             expect((await infra.createTrigger('ws_a', body, true)).id).toBe(trigger.id);
             await expect(infra.createTrigger('ws_b', body, true)).rejects.toThrow('different workspace');
@@ -176,10 +176,10 @@ describe('createTriggerInfrastructure', () => {
         const future = new Date(BASE + 60_000).toISOString();
         infra.triggerStore.insert(makeTrigger({ id: 'trigger_d', status: 'active', nextTickAt: future }));
         infra.triggerManager.arm(infra.triggerStore.getById('trigger_d')!);
-        expect(infra.timerRegistry.has('trigger_d')).toBe(true);
+        expect(infra.scheduler.has('trigger:' + 'trigger_d')).toBe(true);
 
         infra.dispose();
-        expect(infra.timerRegistry.has('trigger_d')).toBe(false);
+        expect(infra.scheduler.has('trigger:' + 'trigger_d')).toBe(false);
     });
 
     it('reconciles a completed durable PR repair after restart without repeating delivery', async () => {

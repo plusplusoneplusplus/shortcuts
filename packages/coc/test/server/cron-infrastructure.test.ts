@@ -60,9 +60,9 @@ describe('Cron Infrastructure', () => {
         it('shutdownAll cancels active timers without pausing crons', async () => {
             // Import directly for unit-level testing
             const { CronExecutor } = await import('../../src/server/cron/cron-executor');
-            const { ScheduleTimerRegistry } = await import('../../src/server/schedule/schedule-timer-registry');
+            const { BackgroundScheduler } = await import('../../src/server/schedule/background-scheduler');
 
-            const timerRegistry = new ScheduleTimerRegistry();
+            const scheduler = new BackgroundScheduler();
             const cron1 = makeCron({ id: 'cron_shutdown_1' });
             const cron2 = makeCron({ id: 'cron_shutdown_2' });
             cronStore.insert(cron1);
@@ -73,7 +73,7 @@ describe('Cron Infrastructure', () => {
                 processStore: {
                     getProcess: vi.fn().mockResolvedValue({ status: 'completed' }),
                 } as any,
-                timerRegistry,
+                scheduler,
                 queueManager: null,
                 emit: vi.fn(),
                 resolveWorkspaceId: vi.fn().mockResolvedValue('ws-test'),
@@ -81,14 +81,14 @@ describe('Cron Infrastructure', () => {
 
             // Arm timers first
             executor.armAll();
-            expect(timerRegistry.has('cron_shutdown_1')).toBe(true);
-            expect(timerRegistry.has('cron_shutdown_2')).toBe(true);
+            expect(scheduler.has('cron:cron_shutdown_1')).toBe(true);
+            expect(scheduler.has('cron:cron_shutdown_2')).toBe(true);
 
             executor.shutdownAll();
 
             // Timers should be cancelled
-            expect(timerRegistry.has('cron_shutdown_1')).toBe(false);
-            expect(timerRegistry.has('cron_shutdown_2')).toBe(false);
+            expect(scheduler.has('cron:cron_shutdown_1')).toBe(false);
+            expect(scheduler.has('cron:cron_shutdown_2')).toBe(false);
 
             // Crons should remain active for restart continuity.
             const l1 = cronStore.getById('cron_shutdown_1');
@@ -108,18 +108,18 @@ describe('Cron Infrastructure', () => {
             cronStore.insert(makeCron({ id: 'cron_existing', processId: 'proc_already', workspaceId: 'ws-existing' }));
 
             const { CronExecutor } = await import('../../src/server/cron/cron-executor');
-            const { ScheduleTimerRegistry } = await import('../../src/server/schedule/schedule-timer-registry');
+            const { BackgroundScheduler } = await import('../../src/server/schedule/background-scheduler');
 
             const resolveWorkspaceId = vi.fn(async (processId: string) => {
                 if (processId === 'proc_resolvable') return 'ws-resolved';
                 return undefined;
             });
 
-            const timerRegistry = new ScheduleTimerRegistry();
+            const scheduler = new BackgroundScheduler();
             const executor = new CronExecutor({
                 store: cronStore,
                 processStore: { getProcess: vi.fn().mockResolvedValue(null) } as any,
-                timerRegistry,
+                scheduler,
                 queueManager: null,
                 emit: vi.fn(),
                 resolveWorkspaceId,
@@ -151,7 +151,7 @@ describe('Cron Infrastructure', () => {
             const existing = cronStore.getById('cron_existing')!;
             expect(existing.workspaceId).toBe('ws-existing');
 
-            timerRegistry.clear();
+            await scheduler.shutdown();
         });
     });
 });

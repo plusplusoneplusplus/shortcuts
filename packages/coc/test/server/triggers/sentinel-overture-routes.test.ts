@@ -10,7 +10,7 @@ import { SentinelOvertureFirer } from '../../../src/server/triggers/sentinel-ove
 import { registerSentinelOvertureRoutes } from '../../../src/server/triggers/sentinel-overture-routes';
 import { registerTriggerRoutes } from '../../../src/server/triggers/trigger-handler';
 import { TriggerManager } from '../../../src/server/triggers/trigger-manager';
-import { ScheduleTimerRegistry } from '../../../src/server/schedule/schedule-timer-registry';
+import { BackgroundScheduler } from '../../../src/server/schedule/background-scheduler';
 import type { Route } from '../../../src/server/types';
 
 const owner = { workspaceId: 'ws-owner', processId: 'sentinel-owner' };
@@ -169,9 +169,9 @@ describe('Sentinel To-do trigger REST ownership and lifecycle', () => {
 
     it('prevents legacy trigger endpoints bypassing bound-rule revision or ownership rules', async () => {
         const rule = (await create()).body.trigger;
-        const timerRegistry = new ScheduleTimerRegistry();
+        const scheduler = new BackgroundScheduler();
         const manager = new TriggerManager({
-            store: triggers, timerRegistry, actionExecutor: { execute }, resolveEvaluator: () => undefined,
+            store: triggers, scheduler, actionExecutor: { execute }, resolveEvaluator: () => undefined,
         });
         registerTriggerRoutes(routes, { store: triggers, manager });
         try {

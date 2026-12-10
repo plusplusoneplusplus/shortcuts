@@ -1,7 +1,7 @@
 /**
  * Creates and wires up the trigger-related objects (`TriggerStore`,
  * `TriggerManager`, the CI/PR evaluators, the queue-backed
- * `QueueActionExecutor`, and a dedicated `ScheduleTimerRegistry`) used by the
+ * `QueueActionExecutor`; ticks run on the shared `BackgroundScheduler`) used by the
  * execution server.
  *
  * Mirrors `cron-infrastructure.ts`: reuses the process store's shared SQLite
@@ -24,7 +24,7 @@ import type { CiChecksFetcher, CiLogFetcher } from '../triggers/ci-failure-evalu
 import { PrMergedEvaluator } from '../triggers/pr-merged-evaluator';
 import { createPrStatusFetcher, type PrStatusFetcher } from '../triggers/pr-status-fetcher';
 import { QueueActionExecutor } from '../triggers/queue-action-executor';
-import { ScheduleTimerRegistry } from '../schedule/schedule-timer-registry';
+import { BackgroundScheduler } from '../schedule/background-scheduler';
 import type { TriggerEvent } from '../triggers/trigger-types';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
@@ -50,8 +50,8 @@ export interface TriggerInfrastructure {
     sentinelPrOutcomes: SentinelPrOutcomeService;
     /** Shared creation path for server tools. */
     createTrigger: CreateTriggerFn;
-    /** Timer registry for scheduling trigger ticks. */
-    timerRegistry: ScheduleTimerRegistry;
+    /** Background scheduler running trigger ticks as `trigger:<id>` jobs. */
+    scheduler: BackgroundScheduler;
     /** Trigger event emitter (used by REST handler/LLM tools to broadcast state). */
     emit: TriggerEventEmit;
     /** Close owned resources. Call on server shutdown. */
@@ -90,6 +90,8 @@ export interface TriggerInfrastructureOptions {
     now?: () => number;
     getPrOutcomeEnabled?: () => boolean;
     getDateTimeEnabled?: () => boolean;
+    /** Shared background scheduler for trigger ticks. Defaults to a private one. */
+    scheduler?: BackgroundScheduler;
 }
 
 // ============================================================================
@@ -112,7 +114,7 @@ export async function createTriggerInfrastructure(
     const db = store.getDatabase();
 
     const triggerStore = new TriggerStore(db);
-    const timerRegistry = new ScheduleTimerRegistry();
+    const scheduler = options.scheduler ?? new BackgroundScheduler();
 
     const ciFailureEvaluator = new CiFailureEvaluator(ciChecksFetcher, ciLogFetcher);
     const prMergedEvaluator = new PrMergedEvaluator(
@@ -146,7 +148,7 @@ export async function createTriggerInfrastructure(
     });
     const triggerManager: TriggerManager = new TriggerManager({
         store: triggerStore,
-        timerRegistry,
+        scheduler,
         resolveEvaluator: (event: TriggerEvent) => {
             if (event.type !== 'condition-monitor') return undefined;
             return event.monitor === 'ci-failure' ? ciFailureEvaluator : prMergedEvaluator;
@@ -251,7 +253,7 @@ export async function createTriggerInfrastructure(
     };
 
     return {
-        triggerStore, triggerManager, sentinelOvertureFirer, sentinelOvertures, sentinelPrOutcomes, timerRegistry, emit, dispose,
+        triggerStore, triggerManager, sentinelOvertureFirer, sentinelOvertures, sentinelPrOutcomes, scheduler, emit, dispose,
         createTrigger: (workspaceId, body, reuseCiMonitor) => createTrigger({
             store: triggerStore, manager: triggerManager, emit,
             resolveWorkspaceId, now: options.now,
