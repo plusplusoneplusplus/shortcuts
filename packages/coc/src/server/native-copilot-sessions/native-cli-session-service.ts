@@ -2,23 +2,24 @@
  * Read-only native CLI session providers for filesystem-backed agent stores.
  *
  * Codex and Claude Code persist JSONL transcripts in user-owned CLI stores.
- * CoC scans those stores with read-only filesystem calls, reconstructs
- * transcripts into the same shape as the Copilot native-session view, and never
- * writes, imports, resumes, or mutates external sessions.
+ * `coc-native` walks those stores, streams and reconstructs transcripts into
+ * the same shape as the Copilot native-session view, and caches list metadata
+ * by file mtime and size, all on libuv workers. This module keeps workspace
+ * scoping, filters, dedupe, sorting and paging. Nothing here writes, imports,
+ * resumes, or mutates external sessions.
  */
 
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { NativeTranscriptStore } from '@plusplusoneplusplus/coc-native';
+import type { NativeTranscriptFormat, NativeTranscriptMetadata } from '@plusplusoneplusplus/coc-native';
 import { clampIntegerLimit } from '../core/limit-utils';
-import { parseClaudeTranscript, parseCodexRollout } from './cli-session-parsers';
 import {
     DEFAULT_NATIVE_SESSION_LIST_LIMIT,
     sessionMatchesWorkspace,
 } from './native-copilot-session-service';
 import type { NativeCopilotSessionService } from './native-copilot-session-service';
-import { NativeTranscriptIndex } from './native-transcript-index';
-import type { TranscriptFileSystem } from './native-transcript-index';
 import type {
     NativeCliSessionDetail,
     NativeCliSessionDetailResult,
@@ -39,10 +40,6 @@ function mapCopilotUnavailableReason(reason: 'db-missing' | 'db-invalid'): 'stor
 const MAX_NATIVE_SESSION_LIST_LIMIT = 200;
 const SUMMARY_PREVIEW_MAX_CHARS = 200;
 
-interface ParsedJsonlLine {
-    record: Record<string, unknown>;
-}
-
 interface NativeCliSessionMetadata {
     id: string;
     provider: NativeCliSessionProviderId;
@@ -61,39 +58,8 @@ interface NativeCliSessionMetadata {
 
 interface FileSessionProviderOptions {
     storePath?: string;
-    /** Bound on indexed transcript files; tests use it to force eviction. */
+    /** Bound on cached transcript files; tests use it to force eviction. */
     indexCapacity?: number;
-    /** Injected filesystem seam so tests can count reads and stats. */
-    fileSystem?: TranscriptFileSystem;
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? value as Record<string, unknown>
-        : undefined;
-}
-
-function asString(value: unknown): string | undefined {
-    return typeof value === 'string' ? value : undefined;
-}
-
-function parseJsonlLines(raw: string): ParsedJsonlLine[] {
-    const lines: ParsedJsonlLine[] = [];
-    for (const line of raw.split('\n')) {
-        const trimmed = line.trim();
-        if (!trimmed) {
-            continue;
-        }
-        try {
-            const record = asRecord(JSON.parse(trimmed));
-            if (record) {
-                lines.push({ record });
-            }
-        } catch {
-            // CLI stores can contain partially-written trailing lines.
-        }
-    }
-    return lines;
 }
 
 function normalizePathForMatch(value: string): string {
@@ -143,11 +109,6 @@ function summaryPreview(summary: string | null): string {
         : firstLine;
 }
 
-function firstTextSummary(conversation: ReconstructedConversationTurn[] | null): string {
-    const first = conversation?.find(turn => turn.content.trim().length > 0);
-    return first?.content.trim() ?? '';
-}
-
 function toListItem(metadata: NativeCliSessionMetadata, matchSnippets: string[]): NativeCliSessionListItem {
     return {
         id: metadata.id,
@@ -184,21 +145,6 @@ function toDetail(metadata: NativeCliSessionMetadata, conversation: Reconstructe
     };
 }
 
-function snippetForQuery(raw: string, query: string | undefined): string[] {
-    if (!query?.trim()) {
-        return [];
-    }
-    const lowerRaw = raw.toLowerCase();
-    const lowerQuery = query.toLowerCase();
-    const index = lowerRaw.indexOf(lowerQuery);
-    if (index < 0) {
-        return [];
-    }
-    const start = Math.max(0, index - 60);
-    const end = Math.min(raw.length, index + query.length + 60);
-    return [raw.slice(start, end).replace(/\s+/g, ' ').trim()];
-}
-
 function safeStat(filePath: string): fs.Stats | null {
     try {
         return fs.statSync(filePath);
@@ -216,39 +162,35 @@ abstract class JsonlFileNativeSessionProvider implements NativeSessionProvider {
      * served by substring-scanning candidate transcripts on demand.
      */
     readonly searchStrategy: NativeCliSessionSearchStrategy = 'on-demand-scan';
-    protected readonly index: NativeTranscriptIndex<NativeCliSessionMetadata>;
+    protected readonly transcripts: NativeTranscriptStore<ReconstructedConversationTurn>;
 
     protected constructor(
         provider: NativeCliSessionProviderId,
         label: string,
         storePath: string,
+        format: NativeTranscriptFormat,
         options: FileSessionProviderOptions = {},
     ) {
         this.provider = provider;
         this.label = label;
         this.storePath = storePath;
-        this.index = new NativeTranscriptIndex<NativeCliSessionMetadata>({
-            parseMetadata: (filePath, raw, stat) => this.parseMetadata(filePath, raw, stat),
-            capacity: options.indexCapacity,
-            fileSystem: options.fileSystem,
-        });
+        this.transcripts = new NativeTranscriptStore({ format, capacity: options.indexCapacity });
     }
 
-    listSessions(
+    async listSessions(
         scope: NativeSessionWorkspaceScope,
         options: NativeCliSessionListOptions = {},
-    ): NativeCliSessionListResult & { limit: number; offset: number } {
+    ): Promise<NativeCliSessionListResult & { limit: number; offset: number }> {
         const limit = clampIntegerLimit(options.limit, DEFAULT_NATIVE_SESSION_LIST_LIMIT, 1, MAX_NATIVE_SESSION_LIST_LIMIT);
         const offset = clampOffset(options.offset);
-        this.index.beginPass();
         const storeState = this.getStoreState();
         if (storeState !== 'ok') {
             return { available: false, reason: storeState, limit, offset };
         }
 
-        let files: string[];
+        let entries: NativeCliSessionMetadata[];
         try {
-            files = this.listCandidateFiles(scope);
+            entries = await this.listMetadata(scope);
         } catch {
             return { available: false, reason: 'store-invalid', limit, offset };
         }
@@ -257,11 +199,10 @@ abstract class JsonlFileNativeSessionProvider implements NativeSessionProvider {
         const toTs = options.to ? parseTimestamp(options.to) : undefined;
         const q = options.q?.trim();
         const deduplicatedSessionIds = new Set<string>();
-        const rows: Array<{ metadata: NativeCliSessionMetadata; snippets: string[] }> = [];
+        let rows: Array<{ metadata: NativeCliSessionMetadata; snippets: string[] }> = [];
 
-        for (const filePath of files) {
-            const metadata = this.index.getMetadata(filePath);
-            if (!metadata || !this.metadataMatchesWorkspace(metadata, scope)) {
+        for (const metadata of entries) {
+            if (!this.metadataMatchesWorkspace(metadata, scope)) {
                 continue;
             }
             if (options.sessionId && !metadata.id.includes(options.sessionId)) {
@@ -286,12 +227,15 @@ abstract class JsonlFileNativeSessionProvider implements NativeSessionProvider {
                 deduplicatedSessionIds.add(metadata.id);
                 continue;
             }
-            const raw = q ? this.index.readRaw(filePath) : null;
-            const snippets = raw && q ? snippetForQuery(raw, q) : [];
-            if (q && snippets.length === 0) {
-                continue;
-            }
-            rows.push({ metadata, snippets });
+            rows.push({ metadata, snippets: [] });
+        }
+
+        if (q) {
+            const snippets = await this.transcripts.snippets(rows.map(row => row.metadata.filePath), q);
+            rows = rows.flatMap((row, index) => {
+                const snippet = snippets[index];
+                return snippet === null ? [] : [{ metadata: row.metadata, snippets: [snippet] }];
+            });
         }
 
         const uniqueRowsById = new Map<string, { metadata: NativeCliSessionMetadata; snippets: string[] }>();
@@ -319,45 +263,62 @@ abstract class JsonlFileNativeSessionProvider implements NativeSessionProvider {
         };
     }
 
-    getSession(scope: NativeSessionWorkspaceScope, id: string): NativeCliSessionDetailResult {
-        this.index.beginPass();
+    async getSession(scope: NativeSessionWorkspaceScope, id: string): Promise<NativeCliSessionDetailResult> {
         const storeState = this.getStoreState();
         if (storeState !== 'ok') {
             return { available: false, reason: storeState };
         }
-        let files: string[];
+        let entries: NativeCliSessionMetadata[];
         try {
-            files = this.listCandidateFiles(scope);
+            entries = await this.listMetadata(scope);
         } catch {
             return { available: false, reason: 'store-invalid' };
         }
-        const matches: Array<{ metadata: NativeCliSessionMetadata; filePath: string }> = [];
-        for (const filePath of files) {
-            const metadata = this.index.getMetadata(filePath);
-            if (!metadata || metadata.id !== id || !this.metadataMatchesWorkspace(metadata, scope)) {
-                continue;
-            }
-            matches.push({ metadata, filePath });
-        }
-        matches.sort((a, b) => compareMetadataUpdatedDesc(a.metadata, b.metadata));
+        const matches = entries.filter(metadata => metadata.id === id && this.metadataMatchesWorkspace(metadata, scope));
+        matches.sort(compareMetadataUpdatedDesc);
         const match = matches[0];
-        if (match) {
-            const raw = this.index.readRaw(match.filePath);
-            if (raw === null) {
-                return { available: false, reason: 'store-invalid' };
-            }
-            const conversation = this.parseConversation(raw) ?? [];
-            return { available: true, session: toDetail(match.metadata, conversation) };
+        if (!match) {
+            return { available: true, session: null };
         }
-        return { available: true, session: null };
+        let conversation: ReconstructedConversationTurn[] | null;
+        try {
+            conversation = await this.transcripts.readConversation(match.filePath);
+        } catch {
+            return { available: false, reason: 'store-invalid' };
+        }
+        return { available: true, session: toDetail(match, conversation ?? []) };
     }
 
-    protected abstract listCandidateFiles(scope: NativeSessionWorkspaceScope): string[];
-    protected abstract parseMetadata(filePath: string, raw: string, stat: fs.Stats): NativeCliSessionMetadata | null;
-    protected abstract parseConversation(raw: string): ReconstructedConversationTurn[] | null;
+    /** Directories to walk for this scope. */
+    protected abstract candidateRoots(scope: NativeSessionWorkspaceScope): string[];
+    /** Only transcript files whose name starts with this prefix are listed. */
+    protected readonly fileNamePrefix: string | undefined = undefined;
 
     protected metadataMatchesWorkspace(metadata: NativeCliSessionMetadata, scope: NativeSessionWorkspaceScope): boolean {
         return sessionMatchesWorkspace({ repository: metadata.repository, cwd: metadata.cwd }, scope);
+    }
+
+    private async listMetadata(scope: NativeSessionWorkspaceScope): Promise<NativeCliSessionMetadata[]> {
+        const entries = await this.transcripts.list(this.candidateRoots(scope), { fileNamePrefix: this.fileNamePrefix });
+        return entries.map(entry => this.toMetadata(entry));
+    }
+
+    private toMetadata(entry: NativeTranscriptMetadata): NativeCliSessionMetadata {
+        return {
+            id: entry.id,
+            provider: this.provider,
+            filePath: entry.filePath,
+            storePath: this.storePath,
+            repository: null,
+            cwd: entry.cwd,
+            hostType: this.provider,
+            branch: entry.branch ?? null,
+            summary: entry.summary,
+            createdAt: entry.createdAt ?? null,
+            updatedAt: entry.updatedAt ?? null,
+            turnCount: entry.turnCount,
+            recordedCwds: entry.recordedCwds,
+        };
     }
 
     private getStoreState(): 'ok' | 'store-missing' | 'store-invalid' {
@@ -369,71 +330,15 @@ abstract class JsonlFileNativeSessionProvider implements NativeSessionProvider {
     }
 }
 
-function walkJsonlFiles(root: string, predicate: (filePath: string) => boolean): string[] {
-    const found: string[] = [];
-    const stack = [root];
-    while (stack.length > 0) {
-        const current = stack.pop()!;
-        let entries: fs.Dirent[];
-        try {
-            entries = fs.readdirSync(current, { withFileTypes: true });
-        } catch {
-            continue;
-        }
-        for (const entry of entries) {
-            const fullPath = path.join(current, entry.name);
-            if (entry.isDirectory()) {
-                stack.push(fullPath);
-            } else if (entry.isFile() && entry.name.endsWith('.jsonl') && predicate(fullPath)) {
-                found.push(fullPath);
-            }
-        }
-    }
-    return found;
-}
-
 export class CodexNativeSessionProvider extends JsonlFileNativeSessionProvider {
+    protected readonly fileNamePrefix = 'rollout-';
+
     constructor(options: FileSessionProviderOptions = {}) {
-        super('codex', 'Codex', options.storePath ?? path.join(os.homedir(), '.codex', 'sessions'), options);
+        super('codex', 'Codex', options.storePath ?? path.join(os.homedir(), '.codex', 'sessions'), 'codex', options);
     }
 
-    protected listCandidateFiles(): string[] {
-        return walkJsonlFiles(this.storePath, filePath => path.basename(filePath).startsWith('rollout-'));
-    }
-
-    protected parseMetadata(filePath: string, raw: string, stat: fs.Stats): NativeCliSessionMetadata | null {
-        const lines = parseJsonlLines(raw);
-        const meta = lines
-            .map(line => line.record)
-            .find(record => asString(record.type) === 'session_meta');
-        const payload = asRecord(meta?.payload);
-        const id = asString(payload?.id);
-        const cwd = asString(payload?.cwd) ?? null;
-        if (!id || !cwd) {
-            return null;
-        }
-        const git = asRecord(payload?.git);
-        const branch = asString(git?.branch) ?? asString(payload?.branch) ?? null;
-        const timestamp = asString(payload?.timestamp) ?? asString(meta?.timestamp) ?? null;
-        const conversation = parseCodexRollout(raw);
-        return {
-            id,
-            provider: this.provider,
-            filePath,
-            storePath: this.storePath,
-            repository: null,
-            cwd,
-            hostType: 'codex',
-            branch,
-            summary: firstTextSummary(conversation),
-            createdAt: timestamp,
-            updatedAt: new Date(stat.mtimeMs).toISOString(),
-            turnCount: conversation?.length ?? 0,
-        };
-    }
-
-    protected parseConversation(raw: string): ReconstructedConversationTurn[] | null {
-        return parseCodexRollout(raw);
+    protected candidateRoots(): string[] {
+        return [this.storePath];
     }
 }
 
@@ -448,10 +353,10 @@ export class CopilotNativeSessionProvider implements NativeSessionProvider {
         this.storePath = service.getStorePath();
     }
 
-    listSessions(
+    async listSessions(
         scope: NativeSessionWorkspaceScope,
         options: NativeCliSessionListOptions = {},
-    ): NativeCliSessionListResult & { limit: number; offset: number } {
+    ): Promise<NativeCliSessionListResult & { limit: number; offset: number }> {
         const result = this.service.listSessions(scope, options);
         if (!result.available) {
             return {
@@ -478,8 +383,8 @@ export class CopilotNativeSessionProvider implements NativeSessionProvider {
         };
     }
 
-    getSession(scope: NativeSessionWorkspaceScope, id: string): NativeCliSessionDetailResult {
-        const result = this.service.getSession(scope, id);
+    async getSession(scope: NativeSessionWorkspaceScope, id: string): Promise<NativeCliSessionDetailResult> {
+        const result = await this.service.getSession(scope, id);
         if (!result.available) {
             return { available: false, reason: mapCopilotUnavailableReason(result.reason) };
         }
@@ -513,51 +418,16 @@ export function dashEncodeWorkspaceRoot(rootPath: string | undefined): string | 
 
 export class ClaudeNativeSessionProvider extends JsonlFileNativeSessionProvider {
     constructor(options: FileSessionProviderOptions = {}) {
-        super('claude', 'Claude Code', options.storePath ?? path.join(os.homedir(), '.claude', 'projects'), options);
+        super('claude', 'Claude Code', options.storePath ?? path.join(os.homedir(), '.claude', 'projects'), 'claude', options);
     }
 
-    protected listCandidateFiles(scope: NativeSessionWorkspaceScope): string[] {
+    protected candidateRoots(scope: NativeSessionWorkspaceScope): string[] {
         const encoded = dashEncodeWorkspaceRoot(scope.rootPath);
-        const roots = encoded ? [path.join(this.storePath, encoded)] : [this.storePath];
-        return roots.flatMap(root => fs.existsSync(root) ? walkJsonlFiles(root, () => true) : []);
+        return encoded ? [path.join(this.storePath, encoded)] : [this.storePath];
     }
 
     protected metadataMatchesWorkspace(metadata: NativeCliSessionMetadata, scope: NativeSessionWorkspaceScope): boolean {
         const cwdValues = metadata.recordedCwds?.length ? metadata.recordedCwds : (metadata.cwd ? [metadata.cwd] : []);
         return cwdValues.length > 0 && cwdValues.every(cwd => pathMatchesWorkspace(cwd, scope.rootPath));
-    }
-
-    protected parseMetadata(filePath: string, raw: string, stat: fs.Stats): NativeCliSessionMetadata | null {
-        const records = parseJsonlLines(raw).map(line => line.record);
-        const firstWithSession = records.find(record => asString(record.sessionId));
-        const recordedCwds = Array.from(new Set(records.map(record => asString(record.cwd)).filter((cwd): cwd is string => Boolean(cwd))));
-        const id = asString(firstWithSession?.sessionId) ?? path.basename(filePath, '.jsonl');
-        const cwd = recordedCwds[0] ?? null;
-        if (!id || !cwd) {
-            return null;
-        }
-        const firstTimestamp = records.map(record => asString(record.timestamp)).find(Boolean) ?? null;
-        const lastTimestamp = [...records].reverse().map(record => asString(record.timestamp)).find(Boolean) ?? null;
-        const branch = records.map(record => asString(record.gitBranch)).find(Boolean) ?? null;
-        const conversation = parseClaudeTranscript(raw);
-        return {
-            id,
-            provider: this.provider,
-            filePath,
-            storePath: this.storePath,
-            repository: null,
-            cwd,
-            hostType: 'claude',
-            branch,
-            summary: firstTextSummary(conversation),
-            createdAt: firstTimestamp,
-            updatedAt: lastTimestamp ?? new Date(stat.mtimeMs).toISOString(),
-            turnCount: conversation?.length ?? 0,
-            recordedCwds,
-        };
-    }
-
-    protected parseConversation(raw: string): ReconstructedConversationTurn[] | null {
-        return parseClaudeTranscript(raw);
     }
 }

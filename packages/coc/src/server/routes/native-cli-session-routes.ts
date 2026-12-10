@@ -88,7 +88,7 @@ export function registerNativeCliSessionRoutes(ctx: NativeCliSessionRouteContext
             const workspace = await resolveWorkspaceOrFail(store, match!, res);
             if (!workspace) { return; }
 
-            const result = provider.listSessions(await buildScope(workspace), {
+            const result = await provider.listSessions(await buildScope(workspace), {
                 provider: provider.provider,
                 ...parseListFilters(query),
                 excludeSessionIds: store.getSdkSessionIds?.(workspace.id),
@@ -133,7 +133,7 @@ export function registerNativeCliSessionRoutes(ctx: NativeCliSessionRouteContext
             if (!workspace) { return; }
 
             const sessionId = decodeURIComponent(match![2]);
-            const result = provider.getSession(await buildScope(workspace), sessionId);
+            const result = await provider.getSession(await buildScope(workspace), sessionId);
             if (!result.available) {
                 sendJSON(res, 200, {
                     enabled: true,

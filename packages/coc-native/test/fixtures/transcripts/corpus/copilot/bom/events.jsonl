@@ -1,0 +1,2 @@
+﻿{"type":"user.message","id":"user.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"content":"bom first line"}}
+ {"type":"assistant.message","id":"assistant.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"content":"nbsp-prefixed line"}}

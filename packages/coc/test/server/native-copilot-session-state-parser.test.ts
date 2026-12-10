@@ -9,10 +9,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import {
-    parseNativeSessionState,
-    reconstructTurns,
-} from '../../src/server/native-copilot-sessions/session-state-parser';
+import { parseNativeSessionState } from '../../src/server/native-copilot-sessions/session-state-parser';
+import { reconstructTurns } from '../support/native-transcripts';
 
 // ── Fixture helpers ──────────────────────────────────────────────────────────
 
@@ -97,9 +95,9 @@ describe('parseNativeSessionState', () => {
         fs.writeFileSync(path.join(dir, 'events.jsonl'), jsonl);
     }
 
-    it('reconstructs rich turns with a tool call carrying name, args, and result', () => {
+    it('reconstructs rich turns with a tool call carrying name, args, and result', async () => {
         writeSession('sess-rich', richSessionJsonl());
-        const turns = parseNativeSessionState('sess-rich', { sessionStateDir: tmpDir });
+        const turns = await parseNativeSessionState('sess-rich', { sessionStateDir: tmpDir });
 
         expect(turns).not.toBeNull();
         const conversation = turns!;
@@ -135,70 +133,70 @@ describe('parseNativeSessionState', () => {
         expect(assistant1.skillNames).toEqual(['impl']);
     });
 
-    it('captures base64 image attachments on a user turn as data URLs', () => {
+    it('captures base64 image attachments on a user turn as data URLs', async () => {
         const jsonl = event('user.message', {
             content: 'see this screenshot',
             attachments: [{ mimeType: 'image/png', data: 'iVBORw0KGgoAAAANS' }],
         });
         writeSession('sess-img', jsonl);
-        const turns = parseNativeSessionState('sess-img', { sessionStateDir: tmpDir });
+        const turns = await parseNativeSessionState('sess-img', { sessionStateDir: tmpDir });
         expect(turns).not.toBeNull();
         expect(turns![0].images).toEqual(['data:image/png;base64,iVBORw0KGgoAAAANS']);
     });
 
-    it('returns null when the session-state directory is missing', () => {
-        expect(parseNativeSessionState('does-not-exist', { sessionStateDir: tmpDir })).toBeNull();
+    it('returns null when the session-state directory is missing', async () => {
+        expect(await parseNativeSessionState('does-not-exist', { sessionStateDir: tmpDir })).toBeNull();
     });
 
-    it('returns null when events.jsonl is entirely malformed', () => {
+    it('returns null when events.jsonl is entirely malformed', async () => {
         writeSession('sess-bad', 'not json\n{also not\nbroken}');
-        expect(parseNativeSessionState('sess-bad', { sessionStateDir: tmpDir })).toBeNull();
+        expect(await parseNativeSessionState('sess-bad', { sessionStateDir: tmpDir })).toBeNull();
     });
 
-    it('returns null for an empty events.jsonl', () => {
+    it('returns null for an empty events.jsonl', async () => {
         writeSession('sess-empty', '');
-        expect(parseNativeSessionState('sess-empty', { sessionStateDir: tmpDir })).toBeNull();
+        expect(await parseNativeSessionState('sess-empty', { sessionStateDir: tmpDir })).toBeNull();
     });
 
-    it('skips individual malformed lines but keeps usable turns', () => {
+    it('skips individual malformed lines but keeps usable turns', async () => {
         const jsonl = [
             'this line is corrupt',
             event('user.message', { content: 'hello' }),
             '{ broken json',
         ].join('\n');
         writeSession('sess-partial', jsonl);
-        const turns = parseNativeSessionState('sess-partial', { sessionStateDir: tmpDir });
+        const turns = await parseNativeSessionState('sess-partial', { sessionStateDir: tmpDir });
         expect(turns).not.toBeNull();
         expect(turns).toHaveLength(1);
         expect(turns![0].content).toBe('hello');
     });
 
-    it('rejects unsafe session ids (path traversal) without reading the filesystem', () => {
-        expect(parseNativeSessionState('../escape', { sessionStateDir: tmpDir })).toBeNull();
-        expect(parseNativeSessionState('a/b', { sessionStateDir: tmpDir })).toBeNull();
-        expect(parseNativeSessionState('', { sessionStateDir: tmpDir })).toBeNull();
+    it('rejects unsafe session ids (path traversal) without reading the filesystem', async () => {
+        expect(await parseNativeSessionState('../escape', { sessionStateDir: tmpDir })).toBeNull();
+        expect(await parseNativeSessionState('a/b', { sessionStateDir: tmpDir })).toBeNull();
+        expect(await parseNativeSessionState('', { sessionStateDir: tmpDir })).toBeNull();
     });
 });
 
 describe('reconstructTurns', () => {
-    it('synthesizes an assistant turn when a tool runs before any message', () => {
+    it('synthesizes an assistant turn when a tool runs before any message', async () => {
         const jsonl = [
             event('tool.execution_start', { toolCallId: 'c1', toolName: 'bash', arguments: { command: 'ls' } }),
             event('tool.execution_complete', { toolCallId: 'c1', success: true, result: { content: 'done' } }),
         ].join('\n');
-        const turns = reconstructTurns(jsonl);
+        const turns = await reconstructTurns(jsonl);
         expect(turns).not.toBeNull();
         expect(turns).toHaveLength(1);
         expect(turns![0].role).toBe('assistant');
         expect(turns![0].toolCalls?.[0].result).toBe('done');
     });
 
-    it('coalesces consecutive assistant messages sharing a turnId', () => {
+    it('coalesces consecutive assistant messages sharing a turnId', async () => {
         const jsonl = [
             event('assistant.message', { content: 'part one', model: 'gpt-5.5', turnId: '0' }),
             event('assistant.message', { content: 'part two', turnId: '0' }),
         ].join('\n');
-        const turns = reconstructTurns(jsonl);
+        const turns = await reconstructTurns(jsonl);
         expect(turns).toHaveLength(1);
         expect(turns![0].content).toBe('part one\n\npart two');
     });

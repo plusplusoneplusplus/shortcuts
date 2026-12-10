@@ -251,6 +251,6 @@ export interface NativeSessionProvider {
     listSessions(
         scope: NativeSessionWorkspaceScope,
         options?: NativeCliSessionListOptions,
-    ): NativeCliSessionListResult & { limit: number; offset: number };
-    getSession(scope: NativeSessionWorkspaceScope, id: string): NativeCliSessionDetailResult;
+    ): Promise<NativeCliSessionListResult & { limit: number; offset: number }>;
+    getSession(scope: NativeSessionWorkspaceScope, id: string): Promise<NativeCliSessionDetailResult>;
 }

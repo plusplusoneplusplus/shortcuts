@@ -1,0 +1,24 @@
+{"timestamp":"2026-06-13T11:00:00.000Z","type":"session_meta","payload":{"id":"codex-a","cwd":"/repo","timestamp":"2026-06-13T10:59:00.000Z","git":{"branch":"main"}}}
+{"timestamp":"2026-06-13T11:00:01.000Z","type":"turn_context","payload":{"model":"gpt-5.1-codex"}}
+{"timestamp":"2026-06-13T11:00:02.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Fix the bug"}]}}
+{"timestamp":"2026-06-13T11:00:02.500Z","type":"event_msg","payload":{"type":"user_message","message":"Fix the bug","images":["data:image/png;base64,QQ==","https://not-data",{"source":{"media_type":"image/webp","data":"WW"}},5],"local_images":["/tmp/a.png","  ",3]}}
+{"timestamp":"2026-06-13T11:00:03.000Z","type":"response_item","payload":{"type":"reasoning","summary":[{"type":"summary_text","text":"Looking at code"}],"encrypted_content":"zzz"}}
+{"timestamp":"2026-06-13T11:00:04.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","call_id":"call-1","arguments":"{\"command\":[\"ls\"],\"n\":1.0}"}}
+{"timestamp":"2026-06-13T11:00:05.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call-1","output":{"output":"a.ts","metadata":{"exit_code":0,"x":1.5,"y":1e+21,"z":1e-7,"w":0,"big":12345678901234567000,"s":"q\"\\\u0001 é"}}}}
+{"timestamp":"2026-06-13T11:00:06.000Z","type":"response_item","payload":{"type":"function_call","name":"apply_patch","id":"call-2","arguments":"not json {"}}
+{"timestamp":"2026-06-13T11:00:07.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call-2","status":"failed","output":"patch failed"}}
+{"timestamp":"2026-06-13T11:00:08.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done."},{"type":"reasoning","thinking":"inline thought"}]}}
+{"type":"response_item","payload":{"type":"function_call","arguments":"{}"}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"unknown","output":"x"}}
+{"type":"response_item"}
+{"type":"event_msg","payload":{"type":"user_message","message":"Second ask"}}
+{"type":"event_msg","payload":{"type":"user_message","images":["data:image/png;base64,ZZ"]}}
+{"type":"event_msg","payload":{"type":"user_message","message":""}}
+{"type":"response_item","payload":{"type":"reasoning","encrypted_content":"only-encrypted"}}
+{"type":"response_item","payload":{"type":"reasoning","summary":[{"type":"reasoning","thinking":"thinking path"}]}}
+{"type":"response_item","payload":{"type":"function_call","call_id":"call-3","name":"x","arguments":{"already":"object"}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"call-3","is_error":true}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[]}}
+{"type":"response_item","payload":{"type":"message","role":"system","content":"sys"}}
+{"type":"turn_context","payload":{}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":"string content"}}

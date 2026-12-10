@@ -23,4 +23,5 @@ mod repo_files;
 mod sqlite;
 mod task;
 mod teams;
+mod transcripts;
 mod watch;

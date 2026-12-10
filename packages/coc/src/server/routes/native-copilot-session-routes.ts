@@ -113,7 +113,7 @@ export function registerNativeCopilotSessionRoutes(ctx: NativeCopilotSessionRout
             if (!workspace) { return; }
 
             const sessionId = decodeURIComponent(match![2]);
-            const result = service.getSession(await buildScope(workspace), sessionId);
+            const result = await service.getSession(await buildScope(workspace), sessionId);
             if (!result.available) {
                 sendJSON(res, 200, { enabled: true, available: false, reason: result.reason });
                 return;
@@ -148,7 +148,7 @@ export function registerNativeCopilotSessionRoutes(ctx: NativeCopilotSessionRout
                         return { processId: existing, created: false };
                     }
                     // Any native session may be imported into any workspace.
-                    const result = service.getSession({ matchAll: true }, sessionId);
+                    const result = await service.getSession({ matchAll: true }, sessionId);
                     if (!result.available) {
                         throw new APIError(503, `Native Copilot session store unavailable: ${result.reason}`, result.reason);
                     }

@@ -166,31 +166,31 @@ describe('NativeCopilotSessionService', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
-    it('returns db-missing when the native store does not exist', () => {
+    it('returns db-missing when the native store does not exist', async () => {
         const service = new NativeCopilotSessionService({ dbPath });
         const result = service.listSessions({ rootPath: tmpDir });
         expect(result).toMatchObject({ available: false, reason: 'db-missing' });
     });
 
-    it('returns db-invalid for a non-SQLite file', () => {
+    it('returns db-invalid for a non-SQLite file', async () => {
         fs.writeFileSync(dbPath, 'not a sqlite database at all');
         const service = new NativeCopilotSessionService({ dbPath });
         const result = service.listSessions({ rootPath: tmpDir });
         expect(result).toMatchObject({ available: false, reason: 'db-invalid' });
     });
 
-    it('returns db-invalid when the schema lacks required tables', () => {
+    it('returns db-invalid when the schema lacks required tables', async () => {
         const db = new DatabaseConstructor(dbPath);
         db.exec('CREATE TABLE unrelated (id INTEGER PRIMARY KEY)');
         db.close();
         const service = new NativeCopilotSessionService({ dbPath });
         const result = service.listSessions({ rootPath: tmpDir });
         expect(result).toMatchObject({ available: false, reason: 'db-invalid' });
-        const detail = service.getSession({ rootPath: tmpDir }, 'anything');
+        const detail = await service.getSession({ rootPath: tmpDir }, 'anything');
         expect(detail).toMatchObject({ available: false, reason: 'db-invalid' });
     });
 
-    it('filters sessions to the workspace by cwd and repository across two synthetic repos', () => {
+    it('filters sessions to the workspace by cwd and repository across two synthetic repos', async () => {
         const wsRoot = path.join(tmpDir, 'repo-a');
         const otherRoot = path.join(tmpDir, 'repo-b');
         createFixtureDb(dbPath, [
@@ -208,7 +208,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('sorts by updated_at descending and reports turn counts', () => {
+    it('sorts by updated_at descending and reports turn counts', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(
             dbPath,
@@ -231,7 +231,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('paginates with limit/offset and reports the full total', () => {
+    it('paginates with limit/offset and reports the full total', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         const sessions = Array.from({ length: 5 }, (_, i) => ({
             id: `s-${i}`,
@@ -250,7 +250,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('excludes sessions tracked as CoC processes and reports deduplicatedCount', () => {
+    it('excludes sessions tracked as CoC processes and reports deduplicatedCount', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(dbPath, [
             { id: 'native-only-a', cwd: wsRoot, updatedAt: '2026-06-04T00:00:00.000Z' },
@@ -270,7 +270,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('reports deduplicatedCount of zero when no exclusion set is provided', () => {
+    it('reports deduplicatedCount of zero when no exclusion set is provided', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(dbPath, [{ id: 'only', cwd: wsRoot }]);
         const service = new NativeCopilotSessionService({ dbPath });
@@ -281,7 +281,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('hides background-job sessions (title summarization) and reports backgroundJobCount', () => {
+    it('hides background-job sessions (title summarization) and reports backgroundJobCount', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(
             dbPath,
@@ -304,7 +304,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('hides background-job sessions detected from summary when no flat turns exist', () => {
+    it('hides background-job sessions detected from summary when no flat turns exist', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(
             dbPath,
@@ -329,7 +329,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('includes background-job sessions when includeBackgroundJobs is set', () => {
+    it('includes background-job sessions when includeBackgroundJobs is set', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(
             dbPath,
@@ -351,7 +351,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('includes summary-only background-job sessions when includeBackgroundJobs is set', () => {
+    it('includes summary-only background-job sessions when includeBackgroundJobs is set', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(dbPath, [
             { id: 'real', cwd: wsRoot, updatedAt: '2026-06-03T00:00:00.000Z' },
@@ -371,7 +371,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('only treats the first turn as a background-job signal', () => {
+    it('only treats the first turn as a background-job signal', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(
             dbPath,
@@ -390,7 +390,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('does not use the summary fallback when a real first flat turn exists', () => {
+    it('does not use the summary fallback when a real first flat turn exists', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(
             dbPath,
@@ -410,7 +410,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('finds text hits through search_index with snippets, and supports combined filters', () => {
+    it('finds text hits through search_index with snippets, and supports combined filters', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(
             dbPath,
@@ -449,7 +449,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('filters by partial session id and date range', () => {
+    it('filters by partial session id and date range', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(dbPath, [
             { id: 'abc-123', cwd: wsRoot, updatedAt: '2026-06-02T00:00:00.000Z' },
@@ -467,7 +467,7 @@ describe('NativeCopilotSessionService', () => {
         expect(byUpper.available && byUpper.items.map(i => i.id)).toEqual(['abc-123']);
     });
 
-    it('treats hostile filter input as data, never as SQL or FTS syntax', () => {
+    it('treats hostile filter input as data, never as SQL or FTS syntax', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(
             dbPath,
@@ -494,7 +494,7 @@ describe('NativeCopilotSessionService', () => {
         expect(after.available && after.items.map(i => i.id)).toEqual(['safe']);
     });
 
-    it('reports text search unavailable when search_index is absent', () => {
+    it('reports text search unavailable when search_index is absent', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(dbPath, [{ id: 's1', cwd: wsRoot, updatedAt: '2026-06-02T00:00:00.000Z' }], [], { searchIndex: false });
         const service = new NativeCopilotSessionService({ dbPath });
@@ -510,7 +510,7 @@ describe('NativeCopilotSessionService', () => {
         }
     });
 
-    it('returns ordered turns, empty assistant responses, and index diagnostics on detail reads', () => {
+    it('returns ordered turns, empty assistant responses, and index diagnostics on detail reads', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(
             dbPath,
@@ -522,7 +522,7 @@ describe('NativeCopilotSessionService', () => {
             ],
         );
         const service = new NativeCopilotSessionService({ dbPath });
-        const result = service.getSession({ rootPath: wsRoot }, 'detail-1');
+        const result = await service.getSession({ rootPath: wsRoot }, 'detail-1');
         expect(result.available).toBe(true);
         if (!result.available || !result.session) throw new Error('expected session');
         const session = result.session;
@@ -538,15 +538,15 @@ describe('NativeCopilotSessionService', () => {
         expect(session.turns[2].searchIndexChars).toBeNull();
     });
 
-    it('hides sessions from other workspaces on detail reads', () => {
+    it('hides sessions from other workspaces on detail reads', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(dbPath, [{ id: 'foreign', cwd: path.join(tmpDir, 'elsewhere') }]);
         const service = new NativeCopilotSessionService({ dbPath });
-        const result = service.getSession({ rootPath: wsRoot }, 'foreign');
+        const result = await service.getSession({ rootPath: wsRoot }, 'foreign');
         expect(result).toMatchObject({ available: true, session: null });
     });
 
-    it('uses the rich session-state transcript for conversation when the parser yields turns', () => {
+    it('uses the rich session-state transcript for conversation when the parser yields turns', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(
             dbPath,
@@ -569,8 +569,8 @@ describe('NativeCopilotSessionService', () => {
                 ],
             },
         ];
-        const service = new NativeCopilotSessionService({ dbPath, parseSessionState: () => richConversation });
-        const result = service.getSession({ rootPath: wsRoot }, 'rich-1');
+        const service = new NativeCopilotSessionService({ dbPath, parseSessionState: async () => richConversation });
+        const result = await service.getSession({ rootPath: wsRoot }, 'rich-1');
         expect(result.available).toBe(true);
         if (!result.available || !result.session) throw new Error('expected session');
         // Flat DB turns are still surfaced for diagnostics…
@@ -580,7 +580,7 @@ describe('NativeCopilotSessionService', () => {
         expect(result.session.conversation[1].toolCalls?.[0].toolName).toBe('bash');
     });
 
-    it('falls back to text-only turns mapped from the DB when the rich log is absent', () => {
+    it('falls back to text-only turns mapped from the DB when the rich log is absent', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(
             dbPath,
@@ -594,8 +594,8 @@ describe('NativeCopilotSessionService', () => {
             ],
         );
         // parseSessionState returns null → service maps the flat DB turns.
-        const service = new NativeCopilotSessionService({ dbPath, parseSessionState: () => null });
-        const result = service.getSession({ rootPath: wsRoot }, 'fb-1');
+        const service = new NativeCopilotSessionService({ dbPath, parseSessionState: async () => null });
+        const result = await service.getSession({ rootPath: wsRoot }, 'fb-1');
         expect(result.available).toBe(true);
         if (!result.available || !result.session) throw new Error('expected session');
         const conversation = result.session.conversation;
@@ -610,17 +610,17 @@ describe('NativeCopilotSessionService', () => {
         expect(conversation[0].timestamp).toBe('2026-06-01T00:00:00.000Z');
     });
 
-    it('returns an empty conversation when a session has no turns and no rich log', () => {
+    it('returns an empty conversation when a session has no turns and no rich log', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(dbPath, [{ id: 'empty-1', cwd: wsRoot }]);
-        const service = new NativeCopilotSessionService({ dbPath, parseSessionState: () => null });
-        const result = service.getSession({ rootPath: wsRoot }, 'empty-1');
+        const service = new NativeCopilotSessionService({ dbPath, parseSessionState: async () => null });
+        const result = await service.getSession({ rootPath: wsRoot }, 'empty-1');
         expect(result.available).toBe(true);
         if (!result.available || !result.session) throw new Error('expected session');
         expect(result.session.conversation).toEqual([]);
     });
 
-    it('reads the real events.jsonl via sessionStateDir, with structured tool calls', () => {
+    it('reads the real events.jsonl via sessionStateDir, with structured tool calls', async () => {
         const wsRoot = path.join(tmpDir, 'ws');
         createFixtureDb(
             dbPath,
@@ -640,7 +640,7 @@ describe('NativeCopilotSessionService', () => {
         fs.writeFileSync(path.join(stateDir, 'e2e-1', 'events.jsonl'), events);
 
         const service = new NativeCopilotSessionService({ dbPath, sessionStateDir: stateDir });
-        const result = service.getSession({ rootPath: wsRoot }, 'e2e-1');
+        const result = await service.getSession({ rootPath: wsRoot }, 'e2e-1');
         expect(result.available).toBe(true);
         if (!result.available || !result.session) throw new Error('expected session');
         const conversation = result.session.conversation;
@@ -654,7 +654,7 @@ describe('NativeCopilotSessionService', () => {
 });
 
 describe('native session matching helpers', () => {
-    it('matches repository case-insensitively and cwd by normalized prefix', () => {
+    it('matches repository case-insensitively and cwd by normalized prefix', async () => {
         expect(sessionMatchesWorkspace({ repository: 'Owner/Repo', cwd: null }, { repository: 'owner/repo' })).toBe(true);
         expect(sessionMatchesWorkspace({ repository: 'owner/other', cwd: null }, { repository: 'owner/repo' })).toBe(false);
         expect(sessionMatchesWorkspace({ repository: null, cwd: '/a/b/c' }, { rootPath: '/a/b' })).toBe(true);
@@ -664,7 +664,7 @@ describe('native session matching helpers', () => {
         expect(sessionMatchesWorkspace({ repository: 'o/r', cwd: '/x' }, {})).toBe(false);
     });
 
-    it('builds literal-quoted FTS match expressions', () => {
+    it('builds literal-quoted FTS match expressions', async () => {
         expect(buildFtsMatchExpression('hello world')).toBe('"hello" "world"');
         expect(buildFtsMatchExpression('say "hi"')).toBe('"say" """hi"""');
         expect(buildFtsMatchExpression('   ')).toBeNull();

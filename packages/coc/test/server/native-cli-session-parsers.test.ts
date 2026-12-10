@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import {
-    parseClaudeTranscript,
-    parseCodexRollout,
-} from '../../src/server/native-copilot-sessions/cli-session-parsers';
+import { parseClaudeTranscript, parseCodexRollout } from '../support/native-transcripts';
 
 function line(value: unknown): string {
     return JSON.stringify(value);
 }
 
 describe('parseClaudeTranscript', () => {
-    it('reconstructs user, assistant, thinking, image, and completed tool turns', () => {
+    it('reconstructs user, assistant, thinking, image, and completed tool turns', async () => {
         const raw = [
             line({
                 type: 'user',
@@ -54,7 +51,7 @@ describe('parseClaudeTranscript', () => {
             }),
         ].join('\n');
 
-        const turns = parseClaudeTranscript(raw);
+        const turns = await parseClaudeTranscript(raw);
 
         expect(turns).not.toBeNull();
         expect(turns).toHaveLength(2);
@@ -78,7 +75,7 @@ describe('parseClaudeTranscript', () => {
         expect(turns![1].timeline.map(item => item.type)).toEqual(['content', 'tool-start', 'tool-complete']);
     });
 
-    it('marks correlated tool_result errors as failed', () => {
+    it('marks correlated tool_result errors as failed', async () => {
         const raw = [
             line({
                 type: 'assistant',
@@ -98,7 +95,7 @@ describe('parseClaudeTranscript', () => {
             }),
         ].join('\n');
 
-        const turns = parseClaudeTranscript(raw);
+        const turns = await parseClaudeTranscript(raw);
 
         expect(turns).not.toBeNull();
         expect(turns![0].toolCalls?.[0]).toMatchObject({
@@ -108,7 +105,7 @@ describe('parseClaudeTranscript', () => {
         expect(turns![0].timeline.map(item => item.type)).toEqual(['tool-start', 'tool-failed']);
     });
 
-    it('skips malformed and missing-correlation lines while preserving partial content', () => {
+    it('skips malformed and missing-correlation lines while preserving partial content', async () => {
         const raw = [
             '{bad json',
             line({
@@ -123,7 +120,7 @@ describe('parseClaudeTranscript', () => {
             }),
         ].join('\n');
 
-        const turns = parseClaudeTranscript(raw);
+        const turns = await parseClaudeTranscript(raw);
 
         expect(turns).not.toBeNull();
         expect(turns).toHaveLength(1);
@@ -131,13 +128,13 @@ describe('parseClaudeTranscript', () => {
         expect(turns![0].toolCalls).toBeUndefined();
     });
 
-    it('returns null for logs without usable turns', () => {
-        expect(parseClaudeTranscript('not-json\n{"type":"summary","sessionId":"s"}')).toBeNull();
+    it('returns null for logs without usable turns', async () => {
+        expect(await parseClaudeTranscript('not-json\n{"type":"summary","sessionId":"s"}')).toBeNull();
     });
 });
 
 describe('parseCodexRollout', () => {
-    it('reconstructs user, assistant, reasoning, and completed tool turns', () => {
+    it('reconstructs user, assistant, reasoning, and completed tool turns', async () => {
         const raw = [
             line({
                 timestamp: '2026-06-13T11:00:00.000Z',
@@ -176,7 +173,7 @@ describe('parseCodexRollout', () => {
             }),
         ].join('\n');
 
-        const turns = parseCodexRollout(raw);
+        const turns = await parseCodexRollout(raw);
 
         expect(turns).not.toBeNull();
         expect(turns).toHaveLength(3);
@@ -193,7 +190,7 @@ describe('parseCodexRollout', () => {
         expect(turns![2].timeline.map(item => item.type)).toEqual(['content', 'tool-start', 'tool-complete']);
     });
 
-    it('captures base64 user images when Codex stores image blocks inline', () => {
+    it('captures base64 user images when Codex stores image blocks inline', async () => {
         const raw = line({
             timestamp: '2026-06-13T11:00:02.000Z',
             type: 'response_item',
@@ -207,13 +204,13 @@ describe('parseCodexRollout', () => {
             },
         });
 
-        const turns = parseCodexRollout(raw);
+        const turns = await parseCodexRollout(raw);
 
         expect(turns).not.toBeNull();
         expect(turns![0].images).toEqual(['data:image/jpeg;base64,xyz']);
     });
 
-    it('captures Codex user_message event image metadata without duplicating the user turn', () => {
+    it('captures Codex user_message event image metadata without duplicating the user turn', async () => {
         const raw = [
             line({
                 timestamp: '2026-06-13T11:00:02.000Z',
@@ -237,7 +234,7 @@ describe('parseCodexRollout', () => {
             }),
         ].join('\n');
 
-        const turns = parseCodexRollout(raw);
+        const turns = await parseCodexRollout(raw);
 
         expect(turns).not.toBeNull();
         expect(turns).toHaveLength(1);
@@ -246,7 +243,7 @@ describe('parseCodexRollout', () => {
         expect(turns![0].content).toContain('Attached local image: `/tmp/codex-attach/image.png`');
     });
 
-    it('marks failed function_call_output records as failed', () => {
+    it('marks failed function_call_output records as failed', async () => {
         const raw = [
             line({
                 timestamp: '2026-06-13T11:00:05.000Z',
@@ -260,7 +257,7 @@ describe('parseCodexRollout', () => {
             }),
         ].join('\n');
 
-        const turns = parseCodexRollout(raw);
+        const turns = await parseCodexRollout(raw);
 
         expect(turns).not.toBeNull();
         expect(turns![0].toolCalls?.[0]).toMatchObject({
@@ -270,7 +267,7 @@ describe('parseCodexRollout', () => {
         expect(turns![0].timeline.map(item => item.type)).toEqual(['tool-start', 'tool-failed']);
     });
 
-    it('skips malformed and missing-correlation lines while preserving partial content', () => {
+    it('skips malformed and missing-correlation lines while preserving partial content', async () => {
         const raw = [
             'not-json',
             line({
@@ -285,7 +282,7 @@ describe('parseCodexRollout', () => {
             }),
         ].join('\n');
 
-        const turns = parseCodexRollout(raw);
+        const turns = await parseCodexRollout(raw);
 
         expect(turns).not.toBeNull();
         expect(turns).toHaveLength(1);
@@ -293,7 +290,7 @@ describe('parseCodexRollout', () => {
         expect(turns![0].toolCalls).toBeUndefined();
     });
 
-    it('returns null for logs without usable response items', () => {
-        expect(parseCodexRollout('bad\n{"type":"session_meta","payload":{"id":"s"}}')).toBeNull();
+    it('returns null for logs without usable response items', async () => {
+        expect(await parseCodexRollout('bad\n{"type":"session_meta","payload":{"id":"s"}}')).toBeNull();
     });
 });

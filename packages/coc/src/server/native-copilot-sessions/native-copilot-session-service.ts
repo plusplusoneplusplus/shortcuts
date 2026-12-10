@@ -192,12 +192,12 @@ export interface NativeCopilotSessionServiceOptions {
      * Injected by tests to exercise the rich and DB-fallback paths without
      * touching the filesystem.
      */
-    parseSessionState?: (sessionId: string) => ReconstructedConversationTurn[] | null;
+    parseSessionState?: (sessionId: string) => Promise<ReconstructedConversationTurn[] | null>;
 }
 
 export class NativeCopilotSessionService {
     private readonly dbPath: string;
-    private readonly parseSessionState: (sessionId: string) => ReconstructedConversationTurn[] | null;
+    private readonly parseSessionState: (sessionId: string) => Promise<ReconstructedConversationTurn[] | null>;
 
     constructor(options: NativeCopilotSessionServiceOptions = {}) {
         this.dbPath = options.dbPath ?? getDefaultNativeCopilotSessionDbPath();
@@ -317,10 +317,43 @@ export class NativeCopilotSessionService {
     }
 
     /** Read one native session with ordered turns, scoped to the workspace. */
-    getSession(
+    async getSession(
         scope: NativeSessionWorkspaceScope,
         sessionId: string,
-    ): NativeCopilotSessionDetailResult {
+    ): Promise<NativeCopilotSessionDetailResult> {
+        const read = this.readSessionRows(scope, sessionId);
+        if (!read.available || !read.found) {
+            return read.available ? { available: true, session: null } : read;
+        }
+        const { row, turns, turnRows } = read.found;
+        // Prefer the rich `session-state/<id>/events.jsonl` transcript, read
+        // off the event loop after the database is closed; fall back to
+        // text-only turns mapped from the flat DB rows when the state log is
+        // missing or unparseable. Read-only either way.
+        const conversation = (await this.parseSessionState(sessionId))
+            ?? buildFallbackConversation(turnRows);
+        const session: NativeCopilotSessionDetail = {
+            id: row.id,
+            repository: row.repository,
+            cwd: row.cwd,
+            hostType: row.host_type,
+            branch: row.branch,
+            summary: row.summary ?? '',
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+            turns,
+            conversation,
+        };
+        return { available: true, session };
+    }
+
+    /** The session row and its flat turns, read synchronously from the store. */
+    private readSessionRows(
+        scope: NativeSessionWorkspaceScope,
+        sessionId: string,
+    ):
+        | { available: true; found: { row: SessionRow; turns: NativeCopilotSessionTurn[]; turnRows: TurnRow[] } | null }
+        | Extract<NativeCopilotSessionDetailResult, { available: false }> {
         const opened = this.openReadOnly();
         if (!opened.ok) {
             return { available: false, reason: opened.reason };
@@ -334,7 +367,7 @@ export class NativeCopilotSessionService {
                 'SELECT id, cwd, repository, host_type, branch, summary, created_at, updated_at FROM sessions WHERE id = ?',
             ).get(sessionId) as SessionRow | undefined;
             if (!row || !sessionMatchesWorkspace(row, scope)) {
-                return { available: true, session: null };
+                return { available: true, found: null };
             }
 
             const turnRows = db.prepare(
@@ -361,25 +394,7 @@ export class NativeCopilotSessionService {
                 };
             });
 
-            // Prefer the rich `session-state/<id>/events.jsonl` transcript;
-            // fall back to text-only turns mapped from the flat DB rows when the
-            // state log is missing or unparseable. Read-only either way.
-            const conversation = this.parseSessionState(sessionId)
-                ?? buildFallbackConversation(turnRows);
-
-            const session: NativeCopilotSessionDetail = {
-                id: row.id,
-                repository: row.repository,
-                cwd: row.cwd,
-                hostType: row.host_type,
-                branch: row.branch,
-                summary: row.summary ?? '',
-                createdAt: row.created_at,
-                updatedAt: row.updated_at,
-                turns,
-                conversation,
-            };
-            return { available: true, session };
+            return { available: true, found: { row, turns, turnRows } };
         } catch {
             return { available: false, reason: 'db-invalid' };
         } finally {

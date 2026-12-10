@@ -19,7 +19,8 @@ rayon = "1"
 # `.order.json` is read back into the same bytes Node wrote with
 # `JSON.stringify(value, null, 2)`; a real JSON parser is the only way to keep
 # the malformed-file tolerance and the escaping rules identical.
-serde_json = "1"
+serde = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 # Already in the tree under grep-regex; a direct dependency because the
 # dangerous-command guard's rule set is plain regexes with no searcher around
 # them.
