@@ -8,6 +8,13 @@ manifest=packages/coc-native/rust/Cargo.toml
 rust=packages/coc-native/rust
 target="${GITHUB_WORKSPACE:-$PWD}/$rust/target"
 
+# Git Bash puts its own MSYS perl first on Windows, and vendored OpenSSL's
+# Configure cannot run under it (no Locale::Maketext::Simple). The steps this
+# script replaced ran in pwsh, which finds Strawberry Perl first; do the same.
+if [ "${RUNNER_OS:-}" = Windows ] && [ -x /c/Strawberry/perl/bin/perl.exe ]; then
+    export PATH="/c/Strawberry/perl/bin:$PATH"
+fi
+
 step() { echo "::endgroup::"; echo "::group::$*"; }
 echo "::group::Check formatting"
 cargo fmt --manifest-path "$manifest" --all -- --check
