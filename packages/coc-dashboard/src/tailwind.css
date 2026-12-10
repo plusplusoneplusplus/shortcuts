@@ -2159,8 +2159,9 @@
 
 .mermaid-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px 8px;
     padding: 6px 10px;
     border-bottom: 1px solid #e0e0e0;
     background: #f8f8f8;
@@ -2186,20 +2187,22 @@
     display: none !important;
 }
 
-/* Toolbar injected by useMermaid transformContainer */
+/* Toolbar injected by useMermaid transformContainer, inside .mermaid-header
+   so the title and the controls share one row (wraps on narrow widths). */
 .task-mermaid-toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    padding: 5px 10px;
-    border-bottom: 1px solid #e0e0e0;
-    background: #f3f3f3;
+    margin-left: auto;
     font-size: 11px;
+    font-weight: normal;
+    text-transform: none;
+    letter-spacing: normal;
 }
 
 .dark .task-mermaid-toolbar {
-    border-bottom-color: #3c3c3c;
-    background: #252526;
+    color: inherit;
 }
 
 .task-mermaid-btn {
@@ -2208,7 +2211,7 @@
     border-radius: 4px;
     font-size: 11px;
     cursor: pointer;
-    padding: 3px 8px;
+    padding: 1px 8px;
     line-height: 1.4;
     color: #1e1e1e;
     white-space: nowrap;
