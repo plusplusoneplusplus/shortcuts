@@ -19,6 +19,7 @@ For CoC, architecture, convention, or build/test/release work, load [coc-knowled
 - **Git:** never switch branches or detach HEAD. Preserve unrelated edits; destructive actions need explicit approval. Never `git add/commit` files under `.vscode/tasks`.
 - **Compatibility:** assume no backward compatibility unless asked. New in-development feature flags default off.
 - **Writes and links:** mutate work items through the workspace REST API, never JSON files. Saved-plan links use exact absolute paths, forward slashes, and angle-bracket destinations; preserve access checks.
+- **Package boundaries:** import other packages only through their package.json `exports`; never `/dist/`, `/src/` or relative paths into another package. `npm run lint:boundaries` fails on new violations; see [monorepo](.github/skills/coc-knowledge/references/monorepo.md#node-package-dependencies).
 - **Shared infrastructure:** use `createPatchDiffProvider`, Forge SSE, and `createProcessEventBus()`. Preserve transport and rendering contracts. Diff authentication stays in TypeScript; refresh/disposal revoke pending Rust results. Cancellation affects one request, never shared stores; clean up resources and preserve errors.
 - **Runtime:** never cache sessions or add `sendFollowUp`. Only client processes may stay warm, scoped by provider/workdir, with bounded idle lifetime and cleanup on failure/disposal. Codex compaction has no wall-clock deadline; unrelated deadlines stay bounded.
 - **Models:** task model > per-repo mode model > default model > CLI default.

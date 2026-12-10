@@ -105,8 +105,8 @@ jobs:
           submodules: recursive
       - uses: ./.github/actions/node-deps
       - run: npm run lint
-      - name: ESLint config guard tests
-        run: node --test scripts/eslint-config.test.mjs
+      - name: ESLint config and package boundary guard tests
+        run: node --test scripts/eslint-config.test.mjs scripts/check-package-boundaries.test.mjs
       - name: Run workflow policy tests
         run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/ci/changes.test.mjs
 

@@ -8,13 +8,16 @@ const http = require('node:http');
 const { buildSync } = require('esbuild');
 const { app, BrowserWindow, shell, webContents } = require('electron');
 const { SqliteProcessStore } = require('@plusplusoneplusplus/forge');
-const { CanvasStore } = require('@plusplusoneplusplus/coc/dist/server/canvas/canvas-store');
-const { CanvasExtensionHostRegistry } = require('@plusplusoneplusplus/coc/dist/server/canvas-extensions/host-registry');
-const { loadCanvasExtensionInstances } = require('@plusplusoneplusplus/coc/dist/server/canvas-extensions/instance-records');
-const { registerCanvasExtensionRoutes } = require('@plusplusoneplusplus/coc/dist/server/canvas-extensions/routes');
-const { createCanvasExtensionTools } = require('@plusplusoneplusplus/coc/dist/server/llm-tools/canvas-extension-tools');
-const { createCanvasUpdateNotifier } = require('@plusplusoneplusplus/coc/dist/server/canvas/canvas-update-notifier');
-const { createRouter } = require('@plusplusoneplusplus/coc/dist/server/shared/router');
+// Test harness: loads coc server internals from the built output by path; they
+// are not part of coc's public `exports`.
+const cocServerDist = path.join(__dirname, '..', '..', '..', 'coc', 'dist', 'server');
+const { CanvasStore } = require(path.join(cocServerDist, 'canvas/canvas-store'));
+const { CanvasExtensionHostRegistry } = require(path.join(cocServerDist, 'canvas-extensions/host-registry'));
+const { loadCanvasExtensionInstances } = require(path.join(cocServerDist, 'canvas-extensions/instance-records'));
+const { registerCanvasExtensionRoutes } = require(path.join(cocServerDist, 'canvas-extensions/routes'));
+const { createCanvasExtensionTools } = require(path.join(cocServerDist, 'llm-tools/canvas-extension-tools'));
+const { createCanvasUpdateNotifier } = require(path.join(cocServerDist, 'canvas/canvas-update-notifier'));
+const { createRouter } = require(path.join(cocServerDist, 'shared/router'));
 const dist = path.join(__dirname, '..', '..', 'dist');
 const { registerExtensionCanvasIpc, disposeExtensionCanvasIpc } = require(path.join(dist, 'extension-canvas-ipc.js'));
 const { installBrowserWebviewGuard, registerBrowserEmbedder } = require(path.join(dist, 'browser-webview-guard.js'));

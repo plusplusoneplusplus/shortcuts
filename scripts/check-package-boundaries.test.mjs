@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+import {
+    baselineObject,
+    compare,
+    extractSpecifiers,
+    isExported,
+    scan,
+    stripComments,
+} from './check-package-boundaries.mjs';
+
+const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+
+function write(root, rel, content) {
+    const file = join(root, rel);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+}
+
+function pkg(root, dir, json) {
+    write(root, `packages/${dir}/package.json`, JSON.stringify(json));
+}
+
+function fixture() {
+    const root = mkdtempSync(join(tmpdir(), 'boundaries-'));
+    pkg(root, 'core', { name: '@plusplusoneplusplus/core', exports: { '.': './dist/index.js', './util': './dist/util.js', './features/*': './dist/features/*.js' } });
+    pkg(root, 'app', { name: '@plusplusoneplusplus/app' });
+    pkg(root, 'coc', { name: '@plusplusoneplusplus/coc' });
+    pkg(root, 'coc-client', { name: '@plusplusoneplusplus/coc-client' });
+    pkg(root, 'sub', { name: '@plusplusoneplusplus/sub' });
+    write(root, '.gitmodules', '[submodule "packages/sub"]\n\tpath = packages/sub\n\turl = https://example.invalid/sub.git\n');
+    return root;
+}
+
+test('stripComments drops comments but keeps strings that look like comments', () => {
+    const src = "const u = 'https://x'; // require('a')\n/* import b from 'b' */ const t = `//`;";
+    const out = stripComments(src);
+    assert.ok(out.includes("'https://x'"));
+    assert.ok(out.includes('`//`'));
+    assert.ok(!out.includes("require('a')"));
+    assert.ok(!out.includes("from 'b'"));
+});
+
+test('extractSpecifiers finds every import form', () => {
+    const src = [
+        "import a from 'a';",
+        "import type { B } from 'b';",
+        "export * from 'c';",
+        "import 'd';",
+        "const e = await import('e');",
+        "const f = require('f');",
+        "vi.mock('g', () => ({}));",
+        "require.resolve('h/package.json');",
+        "import {\n  x,\n  y,\n} from 'i';",
+        "// import z from 'not-me';",
+    ].join('\n');
+    assert.deepEqual(extractSpecifiers(src).sort(), ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h/package.json', 'i']);
+});
+
+test('isExported honours exact keys, patterns and packages without exports', () => {
+    const exportsField = { '.': './i.js', './util': './u.js', './features/*': './f/*.js' };
+    assert.equal(isExported(exportsField, '.'), true);
+    assert.equal(isExported(exportsField, './util'), true);
+    assert.equal(isExported(exportsField, './features/a'), true);
+    assert.equal(isExported(exportsField, './internal'), false);
+    assert.equal(isExported(null, '.'), true);
+    assert.equal(isExported(null, './anything'), false);
+    assert.equal(isExported(null, './package.json'), true);
+    assert.equal(isExported('./index.js', '.'), true);
+});
+
+test('scan reports each kind of boundary violation', (t) => {
+    const root = fixture();
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    write(root, 'packages/app/src/ok.ts', [
+        "import { a } from '@plusplusoneplusplus/core';",
+        "import { u } from '@plusplusoneplusplus/core/util';",
+        "import { f } from '@plusplusoneplusplus/core/features/one';",
+        "import pkgJson from '@plusplusoneplusplus/core/package.json';",
+        "import { local } from './local';",
+        "import x from 'some-external/deep/path';",
+    ].join('\n'));
+    write(root, 'packages/app/src/bad.ts', [
+        "import { a } from '@plusplusoneplusplus/core/dist/index';",
+        "import { b } from '@plusplusoneplusplus/core/src/b';",
+        "import { c } from '@plusplusoneplusplus/core/internal';",
+        "import { d } from '../../core/src/d';",
+    ].join('\n'));
+    write(root, 'packages/coc/src/server/spa/client/view.tsx', [
+        "import { api } from '@plusplusoneplusplus/coc-client';",
+        "import { helper } from './helper';",
+        "import { core } from '@plusplusoneplusplus/core';",
+        "import { types } from '../../tasks/task-types';",
+    ].join('\n'));
+    write(root, 'packages/coc/src/server/spa/index.ts', "import { t } from '../tasks/task-types';\n");
+    write(root, 'packages/app/dist/skip.js', "require('@plusplusoneplusplus/core/dist/x');\n");
+    write(root, 'packages/sub/src/skip.ts', "import x from '../../core/src/x';\n");
+
+    const keys = [...scan(root).keys()].sort();
+    assert.deepEqual(keys, [
+        'dist-or-src packages/app/src/bad.ts -> @plusplusoneplusplus/core/dist/index',
+        'dist-or-src packages/app/src/bad.ts -> @plusplusoneplusplus/core/src/b',
+        'relative-cross-package packages/app/src/bad.ts -> ../../core/src/d',
+        'spa-imports-server packages/coc/src/server/spa/client/view.tsx -> ../../tasks/task-types',
+        'spa-node-package packages/coc/src/server/spa/client/view.tsx -> @plusplusoneplusplus/core',
+        'unexported-subpath packages/app/src/bad.ts -> @plusplusoneplusplus/core/internal',
+    ]);
+});
+
+test('compare fails only on violations beyond the baseline', () => {
+    const current = new Map([['rule a -> x', 2], ['rule b -> y', 1]]);
+    assert.deepEqual(compare(current, { 'rule a -> x': 2, 'rule b -> y': 1 }), { added: [], removed: [] });
+    assert.deepEqual(compare(current, { 'rule a -> x': 1 }), { added: ['rule a -> x', 'rule b -> y'], removed: [] });
+    assert.deepEqual(compare(new Map(), { 'rule a -> x': 1 }), { added: [], removed: ['rule a -> x'] });
+    assert.deepEqual(baselineObject(current).violations, { 'rule a -> x': 2, 'rule b -> y': 1 });
+});
+
+test('the repository has no violations beyond its baseline', () => {
+    const baseline = JSON.parse(readFileSync(join(repoRoot, 'scripts', 'package-boundaries-baseline.json'), 'utf8')).violations;
+    const { added } = compare(scan(repoRoot), baseline);
+    assert.deepEqual(added, []);
+});
+
+test('coc-desktop starts coc and coccontainer through their public exports', () => {
+    const keys = [...scan(repoRoot).keys()];
+    const desktopSrc = keys.filter((k) => k.includes(' packages/coc-desktop/src/'));
+    assert.deepEqual(desktopSrc, []);
+    for (const name of ['coc', 'coccontainer']) {
+        const json = JSON.parse(readFileSync(join(repoRoot, 'packages', name, 'package.json'), 'utf8'));
+        assert.ok(json.exports['./server'], `${name} exports ./server`);
+        assert.ok(json.exports['./config'], `${name} exports ./config`);
+    }
+});
