@@ -39,9 +39,10 @@ function transformContainer(container: HTMLElement): void {
 
     container.setAttribute('data-mermaid-transformed', '1');
 
+    // Controls sit on the header's right so title and toolbar share one row.
     const header = container.querySelector('.mermaid-header');
     if (header) {
-        header.insertAdjacentHTML('afterend', buildToolbarHTML());
+        header.insertAdjacentHTML('beforeend', buildToolbarHTML());
     }
 
     contentDiv.innerHTML =
