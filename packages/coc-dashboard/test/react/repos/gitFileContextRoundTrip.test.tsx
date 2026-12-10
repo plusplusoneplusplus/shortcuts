@@ -297,10 +297,4 @@ describe('changed-files sidebar → follow-up composer', () => {
         expect(drag('src/index.ts').types).toEqual([]);
     });
 
-    it('disables the producer with the context feature off', async () => {
-        flags.enabled = false;
-        await setup();
-        expect(document.querySelector('[data-file-path="src/index.ts"]')!.getAttribute('draggable')).toBe('false');
-        expect(drag('src/index.ts').types).toEqual([]);
-    });
 });

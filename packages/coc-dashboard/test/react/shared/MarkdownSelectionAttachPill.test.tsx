@@ -176,10 +176,4 @@ describe('MarkdownSelectionAttachPill', () => {
         expect(remote).toHaveBeenCalledWith(expect.objectContaining({ sourceWorkspaceId: 'ws-1', range: { start: 7, end: 7 }, snippet: 'Users' }));
     });
 
-    it('stays hidden while session-context attachments are off', () => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: false });
-        render(<Preview />);
-        select(rangeOf(text(line(3)), 0, text(line(3)), 5));
-        expect(pill()).toBeNull();
-    });
 });

@@ -38,7 +38,7 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         cron: { enabled: false },
         excalidraw: { enabled: false },
         mcpOauth: { enabled: false },
-        features: { focusedDiff: false, autoMemoryPromotion: false, gitCommitLookup: false, sessionContextAttachments: false, commitChatLens: false, ralphMultiAgentGrill: false },
+        features: { focusedDiff: false, autoMemoryPromotion: false, gitCommitLookup: false, commitChatLens: false, ralphMultiAgentGrill: false },
         memoryPromotion: { enabled: false },
         defaultModels: {},
         ...overrides,
@@ -98,7 +98,7 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.mcpOauthEnabled).toBe(false);
         expect(result.features.focusedDiffEnabled).toBe(false);
         expect(result.features).not.toHaveProperty('gitCrossCloneCherryPickEnabled');
-        expect(result.features.sessionContextAttachmentsEnabled).toBe(false);
+        expect(result.features).not.toHaveProperty('sessionContextAttachmentsEnabled');
         expect(result.features.commitChatLensEnabled).toBe(false);
         expect(result.features.autoAgentProviderRoutingEnabled).toBe(false);
         expect(result.features.ralphMultiAgentGrillEnabled).toBe(false);
@@ -192,7 +192,6 @@ describe('buildRuntimeDashboardConfig', () => {
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
-                sessionContextAttachments: false,
                 gitWorktreeExecution: true,
             },
         } as any);
@@ -207,7 +206,6 @@ describe('buildRuntimeDashboardConfig', () => {
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
-                sessionContextAttachments: false,
                 autoAgentProviderRouting: true,
             },
         } as any);
@@ -222,7 +220,6 @@ describe('buildRuntimeDashboardConfig', () => {
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
-                sessionContextAttachments: false,
                 ralphMultiAgentGrill: true,
             },
         } as any);
@@ -250,7 +247,6 @@ describe('buildRuntimeDashboardConfig', () => {
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
-                sessionContextAttachments: false,
                 autoAgentProviderRouting: true,
             },
         } as any);
@@ -323,19 +319,6 @@ describe('buildRuntimeDashboardConfig', () => {
         const svc = createMockRuntimeConfigService({ effortLevels: { enabled: false } } as any);
         const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
         expect(result.features.effortLevelsEnabled).toBe(false);
-    });
-
-    it('reflects features.sessionContextAttachments = true from config', () => {
-        const svc = createMockRuntimeConfigService({
-            features: {
-                focusedDiff: false,
-                autoMemoryPromotion: false,
-                gitCommitLookup: false,
-                sessionContextAttachments: true,
-            },
-        } as any);
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.sessionContextAttachmentsEnabled).toBe(true);
     });
 
     it('uses serve.serverName for hostname when set', () => {
@@ -584,36 +567,6 @@ describe('AC-01 effortLevels.enabled live opt-out end-to-end', () => {
     });
 });
 
-describe('session context attachments feature flag', () => {
-    it('features.sessionContextAttachments defaults enabled and updates through runtime config service', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const os = await import('os');
-        const { RuntimeConfigService } = await import('../../../src/config/runtime-config-service');
-
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-session-context-'));
-        try {
-            const configPath = path.join(tmpDir, 'config.yaml');
-            const svc = new RuntimeConfigService({ configPath });
-
-            const before = buildRuntimeDashboardConfig(svc, 'test-host', '127.0.0.1');
-            expect(before.features.sessionContextAttachmentsEnabled).toBe(true);
-
-            const updateResult = await svc.updateConfig({ 'features.sessionContextAttachments': false });
-            expect(updateResult.config.features.sessionContextAttachments).toBe(false);
-
-            const after = buildRuntimeDashboardConfig(svc, 'test-host', '127.0.0.1');
-            expect(after.features.sessionContextAttachmentsEnabled).toBe(false);
-
-            const effect = updateResult.effects.find(e => e.field === 'features.sessionContextAttachments');
-            expect(effect).toBeDefined();
-            expect(effect!.runtime).toBe('live');
-        } finally {
-            fs.rmSync(tmpDir, { recursive: true, force: true });
-        }
-    });
-});
-
 describe('commit chat lens feature flag', () => {
     it('features.commitChatLens defaults enabled and updates through runtime config service', async () => {
         const fs = await import('fs');
@@ -816,13 +769,10 @@ describe('AC-08: live-classified route registration', () => {
         const { ADMIN_CONFIG_FIELDS } = await import('../../../src/server/admin/admin-config-fields');
         const excalidrawField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'excalidraw.enabled');
         const focusedDiffField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'features.focusedDiff');
-        const sessionContextField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'features.sessionContextAttachments');
         expect(excalidrawField).toBeDefined();
         expect(excalidrawField!.runtime).toBe('live');
         expect(focusedDiffField).toBeDefined();
         expect(focusedDiffField!.runtime).toBe('live');
-        expect(sessionContextField).toBeDefined();
-        expect(sessionContextField!.runtime).toBe('live');
     });
 
     it('terminal.enabled and cron.enabled are classified as restartRequired', async () => {

@@ -32,12 +32,12 @@ export type SentinelTodoMessageTarget = ReturnType<typeof captureSentinelTodoMes
 /** Read-only preparation shared by dialog open and explicit send. Callers abort on draft changes. */
 export async function resolveSentinelTodoMessageContext(
     target: SentinelTodoMessageTarget,
-    gates: { sentinelTodos: boolean; sessionContextAttachments: boolean },
+    gates: { sentinelTodos: boolean },
     signal: AbortSignal,
 ) {
     signal.throwIfAborted();
-    if (!gates.sentinelTodos || !gates.sessionContextAttachments) {
-        throw new Error('To-do context attachments must be enabled before messaging this Sentinel.');
+    if (!gates.sentinelTodos) {
+        throw new Error('Sentinel must be enabled before messaging it.');
     }
     const controller = new AbortController();
     const abort = () => controller.abort(signal.reason);

@@ -177,8 +177,11 @@ export interface RepoMentionContext {
     startIndex: number;
 }
 
-/** Characters that may appear in the partial `#repo-name` token being typed. */
-const REPO_MENTION_CHAR = /[a-zA-Z0-9_.-]/;
+/**
+ * Characters that may appear in the partial `#repo-name` token being typed.
+ * `@` lets the user narrow to a remote server (`#api@work`).
+ */
+const REPO_MENTION_CHAR = /[a-zA-Z0-9_.@-]/;
 
 /**
  * Determine whether the cursor is inside a `#repo-name` token, for the

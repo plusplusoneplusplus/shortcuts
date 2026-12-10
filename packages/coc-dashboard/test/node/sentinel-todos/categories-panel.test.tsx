@@ -58,7 +58,7 @@ beforeEach(() => {
     sockets.length = 0;
     Object.values(api).forEach(mock => mock.mockReset());
     applyRuntimeConfigPatch({ sentinelTodoCategoriesEnabled: true,
-        sentinelTodoExternalReferencesEnabled: false, sessionContextAttachmentsEnabled: false });
+        sentinelTodoExternalReferencesEnabled: false });
     sets = { 'ws-owner': { revision: 3, categories: [{ id: 'ui', name: 'Interface' }, { id: 'docs', name: 'Docs' }] },
         'ws-group': { revision: 0, categories: [] } };
     api.get.mockResolvedValue({ revision: 0, items: [] });
@@ -474,7 +474,7 @@ describe('moving items between categories', () => {
         render(<UnifiedTodoTab owner={owner} />);
         await waitFor(() => expect(rowIds(group('ui'))).toEqual(['work']));
         let dataTransfer = transfer();
-        fireEvent.dragStart(screen.getByTestId('sentinel-todo-move-grip-work'), { dataTransfer });
+        fireEvent.dragStart(screen.getByTestId('sentinel-todo-grip-work'), { dataTransfer });
         expect(dataTransfer.effectAllowed).toBe('copyMove');
         expect(fireEvent.dragOver(group('ui'), { dataTransfer })).toBe(true);
         expect(fireEvent.dragOver(group('docs'), { dataTransfer })).toBe(false);
@@ -484,7 +484,7 @@ describe('moving items between categories', () => {
         expect(api.update).toHaveBeenCalledWith('ws-owner', 'chat-a', 'work', { expectedRevision: 1, categoryId: 'docs' });
 
         dataTransfer = transfer();
-        fireEvent.dragStart(screen.getByTestId('sentinel-todo-move-grip-work'), { dataTransfer });
+        fireEvent.dragStart(screen.getByTestId('sentinel-todo-grip-work'), { dataTransfer });
         items = items.map(item => ({ ...item, revision: item.revision + 1 }));
         fireEvent.drop(group('ui'), { dataTransfer });
         expect(await screen.findByTestId('sentinel-todo-move-error')).toBeTruthy();
@@ -501,9 +501,8 @@ describe('moving items between categories', () => {
         items = [todo('work', { categoryId: 'ui' }), todo('finished', { categoryId: 'docs', status: 'done' })];
         render(<UnifiedTodoTab owner={owner} />);
         fireEvent.click(within(await screen.findByTestId('sentinel-todo-done-section')).getByRole('button', { name: 'Done (1)' }));
-        expect(screen.queryByTestId('sentinel-todo-move-grip-finished')).toBeNull();
         const dataTransfer = transfer();
-        fireEvent.dragStart(within(screen.getByTestId('sentinel-todo-row-finished')).getByRole('button', { name: 'Reopen finished as To do' }), { dataTransfer });
+        fireEvent.dragStart(screen.getByTestId('sentinel-todo-grip-finished'), { dataTransfer });
         fireEvent.drop(group('ui'), { dataTransfer });
         await waitFor(() => expect(rowIds(group('docs'))).toEqual(['finished']));
         expect(api.update).toHaveBeenCalledWith('ws-owner', 'chat-a', 'finished', { expectedRevision: 1, status: 'todo', statusReason: null });
@@ -564,6 +563,5 @@ describe('moving items between categories', () => {
         act(() => applyRuntimeConfigPatch({ sentinelTodoCategoriesEnabled: false }));
         selectWork();
         expect(within(screen.getByTestId('sentinel-todo-detail-work')).queryByLabelText('Category')).toBeNull();
-        expect(screen.queryByTestId('sentinel-todo-move-grip-work')).toBeNull();
     });
 });

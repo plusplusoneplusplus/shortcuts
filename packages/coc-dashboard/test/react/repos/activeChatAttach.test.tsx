@@ -456,10 +456,9 @@ describe('FollowUpInputArea — editor pill attach', () => {
         expect(onAttachSessionContext).toHaveBeenCalledTimes(1);
     });
 
-    it('does not subscribe when the feature flag is off', async () => {
-        mockSessionContextAttachmentsEnabled.value = false;
+    it('does not subscribe when the composer opts out', async () => {
         const onAttachSessionContext = vi.fn();
-        render(<FollowUpInputArea {...makeProps({ onAttachSessionContext })} />);
+        render(<FollowUpInputArea {...makeProps({ onAttachSessionContext, sessionContextAttachmentsEnabled: false })} />);
         await act(async () => { await Promise.resolve(); });
 
         expect(hasActiveChatAttachSubscriber('ws-1')).toBe(false);

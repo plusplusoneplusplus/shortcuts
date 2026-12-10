@@ -34,7 +34,7 @@ export function SentinelTodoMessageComposer(props: SentinelTodoMessageComposerPr
     const active = useRef(false);
     const read = useRef<AbortController | null>(null);
     const submission = useRef<AbortController | null>(null);
-    const enabled = props.gates.sentinelTodos && props.gates.sessionContextAttachments && props.target === target;
+    const enabled = props.gates.sentinelTodos && props.target === target;
 
     useEffect(() => {
         active.current = true;
@@ -63,7 +63,7 @@ export function SentinelTodoMessageComposer(props: SentinelTodoMessageComposerPr
         if (!enabled) {
             submission.current?.abort();
             setLoading(false);
-            setError('To-do context attachments must be enabled for the captured Sentinel.');
+            setError('Sentinel must be enabled for the captured owner.');
             return () => controller.abort();
         }
         setLoading(true);
@@ -77,7 +77,7 @@ export function SentinelTodoMessageComposer(props: SentinelTodoMessageComposerPr
             if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Could not load the attached To-do. Queue message will retry.');
         }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
         return () => controller.abort();
-    }, [target, enabled, props.gates.sentinelTodos, props.gates.sessionContextAttachments]);
+    }, [target, enabled, props.gates.sentinelTodos]);
 
     const queue = async (duplicateConfirmed: boolean) => {
         // Also guard the UI synchronously, before any preflight or React state update.

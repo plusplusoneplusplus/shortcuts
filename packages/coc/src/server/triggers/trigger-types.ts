@@ -9,7 +9,7 @@
  *  - `action` is a discriminated union with one variant: `send-message`.
  *
  * The framework reuses existing plumbing rather than inventing new plumbing:
- *  - `ScheduleTimerRegistry` for timing (see `TriggerManager`)
+ *  - the shared `BackgroundScheduler` for timing (see `TriggerManager`)
  *  - `TaskQueueManager` to enqueue and `FollowUpExecutor` to deliver actions
  *  - the `cron-store.ts` SQLite persistence pattern (see `trigger-store.ts`)
  */

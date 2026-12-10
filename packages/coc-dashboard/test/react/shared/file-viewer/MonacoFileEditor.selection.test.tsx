@@ -124,10 +124,6 @@ it('excludes a trailing line without selected characters', async () => {
 it('keeps generic viewer hosts outside this feature', async () => {
     await mount(); expect(stub.events.selection).toBeUndefined(); expect(screen.queryByRole('button')).toBeNull();
 });
-it('hides with the feature flag off', async () => {
-    stub.enabled = false; await mount(MonacoFileEditor, context);
-    expect(stub.events.selection).toBeUndefined(); expect(screen.queryByRole('button')).toBeNull();
-});
 it.each(['/tmp/local.rs', 'C:/local.rs'])('rejects invalid repo paths: %s', async filePath => {
     await mount(MonacoFileEditor, { ...context, filePath }); select(); expect(screen.queryByRole('button')).toBeNull();
 });

@@ -1,6 +1,6 @@
 /**
  * Owns the per-tick lifecycle of cron entries:
- * - Schedules timer ticks via `ScheduleTimerRegistry`
+ * - Schedules timer ticks as `cron:<id>` jobs on the shared `BackgroundScheduler`
  * - On tick: checks process status, skips if process is running, checks TTL/circuit breakers
  * - Enqueues follow-up tasks via `TaskQueueManager` (chat with processId)
  * - Tracks execution results, updates store
@@ -14,7 +14,7 @@ import * as crypto from 'crypto';
 import type { ProcessStore, TaskQueueManager, QueuedTask } from '@plusplusoneplusplus/forge';
 import { toTaskId, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import type { ScheduleTimerRegistry } from '../schedule/schedule-timer-registry';
+import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { PeriodicEntryScheduler } from '../schedule/periodic-entry-scheduler';
 import type { CronStore } from './cron-store';
 import type { CronEntry, CronChangeEvent } from './cron-types';
@@ -37,7 +37,8 @@ export type CronEventEmit = (event: CronChangeEvent) => void;
 export interface CronExecutorDeps {
     store: CronStore;
     processStore: ProcessStore;
-    timerRegistry: ScheduleTimerRegistry;
+    /** Shared background scheduler; cron ticks are `cron:<id>` jobs. */
+    scheduler: BackgroundScheduler;
     queueManager: TaskQueueManager | null;
     emit: CronEventEmit;
     /** Resolve the repo/workspace ID for a given processId. */
@@ -69,7 +70,8 @@ export class CronExecutor {
     constructor(deps: CronExecutorDeps) {
         this.deps = deps;
         this.scheduler = new PeriodicEntryScheduler<CronEntry>({
-            timerRegistry: deps.timerRegistry,
+            scheduler: deps.scheduler,
+            idPrefix: 'cron:',
             getFallbackIntervalMs: cron => cron.intervalMs,
             persist: cron => this.deps.store.update(cron),
             onTick: id => this.onTick(id),

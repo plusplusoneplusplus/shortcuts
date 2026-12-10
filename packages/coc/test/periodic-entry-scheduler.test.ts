@@ -10,12 +10,13 @@
  * No filesystem, no real timers.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
     PeriodicEntryScheduler,
     type PeriodicEntry,
     type PeriodicEntrySchedulerDeps,
 } from '../src/server/schedule/periodic-entry-scheduler';
+import { createSchedulerStub } from './helpers/background-scheduler-stub';
 
 // ============================================================================
 // Helpers & stubs
@@ -36,41 +37,23 @@ function makeEntry(overrides: Partial<TestEntry> = {}): TestEntry {
     };
 }
 
-/** Minimal ScheduleTimerRegistry stub that records calls. */
-function createTimerRegistryStub() {
-    const timers = new Map<string, { callback: () => void; delayMs: number }>();
-    return {
-        set: vi.fn((id: string, callback: () => void, delayMs: number) => {
-            timers.set(id, { callback, delayMs });
-            return { wasCapped: false };
-        }),
-        cancel: vi.fn((id: string) => { timers.delete(id); }),
-        has: vi.fn((id: string) => timers.has(id)),
-        clear: vi.fn(() => timers.clear()),
-        _fire: (id: string) => {
-            const entry = timers.get(id);
-            if (entry) { timers.delete(id); entry.callback(); }
-        },
-        _delay: (id: string) => timers.get(id)?.delayMs,
-        _timers: timers,
-    };
-}
 
 function makeScheduler(
     overrides: Partial<PeriodicEntrySchedulerDeps<TestEntry>> = {},
 ): {
     scheduler: PeriodicEntryScheduler<TestEntry>;
-    timer: ReturnType<typeof createTimerRegistryStub>;
+    timer: ReturnType<typeof createSchedulerStub>;
     persisted: TestEntry[];
     ticked: string[];
     clock: { t: number };
 } {
-    const timer = createTimerRegistryStub();
+    const timer = createSchedulerStub('test:');
     const persisted: TestEntry[] = [];
     const ticked: string[] = [];
     const clock = { t: BASE };
     const scheduler = new PeriodicEntryScheduler<TestEntry>({
-        timerRegistry: overrides.timerRegistry ?? (timer as never),
+        scheduler: overrides.scheduler ?? timer.scheduler,
+        idPrefix: 'test:',
         getFallbackIntervalMs: overrides.getFallbackIntervalMs ?? (entry => entry.intervalMs),
         persist: overrides.persist ?? (entry => { persisted.push({ ...entry }); }),
         onTick: overrides.onTick ?? (id => { ticked.push(id); }),
@@ -182,15 +165,11 @@ describe('PeriodicEntryScheduler', () => {
     describe('reschedule', () => {
         it('advances nextTickAt by the fallback interval, persists, then re-arms', () => {
             const order: string[] = [];
-            const timer = createTimerRegistryStub();
+            const timer = createSchedulerStub('test:');
+            timer.set.mockImplementation(() => { order.push('arm'); });
             const scheduler = new PeriodicEntryScheduler<TestEntry>({
-                timerRegistry: {
-                    ...timer,
-                    set: vi.fn((...args: [string, () => void, number]) => {
-                        order.push('arm');
-                        return timer.set(...args);
-                    }),
-                } as never,
+                scheduler: timer.scheduler,
+                idPrefix: 'test:',
                 getFallbackIntervalMs: entry => entry.intervalMs,
                 persist: entry => { order.push(`persist:${entry.nextTickAt}`); },
                 onTick: () => {},
@@ -232,10 +211,11 @@ describe('PeriodicEntryScheduler', () => {
 
         it('runs the optional domain cleanup after clearing timers', () => {
             const events: string[] = [];
-            const timer = createTimerRegistryStub();
+            const timer = createSchedulerStub('test:');
             timer.clear.mockImplementation(() => { events.push('clear'); timer._timers.clear(); });
             const scheduler = new PeriodicEntryScheduler<TestEntry>({
-                timerRegistry: timer as never,
+                scheduler: timer.scheduler,
+                idPrefix: 'test:',
                 getFallbackIntervalMs: entry => entry.intervalMs,
                 persist: () => {},
                 onTick: () => {},
@@ -263,9 +243,10 @@ describe('PeriodicEntryScheduler', () => {
         });
 
         it('defaults to Date.now when no clock is injected', () => {
-            const timer = createTimerRegistryStub();
+            const timer = createSchedulerStub('test:');
             const scheduler = new PeriodicEntryScheduler<TestEntry>({
-                timerRegistry: timer as never,
+                scheduler: timer.scheduler,
+                idPrefix: 'test:',
                 getFallbackIntervalMs: entry => entry.intervalMs,
                 persist: () => {},
                 onTick: () => {},

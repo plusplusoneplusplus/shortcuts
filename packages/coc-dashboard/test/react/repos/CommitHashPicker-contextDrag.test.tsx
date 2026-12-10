@@ -119,12 +119,6 @@ describe('RepoGitDetailPane commit switcher ownership', () => {
         return render(<RepoGitDetailPane {...base} {...props} />);
     }
 
-    it('is click-only while session-context attachments are off', async () => {
-        renderPane({ attachmentDestinationId: member });
-        await open();
-        expect(row(OTHER).getAttribute('draggable')).toBe('false');
-    });
-
     it('drags a local commit with its workspace, name and no routing ref', async () => {
         applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: true });
         renderPane({ attachmentDestinationId: member, sourceWorkspaceName: 'Member repository' });

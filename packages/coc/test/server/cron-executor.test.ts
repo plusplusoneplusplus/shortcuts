@@ -12,6 +12,7 @@ import { CronExecutor } from '../../src/server/cron/cron-executor';
 import type { CronExecutorDeps } from '../../src/server/cron/cron-executor';
 import type { CronEntry, CronChangeEvent } from '../../src/server/cron/cron-types';
 import { MAX_CONSECUTIVE_FAILURES, MAX_CONSECUTIVE_WAKEUPS_PER_PROCESS } from '../../src/server/cron/cron-types';
+import { createSchedulerStub } from '../helpers/background-scheduler-stub';
 
 // ============================================================================
 // Helpers & Stubs
@@ -37,30 +38,6 @@ function makeCron(overrides: Partial<CronEntry> = {}): CronEntry {
     };
 }
 
-/** Minimal ScheduleTimerRegistry stub. */
-function createTimerRegistryStub() {
-    const timers = new Map<string, { callback: () => void; delayMs: number }>();
-    return {
-        set: vi.fn((id: string, callback: () => void, delayMs: number) => {
-            timers.set(id, { callback, delayMs });
-            return { wasCapped: false };
-        }),
-        cancel: vi.fn((id: string) => {
-            timers.delete(id);
-        }),
-        has: vi.fn((id: string) => timers.has(id)),
-        clear: vi.fn(() => timers.clear()),
-        // Test helper: fire a timer's callback directly
-        _fire: async (id: string) => {
-            const entry = timers.get(id);
-            if (entry) {
-                timers.delete(id);
-                await entry.callback();
-            }
-        },
-        _timers: timers,
-    };
-}
 
 /** Minimal ProcessStore stub. */
 function createProcessStoreStub(processes: Record<string, {
@@ -108,14 +85,14 @@ function createQueueManagerStub() {
 function createDeps(overrides: Partial<CronExecutorDeps> = {}): {
     deps: CronExecutorDeps;
     store: CronStore;
-    timerRegistry: ReturnType<typeof createTimerRegistryStub>;
+    jobs: ReturnType<typeof createSchedulerStub>;
     queueManager: ReturnType<typeof createQueueManagerStub>;
     processStore: ReturnType<typeof createProcessStoreStub>;
     events: CronChangeEvent[];
 } {
     const db = new Database(':memory:');
     const store = new CronStore(db);
-    const timerRegistry = createTimerRegistryStub();
+    const jobs = createSchedulerStub('cron:');
     const queueManager = createQueueManagerStub();
     const processStore = createProcessStoreStub({
         'queue_proc_abc': { status: 'completed' },
@@ -125,13 +102,13 @@ function createDeps(overrides: Partial<CronExecutorDeps> = {}): {
     const deps: CronExecutorDeps = {
         store: overrides.store ?? store,
         processStore: overrides.processStore ?? processStore,
-        timerRegistry: overrides.timerRegistry ?? (timerRegistry as any),
+        scheduler: overrides.scheduler ?? jobs.scheduler,
         queueManager: overrides.queueManager ?? (queueManager as any),
         emit: overrides.emit ?? ((event: CronChangeEvent) => events.push(event)),
         resolveWorkspaceId: overrides.resolveWorkspaceId ?? (async () => 'ws-test'),
     };
 
-    return { deps, store, timerRegistry, queueManager, processStore, events };
+    return { deps, store, jobs, queueManager, processStore, events };
 }
 
 // ============================================================================
@@ -153,7 +130,7 @@ describe('CronExecutor', () => {
 
     describe('armAll', () => {
         it('arms timers for all active crons', () => {
-            const { deps, store, timerRegistry } = createDeps();
+            const { deps, store, jobs } = createDeps();
             store.insert(makeCron({ id: 'cron_1', status: 'active' }));
             store.insert(makeCron({ id: 'cron_2', status: 'active' }));
             store.insert(makeCron({ id: 'cron_3', status: 'paused' }));
@@ -161,72 +138,72 @@ describe('CronExecutor', () => {
             const executor = new CronExecutor(deps);
             executor.armAll();
 
-            expect(timerRegistry.set).toHaveBeenCalledTimes(2);
-            expect(timerRegistry._timers.has('cron_1')).toBe(true);
-            expect(timerRegistry._timers.has('cron_2')).toBe(true);
-            expect(timerRegistry._timers.has('cron_3')).toBe(false);
+            expect(jobs.set).toHaveBeenCalledTimes(2);
+            expect(jobs._timers.has('cron_1')).toBe(true);
+            expect(jobs._timers.has('cron_2')).toBe(true);
+            expect(jobs._timers.has('cron_3')).toBe(false);
         });
 
         it('arms only active crons accepted by the startup predicate', () => {
-            const { deps, store, timerRegistry } = createDeps();
+            const { deps, store, jobs } = createDeps();
             store.insert(makeCron({ id: 'cron_general', description: 'General cron' }));
             store.insert(makeCron({ id: 'cron_selected', description: 'Selected cron' }));
 
             const executor = new CronExecutor(deps);
             executor.armAll(cron => cron.description === 'Selected cron');
 
-            expect(timerRegistry._timers.has('cron_general')).toBe(false);
-            expect(timerRegistry._timers.has('cron_selected')).toBe(true);
+            expect(jobs._timers.has('cron_general')).toBe(false);
+            expect(jobs._timers.has('cron_selected')).toBe(true);
         });
     });
 
     describe('armTimer', () => {
         it('does not arm timer for non-active crons', () => {
-            const { deps, timerRegistry } = createDeps();
+            const { deps, jobs } = createDeps();
             const executor = new CronExecutor(deps);
 
             executor.armTimer(makeCron({ status: 'paused' }));
-            expect(timerRegistry.set).not.toHaveBeenCalled();
+            expect(jobs.set).not.toHaveBeenCalled();
 
             executor.armTimer(makeCron({ status: 'cancelled' }));
-            expect(timerRegistry.set).not.toHaveBeenCalled();
+            expect(jobs.set).not.toHaveBeenCalled();
 
             executor.armTimer(makeCron({ status: 'expired' }));
-            expect(timerRegistry.set).not.toHaveBeenCalled();
+            expect(jobs.set).not.toHaveBeenCalled();
         });
 
         it('computes delay from nextTickAt', () => {
-            const { deps, timerRegistry } = createDeps();
+            const { deps, jobs } = createDeps();
             const executor = new CronExecutor(deps);
 
             const futureTime = new Date(Date.now() + 30_000).toISOString();
             executor.armTimer(makeCron({ nextTickAt: futureTime }));
 
-            expect(timerRegistry.set).toHaveBeenCalledTimes(1);
-            const [, , delayMs] = timerRegistry.set.mock.calls[0];
+            expect(jobs.set).toHaveBeenCalledTimes(1);
+            const [, , delayMs] = jobs.set.mock.calls[0];
             // Allow 100ms tolerance for test execution time
             expect(delayMs).toBeGreaterThanOrEqual(29_000);
             expect(delayMs).toBeLessThanOrEqual(30_100);
         });
 
         it('uses 0 delay for overdue nextTickAt', () => {
-            const { deps, timerRegistry } = createDeps();
+            const { deps, jobs } = createDeps();
             const executor = new CronExecutor(deps);
 
             const pastTime = new Date(Date.now() - 5_000).toISOString();
             executor.armTimer(makeCron({ nextTickAt: pastTime }));
 
-            const [, , delayMs] = timerRegistry.set.mock.calls[0];
+            const [, , delayMs] = jobs.set.mock.calls[0];
             expect(delayMs).toBe(0);
         });
 
         it('falls back to intervalMs when nextTickAt is null', () => {
-            const { deps, timerRegistry } = createDeps();
+            const { deps, jobs } = createDeps();
             const executor = new CronExecutor(deps);
 
             executor.armTimer(makeCron({ nextTickAt: null, intervalMs: 45_000 }));
 
-            const [, , delayMs] = timerRegistry.set.mock.calls[0];
+            const [, , delayMs] = jobs.set.mock.calls[0];
             expect(delayMs).toBe(45_000);
         });
     });
@@ -237,14 +214,14 @@ describe('CronExecutor', () => {
 
     describe('disarmTimer', () => {
         it('cancels the timer for a cron', () => {
-            const { deps, timerRegistry } = createDeps();
+            const { deps, jobs } = createDeps();
             const executor = new CronExecutor(deps);
 
             executor.armTimer(makeCron({ id: 'cron_x' }));
-            expect(timerRegistry._timers.has('cron_x')).toBe(true);
+            expect(jobs._timers.has('cron_x')).toBe(true);
 
             executor.disarmTimer('cron_x');
-            expect(timerRegistry.cancel).toHaveBeenCalledWith('cron_x');
+            expect(jobs.cancel).toHaveBeenCalledWith('cron_x');
         });
     });
 
@@ -254,7 +231,7 @@ describe('CronExecutor', () => {
 
     describe('shutdownAll', () => {
         it('cancels active timers without mutating persisted crons', () => {
-            const { deps, store, timerRegistry } = createDeps();
+            const { deps, store, jobs } = createDeps();
             store.insert(makeCron({ id: 'cron_1', status: 'active' }));
             store.insert(makeCron({ id: 'cron_2', status: 'active' }));
             store.insert(makeCron({ id: 'cron_3', status: 'paused' }));
@@ -265,9 +242,9 @@ describe('CronExecutor', () => {
             executor.shutdownAll();
 
             // Timers should be cancelled
-            expect(timerRegistry.clear).toHaveBeenCalledTimes(1);
-            expect(timerRegistry._timers.has('cron_1')).toBe(false);
-            expect(timerRegistry._timers.has('cron_2')).toBe(false);
+            expect(jobs.clear).toHaveBeenCalledTimes(1);
+            expect(jobs._timers.has('cron_1')).toBe(false);
+            expect(jobs._timers.has('cron_2')).toBe(false);
 
             // Active crons should remain active so startup can re-arm them.
             expect(store.getActive()).toHaveLength(2);
@@ -277,7 +254,7 @@ describe('CronExecutor', () => {
         });
 
         it('does not query the store during shutdown after storage migration changes', () => {
-            const { deps, timerRegistry } = createDeps({
+            const { deps, jobs } = createDeps({
                 store: {
                     getActive: vi.fn(() => {
                         throw new Error('no such table: crons');
@@ -287,11 +264,11 @@ describe('CronExecutor', () => {
             const executor = new CronExecutor(deps);
 
             executor.armTimer(makeCron({ id: 'cron_shutdown' }));
-            expect(timerRegistry._timers.has('cron_shutdown')).toBe(true);
+            expect(jobs._timers.has('cron_shutdown')).toBe(true);
 
             expect(() => executor.shutdownAll()).not.toThrow();
-            expect(timerRegistry.clear).toHaveBeenCalledTimes(1);
-            expect(timerRegistry._timers.has('cron_shutdown')).toBe(false);
+            expect(jobs.clear).toHaveBeenCalledTimes(1);
+            expect(jobs._timers.has('cron_shutdown')).toBe(false);
             expect(deps.store.getActive).not.toHaveBeenCalled();
         });
     });
@@ -302,26 +279,26 @@ describe('CronExecutor', () => {
 
     describe('onTick', () => {
         it('runs the normal tick path immediately without waiting for the timer', async () => {
-            const { deps, store, queueManager, timerRegistry } = createDeps();
+            const { deps, store, queueManager, jobs } = createDeps();
             store.insert(makeCron({ id: 'cron_manual' }));
             const executor = new CronExecutor(deps);
 
             await executor.triggerNow('cron_manual');
 
             expect(queueManager.enqueue).toHaveBeenCalledTimes(1);
-            expect(timerRegistry.set).not.toHaveBeenCalled();
+            expect(jobs.set).not.toHaveBeenCalled();
             expect(executor.isInflight('queue_proc_abc')).toBe(true);
         });
 
         it('enqueues a follow-up when process is completed', async () => {
-            const { deps, store, timerRegistry, queueManager } = createDeps();
+            const { deps, store, jobs, queueManager } = createDeps();
             const cron = makeCron({ id: 'cron_tick', processId: 'queue_proc_abc' });
             store.insert(cron);
 
             const executor = new CronExecutor(deps);
             executor.armAll();
 
-            await timerRegistry._fire('cron_tick');
+            await jobs._fire('cron_tick');
 
             // Should have tried to enqueue
             // Either via requeueFromHistory or enqueue
@@ -331,7 +308,7 @@ describe('CronExecutor', () => {
         });
 
         it('skips tick when cron is not active', async () => {
-            const { deps, store, timerRegistry, queueManager } = createDeps();
+            const { deps, store, jobs, queueManager } = createDeps();
             const cron = makeCron({ id: 'cron_paused_tick', status: 'active' });
             store.insert(cron);
 
@@ -343,14 +320,14 @@ describe('CronExecutor', () => {
             l.status = 'paused';
             store.update(l);
 
-            await timerRegistry._fire('cron_paused_tick');
+            await jobs._fire('cron_paused_tick');
 
             expect(queueManager.enqueue).not.toHaveBeenCalled();
             expect(queueManager.requeueFromHistory).not.toHaveBeenCalled();
         });
 
         it('expires cron when TTL is exceeded', async () => {
-            const { deps, store, timerRegistry, events } = createDeps();
+            const { deps, store, jobs, events } = createDeps();
             const cron = makeCron({
                 id: 'cron_expired',
                 expiresAt: new Date(Date.now() - 1000).toISOString(),
@@ -360,7 +337,7 @@ describe('CronExecutor', () => {
             const executor = new CronExecutor(deps);
             executor.armAll();
 
-            await timerRegistry._fire('cron_expired');
+            await jobs._fire('cron_expired');
 
             const updated = store.getById('cron_expired')!;
             expect(updated.status).toBe('expired');
@@ -373,7 +350,7 @@ describe('CronExecutor', () => {
             const processStore = createProcessStoreStub({
                 'queue_proc_sentinel': { status: 'completed', mode: 'sentinel' },
             });
-            const { deps, store, timerRegistry, queueManager } = createDeps({ processStore });
+            const { deps, store, jobs, queueManager } = createDeps({ processStore });
             store.insert(makeCron({
                 id: 'cron_sentinel',
                 processId: 'queue_proc_sentinel',
@@ -382,7 +359,7 @@ describe('CronExecutor', () => {
 
             const executor = new CronExecutor(deps);
             executor.armAll();
-            await timerRegistry._fire('cron_sentinel');
+            await jobs._fire('cron_sentinel');
 
             expect(store.getById('cron_sentinel')?.status).toBe('expired');
             expect(queueManager.enqueue).not.toHaveBeenCalled();
@@ -392,14 +369,14 @@ describe('CronExecutor', () => {
             const processStore = createProcessStoreStub({
                 'queue_proc_cancelled': { status: 'cancelled' },
             });
-            const { deps, store, timerRegistry, events } = createDeps({ processStore });
+            const { deps, store, jobs, events } = createDeps({ processStore });
             const cron = makeCron({ id: 'cron_cancelled_proc', processId: 'queue_proc_cancelled' });
             store.insert(cron);
 
             const executor = new CronExecutor(deps);
             executor.armAll();
 
-            await timerRegistry._fire('cron_cancelled_proc');
+            await jobs._fire('cron_cancelled_proc');
 
             const updated = store.getById('cron_cancelled_proc')!;
             expect(updated.status).toBe('paused');
@@ -411,14 +388,14 @@ describe('CronExecutor', () => {
             const processStore = createProcessStoreStub({
                 'queue_proc_failed': { status: 'failed' },
             });
-            const { deps, store, timerRegistry, events } = createDeps({ processStore });
+            const { deps, store, jobs, events } = createDeps({ processStore });
             const cron = makeCron({ id: 'cron_failed_proc', processId: 'queue_proc_failed' });
             store.insert(cron);
 
             const executor = new CronExecutor(deps);
             executor.armAll();
 
-            await timerRegistry._fire('cron_failed_proc');
+            await jobs._fire('cron_failed_proc');
 
             const updated = store.getById('cron_failed_proc')!;
             expect(updated.status).toBe('paused');
@@ -429,14 +406,14 @@ describe('CronExecutor', () => {
             const processStore = createProcessStoreStub({
                 'queue_proc_running': { status: 'running' },
             });
-            const { deps, store, timerRegistry, queueManager } = createDeps({ processStore });
+            const { deps, store, jobs, queueManager } = createDeps({ processStore });
             const cron = makeCron({ id: 'cron_skip_running', processId: 'queue_proc_running' });
             store.insert(cron);
 
             const executor = new CronExecutor(deps);
             executor.armAll();
 
-            await timerRegistry._fire('cron_skip_running');
+            await jobs._fire('cron_skip_running');
 
             expect(queueManager.enqueue).not.toHaveBeenCalled();
             expect(queueManager.requeueFromHistory).not.toHaveBeenCalled();
@@ -445,7 +422,7 @@ describe('CronExecutor', () => {
             const updated = store.getById('cron_skip_running')!;
             expect(updated.nextTickAt).not.toBeNull();
             // Timer should be re-armed
-            expect(timerRegistry.set.mock.calls.length).toBeGreaterThan(1);
+            expect(jobs.set.mock.calls.length).toBeGreaterThan(1);
         });
     });
 
@@ -474,7 +451,7 @@ describe('CronExecutor', () => {
         });
 
         it('resets consecutive failures on success', async () => {
-            const { deps, store, timerRegistry } = createDeps();
+            const { deps, store, jobs } = createDeps();
             const cron = makeCron({
                 id: 'cron_recovering',
                 consecutiveFailures: 2,
@@ -492,7 +469,7 @@ describe('CronExecutor', () => {
         });
 
         it('auto-pauses when wakeup limit is reached', async () => {
-            const { deps, store, timerRegistry, events } = createDeps();
+            const { deps, store, jobs, events } = createDeps();
             const cron = makeCron({ id: 'cron_wakeup_limit' });
             store.insert(cron);
 
@@ -505,7 +482,7 @@ describe('CronExecutor', () => {
             executor['wakeupCounts'].set(cron.processId, MAX_CONSECUTIVE_WAKEUPS_PER_PROCESS);
 
             executor.armAll();
-            await timerRegistry._fire('cron_wakeup_limit');
+            await jobs._fire('cron_wakeup_limit');
 
             const updated = store.getById('cron_wakeup_limit')!;
             expect(updated.status).toBe('paused');
@@ -593,7 +570,7 @@ describe('CronExecutor', () => {
         });
 
         it('schedules next tick after completion', async () => {
-            const { deps, store, timerRegistry } = createDeps();
+            const { deps, store, jobs } = createDeps();
             const cron = makeCron({ id: 'cron_resched' });
             store.insert(cron);
 
@@ -602,7 +579,7 @@ describe('CronExecutor', () => {
 
             const updated = store.getById('cron_resched')!;
             expect(updated.nextTickAt).not.toBeNull();
-            expect(timerRegistry.set).toHaveBeenCalled();
+            expect(jobs.set).toHaveBeenCalled();
         });
 
         it('does nothing for unknown cron id', async () => {
@@ -614,7 +591,7 @@ describe('CronExecutor', () => {
         });
 
         it('does nothing for non-active cron', async () => {
-            const { deps, store, timerRegistry } = createDeps();
+            const { deps, store, jobs } = createDeps();
             const cron = makeCron({ id: 'cron_paused_complete', status: 'paused' });
             store.insert(cron);
 
@@ -622,7 +599,7 @@ describe('CronExecutor', () => {
             await executor.onTickComplete('cron_paused_complete', true);
 
             // Should not re-arm timer
-            expect(timerRegistry.set).not.toHaveBeenCalled();
+            expect(jobs.set).not.toHaveBeenCalled();
         });
     });
 
@@ -632,7 +609,7 @@ describe('CronExecutor', () => {
 
     describe('concurrency', () => {
         it('skips tick when another tick is already inflight for the same process', async () => {
-            const { deps, store, timerRegistry, queueManager } = createDeps();
+            const { deps, store, jobs, queueManager } = createDeps();
             const cron = makeCron({ id: 'cron_concurrent' });
             store.insert(cron);
 
@@ -640,7 +617,7 @@ describe('CronExecutor', () => {
             executor['inflight'].add(cron.processId);
 
             executor.armAll();
-            await timerRegistry._fire('cron_concurrent');
+            await jobs._fire('cron_concurrent');
 
             expect(queueManager.enqueue).not.toHaveBeenCalled();
             expect(queueManager.requeueFromHistory).not.toHaveBeenCalled();
@@ -657,14 +634,14 @@ describe('CronExecutor', () => {
 
     describe('enqueue', () => {
         it('enqueues a new task when no existing task in queue', async () => {
-            const { deps, store, timerRegistry, queueManager } = createDeps();
+            const { deps, store, jobs, queueManager } = createDeps();
             const cron = makeCron({ id: 'cron_new', prompt: 'hello world' });
             store.insert(cron);
 
             const executor = new CronExecutor(deps);
             executor.armAll();
 
-            await timerRegistry._fire('cron_new');
+            await jobs._fire('cron_new');
 
             expect(queueManager.enqueue).toHaveBeenCalled();
             const call = queueManager.enqueue.mock.calls[0][0];
@@ -679,14 +656,14 @@ describe('CronExecutor', () => {
             // The resolver inspects the process's metadata.mode (defaulting to
             // 'ask' when absent) and the resolved value is written onto
             // payload.mode so the UI badge and execution agree.
-            const { deps, store, timerRegistry, queueManager } = createDeps();
+            const { deps, store, jobs, queueManager } = createDeps();
             const cron = makeCron({ id: 'cron_mode_preserve', prompt: 'tick' });
             store.insert(cron);
 
             const executor = new CronExecutor(deps);
             executor.armAll();
 
-            await timerRegistry._fire('cron_mode_preserve');
+            await jobs._fire('cron_mode_preserve');
 
             expect(queueManager.enqueue).toHaveBeenCalled();
             const call = queueManager.enqueue.mock.calls[0][0];
@@ -696,7 +673,7 @@ describe('CronExecutor', () => {
         });
 
         it('normalizes legacy process metadata.mode when resolving follow-up mode', async () => {
-            const { deps, store, timerRegistry, queueManager, processStore } = createDeps();
+            const { deps, store, jobs, queueManager, processStore } = createDeps();
             processStore.getProcess.mockImplementation(async (id: string) => ({
                 id,
                 status: 'completed',
@@ -709,7 +686,7 @@ describe('CronExecutor', () => {
 
             const executor = new CronExecutor(deps);
             executor.armAll();
-            await timerRegistry._fire('cron_plan');
+            await jobs._fire('cron_plan');
 
             expect(queueManager.enqueue).toHaveBeenCalled();
             const call = queueManager.enqueue.mock.calls[0][0];
@@ -717,7 +694,7 @@ describe('CronExecutor', () => {
         });
 
         it('overwrites stale mode on requeue with resolved mode', async () => {
-            const { deps, store, timerRegistry, queueManager, processStore } = createDeps();
+            const { deps, store, jobs, queueManager, processStore } = createDeps();
             processStore.getProcess.mockImplementation(async (id: string) => ({
                 id,
                 status: 'completed',
@@ -737,7 +714,7 @@ describe('CronExecutor', () => {
 
             const executor = new CronExecutor(deps);
             executor.armAll();
-            await timerRegistry._fire('cron_requeue_mode');
+            await jobs._fire('cron_requeue_mode');
 
             expect(queueManager.updateTask).toHaveBeenCalled();
             const updateCall = queueManager.updateTask.mock.calls[0];
@@ -746,7 +723,7 @@ describe('CronExecutor', () => {
         });
 
         it('requeues from history when task exists as completed', async () => {
-            const { deps, store, timerRegistry, queueManager } = createDeps();
+            const { deps, store, jobs, queueManager } = createDeps();
             // Pre-populate a completed task in the queue
             queueManager._tasks.set('proc_abc', {
                 id: 'proc_abc',
@@ -761,7 +738,7 @@ describe('CronExecutor', () => {
             const executor = new CronExecutor(deps);
             executor.armAll();
 
-            await timerRegistry._fire('cron_requeue');
+            await jobs._fire('cron_requeue');
 
             expect(queueManager.updateTask).toHaveBeenCalled();
             expect(queueManager.requeueFromHistory).toHaveBeenCalledWith('proc_abc');

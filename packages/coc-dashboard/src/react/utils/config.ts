@@ -53,7 +53,6 @@ interface DashboardConfig {
     browserNavigationApprovalEnabled?: boolean;
     mcpOauthEnabled?: boolean;
     focusedDiffEnabled?: boolean;
-    sessionContextAttachmentsEnabled?: boolean;
     commitChatLensEnabled?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill' | 'ghost-then-pill';
     ralphMultiAgentGrillEnabled?: boolean;
@@ -577,11 +576,6 @@ export function isMcpOauthEnabled(): boolean {
 
 export function isFocusedDiffEnabled(): boolean {
     return getConfig().focusedDiffEnabled === true;
-}
-
-/** Returns true when drag/drop session-context attachments are enabled. */
-export function isSessionContextAttachmentsEnabled(): boolean {
-    return getConfig().sessionContextAttachmentsEnabled === true;
 }
 
 /** Returns true when commit chat lens placement is enabled. */

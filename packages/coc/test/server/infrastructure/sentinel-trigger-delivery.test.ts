@@ -149,7 +149,7 @@ describe('Sentinel trigger durable delivery infrastructure', () => {
         vi.setSystemTime(BASE);
         await vi.advanceTimersByTimeAsync(60_000);
         expect(queue.getAll()).toEqual([]);
-        expect(infra!.timerRegistry.has(rule.id)).toBe(true);
+        expect(infra!.scheduler.has('trigger:' + rule.id)).toBe(true);
         vi.setSystemTime(BASE + cap + 60_000);
         await start();
         await vi.advanceTimersByTimeAsync(1);
@@ -162,7 +162,7 @@ describe('Sentinel trigger durable delivery infrastructure', () => {
         await start();
         dateTimeEnabled = false;
         infra!.triggerManager.refreshDateTime();
-        expect(infra!.timerRegistry.has(rule.id)).toBe(false);
+        expect(infra!.scheduler.has('trigger:' + rule.id)).toBe(false);
         await vi.advanceTimersByTimeAsync(120_000);
         expect(queue.getAll()).toEqual([]);
         expect(triggers.getById(rule.id)?.status).toBe('active');
@@ -179,7 +179,7 @@ describe('Sentinel trigger durable delivery infrastructure', () => {
         seedPending();
         dateTimeEnabled = false;
         await start();
-        expect(infra!.timerRegistry.has(rule.id)).toBe(false);
+        expect(infra!.scheduler.has('trigger:' + rule.id)).toBe(false);
         expect(queue.getAll()).toEqual([]);
         expect(triggers.getById(rule.id)?.delivery?.state).toBe('pending');
         dateTimeEnabled = true;
@@ -345,7 +345,7 @@ describe('Sentinel trigger durable delivery infrastructure', () => {
             outcome: 'fired', outcomeReason: 'Failed to enqueue follow-up',
             delivery: { state: 'pending', consecutiveErrors: 1 },
         });
-        expect(current.timerRegistry.has(rule.id)).toBe(true);
+        expect(current.scheduler.has('trigger:' + rule.id)).toBe(true);
         await vi.advanceTimersByTimeAsync(599_999);
         expect(queue.getAll()).toEqual([]);
         await vi.advanceTimersByTimeAsync(1);

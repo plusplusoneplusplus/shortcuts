@@ -13,8 +13,7 @@
 
 import { useState, useCallback, useRef } from 'react';
 import { getRepoMentionContext } from '../slash-command-parser';
-import { filterRepoMembers } from '../RepoMentionMenu';
-import type { RepoGroupMember } from '../../../repos/repoGroupService';
+import { filterRepoMembers, type RepoMentionEntry } from '../RepoMentionMenu';
 import type { RichTextInputHandle } from '../../../shared/RichTextInput';
 
 export interface UseRepoMentionsResult {
@@ -23,16 +22,16 @@ export interface UseRepoMentionsResult {
     /** Text typed after `#`, used to filter the list. */
     menuFilter: string;
     /** Members matching the current filter; empty when the menu is closed. */
-    filteredMembers: RepoGroupMember[];
+    filteredMembers: RepoMentionEntry[];
     /** Currently highlighted row. */
     highlightIndex: number;
     /** Call on every input change with the current text and cursor position. */
     handleInputChange: (text: string, cursorPos: number) => void;
     /** Intercepts key events while the menu is open. Returns true if consumed. */
     handleKeyDown: (e: React.KeyboardEvent<HTMLElement>) => boolean;
-    /** Replace the `#partial` token under the caret with `#name ` (plain text). */
+    /** Replace the `#partial` token under the caret with `#mention ` (plain text). */
     selectMember: (
-        name: string,
+        mention: string,
         text: string,
         setText: (t: string) => void,
         ref?: React.RefObject<RichTextInputHandle>,
@@ -41,8 +40,8 @@ export interface UseRepoMentionsResult {
     dismissMenu: () => void;
 }
 
-/** Characters that continue a `#repo-name` token; must match the parser's set. */
-const MENTION_CHAR = /[a-zA-Z0-9_.-]/;
+/** Characters that continue a `#repo-name` (or `#repo@server`) token; must match the parser's set. */
+const MENTION_CHAR = /[a-zA-Z0-9_.@-]/;
 
 /**
  * @param members The group's resolved membership, or `undefined` while it is
@@ -52,7 +51,7 @@ const MENTION_CHAR = /[a-zA-Z0-9_.-]/;
  * new and types as ordinary text.
  */
 export function useRepoMentions(
-    members: RepoGroupMember[] | undefined,
+    members: RepoMentionEntry[] | undefined,
     enabled: boolean,
 ): UseRepoMentionsResult {
     const [open, setOpen] = useState(false);
@@ -119,7 +118,7 @@ export function useRepoMentions(
     }, [menuVisible, filteredMembers.length]);
 
     const selectMember = useCallback((
-        name: string,
+        mention: string,
         text: string,
         setText: (t: string) => void,
         ref?: React.RefObject<RichTextInputHandle>,
@@ -135,11 +134,11 @@ export function useRepoMentions(
 
         const before = text.slice(0, start);
         const after = text.slice(end);
-        const newText = `${before}#${name} ${after}`;
+        const newText = `${before}#${mention} ${after}`;
         setText(newText);
         if (ref?.current) {
-            // Caret lands after the inserted "#${name} ".
-            ref.current.setValue(newText, before.length + 1 + name.length + 1);
+            // Caret lands after the inserted "#${mention} ".
+            ref.current.setValue(newText, before.length + 1 + mention.length + 1);
         }
 
         setOpen(false);
