@@ -10,8 +10,9 @@ import { SentinelTargetInput } from './SentinelTargetInput';
 import type { RichTextInputHandle } from '../../shared/RichTextInput';
 import { SlashCommandMenu } from './SlashCommandMenu';
 import { ModelCommandMenu } from './ModelCommandMenu';
-import { RepoMentionMenu } from './RepoMentionMenu';
+import { RepoMentionMenu, repoMentionText } from './RepoMentionMenu';
 import { useRepoMentions } from './hooks/useRepoMentions';
+import { useRepoMentionEntries } from './hooks/useRepoMentionEntries';
 import { FileMentionMenu } from './FileMentionMenu';
 import { useFileMentions } from './hooks/useFileMentions';
 import { useFileMentionRepos } from './hooks/useFileMentionRepos';
@@ -479,7 +480,9 @@ export function FollowUpInputArea({
     const repoMentionsEnabled = isRepoGroupWorkspaceId(activeWorkspaceId);
     const repoMentionBaseUrl = useResolveCloneBaseUrl()(activeWorkspaceId);
     const repoGroupMembers = useRepoGroupMembers(activeWorkspaceId ?? '', repoMentionBaseUrl, repoMentionsEnabled);
-    const repoMentions = useRepoMentions(repoGroupMembers, repoMentionsEnabled);
+    // Remote servers' repos follow the members, inserted as `#repo@server`.
+    const repoMentionEntries = useRepoMentionEntries(repoGroupMembers, activeWorkspaceId);
+    const repoMentions = useRepoMentions(repoMentionEntries, repoMentionsEnabled);
     // File-path mentions search every repo the chat can see — the group's live
     // members, or the single repo of a plain chat.
     const fileMentionRepos = useFileMentionRepos(activeWorkspaceId, repoGroupMembers);
@@ -695,7 +698,7 @@ export function FollowUpInputArea({
                 const member = repoMentions.filteredMembers[repoMentions.highlightIndex];
                 if (member?.name) {
                     skipNextSyncRef.current = true;
-                    repoMentions.selectMember(member.name, followUpInput, setFollowUpInput, richTextRef);
+                    repoMentions.selectMember(repoMentionText(member), followUpInput, setFollowUpInput, richTextRef);
                 }
             }
             return;

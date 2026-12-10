@@ -228,6 +228,26 @@ the hook is mounted by surfaces with no slash-command UI (Resolve Context, the
 markdown editors, PR panels), and a render-time flag read makes every one of
 those suites depend on the config module.
 
+### Repo mentions (`#`)
+
+In a repo-group chat, `#` opens `RepoMentionMenu` (`useRepoMentions`, trigger
+`getRepoMentionContext`). `useRepoMentionEntries` lists the group's members, then
+the repos of every online remote CoC server from `ReposContext`, one "Remote ·
+<server>" section per server. Remote rows are offered only when the group is
+local, because a remote group's turn resolves handles on that remote. Outside a
+group chat, `#` is ordinary text.
+
+Picking a row inserts plain text only: `#<name>` for a member, `#<name>@<server-slug>`
+for a remote repo (`remoteServerSlug`: lower-case, runs outside `[a-z0-9_.-]` become
+`-`). The model knows members from `repo_group_context`. For remote handles,
+`decorateChatTurnPrompt` calls `workspaces/remote-repo-refs.ts`, which scans the
+user's prompt and, only when a handle is present, resolves it through the route-layer
+`WorkspaceDirectory`. Matches are appended as a `<remote_repo_refs>` block with the
+repo, server and `remote:<serverId>:<workspaceId>` id, and point the model at
+`send_to_conversation`, `list_workspaces` and `get_conversation`. Remote repos grant
+no directories, and the block is not persisted on the turn. The server and dashboard
+slug rules must stay identical.
+
 ### ComposerMetaStrip and the warm dot
 
 `ComposerMetaStrip` carries the cwd chip, the context-window fuel gauge, and a provider
