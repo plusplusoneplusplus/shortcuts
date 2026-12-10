@@ -180,6 +180,17 @@ export {
 } from './opencode-sdk-service';
 
 export {
+    AcpSDKService,
+    registerAcpSDKService,
+    ACP_PROTOCOL_VERSION,
+} from './acp/acp-sdk-service';
+
+export type {
+    AcpAgentSpec,
+    AcpLaunchOptions,
+} from './acp/acp-sdk-service';
+
+export {
     SessionManager,
     IAbortableSession,
 } from './session-manager';
