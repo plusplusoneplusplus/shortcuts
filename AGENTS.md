@@ -1,6 +1,6 @@
-# [AGENTS.md](http://AGENTS.md)
+# AGENTS.md
 
-Guidance for AI agents working in this repository. NEVER create document files unless explicitly asked.
+Guidance for AI agents in this repository. Never create documentation files unless asked.
 
 ## Key Design Choice (Maintained manually, AI should NEVER update this section)
 
@@ -11,26 +11,25 @@ Guidance for AI agents working in this repository. NEVER create document files u
 
 ## Required reading
 
-For any CoC, architecture, convention, or build/test/release work, load [coc-knowledge](.github/skills/coc-knowledge/SKILL.md) and its relevant references before responding or editing. Follow their detailed contracts; this file keeps only the core rules.
-
-Node.js ≥ 24; npm workspaces for workflow, server, Forge, clients/SDK, memory, container, Teams/WhatsApp connectors, and publishable Tiptap editor packages. Docker ships `ghcr.io/plusplusoneplusplus/coc`, bound to loopback.
+For CoC, architecture, convention, or build/test/release work, load [coc-knowledge](.github/skills/coc-knowledge/SKILL.md) and the relevant references first. Package `AGENTS.md` files hold package rules; desktop and browser-control rules live in [coc-desktop](packages/coc-desktop/AGENTS.md).
 
 ## Core rules
 
-- **Implementation:** smallest change that fully achieves the goal. Prefer existing patterns; skip unrelated edits and extra abstractions.
-- **Git:** never switch branches or detach HEAD. Preserve unrelated edits; destructive actions need explicit approval.
+- **Implementation:** smallest change that fully achieves the goal. Reuse existing patterns and code; skip unrelated edits and extra abstractions. Use the `impl` skill for any code change.
+- **Git:** never switch branches or detach HEAD. Preserve unrelated edits; destructive actions need explicit approval. Never `git add/commit` files under `.vscode/tasks`.
+- **Compatibility:** assume no backward compatibility unless asked. New in-development feature flags default off.
 - **Writes and links:** mutate work items through the workspace REST API, never JSON files. Saved-plan links use exact absolute paths, forward slashes, and angle-bracket destinations; preserve access checks.
 - **Shared infrastructure:** use `createPatchDiffProvider`, Forge SSE, and `createProcessEventBus()`. Preserve transport and rendering contracts. Diff authentication stays in TypeScript; refresh/disposal revoke pending Rust results. Cancellation affects one request, never shared stores; clean up resources and preserve errors.
 - **Runtime:** never cache sessions or add `sendFollowUp`. Only client processes may stay warm, scoped by provider/workdir, with bounded idle lifetime and cleanup on failure/disposal. Codex compaction has no wall-clock deadline; unrelated deadlines stay bounded.
 - **Models:** task model > per-repo mode model > default model > CLI default.
 - **Dependencies:** pin Copilot SDK/CLI and disable child CLI auto-update. Production audits stay strict; reviewed development-only exceptions expire when fixes exist.
 - **Credentials:** preserve selected-account identity, credential precedence, and OAuth storage policy. Never silently fall back to ambient credentials or another account. Host Teams tokens stay ephemeral. Generic MCP OAuth requires opt-in; native Teams sign-in remains available. Explicit SDK authentication options win; see [SDK authentication](.github/skills/coc-knowledge/references/sdk-wrapper.md). CoC child Entra defaults permit unbound scopes; explicit overrides win. Test real credential storage without touching unrelated keys.
+- **Privacy:** never put personal data (names, emails, usernames, keys, tokens, internal URLs, absolute local paths such as `/Users/<name>/...`) in commits, comments, or code. Use placeholders or relative paths.
+- **Tests:** when fixing a broken test, check history for the commit that broke it; if that change was an intentional behavior change, decide whether the test or the source is wrong.
+- **Planning:** UI/UX plans include the visual design.
 
-## Desktop and browser rules
+## Workflow
 
-- **Ownership:** settings, profiles, and history are installation-wide. Control is scoped to the exact owner, workspace, view, and session. Electron is default; WebView2 is Windows x64 opt-in. Engine changes affect new views; confirmed cleanup preserves other engines and previews.
-- **Isolation:** sandbox webviews with exact-source, owner-bound, single-use attachments and main-validated file paths. Keep debugger transport in main. HTML previews and extension guests use isolated sessions, stay outside URL history/control, and survive workspace remounts.
-- **History:** main records committed URL navigation, including popups. Titles and replay cannot create entries. Serialize atomic saves, expose failures, drain on shutdown, and restrict IPC to registered SPA main frames.
-- **Input:** serialize complete sequences per view with cancellation and bounded execution; finish dispatched releases. Background work must not steal focus or selection. Screen-required actions wait for the user with deadlines paused. Frame refs expire with document changes; unsupported runtimes fail without weakening security.
-- **Consent:** clipboard replacement requires consent. Site approval gates agent main-frame navigation and redirects; the server owns temporary and persistent decisions. Approval waits pause deadlines; cancellation denies pending loads. Human takeover pauses one turn in memory; return validates fresh context. Never replay unknown input outcomes or persist handoff sessions.
-- **Upgrades:** manual downloads stay independent of auto-update, match release/platform/architecture, and open through validated system-browser URLs. Windows installer helpers must survive shutdown and have real-process regression coverage.
+- Node.js >= 24, npm workspaces. `npm run build` builds all packages; `npm run test` runs all tests.
+- Focus on CoC packages (`packages/coc`, `coc-client`, `coc-workflow`, `coc-agent-sdk`, `forge`) unless told otherwise.
+- Exploration subagents: `claude-haiku-4.5` for simple tasks, `claude-sonnet-4.6` for complex ones.

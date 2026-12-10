@@ -6,24 +6,10 @@ The skill document is treated as the trainable external state of a frozen target
 
 Output: `best_skill.md` + `history.jsonl` + `summary.json` in the output directory. The checked-in skill is **never** overwritten automatically.
 
----
-
 ## Prerequisites
 
-1. **GitHub Copilot CLI** on PATH and authenticated:
-   ```sh
-   # Install (pick your platform)
-   brew install gh
-   gh extension install github/gh-copilot
-   # or the standalone copilot CLI binary
-
-   # Authenticate
-   copilot auth login
-   ```
-2. **Node.js ≥ 24** (for `npx tsx`).
-3. Run from the **repository root** (or pass absolute paths).
-
----
+- GitHub Copilot CLI on `PATH` and signed in (`npm install -g @github/copilot`, then `copilot` and `/login`).
+- Node.js >= 24. Run from the repository root.
 
 ## Quick Start
 
@@ -41,8 +27,6 @@ This will:
 3. Ask the optimizer for one bounded edit.
 4. Score the candidate on the selection split.
 5. Accept iff strictly improving → write `_skillopt_run/best_skill.md`.
-
----
 
 ## CLI Reference
 
@@ -65,8 +49,6 @@ Optional:
   --help / -h             Show help and exit
 ```
 
----
-
 ## Artifacts
 
 | File | Description |
@@ -74,8 +56,6 @@ Optional:
 | `best_skill.md` | Best skill document seen so far (atomically written). Copy to the checked-in skill manually after review. |
 | `history.jsonl` | One JSON line per completed step: train scores, candidate score, gate decision, edit metadata. |
 | `summary.json` | Final summary: total steps, accepted steps, initial/final scores. |
-
----
 
 ## Corpus Schema
 
@@ -132,8 +112,6 @@ The corpus must have **at least one `train` task** and **at least one `selection
 
   `--judge-samples <n>` averages the judge over `n` runs for self-consistency.
 
----
-
 ## Optimizer Prompt Contract
 
 The optimizer is called via the Copilot CLI with a prompt that includes:
@@ -156,8 +134,6 @@ It must return **exactly one JSON code block** (`\`\`\`json ... \`\`\``) contain
 - `"replace"`: replace the first line containing `anchor` with `content`.
 
 If the optimizer output is malformed or the anchor is not found, the edit is treated as a **no-op** and the run continues (logged to history).
-
----
 
 ## Algorithm Overview
 
@@ -186,8 +162,6 @@ If the optimizer output is malformed or the anchor is not found, the edit is tre
 4. Write summary.json
 ```
 
----
-
 ## Running Tests
 
 ```sh
@@ -197,8 +171,6 @@ npx vitest run
 ```
 
 Tests use vitest and mock all CLI calls (no real Copilot CLI needed).
-
----
 
 ## Notes
 
