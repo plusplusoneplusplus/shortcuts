@@ -1,81 +1,47 @@
-import './global.css';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
-import { createCocClient } from './src/core/client';
-import type { ServerConnection } from './src/core/connection';
-import { realtimeRuntime } from './src/platform/runtime';
-import { loadConnection, saveConnection } from './src/platform/storage';
-import { ChatScreen } from './src/screens/ChatScreen';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { parseServerUrl } from './src/core/server';
+import { loadServerUrl, saveServerUrl } from './src/platform/storage';
 import { ConnectScreen } from './src/screens/ConnectScreen';
-import { WorkspaceScreen } from './src/screens/WorkspaceScreen';
-import { WorkspacesScreen } from './src/screens/WorkspacesScreen';
-import { Loading, Screen } from './src/ui/primitives';
-
-type Route =
-  | { name: 'workspaces' }
-  | { name: 'workspace'; workspace: WorkspaceInfo }
-  | { name: 'chat'; workspace: WorkspaceInfo; processId: string };
+import { DashboardScreen } from './src/screens/DashboardScreen';
 
 export default function App() {
   const [ready, setReady] = useState(false);
-  const [connection, setConnection] = useState<ServerConnection>();
-  const [route, setRoute] = useState<Route>({ name: 'workspaces' });
-  const client = useMemo(() => (connection ? createCocClient(connection, realtimeRuntime) : undefined), [connection]);
+  const [serverUrl, setServerUrl] = useState<string>();
+  const [picking, setPicking] = useState(false);
 
-  useEffect(() => {
-    loadConnection().then(setConnection, () => undefined).finally(() => setReady(true));
+  const open = useCallback((url: string) => {
+    void saveServerUrl(url);
+    setServerUrl(url);
+    setPicking(false);
   }, []);
 
-  const connect = async (next: ServerConnection) => {
-    // Fail fast on a wrong URL or token before leaving the connect screen.
-    await createCocClient(next, realtimeRuntime).workspaces.list();
-    await saveConnection(next);
-    setRoute({ name: 'workspaces' });
-    setConnection(next);
-  };
+  useEffect(() => {
+    // A coc://connect?url=… link (e.g. from a QR code) wins over the saved server.
+    const fromLink = (link: string | null | undefined) => {
+      // Only coc:// links: on web the initial URL is the page itself, and dev builds see exp:// URLs.
+      if (!link?.toLowerCase().startsWith('coc://')) return false;
+      try { open(parseServerUrl(link)); return true; } catch { return false; }
+    };
+    const sub = Linking.addEventListener('url', event => { fromLink(event.url); });
+    void Linking.getInitialURL()
+      .then(async link => { if (!fromLink(link)) setServerUrl(await loadServerUrl()); })
+      .catch(() => undefined)
+      .finally(() => setReady(true));
+    return () => sub.remove();
+  }, [open]);
 
-  const disconnect = () => {
-    void saveConnection(undefined);
-    setConnection(undefined);
-  };
-
-  let screen: React.ReactNode;
-  if (!ready) screen = <Screen><Loading /></Screen>;
-  else if (!client || !connection) screen = <ConnectScreen initial={connection} onConnect={connect} />;
-  else if (route.name === 'workspaces') {
-    screen = (
-      <WorkspacesScreen
-        client={client}
-        serverLabel={new URL(connection.baseUrl).host}
-        onOpen={workspace => setRoute({ name: 'workspace', workspace })}
-        onDisconnect={disconnect}
-      />
-    );
-  } else if (route.name === 'workspace') {
-    screen = (
-      <WorkspaceScreen
-        client={client}
-        workspace={route.workspace}
-        onBack={() => setRoute({ name: 'workspaces' })}
-        onOpenChat={processId => setRoute({ name: 'chat', workspace: route.workspace, processId })}
-      />
-    );
-  } else {
-    screen = (
-      <ChatScreen
-        client={client}
-        workspaceId={route.workspace.id}
-        processId={route.processId}
-        onBack={() => setRoute({ name: 'workspace', workspace: route.workspace })}
-      />
-    );
-  }
+  let screen;
+  if (!ready) screen = <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator /></View>;
+  else if (!serverUrl || picking) screen = <ConnectScreen initialUrl={serverUrl} onConnect={open} />;
+  else screen = <DashboardScreen serverUrl={serverUrl} onSwitchServer={() => setPicking(true)} />;
 
   return (
-    <>
+    <SafeAreaProvider>
       <StatusBar style="auto" />
       {screen}
-    </>
+    </SafeAreaProvider>
   );
 }

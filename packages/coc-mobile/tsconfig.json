@@ -1,18 +1,12 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true,
-    "paths": {
-      "@plusplusoneplusplus/coc-client": [
-        "./../coc-client/src/index.ts"
-      ]
-    }
+    "strict": true
   },
   "include": [
     "App.tsx",
     "index.ts",
     "src/**/*",
-    "test/**/*",
-    "nativewind-env.d.ts"
+    "test/**/*"
   ]
 }

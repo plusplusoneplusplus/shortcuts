@@ -1,13 +1,10 @@
-import type { ServerConnection } from '../core/connection';
+const KEY = 'coc.serverUrl';
 
-const KEY = 'coc.connection';
-
-export async function loadConnection(): Promise<ServerConnection | undefined> {
-  const raw = globalThis.localStorage?.getItem(KEY);
-  return raw ? (JSON.parse(raw) as ServerConnection) : undefined;
+export async function loadServerUrl(): Promise<string | undefined> {
+  return globalThis.localStorage?.getItem(KEY) ?? undefined;
 }
 
-export async function saveConnection(connection: ServerConnection | undefined): Promise<void> {
-  if (connection) globalThis.localStorage?.setItem(KEY, JSON.stringify(connection));
+export async function saveServerUrl(url: string | undefined): Promise<void> {
+  if (url) globalThis.localStorage?.setItem(KEY, url);
   else globalThis.localStorage?.removeItem(KEY);
 }

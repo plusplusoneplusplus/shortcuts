@@ -1,64 +1,61 @@
 import { useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
-import { parseConnection, type ServerConnection } from '../core/connection';
-import { errorMessage } from '../core/hooks';
-import { Button, ErrorText, Screen } from '../ui/primitives';
+import { Pressable, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native';
+import { parseServerUrl } from '../core/server';
 
 interface Props {
-  initial?: ServerConnection;
-  onConnect: (connection: ServerConnection) => Promise<void>;
+  initialUrl?: string;
+  onConnect: (serverUrl: string) => void;
 }
 
-const inputClass = 'rounded-md border border-gray-300 px-3 py-3 text-base text-gray-900 dark:border-gray-600 dark:text-gray-100';
-
-export function ConnectScreen({ initial, onConnect }: Props) {
-  const [url, setUrl] = useState(initial?.baseUrl ?? '');
-  const [token, setToken] = useState(initial?.tunnelToken ?? '');
+export function ConnectScreen({ initialUrl, onConnect }: Props) {
+  const dark = useColorScheme() === 'dark';
+  const [url, setUrl] = useState(initialUrl ?? '');
   const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const colors = dark ? darkColors : lightColors;
 
-  const connect = async () => {
-    setBusy(true);
-    setError(undefined);
+  const connect = () => {
     try {
-      await onConnect(parseConnection(url, token));
+      onConnect(parseServerUrl(url));
     } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
+      setError(err instanceof Error ? err.message : String(err));
     }
   };
 
   return (
-    <Screen>
-      <View className="flex-1 justify-center gap-4 px-6">
-        <Text className="text-2xl font-semibold text-gray-900 dark:text-gray-100">Connect to CoC</Text>
-        <Text className="text-sm text-gray-600 dark:text-gray-400">
-          Enter the address of a running CoC server, such as its Dev Tunnel URL, or paste a coc:// pairing link.
-        </Text>
-        <TextInput
-          className={inputClass}
-          placeholder="https://my-pc-4000.usw2.devtunnels.ms"
-          placeholderTextColor="#9ca3af"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          value={url}
-          onChangeText={setUrl}
-        />
-        <TextInput
-          className={inputClass}
-          placeholder="Dev Tunnel token (optional)"
-          placeholderTextColor="#9ca3af"
-          autoCapitalize="none"
-          autoCorrect={false}
-          secureTextEntry
-          value={token}
-          onChangeText={setToken}
-        />
-        <ErrorText message={error} />
-        <Button label={busy ? 'Connecting…' : 'Connect'} onPress={connect} disabled={busy} />
-      </View>
-    </Screen>
+    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
+      <Text style={[styles.title, { color: colors.text }]}>Connect to CoC</Text>
+      <Text style={[styles.hint, { color: colors.muted }]}>
+        Enter your CoC server's address, usually its Dev Tunnel URL. You sign in to the tunnel with the Microsoft or GitHub account that owns it.
+      </Text>
+      <TextInput
+        style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+        placeholder="https://my-pc-4000.usw2.devtunnels.ms"
+        placeholderTextColor="#9ca3af"
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+        returnKeyType="go"
+        value={url}
+        onChangeText={text => { setUrl(text); setError(undefined); }}
+        onSubmitEditing={connect}
+      />
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Pressable accessibilityRole="button" style={styles.button} onPress={connect}>
+        <Text style={styles.buttonText}>Open dashboard</Text>
+      </Pressable>
+    </View>
   );
 }
+
+const lightColors = { bg: '#ffffff', text: '#111827', muted: '#4b5563', border: '#d1d5db' };
+const darkColors = { bg: '#1e1e1e', text: '#f3f4f6', muted: '#9ca3af', border: '#4b5563' };
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, justifyContent: 'center', gap: 16, paddingHorizontal: 24 },
+  title: { fontSize: 24, fontWeight: '600' },
+  hint: { fontSize: 14, lineHeight: 20 },
+  input: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 12, fontSize: 16 },
+  error: { color: '#dc2626', fontSize: 14 },
+  button: { alignItems: 'center', borderRadius: 6, backgroundColor: '#2563eb', paddingVertical: 12 },
+  buttonText: { color: '#ffffff', fontWeight: '500', fontSize: 16 },
+});
