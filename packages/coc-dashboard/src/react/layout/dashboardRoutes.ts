@@ -180,7 +180,7 @@ export interface RepoGroupChatDeepLink {
 export function buildRepoGroupChatHash(groupSelectionId: string, ownerWorkspaceId: string, processId: string): string {
     if (!isRepoGroupWorkspaceId(groupSelectionId) || !ownerWorkspaceId || !processId
         || parseRemoteCloneKey(ownerWorkspaceId)) {
-        throw new Error('A group chat link requires a group, raw owner workspace and process id.');
+        throw new Error('A project chat link requires a project, raw owner workspace and process id.');
     }
     return repoHashBase(groupSelectionId) + '/chats/member/'
         + encodeSegment(ownerWorkspaceId) + '/' + encodeSegment(processId);

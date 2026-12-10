@@ -103,7 +103,7 @@ export function RepoMentionMenu({
                 maxWidth: 480,
             }}
             role="listbox"
-            aria-label="Mention a repo in this group"
+            aria-label="Mention a repo in this project"
             data-testid="repo-mention-menu"
         >
             {members.map((member, i) => {

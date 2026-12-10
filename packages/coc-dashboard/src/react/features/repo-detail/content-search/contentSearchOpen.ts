@@ -77,12 +77,12 @@ export async function openContentSearchMatch(
         try {
             group = await dependencies.getGroup(panelWorkspaceId, groupBaseUrl);
         } catch {
-            return unavailable('Could not refresh this repository group. Check its connection and try again.');
+            return unavailable('Could not refresh this project. Check its connection and try again.');
         }
         if (signal?.aborted) return unavailable('Opening this result was cancelled.');
         const member = group.members.find(candidate => candidate.workspaceId === match.workspaceId);
         if (!member || member.stale) {
-            return unavailable('This repository is no longer available in the group. Run the search again.');
+            return unavailable('This repository is no longer available in the project. Run the search again.');
         }
         repoLabel = member.name || repoLabel;
         if (groupBaseUrl && !dependencies.hasWorkspaceRoute(match.workspaceId, groupBaseUrl)) {

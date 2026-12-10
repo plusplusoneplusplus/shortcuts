@@ -123,12 +123,12 @@ describe('MobileScopeList', () => {
         mockWorkspaces = [{ id: 'group-frontend', name: 'Frontend' }];
         render(<MobileScopeList repos={[repo('a', 'shortcuts', SHORTCUTS)] as any} />);
 
-        expect(sectionLabels()).toEqual(['Scopes', 'Repo groups', 'Repositories']);
+        expect(sectionLabels()).toEqual(['Scopes', 'Projects', 'Repositories']);
         expect(screen.getAllByTestId('scope-list-virtual-item').map(el => el.textContent))
             .toEqual(['💼 My Work', '🏠 My Life']);
     });
 
-    it('surfaces a repo group from AppContext.workspaces even though `repos` holds none', () => {
+    it('surfaces a project from AppContext.workspaces even though `repos` holds none', () => {
         // The whole reason groups were unreachable on mobile: ReposContext filters
         // virtual workspaces out of `repos`, and ReposGrid only read `repos`.
         mockWorkspaces = [{ id: 'group-frontend', name: 'Frontend' }];
@@ -191,7 +191,7 @@ describe('MobileScopeList', () => {
         expect(screen.getByTestId('repos-empty')).toBeTruthy();
     });
 
-    it('opens the new-repo-group dialog from the + sheet', () => {
+    it('opens the new-project dialog from the + sheet', () => {
         render(<MobileScopeList repos={[] as any} />);
 
         fireEvent.click(screen.getByTestId('scope-list-add-btn'));
@@ -201,7 +201,7 @@ describe('MobileScopeList', () => {
 });
 
 describe('buildScopeListFooterText', () => {
-    it('names repo groups alongside repos, clones and running work', () => {
+    it('names projects alongside repos, clones and running work', () => {
         const cloneGroup = { normalizedUrl: 'x', label: 'x', expanded: true, repos: [{}, {}] } as any;
         expect(buildScopeListFooterText(11, [cloneGroup], 3, 1))
             .toBe('11 repos · 2 clones in 1 remote · 3 groups · 1 running');

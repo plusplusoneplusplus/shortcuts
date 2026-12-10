@@ -355,7 +355,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                 dropdownTestId="remote-dropdown"
                 searchTestId="remote-search-input"
                 searchRef={searchRef}
-                searchPlaceholder="Search remotes and groups"
+                searchPlaceholder="Search remotes and projects"
                 query={query}
                 onQueryChange={setQuery}
                 footer={
@@ -376,11 +376,11 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                     </div>
                 }
             >
-                <PickerSection label="Repo groups" />
+                <PickerSection label="Projects" />
                 {groupRows.length > 0 ? (
                     groupRows.map(row => renderGroupRow(row))
                 ) : (
-                    <PickerEmpty>No repo groups</PickerEmpty>
+                    <PickerEmpty>No projects</PickerEmpty>
                 )}
 
                 <div className="mt-1 border-t border-[#eaeef2] dark:border-[#3c3c3c]" />

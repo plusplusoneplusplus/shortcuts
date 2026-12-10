@@ -202,7 +202,7 @@ export const WELCOME_TOUR_STEPS: WelcomeTourStep[] = [
         bullets: [
             checkBullet('Cross-repo tasks', 'one Ask query fans out across all of them.'),
             checkBullet('Per-repo rules', 'different modes, different reviewers, different CI.'),
-            checkBullet('Repo group views', 'group by service, team, or release train.'),
+            checkBullet('Project views', 'group by service, team, or release train.'),
         ],
         footNote: <>Add repos any time from the workspace menu.</>,
         visual: (

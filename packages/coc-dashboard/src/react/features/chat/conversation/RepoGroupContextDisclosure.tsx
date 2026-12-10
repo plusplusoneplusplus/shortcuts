@@ -36,7 +36,7 @@ export function RepoGroupContextDisclosure({ context }: RepoGroupContextDisclosu
                 onClick={() => setExpanded(v => !v)}
             >
                 <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
-                <span>{expanded ? 'Hide repo group context' : 'Repo group context'}</span>
+                <span>{expanded ? 'Hide project context' : 'Project context'}</span>
             </button>
             {expanded && (
                 <pre

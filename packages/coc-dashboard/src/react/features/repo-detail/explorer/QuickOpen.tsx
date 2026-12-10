@@ -352,7 +352,7 @@ export function QuickOpen({
                         setGroupStatus(data.status);
                         if (data.status === 'failed') {
                             setResults([]);
-                            setError('Could not search this repo group.');
+                            setError('Could not search this project.');
                             return;
                         }
                     }
@@ -362,7 +362,7 @@ export function QuickOpen({
                 .catch(() => {
                     if (abort.signal.aborted || requestId !== requestIdRef.current || !open) return;
                     if (scope.kind === 'repo-group') {
-                        setError('Could not search this repo group.');
+                        setError('Could not search this project.');
                         setGroupStatus('failed');
                     } else {
                         setResults([]);
@@ -576,13 +576,13 @@ export function QuickOpen({
                         </div>
                     ) : (symbolsMode ? symbols.status : groupStatus) === 'no-searchable-members' ? (
                         <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="quick-open-no-members">
-                            This repo group has no searchable repositories.
+                            This project has no searchable repositories.
                         </div>
                     ) : rows.length === 0 ? (
                         <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="quick-open-no-results">
                             {symbolsMode
                                 ? 'No symbols found'
-                                : scope.kind === 'repo-group' ? 'No files found in this repo group.' : 'No matching files'}
+                                : scope.kind === 'repo-group' ? 'No files found in this project.' : 'No matching files'}
                         </div>
                     ) : (
                         rows.map((result, idx) => {

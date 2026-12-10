@@ -236,7 +236,7 @@ export async function resolveWorkspaceMcp(opts: {
     if (isGroup) {
         const dataDir = opts.dataDir ?? path.join(os.homedir(), '.coc');
         try {
-            if (!readRepoGroup(dataDir, workspace.id)) throw new Error('Repo group membership is unavailable');
+            if (!readRepoGroup(dataDir, workspace.id)) throw new Error('Project membership is unavailable');
             const resolved = await resolveRepoGroupMembers(dataDir, opts.store, workspace.id);
             const registry = new Map((await opts.store.getWorkspaces()).map(ws => [ws.id, ws]));
             for (const member of resolved) {

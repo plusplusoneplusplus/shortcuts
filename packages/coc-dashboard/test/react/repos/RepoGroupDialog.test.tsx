@@ -116,7 +116,7 @@ describe('RepoGroupDialog create (repo-group AC-01)', () => {
             { workspaceId: 'f', shared: false, unresolved: false, writers: [] },
         ] }, refresh: vi.fn() });
         mockCreateRepoGroup.mockRejectedValue(Object.assign(
-            new Error('Overlapping repo group members must have compatible read-only settings'),
+            new Error('Overlapping project members must have compatible read-only settings'),
             { status: 409, code: 'REPO_GROUP_ACCESS_POLICY_CONFLICT' },
         ));
         const repos = [localRepo('a', 'Parent'), { ...localRepo('f', 'Child'), workspace: { id: 'f', name: 'Child', rootPath: '/r/a/child' } }];
@@ -181,7 +181,7 @@ describe('RepoGroupDialog create (repo-group AC-01)', () => {
         expect((screen.getByTestId('repo-group-name-input') as HTMLInputElement).value).toBe('Draft group');
         expect((screen.getByTestId('repo-group-member-description-f') as HTMLInputElement).value).toBe('Unrelated draft');
         expect((screen.getByTestId('repo-group-member-read-only-a') as HTMLInputElement).checked).toBe(false);
-        expect(screen.getByRole('link', { name: 'Open writer group' }).getAttribute('href')).toBe('#repos/group-owner');
+        expect(screen.getByRole('link', { name: 'Open writer project' }).getAttribute('href')).toBe('#repos/group-owner');
         expect(onSaved).not.toHaveBeenCalled();
         fireEvent.click(screen.getByTestId('repo-group-member-read-only-a'));
         mockCreateRepoGroup.mockResolvedValueOnce({ workspace: { id: 'group-new' }, members: [] });
@@ -203,7 +203,7 @@ describe('RepoGroupDialog create (repo-group AC-01)', () => {
         fireEvent.change(screen.getByTestId('repo-group-server-select'), { target: { value: 'srv-1' } });
         fireEvent.click(screen.getByTestId('repo-group-member-check-r'));
         expect((screen.getByTestId('repo-group-member-read-only-r') as HTMLInputElement).checked).toBe(true);
-        expect(screen.getByRole('link', { name: 'Open writer group' }).getAttribute('href'))
+        expect(screen.getByRole('link', { name: 'Open writer project' }).getAttribute('href'))
             .toBe('#repos/remote%3Asrv-1%3Agroup-owner');
     });
 
@@ -218,7 +218,7 @@ describe('RepoGroupDialog create (repo-group AC-01)', () => {
         renderDialog({ groupId: 'group-one' });
         await waitFor(() => expect(screen.getByTestId('repo-group-member-read-only-a')).toBeTruthy());
         expect((screen.getByTestId('repo-group-member-read-only-a') as HTMLInputElement).checked).toBe(false);
-        expect(screen.getAllByRole('link', { name: 'Open writer group' })).toHaveLength(3);
+        expect(screen.getAllByRole('link', { name: 'Open writer project' })).toHaveLength(3);
         expect(mockUpdateRepoGroup).not.toHaveBeenCalled();
     });
 
@@ -264,7 +264,7 @@ describe('RepoGroupDialog create (repo-group AC-01)', () => {
     });
 
     it('surfaces a server validation error and stays open', async () => {
-        mockCreateRepoGroup.mockRejectedValue(new Error('Repo group member "zz" is not a registered workspace'));
+        mockCreateRepoGroup.mockRejectedValue(new Error('Project member "zz" is not a registered workspace'));
         const { onSaved } = renderDialog();
 
         fireEvent.change(screen.getByTestId('repo-group-name-input'), { target: { value: 'Platform' } });
@@ -328,7 +328,7 @@ describe('RepoGroupDialog edit (repo-group AC-01/AC-03)', () => {
     });
 });
 
-describe('RepoGroupDialog server scope (remote-server repo groups AC-01/AC-04)', () => {
+describe('RepoGroupDialog server scope (remote-server projects AC-01/AC-04)', () => {
     it('lists Local plus online remote servers only', async () => {
         mockListServers.mockResolvedValue(SERVER_OPTIONS);
         renderDialog();
@@ -410,7 +410,7 @@ describe('RepoGroupDialog server scope (remote-server repo groups AC-01/AC-04)',
             .toHaveBeenCalledWith('group-remote', { name: 'Remote platform', members: ['r1'], descriptions: { r1: '' }, readOnly: { r1: false } }, REMOTE_URL));
     });
 
-    it('explains when the chosen server has no repo-group support (404)', async () => {
+    it('explains when the chosen server has no project support (404)', async () => {
         mockListServers.mockResolvedValue(SERVER_OPTIONS);
         const notFound = Object.assign(new Error('Not Found'), { status: 404 });
         mockCreateRepoGroup.mockRejectedValue(notFound);
@@ -422,7 +422,7 @@ describe('RepoGroupDialog server scope (remote-server repo groups AC-01/AC-04)',
         fireEvent.click(screen.getByTestId('repo-group-save-btn'));
 
         await waitFor(() => expect(screen.getByTestId('repo-group-error').textContent)
-            .toContain("doesn't support repo groups"));
+            .toContain("doesn't support projects"));
     });
 
     it('falls back to Local when the server registry is unavailable', async () => {
@@ -511,7 +511,7 @@ describe('RepoGroupDialog member descriptions (repo-group AC-03)', () => {
     });
 });
 
-describe('repo-group advisory automatic root closure', () => {
+describe('project advisory automatic root closure', () => {
     it.each([
         ['/repo/', '/repo/c', '/repo-copy'],
         ['C:\\Repo\\', 'c:\\repo\\c', 'C:\\Repo-copy'],

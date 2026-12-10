@@ -46,7 +46,7 @@ export type RepoGroupContentSearchResult = ExplorerRepoGroupContentSearchRespons
 export class RepoGroupContentSearchAbortedError extends Error {
     readonly code = 'REPO_GROUP_CONTENT_SEARCH_ABORTED';
     constructor() {
-        super('Repo-group content search was cancelled');
+        super('Project content search was cancelled');
         this.name = 'RepoGroupContentSearchAbortedError';
     }
 }

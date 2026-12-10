@@ -51,8 +51,8 @@ export function ScopePickerSheet({ open, onClose, repos, repo }: ScopePickerShee
                             data-testid="scope-picker-search"
                             value={query}
                             onChange={e => setQuery(e.target.value)}
-                            placeholder="Search workspaces and groups"
-                            aria-label="Search workspaces and groups"
+                            placeholder="Search workspaces and projects"
+                            aria-label="Search workspaces and projects"
                             className="min-w-0 flex-1 bg-transparent outline-none text-[13px] text-[#1f2328] dark:text-[#cccccc] placeholder:text-[#848484]"
                         />
                     </div>

@@ -39,7 +39,7 @@ export function RepoGroupAccessStatus({ access, readOnly, conflicts = [], server
                         {' · '}
                         <a className="underline text-[#0078d4]" href={`#repos/${encodeURIComponent(selectionId)}`}
                             onClick={() => openWriterSettings(selectionId)}>
-                            Open writer group
+                            Open writer project
                         </a>
                     </span>
                 );

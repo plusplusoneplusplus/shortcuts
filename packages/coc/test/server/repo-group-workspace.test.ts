@@ -326,7 +326,7 @@ describe('repo-group-workspace', () => {
                     members: ['ws-v2-aaa'],
                     descriptions: { 'ws-v2-bbb': 'not a member' },
                 }),
-            ).rejects.toThrow(/is not a member of this repo group/);
+            ).rejects.toThrow(/is not a member of this project/);
         });
 
         it('resolves descriptions onto live and stale members', async () => {
@@ -442,7 +442,7 @@ describe('repo-group-workspace', () => {
 
             await expect(updateRepoGroup(tmpDir, store, ws.id, {
                 readOnly: { 'ws-v2-bbb': true },
-            })).rejects.toThrow(/is not a member of this repo group/);
+            })).rejects.toThrow(/is not a member of this project/);
         });
     });
 

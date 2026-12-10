@@ -118,9 +118,9 @@ describe('ScopePickerSheet', () => {
         expect(rows.map(row => row.getAttribute('data-remote-key'))).toEqual(['group-xstore', a, b]);
         expect(rows.map(row => row.getAttribute('data-active'))).toEqual(['false', 'false', 'true']);
         expect(rows.map(row => row.textContent)).toEqual([
-            expect.stringContaining('Repo group · Local'),
-            expect.stringContaining('Repo group · box-a'),
-            expect.stringContaining('Repo group · box-b'),
+            expect.stringContaining('Project · Local'),
+            expect.stringContaining('Project · box-a'),
+            expect.stringContaining('Project · box-b'),
         ]);
         fireEvent.click(rows[1]);
         fireEvent.click(rows[2]);
@@ -131,7 +131,7 @@ describe('ScopePickerSheet', () => {
         mockWorkspaces = [{ id: 'group-frontend', name: 'Frontend' }];
         render(<ScopePickerSheet open onClose={vi.fn()} repos={[repo('a', 'shortcuts', SHORTCUTS)] as any} />);
 
-        expect(sheetSections()).toEqual(['Scopes', 'Repo groups', 'Repositories', 'Add repository']);
+        expect(sheetSections()).toEqual(['Scopes', 'Projects', 'Repositories', 'Add repository']);
         expect(screen.getByTestId('remote-new-repo-group-option')).toBeTruthy();
     });
 

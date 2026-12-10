@@ -80,7 +80,7 @@ export async function resolveRepoGroupChatContext(
         })
         .join('\n');
     return {
-        promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, `Repo group "${group.name}" members:\n${listing}`),
+        promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, `Project "${group.name}" members:\n${listing}`),
         additionalDirectories: policy.writableDirectories,
         readOnlyDirectories: policy.readOnlyDirectories,
     };

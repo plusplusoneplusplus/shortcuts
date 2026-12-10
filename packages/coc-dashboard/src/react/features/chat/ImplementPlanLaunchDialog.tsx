@@ -562,7 +562,7 @@ export function ImplementPlanLaunchDialog({
                             <span className="block">Submit PR and auto-merge</span>
                             <span className="block mt-0.5 text-[11px] text-[#848484]">
                                 {selectedTargetIsRepoGroup
-                                    ? 'Not supported for repo groups.'
+                                    ? 'Not supported for projects.'
                                     : "Holds this repo's queue until the PR merges."}
                             </span>
                         </span>

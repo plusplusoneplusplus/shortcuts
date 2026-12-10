@@ -169,7 +169,7 @@ describe('RepoGroupChatList', () => {
             'local|grp|recent', 'local|ws-b|queue_run', 'local|ws-a|child',
             'local|ws-a|queue_wait', 'local|ws-b|old-pin',
         ]);
-        expect(within(screen.getByRole('listbox', { name: 'Group chats' })).getAllByRole('group')
+        expect(within(screen.getByRole('listbox', { name: 'Project chats' })).getAllByRole('group')
             .map(group => group.getAttribute('data-section'))).toEqual(['search']);
         expect(rows[1].getAttribute('data-section')).toBe('running');
         expect(rows[1].querySelector('.chat-row-when')!.textContent).toBe('Thinking');

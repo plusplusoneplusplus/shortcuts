@@ -5,7 +5,7 @@ export async function loadEnabledAdminWorkspaceSkills(client: CocClient, workspa
     const { workspaces } = await client.workspaces.list();
     if (!workspaces.some(workspace => workspace.id === workspaceId
         && (!workspace.virtual || isRepoGroupWorkspaceId(workspace.id)) && workspace.rootPath?.trim())) {
-        throw new Error('Select a registered local execution workspace or repo group on the configured machine.');
+        throw new Error('Select a registered local execution workspace or project on the configured machine.');
     }
     const [skills, workspaceConfig, globalConfig] = await Promise.all([
         client.skills.listWorkspace(workspaceId),

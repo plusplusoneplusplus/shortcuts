@@ -65,11 +65,11 @@ describe('ContentSearchOverlayHost', () => {
         expect(document.activeElement).toBe(screen.getByTestId('content-search-overlay-query'));
     });
 
-    it('names the dialog for a repo-group scope', () => {
+    it('names the dialog for a project scope', () => {
         render(<ContentSearchOverlayHost workspaceId="group-my-stack" />);
         pressShortcut();
         expect(screen.getByTestId('content-search-overlay').getAttribute('aria-label')).toBe(
-            'Search repository group',
+            'Search project',
         );
     });
 

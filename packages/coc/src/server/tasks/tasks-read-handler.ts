@@ -169,7 +169,7 @@ export function registerTaskRoutes(routes: Route[], store: ProcessStore, dataDir
             if (isRepoGroupWorkspaceId(ws.id) && !requestedPathIsAbsolute) {
                 const candidates = resolveRepoGroupRelativeFileTargets(filePath, repoGroupReadRoots);
                 if (repoGroupReadRoots.length > 0 && candidates.length === 0) {
-                    return sendError(res, 403, 'Access denied: path is outside repo-group member workspaces');
+                    return sendError(res, 403, 'Access denied: path is outside project member workspaces');
                 }
 
                 let resolvedMember: typeof candidates[number] | undefined;
@@ -180,13 +180,13 @@ export function registerTaskRoutes(routes: Route[], store: ProcessStore, dataDir
                         break;
                     } catch (err: any) {
                         if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') {
-                            return sendError(res, 500, 'Failed to resolve repo-group file: ' + (err?.message || 'Unknown error'));
+                            return sendError(res, 500, 'Failed to resolve project file: ' + (err?.message || 'Unknown error'));
                         }
                     }
                 }
                 if (!resolvedMember) {
                     const attempted = candidates.map(candidate => candidate.path).join(', ') || '(no live members)';
-                    return sendError(res, 404, `File not found in repo-group members. Tried: ${attempted}`);
+                    return sendError(res, 404, `File not found in project members. Tried: ${attempted}`);
                 }
                 resolvedPath = resolvedMember.path;
                 resolvedWorkspaceId = resolvedMember.member.workspaceId;

@@ -96,7 +96,7 @@ describe('repo-group-chat-context', () => {
         expect(ctx!.readOnlyDirectories).toEqual([]);
         expect(ctx!.promptBlock).toBe(
             `<${REPO_GROUP_CONTEXT_TAG}>\n` +
-            'Repo group "My Team" members:\n' +
+            'Project "My Team" members:\n' +
             `- Repo A [read-write]: ${repoA} [workspace_id=ws-v2-aaa]\n` +
             `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb]\n` +
             `</${REPO_GROUP_CONTEXT_TAG}>`,
@@ -123,7 +123,7 @@ describe('repo-group-chat-context', () => {
 
         expect(ctx!.promptBlock).toBe(
             `<${REPO_GROUP_CONTEXT_TAG}>\n` +
-            'Repo group "My Team" members:\n' +
+            'Project "My Team" members:\n' +
             `- Repo A [read-write]: ${repoA} [workspace_id=ws-v2-aaa] — the API server\n` +
             `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb] — the web client\n` +
             `</${REPO_GROUP_CONTEXT_TAG}>`,
@@ -158,7 +158,7 @@ describe('repo-group-chat-context', () => {
         expect(blankCtx!.promptBlock).toBe(plainCtx!.promptBlock);
         expect(plainCtx!.promptBlock).toBe(
             `<${REPO_GROUP_CONTEXT_TAG}>\n` +
-            'Repo group "Same" members:\n' +
+            'Project "Same" members:\n' +
             `- Repo A [read-write]: ${repoA} [workspace_id=ws-v2-aaa]\n` +
             `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb]\n` +
             `</${REPO_GROUP_CONTEXT_TAG}>`,

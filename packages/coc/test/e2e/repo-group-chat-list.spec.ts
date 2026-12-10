@@ -48,7 +48,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
         await page.keyboard.press('Enter');
         await expect(page.getByTestId('owner-header')).toHaveText('Connector / repo-a');
         if (viewport.width < 768) {
-            await page.getByRole('button', { name: 'Back to group chats' }).click();
+            await page.getByRole('button', { name: 'Back to project chats' }).click();
             await expect(page.getByRole('searchbox')).toHaveValue('saved query');
             await expect(page.getByText('Filters', { exact: true })).toBeVisible();
         } else await expect(page.getByTestId('member-git')).toBeVisible();

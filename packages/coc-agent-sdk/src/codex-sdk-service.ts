@@ -1121,7 +1121,7 @@ export class CodexSDKService implements ISDKService {
         if (options.readOnlyDirectories?.length) {
             return {
                 success: false,
-                error: 'Codex cannot enforce mixed read-only and read-write Repo Group members. Switch to Copilot or Claude.',
+                error: 'Codex cannot enforce mixed read-only and read-write Project members. Switch to Copilot or Claude.',
                 sessionId: options.sessionId,
             };
         }

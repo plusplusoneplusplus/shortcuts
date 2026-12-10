@@ -317,11 +317,11 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
     }, [cloneStatus, close, copyRepoPath, requestRemove]);
 
     const buildGroupMenuItems = useCallback((groupWs: any): ContextMenuItem[] => [{
-        label: 'Edit group',
+        label: 'Edit project',
         icon: '✎',
         onClick: () => { close(); setGroupDialog({ groupId: String(groupWs.id), baseUrl: groupWs?.remote?.baseUrl, serverId: groupWs?.remote?.serverId }); },
     }, {
-        label: 'Delete group',
+        label: 'Delete project',
         icon: 'X',
         onClick: () => { close(); setGroupDeleteTarget(groupWs); },
     }], [close]);
@@ -353,8 +353,8 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
                     workspace: ws,
                     name: String(ws.name ?? ws.id),
                     sublabel: remote
-                        ? `Repo group · ${serverName}${offline ? ' (offline)' : ''}`
-                        : `Repo group · ${serverName}`,
+                        ? `Project · ${serverName}${offline ? ' (offline)' : ''}`
+                        : `Project · ${serverName}`,
                     offline,
                     serverLabel: remote?.serverLabel ?? null,
                     isRemote: !!remote,
@@ -456,7 +456,7 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
         {
             key: 'new-group',
             testId: 'remote-new-repo-group-option',
-            label: 'New repo group…',
+            label: 'New project…',
             icon: 'group',
             onClick: () => { close(); setGroupDialog({ groupId: null }); },
         },
@@ -468,9 +468,9 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
             await deleteRepoGroup(String(groupWs.id), groupWs?.remote?.baseUrl);
             setGroupDeleteTarget(null);
             await fetchRepos();
-            addToast(`Deleted group ${groupWs.name ?? groupWs.id}`, 'success');
+            addToast(`Deleted project ${groupWs.name ?? groupWs.id}`, 'success');
         } catch {
-            addToast(`Failed to delete group ${groupWs.name ?? groupWs.id}`, 'error');
+            addToast(`Failed to delete project ${groupWs.name ?? groupWs.id}`, 'error');
         } finally {
             setGroupDeleting(false);
         }
@@ -513,7 +513,7 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
                 <Dialog
                     open={true}
                     onClose={() => !groupDeleting && setGroupDeleteTarget(null)}
-                    title="Delete repo group?"
+                    title="Delete project?"
                     id="repo-group-delete-dialog"
                     footer={
                         <>
@@ -539,7 +539,7 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
                         Delete <strong>{groupDeleteTarget.name ?? groupDeleteTarget.id}</strong> from CoC?
                     </p>
                     <p className="text-[12px] text-[#848484] dark:text-[#777] mt-1">
-                        Member repos are not affected, and the group's data folder (notes, history) stays on disk - only the picker entry is removed.
+                        Member repos are not affected, and the project's data folder (notes, history) stays on disk - only the picker entry is removed.
                     </p>
                 </Dialog>
             )}

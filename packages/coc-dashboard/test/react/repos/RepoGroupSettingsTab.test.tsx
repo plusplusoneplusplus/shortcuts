@@ -180,7 +180,7 @@ describe('RepoGroupSettingsTab', () => {
         render(<RepoGroupSettingsTab workspaceId={GROUP_ID} />);
 
         await waitFor(() => expect(screen.getByTestId('repo-group-members-empty')).toBeTruthy());
-        expect(screen.getByTestId('repo-group-members-empty').textContent).toContain('Edit group');
+        expect(screen.getByTestId('repo-group-members-empty').textContent).toContain('Edit project');
     });
 
     it('shows a loading placeholder until the group read resolves', async () => {

@@ -62,7 +62,7 @@ async function seedGroupWithTwoRepos(serverUrl: string, tmpDir: string) {
         body: JSON.stringify({ name: GROUP_NAME, members: [memberA, memberB] }),
     });
     if (res.status !== 201) {
-        throw new Error(`Failed to create repo group: ${res.status} ${res.body}`);
+        throw new Error(`Failed to create project: ${res.status} ${res.body}`);
     }
     return { groupId: JSON.parse(res.body).workspace.id as string, memberA, memberB, memberBHash };
 }
@@ -112,7 +112,7 @@ async function openNewestCommit(page: Page): Promise<string> {
     return shortHash;
 }
 
-test.describe('Repo group Git navigation', () => {
+test.describe('Project Git navigation', () => {
     test.describe.configure({ timeout: 60_000 });
     test('opening a member commit keeps the group selected and names the member in the address', async ({ page, serverUrl }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-group-git-'));

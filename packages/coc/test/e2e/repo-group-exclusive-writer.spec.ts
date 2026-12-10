@@ -56,7 +56,7 @@ test('exclusive writer create/edit/settings, authoritative rejection, handoff an
     await expect(page.getByTestId('repo-group-name-input')).toHaveValue('Second group');
     await expect(page.getByTestId(`repo-group-member-description-${memberId}`)).toHaveValue('Preserved draft');
     await expect(toggle).not.toBeChecked();
-    await expect(page.locator('#repo-group-dialog').getByRole('link', { name: 'Open writer group' }))
+    await expect(page.locator('#repo-group-dialog').getByRole('link', { name: 'Open writer project' }))
         .toHaveAttribute('href', `#repos/${firstId}`);
     await page.screenshot({ path: testInfo.outputPath('rejected-create.png') });
     await toggle.check();
@@ -81,7 +81,7 @@ test('exclusive writer create/edit/settings, authoritative rejection, handoff an
     await expect(row.getByRole('alert')).toContainText('Writer conflict');
     await expect(page.getByTestId(`repo-group-member-read-only-${memberId}`)).toBeChecked();
     expect((await read(secondId)).members[0].readOnly).toBe(true);
-    await row.getByRole('link', { name: 'Open writer group' }).click();
+    await row.getByRole('link', { name: 'Open writer project' }).click();
     await expect(page).toHaveURL(new RegExp(`#repos/${firstId}/(?:chats|activity)$`));
     await page.getByTestId(`repo-group-member-read-only-${memberId}`).check();
     await expect.poll(async () => (await read(firstId)).members[0].readOnly).toBe(true);
@@ -114,7 +114,7 @@ test('exclusive writer create/edit/settings, authoritative rejection, handoff an
     await openWorkspacePanel(page, 'settings');
     await expect(row.getByRole('alert')).toContainText('Second group');
     await expect(row.getByRole('alert')).toContainText('Third saved writer');
-    await expect(row.getByRole('link', { name: 'Open writer group' })).toHaveCount(2);
+    await expect(row.getByRole('link', { name: 'Open writer project' })).toHaveCount(2);
     expect((await read(secondId)).members[0].readOnly).toBe(false);
     expect((await read(thirdId)).members[0].readOnly).toBe(false);
 
@@ -197,7 +197,7 @@ test('remote owner capability, authoritative save and writer links stay separate
         const toggle = page.getByTestId(`repo-group-member-read-only-${memberId}`);
         await expect(toggle).toBeChecked();
         const remoteLink = `#repos/remote%3Afixture-owner%3A${remoteOwnerId}`;
-        await expect(page.locator('#repo-group-dialog').getByRole('link', { name: 'Open writer group' }))
+        await expect(page.locator('#repo-group-dialog').getByRole('link', { name: 'Open writer project' }))
             .toHaveAttribute('href', remoteLink);
         await toggle.uncheck();
         await page.getByTestId('repo-group-save-btn').click();
@@ -228,8 +228,8 @@ test('remote owner capability, authoritative save and writer links stay separate
         await expect(savedToggle).toBeChecked();
         const rejectedGroup = JSON.parse((await request(`${remote.url}/api/repo-groups/group-remote-second`)).body);
         expect(rejectedGroup.members[0].readOnly).toBe(true);
-        await expect(row.getByRole('link', { name: 'Open writer group' })).toHaveAttribute('href', remoteLink);
-        await row.getByRole('link', { name: 'Open writer group' }).click();
+        await expect(row.getByRole('link', { name: 'Open writer project' })).toHaveAttribute('href', remoteLink);
+        await row.getByRole('link', { name: 'Open writer project' }).click();
         await expect(page).toHaveURL(new RegExp(`remote%3Afixture-owner%3A${remoteOwnerId}/(?:chats|activity)$`));
         await expect(row).toContainText('Writer');
         expect(errors).toEqual([]);

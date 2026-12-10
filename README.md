@@ -76,7 +76,7 @@ Skills define what agents know how to do; CoC handles orchestration, context, an
 
 ### More
 
-- **Multi-repository:** many repositories, repo groups, and many clones of one remote.
+- **Multi-repository:** many repositories, projects, and many clones of one remote.
 - **Editor-independent:** a standalone server with a mobile-responsive dashboard and an Electron desktop app.
 - **Messaging:** Teams and WhatsApp connections from the dashboard's Connections settings. See [Teams direct messages](packages/coc/README.md#teams-direct-messages).
 

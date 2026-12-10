@@ -136,7 +136,7 @@ function SourcePathsCard({ sources, groupMode }: { sources?: McpServerSources; g
             const ws = sources.workspace;
             items.push({
                 key: 'workspace',
-                label: groupMode ? 'Group config' : 'Repo config',
+                label: groupMode ? 'Project config' : 'Repo config',
                 file: ws.configPath || '.vscode/mcp.json',
                 meta: `${ws.servers.length} server${ws.servers.length !== 1 ? 's' : ''}${groupMode ? '' : ' · checked in'}`,
             });
@@ -1367,10 +1367,10 @@ export function McpServersPanel({
             {/* Add server card — a group has no repo to hold a server definition. */}
             {groupMode ? (
                 <div className="mcp-empty-state" data-testid="mcp-group-readonly-hint" style={{ padding: '16px 0' }}>
-                    A repo group has no repository checkout, so servers can&apos;t be added or edited here.
-                    The list combines global config, the group&apos;s own config and each member repo&apos;s
+                    A project has no repository checkout, so servers can&apos;t be added or edited here.
+                    The list combines global config, the project&apos;s own config and each member repo&apos;s
                     MCP config; edit a member&apos;s servers in that repo&apos;s settings. This page controls
-                    which ones the group&apos;s chats use.
+                    which ones the project&apos;s chats use.
                 </div>
             ) : (
                 <AddServerCard

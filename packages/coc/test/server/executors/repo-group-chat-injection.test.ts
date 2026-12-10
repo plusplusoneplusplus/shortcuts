@@ -106,7 +106,7 @@ describe('repo-group chat context injection (AC-03)', () => {
     function expectedBlock(): string {
         return (
             `<${REPO_GROUP_CONTEXT_TAG}>\n` +
-            'Repo group "My Team" members:\n' +
+            'Project "My Team" members:\n' +
             `- Repo A [read-write]: ${repoA} [workspace_id=ws-v2-aaa]\n` +
             `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb]\n` +
             `</${REPO_GROUP_CONTEXT_TAG}>`
@@ -391,7 +391,7 @@ describe('repo-group chat context injection (AC-03)', () => {
             expect(call.readOnlyDirectories).toEqual([repoA]);
         });
 
-        it('rebuilds current repo-group membership and access policy for a target provider', async () => {
+        it('rebuilds current project membership and access policy for a target provider', async () => {
             const process = seedInjectedProcess(groupId, 'proc-group-provider-switch');
             pushUserTurn(process);
 
@@ -433,7 +433,7 @@ describe('repo-group chat context injection (AC-03)', () => {
             });
         });
 
-        it('preserves the old binding when the target rejects mixed repo-group access before session creation', async () => {
+        it('preserves the old binding when the target rejects mixed project access before session creation', async () => {
             const process = seedInjectedProcess(groupId, 'proc-group-unsupported-target');
             process.activeProviderSession = {
                 provider: 'copilot',
@@ -450,7 +450,7 @@ describe('repo-group chat context injection (AC-03)', () => {
                 expect(options.readOnlyDirectories).toEqual([repoB]);
                 return {
                     success: false,
-                    error: 'Codex cannot enforce mixed read-only and read-write Repo Group members. Switch to Copilot or Claude.',
+                    error: 'Codex cannot enforce mixed read-only and read-write Project members. Switch to Copilot or Claude.',
                 };
             });
             const executor = new FollowUpExecutor(store, makeOptions(), tmpDir);

@@ -115,10 +115,10 @@ async function normalizeMembers(
                 normalized.push(id);
                 continue;
             }
-            throw new RepoGroupValidationError(`Repo group member "${id}" is not a registered workspace`);
+            throw new RepoGroupValidationError(`Project member "${id}" is not a registered workspace`);
         }
         if (ws.virtual) {
-            throw new RepoGroupValidationError(`Repo group member "${id}" is not a repo workspace`);
+            throw new RepoGroupValidationError(`Project member "${id}" is not a repo workspace`);
         }
         normalized.push(id);
     }
@@ -148,7 +148,7 @@ function normalizeDescriptions(
             );
         }
         if (!memberSet.has(workspaceId)) {
-            throw new RepoGroupValidationError(`Description key "${workspaceId}" is not a member of this repo group`);
+            throw new RepoGroupValidationError(`Description key "${workspaceId}" is not a member of this project`);
         }
         const trimmed = value.trim();
         if (trimmed) normalized[workspaceId] = trimmed;
@@ -189,7 +189,7 @@ function applyReadOnlyPatch(
             throw new RepoGroupValidationError(`Read-only value for "${workspaceId}" must be a boolean`);
         }
         if (!memberIds.has(workspaceId)) {
-            throw new RepoGroupValidationError(`Read-only key "${workspaceId}" is not a member of this repo group`);
+            throw new RepoGroupValidationError(`Read-only key "${workspaceId}" is not a member of this project`);
         }
         if (readOnly) next.add(workspaceId);
         else next.delete(workspaceId);
@@ -200,7 +200,7 @@ function applyReadOnlyPatch(
 function normalizeName(name: string): string {
     const trimmed = name.trim();
     if (!trimmed) {
-        throw new RepoGroupValidationError('Repo group name must not be empty');
+        throw new RepoGroupValidationError('Project name must not be empty');
     }
     return trimmed;
 }
@@ -412,7 +412,7 @@ export async function resolveRepoGroupMembers(
     options: { strict?: boolean } = {},
 ): Promise<RepoGroupMember[]> {
     const file = readRepoGroup(dataDir, groupId, { strictMembers: options.strict });
-    if (!file && options.strict) throw new Error('Repo group membership is unavailable.');
+    if (!file && options.strict) throw new Error('Project membership is unavailable.');
     if (!file) return [];
     const registered = new Map((await store.getWorkspaces()).map(w => [w.id, w]));
     return file.members.map((workspaceId): RepoGroupMember => {

@@ -102,7 +102,7 @@ function staleSuffix(reason: RepoGroupMember['staleReason']): string {
 }
 
 /** Picker label for the group's own root — the chat's cwd, terminal-only. */
-export const REPO_GROUP_ROOT_TARGET_LABEL = 'Group root';
+export const REPO_GROUP_ROOT_TARGET_LABEL = 'Project root';
 
 /**
  * Turn a group's resolved membership into dock target options: the group's own
@@ -416,7 +416,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                     <div className="h-full min-w-0 overflow-hidden">
                             <SplitWorkspacePanel
                                 workspaceId={workspaceId}
-                                mobileChatBackLabel={aggregatedChats ? 'Back to group chats' : undefined}
+                                mobileChatBackLabel={aggregatedChats ? 'Back to project chats' : undefined}
                                 onMobileChatBack={aggregatedChats ? memberChat.backToGroupChats : undefined}
                                 footer={isMobile ? undefined : <StatusActions variant="sidebar" />}
                                 onNewChat={handleSplitNewChat}
@@ -428,7 +428,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                 queuedCount={aggregatedChats && chatFeed.model ? chatFeed.model.counts.queued : queueQueuedCount}
                                 jobPreview={{
                                     ...queueJobs,
-                                    scopeLabel: `${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / Group queue`,
+                                    scopeLabel: `${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / Project queue`,
                                     routeId: selectionId,
                                     scopeKey: `${selectionId}:${workspaceReadSource(queueClient)}:chats`,
                                 }}
@@ -440,7 +440,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                         client={queueClient}
                                         members={members}
                                         status={railGitStatus}
-                                        scopeLabel={`${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / Group`}
+                                        scopeLabel={`${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / Project`}
                                     />
                                 ) : undefined}
                                 chatHeaderExtra={
@@ -467,7 +467,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
                                         layout="split-workspace"
                                         detailContainer={splitDetailNode}
                                         railShortcutContainer={splitRailShortcutNode}
-                                        railScopeLabel={`${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / Group`}
+                                        railScopeLabel={`${resolveRepoGroupDisplayName(selectionId, state.workspaces, remoteGroups)} / Project`}
                                         detailActive={true}
                                         onActivateDetail={() => setSplitLastClicked('chat')}
                                         renderList={aggregatedChats ? renderAggregatedList : undefined}

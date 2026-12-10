@@ -198,7 +198,7 @@ describe('ImplementPlanLaunchDialog', () => {
         expect((screen.getByTestId('implement-launch-pr-automerge') as HTMLInputElement).checked).toBe(false);
     });
 
-    it('disables PR auto-merge for a selected repo-group target', () => {
+    it('disables PR auto-merge for a selected project target', () => {
         renderDialog({
             workspaceId: 'group-platform',
             availableTargets: [repoGroupTarget],
@@ -206,7 +206,7 @@ describe('ImplementPlanLaunchDialog', () => {
 
         const checkbox = screen.getByTestId('implement-launch-pr-automerge') as HTMLInputElement;
         expect(checkbox).toBeDisabled();
-        expect(checkbox.parentElement?.textContent).toContain('Not supported for repo groups.');
+        expect(checkbox.parentElement?.textContent).toContain('Not supported for projects.');
     });
 
     it('hides the target selector with fewer than two targets', () => {

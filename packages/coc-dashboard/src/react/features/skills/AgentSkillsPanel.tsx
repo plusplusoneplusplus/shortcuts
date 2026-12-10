@@ -144,7 +144,7 @@ export function AgentSkillsPanel({
 
             {groupMode && (
                 <div className="ask-group-note" data-testid="skills-group-readonly-hint">
-                    A repo group has no repository checkout, so skills cannot be installed, edited or
+                    A project has no repository checkout, so skills cannot be installed, edited or
                     deleted here. Enable or disable the global skills and the ones inherited from member
                     repos — the change applies to this group&apos;s chats only.
                 </div>
@@ -226,7 +226,7 @@ export function AgentSkillsPanel({
                             <div style={{ fontSize: 14, color: 'var(--ask-text-2)', marginBottom: 4 }}>No skills installed</div>
                             <div style={{ fontSize: 12.5 }}>
                                 {groupMode
-                                    ? 'Skills come from ~/.coc/skills/ and from the group\u2019s member repos. Add one globally or to a member repo and it shows up here.'
+                                    ? 'Skills come from ~/.coc/skills/ and from the project\u2019s member repos. Add one globally or to a member repo and it shows up here.'
                                     : <>Skills are AI prompt modules stored in <code>.github/skills/</code>. They extend the agent&apos;s capabilities for specific tasks.</>}
                             </div>
                             {!groupMode && (

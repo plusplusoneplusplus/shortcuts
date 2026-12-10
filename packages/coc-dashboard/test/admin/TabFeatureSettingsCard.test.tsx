@@ -215,13 +215,13 @@ describe('TabFeatureSettingsCard', () => {
         ]);
     });
 
-    it('offers repo groups for the shared mention and reaction workspace', async () => {
+    it('offers projects for the shared mention and reaction workspace', async () => {
         render(<Harness tabs={['teams']} />);
         fireEvent.click(screen.getByTestId('toggle-teams-reaction-delegation-enabled'));
         fireEvent.click(screen.getByTestId('toggle-teams-ic3-own-commands-enabled'));
         const shared = screen.getByTestId('select-teams-routing-workspace');
         await waitFor(() => expect(shared).toHaveProperty('disabled', false));
-        expect(within(shared).getByRole('option', { name: 'Team [Repo group] (group-team)' })).toBeDefined();
+        expect(within(shared).getByRole('option', { name: 'Team [Project] (group-team)' })).toBeDefined();
         fireEvent.change(shared, { target: { value: 'group-team' } });
         expect(controller.featureValues['teamsRouting.workspaceId']).toBe('group-team');
     });

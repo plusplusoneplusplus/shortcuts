@@ -165,7 +165,7 @@ export async function admitRepoGroupWriters(
         }
     }
     if (conflicts.length > 0) {
-        throw new APIError(409, 'Another repo group has write access; set it read-only first',
+        throw new APIError(409, 'Another project has write access; set it read-only first',
             'REPO_GROUP_WRITER_CONFLICT', { conflicts });
     }
     for (const writableId of members.filter(id => !protectedIds.has(id))) {
@@ -177,7 +177,7 @@ export async function admitRepoGroupWriters(
             const savedWriter = current?.members.includes(writableId) && !current.readOnlyMembers?.includes(writableId);
             // Existing-writer revocations can introduce a mixed overlap; they must remain possible.
             if (savedWriter && current?.members.includes(readOnlyId)) continue;
-            throw new APIError(409, 'Overlapping repo group members must have compatible read-only settings',
+            throw new APIError(409, 'Overlapping project members must have compatible read-only settings',
                 'REPO_GROUP_ACCESS_POLICY_CONFLICT', { writableWorkspaceId: writableId, readOnlyWorkspaceId: readOnlyId });
         }
     }

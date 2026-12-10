@@ -67,7 +67,7 @@ export function buildRepoGroupAccessPolicy(members: readonly RepoGroupMember[]):
         for (const readOnly of readOnlyDirectories) {
             if (repoGroupRootsOverlap(writable, readOnly)) {
                 throw new RepoGroupAccessPolicyError(
-                    `Repo group read-only and read-write roots overlap: "${readOnly}" and "${writable}"`,
+                    `Project read-only and read-write roots overlap: "${readOnly}" and "${writable}"`,
                 );
             }
         }

@@ -218,7 +218,7 @@ export function toGroupResultState(
         return {
             ...EMPTY_CONTENT_SEARCH_RESULTS,
             status: 'unavailable',
-            error: 'No repository in this group can be searched.',
+            error: 'No repository in this project can be searched.',
             errorKind: 'unavailable',
             failures,
             query,
@@ -228,7 +228,7 @@ export function toGroupResultState(
         return {
             ...EMPTY_CONTENT_SEARCH_RESULTS,
             status: 'error',
-            error: 'Could not search any repository in this group.',
+            error: 'Could not search any repository in this project.',
             errorKind: 'request',
             failures,
             query,

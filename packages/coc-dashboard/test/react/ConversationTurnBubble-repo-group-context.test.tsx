@@ -32,7 +32,7 @@ vi.mock('../../src/diff/markdown-renderer', () => ({
 
 const BLOCK = [
     '<repo_group_context>',
-    'Repo group "My Team" members:',
+    'Project "My Team" members:',
     '- Repo A: /home/me/repos/a',
     '- Repo B: /home/me/repos/b',
     '</repo_group_context>',
@@ -49,14 +49,14 @@ function makeUserTurn(overrides: Partial<ClientConversationTurn> = {}): ClientCo
     };
 }
 
-describe('ConversationTurnBubble — repo group context disclosure', () => {
+describe('ConversationTurnBubble — project context disclosure', () => {
     it('renders a collapsed toggle when the user turn carries an injected context', () => {
         const { getByTestId, queryByTestId } = render(
             <ConversationTurnBubble turn={makeUserTurn({ repoGroupContext: BLOCK })} />,
         );
 
         const toggle = getByTestId('repo-group-context-toggle');
-        expect(toggle.textContent).toContain('Repo group context');
+        expect(toggle.textContent).toContain('Project context');
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
         expect(queryByTestId('repo-group-context-body')).toBeNull();
     });

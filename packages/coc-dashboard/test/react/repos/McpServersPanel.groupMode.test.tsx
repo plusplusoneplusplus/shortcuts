@@ -97,7 +97,7 @@ describe('McpServersPanel — group mode', () => {
                 ],
             },
         });
-        expect(screen.getByTestId('mcp-source-workspace').textContent).toMatch(/Group config/);
+        expect(screen.getByTestId('mcp-source-workspace').textContent).toMatch(/Project config/);
         expect(screen.getByTestId('mcp-source-member:ws-a').textContent).toMatch(/repo-a.*1 server · 1 disabled in repo settings/);
         expect(screen.getByTestId('mcp-source-member:ws-b').textContent).toMatch(/Not loaded · Failed to parse/);
         expect(screen.getByTestId('mcp-source-member:ws-gone').textContent).toMatch(/Unavailable · repo removed/);
@@ -108,7 +108,7 @@ describe('McpServersPanel — group mode', () => {
             sources: {
                 global: { configPath: '~/.copilot/mcp-config.json', fileExists: true, success: true, servers: [] },
                 workspace: { configPath: '', fileExists: false, success: true, servers: [] },
-                membersError: 'Repo group membership is unavailable',
+                membersError: 'Project membership is unavailable',
             },
         });
         expect(screen.getByRole('alert').textContent).toMatch(/Member repos could not be read/);

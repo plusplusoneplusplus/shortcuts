@@ -97,7 +97,7 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
     {
         name: 'list_workspaces',
         label: 'List Workspaces',
-        description: 'Lists local and remote repos (and repo groups) with their IDs, for targeting Send to Conversation.',
+        description: 'Lists local and remote repos (and projects) with their IDs, for targeting Send to Conversation.',
         enabledByDefault: true,
     },
     {

@@ -120,7 +120,7 @@ describe('openContentSearchMatch', () => {
 
         expect(outcome).toEqual({
             opened: false,
-            error: 'This repository is no longer available in the group. Run the search again.',
+            error: 'This repository is no longer available in the project. Run the search again.',
         });
         expect(readBlob).not.toHaveBeenCalled();
         expect(openPreview).not.toHaveBeenCalled();

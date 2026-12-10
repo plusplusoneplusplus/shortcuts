@@ -87,7 +87,7 @@ export function createListWorkspacesTool(options: {
     }
     const tool = defineTool<ListWorkspacesArgs>('list_workspaces', {
         description:
-            'List the repos and repo groups you can start a conversation in, on this CoC server and on registered ' +
+            'List the repos and projects you can start a conversation in, on this CoC server and on registered ' +
             'remote CoC servers. Returns `{ workspaces, servers, total, truncated }`; each workspace has `id`, ' +
             '`name`, `type` (`repo` | `group`, groups list `members`), `server` (`local` for this server), ' +
             '`serverKind`, and `online`. Repo rows add `git`: `{ state: "clean" | "dirty", branch }`, ' +

@@ -197,7 +197,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
             setSelection(new Set(result.failed.map(failure => failure.key)));
             try { await refresh?.(); } catch (error) {
                 setActionResult({ ...result, failed: [...result.failed, {
-                    key: '', ownerWorkspaceId: '', error: error instanceof Error ? error.message : 'Could not refresh group chats.',
+                    key: '', ownerWorkspaceId: '', error: error instanceof Error ? error.message : 'Could not refresh project chats.',
                 }] });
             }
         } finally { setBusy(false); setPendingAction(null); }
@@ -256,7 +256,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                 className="flex items-center gap-1.5 px-3 py-1 text-[10px] text-[#848484] dark:text-[#a0a0a0] border-b border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80"
                 data-testid="repo-group-chat-list-header"
             >
-                <span className="truncate" title={`Group owned by ${serverLabel}`} data-testid="repo-group-chat-server">
+                <span className="truncate" title={`Project owned by ${serverLabel}`} data-testid="repo-group-chat-server">
                     {serverLabel}
                 </span>
                 {model && (
@@ -316,13 +316,13 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                     Partial: {unavailable.map(source => owners.get(source.workspaceId)?.full ?? source.workspaceId).join(', ')} unavailable
                 </div>
             )}
-            <div className="flex-1 min-h-0 overflow-y-auto" role="listbox" aria-label="Group chats">
+            <div className="flex-1 min-h-0 overflow-y-auto" role="listbox" aria-label="Project chats">
                 {status === 'loading' && !model && (
                     <div className="p-4 text-sm text-[#848484]" data-testid="repo-group-chat-loading">Loading chats…</div>
                 )}
                 {status === 'error' && !model && (
                     <div className="p-4 text-sm text-red-600 dark:text-red-400" role="alert" data-testid="repo-group-chat-error">
-                        Could not load group chats{error ? `: ${error}` : ''}
+                        Could not load project chats{error ? `: ${error}` : ''}
                     </div>
                 )}
                 {model && sections.length === 0 && (
@@ -383,7 +383,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                                         void hierarchy.togglePin(ownerId, pinType, container.groupId!, !container.groupPinnedAt)
                                             .catch(error => setActionResult({ succeeded: [], failed: [{
                                                 key: container.key, ownerWorkspaceId: ownerId,
-                                                error: error instanceof Error ? error.message : 'Group pin failed.',
+                                                error: error instanceof Error ? error.message : 'Project pin failed.',
                                             }] })).finally(() => setBusy(false));
                                     } : undefined}
                                     onOpenOwner={runRoute ? () => {

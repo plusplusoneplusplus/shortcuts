@@ -133,7 +133,7 @@ function describeFailure(failure: ContentSearchOverlayFailure): string {
     const name = failure.repoLabel || failure.workspaceId;
     switch (failure.reason) {
         case 'stale':
-            return `${name} is no longer part of this group.`;
+            return `${name} is no longer part of this project.`;
         case 'unavailable':
             return `${name} is not a Git repository.`;
         case 'error':
@@ -295,7 +295,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
 
     if (!open || portalContainer === null) return null;
 
-    const title = scope === 'group' ? 'Search repository group' : 'Search repository';
+    const title = scope === 'group' ? 'Search project' : 'Search repository';
 
     return createPortal(
         <div

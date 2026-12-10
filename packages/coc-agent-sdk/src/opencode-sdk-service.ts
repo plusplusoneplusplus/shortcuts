@@ -430,7 +430,7 @@ export class OpenCodeSDKService implements ISDKService {
         if (options.readOnlyDirectories?.length) {
             return {
                 success: false,
-                error: 'OpenCode cannot enforce read-only Repo Group members. Switch to Copilot or Claude.',
+                error: 'OpenCode cannot enforce read-only Project members. Switch to Copilot or Claude.',
             };
         }
 
