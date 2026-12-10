@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { attachSelectionToChat } from '../../features/chat/activeChatAttach';
 import { createFileSelectionContextPayload, type FileSelectionContextPayload } from '../../features/chat/sessionContextDrag';
-import { isSessionContextAttachmentsEnabled } from '../../utils/config';
 import { SELECTION_ACTION_BUTTON_CLASS, SelectionActionsGroup } from '../SelectionActionsGroup';
 import { markdownPreviewSelectionLines } from './markdownSelectionContext';
 
@@ -28,7 +27,6 @@ export function MarkdownSelectionAttachPill({ containerRef, content, workspaceId
     const [size, setSize] = useState({ width: 0, height: 0 });
     const [position, setPosition] = useState<{ left: number; top: number; maxWidth: number } | null>(null);
     const dismissedRef = useRef<Range | null>(null);
-    const enabled = isSessionContextAttachmentsEnabled();
     const visible = !!position;
 
     const buildPayload = useCallback((): FileSelectionContextPayload | null => {
@@ -53,7 +51,7 @@ export function MarkdownSelectionAttachPill({ containerRef, content, workspaceId
     useEffect(() => {
         setPosition(null);
         const root = containerRef.current;
-        if (!enabled || !root || !workspaceId) return;
+        if (!root || !workspaceId) return;
         const doc = root.ownerDocument;
         const update = () => {
             const selection = doc.getSelection();
@@ -80,9 +78,9 @@ export function MarkdownSelectionAttachPill({ containerRef, content, workspaceId
         doc.addEventListener('selectionchange', update);
         update();
         return () => doc.removeEventListener('selectionchange', update);
-    }, [containerRef, content, workspaceId, filePath, destinationId, enabled, buildPayload, size]);
+    }, [containerRef, content, workspaceId, filePath, destinationId, buildPayload, size]);
 
-    if (!enabled || !position) return null;
+    if (!position) return null;
     return (
         <SelectionActionsGroup ref={actionsRef} style={position} onDismiss={() => setPosition(null)}>
             <button type="button" className={SELECTION_ACTION_BUTTON_CLASS} onClick={() => {

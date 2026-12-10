@@ -48,7 +48,7 @@ import { buildSpawnedTreeChatView, isSpawnedTreeEntry, partitionSpawnedTreesByAr
 import { SpawnedTreeRow } from './SpawnedTreeRow';
 import { isSpawnedTreeViewEnabled, loadCollapsedSpawnedRootIds, toggleCollapsedSpawnedRoot } from './spawned-tree-view-state';
 import { getGroupPinKey, isPinnedGroupEntry, mergePinnedEntries, partitionPinnedGroups, type PinnedGroupEntry, type PinnedListEntry } from './group-pinning';
-import { isRalphEnabled, isCronEnabled, isSessionContextAttachmentsEnabled, isForEachEnabled, isMapReduceEnabled, isCommitChatLensEnabled } from '../../utils/config';
+import { isRalphEnabled, isCronEnabled, isForEachEnabled, isMapReduceEnabled, isCommitChatLensEnabled } from '../../utils/config';
 import { getListModeConfig } from './list-mode-config';
 import { useSchedulerDelayHintEnabled } from '../../hooks/feature-flags/useSchedulerDelayHintEnabled';
 import { SchedulerDelayHint, schedulerDelayLabel } from './SchedulerDelayHint';
@@ -717,7 +717,6 @@ export function ChatListPane({
         ];
     }, [chatFoldersEnabled, chatFolders, groupFolderMap, moveGroupToFolder, startCreateFolderAndFileGroup]);
 
-    const sessionContextDragEnabled = isSessionContextAttachmentsEnabled();
 
     // AC-01: the desktop "+ New chat" button is a drop target for session-context drags.
     const {
@@ -728,7 +727,6 @@ export function ChatListPane({
         handleNewChatDragLeave,
         handleNewChatDrop,
     } = useNewChatSessionDrop({
-        enabled: sessionContextDragEnabled,
         seedWorkspaceId: quotaRoutingTarget ?? workspaceId,
         openNewChat: onNewChat ?? onOpenDialog,
     });
@@ -955,14 +953,13 @@ export function ChatListPane({
     // per-row idSource logic (a queued/running row without a processId resolves
     // its queue-task id; everything else uses its process id).
     const buildChatSessionContextPayload = useCallback((task: any): SessionContextDragPayload | null => {
-        if (!sessionContextDragEnabled) return null;
         const isRunningTask = runningIdSet.has(task.id);
         const isQueuedTask = queuedIdSet.has(task.id);
         return createSessionContextDragPayload(task, {
             activeWorkspaceId: workspaceId,
             idSource: task.processId || (!isRunningTask && !isQueuedTask) ? 'process' : 'queue-task',
         });
-    }, [sessionContextDragEnabled, runningIdSet, queuedIdSet, workspaceId]);
+    }, [runningIdSet, queuedIdSet, workspaceId]);
 
     // Bundle every selected chat when a drag starts inside an active
     // multi-selection (AC-02); an unselected row carries just itself. The
@@ -2286,12 +2283,10 @@ export function ChatListPane({
         const contextMenuKind: 'running' | 'queued' | 'completed' = taskStatus;
         const defaultTestid = isRunning ? 'running-task-row' : isQueued ? 'queued-task-row' : 'history-task-row';
         const rowTitle = isAwaitingInput ? `${titleText} — waiting for your input` : titleText;
-        const sessionContextPayload = sessionContextDragEnabled
-            ? createSessionContextDragPayload(task, {
-                activeWorkspaceId: workspaceId,
-                idSource: task.processId || (!isRunning && !isQueued) ? 'process' : 'queue-task',
-            })
-            : null;
+        const sessionContextPayload = createSessionContextDragPayload(task, {
+            activeWorkspaceId: workspaceId,
+            idSource: task.processId || (!isRunning && !isQueued) ? 'process' : 'queue-task',
+        });
         /**
          * Whether this row may also carry a folder-move payload (AC-07).
          * Queued rows are excluded on purpose: their gesture belongs to the
@@ -2552,7 +2547,6 @@ export function ChatListPane({
         onUnpinChat,
         cronStateByProcess,
         cronEnabled,
-        sessionContextDragEnabled,
         handleChatRowDragStart,
         handleChatRowDragEnd,
         onSelectTask,
@@ -2584,9 +2578,7 @@ export function ChatListPane({
             isPinned,
             label: 'Ralph session',
         };
-        const ralphSessionContextPayload = sessionContextDragEnabled
-            ? createRalphSessionContextDragPayload(session, { activeWorkspaceId: workspaceId })
-            : null;
+        const ralphSessionContextPayload = createRalphSessionContextDragPayload(session, { activeWorkspaceId: workspaceId });
         // Rides the SAME gesture as the session-context drag, written second so
         // its wider `effectAllowed` wins — a composer still gets 'copy', a
         // folder row gets 'move' (AC-04).
@@ -2667,7 +2659,6 @@ export function ChatListPane({
         selectedHistoryIds,
         selectedRalphSessionId,
         selectedTaskId,
-        sessionContextDragEnabled,
         handleHistoryGroupClick,
         toggleRalphSession,
         unseenProcessIds,

@@ -59,7 +59,7 @@ import {
 } from '../../utils/composerKeyboardShortcuts';
 import type { AttachedContextItem } from './hooks/useAttachedContext';
 import type { ChatAttachment } from '../../types/attachments';
-import { getPrewarmDebounceMs, isForEachEnabled, isRalphEnabled, isSessionContextAttachmentsEnabled } from '../../utils/config';
+import { getPrewarmDebounceMs, isForEachEnabled, isRalphEnabled } from '../../utils/config';
 import { SENTINEL_TODO_CONTEXT_DRAG_KIND, type SessionContextAttachmentDragPayload } from './sessionContextDrag';
 import { resolveSentinelTodoContext, sentinelTodoContextScopeError } from './sentinelTodoContext';
 import { hasSentinelRefrainDrag, readSentinelRefrainDrag, resolveSentinelRefrainInstructions } from './sentinelRefrainDrop';
@@ -154,6 +154,7 @@ export interface FollowUpInputAreaProps {
     attachmentDestinationId?: string;
     currentProcessId?: string | null;
     sentinelTodoOwner?: SentinelTodoOwner | null;
+    /** Defaults on; pass false for composers that cannot attach session context. */
     sessionContextAttachmentsEnabled?: boolean;
     canRetrieveConversations?: boolean | null;
     task: any;
@@ -483,7 +484,7 @@ export function FollowUpInputArea({
     // members, or the single repo of a plain chat.
     const fileMentionRepos = useFileMentionRepos(activeWorkspaceId, repoGroupMembers);
     const fileMentions = useFileMentions(fileMentionRepos, !inputDisabled);
-    const sessionContextAttachmentsEnabled = sessionContextAttachmentsEnabledProp ?? isSessionContextAttachmentsEnabled();
+    const sessionContextAttachmentsEnabled = sessionContextAttachmentsEnabledProp ?? true;
     const localCanRetrieveConversations = useConversationRetrievalCapability(
         activeWorkspaceId,
         sessionContextAttachmentsEnabled && canRetrieveConversationsProp === undefined,

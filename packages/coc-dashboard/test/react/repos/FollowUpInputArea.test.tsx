@@ -1125,10 +1125,9 @@ describe('FollowUpInputArea — source tab file drops', () => {
         expect(screen.getByTestId('follow-up-session-context-error').textContent).toContain('only to a chat on its owning server');
     });
 
-    it('leaves a file tab drop alone while session-context attachments are off', () => {
-        mockSessionContextAttachmentsEnabled.value = false;
+    it('leaves a file tab drop alone when the composer opts out of context attachments', () => {
         const onAttachSessionContext = vi.fn();
-        render(<FollowUpInputArea {...makeProps({ onAttachSessionContext })} />);
+        render(<FollowUpInputArea {...makeProps({ onAttachSessionContext, sessionContextAttachmentsEnabled: false })} />);
         fireEvent.drop(screen.getByTestId('chat-input-bar'), { dataTransfer: tabTransfer({ ownerWorkspaceId: 'ws-1', resourceId: skillPath }) });
         expect(onAttachSessionContext).not.toHaveBeenCalled();
         expect(screen.queryByTestId('follow-up-session-context-error')).toBeNull();

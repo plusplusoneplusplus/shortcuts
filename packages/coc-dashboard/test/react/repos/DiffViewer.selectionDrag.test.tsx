@@ -115,15 +115,6 @@ describe('UnifiedDiffViewer selection drag', () => {
         expect(readPayload(dt)).toMatchObject({ filePath: 'lib/x.ts', oldRange: { start: 3, end: 3 }, newRange: { start: 3, end: 3 } });
     });
 
-    it('leaves the drag alone when the feature flag is off', () => {
-        applyRuntimeConfigPatch({ sessionContextAttachmentsEnabled: false });
-        const { container } = render(<UnifiedDiffViewer diff={DIFF} diffSelectionDragSource={SOURCE} />);
-        mockSelection(innerNode(row(container, 5)), innerNode(row(container, 7)));
-        const dt = makeDataTransfer();
-        fireEvent.dragStart(row(container, 6), { dataTransfer: dt });
-        expect(dt.setData).not.toHaveBeenCalled();
-    });
-
     it('leaves the drag alone without a drag source', () => {
         const { container } = render(<UnifiedDiffViewer diff={DIFF} />);
         mockSelection(innerNode(row(container, 5)), innerNode(row(container, 7)));

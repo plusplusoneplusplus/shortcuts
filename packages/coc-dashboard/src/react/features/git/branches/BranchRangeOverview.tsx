@@ -10,7 +10,6 @@ import { createGitRangeContextDragPayload, writePointerContextDragData } from '.
 import { lookupCloneBaseUrl, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { useCloneBaseUrl } from '../../../repos/cloneRouting';
 import { getGitReviewClient } from '../diff/diffSource';
-import { isSessionContextAttachmentsEnabled } from '../../../utils/config';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
 import { popOutOpened } from '../../../utils/popOutWindow';
 import { GitFileReview } from '../diff/GitFileReview';
@@ -63,8 +62,7 @@ function BranchReview({ workspaceId, attachmentDestinationId, range, files = [],
     // Only server-provided range commits are eligible; the history page may be filtered or incomplete.
     const commits = range.commits ?? [];
     const selectedCommit = commits.find(commit => commit.hash === scope);
-    const sessionContextPayload = isSessionContextAttachmentsEnabled()
-        ? createGitRangeContextDragPayload(range, { activeWorkspaceId: workspaceId }) : null;
+    const sessionContextPayload = createGitRangeContextDragPayload(range, { activeWorkspaceId: workspaceId });
     const revision = JSON.stringify([range.baseSha ?? range.mergeBase, range.headSha ?? commits[0]?.hash, range.baseRef]);
     const source = useMemo(() => createBranchRangeDiffSource(workspaceId, {
         files: files.map(file => file.path), baseMode, range, revision,
