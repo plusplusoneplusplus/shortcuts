@@ -169,17 +169,6 @@ async function doubleClickRow(name: string) {
     await act(async () => { fireEvent.doubleClick(row); });
 }
 
-/** A dataTransfer stand-in; jsdom does not provide one. */
-function dragData() {
-    const data = new Map<string, string>();
-    return {
-        setData: (type: string, value: string) => data.set(type, value),
-        getData: (type: string) => data.get(type) ?? '',
-        effectAllowed: '',
-        dropEffect: '',
-    };
-}
-
 function tabNode(id: string): HTMLElement {
     return document.querySelector(`[role="tab"][data-tab-id="${id}"]`) as HTMLElement;
 }
@@ -237,8 +226,7 @@ describe('unified panel tab promotion (AC-04)', () => {
         expect(fileTabs()).toEqual([expect.objectContaining({ label: 'a.ts', preview: false, id })]);
     });
 
-    it('promotes when the tab is dragged to a new position with tab reordering opted out', async () => {
-        applyRuntimeConfigPatch({ panelTabReorderingEnabled: false, panelTabGroupsEnabled: false });
+    it('promotes when the tab is dragged to a new position', async () => {
         renderPanel();
         await act(async () => { fireEvent.click(screen.getByTestId('tree-open-a')); });
         await act(async () => { fireEvent.click(screen.getByTestId('tree-open-b')); });
@@ -246,9 +234,11 @@ describe('unified panel tab promotion (AC-04)', () => {
         expect(labels()).toEqual(['a.ts', 'b.ts', 'c.ts']);
         const previewId = fileTabs()[2].id;
 
-        const dataTransfer = dragData();
-        fireEvent.dragStart(tabNode(previewId), { dataTransfer });
-        fireEvent.drop(tabNode(fileTabs()[1].id), { dataTransfer });
+        // jsdom tabs have an empty rect, so a negative clientX drops before b.ts.
+        const drag = (node: HTMLElement, type: string) =>
+            fireEvent(node, new MouseEvent(type, { bubbles: true, cancelable: true, clientX: -1 }));
+        drag(tabNode(previewId), 'dragstart');
+        drag(tabNode(fileTabs()[1].id), 'drop');
 
         expect(labels()).toEqual(['a.ts', 'c.ts', 'b.ts']);
         expect(fileTabs().every(tab => !tab.preview)).toBe(true);

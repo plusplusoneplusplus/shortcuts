@@ -111,7 +111,7 @@ describe('usePanelFeatureFlags', () => {
         expect(result.current).toBe(before);
         expect(Object.keys(result.current).sort()).toEqual([
             'browserFavoritesEnabled', 'browserTabShortcutsEnabled', 'chatScopedBrowserTabs', 'fileBlameEnabled',
-            'fileHistoryEnabled', 'groupsEnabled', 'reorderEnabled', 'splitEnabled',
+            'fileHistoryEnabled',
         ]);
     });
 });

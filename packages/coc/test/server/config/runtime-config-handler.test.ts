@@ -106,26 +106,22 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.workItemsSyncEnabled).toBe(false);
         expect(result.features.workItemsWorkflowEnabled).toBe(false);
         expect(result.features.gitWorktreeExecutionEnabled).toBe(false);
-        expect(result.features.markdownPanelPreviewEnabled).toBe(true);
         expect(result.features.explorerEditorTabsEnabled).toBe(true);
-        expect((result.features as Record<string, unknown>).panelSourceSplitEnabled).toBe(true);
         expect(result.features.schedulerDelayHintEnabled).toBe(true);
         expect(result.features.chatFoldersEnabled).toBe(false);
         expect(result.features.repoGroupAggregatedChatsEnabled).toBe(false);
         expect((result.features as Record<string, unknown>).vimNavigationEnabled).toBe(false);
-        expect(result.features.panelTabReorderingEnabled).toBe(true);
-        expect(result.features.panelTabGroupsEnabled).toBe(true);
-        expect(result.features).not.toHaveProperty('panelTabCategoriesEnabled');
+        for (const retired of [
+            'panelTabCategoriesEnabled', 'panelTabReorderingEnabled', 'panelTabGroupsEnabled',
+            'markdownPanelPreviewEnabled', 'panelSourceSplitEnabled', 'binaryFileRevealEnabled',
+        ]) {
+            expect(result.features).not.toHaveProperty(retired);
+        }
         expect(result.features.browserTabShortcutsEnabled).toBe(true);
         expect(result.features.explorerDeleteEnabled).toBe(true);
         expect(result.features.chatHistoryPagingEnabled).toBe(true);
         expect(result.features.railManualRefreshEnabled).toBe(true);
         expect(result.features.railStatusActionsEnabled).toBe(true);
-    });
-
-    it.each([false, true])('exposes explicit panel tab reordering without a restart (%s)', enabled => {
-        const svc = createMockRuntimeConfigService({ features: { panelTabReordering: enabled } });
-        expect(buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features.panelTabReorderingEnabled).toBe(enabled);
     });
 
     it('exposes annotation changes live without enabling AI browser control', () => {
@@ -139,17 +135,12 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(read().browserAnnotationEnabled).toBe(true);
     });
 
-    it.each([false, true])('exposes explicit panel tab groups without a restart (%s)', enabled => {
-        const svc = createMockRuntimeConfigService({ features: { panelTabGroups: enabled } });
-        expect(buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features.panelTabGroupsEnabled).toBe(enabled);
-    });
-
-    it.each([false, true])('ignores stale panel tab categories while preserving groups (%s)', enabled => {
-        const stale = { features: { ...DEFAULT_CONFIG.features, panelTabCategories: true, panelTabGroups: enabled } };
-        const svc = createMockRuntimeConfigService(stale);
-        const features = buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features;
+    it('ignores stale retired right-panel flags', () => {
+        const stale = { features: { ...DEFAULT_CONFIG.features, panelTabCategories: true, panelTabGroups: false, binaryFileReveal: false } };
+        const features = buildRuntimeDashboardConfig(createMockRuntimeConfigService(stale), 'host', '127.0.0.1').features;
         expect(features).not.toHaveProperty('panelTabCategoriesEnabled');
-        expect(features.panelTabGroupsEnabled).toBe(enabled);
+        expect(features).not.toHaveProperty('panelTabGroupsEnabled');
+        expect(features).not.toHaveProperty('binaryFileRevealEnabled');
     });
 
     it.each([false, true])('retains explicit collapsed-sidebar settings in runtime config (%s)', enabled => {
@@ -174,15 +165,11 @@ describe('buildRuntimeDashboardConfig', () => {
         const svc = createMockRuntimeConfigService({
             features: {
                 explorerEditorTabs: false,
-                markdownPanelPreview: false,
-                panelSourceSplit: false,
                 schedulerDelayHint: false,
             },
         });
         const features = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1').features;
         expect(features.explorerEditorTabsEnabled).toBe(false);
-        expect(features.markdownPanelPreviewEnabled).toBe(false);
-        expect((features as Record<string, unknown>).panelSourceSplitEnabled).toBe(false);
         expect(features.schedulerDelayHintEnabled).toBe(false);
     });
 

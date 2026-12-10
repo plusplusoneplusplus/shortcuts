@@ -229,8 +229,7 @@ afterEach(() => {
 });
 
 describe('UnifiedRightPanel — file tabs (AC-04)', () => {
-    it('enables mixed ordering by default without tab groups', async () => {
-        applyRuntimeConfigPatch({ panelTabGroupsEnabled: false });
+    it('orders a file and a terminal across their groups with Alt+Arrow', async () => {
         const fileId = openFile({ path: 'sample.md' });
         const terminalId = openUnifiedPanelTab(WS, {
             kind: 'browser', ownerWorkspaceId: WS, chatId: CHAT, resourceId: 'browser-term', label: 'Terminal', browserUrl: 'coc://terminal',
@@ -241,31 +240,9 @@ describe('UnifiedRightPanel — file tabs (AC-04)', () => {
         expect(screen.getAllByRole('tab').map(node => node.getAttribute('data-tab-id'))).toEqual([fileId, terminalId]);
     });
 
-    it('honors an explicit opt-out and toggles mixed ordering live without remounting views', async () => {
-        applyRuntimeConfigPatch({ panelTabReorderingEnabled: false, panelTabGroupsEnabled: false });
-        const fileId = openFile({ path: 'sample.md' });
-        const terminalId = openUnifiedPanelTab(WS, {
-            kind: 'browser', ownerWorkspaceId: WS, chatId: CHAT, resourceId: 'browser-term', label: 'Terminal', browserUrl: 'coc://terminal',
-        });
-        renderPanel();
-        const terminal = await screen.findByTestId('mock-terminal');
-        const file = screen.getByTestId(`unified-panel-tab-${fileId}`);
-        fireEvent.keyDown(file, { key: 'ArrowLeft', altKey: true });
-        expect(screen.getAllByRole('tab').map(node => node.getAttribute('data-tab-id'))).toEqual([terminalId, fileId]);
-        act(() => applyRuntimeConfigPatch({ panelTabReorderingEnabled: true }));
-        fireEvent.keyDown(file, { key: 'ArrowLeft', altKey: true });
-        expect(screen.getAllByRole('tab').map(node => node.getAttribute('data-tab-id'))).toEqual([fileId, terminalId]);
-        act(() => applyRuntimeConfigPatch({ panelTabReorderingEnabled: false }));
-        expect(screen.getAllByRole('tab').map(node => node.getAttribute('data-tab-id'))).toEqual([terminalId, fileId]);
-        expect(screen.getByTestId('mock-terminal')).toBe(terminal);
-        act(() => applyRuntimeConfigPatch({ panelTabReorderingEnabled: true }));
-        expect(screen.getAllByRole('tab').map(node => node.getAttribute('data-tab-id'))).toEqual([fileId, terminalId]);
-    });
-
     it('reorders a dirty file across a mounted terminal without remounting or changing activation', async () => {
-        // Edits the raw Monaco buffer, so keep the default-on rendered Markdown view off.
-        applyRuntimeConfigPatch({ panelTabReorderingEnabled: true, markdownPanelPreviewEnabled: false, panelTabGroupsEnabled: false });
-        const fileId = openFile({ path: 'sample.md' });
+        // A non-Markdown file opens straight into the raw Monaco buffer.
+        const fileId = openFile({ path: 'sample.ts' });
         const terminalId = openUnifiedPanelTab(WS, {
             kind: 'browser', ownerWorkspaceId: WS, chatId: CHAT, resourceId: 'browser-term', label: 'Terminal', browserUrl: 'coc://terminal',
         });
@@ -387,26 +364,6 @@ describe('UnifiedRightPanel — canvas and diff tabs (AC-04)', () => {
 
         fireEvent.click(screen.getByTestId('mock-canvas-close'));
         expect(screen.queryByTestId(`unified-panel-tab-${tabId}`)).toBeNull();
-    });
-
-    it('bulk closes collapsed canvas siblings through the panel tab session', async () => {
-        // Canvas compression is the ungrouped overflow; groups use the Canvas group menu.
-        applyRuntimeConfigPatch({ panelTabGroupsEnabled: false });
-        const ids = Array.from({ length: 5 }, (_, index) => openCanvas(`canvas-${index + 1}`, WS, `Canvas ${index + 1}`));
-        const activeId = ids[ids.length - 1];
-        renderPanel();
-
-        expect(screen.getByTestId(`unified-panel-tab-${activeId}`)).toBeTruthy();
-        // The switcher lives in the active canvas's header, not in the tab strip.
-        const header = screen.getByTestId(`unified-panel-view-${activeId}`);
-        expect(within(header).getByTestId('unified-panel-canvas-stack').textContent).toContain('Canvases 5');
-        expect(within(screen.getByTestId('unified-panel-tab-strip')).queryByTestId('unified-panel-canvas-stack')).toBeNull();
-        fireEvent.click(screen.getByTestId('unified-panel-canvas-stack'));
-        fireEvent.click(screen.getByTestId('unified-panel-canvas-stack-close-others'));
-
-        await waitFor(() => expect(screen.queryByTestId('unified-panel-canvas-stack')).toBeNull());
-        expect(screen.getAllByRole('tab')).toHaveLength(1);
-        expect(screen.getByTestId(`unified-panel-tab-${activeId}`)).toBeTruthy();
     });
 
     it('renders a registered group through the chat\'s own diff panel', () => {

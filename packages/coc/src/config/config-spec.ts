@@ -1309,49 +1309,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-mcp-server-enabled',
             },
         }),
-        /** Rendered Markdown preview in unified right-panel file tabs. Enabled by default. */
-        markdownPanelPreview: bool({
-            default: true, runtime: 'live', runtimeFlag: 'markdownPanelPreviewEnabled',
-            ui: {
-                tab: 'appearance', group: 'editorFiles', order: 20, label: 'Markdown panel preview', badge: 'experimental',
-                hint: 'Open Markdown file tabs in the unified right panel as rendered Markdown, with a switch to the raw editor. Enabled by default.',
-                testId: 'toggle-markdown-panel-preview-enabled',
-            },
-        }),
-        /** Two-pane source file split in the unified right panel. Enabled by default. */
-        panelSourceSplit: bool({
-            default: true, runtime: 'live', runtimeFlag: 'panelSourceSplitEnabled',
-            ui: {
-                tab: 'appearance', group: 'editorFiles', order: 30, label: 'Side-by-side source files', badge: 'experimental',
-                hint: 'Drag a file tab to the right edge of the unified right panel, or use its tab menu, to view and edit two source files side by side. The split lasts for the current session. Enabled by default.',
-                testId: 'toggle-panel-source-split-enabled',
-            },
-        }),
-        panelTabReordering: bool({
-            default: true, runtime: 'live', runtimeFlag: 'panelTabReorderingEnabled',
-            ui: {
-                tab: 'appearance', group: 'editorFiles', order: 40, label: 'Panel tab reordering', badge: 'experimental',
-                hint: 'Reorder mixed resource tabs by dragging, Alt+Left/Right, or the tab menu. Saves order per workspace and chat without moving content between owners. Enabled by default.',
-                testId: 'toggle-panel-tab-reordering-enabled',
-            },
-        }),
-        panelTabGroups: bool({
-            default: true, runtime: 'live', runtimeFlag: 'panelTabGroupsEnabled',
-            ui: {
-                tab: 'appearance', group: 'editorFiles', order: 45, label: 'Panel tab groups', badge: 'experimental',
-                hint: 'Group right-panel tabs into Tools, Files, Web, and Canvas, with three visible tabs per group and searchable overflow. Enabled by default.',
-                testId: 'toggle-panel-tab-groups-enabled',
-            },
-        }),
-        /** "Open in Explorer" under a right-panel file tab's binary placeholder. Enabled by default. */
-        binaryFileReveal: bool({
-            default: true, runtime: 'live', runtimeFlag: 'binaryFileRevealEnabled',
-            ui: {
-                tab: 'appearance', group: 'editorFiles', order: 47, label: 'Open binary files in Explorer', badge: 'experimental',
-                hint: 'Adds an "Open in Explorer" button to a right-panel file tab that cannot preview a binary file. It shows the file in the owning server\'s system file manager and never opens the file. Enabled by default.',
-                testId: 'toggle-binary-file-reveal-enabled',
-            },
-        }),
         /** Read-only Git history view for right-panel file tabs. Disabled by default. */
         fileHistory: bool({
             default: false, runtime: 'live', runtimeFlag: 'fileHistoryEnabled',

@@ -118,7 +118,6 @@ import { UnifiedPanelOpenMenu } from './UnifiedPanelOpenMenu';
 import { UnifiedPanelRepoPicker } from './UnifiedPanelRepoPicker';
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
 import { UnifiedPanelTabStrip } from './UnifiedPanelTabStrip';
-import { compressedCanvasTabs, UnifiedPanelCanvasStack } from './UnifiedPanelCanvasStack';
 import { moveTabGroup, toggleGroupFolded, useUnifiedTabGroupOrder, useUnifiedTabGroupState } from './unifiedPanelTabGroupStore';
 import { UnifiedPanelToolbar } from './UnifiedPanelToolbar';
 import { canvasIdOfAddress, cocPageKindOf, formatCocAddress, type CocAddress, type CocPage } from './unifiedPanelAddresses';
@@ -267,8 +266,7 @@ export function UnifiedRightPanel({
     const { isOpen, mode, target, width, maxWidth, isDragging, handleMouseDown, handleTouchStart } = dock;
     const { toasts, addToast, removeToast } = useToast();
     const {
-        reorderEnabled, groupsEnabled, browserTabShortcutsEnabled, chatScopedBrowserTabs, browserFavoritesEnabled,
-        splitEnabled, fileHistoryEnabled, fileBlameEnabled,
+        browserTabShortcutsEnabled, chatScopedBrowserTabs, browserFavoritesEnabled, fileHistoryEnabled, fileBlameEnabled,
     } = usePanelFeatureFlags();
     const foldedGroups = useUnifiedTabGroupState(workspaceId);
     const groupOrder = useUnifiedTabGroupOrder(workspaceId);
@@ -276,7 +274,7 @@ export function UnifiedRightPanel({
     const {
         state, tabs, activeId, active, pinnedId, open, openBeside, openPreview, previewToReplace, promote, activate, close, move,
         updateBrowser,
-    } = useUnifiedPanelTabs(workspaceId, chatId, reorderEnabled || groupsEnabled);
+    } = useUnifiedPanelTabs(workspaceId, chatId, true);
     // With `features.chatScopedBrowserTabs` off, every page shows in every chat again.
     useEffect(() => {
         if (!chatScopedBrowserTabs) updateUnifiedPanelState(workspaceId, releaseBrowserChatOwners);
@@ -330,7 +328,7 @@ export function UnifiedRightPanel({
     const splitKeyRef = useRef(splitKey);
     splitKeyRef.current = splitKey;
     const storedSplit = useSourceSplit(splitKey);
-    const split = splitEnabled ? reconcileSourceSplit(storedSplit, tabs, active) : null;
+    const split = reconcileSourceSplit(storedSplit, tabs, active);
     const splitRef = useRef(split);
     splitRef.current = split;
     useEffect(() => {
@@ -378,7 +376,7 @@ export function UnifiedRightPanel({
     }, []);
     const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
     const [splitDropHover, setSplitDropHover] = useState(false);
-    const splitDropAvailable = splitEnabled && canSplitTab(tabs.find(tab => tab.id === draggedTabId));
+    const splitDropAvailable = canSplitTab(tabs.find(tab => tab.id === draggedTabId));
     const handleTabDragChange = useCallback((tabId: string | null) => {
         setDraggedTabId(tabId);
         setSplitDropHover(false);
@@ -403,7 +401,6 @@ export function UnifiedRightPanel({
     }, [tabs, mountedIds, retainedScope]);
     // A collapsed canvas burst: the active canvas carries the switcher chip in
     // its own header, next to the title (the strip shows it otherwise).
-    const stackedCanvasTabs = useMemo(() => groupsEnabled ? [] : compressedCanvasTabs(tabs, activeId).canvasTabs, [tabs, activeId, groupsEnabled]);
 
     const targetOptions = targets ?? dock.targets;
     const workspaceOwner = useContext(WorkspaceOwnerContext);
@@ -672,11 +669,11 @@ export function UnifiedRightPanel({
 
     const openToSide = useCallback((tabId: string) => {
         const tab = tabsRef.current.find(candidate => candidate.id === tabId);
-        if (!splitEnabled || !canSplitTab(tab)) return;
+        if (!canSplitTab(tab)) return;
         const current = tabsRef.current.find(candidate => candidate.id === activeIdRef.current) ?? null;
         writeSourceSplit(splitKeyRef.current, sourceSplitForDrop(splitRef.current, current, tab));
         activateWithNavigation(tabId);
-    }, [activateWithNavigation, splitEnabled]);
+    }, [activateWithNavigation]);
 
     const focusSourcePane = useCallback((pane: SourceSplitPane) => {
         const current = splitRef.current;
@@ -2004,9 +2001,9 @@ export function UnifiedRightPanel({
                     onClose={requestClose}
                     onCloseMany={requestBulkClose}
                     onMove={move}
-                    reorderEnabled={reorderEnabled}
+                    reorderEnabled
                     browserShortcuts={browserTabShortcutsEnabled ? { mac: browserTabShortcutsMac(), hintsVisible: tabHintsVisible } : null}
-                    groupsEnabled={groupsEnabled}
+                    groupsEnabled
                     foldedGroups={foldedGroups}
                     onToggleGroup={group => toggleGroupFolded(workspaceId, group)}
                     groupOrder={groupOrder}
@@ -2016,7 +2013,7 @@ export function UnifiedRightPanel({
                     onPromote={promote}
                     fileActionAvailability={tab => ({
                         ...unifiedPanelFileActionAvailability(tab, rootPathForTab(tab)),
-                        openToSide: splitEnabled,
+                        openToSide: true,
                     })}
                     gitOpenSource={gitOpenSourceFor}
                     gitSwitchSource={gitSwitchSourceFor}
@@ -2234,18 +2231,6 @@ export function UnifiedRightPanel({
                                         onDirtyChange={isDirty => handleDirtyChange(tab.id, isDirty)}
                                         onRegisterSave={save => handleRegisterSave(tab.id, save)}
                                         onCanvasTitle={title => updateBrowser(tab.id, { label: title })}
-                                        canvasSwitcher={tab.id === activeId && cocPageKindOf(tab.browserUrl) === 'canvas' && stackedCanvasTabs.some(item => item.id === tab.id) ? (
-                                            <UnifiedPanelCanvasStack
-                                                tabs={stackedCanvasTabs}
-                                                activeId={activeId}
-                                                dirtyIds={dirtyIds}
-                                                errorIds={errorIds}
-                                                onActivate={activateWithNavigation}
-                                                onClose={requestClose}
-                                                onCloseMany={requestBulkClose}
-                                                className="h-[22px]"
-                                            />
-                                        ) : undefined}
                                     />
                                 ) : <UnifiedTabView
                                     tab={tab}
@@ -2259,7 +2244,7 @@ export function UnifiedRightPanel({
                                     onOpenExternal={openNavigationExternal}
                                     onFileNavigationMount={handleFileNavigationMount}
                                     onFileNavigationLocation={handleFileNavigationLocation}
-                                    onSourceModelChange={splitEnabled ? handleSourceModelChange : undefined}
+                                    onSourceModelChange={handleSourceModelChange}
                                     onReloadControlChange={handleReloadControl}
                                     blameShown={fileBlameEnabled && blameShownIds.has(tab.id)}
                                     onBlameSupportChange={fileBlameEnabled ? handleBlameSupport : undefined}
