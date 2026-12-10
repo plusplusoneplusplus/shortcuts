@@ -37,7 +37,7 @@ export interface ClientTokenUsage {
     conversationTokens?: number;
 }
 
-export type DashboardTab = 'processes' | 'repos' | 'reports' | 'stats' | 'admin' | 'memory' | 'skills' | 'logs' | 'servers' | 'dreams-admin';
+export type DashboardTab = 'processes' | 'repos' | 'reports' | 'stats' | 'admin' | 'skills' | 'logs' | 'servers' | 'dreams-admin';
 
 export const REPO_SUB_TAB_VALUES = [
     'chats', 'settings', 'workflows', 'templates', 'tasks',
@@ -49,7 +49,7 @@ export type RepoSubTab = typeof REPO_SUB_TAB_VALUES[number];
 
 export const SETTINGS_SECTION_VALUES = [
     'info', 'preferences', 'mcp', 'skills', 'llm-tools',
-    'instructions', 'memory', 'run-script-template', 'tasks', 'notes',
+    'instructions', 'run-script-template', 'tasks', 'notes',
     'language-servers',
     // Repo groups only: the member-repo list that a group opens on.
     'members',
@@ -58,7 +58,6 @@ export type SettingsSection = typeof SETTINGS_SECTION_VALUES[number];
 /** @deprecated Use SettingsSection */
 export type CopilotSection = SettingsSection;
 
-export type MemorySubTab = 'facts' | 'review' | 'episodes' | 'settings';
 export type SkillsSubTab = 'installed' | 'gallery' | 'config';
 export type AdminSubTab = 'settings' | 'providers' | 'data' | 'server' | 'prompts' | 'database' | 'agents' | 'messaging' | 'whatsapp' | 'browser';
 

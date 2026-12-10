@@ -84,8 +84,6 @@ test.describe('Desktop Regression', () => {
     test('desktop: TopBar shows available navigation entries', async ({ page, serverUrl }) => {
         await page.goto(serverUrl);
 
-        // Memory remains directly routable, but its topbar icon is hidden by default.
-        await expect(page.locator('header [data-tab="memory"]')).toHaveCount(0);
         // Skills lives inside the Admin Tools sidebar — open admin first.
         await page.click('#admin-toggle');
         await expect(page.locator('#view-admin')).toBeVisible({ timeout: 10000 });
@@ -139,11 +137,11 @@ test.describe('Desktop Regression', () => {
         await page.goto(`${serverUrl}/#repos`);
         await expect(page.locator('#view-repos')).toBeVisible();
 
-        // The global `processes` tab was removed; memory remains directly routable.
-        await page.goto(`${serverUrl}/#memory`);
-        await expect(page.locator('#view-memory')).toBeVisible();
+        // The global `processes` tab was removed; logs remains directly routable.
+        await page.goto(`${serverUrl}/#logs`);
+        await expect(page.locator('#view-logs')).toBeVisible();
 
-        // Skills lives inside the Admin Tools sidebar. #memory is an admin-shell
+        // Skills lives inside the Admin Tools sidebar. #logs is an admin-shell
         // route too, so the dialog is already open — the gear is behind its
         // backdrop and the sidebar is already on screen.
         await expect(page.locator('#view-admin')).toBeVisible({ timeout: 10000 });
@@ -156,8 +154,8 @@ test.describe('Desktop Regression', () => {
         await expect(page.locator('#view-repos')).toBeVisible({ timeout: 10000 });
 
         // The global `#processes` route was removed; verify other routes still resolve.
-        await page.goto(`${serverUrl}/#memory`);
-        await expect(page.locator('#view-memory')).toBeVisible({ timeout: 10000 });
+        await page.goto(`${serverUrl}/#logs`);
+        await expect(page.locator('#view-logs')).toBeVisible({ timeout: 10000 });
 
         await page.goto(`${serverUrl}/#skills`);
         await expect(page.locator('#view-skills')).toBeVisible({ timeout: 10000 });

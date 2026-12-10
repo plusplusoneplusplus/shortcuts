@@ -41,12 +41,6 @@ vi.mock('../../../src/server/processes/output-file-manager', () => ({
     OutputFileManager: { saveOutput: vi.fn().mockResolvedValue(undefined) },
 }));
 
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({
-    buildMemoryV2Addon: vi.fn().mockResolvedValue({
-        tools: [], suffix: '', systemMessageSuffix: undefined, excludedBuiltinTools: [], dispose: vi.fn(),
-    }),
-}));
-
 const sdkMocks = createMockSDKService();
 
 function makeService() {

@@ -59,8 +59,8 @@ describe('tabFromHash', () => {
         expect(tabFromHash('#wiki/myid/components')).toBe(null);
     });
 
-    it('returns "memory" for #memory/entries', () => {
-        expect(tabFromHash('#memory/entries')).toBe('memory');
+    it('returns null for the removed #memory route', () => {
+        expect(tabFromHash('#memory/entries')).toBe(null);
     });
 
     it('returns null for unknown route #foobar', () => {
@@ -147,10 +147,8 @@ describe('parseSettingsSection', () => {
         expect(parseSettingsSection('#repos/r1/settings/display')).toBe('info');
     });
 
-    // Regression: #repos/:id/settings/memory must resolve to "memory" so that
-    // refreshing the memory settings page does not show a blank panel.
-    it('returns "memory" for #repos/r1/settings/memory', () => {
-        expect(parseSettingsSection('#repos/r1/settings/memory')).toBe('memory');
+    it('returns default "info" for the removed memory settings section', () => {
+        expect(parseSettingsSection('#repos/r1/settings/memory')).toBe('info');
     });
 
     // Regression: 'notes' was missing from VALID_SETTINGS_SECTIONS — the notes

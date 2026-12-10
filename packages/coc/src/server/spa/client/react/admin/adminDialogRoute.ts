@@ -19,7 +19,6 @@ import type { DashboardTab } from '../types/dashboard';
  */
 export const ADMIN_SHELL_TABS: ReadonlySet<DashboardTab> = new Set<DashboardTab>([
     'admin',
-    'memory',
     'skills',
     'logs',
     'stats',

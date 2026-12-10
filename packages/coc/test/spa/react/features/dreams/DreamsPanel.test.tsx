@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
     markSuperseded: vi.fn(),
     queueEnqueue: vi.fn(),
     saveNoteContent: vi.fn(),
-    createMemoryFact: vi.fn(),
     createWorkItem: vi.fn(),
     getWorkItem: vi.fn(),
     updateWorkItem: vi.fn(),
@@ -44,9 +43,6 @@ const makeClient = vi.hoisted(() => () => ({
         },
         notes: {
             saveContent: mocks.saveNoteContent,
-        },
-        memoryV2: {
-            createFact: mocks.createMemoryFact,
         },
         workItems: {
             createForOrigin: mocks.createWorkItem,
@@ -118,20 +114,6 @@ beforeEach(() => {
     });
     mocks.queueEnqueue.mockResolvedValue({ task: { id: 'task-123' } });
     mocks.saveNoteContent.mockResolvedValue({ path: 'Dreams/dream-1.md', updated: true, mtime: 1 });
-    mocks.createMemoryFact.mockResolvedValue({
-        id: 'memory-123',
-        scope: 'workspace',
-        workspaceId: 'ws-1',
-        content: sampleCard.recommendation,
-        importance: 0.9,
-        confidence: 1,
-        status: 'active',
-        tags: ['dream'],
-        source: 'explicit',
-        createdAt: '2026-06-10T08:03:00.000Z',
-        updatedAt: '2026-06-10T08:03:00.000Z',
-        recalledCount: 0,
-    });
     mocks.createWorkItem.mockResolvedValue({
         id: 'WI-456',
         repoId: 'ws-1',
@@ -323,34 +305,6 @@ describe('DreamsPanel', () => {
         const [tab] = readUnifiedPanelState('ws-1').workspaceTabs;
         expect(tab).toMatchObject({ kind: 'browser', ownerWorkspaceId: 'ws-1', browserUrl: 'coc://notes/Dreams/dream-note.md' });
         expect(readUnifiedPanelState('ws-1').activeByScope['chat-1']).toBe(tab.id);
-    });
-
-    it('saves an approved workflow dream to memory and records conversion', async () => {
-        const approvedWorkflowCard: DreamCard = {
-            ...sampleCard,
-            id: 'dream-memory',
-            category: 'user-workflow-suggestion',
-            status: 'approved',
-            approvedAt: '2026-06-10T08:03:00.000Z',
-        };
-        mocks.listCards.mockResolvedValue([approvedWorkflowCard]);
-
-        render(<DreamsPanel workspaceId="ws-1" />);
-
-        await screen.findByTestId('dream-card-dream-memory');
-        fireEvent.click(screen.getByTestId('dream-next-action-dream-memory'));
-        fireEvent.change(screen.getByTestId('dream-next-action-kind'), { target: { value: 'memory' } });
-        fireEvent.click(screen.getByTestId('dream-next-action-submit'));
-
-        await waitFor(() => expect(mocks.createMemoryFact).toHaveBeenCalledWith('ws-1', expect.stringContaining('Recommendation:'), {
-            importance: 0.92,
-            tags: ['dream'],
-            sourceProcessId: 'queue_task-1',
-        }));
-        await waitFor(() => expect(mocks.convert).toHaveBeenCalledWith('ws-1', 'dream-memory', {
-            artifactType: 'memory',
-            artifactId: 'memory-123',
-        }));
     });
 
     it('creates a work item from an approved product dream and records conversion', async () => {

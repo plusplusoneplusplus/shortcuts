@@ -11,12 +11,16 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
-import { buildMemoryV2Addon } from '../../../src/server/executors/memory-v2-addon';
+import { buildSearchConversationsAddon } from '../../../src/server/executors/prompt-builder';
+
+// Owner tools reach the bundle through an addon that every owner context builds.
+vi.mock('../../../src/server/executors/prompt-builder', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/server/executors/prompt-builder')>(),
+    buildSearchConversationsAddon: vi.fn(),
+}));
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { CONFIG_FILE_NAME } from '../../../src/config';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({ buildMemoryV2Addon: vi.fn() }));
 
 const FIXTURE = path.join(__dirname, '..', 'llm-tools', 'fixtures', 'fake-mcp-server.cjs');
 const PID_SCRIPT = `return Number(await tools.mcp_call({ server: 'alpha', tool: 'pid' }));`;
@@ -69,8 +73,8 @@ describe('owner scripts reach the owner workspace MCP servers', () => {
         dataDir = fs.mkdtempSync(path.join(tmpdir(), 'owner-script-mcp-'));
         store = new SqliteProcessStore({ dbPath: ':memory:' });
         setFeatures({ toolScripting: true });
-        vi.mocked(buildMemoryV2Addon).mockImplementation(async () => ({
-            tools: [], suffix: '', excludedBuiltinTools: [], dispose: () => {},
+        vi.mocked(buildSearchConversationsAddon).mockImplementation(() => ({
+            tools: [], suffix: '',
         }));
         router = new MultiRepoQueueRouter(new RepoQueueRegistry(), store, {
             dataDir, autoStart: false, aiService: sdk.service,

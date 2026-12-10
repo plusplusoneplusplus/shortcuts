@@ -2,7 +2,7 @@
  * Mobile Navigation Tests — verify the scope bar and tab navigation at 375×812.
  *
  * On the Repos tab `MobileScopeBar` owns the row below the TopBar; the admin
- * destinations BottomNav used to show (Skills / Memory / Usage / Servers / Logs)
+ * destinations BottomNav used to show (Skills / Usage / Servers / Logs)
  * live in its `⋯` sheet. Every one of those destinations routes into the
  * fullscreen admin dialog, so the sheet is where they are reachable from.
  */
@@ -30,15 +30,15 @@ test.describe('Mobile Navigation', () => {
         await expect(page.locator('[data-testid="bottom-nav"]')).toHaveCount(0);
     });
 
-    test('mobile: the more sheet lists 5 destinations', async ({ page, serverUrl }) => {
+    test('mobile: the more sheet lists 4 destinations', async ({ page, serverUrl }) => {
         const sheet = await openMoreSheet(page, serverUrl);
-        await expect(sheet.locator('button[data-tab]')).toHaveCount(5);
+        await expect(sheet.locator('button[data-tab]')).toHaveCount(4);
     });
 
     test('mobile: more-sheet destinations have correct labels', async ({ page, serverUrl }) => {
         const sheet = await openMoreSheet(page, serverUrl);
 
-        for (const label of ['Skills', 'Memory', 'Usage', 'Servers', 'Logs']) {
+        for (const label of ['Skills', 'Usage', 'Servers', 'Logs']) {
             await expect(sheet.locator('button', { hasText: new RegExp(label, 'i') })).toBeVisible();
         }
     });
@@ -62,17 +62,17 @@ test.describe('Mobile Navigation', () => {
         expect(page.url()).toContain('#skills');
     });
 
-    test('mobile: tapping Memory in the more sheet switches view', async ({ page, serverUrl }) => {
+    test('mobile: tapping Logs in the more sheet switches view', async ({ page, serverUrl }) => {
         const sheet = await openMoreSheet(page, serverUrl);
-        await sheet.locator('button[data-tab="memory"]').tap();
+        await sheet.locator('button[data-tab="logs"]').tap();
 
-        await expect(page.locator('#view-memory')).toBeVisible({ timeout: 10000 });
+        await expect(page.locator('#view-logs')).toBeVisible({ timeout: 10000 });
     });
 
     test('mobile: navigating back to the repos view via hash', async ({ page, serverUrl }) => {
         const sheet = await openMoreSheet(page, serverUrl);
-        await sheet.locator('button[data-tab="memory"]').tap();
-        await expect(page.locator('#view-memory')).toBeVisible({ timeout: 10000 });
+        await sheet.locator('button[data-tab="logs"]').tap();
+        await expect(page.locator('#view-logs')).toBeVisible({ timeout: 10000 });
 
         // Repos is the default/home view; there is no Repos entry in the sheet.
         await page.goto(`${page.url().split('#')[0]}#repos`);

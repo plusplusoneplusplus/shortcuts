@@ -65,20 +65,6 @@ vi.mock('../../../src/server/processes/output-file-manager', () => ({
     },
 }));
 
-// Memory V2 stubbed to a constant so both modes compare against a fixed
-// recall block. Both modes build it (autopilot's old `includeMemoryV2: false`
-// opt-out is gone); pinning it keeps the assertions about mode, not about a
-// recall that varies with the on-disk memory store.
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({
-    buildMemoryV2Addon: vi.fn().mockResolvedValue({
-        tools: [],
-        suffix: '',
-        systemMessageSuffix: undefined,
-        excludedBuiltinTools: [],
-        dispose: vi.fn(),
-    }),
-}));
-
 // ============================================================================
 // Helpers
 // ============================================================================

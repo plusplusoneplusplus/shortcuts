@@ -171,7 +171,7 @@ describe('LLM Tools Config API endpoints', () => {
             const data = res.json();
             expect(data.disabledLlmTools).toEqual(getEffectiveDefaultDisabledTools());
             expect(data.disabledLlmTools).toContain('tavily_web_search');
-            for (const name of ['save_memory', 'recall_memory']) {
+            for (const name of ['sentinel_jobs']) {
                 expect(data.disabledLlmTools).toContain(name);
                 expect(data.tools.find((t: any) => t.name === name)?.enabledByDefault).toBe(false);
             }
@@ -247,8 +247,8 @@ describe('LLM Tools Config API endpoints', () => {
             // Array param on an always-present tool -> compact `[...]` shape.
             // (Object `{...}` and typeless `any` derivation are covered by the
             // llm-tool-parameters unit tests.)
-            const saveMem = byName('save_memory').params as Array<{ name: string; type: string; required: boolean }>;
-            expect(saveMem.find(p => p.name === 'tags')).toEqual({ name: 'tags', type: '[...]', required: false });
+            const askUser = byName('ask_user').params as Array<{ name: string; type: string; required: boolean }>;
+            expect(askUser.find(p => p.name === 'questions')).toEqual({ name: 'questions', type: '[...]', required: true });
         });
 
         it('preserves the existing tool contract fields unchanged', async () => {
@@ -487,13 +487,13 @@ describe('LLM Tools Config API endpoints', () => {
     describe('repo-group workspaces', () => {
         const groupPrefsPath = () => path.join(tmpDir, 'repos', GROUP_ID, 'preferences.json');
 
-        it('keeps independent memory tool opt-ins for group and member owners', async () => {
+        it('keeps independent opt-in tool choices for group and member owners', async () => {
             const repoUrl = `${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`;
             const groupUrl = `${base()}/api/workspaces/${GROUP_ID}/llm-tools-config`;
-            expect((await request(groupUrl)).json().disabledLlmTools).toContain('save_memory');
-            expect((await request(groupUrl)).json().disabledLlmTools).toContain('recall_memory');
+            expect((await request(groupUrl)).json().disabledLlmTools).toContain('tavily_web_search');
+            expect((await request(groupUrl)).json().disabledLlmTools).toContain('sentinel_jobs');
 
-            for (const disabledLlmTools of [['recall_memory'], ['save_memory'], []]) {
+            for (const disabledLlmTools of [['sentinel_jobs'], ['tavily_web_search'], []]) {
                 const put = await request(groupUrl, {
                     method: 'PUT', body: JSON.stringify({ disabledLlmTools }),
                 });
@@ -503,9 +503,9 @@ describe('LLM Tools Config API endpoints', () => {
                 expect((await request(repoUrl)).json().disabledLlmTools).toEqual(getEffectiveDefaultDisabledTools());
             }
             await request(repoUrl, {
-                method: 'PUT', body: JSON.stringify({ disabledLlmTools: ['save_memory', 'recall_memory'] }),
+                method: 'PUT', body: JSON.stringify({ disabledLlmTools: ['tavily_web_search', 'sentinel_jobs'] }),
             });
-            expect((await request(repoUrl)).json().disabledLlmTools).toEqual(['save_memory', 'recall_memory']);
+            expect((await request(repoUrl)).json().disabledLlmTools).toEqual(['tavily_web_search', 'sentinel_jobs']);
             expect((await request(groupUrl)).json().disabledLlmTools).toEqual([]);
         });
 

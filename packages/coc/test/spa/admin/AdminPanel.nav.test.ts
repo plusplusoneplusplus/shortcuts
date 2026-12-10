@@ -1,5 +1,5 @@
 /**
- * Unit tests for AdminPanel navigation configuration — AC-01 (Memory in Knowledge group),
+ * Unit tests for AdminPanel navigation configuration —
  * AC-02 (sidebar group reorganization), and models removal (standalone Models page removed;
  * model management moved to Agent Provider page).
  *
@@ -17,25 +17,10 @@ import {
 // ── ALL_TOOL_NAV_ITEMS ────────────────────────────────────────────────────────
 
 describe('ALL_TOOL_NAV_ITEMS', () => {
-    it('includes a memory entry', () => {
-        const item = ALL_TOOL_NAV_ITEMS.find(i => i.tab === 'memory');
-        expect(item).toBeDefined();
-        expect(item?.label).toBe('Memory');
-        expect(item?.id).toBe('memory-toggle');
-    });
-
     it('includes a skills entry', () => {
         const item = ALL_TOOL_NAV_ITEMS.find(i => i.tab === 'skills');
         expect(item).toBeDefined();
         expect(item?.label).toBe('Skills');
-    });
-
-    it('memory entry comes before skills entry (Knowledge group ordering)', () => {
-        const memIdx = ALL_TOOL_NAV_ITEMS.findIndex(i => i.tab === 'memory');
-        const skillsIdx = ALL_TOOL_NAV_ITEMS.findIndex(i => i.tab === 'skills');
-        expect(memIdx).toBeGreaterThanOrEqual(0);
-        expect(skillsIdx).toBeGreaterThanOrEqual(0);
-        expect(memIdx).toBeLessThan(skillsIdx);
     });
 
     it('does not include a standalone models entry (moved to Agent Provider)', () => {
@@ -62,7 +47,7 @@ describe('ALL_TOOL_NAV_ITEMS', () => {
 
     it('includes all expected tool tabs', () => {
         const tabs = ALL_TOOL_NAV_ITEMS.map(i => i.tab);
-        expect(tabs).toContain('memory');
+        expect(tabs).not.toContain('memory');
         expect(tabs).toContain('skills');
         expect(tabs).toContain('dreams-admin');
         expect(tabs).toContain('stats');
@@ -74,10 +59,6 @@ describe('ALL_TOOL_NAV_ITEMS', () => {
 // ── TOOL_TAB_GROUP_LABELS ─────────────────────────────────────────────────────
 
 describe('TOOL_TAB_GROUP_LABELS', () => {
-    it('places memory in the Knowledge group (AC-01)', () => {
-        expect(TOOL_TAB_GROUP_LABELS['memory']).toBe('Knowledge');
-    });
-
     it('places skills in the Knowledge group (AC-02)', () => {
         expect(TOOL_TAB_GROUP_LABELS['skills']).toBe('Knowledge');
     });

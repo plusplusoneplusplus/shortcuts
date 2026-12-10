@@ -4,7 +4,6 @@
  */
 
 import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
-import { SECURITY_PATTERNS_DESCRIPTION } from '@plusplusoneplusplus/coc-memory';
 import { getAllPromptOverrides } from './admin-prompt-overrides';
 import { SUGGEST_FOLLOW_UPS_DESCRIPTION } from '../llm-tools/suggest-follow-ups-tool';
 
@@ -84,14 +83,6 @@ The plan file should include:
 
 [Task]
 \${mainPrompt}`,
-        },
-        'memory-security-patterns': {
-            id: 'memory-security-patterns',
-            title: 'Memory — Security Scanning Patterns',
-            group: 'Memory',
-            source: 'forge/memory/memory-security.ts',
-            description: 'Injection/exfiltration patterns blocked before memory writes are accepted',
-            text: SECURITY_PATTERNS_DESCRIPTION,
         },
         'follow-up-suggestions': {
             id: 'follow-up-suggestions',

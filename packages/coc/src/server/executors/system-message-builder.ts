@@ -22,7 +22,6 @@ import {
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import type { ChatMode } from '../tasks/task-types';
 import { resolveInstructionMode } from '../tasks/task-types';
-import type { MemoryV2Addon } from './memory-v2-addon';
 
 // ============================================================================
 // Internal step types
@@ -103,17 +102,6 @@ class SystemMessageBuilder {
         const block = buildGlobalSystemPromptBlock(prompt);
         if (block) {
             this.steps.push({ kind: 'eager', block });
-        }
-        return this;
-    }
-
-    /**
-     * Append the redesigned coc-memory v2 context (frozen snapshot + per-turn recall).
-     * No-op when the addon has no system message suffix (feature disabled or no facts).
-     */
-    appendMemoryV2(addon: MemoryV2Addon | undefined): this {
-        if (addon?.systemMessageSuffix) {
-            this.steps.push({ kind: 'eager', block: addon.systemMessageSuffix });
         }
         return this;
     }

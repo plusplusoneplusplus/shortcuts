@@ -11,11 +11,15 @@ import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forg
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { OwnerScriptUnavailableError } from '../../../src/server/executors/owner-script-runner';
-import { buildMemoryV2Addon } from '../../../src/server/executors/memory-v2-addon';
+import { buildSearchConversationsAddon } from '../../../src/server/executors/prompt-builder';
+
+// Owner tools reach the bundle through an addon that every owner context builds.
+vi.mock('../../../src/server/executors/prompt-builder', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/server/executors/prompt-builder')>(),
+    buildSearchConversationsAddon: vi.fn(),
+}));
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({ buildMemoryV2Addon: vi.fn() }));
 
 const owner = { workspaceId: 'workspace-a', processId: 'chat-a' };
 
@@ -24,7 +28,6 @@ describe('production owner script runtime', () => {
     let store: SqliteProcessStore;
     let router: MultiRepoQueueRouter;
     const sdk = createMockSDKService();
-    const dispose = vi.fn();
     const allowed = vi.fn(async () => JSON.stringify({ value: 1 }));
     const other = vi.fn(async () => JSON.stringify({ value: 2 }));
 
@@ -40,9 +43,9 @@ describe('production owner script runtime', () => {
             promptPreview: 'Chat', metadata: { workspaceId: owner.workspaceId, mode: 'ask', provider: 'copilot' },
         });
         writeRepoPreferences(dataDir, owner.workspaceId, { disabledLlmTools: [] });
-        vi.mocked(buildMemoryV2Addon).mockImplementation(async () => ({
+        vi.mocked(buildSearchConversationsAddon).mockImplementation(() => ({
             tools: [defineTool('save_memory', { handler: allowed }), defineTool('recall_memory', { handler: other })],
-            suffix: '', excludedBuiltinTools: [], dispose,
+            suffix: '',
         }));
         router = new MultiRepoQueueRouter(new RepoQueueRegistry(), store, {
             dataDir, autoStart: false, aiService: sdk.service,
@@ -75,7 +78,6 @@ describe('production owner script runtime', () => {
         expect(other).not.toHaveBeenCalled();
         expect(sdk.service.sendMessage).not.toHaveBeenCalled();
         expect(router.createAggregateQueueFacade().getAll()).toHaveLength(0);
-        expect(dispose).toHaveBeenCalledOnce();
     });
 
     it('never runs nested scripts, even when run_tool_script is allowed', async () => {
@@ -97,6 +99,6 @@ describe('production owner script runtime', () => {
             .rejects.toBeInstanceOf(OwnerScriptUnavailableError);
         await expect(run('return 1;', ['save_memory'], { ...owner, processId: 'missing' }))
             .rejects.toBeInstanceOf(OwnerScriptUnavailableError);
-        expect(buildMemoryV2Addon).not.toHaveBeenCalled();
+        expect(buildSearchConversationsAddon).not.toHaveBeenCalled();
     });
 });

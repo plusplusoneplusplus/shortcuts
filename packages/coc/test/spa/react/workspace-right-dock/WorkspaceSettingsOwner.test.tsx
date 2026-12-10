@@ -78,11 +78,10 @@ describe('Settings concrete owner', () => {
         await client.preferences.updateTaskSettings(WS, { folderPaths: ['plans'] });
         await client.preferences.getLlmToolsConfig(WS);
         await client.languageServers.get(WS);
-        await client.memoryV2.listMemoryScopes();
         await notes.listRoots(WS);
         await notes.enableAutoCommit(WS, 60000);
         await client.sync.getStatus(WS);
-        expect(network).toHaveBeenCalledTimes(11);
+        expect(network).toHaveBeenCalledTimes(10);
         expect(network.mock.calls.every(([url]) => String(url).startsWith(`${BASE}/api/`))).toBe(true);
         expect(network.mock.calls.some(([url]) => String(url).includes(encodeURIComponent(REMOTE)))).toBe(false);
     });

@@ -5,14 +5,17 @@ import * as path from 'node:path';
 import { CocToolRuntime, defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import { runRefrainGateWithOwnerTools, type RefrainGateOwnerTools } from '../../../src/server/sentinel-refrains/refrain-gate-owner-runner';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
-import { buildMemoryV2Addon } from '../../../src/server/executors/memory-v2-addon';
+import { buildSearchConversationsAddon } from '../../../src/server/executors/prompt-builder';
 
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({ buildMemoryV2Addon: vi.fn() }));
+// Owner tools reach the bundle through an addon that every owner context builds.
+vi.mock('../../../src/server/executors/prompt-builder', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/server/executors/prompt-builder')>(),
+    buildSearchConversationsAddon: vi.fn(),
+}));
 
 describe('runRefrainGateWithOwnerTools', () => {
     let dataDir: string;
     let ownerTools: RefrainGateOwnerTools;
-    const dispose = vi.fn();
     const handler = vi.fn(async () => JSON.stringify({ value: 7 }));
 
     beforeEach(() => {
@@ -20,9 +23,9 @@ describe('runRefrainGateWithOwnerTools', () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'script-owner-tools-'));
         writeRepoPreferences(dataDir, 'workspace-a', { disabledLlmTools: [] });
         ownerTools = { dataDir, workspaceId: 'workspace-a', processId: 'sentinel-a', store: {} as never };
-        vi.mocked(buildMemoryV2Addon).mockResolvedValue({
+        vi.mocked(buildSearchConversationsAddon).mockReturnValue({
             tools: [defineTool('owner_tool', { handler }), defineTool('save_memory', { handler })],
-            suffix: '', excludedBuiltinTools: [], dispose,
+            suffix: '',
         });
     });
 
@@ -41,9 +44,8 @@ describe('runRefrainGateWithOwnerTools', () => {
         expect(handler).toHaveBeenCalledWith({ number: 42 }, expect.objectContaining({
             toolCallId: expect.any(String), signal: expect.any(AbortSignal),
         }));
-        expect(buildMemoryV2Addon).toHaveBeenCalledWith(dataDir, 'workspace-a', undefined, 'sentinel-a');
+        expect(vi.mocked(buildSearchConversationsAddon).mock.calls[0]?.slice(1, 3)).toEqual(['workspace-a', 'sentinel-a']);
         expect(runtimeDispose).toHaveBeenCalledOnce();
-        expect(dispose).toHaveBeenCalledOnce();
     });
 
     it('turns gated tools into catchable errors without creating approval questions', async () => {
@@ -59,14 +61,12 @@ describe('runRefrainGateWithOwnerTools', () => {
         })).resolves.toEqual({ name: 'ToolCallError', code: 'TOOL_ERROR' });
         expect(handler).not.toHaveBeenCalled();
         expect(emitQuestions).not.toHaveBeenCalled();
-        expect(dispose).toHaveBeenCalledOnce();
     });
 
     it('does not expose ask_user', async () => {
         await expect(runRefrainGateWithOwnerTools({
             ownerTools, state: null, code: 'return await tools.ask_user({ questions: [] });',
         })).rejects.toMatchObject({ name: 'ToolCallError' });
-        expect(dispose).toHaveBeenCalledOnce();
     });
 
     it('retains enabled tools marked non-scriptable for ordinary chat scripts', async () => {
@@ -97,7 +97,6 @@ describe('runRefrainGateWithOwnerTools', () => {
             code: `return await tools.run_tool_script({ code: 'return await tools.owner_tool({});' });`,
         })).rejects.toMatchObject({ name: 'ToolCallError', message: expect.stringContaining('denied') });
         expect(handler).not.toHaveBeenCalled();
-        expect(dispose).toHaveBeenCalledOnce();
     });
 
     it('keeps nested child calls behind the same approval policy', async () => {
@@ -109,7 +108,6 @@ describe('runRefrainGateWithOwnerTools', () => {
             code: `return await tools.run_tool_script({ code: 'return await tools.save_memory({});' });`,
         })).rejects.toMatchObject({ name: 'ToolCallError' });
         expect(handler).not.toHaveBeenCalled();
-        expect(dispose).toHaveBeenCalledOnce();
     });
 
     it('isolates preferences between owners in different workspaces', async () => {
@@ -122,9 +120,8 @@ describe('runRefrainGateWithOwnerTools', () => {
             ownerTools: { ...ownerTools, workspaceId: 'workspace-b', processId: 'sentinel-b' },
             state: null, code: 'return await tools.save_memory({});',
         })).resolves.toEqual({ value: 7 });
-        expect(buildMemoryV2Addon).toHaveBeenLastCalledWith(dataDir, 'workspace-b', undefined, 'sentinel-b');
+        expect(vi.mocked(buildSearchConversationsAddon).mock.lastCall?.slice(1, 3)).toEqual(['workspace-b', 'sentinel-b']);
         expect(handler).toHaveBeenCalledOnce();
-        expect(dispose).toHaveBeenCalledTimes(2);
     });
 
     it('disposes context and runtime after a script error', async () => {
@@ -133,7 +130,6 @@ describe('runRefrainGateWithOwnerTools', () => {
             ownerTools, state: null, code: 'throw new Error("failed script");',
         })).rejects.toThrow('failed script');
         expect(runtimeDispose).toHaveBeenCalledOnce();
-        expect(dispose).toHaveBeenCalledOnce();
     });
 
     it('rejects pre-aborted runs before resolving resources', async () => {
@@ -142,23 +138,22 @@ describe('runRefrainGateWithOwnerTools', () => {
         await expect(runRefrainGateWithOwnerTools({
             ownerTools, state: null, code: 'return 1;', signal: controller.signal,
         })).rejects.toThrow('rule removed');
-        expect(buildMemoryV2Addon).not.toHaveBeenCalled();
+        expect(buildSearchConversationsAddon).not.toHaveBeenCalled();
     });
 
-    it('disposes a context resolved after cancellation without starting the script', async () => {
+    it('does not start the script when cancelled during context assembly', async () => {
         const controller = new AbortController();
-        vi.mocked(buildMemoryV2Addon).mockImplementationOnce(async () => {
+        vi.mocked(buildSearchConversationsAddon).mockImplementationOnce(() => {
             controller.abort(new Error('owner revoked'));
-            return { tools: [], suffix: '', excludedBuiltinTools: [], dispose };
+            return { tools: [], suffix: '' };
         });
         await expect(runRefrainGateWithOwnerTools({
             ownerTools, state: null, code: 'return await tools.owner_tool({});', signal: controller.signal,
         })).rejects.toThrow('owner revoked');
         expect(handler).not.toHaveBeenCalled();
-        expect(dispose).toHaveBeenCalledOnce();
     });
 
-    it('cancels in-flight handler work and disposes both resources on revocation', async () => {
+    it('cancels in-flight handler work and disposes the runtime on revocation', async () => {
         const controller = new AbortController();
         let toolSignal: AbortSignal | undefined;
         const started = Promise.withResolvers<void>();
@@ -178,6 +173,5 @@ describe('runRefrainGateWithOwnerTools', () => {
         await assertion;
         expect(toolSignal?.aborted).toBe(true);
         expect(runtimeDispose).toHaveBeenCalledOnce();
-        expect(dispose).toHaveBeenCalledOnce();
     });
 });

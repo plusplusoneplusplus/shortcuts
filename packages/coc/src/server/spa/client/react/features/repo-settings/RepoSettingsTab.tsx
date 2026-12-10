@@ -2,7 +2,7 @@
  * RepoSettingsTab — Split-panel layout with grouped sidebar navigation and a
  * card-based content surface. Sidebar groups items into Repository (Info,
  * Preferences, Plans Folder, Notes) and Agent (MCP Servers, Agent Skills,
- * LLM Tools, Instructions, Memory) sections, with a client-side filter to
+ * LLM Tools, Instructions) sections, with a client-side filter to
  * narrow the list. Each section renders a header (title + description +
  * optional save/refresh affordances) followed by the section content.
  */
@@ -23,7 +23,6 @@ import { CustomInstructionsPanel } from '../skills/CustomInstructionsPanel';
 import type { InstructionMode } from '../skills/CustomInstructionsPanel';
 import type { SettingsSection } from '../../types/dashboard';
 import type { RepoData } from '../../repos/repoGrouping';
-import { MemoryStatusCard } from '../memory/MemoryStatusCard';
 import { useRepos } from '../../contexts/ReposContext';
 import { TasksSettingsSection } from './TasksSettingsSection';
 import { RepoPreferencesSection } from './RepoPreferencesSection';
@@ -74,7 +73,6 @@ const NAV_GROUPS: SettingsNavGroup<ActiveSection>[] = [
             { id: 'skills',       label: 'Agent Skills', title: 'Agent Skills',         description: 'Install, configure, and inspect agent skills' },
             { id: 'llm-tools',    label: 'LLM Tools',    title: 'LLM Tools',            description: 'Toggle individual tools available to the agent' },
             { id: 'instructions', label: 'Instructions', title: 'Custom Instructions',  description: 'Per-mode system prompts appended to every chat' },
-            { id: 'memory',       label: 'Memory',       title: 'Memory',               description: 'Persistent memory entries available to the agent' },
         ],
     },
 ];
@@ -344,7 +342,6 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
     const enabledMcpCount = mcp.availableServers.filter(s => mcp.isEnabled(s.name)).length;
     const installedSkillsCount = skillsController.skills.length;
     const hasInstructions = Object.values(instrContents).some(v => v !== null && v !== '');
-    const memoryHint = !isVirtualWorkspace;
     const preferencesHint = !!ws.description || tasksFolder !== null;
 
     function renderBadge(id: ActiveSection): React.ReactNode {
@@ -352,7 +349,6 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
         if (id === 'skills' && !skillsController.skillsLoading) return <SettingsNavCountBadge count={installedSkillsCount} />;
         if (id === 'instructions' && hasInstructions) return <SettingsNavDotBadge label="Configured" />;
         if (id === 'preferences' && preferencesHint) return <SettingsNavDotBadge label="Configured" />;
-        if (id === 'memory' && memoryHint) return <SettingsNavDotBadge label="Available" />;
         return null;
     }
 
@@ -558,11 +554,6 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                 onSave={handleInstrSave}
                                 onDelete={handleInstrDelete}
                             />
-                        </SectionCard>
-                    )}
-                    {activeSection === 'memory' && (
-                        <SectionCard>
-                            <MemoryStatusCard workspaceId={workspaceId} />
                         </SectionCard>
                     )}
                     {activeSection === 'tasks' && (

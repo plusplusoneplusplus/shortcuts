@@ -16,7 +16,6 @@ const NAV_SECTIONS: SettingsSection[] = [
     'skills',
     'llm-tools',
     'instructions',
-    'memory',
 ];
 
 describe('SettingsSectionIcon', () => {

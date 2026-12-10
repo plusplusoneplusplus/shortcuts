@@ -37,13 +37,8 @@ import { findRepoBySelectionId, parseRemoteCloneKey } from '../repos/cloneIdenti
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { isDesktopShell } from '../hooks/ui/useDesktopShell';
 import { getHostname } from '../utils/config';
-import { SHOW_MEMORY_TAB } from '../navFlags';
 import { useWorkspaceNavigation } from '../hooks/useWorkspaceNavigation';
 import { useLockedWorkspaceId } from '../features/scope-window/useWindowLock';
-
-// Nav flags live in navFlags.ts; re-exported here for modules that import them
-// from TopBar.
-export { SHOW_MEMORY_TAB };
 
 export interface TopBarProps {
     onAdminOpen?: () => void;

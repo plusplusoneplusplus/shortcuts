@@ -8,7 +8,13 @@ import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensio
 import { listCanvasMcpServers } from '../../../src/server/canvas-extensions/mcp-server-list';
 import type { DiscoveredCanvasExtension } from '../../../src/server/canvas-extensions/discovery';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
-import { buildMemoryV2Addon } from '../../../src/server/executors/memory-v2-addon';
+import { buildSearchConversationsAddon } from '../../../src/server/executors/prompt-builder';
+
+// Owner tools reach the bundle through an addon that every owner context builds.
+vi.mock('../../../src/server/executors/prompt-builder', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/server/executors/prompt-builder')>(),
+    buildSearchConversationsAddon: vi.fn(),
+}));
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { safeRm } from '../../helpers/safe-rm';
 import { executeCanvasTool, getCanvasTools } from '../../../src/server/canvas-extensions/tools';
@@ -16,8 +22,6 @@ import type { OwnerScriptRunner } from '../../../src/server/executors/owner-scri
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import { CONFIG_FILE_NAME } from '../../../src/config';
-
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({ buildMemoryV2Addon: vi.fn() }));
 
 describe('unmodified standard SDK extensions use owner tools transparently', () => {
     let root: string;
@@ -43,9 +47,9 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
             workingDirectory: repo, promptPreview: 'Native SDK tools',
             metadata: { ...owner, mode: 'ask', provider: 'copilot' } });
         writeRepoPreferences(root, owner.workspaceId, { disabledLlmTools: [], enabledMcpTools: { alpha: ['echo', 'fail', 'pid'] } });
-        vi.mocked(buildMemoryV2Addon).mockResolvedValue({
-            tools: [], suffix: '', excludedBuiltinTools: [], dispose: () => {},
-        });
+        const actual = await vi.importActual<typeof import('../../../src/server/executors/prompt-builder')>(
+            '../../../src/server/executors/prompt-builder');
+        vi.mocked(buildSearchConversationsAddon).mockImplementation(actual.buildSearchConversationsAddon);
         router = new MultiRepoQueueRouter(new RepoQueueRegistry(), store, {
             dataDir: root, autoStart: false, aiService: sdk.service,
         });
@@ -157,9 +161,9 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
                 ...(resultType === 'success' ? {} : { error: 'visible failure' }),
                 toolTelemetry: { properties: { marker: 'retained' } },
                 binaryResultsForLlm: [{ type: 'image', data: 'AQID', mimeType: 'image/png' }] };
-            vi.mocked(buildMemoryV2Addon).mockResolvedValue({
+            vi.mocked(buildSearchConversationsAddon).mockReturnValue({
                 tools: [{ name: 'get_conversation', description: 'Owner tool', handler: async () => result }],
-                suffix: '', excludedBuiltinTools: [], dispose: () => {},
+                suffix: '',
             });
             await invoke('metadata');
             await expect(invoke('execute', { name: 'get_conversation', arguments: {} })).resolves.toEqual(result);
@@ -169,9 +173,9 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
     it('preserves structured CoC results and propagates failures without success-shaped fallbacks', async () => {
         const handler = vi.fn<NonNullable<Tool<any>['handler']>>().mockResolvedValueOnce({ rows: [{ value: 1 }] })
             .mockRejectedValueOnce(new Error('handler failure'));
-        vi.mocked(buildMemoryV2Addon).mockResolvedValue({
+        vi.mocked(buildSearchConversationsAddon).mockReturnValue({
             tools: [{ name: 'get_conversation', description: '', handler }],
-            suffix: '', excludedBuiltinTools: [], dispose: () => {},
+            suffix: '',
         });
         await invoke('metadata');
         await expect(invoke('execute', { name: 'get_conversation', arguments: {} })).resolves.toEqual({
@@ -181,12 +185,12 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
     });
 
     it('does not advertise declaration-only or non-scriptable tools as executable CoC tools', async () => {
-        vi.mocked(buildMemoryV2Addon).mockResolvedValue({
+        vi.mocked(buildSearchConversationsAddon).mockReturnValue({
             tools: [
                 { name: 'get_conversation', description: 'Declaration only' },
                 { name: 'bash', description: 'Provider tool', handler: async () => 'not executable here' },
                 { name: 'ask_user', description: 'Interactive tool', handler: async () => 'not executable here' },
-            ], suffix: '', excludedBuiltinTools: [], dispose: () => {},
+            ], suffix: '',
         });
         const metadata = await invoke('metadata') as { tools: { name: string }[] };
         for (const name of ['get_conversation', 'bash', 'ask_user']) {
@@ -198,12 +202,12 @@ describe('unmodified standard SDK extensions use owner tools transparently', () 
     it('cancels an owner CoC handler when its instance closes', async () => {
         let started!: (signal: AbortSignal) => void;
         const ready = new Promise<AbortSignal>(resolve => { started = resolve; });
-        vi.mocked(buildMemoryV2Addon).mockResolvedValue({
+        vi.mocked(buildSearchConversationsAddon).mockReturnValue({
             tools: [{ name: 'get_conversation', description: '', handler: async (_args, invocation) => {
                 const signal = invocation.signal!;
                 started(signal);
                 return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
-            } }], suffix: '', excludedBuiltinTools: [], dispose: () => {},
+            } }], suffix: '',
         });
         await invoke('metadata');
         const pending = invoke('execute', { name: 'get_conversation', arguments: {} });

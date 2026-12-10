@@ -119,7 +119,6 @@ export class RalphExecutor extends ChatBaseExecutor {
             // access (submit pushes a branch and opens the PR).
             .withRepoInstructions(workingDirectory, kind === 'final-check' ? 'ask' : 'ralph')
             .append(buildSourceLocationMarkdownLinkSystemMessage(payload.provider ?? this.provider)?.content)
-            .appendMemoryV2(ctx.memoryV2)
             .appendToolGuidance(ctx.toolGuidance)
             .build();
 

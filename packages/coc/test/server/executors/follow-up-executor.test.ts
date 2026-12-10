@@ -137,11 +137,6 @@ vi.mock('../../../src/server/executors/chat-tool-builder', () => ({
     isToolScriptingMcpEnabled: () => false,
 }));
 
-const mockBuildMemoryV2Addon = vi.fn();
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({
-    buildMemoryV2Addon: (...args: any[]) => mockBuildMemoryV2Addon(...args),
-}));
-
 const mockEmitMessageSteering = vi.fn();
 vi.mock('../../../src/server/streaming/sse-handler', () => ({
     emitMessageSteering: (...args: any[]) => mockEmitMessageSteering(...args),
@@ -237,14 +232,6 @@ describe('FollowUpExecutor', () => {
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
         mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
         mockReadNoteContent.mockReset().mockResolvedValue(undefined);
-        // Default: return the empty addon so most tests are unaffected by Memory V2.
-        mockBuildMemoryV2Addon.mockReset().mockResolvedValue({
-            systemMessageSuffix: undefined,
-            tools: [],
-            suffix: '',
-            excludedBuiltinTools: [],
-            dispose: vi.fn(),
-        });
 
     });
 
@@ -316,7 +303,6 @@ describe('FollowUpExecutor', () => {
                 undefined, undefined, undefined, undefined, undefined, undefined, undefined, options);
             const call = sdkMocks.mockSendMessage.mock.calls[0][0];
             expect(mockBuildChatToolBundle.mock.calls[0][0].sentinelPrOutcomeReview).toBe(true);
-            expect(mockBuildMemoryV2Addon).not.toHaveBeenCalled();
             expect(call.mcpServers).toEqual({});
             expect(call.loadDefaultMcpConfig).toBe(false);
             expect(call.excludedTools).toEqual(expect.arrayContaining(['bash', 'create', 'edit', 'task']));
@@ -328,7 +314,6 @@ describe('FollowUpExecutor', () => {
 
             await executor.executeFollowUp('proc-1', 'User message with sentinelPrOutcomeReview=true in prose', undefined, 'sentinel');
             expect(mockBuildChatToolBundle.mock.calls[1][0].sentinelPrOutcomeReview).toBe(false);
-            expect(mockBuildMemoryV2Addon).toHaveBeenCalledTimes(1);
             expect(sdkMocks.mockSendMessage.mock.calls[1][0].excludedTools).toBeUndefined();
         });
 
@@ -1878,138 +1863,18 @@ describe('FollowUpExecutor', () => {
         expect(sdkMocks.mockSendMessage).not.toHaveBeenCalled();
     });
 
-    // -------------------------------------------------------------------------
-    // Memory V2 parity — follow-up turns must behave like initial turns
-    // -------------------------------------------------------------------------
-
-    it('passes memoryV2 addon to buildChatToolBundle on follow-up turns', async () => {
-        const mockAddon = {
-            systemMessageSuffix: '<memory_snapshot>test facts</memory_snapshot>',
-            tools: [{ name: 'save_memory' }, { name: 'recall_memory' }],
-            suffix: '\n\nYou have a persistent `memory` tool.',
-            excludedBuiltinTools: ['vote_memory', 'store_memory'],
-            dispose: vi.fn(),
-        };
-        mockBuildMemoryV2Addon.mockResolvedValue(mockAddon);
-
+    it('does not add excludedTools to an ordinary follow-up', async () => {
         const proc = makeProcess({
-            id: 'proc-memv2-bundle',
-            metadata: { type: 'chat', workspaceId: 'ws-memv2' },
-        });
-        await store.addProcess(proc);
-
-        const executor = makeExecutor(store, {}, '/data');
-        await executor.executeFollowUp('proc-memv2-bundle', 'remember this');
-
-        expect(mockBuildChatToolBundle).toHaveBeenCalledWith(
-            expect.objectContaining({ memoryV2: mockAddon }),
-        );
-    });
-
-    it('passes excludedTools to sendMessage when Memory V2 is active', async () => {
-        const mockDispose = vi.fn();
-        mockBuildMemoryV2Addon.mockResolvedValue({
-            systemMessageSuffix: undefined,
-            tools: [{ name: 'save_memory' }, { name: 'recall_memory' }],
-            suffix: '',
-            excludedBuiltinTools: ['vote_memory', 'store_memory'],
-            dispose: mockDispose,
-        });
-
-        const proc = makeProcess({
-            id: 'proc-memv2-excluded',
-            metadata: { type: 'chat', workspaceId: 'ws-excl' },
-        });
-        await store.addProcess(proc);
-
-        const executor = makeExecutor(store, {}, '/data');
-        await executor.executeFollowUp('proc-memv2-excluded', 'follow-up');
-
-        const callArg = sdkMocks.mockSendMessage.mock.calls[0][0] as any;
-        expect(callArg.excludedTools).toEqual(['vote_memory', 'store_memory']);
-    });
-
-    it('does not add excludedTools when Memory V2 is disabled (empty addon)', async () => {
-        // Default beforeEach: mockBuildMemoryV2Addon returns empty addon (excludedBuiltinTools: [])
-        const proc = makeProcess({
-            id: 'proc-memv2-disabled',
-            metadata: { type: 'chat', workspaceId: 'ws-disabled' },
+            id: 'proc-no-excluded',
+            metadata: { type: 'chat', workspaceId: 'ws-plain' },
         });
         await store.addProcess(proc);
 
         const executor = makeExecutor(store);
-        await executor.executeFollowUp('proc-memv2-disabled', 'follow-up');
+        await executor.executeFollowUp('proc-no-excluded', 'follow-up');
 
         const callArg = sdkMocks.mockSendMessage.mock.calls[0][0] as any;
         expect(callArg.excludedTools).toBeUndefined();
-    });
-
-    it('appends Memory V2 systemMessageSuffix to the system message on follow-up turns', async () => {
-        mockBuildMemoryV2Addon.mockResolvedValue({
-            systemMessageSuffix: '<memory_snapshot>High-priority: prefer TypeScript</memory_snapshot>',
-            tools: [],
-            suffix: '',
-            excludedBuiltinTools: [],
-            dispose: vi.fn(),
-        });
-
-        const proc = makeProcess({
-            id: 'proc-memv2-sysmsg',
-            metadata: { type: 'chat', workspaceId: 'ws-sysmsg' },
-        });
-        await store.addProcess(proc);
-
-        const executor = makeExecutor(store, {}, '/data');
-        await executor.executeFollowUp('proc-memv2-sysmsg', 'follow-up');
-
-        const callArg = sdkMocks.mockSendMessage.mock.calls[0][0] as any;
-        expect(callArg.systemMessage.content).toContain('<memory_snapshot>');
-        expect(callArg.systemMessage.content).toContain('High-priority: prefer TypeScript');
-    });
-
-    it('disposes Memory V2 addon in finally after successful follow-up', async () => {
-        const mockDispose = vi.fn();
-        mockBuildMemoryV2Addon.mockResolvedValue({
-            systemMessageSuffix: undefined,
-            tools: [],
-            suffix: '',
-            excludedBuiltinTools: [],
-            dispose: mockDispose,
-        });
-
-        const proc = makeProcess({
-            id: 'proc-memv2-dispose-ok',
-            metadata: { type: 'chat', workspaceId: 'ws-dispose' },
-        });
-        await store.addProcess(proc);
-
-        const executor = makeExecutor(store, {}, '/data');
-        await executor.executeFollowUp('proc-memv2-dispose-ok', 'follow-up');
-
-        expect(mockDispose).toHaveBeenCalledTimes(1);
-    });
-
-    it('disposes Memory V2 addon in finally even when sendMessage throws', async () => {
-        const mockDispose = vi.fn();
-        mockBuildMemoryV2Addon.mockResolvedValue({
-            systemMessageSuffix: undefined,
-            tools: [],
-            suffix: '',
-            excludedBuiltinTools: [],
-            dispose: mockDispose,
-        });
-        sdkMocks.mockSendMessage.mockRejectedValue(new Error('network failure'));
-
-        const proc = makeProcess({
-            id: 'proc-memv2-dispose-err',
-            metadata: { type: 'chat', workspaceId: 'ws-dispose-err' },
-        });
-        await store.addProcess(proc);
-
-        const executor = makeExecutor(store, {}, '/data');
-        await executor.executeFollowUp('proc-memv2-dispose-err', 'follow-up');
-
-        expect(mockDispose).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -2034,13 +1899,6 @@ describe('FollowUpExecutor contextTier', () => {
         store = createMockProcessStore();
         sdkMocks.resetAll();
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
-        mockBuildMemoryV2Addon.mockReset().mockResolvedValue({
-            systemMessageSuffix: undefined,
-            tools: [],
-            suffix: '',
-            excludedBuiltinTools: [],
-            dispose: vi.fn(),
-        });
         await modelMetadataStore.initialize({ listModels: async () => [longContextModel, standardModel] });
     });
 
@@ -2419,13 +2277,6 @@ describe('FollowUpExecutor chat-mode directive injection', () => {
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
         mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
         mockReadNoteContent.mockReset().mockResolvedValue(undefined);
-        mockBuildMemoryV2Addon.mockReset().mockResolvedValue({
-            systemMessageSuffix: undefined,
-            tools: [],
-            suffix: '',
-            excludedBuiltinTools: [],
-            dispose: vi.fn(),
-        });
     });
 
     /** The prompt the executor sent on the Nth (0-based) SDK call. */
@@ -2676,9 +2527,6 @@ describe('FollowUpExecutor chat style lifecycle', () => {
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
         mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
         mockReadNoteContent.mockReset().mockResolvedValue(undefined);
-        mockBuildMemoryV2Addon.mockReset().mockResolvedValue({
-            systemMessageSuffix: undefined, tools: [], suffix: '', excludedBuiltinTools: [], dispose: vi.fn(),
-        });
     });
     afterEach(() => setChatStylePromptOverridesProvider(undefined));
 
@@ -2961,13 +2809,6 @@ describe('FollowUpExecutor Sentinel additional instructions', () => {
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
         mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
         mockReadNoteContent.mockReset().mockResolvedValue(undefined);
-        mockBuildMemoryV2Addon.mockReset().mockResolvedValue({
-            systemMessageSuffix: undefined,
-            tools: [],
-            suffix: '',
-            excludedBuiltinTools: [],
-            dispose: vi.fn(),
-        });
     });
 
     function sentCall(index: number): any {

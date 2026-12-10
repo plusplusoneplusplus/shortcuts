@@ -563,7 +563,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 sentinel: currentMode === 'sentinel',
                 forEachGeneration,
                 mapReduceGeneration,
-                memoryV2: chatCtx.memoryV2,
                 toolGuidance: chatCtx.toolGuidance,
                 askUserAvailable: this.askUserSurvivedFiltering(filteredTools),
                 notePath,

@@ -4,7 +4,7 @@ import { AppProvider, appReducer } from '../../../src/server/spa/client/react/co
 import { NotificationProvider } from '../../../src/server/spa/client/react/contexts/NotificationContext';
 import { ThemeProvider } from '../../../src/server/spa/client/react/layout/ThemeProvider';
 import * as TopBarModule from '../../../src/server/spa/client/react/layout/TopBar';
-import { TopBar, SHOW_MEMORY_TAB } from '../../../src/server/spa/client/react/layout/TopBar';
+import { TopBar } from '../../../src/server/spa/client/react/layout/TopBar';
 import type { DashboardTab } from '../../../src/server/spa/client/react/types/dashboard';
 
 vi.mock('../../../src/server/spa/client/react/contexts/ReposContext', () => ({
@@ -82,10 +82,6 @@ describe('TopBar top-level tabs', () => {
         expect(TopBarModule).not.toHaveProperty('TABS');
         expect(TopBarModule).not.toHaveProperty('ALL_TABS');
         expect(TopBarModule).not.toHaveProperty('SHOW_WIKI_TAB');
-    });
-
-    it('SHOW_MEMORY_TAB is false (memory view remains direct-route only)', () => {
-        expect(SHOW_MEMORY_TAB).toBe(false);
     });
 });
 
@@ -181,9 +177,9 @@ describe('appReducer — SET_ACTIVE_TAB for top tabs', () => {
         expect(result.activeTab).toBe('processes');
     });
 
-    it('switches to memory', () => {
-        const result = appReducer(baseState, { type: 'SET_ACTIVE_TAB', tab: 'memory' });
-        expect(result.activeTab).toBe('memory');
+    it('switches to logs', () => {
+        const result = appReducer(baseState, { type: 'SET_ACTIVE_TAB', tab: 'logs' });
+        expect(result.activeTab).toBe('logs');
     });
 
     it('switches to repos', () => {
@@ -285,10 +281,6 @@ describe('TopBar — Tools dropdown is removed', () => {
         expect(document.getElementById('stats-toggle')).toBeNull();
         expect(document.getElementById('models-toggle')).toBeNull();
         expect(document.getElementById('memory-toggle')).toBeNull();
-    });
-
-    it('SHOW_MEMORY_TAB remains false (memory view is direct-route only)', () => {
-        expect(SHOW_MEMORY_TAB).toBe(false);
     });
 
 });

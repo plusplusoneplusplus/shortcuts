@@ -76,7 +76,7 @@ async function build(kustoEnabled: boolean, factory: KustoClientFactory = okFact
     const enabled = { value: kustoEnabled };
     const runner = vi.fn<OwnerScriptRunner>(request => runScriptWithOwnerTools({
         ...request, ownerTools: { dataDir, workspaceId: request.workspaceId, processId: request.processId,
-            store: processStore, includeMemoryV2: false, kustoRuntime: { getEnabled: () => enabled.value, clientFactory: factory } },
+            store: processStore, kustoRuntime: { getEnabled: () => enabled.value, clientFactory: factory } },
     }));
     const broadcastProcessEvent = vi.fn();
     const emitProcessEvent = vi.spyOn(processStore, 'emitProcessEvent');

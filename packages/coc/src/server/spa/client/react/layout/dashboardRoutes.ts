@@ -19,7 +19,6 @@ import { openWorkResourceRoute } from '../features/repo-detail/unified-right-pan
 import type {
     DashboardTab,
     RepoSubTab,
-    MemorySubTab,
     SkillsSubTab,
     AdminSubTab,
     PrDetailTab,
@@ -55,7 +54,6 @@ export function tabFromHash(hash: string): DashboardTab | null {
     if (h === 'repos' || h === 'tasks') return 'repos';
     if (h === 'reports') return 'reports';
     if (h === 'stats') return 'stats';
-    if (h === 'memory') return 'memory';
     if (h === 'skills') return 'skills';
     if (h === 'logs') return 'logs';
     if (h === 'servers') return 'servers';
@@ -816,14 +814,6 @@ export function resolveDashboardRoute(rawHash: string, ctx: RouteContext): Route
 
     if (tab === 'repos') {
         resolveReposRoute(hash, ctx, effects);
-    }
-
-    // Parse memory sub-tab deep links: #memory/:subTab
-    if (tab === 'memory') {
-        const parts = hash.split('/');
-        if (parts.length >= 2 && (parts[1] === 'facts' || parts[1] === 'review' || parts[1] === 'episodes' || parts[1] === 'settings')) {
-            effects.push({ kind: 'app', action: { type: 'SET_MEMORY_SUB_TAB', tab: parts[1] as MemorySubTab } });
-        }
     }
 
     // Parse skills sub-tab deep links: #skills/:subTab

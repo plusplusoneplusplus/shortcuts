@@ -7,8 +7,7 @@
  * the Admin page's left-panel "Tools" group — open the admin page via
  * `#admin-toggle` (or navigate to `#admin`) before clicking the underlying
  * row. These tests assert the remaining top-level tabs (Repos, Admin, the
- * Tools sidebar rows), the direct-routable Memory view, and legacy hash
- * redirects.
+ * Tools sidebar rows) and legacy hash redirects.
  */
 
 import type { Page } from '@playwright/test';
@@ -100,15 +99,6 @@ test.describe('Navigation', () => {
         await expect(page.locator('#view-skills')).toBeVisible({ timeout: 10000 });
     });
 
-    test('Memory is available from the Admin Knowledge group, not the topbar', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl);
-
-        // Memory is an Admin sidebar tool; it is not a standalone topbar tab.
-        await openAdminTools(page);
-        await expect(page.locator('#memory-toggle')).toBeVisible();
-        await expect(page.locator('header [data-tab="memory"]')).toHaveCount(0);
-    });
-
     test('admin gear icon navigates to admin view', async ({ page, serverUrl }) => {
         await page.goto(serverUrl);
 
@@ -166,14 +156,6 @@ test.describe('Navigation', () => {
         await expect(page.locator('[data-testid="repo-management-popover"]')).toBeHidden();
     });
 
-    test('hash navigation routes to Memory tab', async ({ page, serverUrl }) => {
-        await page.goto(`${serverUrl}/#memory`);
-
-        await expect(page.locator('#memory-toggle')).toBeVisible({ timeout: 10000 });
-        await expect(page.locator('header [data-tab="memory"]')).toHaveCount(0);
-        await expect(page.locator('#view-memory')).toBeVisible({ timeout: 10000 });
-    });
-
     test('hash navigation routes to Skills tab', async ({ page, serverUrl }) => {
         await page.goto(`${serverUrl}/#skills`);
 
@@ -188,19 +170,6 @@ test.describe('Navigation', () => {
         await page.goto(`${serverUrl}/#admin`);
 
         await expect(page.locator('#view-admin')).toBeVisible({ timeout: 10000 });
-    });
-
-    test('memory sub-tab deep link #memory/settings activates settings sub-tab', async ({ page, serverUrl }) => {
-        const response = await page.request.patch(`${serverUrl}/api/preferences`, {
-            data: { memoryV2: { enabled: true } },
-        });
-        expect(response.ok()).toBe(true);
-
-        await page.goto(`${serverUrl}/#memory/settings`);
-
-        await expect(page.locator('#view-memory')).toBeVisible({ timeout: 10000 });
-        await expect(page.locator('button[data-tab="settings"]')).toBeVisible();
-        await expect(page.locator('[data-testid="memory-settings-tab"]')).toBeVisible({ timeout: 10000 });
     });
 
     test('legacy hash #tasks routes to Repos tab', async ({ page, serverUrl }) => {

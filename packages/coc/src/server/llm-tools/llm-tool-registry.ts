@@ -108,18 +108,6 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         enabledByDefault: true, scriptable: false,
     },
     {
-        name: 'save_memory',
-        label: 'Save Memory (V2)',
-        description: 'Explicitly stores a new fact in the redesigned memory system.',
-        enabledByDefault: false,
-    },
-    {
-        name: 'recall_memory',
-        label: 'Recall Memory (V2)',
-        description: 'Searches the redesigned memory system for relevant facts.',
-        enabledByDefault: false,
-    },
-    {
         name: 'scheduleWakeup',
         label: 'Schedule Wakeup',
         description: 'Schedules a one-shot delayed follow-up message into the conversation.',

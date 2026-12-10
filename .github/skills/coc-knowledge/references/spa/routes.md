@@ -219,7 +219,7 @@ source process turn ranges back to the Activity conversation route, and offers c
 lifecycle actions: approve, dismiss, record conversion, supersede.
 
 Approved cards also expose a **Take next action** dialog: skill and prompt cards queue an
-Ask-mode skill-hardening task, user-workflow cards save to Notes or Memory V2, and product
+Ask-mode skill-hardening task, user-workflow cards save to Notes, and product
 cards create a new Work Item or append the recommendation to an existing one. Each next
 action runs only after the dialog submit, then records the resulting artifact as a dream
 conversion.
@@ -308,19 +308,3 @@ blockquote since `ClientConversationTurn` has no reasoning field, and renders on
 read-only `ConversationTurnBubble` per turn under a `native-session-conversation` card
 with the selected provider passed through for avatar coloring.
 
-## Memory route
-
-The top-level `#memory` route is embedded in the Admin shell's Knowledge group and renders
-`MemoryV2Panel` in the right pane; the panel root owns the stable `#view-memory` id.
-`V2Tab` values are `facts`, `review`, `episodes`, and `settings`, so hashes such as
-`#memory/review` and `#memory/settings` select the matching tab.
-
-`MemoryV2Panel` lists the global scope plus registered workspace scopes, enables and
-disables the active scope from the Settings tab, exports JSON, and wipes the active scope
-after confirmation. Facts, Review, and Episodes are separate components
-(`MemoryV2FactsTab`, `MemoryV2ReviewTab`, `MemoryV2EpisodesTab`); Settings renders inline
-in `MemoryV2Panel`.
-
-Repo Settings shows `MemoryStatusCard` (`features/memory/MemoryStatusCard.tsx`, mounted by
-`RepoSettingsTab`), which never reads or edits V1 bounded-memory state. See
-[../memory-system.md](../memory-system.md).

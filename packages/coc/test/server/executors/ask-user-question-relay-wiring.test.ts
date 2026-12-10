@@ -35,12 +35,6 @@ vi.mock('../../../src/server/tasks/task-root-resolver', () => ({
 vi.mock('../../../src/server/processes/output-file-manager', () => ({
     OutputFileManager: { saveOutput: vi.fn().mockResolvedValue(undefined) },
 }));
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({
-    buildMemoryV2Addon: vi.fn().mockResolvedValue({
-        tools: [], suffix: '', systemMessageSuffix: undefined, excludedBuiltinTools: [], dispose: vi.fn(),
-    }),
-}));
-
 const sdkMocks = createMockSDKService();
 let relayed: AskUserQuestionRelayRequest[];
 const relay: AskUserQuestionRelay = { relay: request => { relayed.push(request); return true; } };

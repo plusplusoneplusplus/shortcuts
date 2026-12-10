@@ -56,16 +56,6 @@ vi.mock('../../../src/server/processes/output-file-manager', () => ({
 
 // Autopilot opts out of Memory V2 while ask does not; stub it to a constant so
 // the ask/autopilot byte-equality assertion stays about the discovery block.
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({
-    buildMemoryV2Addon: vi.fn().mockResolvedValue({
-        tools: [],
-        suffix: '',
-        systemMessageSuffix: undefined,
-        excludedBuiltinTools: [],
-        dispose: vi.fn(),
-    }),
-}));
-
 // ============================================================================
 // Helpers
 // ============================================================================

@@ -64,7 +64,7 @@ describe('BottomNav', () => {
         render(<BottomNav />);
         expect(screen.getByTestId('bottom-nav')).toBeTruthy();
         const buttons = screen.getAllByRole('button');
-        expect(buttons).toHaveLength(4); // skills, memory, stats, logs (servers disabled by default)
+        expect(buttons).toHaveLength(3); // skills, stats, logs (servers disabled by default)
     });
 
     it('hides on the repos tab, where MobileScopeBar owns the row', () => {
@@ -98,12 +98,12 @@ describe('BottomNav', () => {
         expect(screen.queryByText('Processes')).toBeNull();
     });
 
-    it('highlights active memory tab', () => {
+    it('highlights active logs tab', () => {
         viewportCleanup = mockViewport(375);
-        mockActiveTab = 'memory';
+        mockActiveTab = 'logs';
         render(<BottomNav />);
-        const memoryBtn = screen.getByText('Memory').closest('button')!;
-        expect(memoryBtn.className).toContain('text-[#0078d4]');
+        const logsBtn = screen.getByText('Logs').closest('button')!;
+        expect(logsBtn.className).toContain('text-[#0078d4]');
     });
 
     it('dispatches SET_ACTIVE_TAB on click', () => {
@@ -116,8 +116,8 @@ describe('BottomNav', () => {
     it('updates location hash on click', () => {
         viewportCleanup = mockViewport(375);
         render(<BottomNav />);
-        fireEvent.click(screen.getByText('Memory').closest('button')!);
-        expect(location.hash).toBe('#memory');
+        fireEvent.click(screen.getByText('Logs').closest('button')!);
+        expect(location.hash).toBe('#logs');
     });
 
     it('sets aria-current="page" on active tab only', () => {
@@ -126,8 +126,8 @@ describe('BottomNav', () => {
         render(<BottomNav />);
         const skillsBtn = screen.getByText('Skills').closest('button')!;
         expect(skillsBtn.getAttribute('aria-current')).toBe('page');
-        const memoryBtn = screen.getByText('Memory').closest('button')!;
-        expect(memoryBtn.getAttribute('aria-current')).toBeNull();
+        const logsBtn = screen.getByText('Logs').closest('button')!;
+        expect(logsBtn.getAttribute('aria-current')).toBeNull();
         // repos has no bottom nav button
         expect(screen.queryByText('Repos')).toBeNull();
         // processes removed from bottom nav
@@ -163,8 +163,8 @@ describe('BottomNav', () => {
         viewportCleanup = mockViewport(375);
         mockActiveTab = 'skills';
         render(<BottomNav />);
-        const memoryBtn = screen.getByText('Memory').closest('button')!;
-        expect(memoryBtn.className).not.toContain('bg-[#0078d4]/10');
+        const logsBtn = screen.getByText('Logs').closest('button')!;
+        expect(logsBtn.className).not.toContain('bg-[#0078d4]/10');
     });
 
     it('each button has data-tab attribute', () => {
@@ -175,7 +175,7 @@ describe('BottomNav', () => {
         // processes removed from BottomNav
         expect(screen.getByTestId('bottom-nav').querySelector('[data-tab="processes"]')).toBeNull();
         expect(screen.getByTestId('bottom-nav').querySelector('[data-tab="skills"]')).toBeTruthy();
-        expect(screen.getByTestId('bottom-nav').querySelector('[data-tab="memory"]')).toBeTruthy();
+        expect(screen.getByTestId('bottom-nav').querySelector('[data-tab="logs"]')).toBeTruthy();
     });
 
     // ── Models and Servers tabs (responsive additions) ───────────────
@@ -206,7 +206,7 @@ describe('BottomNav', () => {
         mockServersEnabled = true;
         render(<BottomNav />);
         const buttons = screen.getAllByRole('button');
-        expect(buttons).toHaveLength(5); // skills, memory, stats, servers, logs
+        expect(buttons).toHaveLength(4); // skills, stats, servers, logs
     });
 
     it('highlights active servers tab', () => {

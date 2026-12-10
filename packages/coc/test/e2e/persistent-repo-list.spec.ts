@@ -97,8 +97,8 @@ test.describe('PRL.2 — remote-chip workspace picker always visible in TopBar (
         await expect(page.locator('[data-testid="remote-chip"]').first()).toBeVisible({ timeout: 5_000 });
     });
 
-    test('PRL.2.4 remote-chip is visible on memory tab', async ({ page, serverUrl }) => {
-        await page.goto(`${serverUrl}/#memory`);
+    test('PRL.2.4 remote-chip is visible on logs tab', async ({ page, serverUrl }) => {
+        await page.goto(`${serverUrl}/#logs`);
         await page.waitForTimeout(500);
 
         await expect(page.locator('[data-testid="remote-chip"]').first()).toBeVisible({ timeout: 8_000 });

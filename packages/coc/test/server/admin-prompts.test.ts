@@ -9,12 +9,12 @@ describe('getBuiltInPrompts', () => {
     it('returns all 6 built-in prompts', () => {
         const prompts = getBuiltInPrompts();
         const ids = Object.keys(prompts);
-        expect(ids).toHaveLength(6);
+        expect(ids).toHaveLength(5);
         expect(ids).toContain('read-only-mode');
         expect(ids).toContain('task-creation');
         expect(ids).toContain('plan-generation');
         expect(ids).toContain('skill-prompt-wrapper');
-        expect(ids).toContain('memory-security-patterns');
+        expect(ids).not.toContain('memory-security-patterns');
         expect(ids).toContain('follow-up-suggestions');
         expect(ids).not.toContain('memory-tool-schema');
         expect(ids).not.toContain('diff-classification-user');
@@ -48,10 +48,10 @@ describe('getBuiltInPrompts', () => {
         expect(pipelinePrompts).toHaveLength(4);
     });
 
-    it('Memory group contains 1 prompt', () => {
+    it('has no Memory group now that Memory v2 is gone', () => {
         const prompts = getBuiltInPrompts();
         const memoryPrompts = Object.values(prompts).filter(p => p.group === 'Memory');
-        expect(memoryPrompts).toHaveLength(1);
+        expect(memoryPrompts).toHaveLength(0);
     });
 
     it('UI group contains 1 prompt', () => {

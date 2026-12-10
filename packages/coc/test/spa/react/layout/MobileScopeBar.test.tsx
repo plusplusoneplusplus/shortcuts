@@ -164,10 +164,10 @@ describe('MobileScopeBar', () => {
         fireEvent.click(screen.getByTestId('mobile-scope-more-btn'));
         const sheet = screen.getByTestId('mobile-scope-more-sheet');
         expect([...sheet.querySelectorAll('button[data-tab]')].map(b => b.getAttribute('data-tab')))
-            .toEqual(['skills', 'memory', 'stats', 'logs']);
+            .toEqual(['skills', 'stats', 'logs']);
 
-        fireEvent.click(sheet.querySelector('button[data-tab="memory"]')!);
-        expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_ACTIVE_TAB', tab: 'memory' });
-        expect(location.hash).toBe('#memory');
+        fireEvent.click(sheet.querySelector('button[data-tab="logs"]')!);
+        expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_ACTIVE_TAB', tab: 'logs' });
+        expect(location.hash).toBe('#logs');
     });
 });

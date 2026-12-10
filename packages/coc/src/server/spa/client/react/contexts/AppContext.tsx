@@ -4,7 +4,7 @@
  */
 
 import { createContext, useContext, useReducer, useEffect, useRef, type ReactNode, type Dispatch } from 'react';
-import type { DashboardTab, RepoSubTab, SettingsSection, ConversationCacheEntry, MemorySubTab, SkillsSubTab, AdminSubTab, TasksPanelNavState } from '../types/dashboard';
+import type { DashboardTab, RepoSubTab, SettingsSection, ConversationCacheEntry, SkillsSubTab, AdminSubTab, TasksPanelNavState } from '../types/dashboard';
 import { REPO_SUB_TAB_VALUES } from '../types/dashboard';
 import type { WsStatus } from '../hooks/useWebSocket';
 import { getSpaCocClient } from '../api/cocClient';
@@ -216,9 +216,6 @@ export interface AppContextState {
     selectedNotePath: string | null;
     conversationCache: Record<string, ConversationCacheEntry>;
     wsStatus: WsStatus;
-    activeMemorySubTab: MemorySubTab;
-    /** Transient initial scope ID for the Memory workbench (set by deep-link from repo settings). */
-    activeMemoryScopeId: string | null;
     activeSkillsSubTab: SkillsSubTab;
     activeAdminSubTab: AdminSubTab;
     adminDbTable: string | null;
@@ -283,8 +280,6 @@ const initialState: AppContextState = {
     selectedNotePath: null,
     conversationCache: {},
     wsStatus: 'closed',
-    activeMemorySubTab: 'facts',
-    activeMemoryScopeId: null,
     activeSkillsSubTab: 'installed',
     activeAdminSubTab: 'settings',
     adminDbTable: null,
@@ -348,8 +343,6 @@ export type AppAction =
     | { type: 'SET_WS_STATUS'; status: WsStatus }
     | { type: 'SET_EXPLORER_PATH'; path: string | null }
     | { type: 'SET_SELECTED_NOTE_PATH'; notePath: string | null }
-    | { type: 'SET_MEMORY_SUB_TAB'; tab: MemorySubTab }
-    | { type: 'SET_MEMORY_SCOPE'; scopeId: string | null }
     | { type: 'SET_SKILLS_SUB_TAB'; tab: SkillsSubTab }
     | { type: 'SET_ADMIN_SUB_TAB'; tab: AdminSubTab }
     | { type: 'SET_ADMIN_DB_DEEP_LINK'; table: string | null; page: number; sort: string | null; order: 'asc' | 'desc' | null }
@@ -586,10 +579,6 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
                 : state.notePathState;
             return { ...state, selectedNotePath: action.notePath, notePathState: updatedNoteState };
         }
-        case 'SET_MEMORY_SUB_TAB':
-            return { ...state, activeMemorySubTab: action.tab };
-        case 'SET_MEMORY_SCOPE':
-            return { ...state, activeMemoryScopeId: action.scopeId };
         case 'SET_SKILLS_SUB_TAB':
             return { ...state, activeSkillsSubTab: action.tab };
         case 'SET_ADMIN_SUB_TAB':

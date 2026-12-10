@@ -19,7 +19,6 @@ import { createRunToolScriptTool } from '../llm-tools/run-tool-script-tool';
 import { McpScriptScope, createExcludedMcpToolFilter } from '../llm-tools/mcp-script-tools';
 import { readApprovalRequiredLlmTools, readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { applyLlmToolApprovalGate, type LlmToolApprovalRecord } from './llm-tool-approval-gate';
-import type { MemoryV2Addon } from './memory-v2-addon';
 import {
     applyLlmToolPreferences,
     buildAskUserAddon,
@@ -70,8 +69,6 @@ export interface ChatToolBundleOptions {
         enabled: boolean;
         deps: AskUserToolDeps;
     };
-    /** Memory V2 addon (redesigned coc-memory system). */
-    memoryV2?: MemoryV2Addon;
     scheduleWakeup?: WakeupToolDeps;
     cronTools?: CronToolDeps;
     includeFollowUpSuggestions?: boolean;
@@ -316,10 +313,6 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
 
     if (options.sentinelRefrains && !options.sentinelPrOutcomeReview) {
         addons.push({ tools: [createSentinelRefrainsTool(options.sentinelRefrains)], suffix: '' });
-    }
-
-    if (options.memoryV2 && !options.sentinelPrOutcomeReview) {
-        addons.push(options.memoryV2);
     }
 
     const disabledLlmTools = options.dataDir && options.workspaceId

@@ -24,10 +24,6 @@ vi.mock('../../../src/server/executors/chat-tool-builder', () => ({
     }),
     isToolScriptingMcpEnabled: () => false,
 }));
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({
-    buildMemoryV2Addon: async () => ({ tools: [], suffix: '', excludedBuiltinTools: [], dispose: vi.fn() }),
-}));
-
 function modeOptions(prompt: string): ChatModeAIOptions {
     return { agentMode: 'interactive', systemMessage: undefined, tools: [], effectivePrompt: prompt };
 }

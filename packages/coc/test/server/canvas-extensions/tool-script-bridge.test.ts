@@ -6,12 +6,16 @@ import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forg
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
-import { buildMemoryV2Addon } from '../../../src/server/executors/memory-v2-addon';
+import { buildSearchConversationsAddon } from '../../../src/server/executors/prompt-builder';
+
+// Owner tools reach the bundle through an addon that every owner context builds.
+vi.mock('../../../src/server/executors/prompt-builder', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/server/executors/prompt-builder')>(),
+    buildSearchConversationsAddon: vi.fn(),
+}));
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import type { DiscoveredCanvasExtension } from '../../../src/server/canvas-extensions/discovery';
-
-vi.mock('../../../src/server/executors/memory-v2-addon', () => ({ buildMemoryV2Addon: vi.fn() }));
 
 const owner = { workspaceId: 'workspace-a', processId: 'chat-a' };
 const sibling = { workspaceId: 'workspace-b', processId: 'chat-b' };
@@ -27,7 +31,6 @@ describe('CoC toolScripts v1 through the real SDK extension host and owner runti
     let releaseSibling: () => void;
     const sdk = createMockSDKService();
     const calls = vi.fn();
-    const dispose = vi.fn();
 
     beforeEach(async () => {
         vi.clearAllMocks();
@@ -45,13 +48,13 @@ describe('CoC toolScripts v1 through the real SDK extension host and owner runti
             writeRepoPreferences(root, target.workspaceId, { disabledLlmTools: [] });
         }
         // A registered read-only handler fixture; Kusto SDK behavior is tested in the Kusto suites.
-        vi.mocked(buildMemoryV2Addon).mockImplementation(async (_dir, workspaceId) => ({
+        vi.mocked(buildSearchConversationsAddon).mockImplementation((_store, workspaceId) => ({
             tools: [defineTool('execute_kusto_query', { handler: async (args, context) => {
                 calls(workspaceId, args, context.signal);
                 if (args.wait === 'manual') await new Promise<void>(resolve => { releaseSibling = resolve; });
                 else if (args.wait) await new Promise<void>(resolve => context.signal?.addEventListener('abort', () => resolve(), { once: true }));
                 return JSON.stringify({ workspaceId });
-            } })], suffix: '', excludedBuiltinTools: [], dispose,
+            } })], suffix: '',
         }));
         router = new MultiRepoQueueRouter(new RepoQueueRegistry(), store, { dataDir: root, autoStart: false, aiService: sdk.service });
         const folder = join(root, 'extension');
@@ -89,7 +92,6 @@ describe('CoC toolScripts v1 through the real SDK extension host and owner runti
             ok: true, result: { value: { workspaceId: owner.workspaceId }, state: { count: 1 } }, logs: ['hello'], callCount: 1,
         });
         expect(calls).toHaveBeenCalledTimes(1);
-        expect(dispose).toHaveBeenCalledTimes(1);
         expect(sdk.service.sendMessage).not.toHaveBeenCalled();
         expect(router.createAggregateQueueFacade().getAll()).toEqual([]);
         expect(await store.getProcess(owner.processId, owner.workspaceId)).toEqual(before);

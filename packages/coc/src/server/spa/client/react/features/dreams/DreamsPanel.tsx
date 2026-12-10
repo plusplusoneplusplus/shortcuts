@@ -23,7 +23,7 @@ import { resolveWorkItemOriginId } from '../work-items/workItemOriginScope';
 import { usePanelWorkspaceResourceOpener } from '../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 
 type DreamFilterId = 'visible' | 'approved' | 'dismissed' | 'converted' | 'superseded' | 'all';
-type DreamNextActionKind = 'skill-hardening-task' | 'note' | 'memory' | 'work-item-create' | 'work-item-update';
+type DreamNextActionKind = 'skill-hardening-task' | 'note' | 'work-item-create' | 'work-item-update';
 
 interface DreamsPanelProps {
     workspaceId: string;
@@ -114,7 +114,7 @@ function nextActionCopy(category: DreamCardCategory): string {
         case 'skill-or-prompt-improvement':
             return 'Queue a skill-hardening task when you are ready to turn this into a concrete skill or prompt improvement.';
         case 'user-workflow-suggestion':
-            return 'Save this as a note or memory when it should become durable workflow guidance.';
+            return 'Save this as a note when it should become durable workflow guidance.';
         case 'product-improvement':
             return 'Create or update a work item when you are ready to turn this into backlog work.';
     }
@@ -218,14 +218,6 @@ function renderSkillHardeningPrompt(card: DreamCard): string {
     ].join('\n');
 }
 
-function renderMemoryFact(card: DreamCard): string {
-    return [
-        `Observed workflow pattern: ${card.observedPattern}`,
-        `Recommendation: ${card.recommendation}`,
-        `Expected impact: ${card.expectedImpact}`,
-    ].join('\n');
-}
-
 function defaultWorkItemTitle(card: DreamCard): string {
     return truncateText(card.recommendation, 96);
 }
@@ -268,10 +260,7 @@ function availableNextActions(card: DreamCard): Array<{ kind: DreamNextActionKin
         case 'skill-or-prompt-improvement':
             return [{ kind: 'skill-hardening-task', label: 'Queue skill-hardening task' }];
         case 'user-workflow-suggestion':
-            return [
-                { kind: 'note', label: 'Save to notes' },
-                { kind: 'memory', label: 'Save to memory' },
-            ];
+            return [{ kind: 'note', label: 'Save to notes' }];
         case 'product-improvement':
             return [
                 { kind: 'work-item-create', label: 'Create work item' },
@@ -397,7 +386,7 @@ function ConvertDialog({ card, onClose, onSubmit }: ConvertDialogProps) {
                             className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
                             value={artifactId}
                             onChange={event => setArtifactId(event.target.value)}
-                            placeholder="WI-123, memory fact id, note path, task id"
+                            placeholder="WI-123, note path, task id"
                             data-testid="dream-convert-artifact-id"
                         />
                     </label>
@@ -440,7 +429,6 @@ function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }:
     const [skillPrompt, setSkillPrompt] = useState(renderSkillHardeningPrompt(card));
     const [notePath, setNotePath] = useState(`Dreams/${card.id}.md`);
     const [noteContent, setNoteContent] = useState(renderDreamMarkdown(card));
-    const [memoryContent, setMemoryContent] = useState(renderMemoryFact(card));
     const [workItemTitle, setWorkItemTitle] = useState(defaultWorkItemTitle(card));
     const [workItemDescription, setWorkItemDescription] = useState(renderWorkItemDescription(card));
     const [workItemType, setWorkItemType] = useState<WorkItemType>('work-item');
@@ -490,18 +478,6 @@ function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }:
                 await onConverted({
                     artifactType: 'note',
                     artifactId: path,
-                });
-            } else if (actionKind === 'memory') {
-                const content = memoryContent.trim();
-                if (!content) throw new Error('Memory content is required.');
-                const fact = await client.memoryV2.createFact(workspaceId, content, {
-                    importance: Math.max(0.1, Math.min(1, card.confidence)),
-                    tags: ['dream'],
-                    sourceProcessId: card.sourceRanges[0]?.processId,
-                });
-                await onConverted({
-                    artifactType: 'memory',
-                    artifactId: fact.id,
                 });
             } else if (actionKind === 'work-item-create') {
                 const title = workItemTitle.trim();
@@ -608,18 +584,6 @@ function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }:
                                 />
                             </label>
                         </>
-                    )}
-
-                    {actionKind === 'memory' && (
-                        <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                            Memory content
-                            <textarea
-                                className="mt-1 h-40 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
-                                value={memoryContent}
-                                onChange={event => setMemoryContent(event.target.value)}
-                                data-testid="dream-next-action-memory-content"
-                            />
-                        </label>
                     )}
 
                     {actionKind === 'work-item-create' && (

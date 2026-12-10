@@ -132,13 +132,6 @@ export function SettingsSectionIcon({
                     <path d="M9 17h4" />
                 </svg>
             );
-        case 'memory':
-            return (
-                <svg {...common}>
-                    <rect x="5" y="5" width="14" height="14" rx="2" />
-                    <path d="M9 5V3M15 5V3M9 21v-2M15 21v-2M5 9H3M5 15H3M21 9h-2M21 15h-2" />
-                </svg>
-            );
         case 'language-servers':
             return (
                 <svg {...common}>

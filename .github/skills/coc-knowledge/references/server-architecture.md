@@ -118,7 +118,7 @@ Chat modes are Ask, Autopilot and Ralph; incoming `mode: 'plan'` normalizes to A
 
 First turns (`ChatBaseExecutor.execute`) and follow-ups (`FollowUpExecutor.executeFollowUp`) share:
 
-1. `chat-turn-context-builder.ts`: per-turn tools, memory and interactive handles.
+1. `chat-turn-context-builder.ts`: per-turn tools and interactive handles.
 2. `chat-turn-system-message.ts`: canonical system-message assembly. The shared
    `system-message-builder.ts` prepends default autonomy instructions for every provider
    and user-facing executor; chat modes and follow-ups share the same text. Sentinel
@@ -448,7 +448,6 @@ Queue tasks, controls and paths live in `queue_tasks`, `queue_repo_state` and `q
 See [process-store.md](process-store.md) for tables and read/write contracts.
 
 Global files include `config.yaml`, `preferences.json`, `skills/`, and bounded system memory.
-Memory V2 owns separate global/workspace databases; see [memory-system.md](memory-system.md).
 
 ### Workspace and origin scopes
 

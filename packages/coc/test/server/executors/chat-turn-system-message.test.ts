@@ -12,7 +12,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import type { MemoryV2Addon } from '../../../src/server/executors/memory-v2-addon';
 import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
 import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-client';
 import {
@@ -25,16 +24,6 @@ import {
 // Fixtures
 // ============================================================================
 
-function memoryAddon(suffix?: string): MemoryV2Addon {
-    return {
-        systemMessageSuffix: suffix,
-        tools: [],
-        suffix: '',
-        excludedBuiltinTools: [],
-        dispose: () => {},
-    } as unknown as MemoryV2Addon;
-}
-
 function input(overrides: Partial<ChatTurnSystemMessageInput> = {}): ChatTurnSystemMessageInput {
     return {
         // No working directory: repo-instruction loading hits the filesystem and
@@ -43,7 +32,6 @@ function input(overrides: Partial<ChatTurnSystemMessageInput> = {}): ChatTurnSys
         provider: 'copilot',
         forEachGeneration: null,
         mapReduceGeneration: null,
-        memoryV2: memoryAddon(),
         toolGuidance: '',
         ...overrides,
     };
@@ -116,22 +104,19 @@ describe('buildChatTurnSystemMessage', () => {
         },
     );
 
-    it('orders defaults before the global prompt, memory, and tool guidance', async () => {
+    it('orders defaults before the global prompt and tool guidance', async () => {
         const result = await buildChatTurnSystemMessage(input({
             globalSystemPrompt: 'OPERATOR-RULE',
-            memoryV2: memoryAddon('MEMORY-BLOCK'),
             toolGuidance: 'TOOL-GUIDANCE',
         }));
 
         const content = result!.content;
         const globalIdx = content.indexOf(`<${GLOBAL_SYSTEM_PROMPT_TAG}>`);
-        const memoryIdx = content.indexOf('MEMORY-BLOCK');
         const toolIdx = content.indexOf('TOOL-GUIDANCE');
 
         expect(content.indexOf(DEFAULT_AGENT_INSTRUCTIONS)).toBe(0);
         expect(globalIdx).toBeGreaterThan(content.indexOf(DEFAULT_AGENT_INSTRUCTIONS));
-        expect(memoryIdx).toBeGreaterThan(globalIdx);
-        expect(toolIdx).toBeGreaterThan(memoryIdx);
+        expect(toolIdx).toBeGreaterThan(globalIdx);
     });
 
     it('carries no read-only block — the mode directive rides the user turn', async () => {
@@ -186,7 +171,6 @@ describe('first-turn and follow-up parity', () => {
         const shared = input({
             provider: 'claude',
             globalSystemPrompt: 'OPERATOR-RULE',
-            memoryV2: memoryAddon('MEMORY-BLOCK'),
             toolGuidance: 'TOOL-GUIDANCE',
             notePath: 'Notes/a.md',
         });
