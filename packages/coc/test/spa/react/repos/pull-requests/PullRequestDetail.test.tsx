@@ -15,6 +15,7 @@ const configMocks = vi.hoisted(() => ({
 
 vi.mock('../../../../../src/server/spa/client/react/utils/config', () => ({
     isComposerWordHintEnabled: () => false,
+    isVoiceDictationEnabled: () => false,
     isDiffFilePickerEnabled: () => true,
     isDiffContentSearchEnabled: () => false,
     isDiffEngineToggleEnabled: () => false,

@@ -79,6 +79,9 @@
       "category": "public.app-category.developer-tools",
       "icon": "../../media/coc-icon.png",
       "darkModeSupport": true,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "CoC uses the microphone for voice dictation in the chat composer. Audio is transcribed on this computer."
+      },
       "files": [
         "!**/@github/copilot/**/win32-*/**",
         "!**/@github/copilot/**/darwin-x64/**"
