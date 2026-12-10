@@ -1,0 +1,156 @@
+/**
+ * Tests for the Projects shell's pure model: project sections, chat/thread
+ * trees, thread state and routes.
+ */
+
+import { describe, it, expect } from 'vitest';
+import {
+    buildChats,
+    buildProjectSections,
+    chatHash,
+    findChatForTask,
+    findProject,
+    newChatHash,
+    parseShellRoute,
+    projectHash,
+    threadState,
+    type ProcessSummaryLike,
+} from '../../../../src/react/features/projects-shell/projectsModel';
+import { buildInbox } from '../../../../src/react/features/projects-shell/InboxView';
+import { folderName } from '../../../../src/react/features/projects-shell/projectActions';
+
+describe('buildProjectSections', () => {
+    it('lists local repos and groups, skipping My Work and other virtual workspaces', () => {
+        const sections = buildProjectSections([
+            { id: 'ws-b', name: 'beta', rootPath: '/r/beta' },
+            { id: 'group-coc', name: 'CoC', rootPath: '/d/repos/group-coc', virtual: true },
+            { id: 'my_work', name: 'My Work', virtual: true },
+            { id: 'ws-a', name: 'alpha', rootPath: '/r/alpha' },
+        ]);
+        expect(sections).toHaveLength(1);
+        expect(sections[0].label).toBe('Local');
+        expect(sections[0].projects.map(p => [p.name, p.kind])).toEqual([
+            ['CoC', 'group'], ['alpha', 'repo'], ['beta', 'repo'],
+        ]);
+        expect(sections[0].projects[1].rootPath).toBe('/r/alpha');
+        expect(sections[0].projects[0].rootPath).toBeUndefined();
+    });
+
+    it('puts remote projects under their server with a qualified selection id', () => {
+        const sections = buildProjectSections(
+            [{ id: 'ws-a', name: 'alpha' }],
+            [
+                { id: 'ws-x', name: 'infra', baseUrl: 'http://devbox', remote: { serverId: 'devbox-id', serverLabel: 'devbox', connection: 'offline' } },
+                { id: 'group-g', name: 'Remote group', virtual: true, baseUrl: 'http://devbox', remote: { serverId: 'devbox-id', serverLabel: 'devbox' } },
+            ],
+        );
+        expect(sections.map(s => [s.label, s.remote])).toEqual([['Local', false], ['devbox', true]]);
+        const [group, repo] = sections[1].projects;
+        expect(group).toMatchObject({ kind: 'group', workspaceId: 'group-g', baseUrl: 'http://devbox', serverLabel: 'devbox' });
+        expect(repo.selectionId).toBe('remote:devbox-id:ws-x');
+        expect(repo.offline).toBe(true);
+        expect(findProject(sections, 'remote:devbox-id:ws-x')).toBe(repo);
+        expect(findProject(sections, 'missing')).toBeNull();
+    });
+
+    it('keeps the local section even with no projects, and drops duplicates', () => {
+        expect(buildProjectSections([])).toEqual([{ label: 'Local', remote: false, projects: [] }]);
+        const dup = buildProjectSections([{ id: 'ws-a', name: 'a' }, { id: 'ws-a', name: 'a again' }]);
+        expect(dup[0].projects).toHaveLength(1);
+    });
+});
+
+describe('threadState', () => {
+    it('maps process status and pending questions', () => {
+        expect(threadState({ id: '1', status: 'running' })).toBe('working');
+        expect(threadState({ id: '1', status: 'running', pendingAskUserCount: 1 })).toBe('needs-you');
+        expect(threadState({ id: '1', status: 'queued' })).toBe('queued');
+        expect(threadState({ id: '1', status: 'failed' })).toBe('failed');
+        expect(threadState({ id: '1', status: 'cancelled' })).toBe('cancelled');
+        expect(threadState({ id: '1', status: 'completed' })).toBe('done');
+    });
+});
+
+describe('buildChats', () => {
+    const summaries: ProcessSummaryLike[] = [
+        { id: 'a', title: 'Plan', status: 'completed', startTime: '2026-12-10T10:00:00Z', activityAt: '2026-12-10T10:05:00Z' },
+        { id: 'a1', title: 'Split file', status: 'running', parentProcessId: 'a', startTime: '2026-12-10T10:01:00Z', activityAt: '2026-12-10T12:00:00Z' },
+        { id: 'a2', title: 'Fix test', status: 'failed', parentProcessId: 'a', startTime: '2026-12-10T10:02:00Z' },
+        { id: 'a1x', title: 'Nested', status: 'completed', parentProcessId: 'a1', startTime: '2026-12-10T10:03:00Z' },
+        { id: 'b', promptPreview: 'Other chat', status: 'completed', startTime: '2026-12-10T11:00:00Z' },
+        { id: 'c', title: 'Archived', archived: true, startTime: '2026-12-10T13:00:00Z' },
+        { id: 'orphan', title: 'Parent gone', parentProcessId: 'zzz', startTime: '2026-12-10T09:00:00Z' },
+    ];
+
+    it('nests spawned sessions under their root, in spawn order, depth-first', () => {
+        const chats = buildChats(summaries);
+        const plan = chats.find(c => c.summary.id === 'a')!;
+        expect(plan.threads.map(t => [t.summary.id, t.depth])).toEqual([['a1', 0], ['a1x', 1], ['a2', 0]]);
+        expect(plan.attention).toBe(1);
+        expect(plan.threads[0].state).toBe('working');
+    });
+
+    it('sorts by latest activity anywhere in the tree and skips archived roots', () => {
+        const chats = buildChats(summaries);
+        expect(chats.map(c => c.summary.id)).toEqual(['a', 'b', 'orphan']);
+        expect(chats[1].title).toBe('Other chat');
+    });
+
+    it('survives a parent cycle', () => {
+        const chats = buildChats([
+            { id: 'x', parentProcessId: 'y' },
+            { id: 'y', parentProcessId: 'x' },
+            { id: 'r' },
+        ]);
+        expect(chats.map(c => c.summary.id)).toEqual(['r']);
+    });
+
+    it('finds the chat that owns a task', () => {
+        const chats = buildChats(summaries);
+        expect(findChatForTask(chats, 'a1x')?.chat.summary.id).toBe('a');
+        expect(findChatForTask(chats, 'a1x')?.thread?.summary.id).toBe('a1x');
+        expect(findChatForTask(chats, 'b')?.thread).toBeNull();
+        expect(findChatForTask(chats, 'nope')).toBeNull();
+    });
+});
+
+describe('routes', () => {
+    it('round-trips project, new-thread and thread hashes, including remote ids', () => {
+        const remote = 'remote:devbox:ws-x';
+        expect(parseShellRoute(projectHash(remote))).toEqual({ kind: 'project', selectionId: remote });
+        expect(parseShellRoute(newChatHash('ws-a'))).toEqual({ kind: 'new-chat', selectionId: 'ws-a' });
+        expect(parseShellRoute(chatHash(remote, 'queue_1'))).toEqual({ kind: 'chat', selectionId: remote, taskId: 'queue_1' });
+    });
+
+    it('reads classic hashes and falls back to home', () => {
+        expect(parseShellRoute('#repos/ws-a')).toEqual({ kind: 'project', selectionId: 'ws-a' });
+        expect(parseShellRoute('#repos/ws-a/git')).toEqual({ kind: 'project', selectionId: 'ws-a' });
+        expect(parseShellRoute('#repos/ws-a/activity/p1?x=1')).toEqual({ kind: 'chat', selectionId: 'ws-a', taskId: 'p1' });
+        expect(parseShellRoute('#inbox')).toEqual({ kind: 'inbox' });
+        expect(parseShellRoute('')).toEqual({ kind: 'home' });
+        expect(parseShellRoute('#admin')).toEqual({ kind: 'home' });
+    });
+});
+
+describe('buildInbox', () => {
+    it('keeps needs-you, recent failures and working threads in that order', () => {
+        const now = Date.parse('2026-12-10T12:00:00Z');
+        const items = buildInbox([
+            { id: 'w', status: 'running', activityAt: '2026-12-10T11:59:00Z' },
+            { id: 'old-fail', status: 'failed', activityAt: '2026-12-08T11:00:00Z' },
+            { id: 'fail', status: 'failed', activityAt: '2026-12-10T11:00:00Z' },
+            { id: 'ask', status: 'running', pendingAskUserCount: 2, activityAt: '2026-12-10T10:00:00Z' },
+            { id: 'done', status: 'completed' },
+            { id: 'arch', status: 'running', archived: true },
+        ], now);
+        expect(items.map(i => i.summary.id)).toEqual(['ask', 'fail', 'w']);
+    });
+});
+
+describe('folderName', () => {
+    it('takes the last segment on either separator', () => {
+        expect(folderName('/home/me/src/app/')).toBe('app');
+        expect(folderName('C:\\work\\repo')).toBe('repo');
+        expect(folderName('  notes ')).toBe('notes');
+    });
+});

@@ -1,0 +1,277 @@
+/**
+ * projectsModel — pure building blocks for the Projects shell (`features.projectsShell`).
+ *
+ * A project is any workspace the dashboard already knows about:
+ *   - a registered repo or folder is a single-repo project,
+ *   - a repo-group virtual workspace (`group-*`) is a multi-repo project, which
+ *     may have no members yet (an empty project),
+ *   - remote servers' repos and groups are projects listed under their server.
+ * Chats are the workspace's top-level processes; a chat's threads are the
+ * processes it spawned (`parentProcessId`), at any depth.
+ */
+
+import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
+import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
+import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
+
+export type ProjectKind = 'repo' | 'group';
+
+export interface ShellProject {
+    /** Dashboard selection id: the raw id locally, `remote:<server>:<id>` remotely. */
+    selectionId: string;
+    /** Raw workspace id on the owning server. */
+    workspaceId: string;
+    name: string;
+    kind: ProjectKind;
+    rootPath?: string;
+    /** Owning server's base URL; absent for local projects. */
+    baseUrl?: string;
+    /** Owning server's display label; absent for local projects. */
+    serverLabel?: string;
+    offline?: boolean;
+}
+
+export interface ProjectSection {
+    /** Section heading: `Local` or the remote server's label. */
+    label: string;
+    remote: boolean;
+    projects: ShellProject[];
+}
+
+function compareProjects(a: ShellProject, b: ShellProject): number {
+    if (a.kind !== b.kind) return a.kind === 'group' ? -1 : 1;
+    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+}
+
+function toProject(ws: any): ShellProject | null {
+    if (!ws || typeof ws.id !== 'string') return null;
+    const group = isRepoGroupWorkspaceId(ws.id);
+    if (!group && (ws.virtual || isVirtualWorkspaceId(ws.id))) return null;
+    const remote = getRemoteCloneKey(ws) !== null;
+    const remoteInfo = ws.remote as { serverLabel?: string; serverId?: string; connection?: string } | undefined;
+    return {
+        selectionId: getWorkspaceSelectionId(ws),
+        workspaceId: ws.id,
+        name: String(ws.name || ws.id),
+        kind: group ? 'group' : 'repo',
+        ...(typeof ws.rootPath === 'string' && !group ? { rootPath: ws.rootPath } : {}),
+        ...(remote ? {
+            baseUrl: typeof ws.baseUrl === 'string' ? ws.baseUrl : undefined,
+            serverLabel: String(remoteInfo?.serverLabel ?? remoteInfo?.serverId ?? 'Remote'),
+            offline: remoteInfo?.connection === 'offline' || remoteInfo?.connection === 'failed',
+        } : {}),
+    };
+}
+
+/**
+ * Build the sidebar's project sections from the local workspace list plus the
+ * remote repos and groups that ReposContext aggregates. Local comes first;
+ * remote servers follow in label order. Duplicate selection ids are dropped.
+ */
+export function buildProjectSections(
+    localWorkspaces: readonly any[],
+    remoteWorkspaces: readonly any[] = [],
+): ProjectSection[] {
+    const seen = new Set<string>();
+    const local: ShellProject[] = [];
+    const remote = new Map<string, ShellProject[]>();
+    for (const ws of [...localWorkspaces, ...remoteWorkspaces]) {
+        const project = toProject(ws);
+        if (!project || seen.has(project.selectionId)) continue;
+        seen.add(project.selectionId);
+        if (!project.serverLabel) {
+            local.push(project);
+            continue;
+        }
+        const list = remote.get(project.serverLabel) ?? [];
+        list.push(project);
+        remote.set(project.serverLabel, list);
+    }
+    const sections: ProjectSection[] = [{ label: 'Local', remote: false, projects: local.sort(compareProjects) }];
+    for (const label of [...remote.keys()].sort((a, b) => a.localeCompare(b))) {
+        sections.push({ label, remote: true, projects: remote.get(label)!.sort(compareProjects) });
+    }
+    return sections;
+}
+
+export function findProject(sections: readonly ProjectSection[], selectionId: string | null | undefined): ShellProject | null {
+    if (!selectionId) return null;
+    for (const section of sections) {
+        const match = section.projects.find(p => p.selectionId === selectionId);
+        if (match) return match;
+    }
+    return null;
+}
+
+// ── Chats and threads ────────────────────────────────────────────────────────
+
+export type ThreadState = 'needs-you' | 'working' | 'queued' | 'done' | 'failed' | 'cancelled';
+
+export const THREAD_STATE_LABELS: Record<ThreadState, string> = {
+    'needs-you': 'Needs you',
+    working: 'Working',
+    queued: 'Queued',
+    done: 'Done',
+    failed: 'Failed',
+    cancelled: 'Cancelled',
+};
+
+/** Minimal fields read from a `processes.summaries` entry. */
+export interface ProcessSummaryLike {
+    id: string;
+    workspaceId?: string;
+    status?: string;
+    parentProcessId?: string;
+    title?: string;
+    customTitle?: string;
+    promptPreview?: string;
+    startTime?: string;
+    activityAt?: string;
+    archived?: boolean;
+    pendingAskUserCount?: number;
+}
+
+export function threadState(summary: ProcessSummaryLike): ThreadState {
+    if ((summary.pendingAskUserCount ?? 0) > 0) return 'needs-you';
+    switch (summary.status) {
+        case 'running': case 'cancelling': return 'working';
+        case 'queued': return 'queued';
+        case 'failed': return 'failed';
+        case 'cancelled': return 'cancelled';
+        default: return 'done';
+    }
+}
+
+export function chatTitle(summary: ProcessSummaryLike): string {
+    const text = summary.customTitle || summary.title || summary.promptPreview || '';
+    return text.trim() || 'Untitled chat';
+}
+
+export interface ShellThread {
+    summary: ProcessSummaryLike;
+    title: string;
+    state: ThreadState;
+    /** 0 for a thread the chat started itself, 1+ for threads of threads. */
+    depth: number;
+}
+
+export interface ShellChat {
+    summary: ProcessSummaryLike;
+    title: string;
+    state: ThreadState;
+    threads: ShellThread[];
+    /** Threads that need an answer or failed. */
+    attention: number;
+}
+
+function activityTime(summary: ProcessSummaryLike): number {
+    const t = Date.parse(summary.activityAt ?? summary.startTime ?? '');
+    return Number.isFinite(t) ? t : 0;
+}
+
+function startTime(summary: ProcessSummaryLike): number {
+    const t = Date.parse(summary.startTime ?? '');
+    return Number.isFinite(t) ? t : 0;
+}
+
+/**
+ * Group a flat summary list into chats and their threads. A summary whose
+ * parent is not in the list is a chat. Threads keep spawn order (oldest first),
+ * descendants directly after their parent; chats sort by latest activity in
+ * the whole tree. Archived chats are left out.
+ */
+export function buildChats(summaries: readonly ProcessSummaryLike[]): ShellChat[] {
+    const byId = new Map(summaries.map(s => [s.id, s]));
+    const children = new Map<string, ProcessSummaryLike[]>();
+    const roots: ProcessSummaryLike[] = [];
+    for (const summary of summaries) {
+        const parent = summary.parentProcessId;
+        if (parent && parent !== summary.id && byId.has(parent)) {
+            const list = children.get(parent) ?? [];
+            list.push(summary);
+            children.set(parent, list);
+        } else {
+            roots.push(summary);
+        }
+    }
+    const chats: Array<ShellChat & { latest: number }> = [];
+    for (const root of roots) {
+        if (root.archived) continue;
+        const threads: ShellThread[] = [];
+        const visited = new Set<string>([root.id]);
+        let latest = activityTime(root);
+        const walk = (parentId: string, depth: number) => {
+            const list = [...(children.get(parentId) ?? [])].sort((a, b) => startTime(a) - startTime(b));
+            for (const child of list) {
+                if (visited.has(child.id)) continue;
+                visited.add(child.id);
+                latest = Math.max(latest, activityTime(child));
+                threads.push({ summary: child, title: chatTitle(child), state: threadState(child), depth });
+                walk(child.id, depth + 1);
+            }
+        };
+        walk(root.id, 0);
+        chats.push({
+            summary: root,
+            title: chatTitle(root),
+            state: threadState(root),
+            threads,
+            attention: threads.filter(t => t.state === 'needs-you' || t.state === 'failed').length,
+            latest,
+        });
+    }
+    chats.sort((a, b) => b.latest - a.latest);
+    return chats.map(({ latest: _latest, ...chat }) => chat);
+}
+
+/** Locate the chat that owns a task id, whether it is the chat itself or one of its threads. */
+export function findChatForTask(chats: readonly ShellChat[], taskId: string | null | undefined): { chat: ShellChat; thread: ShellThread | null } | null {
+    if (!taskId) return null;
+    for (const chat of chats) {
+        if (chat.summary.id === taskId) return { chat, thread: null };
+        const thread = chat.threads.find(t => t.summary.id === taskId);
+        if (thread) return { chat, thread };
+    }
+    return null;
+}
+
+// ── Routes ───────────────────────────────────────────────────────────────────
+
+/**
+ * The shell reuses the classic `#repos/<selectionId>/chats/<taskId>` hashes, so
+ * links, pop-outs and the new-chat composer's post-send navigation all land in
+ * the right place whichever shell is on.
+ */
+export type ShellRoute =
+    | { kind: 'home' }
+    | { kind: 'inbox' }
+    | { kind: 'project'; selectionId: string }
+    | { kind: 'new-chat'; selectionId: string }
+    | { kind: 'chat'; selectionId: string; taskId: string };
+
+export function parseShellRoute(hash: string): ShellRoute {
+    const segments = hashSegments(hash.split('?')[0]);
+    if (segments[0] === 'inbox') return { kind: 'inbox' };
+    if (segments[0] !== 'repos' || !segments[1]) return { kind: 'home' };
+    const selectionId = decodeSegment(segments[1]);
+    if (segments[2] === 'chats' || segments[2] === 'activity') {
+        return segments[3]
+            ? { kind: 'chat', selectionId, taskId: decodeSegment(segments[3]) }
+            : { kind: 'new-chat', selectionId };
+    }
+    return { kind: 'project', selectionId };
+}
+
+export function projectHash(selectionId: string): string {
+    return `#repos/${encodeSegment(selectionId)}/project`;
+}
+
+export function newChatHash(selectionId: string): string {
+    return `#repos/${encodeSegment(selectionId)}/chats`;
+}
+
+export function chatHash(selectionId: string, taskId: string): string {
+    return `#repos/${encodeSegment(selectionId)}/chats/${encodeSegment(taskId)}`;
+}
+
+export const INBOX_HASH = '#inbox';

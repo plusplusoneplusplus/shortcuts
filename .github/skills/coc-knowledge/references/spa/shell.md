@@ -34,6 +34,7 @@ coc-dashboard/src/react/
 │   ├── dreams/    # Workspace Dreams review panel
 │   ├── native-copilot-sessions/   # Read-only CLI session view and chat importer support
 │   ├── notes/     # NoteEditor, Mermaid zoom/pan, sidebar
+│   ├── projects-shell/            # "New look: Projects" shell (flag `projectsShell`)
 │   ├── pull-requests/             # PR dashboard, BatchCommandPanel
 │   └── terminal/  # TerminalView, pin/unpin
 ├── processes/     # Process detail, DAG visualization
@@ -171,6 +172,28 @@ group mutations retain raw workspace ids on that server. Linked-repo choices
 stay server-local. Unresolved remote owners wait for their route; changed
 endpoints retain mounted drafts, show an error and reject requests until the
 workspace is reopened. A new endpoint never silently replaces a draft's client.
+
+## Projects shell (preview)
+
+The live `features.projectsShell` flag (Admin > Appearance, "New look: Projects",
+off by default) makes `App` render `features/projects-shell/ProjectsShell`
+instead of TopBar, Router and GlobalStatusDock; BottomNav and MobileScopeBar are
+hidden. It is UI only and reuses existing storage:
+
+- A project is any workspace: a single repo, a repo group (multi-repo), or a
+  repo group with no members (empty project). Remote servers' repos and groups
+  are listed in their own sidebar sections. New projects are created with
+  `createRepoGroup`; attach/detach edit the group members (`projectActions.ts`).
+  Attaching to a single-repo project creates a new multi-repo project holding it.
+- A thread is one chat session (`processes.summaries`); sessions it spawned
+  (`parentProcessId`) nest under it as sub-threads (`projectsModel.buildChats`).
+  Thread state (needs you, working, queued, done, failed, cancelled) is derived
+  from status and `pendingAskUserCount`.
+- Routes reuse `#repos/<selectionId>/…`: `/project` is the project home,
+  `/chats` a new thread (`NewChatArea`), `/chats/<id>` a thread (`ChatDetail`
+  plus a "Threads started by" panel). `#inbox` lists needs-you, recent failed
+  and working threads across local projects.
+- "Back to classic look" in the sidebar footer turns the flag off.
 
 ## Pop-out windows
 

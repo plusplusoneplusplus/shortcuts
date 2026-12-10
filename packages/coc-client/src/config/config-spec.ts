@@ -1251,6 +1251,15 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-quick-switcher-enabled',
             },
         }),
+        /** Projects shell: a sidebar of projects, their chats and each chat's threads, replacing the classic shell. Off by default. */
+        projectsShell: bool({
+            default: false, runtime: 'live', runtimeFlag: 'projectsShellEnabled',
+            ui: {
+                tab: 'appearance', group: 'uiGeneral', order: 78, label: 'New look: Projects', badge: 'preview',
+                hint: 'Replaces the dashboard shell with a projects sidebar: each project (a repo, a group of repos, or an empty project you attach repos and folders to) lists its chats, and each chat lists the threads it started. Turn it off to return to the classic look.',
+                testId: 'toggle-projects-shell-enabled',
+            },
+        }),
         /** Gray inline hint that finishes the English word being typed in chat composers. Enabled by default. */
         composerWordHint: bool({
             default: true, runtime: 'live', runtimeFlag: 'composerWordHintEnabled',

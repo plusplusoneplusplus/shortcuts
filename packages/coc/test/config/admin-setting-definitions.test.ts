@@ -1085,6 +1085,7 @@ describe('feature toggle settings-tab placement', () => {
         'features.railStatusActions': 'appearance',
         'features.schedulerDelayHint': 'appearance',
         'features.quickSwitcher': 'appearance',
+        'features.projectsShell': 'appearance',
         'features.explorerDelete': 'appearance',
         'features.fileHistory': 'appearance',
         'features.fileBlame': 'appearance',

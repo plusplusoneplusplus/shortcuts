@@ -132,6 +132,8 @@ interface DashboardConfig {
     railStatusActionsEnabled?: boolean;
     schedulerDelayHintEnabled?: boolean;
     quickSwitcherEnabled?: boolean;
+    /** Whether the Projects shell (new look) replaces the classic shell. Default false. */
+    projectsShellEnabled?: boolean;
     /** Whether chat composers show the client-side English word hint. Default true. */
     composerWordHintEnabled?: boolean;
     /** Whether chat composers show the local voice dictation mic button. Default false. */
@@ -393,6 +395,11 @@ export type BrowserSearchEngine = 'off' | 'google' | 'bing' | 'duckduckgo';
 export function getBrowserSearchEngine(): BrowserSearchEngine {
     const engine = getConfig().browserSearchEngine;
     return engine === 'google' || engine === 'bing' || engine === 'duckduckgo' ? engine : 'off';
+}
+
+/** Projects shell, the new look (`features.projectsShell`); off unless the server turns it on. */
+export function isProjectsShellEnabled(): boolean {
+    return getConfig().projectsShellEnabled === true;
 }
 
 /** Ctrl/Cmd+K quick switcher (`features.quickSwitcher`); off unless the server turns it on. */
