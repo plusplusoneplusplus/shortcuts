@@ -14,8 +14,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useReviewFileNavigation } from '../../features/git/diff/useReviewFileNavigation';
 import { pickPriorityFile } from '../../features/git/diff/prPopoutPriority';
-import { HUNK_CATEGORIES } from '../../features/pull-requests/classification-types';
-import type { HunkCategory } from '../../features/pull-requests/classification-types';
+import { HUNK_CATEGORIES } from '@plusplusoneplusplus/coc-client';
+import type { HunkCategory } from '@plusplusoneplusplus/coc-client';
 import type { FileChange } from '../../features/git/diff/FileTree';
 import type { UseClassificationReturn } from '../../features/git/diff/useClassification';
 import type { UsePrReviewProgressReturn } from '../../features/git/diff/usePrReviewProgress';

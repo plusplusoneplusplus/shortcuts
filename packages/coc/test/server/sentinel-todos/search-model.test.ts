@@ -12,7 +12,7 @@ import {
     sentinelTodoSearchExcerpt,
     sentinelTodoSearchItems,
 } from '../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/sentinelTodoSearch';
-import { sentinelTodoRecentPage } from '../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/sentinelTodoStatusModel';
+import { sentinelTodoRecentPage } from '@plusplusoneplusplus/coc-client';
 
 let seq = 0;
 function item(overrides: Partial<SentinelTodoItem> = {}): SentinelTodoItem {

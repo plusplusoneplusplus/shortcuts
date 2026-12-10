@@ -14,7 +14,6 @@ describe('chat history paging API', () => {
     let store: SqliteProcessStore;
     let server: http.Server;
     let baseUrl: string;
-    let enabled: boolean;
 
     async function seed(id = 'p', count = 200): Promise<void> {
         const turns: ConversationTurn[] = Array.from({ length: count }, (_, turnIndex) => ({
@@ -30,7 +29,6 @@ describe('chat history paging API', () => {
     }
 
     beforeEach(async () => {
-        enabled = true;
         directory = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-history-api-'));
         store = new SqliteProcessStore({ dbPath: path.join(directory, 'processes.db') });
         await seed();
@@ -38,9 +36,9 @@ describe('chat history paging API', () => {
         registerApiRoutes(routes, store, undefined, directory, undefined, undefined, false, () => ({
             excalidrawEnabled: false, canvasEnabled: false, kustoEnabled: false,
             chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
-            chatHistoryPagingEnabled: enabled, defaultChatStyle: 'default',
+            defaultChatStyle: 'default',
         }));
-        registerTurnActionRoutes(routes, store, undefined, () => enabled);
+        registerTurnActionRoutes(routes, store, undefined);
         server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const address = server.address();
@@ -124,16 +122,11 @@ describe('chat history paging API', () => {
         expect((await read('/api/processes/p/turns?workspace=other&limit=30')).status).toBe(404);
     });
 
-    it('keeps unparameterized and flag-off detail responses byte-identical and gates older reads live', async () => {
+    it('returns full history without turnsLimit and always serves older pages', async () => {
         const before = await read('/api/processes/p?workspace=owner');
         expect(JSON.parse(before.text).history).toBeUndefined();
         expect(JSON.parse(before.text).process.conversationTurns).toHaveLength(200);
-        enabled = false;
-        expect((await read('/api/processes/p?workspace=owner')).text).toBe(before.text);
-        expect((await read('/api/processes/p?workspace=owner&turnsLimit=30')).text).toBe(before.text);
-        expect((await read('/api/processes/p?workspace=owner&turnsLimit=invalid')).text).toBe(before.text);
-        expect((await read('/api/processes/p/turns?workspace=owner')).status).toBe(404);
-        enabled = true;
+        expect(JSON.parse((await read('/api/processes/p?workspace=owner&turnsLimit=30')).text).history).toBeDefined();
         expect((await read('/api/processes/p/turns?workspace=owner')).status).toBe(200);
     });
 

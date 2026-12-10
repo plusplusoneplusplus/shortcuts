@@ -939,17 +939,9 @@ describe('Features card UI metadata', () => {
         expect(buildRuntimeFeatureFlags({})).not.toHaveProperty('panelAddressBarEnabled');
     });
 
-    it.each(['features.chatHistoryPaging'])('defaults experimental %s on and keeps explicit false', key => {
-        const def = getAdminSettingDefinition(key)!;
-        const name = key.slice('features.'.length);
-        expect(def.default).toBe(true);
-        expect(def.absentFallback).toBeUndefined();
-        expect(def.runtime).toBe('live');
-        expect(def.ui).toMatchObject({ badge: 'experimental' });
-        expect(def.ui?.hint).toContain('Enabled by default');
-        expect((DEFAULT_CONFIG.features as Record<string, unknown>)[name]).toBe(true);
-        expect(readAdminSettingValue(def, {})).toBe(true);
-        expect(readAdminSettingValue(def, { features: { [name]: false } })).toBe(false);
+    it('has no chat history paging setting; the runtime capability is always advertised', () => {
+        expect(getAdminSettingDefinition('features.chatHistoryPaging')).toBeUndefined();
+        expect(DEFAULT_CONFIG.features).not.toHaveProperty('chatHistoryPaging');
     });
 
     it('exposes browser tab shortcuts as a live, experimental default-on Browser page toggle', () => {
@@ -1056,7 +1048,6 @@ describe('feature toggle settings-tab placement', () => {
         'features.gitWorktreeExecution': 'ai',
         // Chat (functional chat behavior only; chat UI lives on Appearance)
         'features.chatProviderSwitching': 'chat',
-        'features.chatHistoryPaging': 'chat',
         'features.quickAskSidenotes': 'chat',
         'features.sessionContextAttachments': 'chat',
         'features.chatPad': 'chat',
@@ -1094,6 +1085,7 @@ describe('feature toggle settings-tab placement', () => {
         'features.railManualRefresh': 'appearance',
         'features.railStatusActions': 'appearance',
         'features.schedulerDelayHint': 'appearance',
+        'features.quickSwitcher': 'appearance',
         'features.explorerDelete': 'appearance',
         'features.fileHistory': 'appearance',
         'features.fileBlame': 'appearance',

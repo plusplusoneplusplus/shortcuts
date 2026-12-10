@@ -21,8 +21,8 @@ import type {
     HunkCategory,
     HunkClassification,
     HunkIntensity,
-} from '../../pull-requests/classification-types';
-import { classificationPriority } from '../../pull-requests/classification-types';
+} from '@plusplusoneplusplus/coc-client';
+import { classificationPriority } from '@plusplusoneplusplus/coc-client';
 import { toSpaCocRequestOptions, translateSpaCocClientError } from '../../../api/cocClient';
 import { useCocClient } from '../../../repos/cloneRouting';
 import type { ClassificationKey } from './diffSource';

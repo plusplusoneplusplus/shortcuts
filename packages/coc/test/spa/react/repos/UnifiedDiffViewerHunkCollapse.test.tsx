@@ -17,11 +17,8 @@ import {
     computeHunkRanges,
     computeDiffLines,
 } from '../../../../src/server/spa/client/react/features/git/diff/UnifiedDiffViewer';
-import type {
-    HunkCategory,
-    HunkClassification,
-} from '../../../../src/server/spa/client/react/features/pull-requests/classification-types';
-import { HUNK_CATEGORIES } from '../../../../src/server/spa/client/react/features/pull-requests/classification-types';
+import type { HunkCategory, HunkClassification } from '@plusplusoneplusplus/coc-client';
+import { HUNK_CATEGORIES } from '@plusplusoneplusplus/coc-client';
 
 const TWO_HUNK_DIFF = `diff --git a/foo.ts b/foo.ts
 index 0000000..1111111 100644

@@ -59,7 +59,7 @@ import { resourcePathName } from './unifiedPanelOpenMenuModel';
 import { WORKSPACE_PREVIEW_PREFIX } from '../../../shared/file-viewer/workspacePreview';
 import { AcceptAllCodaProposals, CodaFindingsContext, SentinelCodaFinding } from './SentinelCodaFinding';
 import { RefrainHistoryHostContext, SentinelRefrains } from './SentinelRefrains';
-import { sentinelTodoRecentPage } from './sentinelTodoStatusModel';
+import { sentinelTodoRecentPage } from '@plusplusoneplusplus/coc-client';
 import { useScopedFindShortcut } from '../../../hooks/useScopedFindShortcut';
 import {
     parseSentinelTodoSearch,
@@ -80,22 +80,24 @@ import {
 import {
     SENTINEL_TODO_PRIORITIES,
     SENTINEL_TODO_PRIORITY_LABELS,
-    SENTINEL_TODO_STATUS_LABELS,
     SENTINEL_TODO_STATUSES,
     sentinelTodoJobStateLabel,
-    sentinelTodoDisplayStatus,
     sentinelTodoFoldNotes,
     sentinelTodoLineCount,
     sentinelTodoOwnerKey,
-    sentinelTodoPriority,
     sentinelTodoReviewLabel,
     sentinelTodoSaveError,
-    sentinelTodoSections,
     sentinelTodoStatusReason,
-    sentinelTodoType,
     type SentinelTodoOwner,
-    type SentinelTodoDisplayStatus,
 } from './sentinelTodoPanelModel';
+import {
+    SENTINEL_TODO_STATUS_LABELS,
+    sentinelTodoDisplayStatus,
+    sentinelTodoPriority,
+    sentinelTodoSections,
+    sentinelTodoType,
+    type SentinelTodoDisplayStatus,
+} from '@plusplusoneplusplus/coc-client';
 
 export interface UnifiedTodoTabProps {
     owner: SentinelTodoOwner;

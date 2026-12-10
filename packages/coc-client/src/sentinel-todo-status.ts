@@ -10,8 +10,8 @@ import type {
     SentinelTodoPriority,
     SentinelTodoStatus,
     SentinelTodoType,
-} from '@plusplusoneplusplus/coc-client';
-import { SENTINEL_TODO_RECENT_LIMIT } from '@plusplusoneplusplus/coc-client';
+} from './contracts/sentinel-todos';
+import { SENTINEL_TODO_RECENT_LIMIT } from './contracts/sentinel-todos';
 
 /** Saved fulfillment, not an intermediate job result, determines the recent-list budget. */
 export function sentinelTodoRecentPage<T extends SentinelTodoItem>(items: readonly T[], limit = SENTINEL_TODO_RECENT_LIMIT, offset = 0) {

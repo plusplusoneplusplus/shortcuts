@@ -17,7 +17,7 @@ import {
     pruneAllStaleClassifications,
     validateClassificationResult,
 } from '../../src/server/repos/classification-store';
-import type { DiffClassificationResult } from '../../src/server/spa/client/react/features/pull-requests/classification-types';
+import type { DiffClassificationResult } from '@plusplusoneplusplus/coc-client';
 
 function makeTempDir(): string {
     return fs.mkdtempSync(path.join(os.tmpdir(), 'classification-store-test-'));

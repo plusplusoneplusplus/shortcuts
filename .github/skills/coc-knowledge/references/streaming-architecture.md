@@ -82,14 +82,13 @@ excluding content and steering, so clients can insert out-of-order acknowledgeme
 
 ### Paged conversation snapshots
 
-The default-on live `features.chatHistoryPaging` gate selects bounded
+Snapshots always use bounded
 `getProcessHistory(processId, workspaceId, { limit: PAGE_TURNS })` reads on connect
-and after `requestFlush`. Enabled snapshots contain the latest 30 turns (31 when
+and after `requestFlush`. They contain the latest 30 turns (31 when
 pairing requires it), `totalTurns`, `oldestTurnIndex`, `hasMore`, and
 `historyRevision`, including empty conversations. Provider/segment attribution,
 `runningTurn`, bot control, context tokens, pending questions and live events keep
-their existing meanings. Disabled streams retain their exact snapshot shape and
-omit empty snapshots unless bot identification is enabled.
+their existing meanings.
 
 The owner hint is `workspace`; enabled streams also accept `workspaceId`.
 Warm-only enabled streams use the bounded process lookup but emit only warm status

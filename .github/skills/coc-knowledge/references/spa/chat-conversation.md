@@ -8,9 +8,10 @@ tool calls. Chat list and lens: [chat.md](chat.md). Composer:
 
 ### Owner-scoped history paging
 
-The owning server's live default-on `chatHistoryPagingEnabled` capability selects
+The local server always pages; a remote owner pages when its runtime config advertises
+`chatHistoryPagingEnabled` (older owners that omit it get full-history reads). Paging uses
 `useChatHistoryPaging` for every `ChatDetail` mode, including Notes, groups and popouts.
-Local runtime patches and owner config/reconnect notifications refresh capability reads;
+Owner config/reconnect notifications re-probe a remote owner's capability;
 unresolved remote selections cannot hydrate locally.
 
 REST hydration, queued transitions and SSE snapshots share the revision-aware merger.

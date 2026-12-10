@@ -12,7 +12,6 @@ import {
     isApprovedReviewerVote,
     isBlockedReviewerVote,
     pullRequestMatchesCoworkerRoster,
-    sortPullRequestsByCreatedDesc,
     prStatusBadge,
     prStatusColor,
     reviewerDisplayName,
@@ -21,6 +20,7 @@ import {
     type PullRequest,
     type Reviewer,
 } from '../../../../../src/server/spa/client/react/features/pull-requests/pr-utils';
+import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-client';
 
 describe('formatTimestamp', () => {
     it('returns a non-empty string for a valid ISO date', () => {

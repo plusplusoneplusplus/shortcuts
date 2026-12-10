@@ -1,5 +1,5 @@
 import type { SentinelTodoItem, Trigger } from '@plusplusoneplusplus/coc-client';
-import { sentinelTodoType } from './sentinelTodoPanelModel';
+import { sentinelTodoType } from '@plusplusoneplusplus/coc-client';
 
 export function eligibleTriggerItems(items: readonly SentinelTodoItem[]) {
     return items.filter(item => sentinelTodoType(item) === 'normal' && !item.archived && item.status !== 'done');

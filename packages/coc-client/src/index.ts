@@ -31,6 +31,9 @@ export * from './scrub-cron';
 export * from './sentinel-job-review-instructions';
 export * from './sentinel-target-reference';
 export * from './config';
+export * from './pr-classification';
+export * from './pull-request-sort';
+export * from './sentinel-todo-status';
 export * from './auto-provider-router';
 export * from './browser-approval-site';
 

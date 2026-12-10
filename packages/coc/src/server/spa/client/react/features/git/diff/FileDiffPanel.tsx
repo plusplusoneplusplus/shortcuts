@@ -95,8 +95,8 @@ export interface FileDiffPanelProps {
      * viewer so filtered-out hunks render as compact summary rows instead
      * of disappearing.
      */
-    getHunkClassification?: (filePath: string, hunkIndex: number) => import('../../pull-requests/classification-types').HunkClassification | undefined;
-    hunkActiveFilters?: Set<import('../../pull-requests/classification-types').HunkCategory>;
+    getHunkClassification?: (filePath: string, hunkIndex: number) => import('@plusplusoneplusplus/coc-client').HunkClassification | undefined;
+    hunkActiveFilters?: Set<import('@plusplusoneplusplus/coc-client').HunkCategory>;
     /**
      * Extra controls rendered in the right-hand button group of the sticky
      * header (e.g. the inline PR Files tab's "Pop out" button). Omitting it

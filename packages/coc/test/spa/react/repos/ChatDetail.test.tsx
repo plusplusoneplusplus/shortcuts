@@ -75,7 +75,6 @@ const { mockState } = vi.hoisted(() => ({
         // Per-test toggle for the follow-up Style chip. Off by default so existing
         // tests keep the pre-experiment toolbar.
         chatStyleSelectorEnabled: false,
-        chatHistoryPagingEnabled: false,
         realMinimap: false,
         sseOptions: undefined as any,
     },
@@ -85,7 +84,7 @@ const { mockState } = vi.hoisted(() => ({
 vi.mock('../../../../src/server/spa/client/react/utils/config', () => ({
     isSchedulerDelayHintEnabled: () => false,
     isChatPadEnabled: () => false,
-    isFeatureEnabled: (name: string) => name === 'chatHistoryPagingEnabled' && mockState.chatHistoryPagingEnabled,
+    isFeatureEnabled: () => false,
     getFeatureValue: () => undefined,
     isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
@@ -550,7 +549,6 @@ beforeEach(() => {
     mockState.defaultChatStyle = 'default';
     mockState.prItems = [];
     mockState.sessionContextAttachmentsEnabled = false;
-    mockState.chatHistoryPagingEnabled = false;
     mockState.realMinimap = false;
     mockState.sseOptions = undefined;
     resetActiveChatAttach();
@@ -773,9 +771,10 @@ describe('ChatDetail current-chat review send', () => {
 });
 
 describe('ChatDetail shared paged hydration', () => {
-    function CacheProbe() {
+    function CacheProbe({ cacheKey = 'queue_paged' }: { cacheKey?: string }) {
         const { state } = useApp();
-        return <div data-testid="paged-cache" data-paged={String(state.conversationCache.queue_paged?.paged === true)}>{JSON.stringify(state.conversationCache.queue_paged?.turns.map(turn => turn.turnIndex) ?? [])}</div>;
+        const entry = state.conversationCache[cacheKey];
+        return <div data-testid="paged-cache" data-paged={String(entry?.paged === true)}>{JSON.stringify(entry?.turns.map(turn => turn.turnIndex) ?? [])}</div>;
     }
     let intersect: (() => void) | undefined;
     let initialHash: string;
@@ -808,7 +807,6 @@ describe('ChatDetail shared paged hydration', () => {
         { mode: 'ask' }, { mode: 'autopilot' }, { mode: 'sentinel' }, { mode: 'ralph' },
         { mode: 'ask', hideHeader: true, hidePlanBanners: true }, { mode: 'ask', isPopOut: true },
     ])('opens latest and auto-pages older for shared mode $mode', async props => {
-        mockState.chatHistoryPagingEnabled = true;
         pagedFetch(props.mode);
         render(<Wrap><ChatDetail taskId="queue_paged" workspaceId="ws-local" {...props} /></Wrap>);
         await waitFor(() => expect(screen.getByText('latest-199')).toBeTruthy());
@@ -835,14 +833,12 @@ describe('ChatDetail shared paged hydration', () => {
         expect(historyReads.some(([url]) => String(url).includes('/turns/pinned?workspace=ws-member'))).toBe(true);
     });
     it('keeps unresolved remote selections off local hydration', async () => {
-        mockState.chatHistoryPagingEnabled = true;
         pagedFetch();
         render(<Wrap><ChatDetail taskId="queue_paged" workspaceId="ws-member" sourceSelectionId="remote:missing:ws-member" /></Wrap>);
         await act(async () => {});
         expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/processes/'))).toBe(false);
     });
     it('starts at the bottom, keeps older pages on reconnect and resets to latest/bottom on a changed revision', async () => {
-        mockState.chatHistoryPagingEnabled = true;
         pagedFetch();
         vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2000);
         vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400);
@@ -867,14 +863,12 @@ describe('ChatDetail shared paged hydration', () => {
         expect(sc.scrollTop).toBe(2000);
     });
     it.each(['ask', 'sentinel'])('loads an unloaded search target in %s through the same navigation as deep links', async mode => {
-        mockState.chatHistoryPagingEnabled = true;
         pagedFetch(mode);
         render(<Wrap><ChatDetail taskId="queue_paged" workspaceId="ws-local" targetTurnIndex={145} /></Wrap>);
         await waitFor(() => expect(screen.getByText('older-145')).toBeTruthy());
         expect(fetchMock.mock.calls.some(([url]) => String(url).includes('beforeTurnIndex=170'))).toBe(true);
     });
     it.each(['ask', 'sentinel'])('deep-links to turn 5 of 200 in %s by filling sequential pages before highlighting', async mode => {
-        mockState.chatHistoryPagingEnabled = true;
         window.location.hash = '#repos/ws-local/chats/queue_paged?turn=5';
         setupFetch({
             '/turns/pinned': { body: { turns: [] } },
@@ -901,8 +895,8 @@ describe('ChatDetail shared paged hydration', () => {
         expect(cursors).toEqual([170, 140, 110, 80, 50, 20]);
         await waitFor(() => expect(document.querySelector('[data-turn-index="5"]')?.classList.contains('minimap-highlight-pulse')).toBe(true));
     });
-    it.each(['ask', 'sentinel'])('opens job-history turn links in %s with history paging disabled', async mode => {
-        mockState.chatHistoryPagingEnabled = false;
+    it.each(['ask', 'sentinel'])('opens job-history turn links in %s when an older owner does not page', async mode => {
+        registerCloneBaseUrls([{ workspaceId: 'ws-local', baseUrl: 'https://older-owner.example.test' }]);
         window.location.hash = '#repos/ws-local/chats/queue_full?turn=1';
         setupStandardFetch(undefined, makeProcess({
             id: 'queue_full', metadata: { mode, sessionId: 'session' },
@@ -916,10 +910,11 @@ describe('ChatDetail shared paged hydration', () => {
         await waitFor(() => expect(document.querySelector('[data-turn-index="1"]')?.classList.contains('minimap-highlight-pulse')).toBe(true));
         expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/turns?'))).toBe(false);
     });
-    it('rejects a latest-page cache when live paging is disabled and loads full history', async () => {
-        mockState.chatHistoryPagingEnabled = true;
+    it('rejects a latest-page cache when the owner stops paging and loads full history', async () => {
+        const baseUrl = 'https://older-owner.example.test';
+        registerCloneBaseUrls([{ workspaceId: 'ws-local', baseUrl }]);
         pagedFetch();
-        render(<Wrap><ChatDetail taskId="queue_paged" workspaceId="ws-local" /><CacheProbe /></Wrap>);
+        render(<Wrap><ChatDetail taskId="queue_paged" workspaceId="ws-local" /><CacheProbe cacheKey={`${baseUrl}|ws-local|queue_paged`} /></Wrap>);
         await waitFor(() => expect(screen.getByText('latest-199')).toBeTruthy());
         expect(screen.getByTestId('paged-cache').dataset.paged).toBe('true');
         setupStandardFetch(undefined, makeProcess({
@@ -927,7 +922,6 @@ describe('ChatDetail shared paged hydration', () => {
                 role: i % 2 ? 'assistant' : 'user', content: `full-${i}`, turnIndex: i, timeline: [],
             })),
         }));
-        mockState.chatHistoryPagingEnabled = false;
         act(() => window.dispatchEvent(new Event('coc-dashboard-config-updated')));
         await waitFor(() => expect(screen.getByText('full-0')).toBeTruthy());
         expect(JSON.parse(screen.getByTestId('paged-cache').textContent ?? '[]')).toHaveLength(200);
@@ -978,7 +972,6 @@ describe('ChatDetail Sentinel minimap', () => {
 
     function minimapFetch(mode: string, paging: boolean, status = 'completed', id = 'proc-1') {
         fetchMock.mockClear();
-        mockState.chatHistoryPagingEnabled = paging;
         const process = makeProcess({ id, status, conversationTurns: turns, metadata: { mode, sessionId: 'session' } });
         setupFetch({
             '/config/runtime': { body: { features: { chatHistoryPagingEnabled: paging } } },
@@ -1285,7 +1278,6 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
     const processId = 'queue_refresh';
     const workspaceId = 'ws-fixture';
     function ownerFixture(baseUrl?: string, mode = 'ask') {
-        mockState.chatHistoryPagingEnabled = true;
         const owner = { workspaceId, selectionId: baseUrl ? 'remote:fixture:ws-fixture' : workspaceId, baseUrl };
         const detailUrl = `${baseUrl ?? ''}/api/processes/${processId}?workspace=${workspaceId}&turnsLimit=30`;
         const data = (content: string) => ({

@@ -1,4 +1,4 @@
-import { HUNK_CATEGORIES, CATEGORY_LABELS } from '../../pull-requests/classification-types';
+import { HUNK_CATEGORIES, CATEGORY_LABELS } from '@plusplusoneplusplus/coc-client';
 import type { UseClassificationReturn } from './useClassification';
 
 /** Category filters shown once classification results are ready. */

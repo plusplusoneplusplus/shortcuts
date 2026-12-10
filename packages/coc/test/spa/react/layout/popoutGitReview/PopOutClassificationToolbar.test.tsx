@@ -8,8 +8,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { PopOutClassificationToolbar } from '../../../../../src/server/spa/client/react/layout/popoutGitReview/PopOutClassificationToolbar';
-import { HUNK_CATEGORIES } from '../../../../../src/server/spa/client/react/features/pull-requests/classification-types';
-import type { HunkCategory } from '../../../../../src/server/spa/client/react/features/pull-requests/classification-types';
+import { HUNK_CATEGORIES } from '@plusplusoneplusplus/coc-client';
+import type { HunkCategory } from '@plusplusoneplusplus/coc-client';
 import type { UseClassificationReturn } from '../../../../../src/server/spa/client/react/features/git/diff/useClassification';
 import type { UseModalJobAiSelectionResult } from '../../../../../src/server/spa/client/react/shared/ModalJobAiControls';
 

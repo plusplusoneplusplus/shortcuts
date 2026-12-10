@@ -66,6 +66,14 @@ keep those pages and their Alt+N / Alt+C shortcuts.
 per-segment encode/decode helpers in `layout/routePath.ts`, re-exported from
 `layout/Router`.
 
+`layout/quick-switcher/QuickSwitcher` (mounted in `App`, behind the live
+`features.quickSwitcher` flag, off by default) opens a "Go to" dialog on
+Ctrl+K / Cmd+K. It ranks visible workspaces from the dashboard topology, up to
+200 recent local chats (`processes.summaries`) and fixed dashboard pages with
+`quickSwitcherModel.ts`, then sets the item's hash. The key is ignored inside
+inputs, contenteditable, Monaco, ProseMirror and terminals, which bind it
+themselves.
+
 `Router` observes `queueState.selectedTaskIdByRepo` on the repos view and keeps
 up to 50 chat visits in memory through `layout/chatSelectionHistory.ts`, keyed
 by the exact workspace selection id. Re-selecting the current chat, clearing

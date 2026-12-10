@@ -95,11 +95,11 @@ describe('bounded SSE conversation history', () => {
             expect(history.page.turns[0].timeline![0].toolCall!.result).toBe(text);
             const res = response();
             await handleProcessStream(request('?workspace=owner'), res as unknown as ServerResponse,
-                'chat', store, undefined, undefined, () => false, () => true);
+                'chat', store, undefined, undefined, () => false);
             expect(snapshot(res)!.turns[0].toolCalls[0].result).toBe(text);
             const wrong = response();
             await handleProcessStream(request('?workspace=other'), wrong as unknown as ServerResponse,
-                'chat', store, undefined, undefined, () => false, () => true);
+                'chat', store, undefined, undefined, () => false);
             expect(wrong.writeHead).toHaveBeenCalledWith(404, expect.anything());
             expect(wrong.chunks.join('')).not.toContain('large-shell');
         } finally {
@@ -138,7 +138,7 @@ describe('bounded SSE conversation history', () => {
             });
             store.requestFlush = flush;
             const res = response();
-            await handleProcessStream(request('?workspace=owner'), res as unknown as ServerResponse, 'chat', store, undefined, undefined, () => true, () => true);
+            await handleProcessStream(request('?workspace=owner'), res as unknown as ServerResponse, 'chat', store, undefined, undefined, () => true);
             const paged = snapshot(res)!;
             expect(read.mock.calls).toEqual([
                 ['chat', 'owner', { limit: PAGE_TURNS }],
@@ -168,30 +168,6 @@ describe('bounded SSE conversation history', () => {
         }
     });
 
-    it.each([false, true])('preserves the exact flag-off snapshot frame with bot identification %s', async (botEnabled) => {
-        const history = turns(2);
-        history[1].streaming = true;
-        const process = createProcessFixture({
-            id: 'chat', status: 'running', conversationTurns: history,
-            metadata: { botControl: createBotControlMetadata('teams') },
-            activeProviderSession: { provider: 'copilot', segmentId: 'current', firstTurnIndex: 0 },
-            tokenLimit: 100, currentTokens: 12, systemTokens: 2, toolDefinitionsTokens: 3, conversationTokens: 7,
-        });
-        const store = createMockProcessStore({ initialProcesses: [process] });
-        store.getProcessHistory = vi.fn(async () => { throw new Error('Bounded reads forbidden with flag off'); });
-        const res = response();
-        await handleProcessStream(request(), res as unknown as ServerResponse, 'chat', store, undefined, undefined, () => botEnabled);
-        expect(res.chunks[0]).toBe(`event: conversation-snapshot\ndata: ${JSON.stringify({
-            turns: history,
-            activeProviderSession: process.activeProviderSession,
-            runningTurn: { turnIndex: 1, provider: 'codex', segmentId: 'old' },
-            ...(botEnabled ? { botControl: { state: 'active', source: 'teams', controllerLabel: 'Teams bridge' } } : {}),
-            sessionTokenLimit: 100, sessionCurrentTokens: 12,
-            sessionSystemTokens: 2, sessionToolTokens: 3, sessionConversationTokens: 7,
-        })}\n\n`);
-        expect(store.getProcessHistory).not.toHaveBeenCalled();
-    });
-
     it('retains paired 31-turn pages and the next running turn while pending providers do not relabel it', async () => {
         const process = createProcessFixture({
             id: 'chat', status: 'running', conversationTurns: turns(201),
@@ -200,7 +176,7 @@ describe('bounded SSE conversation history', () => {
         });
         const store = boundedStore(process, 31);
         const res = response();
-        await handleProcessStream(request(), res as unknown as ServerResponse, 'chat', store, undefined, undefined, undefined, () => true);
+        await handleProcessStream(request(), res as unknown as ServerResponse, 'chat', store);
         expect(snapshot(res)).toMatchObject({
             turns: expect.any(Array), oldestTurnIndex: 170, totalTurns: 201,
             activeProviderSession: { provider: 'codex', sessionId: 'outgoing', segmentId: 'old', firstTurnIndex: 0 },
@@ -212,26 +188,16 @@ describe('bounded SSE conversation history', () => {
     it.each([false, true])('sends empty paging metadata with bot identification %s', async (botEnabled) => {
         const store = boundedStore(createProcessFixture({ id: 'chat', status: 'completed', conversationTurns: [] }));
         const res = response();
-        await handleProcessStream(request(), res as unknown as ServerResponse, 'chat', store, undefined, undefined, () => botEnabled, () => true);
+        await handleProcessStream(request(), res as unknown as ServerResponse, 'chat', store, undefined, undefined, () => botEnabled);
         expect(snapshot(res)).toMatchObject({ turns: [], totalTurns: 0, oldestTurnIndex: null, hasMore: false, historyRevision: 7 });
         expect(Object.hasOwn(snapshot(res)!, 'botControl')).toBe(botEnabled);
         expect(snapshot(res)!.runningTurn).toBeUndefined();
     });
 
-    it('keeps empty flag-off streams snapshot-free without bot identification', async () => {
-        const store = createMockProcessStore({ initialProcesses: [createProcessFixture({ id: 'chat', status: 'completed', conversationTurns: [] })] });
-        const res = response();
-        await handleProcessStream(request(), res as unknown as ServerResponse, 'chat', store, undefined, undefined, () => false, () => false);
-        expect(parseSSEFrames(res.chunks)).toEqual([
-            { event: 'status', data: { status: 'completed' } },
-            { event: 'done', data: { processId: 'chat' } },
-        ]);
-    });
-
     it.each(['workspace', 'workspaceId'])('rejects foreign %s ownership before SSE headers', async (ownerHint) => {
         const store = boundedStore(createProcessFixture({ id: 'chat', metadata: { workspaceId: 'foreign' } }));
         const res = response();
-        await handleProcessStream(request(`?${ownerHint}=owner`), res as unknown as ServerResponse, 'chat', store, undefined, undefined, undefined, () => true);
+        await handleProcessStream(request(`?${ownerHint}=owner`), res as unknown as ServerResponse, 'chat', store);
         expect(store.getProcessHistory).toHaveBeenCalledWith('chat', 'owner', { limit: PAGE_TURNS });
         expect(res.writeHead).toHaveBeenCalledExactlyOnceWith(404, { 'Content-Type': 'application/json' });
         expect(res.flushHeaders).not.toHaveBeenCalled();
@@ -247,7 +213,7 @@ describe('bounded SSE conversation history', () => {
                 page: { turns: [], oldestTurnIndex: null, totalTurns: 0, hasMore: false, historyRevision: 7 },
             });
         const res = response();
-        await handleProcessStream(request('?workspace=owner'), res as unknown as ServerResponse, 'chat', store, undefined, undefined, undefined, () => true);
+        await handleProcessStream(request('?workspace=owner'), res as unknown as ServerResponse, 'chat', store);
         expect(store.requestFlush).toHaveBeenCalledExactlyOnceWith('chat');
         expect(res.end).toHaveBeenCalled();
         expect(res.chunks).toEqual([]);
@@ -258,20 +224,8 @@ describe('bounded SSE conversation history', () => {
         const store = boundedStore(createProcessFixture({ id: 'chat' }));
         vi.mocked(store.getProcessHistory).mockResolvedValue(undefined);
         const res = response();
-        await handleProcessStream(request(), res as unknown as ServerResponse, 'chat', store, undefined, undefined, undefined, () => true);
+        await handleProcessStream(request(), res as unknown as ServerResponse, 'chat', store);
         expect(res.writeHead).toHaveBeenCalledExactlyOnceWith(404, { 'Content-Type': 'application/json' });
-    });
-
-    it('captures paging at connection opening so a gate change during flush cannot trigger full hydration', async () => {
-        const store = boundedStore(createProcessFixture({ id: 'chat', status: 'running', conversationTurns: turns(200) }));
-        let enabled = true;
-        const gate = vi.fn(() => enabled);
-        store.requestFlush = vi.fn(async () => { enabled = false; });
-        const res = response();
-        await handleProcessStream(request(), res as unknown as ServerResponse, 'chat', store, undefined, undefined, undefined, gate);
-        expect(gate).toHaveBeenCalledTimes(1);
-        expect(store.getProcessHistory).toHaveBeenCalledTimes(2);
-        expect(snapshot(res)!.turns).toHaveLength(PAGE_TURNS);
     });
 
     it('relays live provider, token and pending events without another history read or replay', async () => {
@@ -279,7 +233,7 @@ describe('bounded SSE conversation history', () => {
         let emit!: (event: ProcessOutputEvent) => void;
         store.onProcessOutput = vi.fn((_id, callback) => { emit = callback; return vi.fn(); });
         const res = response();
-        await handleProcessStream(request(), res as unknown as ServerResponse, 'chat', store, undefined, undefined, undefined, () => true);
+        await handleProcessStream(request(), res as unknown as ServerResponse, 'chat', store);
         const binding = { provider: 'claude', segmentId: 'next', firstTurnIndex: 200 };
         emit({ type: 'provider-session', activeProviderSession: binding, turnIndex: 201 });
         emit({ type: 'chunk', content: 'live-token' });
@@ -314,7 +268,7 @@ describe('bounded SSE conversation history', () => {
         const bridge = { register: vi.fn(() => unregister), getCurrentStatus: vi.fn(() => 'warm') } as unknown as WarmStatusBridge;
         const req = request('?warm=1');
         const res = response();
-        await handleProcessStream(req, res as unknown as ServerResponse, 'chat', store, bridge, undefined, undefined, () => true);
+        await handleProcessStream(req, res as unknown as ServerResponse, 'chat', store, bridge);
         expect(parseSSEFrames(res.chunks)).toEqual([
             { event: 'warm_status', data: { status: 'warm' } },
             { event: 'heartbeat', data: {} },
