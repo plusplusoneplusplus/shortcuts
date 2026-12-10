@@ -742,6 +742,15 @@ Origin `/execute`, `/submit-pr`, `/ai-review`, `/resolve-comments` require same-
 |--------|------|-------------|
 | GET/PUT | `/api/workspaces/:id/llm-tools-config` | Get / update tool config |
 
+## Voice
+
+Gated by `voice.enabled` (live, default off). The dashboard posts to the server that serves it, never a remote clone; transcription runs on that machine only (`src/server/voice/`).
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/voice/status` | Engine readiness (`whisper-cpp` binary found, model downloaded; or Foundry Local found on loopback) with a fix-it `problem` |
+| POST | `/api/voice/transcribe` | Body: 16 kHz mono WAV (≤25 MB) → `{ text }`. whisper.cpp downloads `voice.model` into `<dataDir>/voice/models/` on first use; 503 carries setup hints |
+
 ## Admin
 
 | Method | Path | Description |

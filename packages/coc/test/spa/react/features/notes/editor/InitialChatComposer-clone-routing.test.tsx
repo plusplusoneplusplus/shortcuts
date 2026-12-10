@@ -149,6 +149,7 @@ vi.mock('../../../../../../src/server/spa/client/react/contexts/ReposContext', (
 }));
 vi.mock('../../../../../../src/server/spa/client/react/utils/config', () => ({
     isComposerWordHintEnabled: () => false,
+    isVoiceDictationEnabled: () => false,
     isContainerMode: () => false,
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),

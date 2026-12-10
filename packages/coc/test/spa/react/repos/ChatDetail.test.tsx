@@ -91,6 +91,7 @@ vi.mock('../../../../src/server/spa/client/react/utils/config', () => ({
     isFeatureEnabled: (name: string) => name === 'chatHistoryPagingEnabled' && mockState.chatHistoryPagingEnabled,
     getFeatureValue: (name: string) => name === 'sentinelAdditionalInstructionsEnabled' ? mockState.sentinelAdditionalInstructionsEnabled : undefined,
     isComposerWordHintEnabled: () => false,
+    isVoiceDictationEnabled: () => false,
     isContainerMode: () => false,
     getApiBase: () => '/api',
     getWsPath: () => '/ws',

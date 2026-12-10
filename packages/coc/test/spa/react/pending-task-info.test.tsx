@@ -31,6 +31,7 @@ vi.mock('../../../src/server/spa/client/react/utils/config', () => ({
     isChatPadEnabled: () => false,
     getFeatureValue: () => undefined,
     isComposerWordHintEnabled: () => false,
+    isVoiceDictationEnabled: () => false,
     isContainerMode: () => false,
     getApiBase: () => '/api',
     getWsPath: () => '/ws',

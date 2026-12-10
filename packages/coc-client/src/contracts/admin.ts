@@ -357,6 +357,8 @@ export interface RuntimeDashboardConfig {
     schedulerDelayHintEnabled: boolean;
     /** Whether chat composers show the client-side English word hint (feature flag, default on). */
     composerWordHintEnabled: boolean;
+    /** Whether chat composers show the local voice dictation mic button (feature flag, default off). */
+    voiceDictationEnabled: boolean;
     /**
      * Whether this CoC server supports isolated Git worktree execution for Work
      * Item / Ralph launches. Doubles as the remote-target capability signal.
