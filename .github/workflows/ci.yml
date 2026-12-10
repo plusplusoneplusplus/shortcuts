@@ -1,13 +1,17 @@
 name: CI
 
-# Pull requests run the full gate. A push to main only refreshes the native
-# binary cache pull requests restore from (a cache saved on a pull request is
-# private to it); the full suite runs on main nightly and on demand.
+# Two tiers. A draft pull request runs the fast Linux checks on every push;
+# marking it ready runs the full matrix, which every later push repeats. Drafts
+# cannot merge, so the gate passes on the fast tier alone. A push to main only
+# refreshes the native binary cache pull requests restore from (a cache saved on
+# a pull request is private to it); the full suite runs on main nightly and on
+# demand.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     - cron: '0 9 * * *'
   workflow_dispatch:
@@ -29,6 +33,8 @@ jobs:
       exclude: ${{ steps.platforms.outputs.exclude }}
       coc_test_exclude: ${{ steps.platforms.outputs.coc_test_exclude }}
       docs_only: ${{ steps.platforms.outputs.docs_only }}
+      deps_changed: ${{ steps.platforms.outputs.deps_changed }}
+      full: ${{ steps.platforms.outputs.full }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -41,15 +47,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = pull_request ]; then
-            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename'
-          fi | bash scripts/ci/changes.sh "$EVENT" | tee -a "$GITHUB_OUTPUT"
+            files="repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100"
+            gh api --paginate "$files" --jq '.[] | select(.filename | test("\\.md$") | not)
+              | if .patch then .patch | split("\n")[] | select(test("^[-+]")) else "<<no patch>>" end' > "$RUNNER_TEMP/lines"
+            gh api --paginate "$files" --jq '.[].filename'
+          fi | bash scripts/ci/changes.sh "$EVENT" "$RUNNER_TEMP/lines" | tee -a "$GITHUB_OUTPUT"
 
+  # Pull requests audit only when they change a dependency manifest; main
+  # audits nightly, which is also where newly published advisories surface.
   dependency-security:
     runs-on: ubuntu-latest
-    if: github.event_name != 'push'
+    needs: [changes]
+    if: github.event_name != 'push' && needs.changes.outputs.deps_changed == 'true'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -94,6 +107,8 @@ jobs:
       - run: npm run lint
       - name: ESLint config guard tests
         run: node --test scripts/eslint-config.test.mjs
+      - name: Run workflow policy tests
+        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/ci/changes.test.mjs
 
   forge-test:
     runs-on: ${{ matrix.os }}
@@ -139,8 +154,8 @@ jobs:
       # own typecheck and suites run here.
       - name: Build and test tiptap packages
         run: |
-          npm run build -w packages/tiptap-kit -w packages/tiptap-react -w packages/tiptap-embeds
-          npm run test:run -w packages/tiptap-kit -w packages/tiptap-react -w packages/tiptap-embeds
+          npm run build -w packages/tiptap-kit -w packages/tiptap-react -w packages/tiptap-embeds -w packages/monaco-kit
+          npm run test:run -w packages/tiptap-kit -w packages/tiptap-react -w packages/tiptap-embeds -w packages/monaco-kit
 
       - name: Generate diff coverage report
         if: matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request'
@@ -479,8 +494,8 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    if: github.event_name != 'push'
-    needs: [coc-native]
+    if: github.event_name != 'push' && needs.changes.outputs.full == 'true'
+    needs: [coc-native, changes]
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
       options: --ipc=host
@@ -545,8 +560,8 @@ jobs:
 
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
-    if: github.event_name != 'push'
-    needs: [coc-native]
+    if: github.event_name != 'push' && needs.changes.outputs.full == 'true'
+    needs: [coc-native, changes]
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -557,7 +572,11 @@ jobs:
         with:
           submodules: recursive
       - uses: ./.github/actions/node-deps
-      - run: npm run build:packages
+      - name: Build packages and coccontainer
+        run: |
+          npm run build:packages
+          npm run build -w packages/coccontainer
+      # coccontainer's agent and messaging stores open SQLite through coc-native.
       - uses: ./.github/actions/native-artifact
         with:
           os: ${{ matrix.os }}
@@ -574,30 +593,6 @@ jobs:
           kill "$server" 2>/dev/null || true
           exit "$status"
 
-  coccontainer-serve-smoke:
-    runs-on: ${{ matrix.os }}
-    if: github.event_name != 'push'
-    needs: [coc-native]
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/node-deps
-      - name: Build packages and coccontainer
-        run: |
-          npm run build:packages
-          npm run build -w packages/coccontainer
-
-      # Its agent and messaging stores open SQLite through coc-native.
-      - uses: ./.github/actions/native-artifact
-        with:
-          os: ${{ matrix.os }}
-
       - name: Start coccontainer serve and verify health
         shell: bash
         run: |
@@ -610,7 +605,7 @@ jobs:
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && needs.changes.outputs.full == 'true'
     needs: [coc-native, changes]
     strategy:
       fail-fast: false
@@ -693,24 +688,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  workflow-policy-test:
-    runs-on: ubuntu-latest
-    if: github.event_name != 'push'
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/node-deps
-      - name: Run workflow policy tests
-        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/ci/changes.test.mjs
-
   # The server image (Dockerfile + docker/entrypoint.sh): a real linux/amd64
   # build (no push), then health, the loopback-only bind, graceful drain, the
   # same-netns sidecar path, and the CLI.
   docker-build-smoke:
     runs-on: ubuntu-latest
-    if: github.event_name != 'push'
-    needs: [coc-native]
+    if: github.event_name != 'push' && needs.changes.outputs.full == 'true'
+    needs: [coc-native, changes]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -790,19 +774,23 @@ jobs:
   # The single required check.
   ci:
     runs-on: ubuntu-latest
-    needs: [changes, dependency-security, lint, forge-test, coc-native, build-shared, coc-test, coc-coverage, e2e, coc-serve-smoke, coccontainer-serve-smoke, coc-desktop-test, workflow-policy-test, docker-build-smoke]
+    needs: [changes, dependency-security, lint, forge-test, coc-native, build-shared, coc-test, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, docker-build-smoke]
     if: always()
     steps:
       - name: Verify all required jobs succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
-          # Docs-only pull requests and pushes to main skip the suites on purpose.
-          SKIPS_ALLOWED: ${{ needs.changes.outputs.docs_only == 'true' || github.event_name == 'push' }}
+          # Docs-only and draft pull requests and pushes to main skip suites on
+          # purpose, and a pull request that changes no dependency manifest skips
+          # the audit.
+          SKIPS_ALLOWED: ${{ needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.full != 'true' || github.event_name == 'push' }}
+          AUDIT_SKIPPABLE: ${{ needs.changes.outputs.deps_changed != 'true' }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          ok='["success"]'
-          [ "$SKIPS_ALLOWED" = true ] && ok='["success","skipped"]'
-          if jq -e --argjson ok "$ok" 'any(.[]; .result as $r | $ok | index($r) | not)' <<<"$NEEDS" >/dev/null; then
+          if jq -e --argjson all "$SKIPS_ALLOWED" --argjson audit "$AUDIT_SKIPPABLE" '
+              any(to_entries[]; .value.result != "success" and
+                  ((.value.result == "skipped" and ($all or ($audit and .key == "dependency-security"))) | not))
+            ' <<<"$NEEDS" >/dev/null; then
             echo "::error::One or more required CI jobs did not succeed."
             exit 1
           fi
