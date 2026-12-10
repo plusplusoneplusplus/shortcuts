@@ -39,9 +39,12 @@ vi.mock('@plusplusoneplusplus/coc-workflow', async (importOriginal) => {
     return {
         ...original,
         resolveSkill: vi.fn().mockRejectedValue(new original.SkillResolverError('not mocked', 'SKILL_NOT_FOUND')),
-        getLogger: () => ({ warn: vi.fn(), debug: vi.fn(), info: vi.fn(), error: vi.fn() }),
     };
 });
+vi.mock('@plusplusoneplusplus/coc-core', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core')>(),
+    getLogger: () => ({ warn: vi.fn(), debug: vi.fn(), info: vi.fn(), error: vi.fn() }),
+}));
 
 // ============================================================================
 // Helpers

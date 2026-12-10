@@ -45,13 +45,13 @@ import {
 import {
     getLogger,
     LogCategory,
-} from '@plusplusoneplusplus/coc-workflow';
+} from '@plusplusoneplusplus/coc-core';
 import {
     mergeConsecutiveContentItems,
     rewriteLargePrompt,
     toQueueProcessId,
 } from '@plusplusoneplusplus/forge';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
 import type { ChatMode, ChatPayload, ChatProvider, PrClassificationPayload } from '../tasks/task-types';
 import { getForEachContext, getMapReduceContext, isForEachGenerationContext, isMapReduceGenerationContext, normalizeChatMode, normalizeChatModeOrDefault } from '../tasks/task-types';

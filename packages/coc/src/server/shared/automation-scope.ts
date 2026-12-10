@@ -13,7 +13,7 @@
  * corruption is not silently hidden during debugging.
  */
 
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 
 /** Entity kinds guarded by the automation workspace boundary. */
 export type AutomationEntity = 'cron' | 'trigger';

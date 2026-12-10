@@ -49,7 +49,7 @@ import { unavailableToolInventory } from './tool-inventory';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import { evaluateClaudeImageFile, isSupportedCodexImagePath } from './image-converter';
-import { resolveWorkspaceExecutionContext } from './platform/workspace-execution';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { spawn } from 'child_process';
 import { createRequire } from 'module';
 import * as crypto from 'crypto';

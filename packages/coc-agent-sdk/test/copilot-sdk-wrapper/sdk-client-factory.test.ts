@@ -21,7 +21,8 @@ vi.mock('../../src/trusted-folder', () => ({
     ensureFolderTrusted: vi.fn(),
 }));
 
-vi.mock('../../src/platform/workspace-execution', () => ({
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>(),
     resolveWorkspaceExecutionContext: vi.fn((cwd?: string) => cwd && (cwd.startsWith(String.raw`\\wsl$`) || cwd.startsWith('/home/tester/'))
         ? { kind: 'wsl', distro: 'Ubuntu', linuxWorkingDirectory: '/home/tester/repo', originalWorkingDirectory: cwd }
         : { kind: 'windows', workingDirectory: cwd }),
@@ -77,7 +78,7 @@ import {
 } from '../../src/sdk-client-factory';
 import * as trustedFolder from '../../src/trusted-folder';
 import * as fs from 'fs';
-import * as workspaceExecution from '../../src/platform/workspace-execution';
+import * as workspaceExecution from '@plusplusoneplusplus/coc-core/platform';
 
 it('resolves registry tarballs from public npm', () => {
     const root = path.resolve(__dirname, '../../../../');

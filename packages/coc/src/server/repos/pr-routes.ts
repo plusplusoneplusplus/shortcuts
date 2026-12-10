@@ -56,7 +56,7 @@ import { ProviderFactory } from '../providers/provider-factory';
 import type { AdoNoCredentialsSentinel } from '../providers/provider-factory';
 import { readProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
 import { execGitAsync, loadComparisonPatch } from '@plusplusoneplusplus/forge';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { CreateTaskInput, IPullRequestsService, ProcessStore, ProviderPullRequest, ProviderPullRequestAutoMerge, ProviderPullRequestCheck, ProviderPullRequestStatus } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';

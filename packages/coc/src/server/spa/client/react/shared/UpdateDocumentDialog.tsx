@@ -7,7 +7,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { FloatingDialog, Button } from '../ui';
 import { useApp } from '../contexts/AppContext';
 import { useGlobalToast } from '../contexts/ToastContext';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-client';
 import { ModalJobAiControls, useModalJobAiSelection } from './ModalJobAiControls';

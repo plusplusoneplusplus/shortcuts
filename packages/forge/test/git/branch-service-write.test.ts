@@ -42,7 +42,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
 });
 
 import { BranchService } from '../../src/git/branch-service';
-import { setLogger, nullLogger } from '@plusplusoneplusplus/coc-workflow/logger';
+import { setLogger, nullLogger } from '@plusplusoneplusplus/coc-core/logger';
 
 const roots: string[] = [];
 

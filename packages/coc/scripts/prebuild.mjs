@@ -23,6 +23,7 @@ export function getNpmExecutable(platform = process.platform) {
  * two of these fails there rather than in CI.
  */
 export const REQUIRED_BUILD_WORKSPACES = [
+    '@plusplusoneplusplus/coc-core',
     '@plusplusoneplusplus/coc-native',
     '@plusplusoneplusplus/coc-agent-sdk',
     '@plusplusoneplusplus/coc-workflow',

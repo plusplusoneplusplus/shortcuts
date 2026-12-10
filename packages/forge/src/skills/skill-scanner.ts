@@ -1,8 +1,8 @@
 import * as path from 'path';
 import { DiscoveredSkill, ParsedSource, ScanResult } from './types';
 import { safeExists, safeReadDir, safeReadFile, safeStats, httpGetJson } from '../utils';
-import { execAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow/logger';
+import { execAsync } from '@plusplusoneplusplus/coc-core/platform';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core/logger';
 import { parseGitHubApiResponse } from './github-api-utils';
 
 /**

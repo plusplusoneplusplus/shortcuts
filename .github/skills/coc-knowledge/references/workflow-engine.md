@@ -105,18 +105,16 @@ Forge's map-reduce package stays a higher-level abstraction for parallel process
 
 ### Shared primitives
 
-`coc-workflow` owns errors, logging, runtime cancellation/concurrency, config defaults,
-prompt/CSV/template utilities, and skill resolution. Their explicit package subpaths
-(`errors`, `errors/error-codes`, `errors/pipeline-core-error`, `logger`,
-`runtime/cancellation`, `runtime/concurrency-limiter`, `config/defaults`,
+The logger, base errors (`PipelineCoreError`, error codes) and runtime cancellation live in
+`coc-core` (see [monorepo](monorepo.md#products-and-libraries)). `coc-workflow` owns
+runtime concurrency, config defaults, prompt/CSV/template utilities, and skill resolution.
+Its explicit package subpaths (`runtime/concurrency-limiter`, `config/defaults`,
 `utils/prompt-resolver`, `utils/csv-reader`, `utils/template-engine`,
-`skills/skill-resolver`) have matching declaration mappings. Forge's corresponding files
-are thin re-exports; add shared implementation here without a reverse dependency.
+`skills/skill-resolver`) have matching declaration mappings.
 
-`PipelineCoreError`, error-code objects and logger configuration have one identity across
-both packages. `Logger` is an interface; its sinks and configuration functions are shared.
-Forge's root `CancellationError` is the runtime base; the limiter and workflow cancellation
-errors subclass it. Limiter instances and cancellation tokens retain independent state.
+`coc-core`'s `CancellationError` (`coc-core/runtime/cancellation`) is the runtime base; the
+limiter's `CancellationError` (coc-workflow root) and workflow cancellation errors subclass
+it. Limiter instances and cancellation tokens retain independent state.
 Resolvers use the caller's workspace/custom paths without a shared workspace cache.
-Forge tests externalize workflow's emitted CommonJS modules so barrel `require` calls
-and direct subpath imports share Node's module cache.
+Forge tests externalize the emitted CommonJS of coc-workflow and coc-core so barrel
+`require` calls and direct subpath imports share Node's module cache.

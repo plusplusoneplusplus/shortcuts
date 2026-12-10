@@ -1,6 +1,6 @@
 import type { RemoteServer, SshRemoteServer, SshConnectionState, ManagedChildProcess, ProcessStarter, HealthChecker } from './types';
 import { startProcess as defaultProcessStarter, defaultHealthChecker, waitForHealth } from './health';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 
 export interface SshConnectorOptions {
     processStarter?: ProcessStarter;

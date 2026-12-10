@@ -10,7 +10,7 @@
 
 import type { ConversationTurn, ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 
 const SCRIPT_TITLE_MAX_LEN = 60;

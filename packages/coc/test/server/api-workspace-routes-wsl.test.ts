@@ -6,8 +6,8 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
         resolvePathForHostFilesystem: vi.fn((basePath: string, ...segments: string[]) => {

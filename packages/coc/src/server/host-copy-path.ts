@@ -7,7 +7,7 @@
  * so it can be pasted into Windows apps. Everywhere else the path is returned
  * unchanged.
  */
-import { toWslUncPath } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
+import { toWslUncPath } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { isNativeWslEnvironment } from './endev/endev-detector';
 
 export interface HostCopyPathOptions {

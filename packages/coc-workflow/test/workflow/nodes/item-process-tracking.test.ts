@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { executeMap } from '../../../src/workflow/nodes/map';
 import { executeAI } from '../../../src/workflow/nodes/ai';
-import { setLogger, nullLogger, resetLogger } from '../../../src/logger';
+import { setLogger, nullLogger, resetLogger } from '@plusplusoneplusplus/coc-core/logger';
 import type {
     MapNodeConfig, AINodeConfig, WorkflowExecutionOptions, WorkflowItemProcessEvent,
 } from '../../../src/workflow/types';

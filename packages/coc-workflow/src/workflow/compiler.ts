@@ -8,9 +8,9 @@
  * - `detectFormat(parsed)` — detect whether a parsed object is pipeline or workflow
  */
 
-import { PipelineCoreError } from '../errors/pipeline-core-error';
+import { PipelineCoreError } from '@plusplusoneplusplus/coc-core/errors/pipeline-core-error';
 import * as jsYaml from 'js-yaml';
-import type { ErrorCodeType } from '../errors/error-codes';
+import type { ErrorCodeType } from '@plusplusoneplusplus/coc-core/errors/error-codes';
 import type {
     WorkflowConfig,
     LoadNodeConfig,

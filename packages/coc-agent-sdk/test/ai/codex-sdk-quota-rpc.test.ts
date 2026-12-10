@@ -14,14 +14,15 @@ import { spawn } from 'child_process';
 import { EventEmitter } from 'events';
 import { PassThrough, Writable } from 'node:stream';
 import { CodexSDKService } from '../../src/codex-sdk-service';
-import { execFileAsync } from '../../src/platform/exec-utils';
+import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { resolveCodexExecutablePath } from '../../src/codex-exec-path';
 
 vi.mock('child_process', () => ({
     spawn: vi.fn(),
 }));
 
-vi.mock('../../src/platform/exec-utils', () => ({
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>(),
     execFileAsync: vi.fn(),
 }));
 

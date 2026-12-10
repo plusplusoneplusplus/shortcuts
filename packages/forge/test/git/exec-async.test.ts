@@ -14,11 +14,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
 import { execGitAsync } from '../../src/git/exec';
-import { execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
         execFileAsync: vi.fn(),

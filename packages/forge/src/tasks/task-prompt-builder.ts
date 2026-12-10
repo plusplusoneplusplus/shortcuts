@@ -5,7 +5,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { loadRelatedItems } from './related-items-loader';
 
 // ============================================================================

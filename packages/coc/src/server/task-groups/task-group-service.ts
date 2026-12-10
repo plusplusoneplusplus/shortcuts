@@ -17,7 +17,7 @@
 import {
     getLogger,
     LogCategory,
-} from '@plusplusoneplusplus/coc-workflow';
+} from '@plusplusoneplusplus/coc-core';
 import {
     SqliteTaskGroupStore,
     type ProcessStore,

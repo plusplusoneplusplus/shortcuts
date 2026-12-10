@@ -16,7 +16,7 @@ import { preferUnpackedPath } from './asar-path';
 import {
     resolveWorkspaceExecutionContext,
     translatePathForHostFilesystem,
-} from './platform/workspace-execution';
+} from '@plusplusoneplusplus/coc-core/platform';
 
 /**
  * Walk up from `startDir` looking for `node_modules/@github/copilot/index.js`.

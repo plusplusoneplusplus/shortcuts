@@ -8,8 +8,8 @@ import {
     isCancellationError,
     throwIfCancelled,
     createCancellationToken,
-} from '@plusplusoneplusplus/coc-workflow/runtime/cancellation';
-import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-workflow/errors';
+} from '@plusplusoneplusplus/coc-core/runtime/cancellation';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-core/errors';
 
 describe('CancellationError', () => {
     it('creates with default message and CANCELLED code', () => {

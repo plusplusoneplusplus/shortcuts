@@ -18,7 +18,7 @@ import {
     categorizeItem,
 } from '../../src/tasks/related-items-loader';
 import { RelatedItem, RelatedItemsConfig } from '../../src/tasks/types';
-import { setLogger, nullLogger, Logger, resetLogger } from '@plusplusoneplusplus/coc-workflow/logger';
+import { setLogger, nullLogger, Logger, resetLogger } from '@plusplusoneplusplus/coc-core/logger';
 
 describe('Related Items Loader', () => {
     let tempDir: string;

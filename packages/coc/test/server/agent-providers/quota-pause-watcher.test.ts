@@ -4,7 +4,7 @@ import type { QueueGlobalState } from '../../../src/server/routes/queue-shared';
 import type { AgentProvidersQuotaCache } from '../../../src/server/agent-providers/quota-cache';
 import type { AgentProvidersQuotaResponse, ProviderQuotaResult } from '@plusplusoneplusplus/coc-client';
 
-vi.mock('@plusplusoneplusplus/coc-workflow', () => ({
+vi.mock('@plusplusoneplusplus/coc-core', () => ({
     getLogger: () => ({ info: vi.fn(), warn: vi.fn() }),
     LogCategory: { AI: 'AI' },
 }));

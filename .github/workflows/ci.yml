@@ -126,8 +126,9 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/node-deps
 
-      - name: Build coc-native, coc-agent-sdk and forge
+      - name: Build coc-core, coc-native, coc-agent-sdk and forge
         run: |
+          npm run build -w packages/coc-core
           npm run build -w packages/coc-native
           npm run build -w packages/coc-agent-sdk
           npm run build -w packages/forge
@@ -328,8 +329,8 @@ jobs:
           submodules: recursive
       - uses: ./.github/actions/node-deps
 
-      # forge's `prebuild` builds coc-native, coc-agent-sdk, coc-workflow and
-      # coc-memory first. The SPA bundle resolves coc-client and the tiptap
+      # forge's `prebuild` builds coc-core, coc-native, coc-agent-sdk,
+      # coc-workflow and coc-memory first. The SPA bundle resolves coc-client and the tiptap
       # packages through their dist/ (tiptap-react and -embeds import -kit).
       - name: Build the shared packages and the SPA bundle
         run: |
@@ -346,6 +347,7 @@ jobs:
       - name: Pack the shared build output
         run: |
           tar -czf shared-build.tar.gz \
+            packages/coc-core/dist \
             packages/coc-native/dist \
             packages/coc-agent-sdk/dist \
             packages/coc-workflow/dist \

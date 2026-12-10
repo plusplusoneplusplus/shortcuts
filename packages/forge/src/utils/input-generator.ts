@@ -8,7 +8,7 @@
 import type { GenerateInputConfig } from '@plusplusoneplusplus/coc-workflow/workflow';
 import type { PromptItem, AIInvoker } from '../ai/types';
 import { extractJSON } from '../utils/ai-response-parser';
-import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-workflow/errors';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-core/errors';
 
 export class InputGenerationError extends PipelineCoreError {
     constructor(

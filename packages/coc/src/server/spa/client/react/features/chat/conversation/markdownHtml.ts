@@ -5,7 +5,7 @@ import { htmlLineBreakMarkedExtension } from '../../../../shared/htmlLineBreaks'
 import { escapeHtmlText as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/html';
 import { parseCanvasLink } from '../../../shared/canvasLink';
 import { linkifyFilePaths, parseFilePathRef, recoverDashboardFileHref } from '../../../shared/file-path-utils';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { renderMermaidContainer, type CodeBlock } from '@plusplusoneplusplus/forge/editor/parsing';
 import { DEFAULT_HTML_EMBED_HEIGHT, isEmbeddableHtmlPath } from '@plusplusoneplusplus/forge/editor/rendering';
 

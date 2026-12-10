@@ -20,7 +20,7 @@ import type {
 } from '@plusplusoneplusplus/coc-workflow/workflow';
 
 // Suppress logger output during tests
-vi.mock('@plusplusoneplusplus/coc-workflow/logger', () => ({
+vi.mock('@plusplusoneplusplus/coc-core/logger', () => ({
     getLogger: () => ({
         info: vi.fn(),
         warn: vi.fn(),

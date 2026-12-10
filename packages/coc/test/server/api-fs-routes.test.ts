@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>(),
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>(),
     // The distro lookup is the async one: `listBrowseRoots` has to have the real
     // name to spell `\\wsl$\<distro>`, and the synchronous reader answers
     // `undefined` until something else has already resolved it.
@@ -38,7 +38,7 @@ vi.mock('fs', async () => {
 });
 
 import * as fs from 'fs';
-import * as platform from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import * as platform from '@plusplusoneplusplus/coc-core/platform';
 import { listBrowseRoots } from '../../src/server/routes/api-fs-routes';
 
 /** Make fs.promises.access resolve for the given paths and reject for everything else. */

@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import { pipeline } from 'stream/promises';
 import type { ProcessStore, TaskFolder } from '@plusplusoneplusplus/forge';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
 import { sendJSON, sendError } from '../core/api-handler';
 import { resolveWorkspaceOrFail } from '../shared/handler-utils';
 import type { Route } from '../types';

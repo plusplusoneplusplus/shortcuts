@@ -110,10 +110,10 @@ function requiredBuildWorkspaces(pkg) {
     return [...list.groups.body.matchAll(/@plusplusoneplusplus\/([\w-]+)/g)].map((m) => m[1]);
 }
 
-// build-shared has two build steps, but packs six directories: `npm run build`
-// in packages/forge runs forge's prebuild first, which builds coc-native,
-// coc-agent-sdk, coc-workflow and coc-memory. That is load-bearing and easy to
-// lose -- if forge ever drops its prebuild, the tarball would ship four empty
+// build-shared has two build steps, but packs seven directories: `npm run build`
+// in packages/forge runs forge's prebuild first, which builds coc-core,
+// coc-native, coc-agent-sdk, coc-workflow and coc-memory. That is load-bearing and easy to
+// lose -- if forge ever drops its prebuild, the tarball would ship five empty
 // slots and every coc-test shard would fail on a runner. Tie the packed list to
 // what the job can actually produce.
 test("every packed path is something a step in the job produces", () => {
@@ -365,7 +365,7 @@ test("prebuild still covers every workspace e2e stopped building explicitly", ()
     );
     const list = /REQUIRED_BUILD_WORKSPACES = \[(?<body>[^\]]+)\]/.exec(prebuild);
     assert.ok(list, "could not read REQUIRED_BUILD_WORKSPACES from prebuild.mjs");
-    for (const pkg of ["coc-native", "coc-agent-sdk", "forge", "coc-client", "coc-memory", "coc-connector"]) {
+    for (const pkg of ["coc-core", "coc-native", "coc-agent-sdk", "forge", "coc-client", "coc-memory", "coc-connector"]) {
         assert.match(
             list.groups.body,
             new RegExp(`@plusplusoneplusplus/${pkg}'`),

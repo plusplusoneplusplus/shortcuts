@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { z } from 'zod';
 import { dateTimeCandidates, isDeliveredSentinelOverture, type SentinelOvertureCapabilities } from '@plusplusoneplusplus/coc-client';
 import type { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';

@@ -10,7 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
 import { GitLogService } from '@plusplusoneplusplus/forge/git';
 import { sendJSON, sendError, parseBody } from '../core/api-handler';
 import { resolveWorkspaceOrFail } from '../shared/handler-utils';

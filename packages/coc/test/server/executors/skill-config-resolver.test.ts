@@ -25,7 +25,7 @@ import {
     resolveSkillConfig,
 } from '../../../src/server/executors/skill-config-resolver';
 import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
-import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { resolveSelectedSkillReferences } from '../../../src/server/executors/prompt-builder';
 

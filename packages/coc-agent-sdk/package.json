@@ -9,12 +9,6 @@
       "model-reasoning": [
         "dist/model-reasoning.d.ts"
       ],
-      "platform": [
-        "dist/platform/index.d.ts"
-      ],
-      "platform/path-utils": [
-        "dist/platform/path-utils.d.ts"
-      ],
       "testing": [
         "dist/testing/index.d.ts"
       ]
@@ -28,14 +22,6 @@
     "./model-reasoning": {
       "types": "./dist/model-reasoning.d.ts",
       "default": "./dist/model-reasoning.js"
-    },
-    "./platform": {
-      "types": "./dist/platform/index.d.ts",
-      "default": "./dist/platform/index.js"
-    },
-    "./platform/path-utils": {
-      "types": "./dist/platform/path-utils.d.ts",
-      "default": "./dist/platform/path-utils.js"
     },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
@@ -72,6 +58,7 @@
     }
   },
   "dependencies": {
+    "@plusplusoneplusplus/coc-core": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
     "pino": "^9.x"
   },

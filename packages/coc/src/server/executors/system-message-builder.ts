@@ -19,7 +19,7 @@ import {
     buildAutoFolderLocationBlock,
     loadInstructions,
 } from '@plusplusoneplusplus/forge';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import type { ChatMode } from '../tasks/task-types';
 import { resolveInstructionMode } from '../tasks/task-types';
 import type { MemoryV2Addon } from './memory-v2-addon';

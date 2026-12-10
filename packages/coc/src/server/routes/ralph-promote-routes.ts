@@ -23,7 +23,7 @@ import {
 import {
     getLogger,
     LogCategory,
-} from '@plusplusoneplusplus/coc-workflow';
+} from '@plusplusoneplusplus/coc-core';
 import { getRalphContext } from '../tasks/task-types';
 import { RalphGrillingStore } from '../ralph/grilling-state';
 import { RalphSessionStore } from '../ralph/ralph-session-store';

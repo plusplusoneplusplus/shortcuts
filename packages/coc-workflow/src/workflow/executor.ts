@@ -16,7 +16,7 @@ import { executeFilter } from './nodes/filter';
 import { executeMap } from './nodes/map';
 import { executeReduce } from './nodes/reduce';
 import { executeAI } from './nodes/ai';
-import { getLogger, LogCategory } from '../logger';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core/logger';
 import {
     isWorkflowCancellationError,
     throwIfWorkflowCancelled,

@@ -1,4 +1,4 @@
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 
 /**
  * Resolve the ADO identity from the supplied token and organization. Microsoft

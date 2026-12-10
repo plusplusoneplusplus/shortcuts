@@ -32,6 +32,8 @@ const APP_PACKAGES = new Set(['coc', 'coccontainer', 'coc-desktop']);
 // Dashboard client code may depend only on these packages.
 const SPA_CLIENT_DIR = 'packages/coc/src/server/spa/client/';
 const SPA_ALLOWED_PACKAGES = new Set(['coc-client', 'tiptap-kit', 'tiptap-react', 'tiptap-embeds', 'monaco-kit']);
+// Browser-safe entry points of otherwise Node-side packages.
+const SPA_ALLOWED_SPECIFIERS = new Set(['@plusplusoneplusplus/coc-core/platform/path-utils']);
 
 /** Remove comments while keeping string and template contents intact. */
 export function stripComments(src) {
@@ -178,7 +180,7 @@ export function classify({ pkgs, repoRoot, file, filePkg, specifier }) {
         const target = pkgs.get(SCOPE + shortName);
         if (!target) { return null; }
         const sub = slash === -1 ? '' : rest.slice(slash + 1);
-        if (inSpaClient && !SPA_ALLOWED_PACKAGES.has(shortName)) { return 'spa-node-package'; }
+        if (inSpaClient && !SPA_ALLOWED_PACKAGES.has(shortName) && !SPA_ALLOWED_SPECIFIERS.has(specifier)) { return 'spa-node-package'; }
         if (BUILD_OUTPUT.test(sub)) { return 'dist-or-src'; }
         if (!isExported(target.exports, sub ? `./${sub}` : '.')) { return 'unexported-subpath'; }
         return null;

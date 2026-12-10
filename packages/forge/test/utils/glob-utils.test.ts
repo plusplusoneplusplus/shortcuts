@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 // Mock the logger so glob-utils.ts doesn't need a real logger setup
-vi.mock('@plusplusoneplusplus/coc-workflow/logger', () => ({
+vi.mock('@plusplusoneplusplus/coc-core/logger', () => ({
     getLogger: () => ({
         warn: vi.fn(),
         info: vi.fn(),

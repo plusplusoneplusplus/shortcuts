@@ -20,7 +20,7 @@
 
 import { execFile } from 'child_process';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CiLogFetcher, CiCheckSnapshot } from './ci-failure-evaluator';
 
 /** Keep the injected excerpt small — the tail of CI logs holds the failure. */

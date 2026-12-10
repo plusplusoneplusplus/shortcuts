@@ -41,7 +41,7 @@ import { sentinelTodoContextScopeError } from './sentinelTodoContext';
 import { createGitFileContextPayload, gitFileContextDuplicateError, gitFileContextKey, gitFileContextScopeError } from './gitFileContext';
 import { gitCommitContextKey, gitCommitContextScopeError } from './gitCommitContext';
 import type { SentinelTodoOwner } from '../repo-detail/unified-right-panel/sentinelTodoPanelModel';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { getSourceCanvasDisplayPath } from './source-canvas/resolve';
 
 export const MAX_ATTACHED_CONTEXT_ITEMS = 3;

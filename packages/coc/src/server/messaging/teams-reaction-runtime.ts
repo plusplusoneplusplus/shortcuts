@@ -1,6 +1,6 @@
 import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-connector/teams';
 import { createHash } from 'node:crypto';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { type ProcessStore } from '@plusplusoneplusplus/forge';
 import { TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
 import {

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { nullLogger } from '@plusplusoneplusplus/coc-workflow';
+import { nullLogger } from '@plusplusoneplusplus/coc-core';
 import { setHomeDirectoryOverride } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     AuthError, exchangeMicrosoftRefreshToken, MicrosoftOAuthRefreshError,

@@ -1,4 +1,4 @@
-import { CancellationError as RuntimeCancellationError, isCancellationError } from '../runtime/cancellation';
+import { CancellationError as RuntimeCancellationError, isCancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 
 export class WorkflowCancellationError extends RuntimeCancellationError {
     constructor() {

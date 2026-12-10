@@ -3,8 +3,8 @@
  * Produces a structured PipelineCoreError with the RETRY_EXHAUSTED code.
  */
 
-import { PipelineCoreError, ErrorCode, ErrorMetadata } from '@plusplusoneplusplus/coc-workflow/errors';
-import { IsCancelledFn, throwIfCancelled, isCancellationError } from '@plusplusoneplusplus/coc-workflow/runtime/cancellation';
+import { PipelineCoreError, ErrorCode, ErrorMetadata } from '@plusplusoneplusplus/coc-core/errors';
+import { IsCancelledFn, throwIfCancelled, isCancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 import { isTimeoutError } from './timeout';
 
 export class RetryExhaustedError extends PipelineCoreError {

@@ -15,7 +15,7 @@
 
 import { sendJSON, sendError, parseBody } from '../core/api-handler';
 import type { Route } from '../types';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { RalphSessionStore } from '../ralph/ralph-session-store';
 import type { RalphSessionRecord } from '../ralph/types';
 import { RALPH_RESUME_HARD_CAP } from './ralph-route-utils';

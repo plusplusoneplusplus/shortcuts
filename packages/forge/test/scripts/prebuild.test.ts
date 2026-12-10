@@ -37,6 +37,12 @@ describe('prebuild script', () => {
         expect(calls).toEqual([
             {
                 command: 'npm-test',
+                args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-core'],
+                cwd: '/repo/root',
+                shell: undefined,
+            },
+            {
+                command: 'npm-test',
                 args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-native'],
                 cwd: '/repo/root',
                 shell: undefined,
@@ -102,6 +108,12 @@ describe('prebuild script', () => {
         });
 
         expect(calls).toEqual([
+            {
+                command: 'npm.cmd',
+                args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-core'],
+                cwd: '/repo/root',
+                shell: true,
+            },
             {
                 command: 'npm.cmd',
                 args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-native'],

@@ -15,7 +15,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import type { AIProcess, ProcessStore, ProcessFilter, AIProcessStatus, AIProcessType, TurnSource } from '@plusplusoneplusplus/forge';
 import { GitOpsStore, execGitAsync } from '@plusplusoneplusplus/forge';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { loadNativeGit, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';

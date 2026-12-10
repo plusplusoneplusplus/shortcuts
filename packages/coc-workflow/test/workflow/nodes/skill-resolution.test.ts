@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { executeMap } from '../../../src/workflow/nodes/map';
 import { executeAI } from '../../../src/workflow/nodes/ai';
 import { executeReduce } from '../../../src/workflow/nodes/reduce';
-import { setLogger, nullLogger, resetLogger } from '../../../src/logger';
+import { setLogger, nullLogger, resetLogger } from '@plusplusoneplusplus/coc-core/logger';
 import type { MapNodeConfig, AINodeConfig, ReduceNodeConfig, WorkflowExecutionOptions } from '../../../src/workflow/types';
 import type { AIInvokerResult, AIInvokerOptions } from '../../../src/ai/types';
 

@@ -7,7 +7,7 @@ import * as url from 'url';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
 import { execGitAsync } from '@plusplusoneplusplus/forge/git';
 import { sendJSON, sendError } from '../../core/api-handler';
 import { resolveWorkspaceOrFail, parseBodyOrReject } from '../../shared/handler-utils';

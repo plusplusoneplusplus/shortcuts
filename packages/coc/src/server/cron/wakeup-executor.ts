@@ -14,7 +14,7 @@
  */
 
 import type { ProcessStore, TurnSource } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { ChatMode } from '../tasks/task-types';
 import type { ScheduleTimerRegistry } from '../schedule/schedule-timer-registry';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';

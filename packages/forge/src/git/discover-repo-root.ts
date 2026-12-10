@@ -1,7 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
-import { resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 import { ensureGitSafeDirectoryAsync } from './safe-directory';
 import { runGitViaWsl } from './exec';
 

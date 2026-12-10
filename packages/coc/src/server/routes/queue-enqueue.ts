@@ -11,7 +11,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { getActiveModels, modelMetadataStore, sdkServiceRegistry, mergeEffortTiersWithDefaults, isEffortTierKey, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { ensureQueueProcessId, toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
 import { sendJSON, sendError, parseBody } from '../core/api-handler';
 import { setStaticConfigCacheHeaders } from '../shared/router';

@@ -1,7 +1,7 @@
 import {
     getLogger,
     LogCategory,
-} from '@plusplusoneplusplus/coc-workflow';
+} from '@plusplusoneplusplus/coc-core';
 import { type ProcessStore } from '@plusplusoneplusplus/forge';
 
 export interface ImplementationPrAnnotation {

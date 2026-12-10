@@ -5,12 +5,12 @@ import { getRepoDataPath } from '../../../src/server/paths';
 import { cleanupTempDir, MAX_IMAGE_BYTES, saveImagesToTempFiles } from '../../../src/server/core/image-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Attachment, ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getLogger } from '@plusplusoneplusplus/coc-workflow';
-import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { getLogger } from '@plusplusoneplusplus/coc-core';
+import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-core/platform';
 import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, CHAT_IMAGE_FAILURE_TEXT } from '../../../src/server/executors/chat-image-policy';
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async importOriginal => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+vi.mock('@plusplusoneplusplus/coc-core/platform', async importOriginal => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
         resolveWorkspaceExecutionContext: vi.fn(),

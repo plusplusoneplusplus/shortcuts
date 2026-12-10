@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawn } from 'node:child_process';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
 import { type ProcessStore } from '@plusplusoneplusplus/forge';
 import { writeFileAtomic } from '../canvas/canvas-atomic-write';
 import { isSafeCanvasFilePath } from '../canvas/canvas-file-sandbox';

@@ -14,7 +14,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import { withRetry } from '../runtime/retry';
-import { getLogger } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { getRepoDataPath } from '../paths';
 
 // ============================================================================

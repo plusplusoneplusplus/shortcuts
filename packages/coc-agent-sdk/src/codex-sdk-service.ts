@@ -35,7 +35,7 @@ import { runWithWarmClient } from './warm-client-runner';
 import { resolveWarmClientTtlMs } from './warm-client-config';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
-import { execFileAsync } from './platform/exec-utils';
+import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { loadNativeGit, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';

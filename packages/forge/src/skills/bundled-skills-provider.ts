@@ -2,7 +2,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { BundledSkill, DiscoveredSkill, InstallResult, InstallDetail } from './types';
 import { ensureDirectoryExists, safeExists } from '../utils';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow/logger';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core/logger';
 import { copySkillDirectory } from './skill-copy';
 import { BUNDLED_SKILLS_REGISTRY } from './bundled-skills-registry';
 import { parseVersionFromFrontmatter } from './skill-version-parser';

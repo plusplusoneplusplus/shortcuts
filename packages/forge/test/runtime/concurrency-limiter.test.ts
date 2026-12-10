@@ -3,7 +3,7 @@ import { ConcurrencyLimiter, CancellationError } from '@plusplusoneplusplus/coc-
 import {
     CancellationError as RuntimeCancellationError,
     isCancellationError,
-} from '@plusplusoneplusplus/coc-workflow/runtime/cancellation';
+} from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 import { ConcurrencyLimiter as MRLimiter, CancellationError as MRCancellationError } from '@plusplusoneplusplus/coc-workflow';
 
 describe('runtime/concurrency-limiter', () => {

@@ -5,7 +5,7 @@
  * This is the canonical implementation. Other modules re-export from here.
  */
 
-import { CancellationError as RuntimeCancellationError, IsCancelledFn } from './cancellation';
+import { CancellationError as RuntimeCancellationError, IsCancelledFn } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 
 /**
  * Error thrown when an operation is cancelled.
@@ -175,4 +175,3 @@ export class ConcurrencyLimiter {
 
 // Re-export for backward compatibility
 export { DEFAULT_MAX_CONCURRENCY } from '../config/defaults';
-export type { IsCancelledFn } from './cancellation';

@@ -5,7 +5,7 @@
  * by different environments (CLI, server, tests, etc.).
  * 
  * Usage:
- *   import { getLogger, setLogger, consoleLogger } from '@plusplusoneplusplus/coc-workflow';
+ *   import { getLogger, setLogger, consoleLogger } from '@plusplusoneplusplus/coc-core';
  *   
  *   // Use default console logger
  *   const logger = getLogger();
@@ -107,7 +107,7 @@ let globalLogger: Logger = consoleLogger;
  * 
  * @example
  * // During server startup
- * import { setLogger } from '@plusplusoneplusplus/coc-workflow';
+ * import { setLogger } from '@plusplusoneplusplus/coc-core';
  * import { serverLogger } from './server-logger';
  * 
  * setLogger({

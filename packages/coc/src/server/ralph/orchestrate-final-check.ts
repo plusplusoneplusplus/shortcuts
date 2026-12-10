@@ -24,7 +24,7 @@ import type { RalphSessionCompleteReason, RalphSessionRecord } from './types';
 import { buildRalphIterationTask, inheritRalphTaskConfig } from './enqueue-iteration';
 import { isAutoProviderRoutingRequested, type AutoProviderRoutingContext } from '../tasks/auto-provider-routing';
 import type { ChatContext } from '../tasks/task-types';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { resolveRalphAdditionalIterations } from '../routes/ralph-route-utils';
 
 // ============================================================================

@@ -18,7 +18,7 @@ import {
     type ParsedProgressSection,
     type RalphIterationCompletionReason,
 } from '@plusplusoneplusplus/coc-workflow/ralph';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RalphSessionCompleteReason } from './types';
 import { setRalphProcessPhase } from './process-phase';

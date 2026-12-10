@@ -47,7 +47,6 @@ Forge imports directly from this package.
 | `tool-call.ts` | `ToolCall`, `ToolCallStatus`, `ToolCallPermissionRequest`, serialization types |
 | `model-info.ts` | `ModelInfo` (id, name, description, tier, …) |
 | `logger.ts` | `initSDKLogger` / `resetSDKLogger` / `getSDKLogger` |
-| `platform/` | Shared platform utilities, published as the `./platform` (Node-only) and `./platform/path-utils` (browser-safe) subpath exports: `exec-utils.ts` (`execAsync`, `execFileAsync`), `path-security.ts` (traversal validation), `path-utils.ts` (pure path strings), `workspace-execution.ts` (native vs WSL routing). Import them from these subpaths directly; browser code uses only `./platform/path-utils`. |
 | `llm-tools/coc-tool-runtime.ts` | `CocToolRuntime` — provider-neutral runtime over a per-invocation `Tool<any>[]` |
 | `llm-tools/bridge-server.ts` | `CocToolBridgeServer` + `cocToolBridgeServer` singleton — loopback IPC channel |
 | `llm-tools/tool-script-runner.ts` | `runToolScript()` — `run_tool_script` engine (worker, call budget, depth, abort, nested events); worker source in `tool-script-worker.ts` |

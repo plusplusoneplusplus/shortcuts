@@ -12,11 +12,6 @@ const manifest = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json
 };
 
 const modules = [
-    ['errors', 'errors/index'],
-    ['errors/error-codes', 'errors/error-codes'],
-    ['errors/pipeline-core-error', 'errors/pipeline-core-error'],
-    ['logger', 'logger'],
-    ['runtime/cancellation', 'runtime/cancellation'],
     ['runtime/concurrency-limiter', 'runtime/concurrency-limiter'],
     ['config/defaults', 'config/defaults'],
     ['utils/prompt-resolver', 'utils/prompt-resolver'],
@@ -39,15 +34,12 @@ describe('shared primitives package boundary', () => {
         expect(manifest.dependencies).not.toHaveProperty('@plusplusoneplusplus/coc');
     });
 
-    it('shares root, subpath and workflow constructor identities through Node resolution', () => {
+    it('builds its errors and cancellation on coc-core', () => {
         const root = requirePackage('@plusplusoneplusplus/coc-workflow');
-        const errors = requirePackage('@plusplusoneplusplus/coc-workflow/errors');
-        const logger = requirePackage('@plusplusoneplusplus/coc-workflow/logger');
-        const cancellation = requirePackage('@plusplusoneplusplus/coc-workflow/runtime/cancellation');
+        const errors = requirePackage('@plusplusoneplusplus/coc-core/errors');
+        const cancellation = requirePackage('@plusplusoneplusplus/coc-core/runtime/cancellation');
         const limiter = requirePackage('@plusplusoneplusplus/coc-workflow/runtime/concurrency-limiter');
-        expect(root.PipelineCoreError).toBe(errors.PipelineCoreError);
-        expect(root.ErrorCode).toBe(errors.ErrorCode);
-        expect(root.getLogger).toBe(logger.getLogger);
+        expect(manifest.dependencies).toHaveProperty('@plusplusoneplusplus/coc-core');
         expect(root.ConcurrencyLimiter).toBe(limiter.ConcurrencyLimiter);
         expect(new root.CancellationError()).toBeInstanceOf(cancellation.CancellationError);
         expect(new root.WorkflowCancellationError()).toBeInstanceOf(errors.PipelineCoreError);

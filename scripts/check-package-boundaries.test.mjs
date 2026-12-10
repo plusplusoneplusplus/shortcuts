@@ -30,6 +30,7 @@ function pkg(root, dir, json) {
 function fixture() {
     const root = mkdtempSync(join(tmpdir(), 'boundaries-'));
     pkg(root, 'coccontainer', { name: '@plusplusoneplusplus/coccontainer' });
+    pkg(root, 'coc-core', { name: '@plusplusoneplusplus/coc-core', exports: { '.': './dist/index.js', './platform/path-utils': './dist/platform/path-utils.js' } });
     pkg(root, 'core', { name: '@plusplusoneplusplus/core', exports: { '.': './dist/index.js', './util': './dist/util.js', './features/*': './dist/features/*.js' } });
     pkg(root, 'app', { name: '@plusplusoneplusplus/app' });
     pkg(root, 'coc', { name: '@plusplusoneplusplus/coc' });
@@ -100,6 +101,7 @@ test('scan reports each kind of boundary violation', (t) => {
     ].join('\n'));
     write(root, 'packages/coc/src/server/spa/client/view.tsx', [
         "import { api } from '@plusplusoneplusplus/coc-client';",
+        "import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';",
         "import { helper } from './helper';",
         "import { core } from '@plusplusoneplusplus/core';",
         "import { types } from '../../tasks/task-types';",

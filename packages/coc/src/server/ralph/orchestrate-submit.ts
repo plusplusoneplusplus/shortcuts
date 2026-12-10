@@ -13,7 +13,7 @@
  */
 
 import { parseRalphSubmitResult } from '@plusplusoneplusplus/coc-workflow/ralph';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { RalphSessionStore } from './ralph-session-store';
 import type { RalphSubmitRecord } from './types';
 
