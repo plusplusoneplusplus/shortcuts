@@ -63,10 +63,14 @@ import {
     chatCommitPanelTarget, gitTabOpenSource, gitTabOwnerClient, openPanelGitBranchChanges, openPanelGitCommit, type UnifiedPanelGitOpenSource,
 } from './panelGitCommit';
 import { cn } from '../../../ui/cn';
-import { DASHBOARD_CONFIG_UPDATED_EVENT, isBrowserTabShortcutsEnabled, isChatScopedBrowserTabsEnabled, isSessionContextAttachmentsEnabled, isPanelSourceSplitEnabled, isPanelTabReorderingEnabled, isPanelTabGroupsEnabled, isFileHistoryEnabled, isFileBlameEnabled, isBrowserFavoritesEnabled } from '../../../utils/config';
+import { isSessionContextAttachmentsEnabled } from '../../../utils/config';
+import { usePanelFeatureFlags } from './usePanelFeatureFlags';
+import { useTabBlameState, useTabDirtyAndErrorState, useTabReloadControls } from './usePanelTabStatus';
+import { useDismissableMenu } from './useDismissableMenu';
+import { useFileNavigationHistory } from './useFileNavigationHistory';
+import { useBrowserTabShortcuts } from './useBrowserTabShortcuts';
 import {
-    BROWSER_TAB_HINT_DELAY_MS, browserTabForDigit, browserTabShortcutDigit, browserTabShortcutModifierDown,
-    browserTabShortcutsMac, isBrowserTabShortcutModifier,
+    browserTabShortcutsMac
 } from './browserTabShortcuts';
 import { useContainerWidth } from '../../chat/hooks/useContainerWidth';
 import { useResizablePanel } from '../../../hooks/ui/useResizablePanel';
@@ -82,7 +86,6 @@ import type { WorkspaceDockController } from '../useWorkspaceDock';
 import { ExplorerCloseTabsDialog } from '../explorer/ExplorerCloseTabsDialog';
 import { ContentSearchPanel } from '../explorer/ContentSearchPanel';
 import { ExplorerPanel } from '../explorer/ExplorerPanel';
-import type { FileReloadControl } from '../explorer/PreviewPane';
 import { QuickOpen, type QuickOpenResult } from '../explorer/QuickOpen';
 import type { PaletteMode } from '../explorer/paletteQuery';
 import { ExactOpen, TRUSTED_PATH_PREFIX, fileName as trustedFileName } from '../explorer/ExactOpen';
@@ -93,7 +96,6 @@ import {
     quickOpenOwner,
     quickOpenShortcut,
 } from './quickOpenRouting';
-import { isEditableTarget } from '../../../hooks/useScopedFindShortcut';
 import { closeTabOutcome, closeTabShortcut, shouldCollapseAfterClose } from './closeTabRouting';
 import { findFilterOwner, findFilterShortcut } from './findRouting';
 import { returnToDiffDefinitionOrigin } from '../../git/diff/diffDefinitionReturn';
@@ -133,11 +135,7 @@ import {
     browserLabelForUrl, browserOpenInput, browserSessionKey, canvasPageInput, duplicateBrowserTabInput, isSameCocPageTab, normalizeBrowserUrl,
 } from './unifiedBrowserTabs';
 import {
-    closedBrowserTabScopeKey,
-    popClosedBrowserTab,
-    recordClosedBrowserTab,
-    reopenBrowserTabInput,
-    reopenClosedTabShortcut,
+    closedBrowserTabScopeKey, recordClosedBrowserTab
 } from './unifiedClosedBrowserTabs';
 import {
     desktopBrowserBridge,
@@ -153,10 +151,7 @@ import { useSentinelTodoChat, useSentinelTodoEvents } from './sentinelTodoChats'
 import { sentinelTodoTabInput, shouldAutoOpenSentinelTodoTab, type SentinelTodoOwner } from './sentinelTodoPanelModel';
 import { useSentinelTodoExcursion } from './sentinelTodoExcursion';
 import type {
-    EditorModelMountContext,
-    EditorNavigationController,
-    EditorNavigationReason,
-    EditorNavigationSnapshot,
+    EditorModelMountContext
 } from '../../../shared/file-viewer/MonacoFileEditor';
 import {
     SOURCE_SPLIT_DIVIDER_WIDTH,
@@ -174,21 +169,10 @@ import {
 } from './unifiedPanelSourceSplit';
 import { UnifiedSourceMirror } from './UnifiedSourceMirror';
 import {
-    dropReplayedNavigationEntry,
-    finishNavigationReplay,
-    navigationFileOf,
-    navigationHistoryDestination,
-    navigationReopenInput,
-    recordNavigationLocation,
-    stepNavigationHistory,
-    type NavigationDirection,
-    type UnifiedPanelNavigationFile,
-    type UnifiedPanelNavigationLocation,
+    dropReplayedNavigationEntry, navigationHistoryDestination,
+    navigationReopenInput, stepNavigationHistory,
+    type NavigationDirection
 } from './unifiedPanelNavigationHistory';
-import {
-    readUnifiedPanelNavigationHistory,
-    writeUnifiedPanelNavigationHistory,
-} from './unifiedPanelNavigationStore';
 import {
     liveTerminalSessionIds,
     terminalCloseConfirmMessage,
@@ -264,11 +248,6 @@ export interface UnifiedRightPanelProps {
     appDispatch?: (action: AppAction) => void;
 }
 
-type PendingNavigationReplay = UnifiedPanelNavigationLocation & {
-    direction: NavigationDirection;
-    reopened: boolean;
-};
-
 /** Basename of a workspace-relative path. */
 function fileNameOf(path: string): string {
     return path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path;
@@ -287,31 +266,13 @@ export function UnifiedRightPanel({
 }: UnifiedRightPanelProps) {
     const { isOpen, mode, target, width, maxWidth, isDragging, handleMouseDown, handleTouchStart } = dock;
     const { toasts, addToast, removeToast } = useToast();
-    const [reorderEnabled, setReorderEnabled] = useState(() => isPanelTabReorderingEnabled());
-    const [groupsEnabled, setGroupsEnabled] = useState(() => isPanelTabGroupsEnabled());
-    const [browserTabShortcutsEnabled, setBrowserTabShortcutsEnabled] = useState(() => isBrowserTabShortcutsEnabled());
-    const [chatScopedBrowserTabs, setChatScopedBrowserTabs] = useState(() => isChatScopedBrowserTabsEnabled());
-    const [browserFavoritesEnabled, setBrowserFavoritesEnabled] = useState(() => isBrowserFavoritesEnabled());
+    const {
+        reorderEnabled, groupsEnabled, browserTabShortcutsEnabled, chatScopedBrowserTabs, browserFavoritesEnabled,
+        splitEnabled, fileHistoryEnabled, fileBlameEnabled,
+    } = usePanelFeatureFlags();
     const foldedGroups = useUnifiedTabGroupState(workspaceId);
     const groupOrder = useUnifiedTabGroupOrder(workspaceId);
-    const [splitEnabled, setSplitEnabled] = useState(() => isPanelSourceSplitEnabled());
-    const [fileHistoryEnabled, setFileHistoryEnabled] = useState(() => isFileHistoryEnabled());
-    const [fileBlameEnabled, setFileBlameEnabled] = useState(() => isFileBlameEnabled());
     const settingsOwner = useWorkspaceSettingsOwner();
-    useEffect(() => {
-        const update = () => {
-            setReorderEnabled(isPanelTabReorderingEnabled());
-            setGroupsEnabled(isPanelTabGroupsEnabled());
-            setBrowserTabShortcutsEnabled(isBrowserTabShortcutsEnabled());
-            setChatScopedBrowserTabs(isChatScopedBrowserTabsEnabled());
-            setBrowserFavoritesEnabled(isBrowserFavoritesEnabled());
-            setSplitEnabled(isPanelSourceSplitEnabled());
-            setFileHistoryEnabled(isFileHistoryEnabled());
-            setFileBlameEnabled(isFileBlameEnabled());
-        };
-        window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, update);
-        return () => window.removeEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, update);
-    }, []);
     const {
         state, tabs, activeId, active, pinnedId, open, openBeside, openPreview, previewToReplace, promote, activate, close, move,
         updateBrowser,
@@ -607,34 +568,9 @@ export function UnifiedRightPanel({
     const historyAvailable = fileHistoryEnabled && !splitShown && toolbar?.interactive === true;
     const historyTab = historyAvailable && active && active.id === historyTabId ? active : null;
 
-    // Git blame (`features.fileBlame`) is a per-tab view choice kept in memory
-    // only: every file view starts without it. A view reports whether its file
-    // can carry blame (repo-relative text shown in the code editor).
-    const [blameSupportedIds, setBlameSupportedIds] = useState<ReadonlySet<string>>(() => new Set());
-    const [blameShownIds, setBlameShownIds] = useState<ReadonlySet<string>>(() => new Set());
-    const handleBlameSupport = useCallback((id: string, supported: boolean) => {
-        setBlameSupportedIds(prev => {
-            if (prev.has(id) === supported) return prev;
-            const next = new Set(prev);
-            if (supported) next.add(id); else next.delete(id);
-            return next;
-        });
-    }, []);
-    useEffect(() => {
-        setBlameShownIds(prev => {
-            const live = new Set(tabs.map(tab => tab.id));
-            return [...prev].every(id => live.has(id)) ? prev : new Set([...prev].filter(id => live.has(id)));
-        });
-    }, [tabs]);
+    const { blameSupportedIds, blameShownIds, handleBlameSupport, toggleBlame } = useTabBlameState(tabs);
     const blameAvailable = fileBlameEnabled && toolbar?.interactive === true && !!active
         && blameSupportedIds.has(active.id);
-    const toggleBlame = useCallback((id: string) => {
-        setBlameShownIds(prev => {
-            const next = new Set(prev);
-            if (next.has(id)) next.delete(id); else next.add(id);
-            return next;
-        });
-    }, []);
     // A clicked blame line opens its commit in the owner's Git detail. Only a
     // tab whose owner route matches the panel's resolution for that owner can
     // navigate; anything else stays inert rather than guess a server.
@@ -718,97 +654,12 @@ export function UnifiedRightPanel({
     // File location history
     // ------------------------------------------------------------------
 
-    const navigationHistoryRef = useRef(readUnifiedPanelNavigationHistory(workspaceId));
-    const navigationControllers = useRef(new Map<string, EditorNavigationController>());
-    // Every file tab seen in this scope, closed ones included, so a location
-    // recorded as its tab closes still carries what reopening it needs.
-    const navigationFiles = useRef(new Map<string, UnifiedPanelNavigationFile>());
-    const pendingNavigationReason = useRef<{ tabId: string; reason: EditorNavigationReason } | null>(null);
-    // The entry a Back/Forward is bringing up, until its editor restores it.
-    // `reopened` marks a tab the replay itself opened, so a missing file's
-    // tab is closed again when the entry is skipped.
-    const pendingReplay = useRef<PendingNavigationReplay | null>(null);
-    const navigationScope = useRef(workspaceId);
-    if (navigationScope.current !== workspaceId) {
-        navigationScope.current = workspaceId;
-        navigationHistoryRef.current = readUnifiedPanelNavigationHistory(workspaceId);
-        navigationControllers.current.clear();
-        navigationFiles.current.clear();
-        pendingNavigationReason.current = null;
-        pendingReplay.current = null;
-    }
-    const activeIdRef = useRef(activeId);
-    activeIdRef.current = activeId;
+    const {
+        navigationHistoryRef, navigationControllers, pendingNavigationReason, pendingReplay, activeIdRef, tabsRef,
+        setNavigationHistory, captureActiveFileLocation, prepareFileNavigation, restoreNavigationLocation,
+        handleFileNavigationMount, handleFileNavigationLocation,
+    } = useFileNavigationHistory(workspaceId, tabs, activeId, active?.kind);
     const fileIdentity = useFileIdentityOpen(JSON.stringify([workspaceId, routingRef, chatId]));
-    const tabsRef = useRef(tabs);
-    tabsRef.current = tabs;
-    for (const tab of tabs) {
-        if (tab.kind === 'file') navigationFiles.current.set(tab.id, navigationFileOf(tab));
-    }
-    const setNavigationHistory = useCallback((history: typeof navigationHistoryRef.current) => {
-        navigationHistoryRef.current = history;
-        writeUnifiedPanelNavigationHistory(workspaceId, history);
-    }, [workspaceId]);
-
-    const recordFileLocation = useCallback((
-        tabId: string,
-        snapshot: EditorNavigationSnapshot,
-        reason: EditorNavigationReason,
-    ) => {
-        const file = navigationFiles.current.get(tabId);
-        if (!file) return;
-        setNavigationHistory(recordNavigationLocation(
-            navigationHistoryRef.current,
-            { scopeWorkspaceId: workspaceId, tabId, file, ...snapshot },
-            reason,
-        ));
-    }, [setNavigationHistory, workspaceId]);
-
-    const captureActiveFileLocation = useCallback((reason: EditorNavigationReason) => {
-        const id = activeIdRef.current;
-        if (id === null || tabsRef.current.find(tab => tab.id === id)?.kind !== 'file') return;
-        const snapshot = navigationControllers.current.get(id)?.capture();
-        if (snapshot) recordFileLocation(id, snapshot, reason);
-    }, [recordFileLocation]);
-
-    const prepareFileNavigation = useCallback((tabId: string, reason: EditorNavigationReason) => {
-        captureActiveFileLocation(reason);
-        pendingNavigationReason.current = { tabId, reason };
-    }, [captureActiveFileLocation]);
-
-    const restoreNavigationLocation = useCallback((
-        location: UnifiedPanelNavigationLocation,
-        controller: EditorNavigationController,
-    ) => {
-        controller.restore({ selection: location.selection });
-        pendingReplay.current = null;
-        setNavigationHistory(finishNavigationReplay(navigationHistoryRef.current));
-    }, [setNavigationHistory]);
-
-    const handleFileNavigationMount = useCallback((
-        tabId: string,
-        controller: EditorNavigationController | null,
-    ) => {
-        if (controller === null) {
-            navigationControllers.current.delete(tabId);
-            return;
-        }
-        navigationControllers.current.set(tabId, controller);
-        const replay = pendingReplay.current;
-        if (replay?.tabId === tabId) restoreNavigationLocation(replay, controller);
-    }, [restoreNavigationLocation]);
-
-    const handleFileNavigationLocation = useCallback((
-        tabId: string,
-        snapshot: EditorNavigationSnapshot,
-        reason: EditorNavigationReason,
-    ) => {
-        if (activeIdRef.current !== tabId) return;
-        const pending = pendingNavigationReason.current;
-        const effectiveReason = pending?.tabId === tabId ? pending.reason : reason;
-        if (pending?.tabId === tabId) pendingNavigationReason.current = null;
-        recordFileLocation(tabId, snapshot, effectiveReason);
-    }, [recordFileLocation]);
 
     const activateWithNavigation = useCallback((tabId: string) => {
         const target = tabsRef.current.find(tab => tab.id === tabId);
@@ -870,78 +721,10 @@ export function UnifiedRightPanel({
         splitResizeCleanup.current = stop;
     }, [setSourceSplitRatio]);
 
-    const previousActiveId = useRef(activeId);
-    useEffect(() => {
-        const previous = previousActiveId.current;
-        previousActiveId.current = activeId;
-        if (previous === activeId) return;
 
-        if (previous !== null && tabsRef.current.find(tab => tab.id === previous)?.kind === 'file') {
-            const source = navigationControllers.current.get(previous)?.capture();
-            if (source) recordFileLocation(previous, source, 'navigation');
-        }
-        if (activeId !== null && active?.kind === 'file') {
-            const destination = navigationControllers.current.get(activeId)?.capture();
-            if (destination) handleFileNavigationLocation(activeId, destination, 'navigation');
-        }
-    }, [active?.kind, activeId, handleFileNavigationLocation, recordFileLocation]);
-
-    useEffect(() => {
-        const replay = pendingReplay.current;
-        if (replay === null || replay.tabId !== activeId) return;
-        const controller = navigationControllers.current.get(replay.tabId);
-        if (controller) restoreNavigationLocation(replay, controller);
-    }, [activeId, restoreNavigationLocation]);
-
-    // Per-tab dirty / error state, reported by the views. It lives here rather
-    // than in each view because the strip has to show it for tabs that are not
-    // the visible one — an unsaved buffer or a failed read behind another tab is
-    // exactly the state a user cannot otherwise find.
-    const [dirtyIds, setDirtyIds] = useState<ReadonlySet<string>>(() => new Set());
-    const [errorIds, setErrorIds] = useState<ReadonlySet<string>>(() => new Set());
-    const dirtyIdsRef = useRef(dirtyIds);
-    dirtyIdsRef.current = dirtyIds;
-    const setFlag = useCallback(
-        (update: (fn: (prev: ReadonlySet<string>) => ReadonlySet<string>) => void, id: string, on: boolean) => {
-            update(prev => {
-                if (prev.has(id) === on) return prev;
-                const next = new Set(prev);
-                if (on) next.add(id); else next.delete(id);
-                return next;
-            });
-        },
-        [],
-    );
-    const handleDirtyChange = useCallback(
-        (id: string, isDirty: boolean) => {
-            setFlag(setDirtyIds, id, isDirty);
-            // Typing into a preview keeps it (AC-04). The edit is the strongest
-            // possible statement that this file is not a glance, and a preview
-            // holding unsaved work would be one tree click from a close prompt.
-            // `promote` is a no-op for a tab that is already permanent, so this
-            // costs a lookup on every later dirty report and nothing else.
-            if (isDirty) promote(id);
-        },
-        [setFlag, promote],
-    );
-    const handleErrorChange = useCallback(
-        (id: string, hasError: boolean) => setFlag(setErrorIds, id, hasError),
-        [setFlag],
-    );
-    // Each file tab's "Reload from disk" handler and busy state; the toolbar
-    // shows the active tab's. A tab unregisters itself when it unmounts.
-    const [reloadControls, setReloadControls] = useState<Readonly<Record<string, FileReloadControl>>>({});
-    const handleReloadControl = useCallback((id: string, control: FileReloadControl | null) => {
-        setReloadControls(prev => {
-            if (control === null) {
-                if (!(id in prev)) return prev;
-                const next = { ...prev };
-                delete next[id];
-                return next;
-            }
-            return { ...prev, [id]: control };
-        });
-    }, []);
+    // Per-tab dirty / error state and reload controls, reported by the views.
+    const { dirtyIds, errorIds, dirtyIdsRef, handleDirtyChange, handleErrorChange } = useTabDirtyAndErrorState(promote);
+    const { reloadControls, handleReloadControl } = useTabReloadControls();
     const workspaceTabsRef = useRef(state.workspaceTabs);
     workspaceTabsRef.current = state.workspaceTabs;
     const navigateBrowser = useCallback(
@@ -2006,211 +1789,18 @@ export function UnifiedRightPanel({
     }, [tabs, pendingDirty, cancelDirtyClose]);
 
     // The "+" menu. Dismissal always hands focus back to whatever opened it —
-    // the "+" button or the empty state's "Open…" — so a keyboard user is never
-    // dropped back at the top of the document.
-    const [menuOpen, setMenuOpen] = useState(false);
-    const menuRef = useRef<HTMLDivElement | null>(null);
-    const menuTriggerRef = useRef<HTMLElement | null>(null);
-    const closeMenu = useCallback(() => {
-        setMenuOpen(false);
-        menuTriggerRef.current?.focus?.();
-    }, []);
-    useEffect(() => {
-        if (!menuOpen) return;
-        const onPointerDown = (event: MouseEvent) => {
-            if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
-        };
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                setMenuOpen(false);
-                menuTriggerRef.current?.focus?.();
-            }
-        };
-        document.addEventListener('mousedown', onPointerDown);
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', onPointerDown);
-            document.removeEventListener('keydown', onKeyDown);
-        };
-    }, [menuOpen]);
+    // the "+" button or the empty state's "Open…".
+    const { menuOpen, setMenuOpen, menuRef, menuTriggerRef, closeMenu } = useDismissableMenu();
 
     const openBrowserFromShortcut = useCallback((url?: string) => {
         setMenuOpen(false);
         open(browserOpenInput({ ...browserOwner, chatId }, url));
     }, [open, browserOwner, chatId]);
 
-    // Whether SPA focus hands browser-style tab shortcuts (Ctrl/Cmd+T, Ctrl/Cmd+1–9) to this panel.
-    const ownsBrowserTabShortcut = useCallback((): boolean => {
-        const root = panelRootRef.current;
-        const focused = document.activeElement;
-        if (!isOpen || !root || root.offsetParent === null || !focused) { return false; }
-        if (focused === document.body) {
-            // Empty panels have no focused resource. Claim neutral focus only
-            // when there is one visible panel, never an arbitrary workspace.
-            const visiblePanels = Array.from(document.querySelectorAll<HTMLElement>(
-                '[data-testid="unified-right-panel"][data-open="true"]',
-            )).filter(panel => panel.offsetParent !== null);
-            return visiblePanels.length === 1 && visiblePanels[0] === root;
-        }
-        if (!root.contains(focused)) { return false; }
-        const inBrowser = active?.kind === 'browser'
-            && focused.closest('[data-testid^="unified-panel-view-"]')?.getAttribute('data-testid')
-                === `unified-panel-view-${active.id}`
-            && !focused.closest('[data-testid="browser-coc-page"]');
-        // Browser address editing uses browser shortcuts; other editors and
-        // terminal inputs, including those on a `coc://` page, retain their own bindings.
-        return inBrowser || !!menuRef.current?.contains(focused) || !(isEditableTarget(focused)
-            || focused.closest('[contenteditable="true"], .monaco-editor, .xterm'));
-    }, [isOpen, active]);
-
-    useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.defaultPrevented || event.isComposing
-                || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey
-                || event.key.toLowerCase() !== 't') { return; }
-            if (!ownsBrowserTabShortcut()) { return; }
-            event.preventDefault();
-            event.stopPropagation();
-            if (!event.repeat) { openBrowserFromShortcut(); }
-        };
-        document.addEventListener('keydown', onKeyDown);
-        return () => document.removeEventListener('keydown', onKeyDown);
-    }, [ownsBrowserTabShortcut, openBrowserFromShortcut]);
-
-    // Ctrl/Cmd+1–9 (`features.browserTabShortcuts`): the digit picks a web tab
-    // by the number its strip hint shows (9 is the last), read from the
-    // rendered strip so reorder, close and folded groups never disagree with it.
-    // Holding the modifier alone reveals the hints; release, another chord,
-    // blur, a hidden page and any owner change hide them again.
-    const [tabHintsVisible, setTabHintsVisible] = useState(false);
-    const selectBrowserTabByDigit = useCallback((digit: number): boolean => {
-        const browserTabs = Array.from(panelRootRef.current?.querySelectorAll<HTMLElement>(
-            '[data-testid="unified-panel-tab-list"] [role="tab"][data-kind="browser"]',
-        ) ?? []);
-        const tab = browserTabForDigit(browserTabs, digit);
-        const id = tab?.dataset.tabId;
-        if (!tab || !id) return false;
-        activateWithNavigation(id);
-        tab.focus();
-        return true;
-    }, [activateWithNavigation]);
-    // Latest values for the listeners below, so a tab switch mid-hold keeps the hints.
-    const tabShortcutState = useRef({ active, owns: ownsBrowserTabShortcut, select: selectBrowserTabByDigit });
-    tabShortcutState.current = { active, owns: ownsBrowserTabShortcut, select: selectBrowserTabByDigit };
-    // Re-subscribing on an owner change (workspace, clone or chat) hides the hints.
-    useEffect(() => {
-        if (!browserTabShortcutsEnabled || !isOpen) return;
-        const mac = browserTabShortcutsMac();
-        let timer: ReturnType<typeof setTimeout> | null = null;
-        const hide = () => {
-            if (timer !== null) clearTimeout(timer);
-            timer = null;
-            setTabHintsVisible(false);
-        };
-        const reveal = () => {
-            if (timer !== null) clearTimeout(timer);
-            timer = setTimeout(() => {
-                timer = null;
-                setTabHintsVisible(true);
-            }, BROWSER_TAB_HINT_DELAY_MS);
-        };
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (isBrowserTabShortcutModifier(event, mac)) {
-                if (!event.repeat && tabShortcutState.current.owns()) reveal();
-                return;
-            }
-            const digit = browserTabShortcutDigit(event, mac);
-            if (digit === null || event.defaultPrevented || event.isComposing || !tabShortcutState.current.owns()) {
-                hide();
-                return;
-            }
-            event.preventDefault();
-            event.stopPropagation();
-            if (!event.repeat) tabShortcutState.current.select(digit);
-        };
-        const onKeyUp = (event: KeyboardEvent) => {
-            if (!browserTabShortcutModifierDown(event, mac)) hide();
-        };
-        const onVisibility = () => { if (document.visibilityState === 'hidden') hide(); };
-        // A focused page cannot bubble keys here; only this panel's active,
-        // visible web view is honoured, and its hold ends with its release.
-        const offNative = desktopBrowserBridge()?.onTabShortcut?.(event => {
-            const root = panelRootRef.current;
-            const { active: current, select } = tabShortcutState.current;
-            if (!root || root.offsetParent === null || current?.kind !== 'browser' || current.resourceId !== event.viewId) return;
-            if (typeof event.digit === 'number') select(event.digit);
-            else if (event.held === true) reveal();
-            else if (event.held === false) hide();
-        });
-        document.addEventListener('keydown', onKeyDown, true);
-        document.addEventListener('keyup', onKeyUp, true);
-        window.addEventListener('blur', hide);
-        document.addEventListener('visibilitychange', onVisibility);
-        return () => {
-            offNative?.();
-            document.removeEventListener('keydown', onKeyDown, true);
-            document.removeEventListener('keyup', onKeyUp, true);
-            window.removeEventListener('blur', hide);
-            document.removeEventListener('visibilitychange', onVisibility);
-            hide();
-        };
-    }, [browserTabShortcutsEnabled, isOpen, workspaceId, routingRef, chatId]);
-    // Native pages forward these keys only after this window opts in.
-    useEffect(() => {
-        desktopBrowserBridge()?.setTabShortcuts?.(browserTabShortcutsEnabled);
-    }, [browserTabShortcutsEnabled]);
-
-    // Native guests send this source-qualified event after returning host focus.
-    useEffect(() => desktopBrowserBridge()?.onOpenMenuRequested?.(({ viewId }) => {
-        const root = panelRootRef.current;
-        if (!isOpen || !root || root.offsetParent === null
-            || active?.kind !== 'browser' || active.resourceId !== viewId) { return; }
-        openBrowserFromShortcut();
-    }), [isOpen, active, openBrowserFromShortcut]);
-
-    // Ctrl/Cmd+Shift+T restores this exact panel scope's newest closed web tab
-    // through the ordinary open path (fresh view id), then focuses its strip tab.
-    // An entry whose owner is no longer a target here is dropped, never retargeted.
-    const reopenClosedBrowserTab = useCallback((): boolean => {
-        const entry = popClosedBrowserTab(closedTabScopeKey);
-        if (entry === null) return false;
-        const ownerAvailable = entry.ownerWorkspaceId === workspaceId
-            || targetOptions.some(option => option.workspaceId === entry.ownerWorkspaceId && !option.disabled);
-        if (!ownerAvailable || (entry.ownerRoutingRef ?? null)
-            !== (routingRefForPanelOwner(routingRef, entry.ownerWorkspaceId) ?? null)) { return false; }
-        setMenuOpen(false);
-        const input = reopenBrowserTabInput(entry);
-        open(input);
-        setFocusTabId(unifiedTabId(input));
-        return true;
-    }, [closedTabScopeKey, workspaceId, targetOptions, routingRef, open]);
-    useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.defaultPrevented || event.isComposing || reopenClosedTabShortcut(event) === null) return;
-            const root = panelRootRef.current;
-            const focused = document.activeElement;
-            if (!isOpen || !root || root.offsetParent === null || !focused
-                || focused === document.body || !root.contains(focused)) { return; }
-            // Focus is ours: an empty stack still keeps the outer browser's reopen.
-            event.preventDefault();
-            event.stopPropagation();
-            if (!event.repeat) reopenClosedBrowserTab();
-        };
-        document.addEventListener('keydown', onKeyDown, true);
-        return () => document.removeEventListener('keydown', onKeyDown, true);
-    }, [isOpen, reopenClosedBrowserTab]);
-    // A focused native page cannot bubble keys here; only the event naming this
-    // panel's active browser view is honoured. A restore makes that view
-    // inactive, so `restored` drops requests that land before the re-render.
-    useEffect(() => {
-        let restored = false;
-        return desktopBrowserBridge()?.onReopenClosedRequested?.(({ viewId }) => {
-            const root = panelRootRef.current;
-            if (restored || !isOpen || !root || root.offsetParent === null
-                || active?.kind !== 'browser' || active.resourceId !== viewId) { return; }
-            restored = reopenClosedBrowserTab();
-        });
-    }, [isOpen, active, reopenClosedBrowserTab]);
+    const { tabHintsVisible } = useBrowserTabShortcuts({
+        enabled: browserTabShortcutsEnabled, isOpen, active, panelRootRef, menuRef, workspaceId, routingRef, chatId,
+        closedTabScopeKey, targetOptions, open, openBrowserFromShortcut, activateWithNavigation, setMenuOpen, setFocusTabId,
+    });
 
     // A concrete resource picked in the menu (a searched file, a chat canvas).
     // The menu decides the descriptor — owning clone, chat scope, normalized
