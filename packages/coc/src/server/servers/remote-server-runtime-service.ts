@@ -19,6 +19,13 @@ export interface RemoteServerRuntimeServiceOptions {
     sshConnector?: SshConnector;
     getLocalBaseUrl?: () => string | undefined;
     requestTimeoutMs?: number;
+    /**
+     * A background health probe changed what `list()` reports for a server
+     * (its observed destination identity or status). `list()` answers from the
+     * cache before probing, so without this signal a dashboard that loaded while
+     * the cache was cold keeps an identity-less server forever.
+     */
+    onRuntimeObserved?: (serverId: string) => void;
 }
 
 type HealthCache = Map<string, RemoteServerHealth>;
@@ -75,7 +82,7 @@ export class RemoteServerRuntimeService {
         const server = this.options.store.create(value);
         await this.connectManaged(server);
         if (server.kind === 'url') {
-            await this.healthForServer(server);
+            await this.healthForServer(server, { announce: false });
         }
         return this.decorate(server);
     }
@@ -90,7 +97,7 @@ export class RemoteServerRuntimeService {
         this.cleanupChangedRuntime(before, updated);
         await this.connectManaged(updated);
         if (updated.kind === 'url') {
-            await this.healthForServer(updated);
+            await this.healthForServer(updated, { announce: false });
         }
         return this.decorate(updated);
     }
@@ -222,7 +229,8 @@ export class RemoteServerRuntimeService {
         return this.toRuntime(server);
     }
 
-    async healthForServer(server: RemoteServer): Promise<RemoteServerHealth> {
+    /** `announce: false` for probes whose caller already reports the change (create/update). */
+    async healthForServer(server: RemoteServer, { announce = true }: { announce?: boolean } = {}): Promise<RemoteServerHealth> {
         const probe = Symbol();
         this.healthProbes.set(server.id, probe);
         await this.connectManaged(server);
@@ -239,8 +247,13 @@ export class RemoteServerRuntimeService {
         });
         // Updates/removals and newer probes revoke delayed results.
         if (this.healthProbes.get(server.id) === probe) {
+            const before = this.toRuntime(server);
             this.healthCache.set(server.id, health);
             this.healthProbes.delete(server.id);
+            const after = this.toRuntime(server);
+            if (announce && (before.serverIdentity !== after.serverIdentity || before.status !== after.status)) {
+                this.options.onRuntimeObserved?.(server.id);
+            }
         }
         return health;
     }

@@ -1124,8 +1124,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         );
     }
     try {
-        void remoteServerConnector.connectConfigured(remoteServerStore.list());
-        void remoteServerSshConnector.connectConfigured(remoteServerStore.list());
+        // Once the startup connections settle, probe each online server so its
+        // destination identity is cached and dashboards are told about it;
+        // identity-qualified chat links cannot resolve against a server whose
+        // identity the dashboard never observed.
+        void Promise.allSettled([
+            remoteServerConnector.connectConfigured(remoteServerStore.list()),
+            remoteServerSshConnector.connectConfigured(remoteServerStore.list()),
+        ]).then(() => remoteServerRuntime.list()).catch(() => { /* best-effort probe */ });
     } catch (error) {
         process.stderr.write(`[servers] Failed to start remote server connectors: ${error instanceof Error ? error.message : String(error)}\n`);
     }
