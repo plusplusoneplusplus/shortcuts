@@ -341,6 +341,33 @@ describe('Executor runtime capability wiring', () => {
             expect(chatExecutor.runtime.getSendToConversationRuntime?.()?.workspaceDirectory).toBe(workspaceDirectory);
         });
 
+        it('appends remote repo references for `#repo@server` handles using the bound directory', async () => {
+            const workspaceDirectory = {
+                list: vi.fn(async () => ({
+                    entries: [{ id: 'remote:s1:ws-api', name: 'api', type: 'repo', server: 'Lab', serverKind: 'ssh', online: true }],
+                    servers: [],
+                })),
+                startRemoteChat: vi.fn(),
+            };
+            const runtime: ExecutorRuntimeCapabilities = {
+                getSendToConversationRuntime: () => ({ workspaceDirectory } as unknown as SendToConversationRuntimeOptions),
+            };
+            const { executor } = makeBridge(runtime);
+            const chatExecutor = internals(executor).chatExecutor as any;
+            const decorate = (prompt: string) => chatExecutor.decorateChatTurnPrompt({
+                processId: 'p1', prompt, workspaceId: undefined, selectedSkillNames: undefined,
+                shouldInjectRepoGroup: () => false,
+            });
+
+            const withRef = await decorate('look at #api@lab');
+            expect(withRef.prompt).toContain('look at #api@lab\n\n<remote_repo_refs>');
+            expect(withRef.prompt).toContain('[workspace_id=remote:s1:ws-api]');
+
+            workspaceDirectory.list.mockClear();
+            expect((await decorate('plain #api')).prompt).toBe('plain #api');
+            expect(workspaceDirectory.list).not.toHaveBeenCalled();
+        });
+
         it('retains the dashboard discovery getter until WebSocket infrastructure is available', () => {
             let discovery: DashboardDiscoveryRuntime | undefined;
             const getDashboardDiscovery = () => discovery;

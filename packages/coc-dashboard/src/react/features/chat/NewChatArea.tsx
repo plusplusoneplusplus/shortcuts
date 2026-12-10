@@ -39,8 +39,9 @@ import { SlashCommandMenu, getMetaSkillItems, mergeSkillsWithMeta, type SkillIte
 import { useBrowserToolEnabled } from './hooks/useBrowserMode';
 import { BrowserModePill } from './BrowserModePill';
 import { ModelCommandMenu } from './ModelCommandMenu';
-import { RepoMentionMenu } from './RepoMentionMenu';
+import { RepoMentionMenu, repoMentionText } from './RepoMentionMenu';
 import { useRepoMentions } from './hooks/useRepoMentions';
+import { useRepoMentionEntries } from './hooks/useRepoMentionEntries';
 import { FileMentionMenu } from './FileMentionMenu';
 import { useFileMentions } from './hooks/useFileMentions';
 import { useFileMentionRepos } from './hooks/useFileMentionRepos';
@@ -488,7 +489,9 @@ export function InitialChatComposer({
     // group's membership has resolved. Elsewhere `#` is ordinary text.
     const repoMentionsEnabled = isRepoGroupWorkspaceId(workspaceId);
     const repoGroupMembers = useRepoGroupMembers(workspaceId ?? '', cloneBaseUrl, repoMentionsEnabled);
-    const repoMentions = useRepoMentions(repoGroupMembers, repoMentionsEnabled);
+    // Remote servers' repos follow the members, inserted as `#repo@server`.
+    const repoMentionEntries = useRepoMentionEntries(repoGroupMembers, workspaceId);
+    const repoMentions = useRepoMentions(repoMentionEntries, repoMentionsEnabled);
     // File-path mentions search every repo the chat can see — the group's live
     // members, or the single repo of a plain chat.
     const fileMentionRepos = useFileMentionRepos(workspaceId, repoGroupMembers);
@@ -1883,7 +1886,7 @@ export function InitialChatComposer({
                                 if (e.key === 'Enter' || e.key === 'Tab') {
                                     const member = repoMentions.filteredMembers[repoMentions.highlightIndex];
                                     if (member?.name) {
-                                        repoMentions.selectMember(member.name, input, setInput, richTextRef);
+                                        repoMentions.selectMember(repoMentionText(member), input, setInput, richTextRef);
                                         richTextRef.current?.focus();
                                     }
                                 }

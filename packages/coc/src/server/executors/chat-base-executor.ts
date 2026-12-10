@@ -84,6 +84,7 @@ import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageM
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveRepoGroupChatContext, appendRepoGroupContext, persistRepoGroupContextOnUserTurn } from '../workspaces/repo-group-chat-context';
+import { resolveRemoteRepoRefsBlock, appendRemoteRepoRefs } from '../workspaces/remote-repo-refs';
 import type { RepoGroupChatContext } from '../workspaces/repo-group-chat-context';
 import { attachRalphGrillMetadataToAskUserPayloads, buildRalphGrillPlanningCompletedProgress, buildRalphGrillPlanningStartedProgress, buildRalphGrillProcessStateFromPlan, buildRalphMultiAgentGrillDirective, formatRalphGrillQuestionPlanForPrompt, planRalphGrillCandidateQuestions } from '../ralph/grill-planning';
 import type { RalphGrillPlanningProgress, RalphGrillQuestionPlanningResult } from '../ralph/grill-planning';
@@ -634,8 +635,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     // ========================================================================
 
     /**
-     * Apply the two prompt decorations both chat turn paths share: the
-     * selected-skills directive and the repo-group member listing.
+     * Apply the prompt decorations both chat turn paths share: the
+     * selected-skills directive, the repo-group member listing, and the
+     * remote repo references (`#repo@server`, see `remote-repo-refs.ts`).
      *
      * The skills directive always rides the prompt (it names the skills the
      * user picked for *this* message). The repo-group listing is conditional,
@@ -696,8 +698,16 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             : undefined;
         await persistRepoGroupContextOnUserTurn(this.store, input.processId, injectedRepoGroupContext);
 
+        // `#repo@server` handles from the composer's `#` picker: tell the model
+        // which remote repos the user means. Scanned on the user's own text, so
+        // a follow-up that does not mention one pays nothing.
+        const remoteRepoRefs = await resolveRemoteRepoRefsBlock(
+            this.runtime.getSendToConversationRuntime?.()?.workspaceDirectory,
+            input.prompt,
+        );
+
         return {
-            prompt: appendRepoGroupContext(withSkills, injectedRepoGroupContext),
+            prompt: appendRemoteRepoRefs(appendRepoGroupContext(withSkills, injectedRepoGroupContext), remoteRepoRefs),
             repoGroupContext,
         };
     }
