@@ -39,11 +39,11 @@ test.describe('Cross-Viewport Deep Links', () => {
         await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10000 });
     });
 
-    test('deeplinks: #memory resolves at mobile viewport', async ({ page, serverUrl }) => {
+    test('deeplinks: #logs resolves at mobile viewport', async ({ page, serverUrl }) => {
         await page.setViewportSize(MOBILE);
-        await page.goto(`${serverUrl}/#memory`);
+        await page.goto(`${serverUrl}/#logs`);
 
-        await expect(page.locator('#view-memory')).toBeVisible({ timeout: 15000 });
+        await expect(page.locator('#view-logs')).toBeVisible({ timeout: 15000 });
     });
 
     test('deeplinks: #repos/:id/:subTab resolves at desktop viewport', async ({ page, serverUrl }) => {
