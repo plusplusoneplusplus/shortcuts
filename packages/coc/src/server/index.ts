@@ -70,10 +70,6 @@ import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
 import { gitInfoCache } from './git/git-info-cache';
 import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
-import { migrateWorkspaceRegistryIfNeeded } from './storage/startup-workspace-migration';
-import { migrateProcessHistoryIfNeeded } from './storage/startup-process-migration';
-import { migrateWorkspaceIdsToV2IfNeeded } from './storage/startup-workspace-id-migration';
-import { backfillCommitChatMetadataIfNeeded } from './storage/startup-commit-chat-metadata-backfill';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
 import { SshConnector } from './servers/ssh-connector';
 import { RemoteServerStore } from './servers/remote-server-store';
@@ -702,21 +698,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const heapMonitor = new HeapMonitor(resolvedConfig.monitoring.heapCheck);
     heapMonitor.start();
 
-    // Auto-migrate legacy workspace registries from JSON to SQLite
-    await migrateWorkspaceRegistryIfNeeded(dataDir, store);
-
-    // Auto-migrate legacy file-based process histories to SQLite
-    await migrateProcessHistoryIfNeeded(dataDir, store);
-
-    // Auto-migrate legacy path-only workspace IDs to the machine-scoped
-    // (ws-v2-) scheme so colliding clones on different machines stay distinct.
-    // Uses the RAW OS hostname as the machine identity.
-    await migrateWorkspaceIdsToV2IfNeeded(dataDir, store, os.hostname());
-
-    // Give commit chats bound before metadata.commitChat existed their commit
-    // association back, so the i menu can name the commit they belong to.
-    backfillCommitChatMetadataIfNeeded(store);
-
     // Auto-update stale globally-installed bundled skills (non-blocking on errors)
     if (resolvedConfig.skills.autoUpdate) {
         const globalSkillsDir = path.join(dataDir, 'skills');
@@ -1310,9 +1291,9 @@ export type { CoCExportPayload, ImportOptions } from './storage/export-import-ty
 export { EXPORT_SCHEMA_VERSION, validateExportPayload } from './storage/export-import-types';
 
 // Admin & tokens
-export { registerAdminRoutes, resetWipeToken, resetMigrateToken, resetDirectoryImportToken, getBuiltInPrompts } from './admin/admin-handler';
+export { registerAdminRoutes, resetWipeToken, getBuiltInPrompts } from './admin/admin-handler';
 export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
-export { generateImportToken, generateWipeToken, generateMigrateToken, importTokenManager, resetImportToken, wipeTokenManager, migrateTokenManager, directoryImportTokenManager, validateImportToken, validateMigrateToken, validateWipeToken, TOKEN_EXPIRY_MS, TokenManager } from './admin/admin-handler';
+export { generateImportToken, generateWipeToken, importTokenManager, resetImportToken, wipeTokenManager, validateImportToken, validateWipeToken, TOKEN_EXPIRY_MS, TokenManager } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';

@@ -48,32 +48,14 @@ describe('AdminClient mock server contract', () => {
     expectEmptyRequest(mock.requests[9], 'POST', '/api/admin/restart');
   });
 
-  it('sets up storage JSON and streaming routes with encoded confirmation tokens', async () => {
+  it('reads storage status', async () => {
     mock = await startMockServer();
     mock.on('GET', '/api/admin/storage/status', { body: { backend: 'sqlite', stats: { processes: 2, workspaces: 1 }, dbPath: 'C:\\coc\\processes.db' } });
-    mock.on('GET', '/api/admin/storage/migrate-token', { body: { token: 'migrate/token', expiresIn: 300 } });
-    mock.on('POST', '/api/admin/storage/migrate', { rawBody: 'data: {"type":"done","success":true}\n\n', headers: { 'content-type': 'text/event-stream' } });
-    mock.on('POST', '/api/admin/storage/migrate/cancel', { body: { success: true } });
-    mock.on('POST', '/api/admin/storage/scan-directory', { body: { matched: [], unmatched: [], totalProcesses: 0, totalMatchedProcesses: 0 } });
-    mock.on('GET', '/api/admin/storage/import-directory-token', { body: { token: 'dir/token', expiresIn: 300 } });
-    mock.on('POST', '/api/admin/storage/import-directory', { rawBody: 'data: {"type":"done","success":true,"summary":{"imported":0,"skipped":0,"failed":0,"perWorkspace":[]}}\n\n', headers: { 'content-type': 'text/event-stream' } });
     const client = createClient(mock);
 
     await expect(client.admin.getStorageStatus()).resolves.toMatchObject({ backend: 'sqlite' });
-    await expect(client.admin.getStorageMigrateToken()).resolves.toEqual({ token: 'migrate/token', expiresIn: 300 });
-    await expect(client.admin.migrateStorageStream({ token: 'migrate/token', skipValidation: true }).then(response => response.text())).resolves.toContain('done');
-    await expect(client.admin.cancelStorageMigration()).resolves.toEqual({ success: true });
-    await expect(client.admin.scanStorageDirectory({ path: 'C:\\coc\\repos' })).resolves.toMatchObject({ totalProcesses: 0 });
-    await expect(client.admin.getStorageImportDirectoryToken()).resolves.toEqual({ token: 'dir/token', expiresIn: 300 });
-    await expect(client.admin.importStorageDirectoryStream({ token: 'dir/token', path: 'C:\\coc\\repos' }).then(response => response.text())).resolves.toContain('summary');
 
     expectEmptyRequest(mock.requests[0], 'GET', '/api/admin/storage/status');
-    expectEmptyRequest(mock.requests[1], 'GET', '/api/admin/storage/migrate-token');
-    expectEmptyRequest(mock.requests[2], 'POST', '/api/admin/storage/migrate', { confirm: 'migrate/token', skipValidation: '1' });
-    expectEmptyRequest(mock.requests[3], 'POST', '/api/admin/storage/migrate/cancel');
-    expectJsonRequest(mock.requests[4], 'POST', '/api/admin/storage/scan-directory', { path: 'C:\\coc\\repos' });
-    expectEmptyRequest(mock.requests[5], 'GET', '/api/admin/storage/import-directory-token');
-    expectJsonRequest(mock.requests[6], 'POST', '/api/admin/storage/import-directory', { path: 'C:\\coc\\repos' }, { confirm: 'dir/token' });
   });
 
   it('propagates admin validation errors as CocApiError instances', async () => {

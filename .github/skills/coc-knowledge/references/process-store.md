@@ -305,11 +305,6 @@ restarts, forks, and archived bindings, and feeds the conversation metadata popo
 after amend/rebase updates `metadata.commitChat.commitHash`, keeps any saved message, and rolls
 the binding back if that update fails, so routing and the displayed commit cannot disagree.
 
-`storage/startup-commit-chat-metadata-backfill.ts` idempotently joins bindings to processes —
-accepting bare or `queue_`-prefixed task IDs, scoped by workspace — adding the hash only where
-missing, never overwriting an existing object or recording a commit message. No-op for
-file-backed stores.
-
 ### PR chat metadata
 
 PR chats denormalize `metadata.pullRequestChat = { prId, repoId?, prNumber?, prTitle?, originId? }`
@@ -488,7 +483,7 @@ Group statuses normalize to `draft | running | completed | failed | cancelled`; 
 like `reducing`, `approved`, or `grilling` ride in `extra.detailStatus`. Child tasks carry
 `payload.context.taskGroup = { groupId, groupType, role, itemKey?, workspaceId }`, mirrored into
 `AIProcess.metadata.taskGroup` and forwarded on history items. Dream groups are `hidden`
-(linkage-only). `backfillTaskGroups` idempotently projects existing runs on server start.
+(linkage-only).
 Registry writes are best-effort: failures log and never break orchestration.
 Tests injecting a file store get an in-memory registry.
 
@@ -515,12 +510,15 @@ under a dedicated `/chat-folders` namespace — generic task-group mutation is n
 HTTP, so a client cannot touch a live for-each run's group record. UI is gated by the
 `features.chatFolders` flag; the routes and schema are not.
 
-## Legacy file history
+## Supported upgrade floor
 
-Pre-SQLite history lived in `~/.coc/repos/<workspaceId>/processes/` as
-`index.json` plus one `StoredProcessEntry` JSON file per process. The startup
-migration and the directory importer still read that layout; nothing writes it.
-A configured `store.backend: file` value warns at store creation and uses SQLite.
+CoC upgrades data written by releases from 1 October 2026 (SQLite schema v39)
+onward. Older upgrade paths are deleted: pre-SQLite JSON process history
+(`~/.coc/repos/<id>/processes/`), `workspaces.json`, path-only `ws-*` workspace
+IDs, `.vscode/tasks/`, and the task-group and commit-chat backfills. Older data
+must first be opened once with v3.5.59. A configured `store.backend: file` value
+warns at store creation and uses SQLite. New startup migrations state when they
+can be removed, and the floor moves forward about once a quarter.
 
 ## Queue Persistence
 
@@ -646,13 +644,3 @@ Each turn carries `role` (user/assistant/system), `content`, `toolCalls`, and `m
 token usage, timing). `interrupted` / `interruptionReason` mark assistant turns kept after a
 mid-stream failure or timeout for display and audit only — prompt-history builders skip them, so
 partial output is never replayed.
-
-## Storage Migration
-
-On startup, in order — all idempotent and non-destructive:
-
-1. `migrateWorkspaceRegistryIfNeeded()` — workspace registry from JSON to SQLite
-2. `migrateProcessHistoryIfNeeded()` — file-based processes to SQLite
-3. `migrateWorkspaceIdsToV2IfNeeded()` — physical `ws-*` workspace IDs to machine-scoped
-   `ws-v2-*` IDs, moving `~/.coc/repos/<oldId>/` to `<newId>/` when safe and surfacing
-   conflicts without overwrites

@@ -12,7 +12,6 @@ import { WorkflowWatcher } from '../workflows/workflow-watcher';
 import { TemplateWatcher } from '../templates/template-watcher';
 import { NotesWatcher } from '../notes/notes-watcher';
 import { resolveTaskRoot } from '../tasks/task-root-resolver';
-import { isMigrationNeeded, migrateTasksToRepoScoped } from '../tasks/task-migration';
 import { taskCache } from '../tasks/task-cache';
 import { getNotesRoot } from '../notes/notes-paths';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
@@ -68,12 +67,6 @@ export async function createWatcherInfrastructure(
     // Bootstrap watchers for workspaces that already exist (server restart scenario)
     const existingWorkspaces = await store.getWorkspaces();
     for (const ws of existingWorkspaces) {
-        if (isMigrationNeeded(ws.rootPath, ws.id, dataDir)) {
-            const result = await migrateTasksToRepoScoped({ workspaceRoot: ws.rootPath, workspaceId: ws.id, dataDir });
-            if (result.migrated) {
-                process.stderr.write(`[TaskMigration] ${result.fileCount} files: ${ws.rootPath}\n`);
-            }
-        }
         taskWatcher.watchWorkspace(ws.id, resolveTaskRoot({ dataDir, rootPath: ws.rootPath, workspaceId: ws.id }).absolutePath);
         if (ws.rootPath) {
             pipelineWatcher.watchWorkspace(ws.id, ws.rootPath);
@@ -89,12 +82,6 @@ export async function createWatcherInfrastructure(
 
     store.registerWorkspace = async (workspace) => {
         await originalRegister(workspace);
-        if (isMigrationNeeded(workspace.rootPath, workspace.id, dataDir)) {
-            const result = await migrateTasksToRepoScoped({ workspaceRoot: workspace.rootPath, workspaceId: workspace.id, dataDir });
-            if (result.migrated) {
-                process.stderr.write(`[TaskMigration] ${result.fileCount} files: ${workspace.rootPath}\n`);
-            }
-        }
         taskWatcher.watchWorkspace(workspace.id, resolveTaskRoot({ dataDir, rootPath: workspace.rootPath, workspaceId: workspace.id }).absolutePath);
         if (workspace.rootPath) {
             pipelineWatcher.watchWorkspace(workspace.id, workspace.rootPath);

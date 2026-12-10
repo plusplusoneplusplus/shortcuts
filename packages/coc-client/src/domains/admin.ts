@@ -10,11 +10,6 @@ import type {
   AdminPromptUpdateResponse,
   AdminPromptsResponse,
   AdminRestartResponse,
-  AdminStorageCancelMigrationResponse,
-  AdminStorageDirectoryImportStreamOptions,
-  AdminStorageDirectoryMatchResult,
-  AdminStorageMigrationStreamOptions,
-  AdminStorageScanRequest,
   AdminStorageStatusResponse,
   AdminTokenResponse,
   AdminVersionResponse,
@@ -115,47 +110,6 @@ export class AdminClient {
 
   getStorageStatus(): Promise<AdminStorageStatusResponse> {
     return this.transport.request<AdminStorageStatusResponse>('/admin/storage/status');
-  }
-
-  getStorageMigrateToken(): Promise<AdminTokenResponse> {
-    return this.transport.request<AdminTokenResponse>('/admin/storage/migrate-token');
-  }
-
-  migrateStorageStream(options: AdminStorageMigrationStreamOptions): Promise<Response> {
-    return this.fetchRaw('/admin/storage/migrate', {
-      method: 'POST',
-      query: {
-        confirm: options.token,
-        skipValidation: options.skipValidation ? '1' : undefined,
-      },
-      signal: options.signal,
-    });
-  }
-
-  cancelStorageMigration(): Promise<AdminStorageCancelMigrationResponse> {
-    return this.transport.request<AdminStorageCancelMigrationResponse>('/admin/storage/migrate/cancel', {
-      method: 'POST',
-    });
-  }
-
-  scanStorageDirectory(request: AdminStorageScanRequest): Promise<AdminStorageDirectoryMatchResult> {
-    return this.transport.request<AdminStorageDirectoryMatchResult>('/admin/storage/scan-directory', {
-      method: 'POST',
-      body: { path: request.path },
-    });
-  }
-
-  getStorageImportDirectoryToken(): Promise<AdminTokenResponse> {
-    return this.transport.request<AdminTokenResponse>('/admin/storage/import-directory-token');
-  }
-
-  importStorageDirectoryStream(options: AdminStorageDirectoryImportStreamOptions): Promise<Response> {
-    return this.fetchRaw('/admin/storage/import-directory', {
-      method: 'POST',
-      query: { confirm: options.token },
-      body: { path: options.path },
-      signal: options.signal,
-    });
   }
 
   getAgentProvidersQuota(options: AgentProvidersQuotaOptions = {}): Promise<AgentProvidersQuotaResponse> {

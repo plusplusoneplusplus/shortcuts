@@ -101,7 +101,6 @@ import { registerTaskGroupRoutes } from './task-group-routes';
 import { TaskGroupService } from '../task-groups/task-group-service';
 import { syncDreamRunToTaskGroup, syncForEachRunToTaskGroup, syncMapReduceRunToTaskGroup, syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
 import { registerRalphSessionChangeListener } from '../ralph/ralph-session-store';
-import { backfillTaskGroups } from '../task-groups/backfill';
 import { registerPinArchiveRoutes } from '../processes/pin-archive-handler';
 import { registerPinOrderRoutes } from '../processes/pin-order-handler';
 import { registerChatFolderRoutes } from '../processes/chat-folder-handler';
@@ -1817,16 +1816,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         onRunChanged: run => syncDreamRunToTaskGroup(taskGroupService, run),
     });
 
-    // Project pre-framework runs/sessions into the task-group registry.
-    // Idempotent and best-effort: failures only log.
-    void backfillTaskGroups({
-        processStore: store,
-        taskGroupService,
-        forEachRunStore,
-        mapReduceRunStore,
-        dreamStore,
-        dataDir,
-    }).catch(() => {});
     const getDreamsEnabled = opts.runtimeConfigService
         ? () => opts.runtimeConfigService!.config.dreams?.enabled ?? false
         : () => opts.resolvedConfig?.dreams?.enabled ?? false;
