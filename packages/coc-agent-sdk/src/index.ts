@@ -195,9 +195,17 @@ export {
     FREEHAND_PATH_ENV,
 } from './acp/freehand-provider';
 
+export {
+    createFreehandUsageReader,
+    parseFreehandJournalUsage,
+    freehandHome,
+} from './acp/freehand-usage';
+
 export type {
     AcpAgentSpec,
     AcpLaunchOptions,
+    AcpUsageReader,
+    AcpServiceOptions,
 } from './acp/acp-sdk-service';
 
 export {

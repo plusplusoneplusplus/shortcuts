@@ -4,6 +4,8 @@
  * `freehand acp` serves ACP v1 on stdio. Model and reasoning effort are global
  * CLI flags, so they go before the subcommand: `freehand --model M --effort E acp`.
  * Models come from `freehand models` (one `slug` or `slug  (name)` per line).
+ * Freehand sends no ACP usage, so token usage is read from its session journal
+ * (see freehand-usage.ts).
  */
 
 import { execFile } from 'child_process';
@@ -11,6 +13,7 @@ import type { IModelInfo } from '../sdk-service-interface';
 import { FREEHAND_PROVIDER } from '../sdk-service-registry';
 import { getSDKLogger } from '../logger';
 import { AcpSDKService, registerAcpSDKService, type AcpAgentSpec } from './acp-sdk-service';
+import { createFreehandUsageReader } from './freehand-usage';
 
 /** Env var overriding the `freehand` executable path. */
 export const FREEHAND_PATH_ENV = 'COC_FREEHAND_PATH';
@@ -63,6 +66,7 @@ export function createFreehandSpec(command: string = freehandCommand()): AcpAgen
             'acp',
         ],
         listModels: () => listFreehandModels(command),
+        trackUsage: (sessionId, { model }) => createFreehandUsageReader(sessionId, { model }),
         installHint: FREEHAND_INSTALL_HINT,
     };
 }
