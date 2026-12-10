@@ -1,16 +1,23 @@
 name: CI
 
+# Pull requests run the full gate. A push to main only refreshes the native
+# binary cache pull requests restore from (caches saved on a pull request are
+# private to it); the full suite runs on main nightly, macOS included, and on
+# demand from the Actions tab.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
 
 # A new push to a pull request supersedes its older run, which would otherwise
 # keep competing for the account's few concurrent runners. Pushes to main are
 # grouped by commit, so a main run is never cancelled.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -69,6 +76,7 @@ jobs:
 
   dependency-security:
     runs-on: ubuntu-latest
+    if: github.event_name != 'push'
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -114,6 +122,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
+    if: github.event_name != 'push'
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -147,6 +156,7 @@ jobs:
 
   forge-test:
     runs-on: ${{ matrix.os }}
+    if: github.event_name != 'push'
     needs: [coc-native, changes]
 
     strategy:
@@ -545,6 +555,7 @@ jobs:
   # keeps coc-test's start time unchanged.
   build-shared:
     runs-on: ubuntu-latest
+    if: github.event_name != 'push'
 
     steps:
       - name: Checkout code
@@ -636,6 +647,7 @@ jobs:
 
   coc-test:
     runs-on: ${{ matrix.os }}
+    if: github.event_name != 'push'
     needs: [coc-native, build-shared, changes]
     timeout-minutes: 60
 
@@ -812,6 +824,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    if: github.event_name != 'push'
     needs: [coc-native]
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
@@ -918,6 +931,7 @@ jobs:
 
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
+    if: github.event_name != 'push'
     needs: [coc-native]
     timeout-minutes: 10
 
@@ -983,6 +997,7 @@ jobs:
 
   coccontainer-serve-smoke:
     runs-on: ${{ matrix.os }}
+    if: github.event_name != 'push'
     needs: [coc-native]
     timeout-minutes: 10
 
@@ -1049,6 +1064,7 @@ jobs:
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}
+    if: github.event_name != 'push'
     needs: [coc-native, changes]
 
     strategy:
@@ -1171,6 +1187,7 @@ jobs:
 
   workflow-policy-test:
     runs-on: ubuntu-latest
+    if: github.event_name != 'push'
 
     steps:
       - name: Checkout code
@@ -1191,6 +1208,7 @@ jobs:
   # loopback-only bind, graceful drain, the same-netns sidecar path, and the CLI.
   docker-build-smoke:
     runs-on: ubuntu-latest
+    if: github.event_name != 'push'
     needs: [coc-native]
     timeout-minutes: 40
 
@@ -1318,6 +1336,8 @@ jobs:
             [docker-build-smoke]="${{ needs.docker-build-smoke.result }}"
           )
           docs_only="${{ needs.changes.outputs.docs_only }}"
+          # A push to main only refreshes the native cache; nightly runs the suites.
+          if [[ "${{ github.event_name }}" == "push" ]]; then docs_only=true; fi
           failed=0
           for job in "${!results[@]}"; do
             status="${results[$job]}"

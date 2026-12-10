@@ -547,5 +547,26 @@ test("docs-only pull requests skip the build and test suites", () => {
 });
 
 test("a new push to a pull request cancels its superseded run, never a main run", () => {
-    assert.match(ci, /^concurrency:\n  group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.sha \}\}\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
+    assert.match(ci, /^concurrency:\n  group: ci-\$\{\{ github\.event_name \}\}-\$\{\{ github\.event\.pull_request\.number \|\| github\.sha \}\}\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
+});
+
+// Pull requests already ran the gate on the merged tree, so a push to main only
+// refreshes the native binary cache every pull request restores from (a cache
+// saved on a pull request is private to it). The full suite, including the
+// macOS coc-test shards and live WKWebView contracts pull requests leave to
+// main, runs nightly and on demand.
+test("main runs the full suite nightly, and a push only refreshes the native cache", () => {
+    assert.match(ci, /^on:\n  push:\n    branches: \[main\]\n  pull_request:\n    branches: \[main\]\n  schedule:\n    - cron: '[^']+'\n  workflow_dispatch:\n/m);
+    const jobs = [...ci.matchAll(/^  ([\w-]+):\n    runs-on:/gm)].map(m => m[1]);
+    for (const name of jobs) {
+        const job = jobBlock(ci, name);
+        const pushOnly = /^    if: github\.event_name != 'push'$/m.test(job);
+        if (["changes", "coc-native", "ci"].includes(name)) {
+            assert.ok(!pushOnly, `${name} must run on a push to main`);
+        } else if (name !== "coc-coverage") {
+            assert.ok(pushOnly, `${name} must skip a push to main and run nightly instead`);
+        }
+    }
+    assert.match(jobBlock(ci, "coc-coverage"), /^    needs: \[coc-test\]$/m, "coc-coverage skips with coc-test");
+    assert.match(jobBlock(ci, "ci"), /if \[\[ "\$\{\{ github\.event_name \}\}" == "push" \]\]; then docs_only=true; fi/);
 });
