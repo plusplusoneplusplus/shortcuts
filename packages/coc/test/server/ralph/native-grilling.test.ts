@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getRepoDataPath, TaskQueueManager, type AIProcess, type CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { createMockProcessStore, createProcessFixture } from '../../helpers/mock-process-store';
-import { buildRalphGrillingSubmission } from '../../../src/server/ralph/grilling-submission';
+import { buildRalphGrillingSubmission } from '@plusplusoneplusplus/coc-client';
 import { RalphGrillingStore, prepareRalphGrilling, reconcileRalphGoal, projectRalphGrillingMetadata } from '../../../src/server/ralph/grilling-state';
 import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
 import { launchRalphSession } from '../../../src/server/ralph/ralph-launch-service';

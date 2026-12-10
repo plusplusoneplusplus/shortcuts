@@ -1,4 +1,4 @@
-import { isRalphTask } from '../../../../../tasks/task-types';
+import { isRalphTask } from '@plusplusoneplusplus/coc-client';
 import { getTaskDef } from '@plusplusoneplusplus/coc-client';
 import { normalizeChatMode, WORKFLOW_REGISTRY } from '../../repos/modeConfig';
 import { ChatStatusPill } from './ChatStatusPill';

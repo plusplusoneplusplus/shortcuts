@@ -3,8 +3,8 @@ import type {
     RalphGrillQuestionOption,
     RalphGrillQuestionSource,
     RalphGrillQuestionType,
-    ResolvedRalphGrillAgent,
 } from './grill-planning-types';
+import type { ResolvedRalphGrillAgent } from '@plusplusoneplusplus/coc-client';
 import { stripAiCodeFences } from '../shared/ai-json';
 
 export const MAX_QUESTIONS_PER_AGENT = 6;

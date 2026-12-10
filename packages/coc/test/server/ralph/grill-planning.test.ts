@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type {
-    RalphGrillAgentRole,
     RalphGrillCandidateQuestion,
     RalphGrillQuestionOption,
 } from '../../../src/server/ralph/grill-planning';
+import type { RalphGrillAgentRole } from '@plusplusoneplusplus/coc-client';
 import {
     attachRalphGrillMetadataToAskUserPayloads,
     buildRalphGrillPlanningStartedProgress,
@@ -13,13 +13,13 @@ import {
     consolidateRalphGrillCandidateQuestions,
     formatRalphGrillQuestionPlanForPrompt,
     formatRalphGrillProvenance,
-    getRalphGrillAgentDefinitions,
     normalizeRalphGrillSetupForContext,
     parseRalphGrillAgentResponse,
     planRalphGrillCandidateQuestions,
     RALPH_GRILL_MAX_ROUNDS,
     resolveRalphGrillSetup,
 } from '../../../src/server/ralph/grill-planning';
+import { getRalphGrillAgentDefinitions } from '@plusplusoneplusplus/coc-client';
 
 function candidateQuestion(
     question: string,

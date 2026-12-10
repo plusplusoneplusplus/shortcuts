@@ -32,7 +32,6 @@ import { runSingleRalphGrillAgent } from './grill-agent-runner';
 import { isRalphGrillUserStopSignal } from './grill-termination';
 
 export * from './grill-planning-types';
-export { getRalphGrillAgentDefinitions, normalizeRalphGrillDepth } from './grill-agent-config';
 export {
     formatRalphGrillProvenance,
     normalizeRalphGrillSetupForContext,

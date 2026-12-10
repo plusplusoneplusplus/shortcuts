@@ -21,8 +21,7 @@
 import type { Attachment, MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatStyle, ForEachItem, MapReduceChildMode, MapReduceItem } from '@plusplusoneplusplus/coc-client';
 import { readCommitChatContext, readPullRequestChatContext, type CommitChatContext, type PostAction, type PullRequestChatContext } from '@plusplusoneplusplus/coc-client';
-import type { RalphGrillSetup } from '../ralph/grill-planning';
-import type { RalphHumanInput } from '../ralph/types';
+import type { RalphContext } from '@plusplusoneplusplus/coc-client';
 import type { MessagingJobOrigin } from '../messaging/job-notices';
 
 // ============================================================================
@@ -364,55 +363,6 @@ export interface MapReduceReduceChildContext {
 
 export type MapReduceContext = MapReduceMapChildContext | MapReduceReduceChildContext | MapReduceGenerationContext;
 
-/** Ralph-mode orchestration context (mirrored verbatim into AIProcess.metadata.ralph). */
-export interface RalphContext {
-    /** Confirmed goal spec (plain text or structured Markdown). */
-    originalGoal: string;
-    /** Maximum iterations before the loop stops (default: 10). */
-    maxIterations?: number;
-    /** 1-based iteration counter, incremented on each re-enqueue. */
-    currentIteration?: number;
-    /** Links the grill-me task and all iteration tasks in the UI. */
-    sessionId?: string;
-    /** 1-based loop index for multi-loop Ralph sessions. */
-    loopIndex?: number;
-    /** Current stage of the Ralph session. */
-    phase?: 'grilling' | 'executing' | 'complete';
-    /** Optional multi-agent grilling setup. Honored only when the server feature flag is enabled. */
-    grill?: RalphGrillSetup;
-    /**
-     * Iteration tasks only: the user's answers to the previous
-     * RALPH_NEEDS_INPUT batch, rendered as a "Human answers" prompt block.
-     */
-    humanInput?: RalphHumanInput;
-    /**
-     * Present on final-check tasks only (AC-01/02). Identifies this as a
-     * read-only goal-gap checker task. When set, `enqueueRalphNextIteration`
-     * routes to the final-check orchestration path instead of the normal
-     * iteration continuation path.
-     */
-    finalCheck?: {
-        kind: 'goal-gap-check';
-        /** 1-based index of this check within the session. */
-        checkIndex: number;
-        /** Last iteration number of the loop that triggered this check. */
-        sourceIteration: number;
-        /** The loop index that triggered this check. */
-        loopIndex: number;
-    };
-    /**
-     * Present on PR-submit tasks only (ralph-submit-pr AC-02). Identifies this
-     * as a submit job attached to the session. When set,
-     * `enqueueRalphNextIteration` routes to the submit completion path instead
-     * of the normal iteration continuation path.
-     */
-    submit?: {
-        kind: 'submit-pr';
-        /** 1-based index of this submit within the session. */
-        submitIndex: number;
-    };
-}
-
 
 // ============================================================================
 // Payload Interfaces
@@ -668,44 +618,6 @@ export function isRalphFinalCheckRepairTurn(payload: Record<string, unknown>): b
     return finalCheck?.repairTurn === true;
 }
 
-// ============================================================================
-// Ralph Context Accessors (single source of truth)
-// ============================================================================
-
-/**
- * Resolves Ralph orchestration context from any task-or-process shape, or null.
- *
- * Precedence:
- *   1. `payload.context.ralph` (authoritative for live queue tasks)
- *   2. `metadata.ralph`        (denormalized projection on AIProcess history)
- *   3. `null`
- *
- * `payload.mode === 'ralph'` is intentionally NOT consulted — it is a routing
- * flag, not a context source.
- */
-export function getRalphContext(
-    source: { payload?: unknown; metadata?: unknown } | null | undefined,
-): RalphContext | null {
-    if (!source) return null;
-    const payload = source.payload as { context?: { ralph?: unknown } } | undefined;
-    const fromPayload = payload?.context?.ralph;
-    if (fromPayload && typeof fromPayload === 'object') {
-        return fromPayload as RalphContext;
-    }
-    const metadata = source.metadata as { ralph?: unknown } | undefined;
-    const fromMetadata = metadata?.ralph;
-    if (fromMetadata && typeof fromMetadata === 'object') {
-        return fromMetadata as RalphContext;
-    }
-    return null;
-}
-
-/** True iff the source carries any Ralph orchestration context (any phase). */
-export function isRalphTask(
-    source: { payload?: unknown; metadata?: unknown } | null | undefined,
-): boolean {
-    return getRalphContext(source) !== null;
-}
 
 export function getForEachContext(
     source: { payload?: unknown; metadata?: unknown } | null | undefined,

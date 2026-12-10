@@ -41,7 +41,6 @@ import type {
   ProcessGroupPinsResponse,
   ProcessGroupPinType,
   ProcessResumeCliResponse,
-  RalphGrillSetup,
   ProcessSearchQuery,
   ProcessSearchResponse,
   ProcessSummariesResponse,
@@ -52,6 +51,7 @@ import type {
   ChatPad,
   ChatPadUpdateRequest,
 } from '../contracts';
+import type { RalphGrillSetup } from '../ralph';
 import { ProcessSseClient } from '../realtime/sse';
 import type { CocRequestOptions, NormalizedCocClientOptions, ProcessStreamOptions, QueryPrimitive, RequestAdapter } from '../types';
 import { buildApiUrl, encodePathSegment } from '../url';

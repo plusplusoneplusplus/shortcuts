@@ -7,7 +7,7 @@ import { BottomSheet } from '../../../ui/BottomSheet';
 import { Dialog } from '../../../ui/Dialog';
 import { ConversationToolsDialog, type ConversationToolsDialogProps } from './ConversationToolsDialog';
 import { AdditionalInstructionsDialog, type AdditionalInstructionsTarget } from './AdditionalInstructionsDialog';
-import { getRalphContext } from '../../../../../../tasks/task-types';
+import { getRalphContext } from '@plusplusoneplusplus/coc-client';
 import { readCommitChatContext } from '@plusplusoneplusplus/coc-client';
 import { useSessionTurnPerformance } from '../hooks/useSessionTurnPerformance';
 import { CHAT_STYLE_LABELS, DEFAULT_CHAT_STYLE, isChatStyle } from '@plusplusoneplusplus/coc-client';

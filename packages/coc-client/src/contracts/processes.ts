@@ -290,33 +290,6 @@ export interface ProcessMessageResponse extends JsonObject, Partial<MessageSteer
   delivery?: 'steered' | 'queued';
 }
 
-export type RalphGrillDepth = 'light' | 'standard' | 'deep';
-export type RalphGrillAgentRole =
-  | 'product'
-  | 'ux'
-  | 'architecture-system'
-  | 'interaction'
-  | 'failure-edge-cases'
-  | 'quality-test'
-  | 'deduplication'
-  | 'provenance';
-export type RalphGrillAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
-export type RalphGrillEffortTier = 'very-low' | 'low' | 'medium' | 'high';
-
-export interface RalphGrillAgentModelSelection {
-  role: RalphGrillAgentRole;
-  provider?: RalphGrillAgentProvider;
-  model?: string;
-  reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh';
-  effortTier?: RalphGrillEffortTier;
-}
-
-export interface RalphGrillSetup {
-  enabled?: boolean;
-  depth?: RalphGrillDepth;
-  agents?: RalphGrillAgentModelSelection[];
-}
-
 export interface PendingProcessMessage {
   id: string;
   content: string;

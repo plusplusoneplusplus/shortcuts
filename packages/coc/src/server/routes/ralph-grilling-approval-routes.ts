@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isQueueProcessId, toTaskId, type ProcessStore } from '@plusplusoneplusplus/forge';
-import { getRalphContext } from '../tasks/task-types';
+import { getRalphContext } from '@plusplusoneplusplus/coc-client';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { RalphGrillingStore, isValidRalphGoal } from '../ralph/grilling-state';
 import { parseBody, sendError, sendJSON } from '../core/api-handler';

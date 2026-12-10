@@ -93,8 +93,8 @@ import {
 } from '../../utils/composerKeyboardShortcuts';
 import { RalphLaunchDialog } from '../../shared/RalphLaunchDialog';
 import type { ResolvedModalJobAiSelection } from '../../shared/ModalJobAiControls';
-import { buildRalphGrillingSubmission } from '../../../../../ralph/grilling-submission';
-import type { RalphGrillSetup } from '../../../../../ralph/grill-planning';
+import { buildRalphGrillingSubmission } from '@plusplusoneplusplus/coc-client';
+import type { RalphGrillSetup } from '@plusplusoneplusplus/coc-client';
 import { RalphGrillSetupPanel } from './RalphGrillSetupPanel';
 import { AttachedContextPreviews } from '../../ui/AttachedContextPreviews';
 import { formatAttachedContext, useAttachedContext } from './hooks/useAttachedContext';

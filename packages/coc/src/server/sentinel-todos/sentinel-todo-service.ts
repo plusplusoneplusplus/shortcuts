@@ -2,7 +2,8 @@ import { isQueueProcessId, toTaskId, type ProcessStore, type TaskQueueManager } 
 import { grillingResultJob, type DelegatedJob, type DelegatedJobStore } from '../delegation/delegated-job-store';
 import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-client';
 import { buildChatOpenLink, buildRalphSessionOpenLink } from '../servers/workspace-directory';
-import { getRalphContext, normalizeChatMode } from '../tasks/task-types';
+import { normalizeChatMode } from '../tasks/task-types';
+import { getRalphContext } from '@plusplusoneplusplus/coc-client';
 import { RalphSessionStore } from '../ralph/ralph-session-store';
 import type { SentinelTodoDependencyEvaluation, SentinelTodoDependencyReadiness, SentinelTodoTrackedAdmission } from '@plusplusoneplusplus/coc-client';
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';

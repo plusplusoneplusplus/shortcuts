@@ -23,7 +23,7 @@ import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { validateSessionContextAttachmentsForSend } from '../sessionContextDrop';
 import { useCommitContextOwner } from '../gitCommitContext';
 import type { MetaCommand } from '../slash-command-parser';
-import type { RalphGrillSetup } from '../../../../../../ralph/grill-planning';
+import type { RalphGrillSetup } from '@plusplusoneplusplus/coc-client';
 import { getSentinelTodoContextClient, resolveSentinelTodoContext } from '../sentinelTodoContext';
 import { SENTINEL_TODO_CONTEXT_DRAG_KIND } from '../sessionContextDrag';
 import { sentinelTodoOwnerKey, type SentinelTodoOwner } from '../../repo-detail/unified-right-panel/sentinelTodoPanelModel';
