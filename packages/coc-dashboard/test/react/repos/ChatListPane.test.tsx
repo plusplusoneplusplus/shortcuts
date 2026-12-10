@@ -1494,23 +1494,6 @@ describe('ChatListPane', () => {
 
     // ── Session context drag sources ────────────────────────────────────
     describe('Session context drag sources', () => {
-        it('does not expose session-context drag attributes while the feature flag is disabled', () => {
-            renderPane({
-                activeTab: 'chats',
-                workspaceId: 'ws-1',
-                history: [makeHistoryTask({
-                    id: 'proc-1',
-                    workspaceId: 'ws-1',
-                    title: 'Source Chat',
-                    startTime: Date.parse('2026-01-01T00:00:00Z'),
-                })],
-            });
-
-            const row = document.querySelector('[data-task-id="proc-1"]') as HTMLElement | null;
-            expect(row).toBeTruthy();
-            expect(row!.getAttribute('data-session-context-source')).toBeNull();
-            expect(row!.getAttribute('draggable')).not.toBe('true');
-        });
 
         it('sets a pointer-only safe drag payload for same-workspace chat rows when enabled', () => {
             mockSessionContextAttachmentsEnabled = true;
@@ -1679,20 +1662,6 @@ describe('ChatListPane', () => {
             expect(drainNewChatSeedContext()).toEqual([]);
         });
 
-        it('does not activate the drop target when the feature flag is off', () => {
-            mockSessionContextAttachmentsEnabled = false;
-            const onNewChat = vi.fn();
-            renderPane({ workspaceId: 'ws-1', onNewChat, history: [makeHistoryTask()] });
-            const btn = screen.getByTestId('toolbar-new-chat-btn');
-
-            const dataTransfer = makeDropDataTransfer(sessionPayload);
-            fireEvent.dragEnter(btn, { dataTransfer });
-            expect(btn.getAttribute('data-drop-active')).toBeNull();
-
-            fireEvent.drop(btn, { dataTransfer });
-            expect(onNewChat).not.toHaveBeenCalled();
-            expect(drainNewChatSeedContext()).toEqual([]);
-        });
     });
 
     // ── AC-02: chat-row multi-select drag bundles all selected chats ─────

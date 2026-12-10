@@ -22,7 +22,6 @@ import { ContextMenu } from '../../tasks/comments/ContextMenu';
 import type { ContextMenuItem } from '../../tasks/comments/ContextMenu';
 import { useCocClient } from '../../repos/cloneRouting';
 import { createWorkItemContextDragPayload, writePointerContextDragData } from '../chat/sessionContextDrag';
-import { isSessionContextAttachmentsEnabled } from '../../utils/config';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
 
 const PAGE_SIZE = 20;
@@ -107,7 +106,6 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
     const { searchInput, searchQuery, searchInputRef, containerRef, onSearchChange, onSearchClear } = useWorkItemSearch();
     const prevSearchRef = useRef(searchQuery);
     const loadingStatusesRef = useRef(new Set<string>());
-    const sessionContextDragEnabled = isSessionContextAttachmentsEnabled();
 
     // Context menu state
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number; item: WorkItemSummary } | null>(null);
@@ -387,9 +385,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
                             {!isCollapsed && (
                                 <div className="flex flex-col gap-1 pl-3">
                                     {group.map(item => {
-                                        const sessionContextPayload = sessionContextDragEnabled
-                                            ? createWorkItemContextDragPayload(item, { activeWorkspaceId: workspaceId })
-                                            : null;
+                                        const sessionContextPayload = createWorkItemContextDragPayload(item, { activeWorkspaceId: workspaceId });
                                         return (
                                             <Card
                                                 key={item.id}

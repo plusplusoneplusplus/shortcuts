@@ -751,7 +751,8 @@ function carriesOwnSnippet(payload: SessionContextAttachmentDragPayload): boolea
 
 export function validateSessionContextDrop(options: {
     payload: SessionContextAttachmentDragPayload | null;
-    featureEnabled: boolean;
+    /** Defaults on; a composer that opts out of context attachments passes false. */
+    featureEnabled?: boolean;
     activeWorkspaceId?: string | null;
     activeRoutingRef?: string | null;
     currentProcessId?: string | null;
@@ -759,7 +760,7 @@ export function validateSessionContextDrop(options: {
     canRetrieveConversations: boolean | null;
     sentinelTodoOwner?: SentinelTodoOwner | null;
 }): SessionContextDropValidation {
-    if (!options.featureEnabled) {
+    if (options.featureEnabled === false) {
         return { ok: false, error: 'Session context attachments are disabled.' };
     }
     if (!options.payload) {
@@ -815,7 +816,7 @@ export function validateSessionContextDrop(options: {
 }
 
 export function validateSessionContextAttachmentsForSend(options: {
-    featureEnabled: boolean;
+    featureEnabled?: boolean;
     activeWorkspaceId?: string | null;
     activeRoutingRef?: string | null;
     currentProcessId?: string | null;
@@ -831,7 +832,7 @@ export function validateSessionContextAttachmentsForSend(options: {
         if (error) return error;
     }
 
-    if (!options.featureEnabled) {
+    if (options.featureEnabled === false) {
         return 'Session context attachments are disabled.';
     }
     if (!options.activeWorkspaceId) {
@@ -889,7 +890,7 @@ function deriveRetrievalAvailable(config: LlmToolsConfig): boolean {
         && !disabled.includes('get_conversation');
 }
 
-export function useConversationRetrievalCapability(workspaceId: string | undefined, enabled: boolean): boolean | null {
+export function useConversationRetrievalCapability(workspaceId: string | undefined, enabled = true): boolean | null {
     // AC-07: read the LLM-tools config from the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
     const baseUrl = useCloneBaseUrl(workspaceId);

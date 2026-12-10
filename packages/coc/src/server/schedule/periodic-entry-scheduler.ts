@@ -2,9 +2,9 @@
  * Shared timer-arming lifecycle kernel for persisted periodic work. Crons and
  * triggers are both long-lived background automation surfaces that drive off the
  * same contract: load active entries, compute a `nextTickAt` delay, clamp overdue
- * entries to immediate execution, register with `ScheduleTimerRegistry`, disarm
- * individual timers, clear all timers on shutdown, and re-arm after persisting the
- * next tick. Centralizing that policy here keeps missed-run, overdue-run,
+ * entries to immediate execution, register a one-shot job with the shared
+ * `BackgroundScheduler`, disarm individual jobs, cancel this family on shutdown,
+ * and re-arm after persisting the next tick. Centralizing that policy here keeps missed-run, overdue-run,
  * shutdown, and restart behavior identical across the two features.
  *
  * Domain-specific concerns — tick execution, status transitions, expiration, and
@@ -13,7 +13,7 @@
  */
 
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import type { ScheduleTimerRegistry } from './schedule-timer-registry';
+import type { BackgroundScheduler } from './background-scheduler';
 
 /** Minimal contract every periodic entry must satisfy to be scheduled. */
 export interface PeriodicEntry {
@@ -26,14 +26,21 @@ export interface PeriodicEntry {
 }
 
 export interface PeriodicEntrySchedulerDeps<TEntry extends PeriodicEntry> {
-    /** Timer registry the scheduler arms/cancels/clears against. */
-    timerRegistry: ScheduleTimerRegistry;
+    /** Shared background scheduler; its clock is the scheduler's clock. */
+    scheduler: BackgroundScheduler;
+    /** Job id prefix for this family (e.g. `cron:`), so families sharing the scheduler never collide. */
+    idPrefix: string;
     /**
      * Fallback delay (ms) when an entry has no usable `nextTickAt` (fresh arm or
      * a corrupt timestamp). Crons use their fixed interval; triggers use the
      * event's poll cadence.
      */
     getFallbackIntervalMs: (entry: TEntry) => number;
+    /**
+     * Clock for `nextTickAt` math (delays and rescheduling). Defaults to the
+     * scheduler's clock; tests that pin domain time inject their own.
+     */
+    now?: () => number;
     /** Persist an entry after its `nextTickAt` is advanced (e.g. `store.update`). */
     persist: (entry: TEntry) => void;
     /**
@@ -44,8 +51,6 @@ export interface PeriodicEntrySchedulerDeps<TEntry extends PeriodicEntry> {
     onTick: (id: string) => void | Promise<void>;
     /** Label used in lifecycle log lines (e.g. `CronExecutor`). */
     logLabel: string;
-    /** Clock injection for deterministic tests. Defaults to `Date.now`. */
-    now?: () => number;
     /**
      * Optional domain cleanup run during `shutdownAll` after timers are cleared
      * (e.g. `CronExecutor` clears its in-flight set).
@@ -65,7 +70,7 @@ export class PeriodicEntryScheduler<TEntry extends PeriodicEntry> {
 
     constructor(deps: PeriodicEntrySchedulerDeps<TEntry>) {
         this.deps = deps;
-        this.now = deps.now ?? Date.now;
+        this.now = deps.now ?? (() => deps.scheduler.now());
         this.isActive = deps.isActive ?? (entry => entry.status === 'active');
     }
 
@@ -85,11 +90,22 @@ export class PeriodicEntryScheduler<TEntry extends PeriodicEntry> {
         return this.deps.getFallbackIntervalMs(entry);
     }
 
+    /** The scheduler job id for an entry. */
+    jobId(id: string): string {
+        return this.deps.idPrefix + id;
+    }
+
     /** Arm the timer for a single active entry (no-op for inactive entries). */
     arm(entry: TEntry): void {
         if (!this.isActive(entry)) return;
         const { id } = entry;
-        this.deps.timerRegistry.set(id, () => this.deps.onTick(id), this.delayFor(entry));
+        this.deps.scheduler.register({
+            id: this.jobId(id),
+            when: { after: this.delayFor(entry) },
+            run: () => this.deps.onTick(id),
+            // The domain handlers guard their own overlap (in-flight sets, status checks).
+            overlap: 'allow',
+        });
     }
 
     /**
@@ -103,7 +119,7 @@ export class PeriodicEntryScheduler<TEntry extends PeriodicEntry> {
 
     /** Cancel the timer for a single entry (does not mutate persisted state). */
     disarm(id: string): void {
-        this.deps.timerRegistry.cancel(id);
+        this.deps.scheduler.cancel(this.jobId(id));
     }
 
     /**
@@ -118,11 +134,11 @@ export class PeriodicEntryScheduler<TEntry extends PeriodicEntry> {
     }
 
     /**
-     * Clear every timer during shutdown without mutating persisted state, run
+     * Cancel this family's jobs during shutdown without mutating persisted state, run
      * optional domain cleanup, then log. Active entries re-arm on next startup.
      */
     shutdownAll(): void {
-        this.deps.timerRegistry.clear();
+        this.deps.scheduler.cancelPrefix(this.deps.idPrefix);
         this.deps.onShutdownCleanup?.();
         getLogger().info(LogCategory.AI, `[${this.deps.logLabel}] Disarmed active timer(s) for shutdown`);
     }

@@ -146,7 +146,7 @@ describe('Sentinel to-do context ownership and serialization', () => {
 
 
 describe('headless To-do message owner validation', () => {
-    const gates = { sentinelTodos: true, sessionContextAttachments: true };
+    const gates = { sentinelTodos: true };
     const prepare = (signal = new AbortController().signal) => resolveSentinelTodoMessageContext(
         captureSentinelTodoMessageTarget(owner, item.id), gates, signal,
     );
@@ -183,8 +183,7 @@ describe('headless To-do message owner validation', () => {
     });
 
     it.each([
-        { sentinelTodos: false, sessionContextAttachments: true },
-        { sentinelTodos: true, sessionContextAttachments: false },
+        { sentinelTodos: false },
     ])('fails closed with disabled gates %j', async disabled => {
         await expect(resolveSentinelTodoMessageContext(captureSentinelTodoMessageTarget(owner, item.id), disabled, new AbortController().signal)).rejects.toThrow(/enabled/);
         expect(getHealth).not.toHaveBeenCalled();
@@ -289,7 +288,7 @@ describe('headless To-do message owner validation', () => {
 });
 
 describe('headless Sentinel To-do message admission', () => {
-    const gates = { sentinelTodos: true, sessionContextAttachments: true };
+    const gates = { sentinelTodos: true };
     const signal = () => new AbortController().signal;
     const admission = () => createSentinelTodoMessageAdmission(captureSentinelTodoMessageTarget(owner, item.id));
     const rejected = (status: number) => new CocApiError({ status, statusText: 'Rejected', url: '/message', message: 'Queue rejected' });

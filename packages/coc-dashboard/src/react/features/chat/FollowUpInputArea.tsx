@@ -10,8 +10,9 @@ import { SentinelTargetInput } from './SentinelTargetInput';
 import type { RichTextInputHandle } from '../../shared/RichTextInput';
 import { SlashCommandMenu } from './SlashCommandMenu';
 import { ModelCommandMenu } from './ModelCommandMenu';
-import { RepoMentionMenu } from './RepoMentionMenu';
+import { RepoMentionMenu, repoMentionText } from './RepoMentionMenu';
 import { useRepoMentions } from './hooks/useRepoMentions';
+import { useRepoMentionEntries } from './hooks/useRepoMentionEntries';
 import { FileMentionMenu } from './FileMentionMenu';
 import { useFileMentions } from './hooks/useFileMentions';
 import { useFileMentionRepos } from './hooks/useFileMentionRepos';
@@ -59,7 +60,7 @@ import {
 } from '../../utils/composerKeyboardShortcuts';
 import type { AttachedContextItem } from './hooks/useAttachedContext';
 import type { ChatAttachment } from '../../types/attachments';
-import { getPrewarmDebounceMs, isForEachEnabled, isRalphEnabled, isSessionContextAttachmentsEnabled } from '../../utils/config';
+import { getPrewarmDebounceMs, isForEachEnabled, isRalphEnabled } from '../../utils/config';
 import { SENTINEL_TODO_CONTEXT_DRAG_KIND, type SessionContextAttachmentDragPayload } from './sessionContextDrag';
 import { resolveSentinelTodoContext, sentinelTodoContextScopeError } from './sentinelTodoContext';
 import { hasSentinelRefrainDrag, readSentinelRefrainDrag, resolveSentinelRefrainInstructions } from './sentinelRefrainDrop';
@@ -154,6 +155,7 @@ export interface FollowUpInputAreaProps {
     attachmentDestinationId?: string;
     currentProcessId?: string | null;
     sentinelTodoOwner?: SentinelTodoOwner | null;
+    /** Defaults on; pass false for composers that cannot attach session context. */
     sessionContextAttachmentsEnabled?: boolean;
     canRetrieveConversations?: boolean | null;
     task: any;
@@ -478,12 +480,14 @@ export function FollowUpInputArea({
     const repoMentionsEnabled = isRepoGroupWorkspaceId(activeWorkspaceId);
     const repoMentionBaseUrl = useResolveCloneBaseUrl()(activeWorkspaceId);
     const repoGroupMembers = useRepoGroupMembers(activeWorkspaceId ?? '', repoMentionBaseUrl, repoMentionsEnabled);
-    const repoMentions = useRepoMentions(repoGroupMembers, repoMentionsEnabled);
+    // Remote servers' repos follow the members, inserted as `#repo@server`.
+    const repoMentionEntries = useRepoMentionEntries(repoGroupMembers, activeWorkspaceId);
+    const repoMentions = useRepoMentions(repoMentionEntries, repoMentionsEnabled);
     // File-path mentions search every repo the chat can see — the group's live
     // members, or the single repo of a plain chat.
     const fileMentionRepos = useFileMentionRepos(activeWorkspaceId, repoGroupMembers);
     const fileMentions = useFileMentions(fileMentionRepos, !inputDisabled);
-    const sessionContextAttachmentsEnabled = sessionContextAttachmentsEnabledProp ?? isSessionContextAttachmentsEnabled();
+    const sessionContextAttachmentsEnabled = sessionContextAttachmentsEnabledProp ?? true;
     const localCanRetrieveConversations = useConversationRetrievalCapability(
         activeWorkspaceId,
         sessionContextAttachmentsEnabled && canRetrieveConversationsProp === undefined,
@@ -694,7 +698,7 @@ export function FollowUpInputArea({
                 const member = repoMentions.filteredMembers[repoMentions.highlightIndex];
                 if (member?.name) {
                     skipNextSyncRef.current = true;
-                    repoMentions.selectMember(member.name, followUpInput, setFollowUpInput, richTextRef);
+                    repoMentions.selectMember(repoMentionText(member), followUpInput, setFollowUpInput, richTextRef);
                 }
             }
             return;

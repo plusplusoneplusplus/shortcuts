@@ -122,8 +122,6 @@ export interface UseSendMessageOptions {
     sourceSelectionId?: string;
     /** Owner-qualified client draft identity, separate from the process id on the wire. */
     draftKey?: string;
-    /** Feature flag state for session-context attachments. Required before sending session pointers. */
-    sessionContextAttachmentsEnabled?: boolean;
     /** Conversation retrieval capability for the active workspace/provider mode. */
     conversationRetrievalAvailable?: boolean | null;
     sentinelTodoOwner?: SentinelTodoOwner | null;
@@ -203,7 +201,6 @@ export function useSendMessage({
     owningWorkspaceId: messageOwnerWorkspaceId,
     sourceSelectionId,
     draftKey = taskId,
-    sessionContextAttachmentsEnabled = false,
     conversationRetrievalAvailable,
     sentinelTodoOwner,
     ralphGrillSetup,
@@ -411,7 +408,6 @@ export function useSendMessage({
         const pastedContent = includeComposerContext ? (getPastedContent?.() ?? null) : null;
         let contextItems = includeComposerContext ? (getAttachedContext?.() ?? []) : [];
         const sessionContextSendError = validateSessionContextAttachmentsForSend({
-            featureEnabled: sessionContextAttachmentsEnabled,
             activeWorkspaceId: workspaceId,
             activeRoutingRef: commitContextOwner,
             currentProcessId: processId,
@@ -728,7 +724,7 @@ export function useSendMessage({
             queueDispatch({ type: 'SET_FOLLOW_UP_STREAMING', value: false, turnIndex: null });
             void refreshConversation(processId);
         }
-    }, [processId, taskId, draftKey, inputDisabled, sending, isActiveGeneration, selectedMode, images, archivedChatIds, unarchiveChat, modelOverride, providerOverride, activeProvider, buildMessageRequest, sessionContextAttachmentsEnabled, conversationRetrievalAvailable, workspaceId, messageOwnerWorkspaceId, commitContextOwner, compactConversation, compactionPending, scopedOwner, getMessageClient, sentinelTodoOwner, todoSendOwnerKey, targetCheck, browserAnnotationOwner]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [processId, taskId, draftKey, inputDisabled, sending, isActiveGeneration, selectedMode, images, archivedChatIds, unarchiveChat, modelOverride, providerOverride, activeProvider, buildMessageRequest, conversationRetrievalAvailable, workspaceId, messageOwnerWorkspaceId, commitContextOwner, compactConversation, compactionPending, scopedOwner, getMessageClient, sentinelTodoOwner, todoSendOwnerKey, targetCheck, browserAnnotationOwner]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete };
 }

@@ -146,6 +146,7 @@ vi.mock('../../../../../src/react/contexts/AppContext', () => ({
 }));
 vi.mock('../../../../../src/react/contexts/ReposContext', () => ({
     useRepos: () => ({ repos: [{ workspace: { id: 'ws-1', name: 'repo', rootPath: '/repo' } }], loading: false, fetchRepos: () => {}, unseenCounts: {} }),
+    useReposOptional: () => null,
 }));
 vi.mock('../../../../../src/react/utils/config', () => ({
     isComposerWordHintEnabled: () => false,

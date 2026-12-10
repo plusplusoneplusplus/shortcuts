@@ -9,7 +9,6 @@ import { ReviewContentSearchController } from './reviewContentSearchController';
 import { useCommitContextOwner } from '../../chat/gitCommitContext';
 import { createGitFileContextPayload } from '../../chat/gitFileContext';
 import { GIT_FILE_CONTEXT_DRAG_KIND } from '../../chat/sessionContextDrag';
-import { isSessionContextAttachmentsEnabled } from '../../../utils/config';
 import { useCloneBaseUrl } from '../../../repos/cloneRouting';
 import { resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { useUnifiedPanelHost } from '../../repo-detail/unified-right-panel/unifiedPanelHost';
@@ -81,7 +80,7 @@ function GitFileReviewContent({ identity, ...props }: Props & { identity: string
             const refs = props.source.fileContextRefs;
             const routingRef = sourceOwner === undefined ? props.source.routingTarget : sourceOwner;
             const ownerKnown = routingRef !== undefined || resolveCloneRoute(props.workspaceId).kind === 'local';
-            return isSessionContextAttachmentsEnabled() && ownerKnown && refs ? createGitFileContextPayload({
+            return ownerKnown && refs ? createGitFileContextPayload({
                 kind: GIT_FILE_CONTEXT_DRAG_KIND, version: 1, sourceWorkspaceId: props.workspaceId,
                 sourceRoutingRef: routingRef ?? null,
                 filePath: side === 'base' ? file.oldPath ?? file.path : file.path,

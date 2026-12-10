@@ -44,6 +44,7 @@ export function registerRemoteServerRoutes(
         sshConnector: options.sshConnector,
         getLocalBaseUrl: options.getLocalBaseUrl,
         requestTimeoutMs: options.requestTimeoutMs,
+        onRuntimeObserved: serverId => options.onTopologyChanged?.(serverId, 'connection'),
     });
     const transfer = new CherryPickTransferService({
         runtime,

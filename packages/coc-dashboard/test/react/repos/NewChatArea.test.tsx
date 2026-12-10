@@ -131,6 +131,7 @@ vi.mock('../../../src/react/contexts/ReposContext', () => ({
         fetchRepos: vi.fn(),
         unseenCounts: {},
     }),
+    useReposOptional: () => null,
 }));
 
 vi.mock('../../../src/react/utils/config', () => ({
@@ -1579,30 +1580,6 @@ describe('NewChatArea', () => {
             );
         });
 
-        it('blocks sending a previously attached session when the feature is disabled before submit', async () => {
-            mockSessionContextAttachmentsEnabled.value = true;
-            const { rerender } = render(<NewChatArea workspaceId="ws-1" />);
-            await waitFor(() => expect(mockGetLlmToolsConfig).toHaveBeenCalledWith('ws-1'));
-            await act(async () => {});
-
-            fireEvent.drop(screen.getByTestId('chat-input-stack'), {
-                dataTransfer: makeSessionDataTransfer(makeSessionPayload()),
-            });
-            expect(screen.getByTestId('attached-session-context-chip')).toBeTruthy();
-
-            mockSessionContextAttachmentsEnabled.value = false;
-            rerender(<NewChatArea workspaceId="ws-1" />);
-            fireEvent.change(screen.getByTestId('new-chat-input'), { target: { value: 'Use this context' } });
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('new-chat-send-btn'));
-            });
-
-            expect(mockEnqueueTask).not.toHaveBeenCalled();
-            expect(screen.getByTestId('new-chat-session-context-error').textContent).toBe(
-                'Session context attachments are disabled.',
-            );
-        });
     });
 
     describe('model command in new chat', () => {
@@ -2733,19 +2710,6 @@ describe('NewChatArea', () => {
             view.rerender(<NewChatArea workspaceId="ws-1" />);
             await screen.findByTestId('attached-file-selection-context-chip');
             expect(peekNewChatSeedContext()).toEqual([]);
-        });
-
-        it('does not consume seeds while attachments are disabled', async () => {
-            mockSessionContextAttachmentsEnabled.value = false;
-            const view = render(<NewChatArea workspaceId="ws-1" />);
-            const selection = fileSelection();
-            act(() => pushNewChatSeedContext([selection]));
-            expect(peekNewChatSeedContext()).toEqual([selection]);
-            expect(screen.queryByTestId('attached-file-selection-context-chip')).toBeNull();
-            mockSessionContextAttachmentsEnabled.value = true;
-            view.rerender(<NewChatArea workspaceId="ws-1" />);
-            await screen.findByTestId('attached-file-selection-context-chip');
-            expect(document.activeElement).toBe(screen.getByTestId('new-chat-input'));
         });
 
         it.each([

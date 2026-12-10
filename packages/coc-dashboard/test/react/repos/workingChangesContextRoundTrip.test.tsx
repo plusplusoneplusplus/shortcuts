@@ -271,12 +271,6 @@ describe.each(['all', 'flat', 'tree'] as const)('working changes %s → follow-u
             activeRoutingRef: route(WS), items: attached.items, canRetrieveConversations: false })).toContain('unavailable');
     });
 
-    it('keeps the producer behind the existing attachment gate', async () => {
-        flags.enabled = false;
-        await setup(view);
-        expect(rows(view)[0].getAttribute('draggable')).toBe('false');
-        expect(drag(rows(view)[0]).types).toEqual([]);
-    });
 });
 
 describe('unavailable working-change sources', () => {

@@ -123,6 +123,15 @@ describe('useMermaid', () => {
         });
     });
 
+    it('puts the toolbar inside the header so title and controls share one row', async () => {
+        const container = await renderDiagram();
+        const header = container.querySelector('.mermaid-header') as HTMLElement;
+        const toolbar = container.querySelector('.task-mermaid-toolbar') as HTMLElement;
+        expect(toolbar.parentElement).toBe(header);
+        expect(header.lastElementChild).toBe(toolbar);
+        expect(container.querySelectorAll('.task-mermaid-toolbar')).toHaveLength(1);
+    });
+
     it('renders width="100%" diagrams at their natural size, not the 300px fallback', async () => {
         viewportWidth = 2000;
         const container = await renderDiagram();

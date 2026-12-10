@@ -37,7 +37,6 @@ import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-client';
 import { mergeAutoProviderRoutingContext } from '../utils/providerSelection';
 import { AttachedContextPreviews } from '../ui/AttachedContextPreviews';
 import { formatAttachedContext, useAttachedContext } from '../features/chat/hooks/useAttachedContext';
-import { isSessionContextAttachmentsEnabled } from '../utils/config';
 import {
     dataTransferHasSessionContext,
     readSessionContextDropPayload,
@@ -149,11 +148,7 @@ export function EnqueueDialog() {
     const hasContextFiles = contextFiles.length > 0;
     const [promptCursorPos, setPromptCursorPos] = useState(0);
     const [attachedContextError, setAttachedContextError] = useState<string | null>(null);
-    const sessionContextAttachmentsEnabled = isSessionContextAttachmentsEnabled();
-    const canRetrieveConversations = useConversationRetrievalCapability(
-        workspaceId || undefined,
-        sessionContextAttachmentsEnabled,
-    );
+    const canRetrieveConversations = useConversationRetrievalCapability(workspaceId || undefined);
     const promptAutocompleteEnabled = usePromptAutocompleteEnabled();
     const autocomplete = usePromptAutocomplete({
         text: prompt,
@@ -325,7 +320,6 @@ export function EnqueueDialog() {
         const effectiveSkills = [...new Set([...selectedSkills, ...slashSkills])];
         const contextItems = attachedContext.getItems();
         const sessionContextSendError = validateSessionContextAttachmentsForSend({
-            featureEnabled: sessionContextAttachmentsEnabled,
             activeWorkspaceId: workspaceId || undefined,
             currentProcessId: null,
             items: contextItems,
@@ -522,7 +516,7 @@ export function EnqueueDialog() {
             queueDispatch({ type: 'CLOSE_DIALOG' });
         } catch { /* ignore */ }
         finally { setSubmitting(false); queueDispatch({ type: 'SET_TASK_SUBMITTING', value: false }); }
-    }, [prompt, model, workspaceId, folderPath, selectedSkills, images, contextFiles, isBulkMode, allWorkspaces, appState.onboardingProgress, updateOnboarding, queueDispatch, clearAttachments, attachedContext, persistSkill, slashCommands, isAskMode, isResolveMode, floatChat, queueState.dialogLaunchMode, queueState.dialogContextTaskName, queueState.dialogResolveContext, hooks, aiSelection.resolved, selectedTemplateId, sessionContextAttachmentsEnabled, canRetrieveConversations]);
+    }, [prompt, model, workspaceId, folderPath, selectedSkills, images, contextFiles, isBulkMode, allWorkspaces, appState.onboardingProgress, updateOnboarding, queueDispatch, clearAttachments, attachedContext, persistSkill, slashCommands, isAskMode, isResolveMode, floatChat, queueState.dialogLaunchMode, queueState.dialogContextTaskName, queueState.dialogResolveContext, hooks, aiSelection.resolved, selectedTemplateId, canRetrieveConversations]);
 
     const handleSlashSelect = useCallback((name: string) => {
         slashCommands.selectSkill(name, prompt, setPrompt, richTextRef);
@@ -582,10 +576,9 @@ export function EnqueueDialog() {
         e.preventDefault();
         e.stopPropagation();
         setIsDragOver(false);
-        if (sessionContextAttachmentsEnabled && dataTransferHasSessionContext(e.dataTransfer)) {
+        if (dataTransferHasSessionContext(e.dataTransfer)) {
             const validation = validateSessionContextDrop({
                 payload: readSessionContextDropPayload(e.dataTransfer),
-                featureEnabled: sessionContextAttachmentsEnabled,
                 activeWorkspaceId: workspaceId || null,
                 currentProcessId: null,
                 existingItems: attachedContext.getItems(),
@@ -602,7 +595,7 @@ export function EnqueueDialog() {
         if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
             addFromFileInput(e.dataTransfer.files);
         }
-    }, [addFromFileInput, sessionContextAttachmentsEnabled, workspaceId, attachedContext, canRetrieveConversations]);
+    }, [addFromFileInput, workspaceId, attachedContext, canRetrieveConversations]);
 
     // When the dialog opens (or templates finish loading while open),
     // pick the default tab: Templates if mode-filtered templates exist, else Advanced.

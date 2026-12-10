@@ -170,16 +170,6 @@ async function verifyPinCloseUnpinCycle(page: import('@playwright/test').Page, s
     await expect.poll(() => page.evaluate(key => localStorage.getItem(key), storageKey)).toBeNull();
 }
 
-async function enableSessionContextAttachments(serverUrl: string): Promise<void> {
-    const res = await request(`${serverUrl}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ 'features.sessionContextAttachments': true }),
-    });
-    if (res.status !== 200) {
-        throw new Error(`Failed to enable session context attachments: ${res.status} ${res.body}`);
-    }
-}
-
 /**
  * Playwright cannot start a real HTML5 drag from a synthetic mouse gesture, so
  * the drag payload is handed to the lens the same way the browser would.
@@ -314,7 +304,6 @@ test.describe('feature-flagged commit chat lens', () => {
 
         await seedWorkspace(serverUrl, workspaceId, 'Commit Chat Lens', repoDir);
         await enableCommitChatLensFeature(serverUrl);
-        await enableSessionContextAttachments(serverUrl);
         await seedProcess(serverUrl, `queue_${droppedTaskId}`, {
             workspaceId,
             type: 'chat',

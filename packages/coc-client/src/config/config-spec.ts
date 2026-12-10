@@ -904,15 +904,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-diff-engine-toggle-enabled',
             },
         }),
-        /** Drag/drop session-context attachments in chat composers. Disabled by default. */
-        sessionContextAttachments: bool({
-            default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'sessionContextAttachmentsEnabled',
-            ui: {
-                tab: 'chat', group: 'review', order: 30, label: 'Session context attachments', badge: 'experimental',
-                hint: 'Allow dragging existing same-workspace chat sessions into chat composers as pointer-only context. Enabled by default.',
-                testId: 'toggle-session-context-attachments-enabled',
-            },
-        }),
         /** Chat Pad sticky note and the `pad_set` LLM tool. Disabled by default. */
         chatPad: bool({
             default: false, runtime: 'live', runtimeFlag: 'chatPadEnabled',

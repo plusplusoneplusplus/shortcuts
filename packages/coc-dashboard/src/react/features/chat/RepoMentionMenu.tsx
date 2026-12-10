@@ -2,39 +2,79 @@
  * RepoMentionMenu — autocomplete dropdown for `#repo_name` mentions in a
  * repo-group chat composer.
  *
- * Purely a typing convenience: picking a row inserts the plain text
- * `#<name> ` into the prompt. Nothing about the message payload, routing, or
- * repo scoping changes — see `RepoMentionMenuProps.onSelect`.
+ * Lists the group's members first, then the repos of every online remote CoC
+ * server, one section per server. Picking a row inserts plain text: `#<name> `
+ * for a member, `#<name>@<server-slug> ` for a remote repo. The server resolves
+ * remote handles when the turn is dispatched (`remote-repo-refs.ts`) and tells
+ * the model which remote repos they name; nothing else about the message
+ * payload, routing, or repo scoping changes.
  *
  * Visual style and keyboard model mirror `ModelCommandMenu` so the three
  * composer popovers (`/`, model picker, `#`) read as one family.
  */
 
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { cn } from '../../ui/cn';
-import type { RepoGroupMember } from '../../repos/repoGroupService';
+
+/**
+ * One row of the `#` picker. A repo-group member as-is, or a remote server's
+ * repo, which also carries `remoteServer` (its display label) and `handle`
+ * (the text inserted after `#`).
+ */
+export interface RepoMentionEntry {
+    /** Member workspace id; the `remote:<serverId>:<id>` clone key for a remote repo. */
+    workspaceId: string;
+    /** Absent for a member whose workspace was removed; such rows are dropped. */
+    name?: string;
+    stale?: boolean;
+    description?: string;
+    /** Remote server display label; absent for group members. */
+    remoteServer?: string;
+    /** Text inserted after `#` when it differs from `name` (`name@server-slug`). */
+    handle?: string;
+}
 
 export interface RepoMentionMenuProps {
-    members: RepoGroupMember[];
-    onSelect: (name: string) => void;
+    members: RepoMentionEntry[];
+    /** Receives the text to insert after `#` (see {@link repoMentionText}). */
+    onSelect: (mention: string) => void;
     onDismiss: () => void;
     visible: boolean;
     highlightIndex: number;
 }
 
+/** The text a picked row inserts after `#`. */
+export function repoMentionText(entry: RepoMentionEntry): string {
+    return entry.handle ?? entry.name ?? '';
+}
+
 /**
- * Filter group members for the `#` picker.
- *
- * Case-insensitive substring match on the member `name`, matching how
- * `filterModels` treats the model list. Members whose workspace was removed
- * from the registry have no `name` and are dropped — there is nothing to
- * insert for them.
+ * Slug of a remote server label as it appears after `@` in a handle:
+ * lower-case, with every run of characters outside `[a-z0-9_.-]` collapsed to
+ * one `-`. Must match `remoteServerSlug` in the server's `remote-repo-refs.ts`,
+ * which resolves the handle at dispatch.
  */
-export function filterRepoMembers(members: RepoGroupMember[], prefix: string): RepoGroupMember[] {
+export function remoteServerSlug(serverLabel: string): string {
+    return serverLabel
+        .toLowerCase()
+        .replace(/[^a-z0-9_.-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'server';
+}
+
+/**
+ * Filter entries for the `#` picker.
+ *
+ * Case-insensitive substring match on the inserted text (`name`, or
+ * `name@server` for a remote repo, so typing the server narrows the list),
+ * matching how `filterModels` treats the model list. Members whose workspace
+ * was removed from the registry have no `name` and are dropped — there is
+ * nothing to insert for them.
+ */
+export function filterRepoMembers<T extends RepoMentionEntry>(members: T[], prefix: string): T[] {
     const named = members.filter(m => !!m.name);
     if (!prefix) return named;
     const lc = prefix.toLowerCase();
-    return named.filter(m => m.name!.toLowerCase().includes(lc));
+    return named.filter(m => repoMentionText(m).toLowerCase().includes(lc));
 }
 
 /** Repository glyph — a small folder/branch mark, matching the menu's 11px icons. */
@@ -103,26 +143,40 @@ export function RepoMentionMenu({
                 maxWidth: 480,
             }}
             role="listbox"
-            aria-label="Mention a repo in this project"
+            aria-label="Mention a repo"
             data-testid="repo-mention-menu"
         >
             {members.map((member, i) => {
                 const isHighlighted = i === highlightIndex;
+                // A header row before the first entry of each remote server.
+                // It is not a `data-menu-item`, so keyboard indices are unchanged.
+                const sectionHeader = member.remoteServer && members[i - 1]?.remoteServer !== member.remoteServer
+                    ? (
+                        <div
+                            className="px-2 pt-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#848484] dark:text-[#999] truncate"
+                            data-testid="repo-mention-remote-header"
+                        >
+                            Remote · {member.remoteServer}
+                        </div>
+                    )
+                    : null;
                 return (
+                    <Fragment key={member.workspaceId}>
+                    {sectionHeader}
                     <button
-                        key={member.workspaceId}
+                        type="button"
                         type="button"
                         role="option"
                         aria-selected={isHighlighted}
                         data-menu-item
-                        data-testid={`repo-mention-item-${member.name}`}
+                        data-testid={`repo-mention-item-${repoMentionText(member)}`}
                         className={cn(
                             'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] cursor-pointer transition-colors min-w-0',
                             isHighlighted
                                 ? 'bg-[#f3f3f3] dark:bg-[#2a2d2e] text-[#1e1e1e] dark:text-[#cccccc]'
                                 : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
                         )}
-                        onMouseDown={e => { e.preventDefault(); onSelect(member.name!); }}
+                        onMouseDown={e => { e.preventDefault(); onSelect(repoMentionText(member)); }}
                     >
                         <RepoIcon className="text-[#848484] dark:text-[#999]" />
                         <span className="font-medium leading-tight truncate">{member.name}</span>
@@ -136,12 +190,21 @@ export function RepoMentionMenu({
                                 stale
                             </span>
                         )}
+                        {member.remoteServer && (
+                            <span
+                                className="text-[10px] text-[#848484] dark:text-[#999] truncate min-w-0"
+                                data-testid="repo-mention-remote"
+                            >
+                                @{member.remoteServer}
+                            </span>
+                        )}
                         {member.description && (
                             <span className="text-[10px] text-[#848484] dark:text-[#999] truncate min-w-0">
                                 {member.description}
                             </span>
                         )}
                     </button>
+                    </Fragment>
                 );
             })}
         </div>

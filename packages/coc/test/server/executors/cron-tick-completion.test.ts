@@ -27,6 +27,7 @@ import type { CronExecutorDeps } from '../../../src/server/cron/cron-executor';
 import type { CronEntry, CronChangeEvent } from '../../../src/server/cron/cron-types';
 import { MAX_CONSECUTIVE_FAILURES } from '../../../src/server/cron/cron-types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
+import { createSchedulerStub } from '../../helpers/background-scheduler-stub';
 
 // ============================================================================
 // Mocks
@@ -205,16 +206,8 @@ function createCronHarness() {
     const db = new Database(':memory:');
     const cronStore = new CronStore(db);
 
-    const timers = new Map<string, () => void>();
-    const timerRegistry = {
-        set: vi.fn((id: string, callback: () => void, _delayMs: number) => {
-            timers.set(id, callback);
-            return { wasCapped: false };
-        }),
-        cancel: vi.fn((id: string) => { timers.delete(id); }),
-        has: vi.fn((id: string) => timers.has(id)),
-        clear: vi.fn(() => timers.clear()),
-    };
+    const jobs = createSchedulerStub('cron:');
+    const timers = jobs._timers;
 
     const queueManager = {
         getTask: vi.fn(() => undefined),
@@ -232,7 +225,7 @@ function createCronHarness() {
     const deps: CronExecutorDeps = {
         store: cronStore,
         processStore,
-        timerRegistry: timerRegistry as any,
+        scheduler: jobs.scheduler,
         queueManager,
         emit: (event: CronChangeEvent) => events.push(event),
         resolveWorkspaceId: async () => 'ws-e2e',
@@ -240,7 +233,7 @@ function createCronHarness() {
 
     const executor = new CronExecutor(deps);
 
-    return { cronStore, timerRegistry, queueManager, executor, events, timers, db };
+    return { cronStore, jobs, queueManager, executor, events, timers, db };
 }
 
 describe('CronExecutor + ProcessLifecycleRunner — successful tick re-arms the cron', () => {
@@ -263,10 +256,10 @@ describe('CronExecutor + ProcessLifecycleRunner — successful tick re-arms the 
         const cron = makeCron({ id: 'cron_e2e', processId: 'queue_proc_abc', tickCount: 5 });
         harness.cronStore.insert(cron);
         harness.executor.armTimer(cron);
-        expect(harness.timerRegistry.set).toHaveBeenCalledTimes(1);
+        expect(harness.jobs.set).toHaveBeenCalledTimes(1);
 
         // Fire the timer — this enqueues a follow-up and marks the cron in-flight.
-        const fire = harness.timers.get('cron_e2e');
+        const fire = harness.timers.get('cron_e2e')?.callback;
         expect(fire).toBeDefined();
         await fire!();
         expect(harness.executor.isInflight('queue_proc_abc')).toBe(true);
@@ -291,7 +284,7 @@ describe('CronExecutor + ProcessLifecycleRunner — successful tick re-arms the 
         expect(new Date(updated.lastTickAt!).getTime()).toBeGreaterThanOrEqual(beforeTick);
         expect(updated.nextTickAt).toBeTruthy();
         // Timer was set once for the initial arm + once after completion
-        expect(harness.timerRegistry.set).toHaveBeenCalledTimes(2);
+        expect(harness.jobs.set).toHaveBeenCalledTimes(2);
         expect(harness.timers.has('cron_e2e')).toBe(true);
     });
 
@@ -299,7 +292,7 @@ describe('CronExecutor + ProcessLifecycleRunner — successful tick re-arms the 
         const cron = makeCron({ id: 'cron_e2e_fail', processId: 'queue_proc_abc', consecutiveFailures: 0 });
         harness.cronStore.insert(cron);
         harness.executor.armTimer(cron);
-        const fire = harness.timers.get('cron_e2e_fail');
+        const fire = harness.timers.get('cron_e2e_fail')?.callback;
         await fire!();
 
         const task = makeFollowUpTask({ source: 'cron', cronId: 'cron_e2e_fail' });
@@ -325,7 +318,7 @@ describe('CronExecutor + ProcessLifecycleRunner — successful tick re-arms the 
         });
         harness.cronStore.insert(cron);
         harness.executor.armTimer(cron);
-        const fire = harness.timers.get('cron_e2e_pause');
+        const fire = harness.timers.get('cron_e2e_pause')?.callback;
         await fire!();
 
         const task = makeFollowUpTask({ source: 'cron', cronId: 'cron_e2e_pause' });

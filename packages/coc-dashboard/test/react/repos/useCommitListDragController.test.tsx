@@ -58,7 +58,6 @@ const setup = (over: Partial<Parameters<typeof useCommitListDragController>[0]> 
     const hook = renderHook(() => useCommitListDragController({
         commits: COMMITS,
         unpushedCount: 2,
-        sessionContextDragEnabled: true,
         workspaceId: 'ws-1',
         onReorder,
         ...over,
@@ -72,11 +71,6 @@ describe('buildContextPayload', () => {
     it('builds a payload when context drag is enabled and a workspace is known', () => {
         const { result } = setup();
         expect(result.current.buildContextPayload(A)).toMatchObject({ commitHash: A.hash });
-    });
-
-    it('returns null when the feature is disabled', () => {
-        const { result } = setup({ sessionContextDragEnabled: false });
-        expect(result.current.buildContextPayload(A)).toBeNull();
     });
 
     it('returns null when there is no workspace', () => {

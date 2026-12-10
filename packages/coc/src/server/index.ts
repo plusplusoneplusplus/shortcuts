@@ -46,6 +46,7 @@ import { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID } from './workspaces/global-
 import { ensureMyWorkWorkspace, seedMyWorkDefaultNotes } from './workspaces/my-work-workspace';
 import { ensureMyLifeWorkspace, seedMyLifeDefaultNotes } from './workspaces/my-life-workspace';
 import { createScheduleInfrastructure } from './infrastructure/schedule-infrastructure';
+import { BackgroundScheduler } from './schedule/background-scheduler';
 import { createCronInfrastructure } from './infrastructure/cron-infrastructure';
 import { createTurnPerformanceInfrastructure } from './infrastructure/turn-performance-infrastructure';
 import { ConversationToolInventoryStore } from './storage/conversation-tool-inventory-store';
@@ -132,6 +133,7 @@ interface CloseHandlerDeps {
     turnPerformanceInfraDispose?: () => void;
     triggerManager?: { shutdownAll(): void };
     triggerInfraDispose?: () => void;
+    backgroundScheduler: { shutdown(): Promise<void> };
     mcpOauthDispose?: () => void;
     teamsMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose?(): void };
     teamsIc3OwnCommands?: { dispose(): Promise<void> };
@@ -179,6 +181,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.turnPerformanceInfraDispose?.();
         deps.triggerManager?.shutdownAll();
         deps.triggerInfraDispose?.();
+        await deps.backgroundScheduler.shutdown();
         deps.mcpOauthDispose?.();
         await (deps.teamsMessagingManager?.disconnectForShutdown?.() ?? deps.teamsMessagingManager?.disconnect());
         deps.teamsMessagingManager?.dispose?.();
@@ -314,6 +317,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let languageServerInfra: import('./infrastructure/language-server-infrastructure').LanguageServerInfrastructure | undefined;
 
     // Forward declaration — cron infra is created after queue infra
+    // One owner for server-side background timers (cron and trigger ticks so far).
+    const backgroundScheduler = new BackgroundScheduler();
     let cronInfra: CronInfrastructure | undefined;
 
     // Forward declaration — trigger infra is created after queue infra
@@ -650,6 +655,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     if (cronEnabled) {
         cronInfra = await createCronInfrastructure({
             dataDir,
+            scheduler: backgroundScheduler,
             queueFacade,
             store,
             emit: (event) => {
@@ -691,6 +697,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // wiring; re-arms active triggers on startup.
     triggerInfra = await createTriggerInfrastructure({
         dataDir,
+        scheduler: backgroundScheduler,
         getPrOutcomeEnabled: () => runtimeConfigService.config.features.sentinelPrOutcomeWake === true,
         getDateTimeEnabled: () => runtimeConfigService.config.features.sentinelTodoDateTimeTriggers === true,
         queueFacade,
@@ -1125,8 +1132,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         );
     }
     try {
-        void remoteServerConnector.connectConfigured(remoteServerStore.list());
-        void remoteServerSshConnector.connectConfigured(remoteServerStore.list());
+        // Once the startup connections settle, probe each online server so its
+        // destination identity is cached and dashboards are told about it;
+        // identity-qualified chat links cannot resolve against a server whose
+        // identity the dashboard never observed.
+        void Promise.allSettled([
+            remoteServerConnector.connectConfigured(remoteServerStore.list()),
+            remoteServerSshConnector.connectConfigured(remoteServerStore.list()),
+        ]).then(() => remoteServerRuntime.list()).catch(() => { /* best-effort probe */ });
     } catch (error) {
         process.stderr.write(`[servers] Failed to start remote server connectors: ${error instanceof Error ? error.message : String(error)}\n`);
     }
@@ -1212,6 +1225,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             turnPerformanceInfraDispose: turnPerformanceInfra?.dispose,
             triggerManager: triggerInfra?.triggerManager,
             triggerInfraDispose: triggerInfra?.dispose,
+            backgroundScheduler,
             mcpOauthDispose: mcpOauthInfra?.dispose,
             teamsMessagingManager,
             teamsIc3OwnCommands, teamsReactions,
