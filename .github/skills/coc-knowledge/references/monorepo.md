@@ -13,7 +13,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `coc/` | CLI, HTTP server, dashboard and runtime composition; [server](server-architecture.md), [SPA](spa/shell.md) |
 | `coccontainer/` | Messaging-integrated server and native agent/message stores |
 | `coc-desktop/` | Private Electron host embedding CoC/CoCContainer servers |
-| `devtunnel/` | Private, Electron-free Dev Tunnels host management (CLI reconcile, host lifecycle/reconnect, preference store, launch gate) used by `coc-desktop`; [devtunnel](../../../../packages/devtunnel/AGENTS.md) |
+| `devtunnel/` | Private, Electron-free Dev Tunnels host management (CLI reconcile, host lifecycle/reconnect, preference store, launch gate) used by `coc-desktop`. Git submodule of `plusplusoneplusplus/devtunnel-manager` (change it there, then bump here); [devtunnel](../../../../packages/devtunnel/AGENTS.md) |
 | `coc-client/` | Node/browser REST and realtime client, plus browser-safe rules shared by server and dashboard; [clone routing](spa/clone-routing.md) |
 | `coc-mobile/` | Expo iOS/Android app wrapping the dashboard in a WebView via its Dev Tunnel URL; outside root workspaces and CI; [mobile rules](../../../../packages/coc-mobile/AGENTS.md) |
 | `coc-workflow/` | DAG compiler/executor, scheduling and portable Ralph contracts; [workflow engine](workflow-engine.md) |
@@ -24,15 +24,15 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `coc-connector/` | CoC/forge-independent messaging facade using native contract types and Teams Azure CLI auth; `/teams` and lazy `/whatsapp` exports; [connector contracts](../../../../packages/coc-connector/AGENTS.md) |
 | `tiptap-kit/`, `tiptap-react/`, `tiptap-embeds/` | Publishable, CoC-independent Tiptap editor packages; [Tiptap packages](spa/notes.md#tiptap-packages) |
 
-### Tiptap source submodules
+### Source submodules
 
-`packages/tiptap-kit`, `packages/tiptap-react` and `packages/tiptap-embeds` are
-Git submodules pinned to commits in their standalone repositories. They remain
+`packages/tiptap-kit`, `packages/tiptap-react`, `packages/tiptap-embeds` and
+`packages/devtunnel` (repo `devtunnel-manager`) are Git submodules pinned to commits in their standalone repositories. They remain
 npm workspaces: initialize with `git submodule update --init --recursive` before
 installing dependencies or building, including Docker builds. CI checkouts fetch
 submodules recursively. Commit library changes upstream before recording the
 updated pointer in shortcuts. Their releases are owned by the standalone repos;
-shortcuts Changesets ignores these three packages.
+shortcuts Changesets ignores the three tiptap packages (devtunnel is private).
 
 ### Node package dependencies
 

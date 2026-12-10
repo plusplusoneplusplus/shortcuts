@@ -7,3 +7,6 @@
 [submodule "packages/tiptap-embeds"]
 	path = packages/tiptap-embeds
 	url = https://github.com/plusplusoneplusplus/tiptap-embeds.git
+[submodule "packages/devtunnel"]
+	path = packages/devtunnel
+	url = https://github.com/plusplusoneplusplus/devtunnel-manager.git

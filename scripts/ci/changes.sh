@@ -35,7 +35,7 @@ if [ "${1:-}" = pull_request ]; then
     files="$(cat)"
     coc_test_macos=false
     code="$(grep -vE '\.md$' <<<"$files" || true)"
-    if ! grep -qE '^(packages/coc-native/|packages/coc-desktop/|packages/devtunnel/|\.github/workflows/ci\.yml$)' <<<"$code"; then
+    if ! grep -qE '^(packages/coc-native/|packages/coc-desktop/|packages/devtunnel(/|$)|\.github/workflows/ci\.yml$)' <<<"$code"; then
         macos=false
     fi
     if [ -n "$files" ] && ! grep -qvE '(\.md$|^docs/)' <<<"$files"; then

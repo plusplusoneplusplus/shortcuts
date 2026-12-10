@@ -32,7 +32,7 @@ test("a pull request outside the native and desktop packages skips macOS", () =>
 });
 
 test("native, desktop and workflow changes run macOS, but leave the coc-test shards to main", () => {
-    for (const file of ["packages/coc-native/rust/core/src/lib.rs", "packages/coc-desktop/src/main.ts", "packages/devtunnel/src/host.ts", ".github/workflows/ci.yml"]) {
+    for (const file of ["packages/coc-native/rust/core/src/lib.rs", "packages/coc-desktop/src/main.ts", "packages/devtunnel/src/host.ts", "packages/devtunnel", ".github/workflows/ci.yml"]) {
         const { deps_changed: _deps, full: _full, ...platforms } = decide("pull_request", ["packages/coc/src/a.ts", file]);
         assert.deepEqual(platforms, { exclude: "[]", coc_test_exclude: file === ".github/workflows/ci.yml" || file.startsWith("packages/coc-") ? MACOS : MACOS_WINDOWS, docs_only: "false" }, file);
     }
