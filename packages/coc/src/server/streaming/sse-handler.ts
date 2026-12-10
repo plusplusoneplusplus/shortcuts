@@ -196,13 +196,10 @@ export async function handleProcessStream(
     warmBridge: WarmStatusBridge = warmStatusBridge,
     backgroundTasks: BackgroundTasksRegistry = backgroundTasksRegistry,
     botManagedConversationsEnabled: () => boolean = () => false,
-    chatHistoryPagingEnabled: () => boolean = () => false,
 ): Promise<void> {
     // Parse workspaceId hint from the query string for direct-path lookup
     const parsed = new URL(req.url ?? '/', 'http://x');
-    const pagingEnabled = chatHistoryPagingEnabled();
-    const wsId = parsed.searchParams.get('workspace')
-        ?? (pagingEnabled ? parsed.searchParams.get('workspaceId') : null) ?? undefined;
+    const wsId = parsed.searchParams.get('workspace') ?? parsed.searchParams.get('workspaceId') ?? undefined;
     // Warm-only mode: the SPA opens this lightweight stream purely to receive
     // `warm_status` pushes (AC-02). Unlike the main stream it skips the
     // conversation replay and stays open for completed/failed/cancelled
@@ -212,8 +209,8 @@ export async function handleProcessStream(
     const requestedWarmProvider = asProviderId(parsed.searchParams.get('provider'));
 
     // 1. Look up the process — 404 if not found
-    let history = pagingEnabled ? await store.getProcessHistory(processId, wsId, { limit: PAGE_TURNS }) : undefined;
-    let process = pagingEnabled ? history?.process : await store.getProcess(processId, wsId);
+    let history = await store.getProcessHistory(processId, wsId, { limit: PAGE_TURNS });
+    let process = history?.process;
     if (!process || (wsId !== undefined && process.metadata?.workspaceId !== wsId)) {
         getServerLogger().warn({ processId }, 'SSE: process not found');
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -234,8 +231,8 @@ export async function handleProcessStream(
     // 3. For running processes, flush buffered content before replay
     if ((process.status === 'running') && store.requestFlush) {
         await store.requestFlush(processId);
-        history = pagingEnabled ? await store.getProcessHistory(processId, wsId, { limit: PAGE_TURNS }) : undefined;
-        const refreshed = pagingEnabled ? history?.process : await store.getProcess(processId, wsId);
+        history = await store.getProcessHistory(processId, wsId, { limit: PAGE_TURNS });
+        const refreshed = history?.process;
         if (refreshed && (wsId === undefined || refreshed.metadata?.workspaceId === wsId)) {
             process = refreshed;
         } else {

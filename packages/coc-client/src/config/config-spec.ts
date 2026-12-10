@@ -1402,15 +1402,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-chat-provider-switching-enabled',
             },
         }),
-        /** Load chat history in turn-count pages. Enabled by default. */
-        chatHistoryPaging: bool({
-            default: true, runtime: 'live', runtimeFlag: 'chatHistoryPagingEnabled',
-            ui: {
-                tab: 'chat', group: 'aiModes', order: 47, label: 'Chat history paging', badge: 'experimental',
-                hint: 'Open chats on the latest turns and load earlier messages automatically when scrolling up. Enabled by default.',
-                testId: 'toggle-chat-history-paging-enabled',
-            },
-        }),
         /** Compact delegated-result cards in chat. Presentation only, disabled by default. */
         sentinelResultCards: bool({
             default: true, runtime: 'live', runtimeFlag: 'sentinelResultCardsEnabled',
