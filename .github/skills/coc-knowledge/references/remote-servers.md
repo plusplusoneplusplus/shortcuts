@@ -202,5 +202,5 @@ Core connector classes and types live in `@plusplusoneplusplus/forge/connectors`
 - `packages/coc/src/server/servers/workspace-directory.ts` — local + remote repo listing, remote chat start, and remote recent-chat listing (`listRemoteChats`) for the `list_workspaces` / `send_to_conversation` LLM tools (see [llm-tools.md](llm-tools.md)) and messaging `list remotes` / `list topics <n.m|name@server>`.
 - `packages/coc/src/server/servers/remote-server-routes.ts` — thin HTTP adapter over those services.
 - `packages/coc-client/src/domains/servers.ts` — typed client methods.
-- `packages/coc/src/server/spa/client/react/features/servers/` — dashboard UI.
+- `packages/coc-dashboard/src/react/features/servers/` — dashboard UI.
 - `packages/coccontainer/src/proxy/ssh-bridge.ts` — container SSH bridge over forge's `SshConnector`.

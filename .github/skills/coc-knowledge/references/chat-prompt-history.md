@@ -48,5 +48,5 @@ The feature is on by default and has no preferences. The 60 s cache TTL and 50-i
 - `packages/forge/src/sqlite-process-store.ts` — `UNION ALL` of initial prompts and user follow-up turns; archive filter and dedup
 - `packages/coc/src/server/processes/prompt-history-handler.ts` — `GET /api/prompt-history`
 - `packages/coc-client/src/domains/prompt-history.ts` — typed client
-- `.../spa/client/react/hooks/useChatPromptHistory.ts` — lazy fetch, 60 s cache, draft preservation, edit-exits-history, edge-cursor gating
-- `.../spa/client/react/queue/EnqueueDialog.tsx`, `.../features/chat/NewChatArea.tsx`, `.../features/chat/FollowUpInputArea.tsx`
+- `.../coc-dashboard/src/react/hooks/useChatPromptHistory.ts` — lazy fetch, 60 s cache, draft preservation, edit-exits-history, edge-cursor gating
+- `.../coc-dashboard/src/react/queue/EnqueueDialog.tsx`, `.../features/chat/NewChatArea.tsx`, `.../features/chat/FollowUpInputArea.tsx`

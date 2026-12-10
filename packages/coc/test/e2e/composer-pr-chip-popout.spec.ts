@@ -3,7 +3,7 @@
  * WITHOUT `?workspace=`.
  *
  * Mode: mock-e2e (Playwright + real server, PR provider calls mocked)
- * Source: packages/coc/src/server/spa/client/react/utils/resolveChatWorkspaceId.ts
+ * Source: packages/coc-dashboard/src/react/utils/resolveChatWorkspaceId.ts
  *
  * `buildChatPopOutUrl` omits `?workspace=` when the caller has no id, so
  * `PopOutChatShell` mounts `ChatDetail` with `workspaceId={undefined}`. The chat

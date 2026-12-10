@@ -41,8 +41,8 @@ ScheduleTimerRegistry (schedule/schedule-timer-registry.ts)
 | `packages/coc/src/server/cron/enqueue-wakeup.ts` | `createEnqueueWakeup` command — persists a pending record, then arms it |
 | `packages/coc/src/server/llm-tools/cron-tools.ts` | LLM tool factories (`cron`, `scheduleWakeup`), `parseDuration()` |
 | `packages/forge/resources/bundled-skills/cron/SKILL.md` | Bundled `/cron` skill — interval parsing, mode selection, user confirmation |
-| `.../spa/client/react/features/chat/CronBadge.tsx` | Header badge: non-cancelled cron count |
-| `.../spa/client/react/features/chat/CronManagementPanel.tsx` | List/pause/resume/cancel panel |
+| `.../coc-dashboard/src/react/features/chat/CronBadge.tsx` | Header badge: non-cancelled cron count |
+| `.../coc-dashboard/src/react/features/chat/CronManagementPanel.tsx` | List/pause/resume/cancel panel |
 
 ## Data Model
 

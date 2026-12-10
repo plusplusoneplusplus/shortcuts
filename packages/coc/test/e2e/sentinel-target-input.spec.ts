@@ -12,8 +12,8 @@ test.beforeAll(async () => {
         stdin: { resolveDir: root, loader: 'tsx', contents: `
             import React, { useState, useRef } from 'react';
             import { createRoot } from 'react-dom/client';
-            import { SentinelTargetInput } from './src/server/spa/client/react/features/chat/SentinelTargetInput';
-            import { publishDashboardTopology } from './src/server/spa/client/react/shared/dashboard-discovery/topology';
+            import { SentinelTargetInput } from '../coc-dashboard/src/react/features/chat/SentinelTargetInput';
+            import { publishDashboardTopology } from '../coc-dashboard/src/react/shared/dashboard-discovery/topology';
             window.__DASHBOARD_CONFIG__ = { apiBasePath: '/api', features: { sentinelTargetAutocompleteEnabled: true } };
             publishDashboardTopology('ws', [{ id: 'ws', name: 'shortcuts' }, { id: 'group-tools', name: 'Tools', virtual: true },
                 { id: 'ws', name: 'shortcuts', baseUrl: 'https://arm.test', remote: { serverId: 'alias', serverIdentity: 'arm-durable', serverLabel: 'ubuntu-arm', serverKind: 'url', baseUrl: 'https://arm.test', connection: 'online', offline: false } }], 'local-durable');
@@ -31,7 +31,7 @@ test.beforeAll(async () => {
         bundle: true, write: false, jsx: 'automatic', format: 'iife', define: { 'process.env.NODE_ENV': '"test"' },
     });
     javascript = result.outputFiles[0].text;
-    css = await readFile(path.join(root, 'src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.join(root, '../coc-dashboard/dist/bundle.css'), 'utf8');
 });
 test.beforeEach(async ({ page }) => {
     await page.route('**/*', async route => {

@@ -19,14 +19,14 @@ const payload = {
 const rawJson = `  ${JSON.stringify(payload, null, 2)}\n`;
 
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
     const result = await build({
         stdin: {
             resolveDir: process.cwd(), loader: 'tsx', contents: `
                 import React from 'react';
                 import { createRoot } from 'react-dom/client';
-                import { SentinelResultCard } from './src/server/spa/client/react/features/chat/conversation/SentinelResultCard';
-                import { parseSentinelResult } from './src/server/spa/client/react/features/chat/conversation/sentinelResult';
+                import { SentinelResultCard } from '../coc-dashboard/src/react/features/chat/conversation/SentinelResultCard';
+                import { parseSentinelResult } from '../coc-dashboard/src/react/features/chat/conversation/sentinelResult';
                 import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
                 const rawJson = ${JSON.stringify(rawJson)};
                 const content = SENTINEL_JOB_REVIEW_PREFIX + '\\n' + rawJson;

@@ -7,7 +7,7 @@
 //   dist-or-src           `@plusplusoneplusplus/<pkg>/dist/...` or `/src/...`
 //   unexported-subpath    a subpath the target package does not list in `exports`
 //   relative-cross-package a relative path that leaves its own package
-//   spa-imports-server    dashboard client code reaching into coc server folders
+//   spa-imports-server    dashboard source (coc-dashboard/src) reaching outside src/
 //   spa-node-package      dashboard client code importing a Node-side package
 //   cross-package-reexport a library package re-exporting another package's API
 //
@@ -27,10 +27,10 @@ const SOURCE_EXT = /\.(?:[cm]?[jt]s|tsx|jsx)$/;
 const BUILD_OUTPUT = /^(?:dist|src|out|lib|build)(?:\/|$)/;
 
 // Applications may re-export what they consume; libraries must not.
-const APP_PACKAGES = new Set(['coc', 'coccontainer', 'coc-desktop']);
+const APP_PACKAGES = new Set(['coc', 'coc-dashboard', 'coccontainer', 'coc-desktop']);
 
 // Dashboard client code may depend only on these packages.
-const SPA_CLIENT_DIR = 'packages/coc/src/server/spa/client/';
+const SPA_CLIENT_DIR = 'packages/coc-dashboard/src/';
 const SPA_ALLOWED_PACKAGES = new Set(['coc-client', 'tiptap-kit', 'tiptap-react', 'tiptap-embeds', 'monaco-kit']);
 // Browser-safe entry points of otherwise Node-side packages.
 const SPA_ALLOWED_SPECIFIERS = new Set(['@plusplusoneplusplus/coc-core/platform/path-utils']);

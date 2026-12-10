@@ -30,15 +30,15 @@ const captured: ConversationToolInventoryResponse = {
 let script: string;
 let css: string;
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
     const result = await build({
         stdin: {
             resolveDir: process.cwd(), loader: 'tsx', contents: `
                 import React from 'react';
                 import { createRoot } from 'react-dom/client';
-                import { ConversationMetadataPopover } from './src/server/spa/client/react/features/chat/conversation/ConversationMetadataPopover';
-                import { useToolInventoryUpdates } from './src/server/spa/client/react/features/chat/hooks/useToolInventoryUpdates';
-                import { getCocClientFor } from './src/server/spa/client/react/api/cocClient';
+                import { ConversationMetadataPopover } from '../coc-dashboard/src/react/features/chat/conversation/ConversationMetadataPopover';
+                import { useToolInventoryUpdates } from '../coc-dashboard/src/react/features/chat/hooks/useToolInventoryUpdates';
+                import { getCocClientFor } from '../coc-dashboard/src/react/api/cocClient';
                 const client = getCocClientFor(${JSON.stringify(owner)});
                 function Fixture() {
                     const refreshKey = useToolInventoryUpdates(${JSON.stringify(owner)}, ${JSON.stringify(workspaceId)}, ${JSON.stringify(processId)});

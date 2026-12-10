@@ -6,15 +6,15 @@ import path from 'node:path';
 let script: string;
 let css: string;
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
     const bundle = await build({
         stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
-            import { UnifiedPanelTabStrip } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip';
-            import { useUnifiedPanelTabs } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/useUnifiedPanelTabs';
-            import { writeUnifiedPanelState } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
-            import { EMPTY_UNIFIED_PANEL, openTab, unifiedPanelStorageKey } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
+            import { UnifiedPanelTabStrip } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip';
+            import { useUnifiedPanelTabs } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/useUnifiedPanelTabs';
+            import { writeUnifiedPanelState } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+            import { EMPTY_UNIFIED_PANEL, openTab, unifiedPanelStorageKey } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
             const scope = 'fixture-workspace', chat = 'fixture-chat';
             if (!localStorage.getItem(unifiedPanelStorageKey(scope))) {
                 let state = EMPTY_UNIFIED_PANEL;

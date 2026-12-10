@@ -13,7 +13,7 @@ test.beforeAll(async () => {
         define: { 'process.env.NODE_ENV': '"test"' },
     });
     script = result.outputFiles[0].text;
-    css = await readFile(path.join(__dirname, '../../src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.join(__dirname, '../../../coc-dashboard/dist/bundle.css'), 'utf8');
 });
 
 for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {

@@ -278,7 +278,7 @@ describe('Queue Resolved Prompt Endpoint', () => {
 
 describe('SPA Enhanced Detail Rendering', () => {
     function getClientBundle(): string {
-        const bundlePath = path.join(__dirname, '..', '..', 'src', 'server', 'spa', 'client', 'dist', 'bundle.js');
+        const bundlePath = path.join(__dirname, '..', '..', '..', 'coc-dashboard', 'dist', 'bundle.js');
         return fs.readFileSync(bundlePath, 'utf8');
     }
 

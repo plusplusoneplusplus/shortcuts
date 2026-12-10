@@ -21,10 +21,10 @@ const renderer = buildSync({
             import React from 'react';
             import { createRoot } from 'react-dom/client';
             import { CocClient } from '@plusplusoneplusplus/coc-client';
-            import { createBrowserSocketRelay } from './src/server/spa/client/react/shared/file-path/browser-control-relay';
-            import { useUnifiedPanelState } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
-            import { UnifiedBrowserTab } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab';
-            import { BrowserWebviewLayer } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/BrowserWebviewLayer';
+            import { createBrowserSocketRelay } from '../coc-dashboard/src/react/shared/file-path/browser-control-relay';
+            import { useUnifiedPanelState } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+            import { UnifiedBrowserTab } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab';
+            import { BrowserWebviewLayer } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/BrowserWebviewLayer';
             let relay;
             const conn = new CocClient({baseUrl:location.origin}).events.connect({
                 onOpen() { relay.onOpen(); },

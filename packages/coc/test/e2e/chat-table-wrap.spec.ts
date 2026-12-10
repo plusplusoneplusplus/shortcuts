@@ -3,7 +3,7 @@
  *
  * Mode: mock-e2e (Playwright + real server; the transcript is injected into the
  * real process response, like composer-pr-chip-popout.spec.ts).
- * Source: packages/coc/src/server/spa/client/react/shared/InteractiveTable.tsx
+ * Source: packages/coc-dashboard/src/react/shared/InteractiveTable.tsx
  *
  * jsdom has no layout, so the vitest suites only cover the state contract.
  * Here, in the chat pop-out at narrow (280-400px) and wide (1280px) widths:
@@ -25,7 +25,7 @@ import { request } from './fixtures/seed';
 import type { Locator, Page } from '@playwright/test';
 
 const LONG_URL = 'https://example.com/a/very/long/path/that/never/contains/a/space/anywhere/index.html';
-const LONG_PATH = 'packages/coc/src/server/spa/client/react/shared/SomeExtremelyLongComponentFileName.tsx';
+const LONG_PATH = 'packages/coc-dashboard/src/react/shared/SomeExtremelyLongComponentFileName.tsx';
 const LONG_CODE = 'useSomeVeryLongHookNameThatNeverBreaksNaturally()';
 
 function rows(count: number, row: (i: number) => string): string[] {

@@ -1,0 +1,197 @@
+/**
+ * esbuild config for bundling the CoC dashboard (run from packages/coc-dashboard).
+ *
+ * Produces:
+ *   dist/bundle.js        (IIFE, for <script> inlining)
+ *   dist/bundle.css        (for <style> inlining)
+ *   dist/editor.worker.js  (Monaco editor worker)
+ *   dist/json.worker.js    (Monaco JSON worker)
+ *   dist/css.worker.js     (Monaco CSS worker)
+ *   dist/html.worker.js    (Monaco HTML worker)
+ *   dist/ts.worker.js      (Monaco TypeScript worker)
+ *   dist/canvas-vendor/*   (extension-canvas library globals)
+ */
+import { mkdir, readFile, writeFile, rm } from 'fs/promises';
+import { dirname } from 'path';
+import autoprefixer from 'autoprefixer';
+import * as esbuild from 'esbuild';
+import postcss from 'postcss';
+import tailwindcss from 'tailwindcss';
+// Read from source (Node strips the types) so the client build needs no monaco-kit dist.
+import { MONACO_WORKERS } from '../../monaco-kit/src/workers.ts';
+
+async function buildTailwindBundle(inputPath, outputPath) {
+    const source = await readFile(inputPath, 'utf-8');
+    const result = await postcss([
+        tailwindcss({ config: './tailwind.config.js' }),
+        autoprefixer(),
+    ]).process(source, { from: inputPath, to: outputPath });
+
+    // Preserve any CSS that esbuild already extracted (e.g. Monaco editor styles)
+    // by prepending it to the Tailwind output instead of overwriting.
+    let existingCss = '';
+    try {
+        existingCss = await readFile(outputPath, 'utf-8');
+    } catch { /* file may not exist yet */ }
+
+    const merged = existingCss
+        ? `${existingCss}\n/* --- Tailwind --- */\n${result.css}`
+        : result.css;
+
+    await mkdir(dirname(outputPath), { recursive: true });
+    await writeFile(outputPath, merged, 'utf-8');
+
+    const sizeKb = (Buffer.byteLength(merged, 'utf-8') / 1024).toFixed(1);
+    console.log(`\n  ${outputPath}  ${sizeKb}kb\n`);
+}
+
+// Stable path aliases so future file moves don't break consumer imports.
+const SPA_ROOT = 'src/react';
+const spaAliases = {
+    '@spa/features': `${SPA_ROOT}/features`,
+    '@spa/ui': `${SPA_ROOT}/ui`,
+    '@spa/shared': `${SPA_ROOT}/shared`,
+};
+
+// Main dashboard SPA
+await esbuild.build({
+    entryPoints: ['src/entry.tsx'],
+    outfile: 'dist/bundle.js',
+    bundle: true,
+    format: 'iife',
+    jsx: 'automatic',
+    platform: 'browser',
+    target: ['es2020'],
+    minify: true,
+    sourcemap: false,
+    logLevel: 'info',
+    alias: spaAliases,
+    // Excalidraw publishes its JS and CSS under custom export conditions
+    // (`production` / `development`) in its package.json. Without telling
+    // esbuild which one to pick, the explicit `import '@excalidraw/excalidraw/index.css'`
+    // we do for the diagram renderer styles fails to resolve. We prefer the
+    // production bundle for our SPA distribution; the JS resolves fine even
+    // without this hint (it has a `default` fallback) but the CSS export
+    // does not.
+    conditions: ['production'],
+    loader: {
+        '.ttf': 'dataurl',
+        '.woff': 'dataurl',
+        '.woff2': 'dataurl',
+        '.css': 'css',
+    },
+});
+
+// Monaco Editor web workers (separate files — cannot be inlined in IIFE)
+
+await Promise.all(MONACO_WORKERS.map(worker =>
+    esbuild.build({
+        entryPoints: [worker.entry],
+        outfile: `dist/${worker.out}`,
+        bundle: true,
+        format: 'iife',
+        platform: 'browser',
+        target: ['es2020'],
+        minify: true,
+        sourcemap: false,
+        logLevel: 'info',
+    })
+));
+
+// pdf.js worker (Goal 0 AC-04): emitted into dist/ and served at the site root
+// as /pdf.worker.js (see PDF_WORKER_URL in notes/editor/extensions/pdfWorker.ts),
+// passed to the embeds package's PdfJsRenderer as workerSrc. We bundle the
+// *legacy* worker so it runs under the es2020 target and desktop Electron
+// Chromium, matching the legacy main build imported by the renderer.
+await esbuild.build({
+    entryPoints: ['pdfjs-dist/legacy/build/pdf.worker.mjs'],
+    outfile: 'dist/pdf.worker.js',
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    target: ['es2020'],
+    minify: true,
+    sourcemap: false,
+    logLevel: 'info',
+});
+
+await buildTailwindBundle(
+    'src/tailwind.css',
+    'dist/bundle.css'
+);
+
+// ---------------------------------------------------------------------------
+// Recharts loads lazily in Kusto and uses the SPA React globals.
+const CANVAS_VENDOR_DIR = 'dist/canvas-vendor';
+
+/**
+ * Rewrite bare imports of a peer library to the global the already-loaded
+ * vendor bundle assigned, so Recharts does not ship its own copy of React.
+ * `react/jsx-runtime` has no global of its own, so it is shimmed onto
+ * `React.createElement` — which is exactly what `jsx(type, props, key)` means
+ * when all children arrive inside `props.children`.
+ */
+function globalExternals(mapping) {
+    const names = Object.keys(mapping).map(n => n.replace(/[/\\^$*+?.()|[\]{}]/g, '\\$&'));
+    const filter = new RegExp(`^(?:${names.join('|')})$`);
+    return {
+        name: 'canvas-vendor-global-externals',
+        setup(build) {
+            build.onResolve({ filter }, args => ({ path: args.path, namespace: 'canvas-global' }));
+            build.onLoad({ filter: /.*/, namespace: 'canvas-global' }, args => ({
+                contents: mapping[args.path],
+                loader: 'js',
+            }));
+        },
+    };
+}
+
+const JSX_RUNTIME_SHIM = `
+var R = window.React;
+function jsx(type, props, key) {
+    var config = Object.assign({}, props);
+    if (key !== undefined && key !== null) config.key = key;
+    // Only 2 args: React.createElement keeps props.children as-is (array
+    // children stay a single children prop, so no spurious key warnings).
+    return R.createElement(type, config);
+}
+module.exports = { jsx: jsx, jsxs: jsx, jsxDEV: jsx, Fragment: R.Fragment };
+`;
+
+const CANVAS_VENDOR_EXTERNALS = {
+    'react': 'module.exports = window.React;',
+    'react-dom': 'module.exports = window.ReactDOM;',
+    'react-dom/client': 'module.exports = window.ReactDOM;',
+    'react/jsx-runtime': JSX_RUNTIME_SHIM,
+    'react/jsx-dev-runtime': JSX_RUNTIME_SHIM,
+};
+
+const CANVAS_VENDOR_BUNDLES = [
+    { entry: 'scripts/canvas-vendor/recharts.entry.js', out: 'recharts.js', externals: CANVAS_VENDOR_EXTERNALS },
+];
+
+await rm(CANVAS_VENDOR_DIR, { recursive: true, force: true });
+await mkdir(CANVAS_VENDOR_DIR, { recursive: true });
+
+await Promise.all(CANVAS_VENDOR_BUNDLES.map(bundle =>
+    esbuild.build({
+        entryPoints: [bundle.entry],
+        outfile: `${CANVAS_VENDOR_DIR}/${bundle.out}`,
+        bundle: true,
+        format: 'iife',
+        platform: 'browser',
+        target: ['es2020'],
+        minify: true,
+        sourcemap: false,
+        logLevel: 'info',
+        // Vendored bundles are production builds; without this React ships its
+        // dev warnings path and Recharts pulls in dev-only invariants.
+        define: { 'process.env.NODE_ENV': '"production"' },
+        ...(bundle.externals ? { plugins: [globalExternals(bundle.externals)] } : {}),
+    })
+));
+
+for (const name of CANVAS_VENDOR_BUNDLES.map(b => b.out)) {
+    const bytes = Buffer.byteLength(await readFile(`${CANVAS_VENDOR_DIR}/${name}`, 'utf-8'), 'utf-8');
+    console.log(`  ${CANVAS_VENDOR_DIR}/${name}  ${(bytes / 1024).toFixed(1)}kb`);
+}

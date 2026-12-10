@@ -2,19 +2,7 @@ import { defineConfig } from 'vitest/config';
 import path from 'path';
 import { resolveMaxWorkers } from './vitest.workers';
 
-// Array form (not an object) because one entry has to be a RegExp: the tests
-// module-mock MonacoFileEditor through its old home,
-// `features/repo-detail/explorer/MonacoFileEditor`, using relative specifiers.
-// The implementation now lives in `shared/file-viewer/MonacoFileEditor`, so
-// without this collapse the legacy specifier and the shared one would be two
-// module ids and `vi.mock` on the old path would not cover anything rendering
-// through the shared viewer. Order is preserved, which the coc-connector
-// subpath alias below depends on.
 const resolveAlias = [
-    {
-        find: /^.*\/features\/repo-detail\/explorer\/MonacoFileEditor$/,
-        replacement: path.resolve(__dirname, 'src/server/spa/client/react/shared/file-viewer/MonacoFileEditor'),
-    },
     // Redirect open-color to its CJS .js file to avoid the Node ≥ 24
     // ERR_IMPORT_ATTRIBUTE_MISSING error. The open-color package sets
     // "main": "open-color.json", but @excalidraw/excalidraw imports it
@@ -86,18 +74,6 @@ export default defineConfig({
                     name: 'node',
                     environment: 'node',
                     include: ['test/**/*.test.ts', 'test/**/*.test.tsx'],
-                    exclude: ['test/spa/**/*.test.ts', 'test/spa/**/*.test.tsx'],
-                },
-            },
-            {
-                resolve: {
-                    alias: resolveAlias,
-                },
-                test: {
-                    ...commonTestOptions,
-                    name: 'spa',
-                    environment: 'jsdom',
-                    include: ['test/spa/**/*.test.ts', 'test/spa/**/*.test.tsx'],
                 },
             },
         ],

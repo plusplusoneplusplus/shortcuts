@@ -4,7 +4,7 @@
  * This config is used when vitest is invoked directly from the repository root
  * (e.g. the CoC final-check validation command):
  *
- *   npx vitest run packages/coc/test/spa/react/...
+ *   npx vitest run packages/coc-dashboard/test/react/...
  *
  * It is NOT used by `npm run test:run -w packages/coc`, which changes into the
  * package directory and picks up packages/coc/vitest.config.ts with its own
@@ -56,13 +56,12 @@ export default defineConfig({
         globalSetup: ['packages/coc/test/global-setup.ts'],
         testTimeout: 60000,
         hookTimeout: 60000,
-        // Run SPA component tests (tsx/ts under spa/ and server/spa/) in jsdom,
-        // mirroring the environmentMatchGlobs from packages/coc/vitest.config.ts.
+        // Run dashboard component tests in jsdom, mirroring the projects in
+        // packages/coc-dashboard/vitest.config.ts (test/node/** stays in node).
         environmentMatchGlobs: [
-            ['packages/coc/test/spa/**/*.test.tsx', 'jsdom'],
-            ['packages/coc/test/spa/**/*.test.ts', 'jsdom'],
-            ['packages/coc/test/server/spa/**/*.test.tsx', 'jsdom'],
-            ['packages/coc/test/server/spa/**/*.test.ts', 'jsdom'],
+            ['packages/coc-dashboard/test/node/**', 'node'],
+            ['packages/coc-dashboard/test/**/*.test.tsx', 'jsdom'],
+            ['packages/coc-dashboard/test/**/*.test.ts', 'jsdom'],
         ],
         pool: 'forks',
         minForks: 1,

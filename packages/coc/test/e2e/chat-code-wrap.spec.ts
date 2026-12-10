@@ -12,8 +12,8 @@ test.beforeAll(async () => {
         stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
             import React, { useRef } from 'react';
             import { createRoot } from 'react-dom/client';
-            import { chatMarkdownToHtml } from './src/server/spa/client/react/features/chat/conversation/markdownHtml';
-            import { useCodeBlockActions } from './src/server/spa/client/react/hooks/ui/useCodeBlockActions';
+            import { chatMarkdownToHtml } from '../coc-dashboard/src/react/features/chat/conversation/markdownHtml';
+            import { useCodeBlockActions } from '../coc-dashboard/src/react/hooks/ui/useCodeBlockActions';
             const source = ${JSON.stringify(source)};
             Object.defineProperty(navigator, 'clipboard', { configurable: true,
                 value: { writeText: async text => { window.copied = text; } } });
@@ -29,7 +29,7 @@ test.beforeAll(async () => {
         bundle: true, write: false, jsx: 'automatic', format: 'iife', platform: 'browser',
     });
     script = result.outputFiles[0].text;
-    css = await readFile('src/server/spa/client/dist/bundle.css', 'utf8');
+    css = await readFile('../coc-dashboard/dist/bundle.css', 'utf8');
 });
 
 for (const dark of [false, true]) {

@@ -7,15 +7,15 @@ import path from 'node:path';
 let script: string;
 let css: string;
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
     const result = await build({
         stdin: {
             resolveDir: process.cwd(), loader: 'tsx', contents: `
                 import React from 'react';
                 import { createRoot } from 'react-dom/client';
-                import { SchedulerDelayHint, schedulerDelayLabel } from './src/server/spa/client/react/features/chat/SchedulerDelayHint';
-                import { useSchedulerDelayHintEnabled } from './src/server/spa/client/react/hooks/feature-flags/useSchedulerDelayHintEnabled';
-                import { applyRuntimeConfigPatch } from './src/server/spa/client/react/utils/config';
+                import { SchedulerDelayHint, schedulerDelayLabel } from '../coc-dashboard/src/react/features/chat/SchedulerDelayHint';
+                import { useSchedulerDelayHintEnabled } from '../coc-dashboard/src/react/hooks/feature-flags/useSchedulerDelayHintEnabled';
+                import { applyRuntimeConfigPatch } from '../coc-dashboard/src/react/utils/config';
                 window.flag = enabled => applyRuntimeConfigPatch({ schedulerDelayHintEnabled: enabled });
                 window.flag(true);
                 function Fixture() {

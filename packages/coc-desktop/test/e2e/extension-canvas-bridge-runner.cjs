@@ -90,7 +90,7 @@ app.whenReady().then(async () => {
             canvasId: 'workspace:interactive/counter', instanceId: 'saved-instance', input: { count: 5 },
         });
         assert.equal(opened.success, true);
-        const component = path.resolve(__dirname, '../../../coc/src/server/spa/client/react/features/canvas/CopilotExtensionCanvasView.tsx');
+        const component = path.resolve(__dirname, '../../../coc-dashboard/src/react/features/canvas/CopilotExtensionCanvasView.tsx');
         const bundle = buildSync({
             stdin: { contents: `
                 import React from 'react';

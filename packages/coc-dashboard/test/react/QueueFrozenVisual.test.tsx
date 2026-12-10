@@ -1,0 +1,127 @@
+/**
+ * Tests for frozen task visual effect in queue task cards.
+ * Covers QueueTaskItem (ChatListPane).
+ *
+ * Intentionally not tested (source-level tests dropped):
+ * - CSS @keyframes frost-shimmer / .task-frozen class existence — verified
+ *   indirectly by render tests that assert the class is applied; keyframe
+ *   animation validation is out of scope for jsdom.
+ * - Dark mode variant of .task-frozen — jsdom does not support media queries.
+ * - opacity-60 italic absence — negative implementation detail, not behavioral.
+ */
+
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, cleanup } from '@testing-library/react';
+import { type ReactNode } from 'react';
+import { AppProvider } from '../../src/react/contexts/AppContext';
+import { QueueProvider } from '../../src/react/contexts/QueueContext';
+import { ToastProvider } from '../../src/react/contexts/ToastContext';
+import { QueueTaskItem } from '../../src/react/features/chat/ChatListPane';
+
+// ── Mocks for QueueTaskItem's transitive dependencies ──────────────────
+vi.mock('../../src/react/features/workflow/hooks/useWorkflowProgress', () => ({
+    useWorkflowProgress: () => null,
+}));
+vi.mock('../../src/react/features/chat/hooks/useDraftStore', () => ({
+    getDraft: () => undefined,
+}));
+vi.mock('../../src/react/hooks/ui/useLongPress', () => ({
+    useLongPress: () => ({
+        onTouchStart: vi.fn(),
+        onTouchEnd: vi.fn(),
+        onTouchMove: vi.fn(),
+        didLongPress: () => false,
+    }),
+}));
+vi.mock('../../src/react/queue/hooks/useQueueDragDrop', () => ({
+    useQueueDragDrop: () => ({
+        activeDraggedTaskId: null,
+        handleDragStart: vi.fn(),
+        handleDragOver: vi.fn(),
+        handleDrop: vi.fn(),
+        handleDragEnd: vi.fn(),
+    }),
+}));
+vi.mock('../../src/react/queue/hooks/useQueueTouchDragDrop', () => ({
+    useQueueTouchDragDrop: () => ({
+        draggedTaskId: null,
+        dropTargetIndex: null,
+        dropPosition: null,
+        createTouchStartHandler: vi.fn(),
+    }),
+}));
+vi.mock('../../src/react/contexts/ChatPreferencesContext', () => ({
+    ChatPrefsSync: () => null,
+    useChatPrefs: () => ({
+        pinnedChatIds: new Set(),
+        archivedChatIds: new Set(),
+        pinChat: vi.fn(),
+        unpinChat: vi.fn(),
+        archiveChat: vi.fn(),
+        unarchiveChat: vi.fn(),
+    }),
+}));
+vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
+    useDisplaySettings: () => ({ taskCardDensity: 'normal', showReportIntent: false }),
+    invalidateDisplaySettings: vi.fn(),
+}));
+vi.mock('../../src/react/utils/config', () => ({
+    isFeatureEnabled: () => false,
+    DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
+    isChatFoldersEnabled: () => false,
+    isContainerMode: () => false,
+    getApiBase: () => '/api',
+    isRalphEnabled: () => false,
+    isSessionContextAttachmentsEnabled: () => false,
+    getWsPath: () => '/ws',
+    getWsUrl: () => 'ws://localhost/ws',
+}));
+
+afterEach(cleanup);
+
+// ── Helpers ────────────────────────────────────────────────────────────
+
+function Wrap({ children }: { children: ReactNode }) {
+    return (
+        <AppProvider>
+            <QueueProvider>
+                <ToastProvider value={{ addToast: vi.fn(), removeToast: vi.fn(), toasts: [] }}>
+                    {children}
+                </ToastProvider>
+            </QueueProvider>
+        </AppProvider>
+    );
+}
+
+// ── QueueTaskItem (ChatListPane) ───────────────────────────────────
+
+describe('QueueTaskItem frozen visual', () => {
+    it('applies task-frozen class when task.frozen is true', () => {
+        render(
+            <Wrap>
+                <QueueTaskItem task={{ id: 't1', type: 'chat', frozen: true }} status="queued" now={Date.now()} />
+            </Wrap>,
+        );
+        expect(document.querySelector('.task-frozen')).toBeTruthy();
+    });
+
+    it('shows ❄️ icon when frozen', () => {
+        render(
+            <Wrap>
+                <QueueTaskItem task={{ id: 't1', type: 'chat', frozen: true }} status="queued" now={Date.now()} />
+            </Wrap>,
+        );
+        const card = document.querySelector('.task-frozen')!;
+        expect(card.textContent).toContain('❄️');
+    });
+
+    it('does not apply task-frozen class to non-frozen task', () => {
+        render(
+            <Wrap>
+                <QueueTaskItem task={{ id: 't1', type: 'chat', frozen: false }} status="queued" now={Date.now()} />
+            </Wrap>,
+        );
+        expect(document.querySelector('.task-frozen')).toBeNull();
+    });
+});
+

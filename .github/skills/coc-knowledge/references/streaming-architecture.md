@@ -178,7 +178,7 @@ Reconnects invalidate open readers to recover missed boundaries.
 ### Per-clone global sockets
 
 `useWebSocket` opens the page-origin global `/ws`. `RemoteCloneEventBridge`
-(`spa/client/react/features/remote-shell/`) opens one additional socket per online
+(`coc-dashboard/src/react/features/remote-shell/`) opens one additional socket per online
 remote server represented by a repository or repo group, deduplicated by `baseUrl`.
 Its shared `onMessage` dispatcher carries that owner: scoped queue snapshots retain
 the server/API source, while remote aggregates and process events cannot replace
@@ -425,5 +425,5 @@ WS clients via `wsRelay.emit('message', ...)`.
 | `packages/coc/src/server/container-link/container-client.ts` | Agent-side WS client (call-home) |
 | `packages/coc/src/server/container-link/protocol.ts` | Protocol message types |
 | `packages/coccontainer/src/inbound/agent-manager.ts` | Container-side WS handler (`AgentManager`) |
-| `packages/coc/src/server/spa/client/react/hooks/useWebSocket.ts` | SPA WebSocket hook |
-| `packages/coc/src/server/spa/client/react/features/chat/hooks/useChatSSE.ts` | SPA SSE hook |
+| `packages/coc-dashboard/src/react/hooks/useWebSocket.ts` | SPA WebSocket hook |
+| `packages/coc-dashboard/src/react/features/chat/hooks/useChatSSE.ts` | SPA SSE hook |

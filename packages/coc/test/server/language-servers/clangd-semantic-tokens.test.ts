@@ -29,7 +29,7 @@ import {
     COC_SEMANTIC_TOKENS_LEGEND,
     readSemanticTokensSupport,
     translateSemanticTokens,
-} from '../../../src/server/spa/client/react/features/language-servers/semanticTokens';
+} from '../../../../coc-dashboard/src/react/features/language-servers/semanticTokens';
 import { safeRm } from '../../helpers/safe-rm';
 
 const SOURCE = `class Widget {

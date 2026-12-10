@@ -6,7 +6,7 @@ import type {
     PullRequestCheck,
     PullRequestCommit,
     Reviewer,
-} from '../../../src/server/spa/client/react/features/pull-requests/pr-utils';
+} from '../../../../coc-dashboard/src/react/features/pull-requests/pr-utils';
 import {
     MOCK_PR_CHECKS,
     MOCK_PR_COMMITS,

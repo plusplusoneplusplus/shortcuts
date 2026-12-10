@@ -12,7 +12,7 @@ import { DelegatedJobStore, grillingResultJob } from '../../../src/server/delega
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
 import { DelegatedJobReviews, delegatedReviewReceipt } from '../../../src/server/delegation/delegated-job-reviews';
 import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
-import { parseSentinelResult } from '../../../src/server/spa/client/react/features/chat/conversation/sentinelResult';
+import { parseSentinelResult } from '../../../../coc-dashboard/src/react/features/chat/conversation/sentinelResult';
 
 const parentWorkspace = 'ws-parent';
 const childWorkspace = 'ws-child';

@@ -2,7 +2,7 @@
  * E2E tests for PopOutMarkdownShell — the `#popout/markdown` standalone render root.
  *
  * Mode: mock-e2e (Playwright + real server, mocked file-content APIs)
- * Source: packages/coc/src/server/spa/client/react/layout/PopOutMarkdownShell.tsx
+ * Source: packages/coc-dashboard/src/react/layout/PopOutMarkdownShell.tsx
  *
  * Coverage:
  *  - Error state when required URL params are missing

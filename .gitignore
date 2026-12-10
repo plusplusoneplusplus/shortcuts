@@ -132,6 +132,7 @@ dist/
 
 # SPA client build output (esbuild)
 **/spa/client/dist/
+packages/coc-dashboard/dist/
 
 # Build-time generated version info
 packages/coc/src/server/core/build-info.ts

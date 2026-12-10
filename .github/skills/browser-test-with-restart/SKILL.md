@@ -9,7 +9,7 @@ Workflow for debugging SPA dashboard issues end-to-end: inspect the page in a re
 
 ## Project context
 
-- SPA source: `packages/coc/src/server/spa/client/react/`
+- SPA source: `packages/coc-dashboard/src/react/`
 - Client build: `npm run build:client` (in `packages/coc/`)
 - Copy to dist: `npm run build:copy-client` (in `packages/coc/`)
 - Server restart: `POST http://localhost:4000/api/admin/restart`
@@ -44,7 +44,7 @@ Report:
 
 ### 3. Apply the code fix
 
-Fix the source files under `packages/coc/src/server/spa/client/react/`.
+Fix the source files under `packages/coc-dashboard/src/react/`.
 
 ### 4. Rebuild and restart
 

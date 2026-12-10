@@ -18,7 +18,7 @@ test.beforeAll(async () => {
         stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
-            import { BrowserAddressBar } from './src/server/spa/client/react/features/repo-detail/unified-right-panel/BrowserAddressBar';
+            import { BrowserAddressBar } from '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/BrowserAddressBar';
             const fixture = window.addressCopyFixture = {
                 copies: [], menus: [], commandCopy: () => document.execCommand('copy'),
             };

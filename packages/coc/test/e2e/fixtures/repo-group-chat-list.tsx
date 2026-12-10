@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { RepoGroupChatList } from '../../../src/server/spa/client/react/repos/RepoGroupChatList';
-import { buildRepoGroupChatFeedModel, type RepoGroupChatRow } from '../../../src/server/spa/client/react/repos/repoGroupChatFeed';
-import type { RepoGroupChatFeedFilters } from '../../../src/server/spa/client/react/repos/useRepoGroupChatFeed';
-import { SplitWorkspacePanel } from '../../../src/server/spa/client/react/features/repo-detail/SplitWorkspacePanel';
-import { useMobileWorkspacePane } from '../../../src/server/spa/client/react/features/repo-detail/mobileWorkspacePane';
+import { RepoGroupChatList } from '../../../../coc-dashboard/src/react/repos/RepoGroupChatList';
+import { buildRepoGroupChatFeedModel, type RepoGroupChatRow } from '../../../../coc-dashboard/src/react/repos/repoGroupChatFeed';
+import type { RepoGroupChatFeedFilters } from '../../../../coc-dashboard/src/react/repos/useRepoGroupChatFeed';
+import { SplitWorkspacePanel } from '../../../../coc-dashboard/src/react/features/repo-detail/SplitWorkspacePanel';
+import { useMobileWorkspacePane } from '../../../../coc-dashboard/src/react/features/repo-detail/mobileWorkspacePane';
 
 const model = buildRepoGroupChatFeedModel({
     groupId: 'group-demo', membershipKey: 'm1',

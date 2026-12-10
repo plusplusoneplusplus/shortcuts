@@ -10,7 +10,8 @@ See [server architecture](server-architecture.md) for CoC internals.
 
 | Workspace under `packages/` | Responsibility / navigation |
 |-----------------------------|-----------------------------|
-| `coc/` | CLI, HTTP server, dashboard and runtime composition; [server](server-architecture.md), [SPA](spa/shell.md) |
+| `coc/` | CLI, HTTP server and runtime composition; serves the dashboard bundle; [server](server-architecture.md) |
+| `coc-dashboard/` | Private React dashboard (`src/`, built to `dist/` and copied into coc's `dist`); [SPA](spa/shell.md), [rules](../../../../packages/coc-dashboard/AGENTS.md) |
 | `coccontainer/` | Messaging-integrated server and native agent/message stores |
 | `coc-desktop/` | Private Electron host embedding CoC/CoCContainer servers |
 | `devtunnel/` | Private, Electron-free Dev Tunnels host management (CLI reconcile, host lifecycle/reconnect, preference store, launch gate) used by `coc-desktop`; [devtunnel](../../../../packages/devtunnel/AGENTS.md) |
@@ -44,7 +45,7 @@ Cross-package imports go through the target's package.json `exports` only:
 no `/dist/` or `/src/` subpaths and no relative paths into another package.
 Library packages never re-export another package's API (`export ... from
 '@plusplusoneplusplus/<other>'`); consumers import from the owning package.
-Dashboard client code (`coc/src/server/spa/client/`) imports only its own
+Dashboard client code (`packages/coc-dashboard/src/`) imports only its own
 folder, `coc-client`, `monaco-kit` and the tiptap packages; browser-safe rules and types that
 both server and dashboard need (target and chat references, cron validation,
 chat folder validation, chat-style prompts, task kinds and task metadata
@@ -108,6 +109,8 @@ coc-core -> coc-native -> coc-agent-sdk -> coc-workflow -> forge -> coc-client
 -> tiptap-kit -> tiptap-react -> tiptap-embeds -> coc-connector
 -> coc -> coccontainer -> coc-desktop
 ```
+
+`coc`'s build runs the `coc-dashboard` build first.
 
 Forge's prebuild builds core, native, SDK, workflow and memory before forge itself.
 CoC's prebuild builds those plus forge, client, connector, tiptap-kit and tiptap-react, then emits build

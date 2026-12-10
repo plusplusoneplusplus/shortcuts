@@ -7,14 +7,14 @@ import path from 'node:path';
 let script: string;
 let css: string;
 test.beforeAll(async () => {
-    css = await readFile(path.resolve('src/server/spa/client/dist/bundle.css'), 'utf8');
+    css = await readFile(path.resolve('../coc-dashboard/dist/bundle.css'), 'utf8');
     const result = await build({
         stdin: {
             resolveDir: process.cwd(), loader: 'tsx', contents: `
                 import React from 'react';
                 import { createRoot } from 'react-dom/client';
-                import { PauseDurationMenu } from './src/server/spa/client/react/features/chat/ChatListPane';
-                import { SplitWorkspacePanel } from './src/server/spa/client/react/features/repo-detail/SplitWorkspacePanel';
+                import { PauseDurationMenu } from '../coc-dashboard/src/react/features/chat/ChatListPane';
+                import { SplitWorkspacePanel } from '../coc-dashboard/src/react/features/repo-detail/SplitWorkspacePanel';
                 const quotaData = { providers: ['copilot', 'codex', 'claude'].map((id, i) => ({
                     id, quotaTypes: [{ type: 'seven_day', remainingPercentage: 0.2 + i * 0.1,
                         resetDate: new Date(Date.now() + (i + 1) * 86400000).toISOString() }]

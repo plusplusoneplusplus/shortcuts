@@ -1,0 +1,916 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
+import { mockViewport } from '../../../helpers/viewport-mock';
+import { getReviewChatPlacementStorageKey } from '../../../../src/react/features/git/commits/commitChatPlacement';
+import { extractFileDiffFromCombined } from '../../../../src/react/features/git/diff/diffSource';
+vi.mock('../../../../src/react/features/git/hooks/useDiffEngine', () => ({
+    useDiffEngine: () => ['legacy', vi.fn()],
+}));
+
+const panelOwner = vi.hoisted(() => ({ destination: undefined as string | undefined, workspace: undefined as string | undefined }));
+
+const configMocks = vi.hoisted(() => ({
+    isCommitChatLensEnabled: vi.fn(() => false),
+}));
+
+vi.mock('../../../../src/react/utils/config', () => ({
+    isComposerWordHintEnabled: () => false,
+    isVoiceDictationEnabled: () => false,
+    isDiffFilePickerEnabled: () => true,
+    isDiffContentSearchEnabled: () => false,
+    isDiffEngineToggleEnabled: () => false,
+    DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
+    isContainerMode: () => false,
+    getApiBase: () => '',
+    getWsPath: () => '/ws',
+    isRalphEnabled: () => false,
+    getActiveProvider: () => 'copilot',
+    getDefaultProvider: () => 'copilot',
+    getConfiguredDefaultProvider: () => 'copilot',
+    isAutoAgentProviderRoutingEnabled: () => false,
+    isForEachEnabled: () => false,
+    isMapReduceEnabled: () => false,
+    isSentinelEnabled: () => false,
+    isCronEnabled: () => false,
+    isCanvasEnabled: () => false,
+    isEffortLevelsEnabled: () => false,
+    isChatStyleSelectorEnabled: () => false,
+    getDefaultChatStyle: () => 'default',
+    isSessionContextAttachmentsEnabled: () => false,
+    isCommitChatLensEnabled: configMocks.isCommitChatLensEnabled,
+    getCommitChatLensDormantMode: () => 'ghost' as const,
+}));
+
+const prefsMocks = vi.hoisted(() => ({
+    getWorkspacePreferences: vi.fn().mockResolvedValue({}),
+    patchWorkspacePreferences: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../../../../src/react/hooks/preferences/preferencesApi', () => ({
+    getWorkspacePreferences: prefsMocks.getWorkspacePreferences,
+    patchWorkspacePreferences: prefsMocks.patchWorkspacePreferences,
+}));
+
+const mockDispatch = vi.fn();
+vi.mock('../../../../src/react/contexts/AppContext', () => ({
+    useApp: () => ({ state: {}, dispatch: mockDispatch }),
+}));
+
+// Stub marked so tests don't need a full DOM
+vi.mock('marked', () => ({
+    Marked: class {
+        parse(md: string) { return `<p>${md}</p>`; }
+        // Production code chains `.use(extension)` (e.g. the shared math
+        // extension on the PR review summary renderer); the stub must return a
+        // chainable instance so module-load-time construction doesn't throw.
+        use() { return this; }
+    },
+    marked: Object.assign(
+        (md: string) => `<p>${md}</p>`,
+        {
+            parse: (md: string) => `<p>${md}</p>`,
+            setOptions: () => {},
+            use: () => {},
+        },
+    ),
+}));
+
+const makePr = (overrides: Partial<any> = {}) => ({
+    id: 142,
+    number: 142,
+    title: 'Add retry logic for transient failures',
+    description: 'Fix flaky network calls.',
+    sourceBranch: 'feature/retry-logic',
+    targetBranch: 'main',
+    status: 'open',
+    createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+    url: 'https://example.com/pr/142',
+    createdBy: { displayName: 'Alice' },
+    reviewers: [],
+    labels: [],
+    ...overrides,
+});
+
+const makeThreads = (overrides: Partial<any>[] = []) =>
+    overrides.map((o, i) => ({
+        id: i + 1,
+        comments: [{ id: 1, author: { displayName: 'Bob' }, body: 'LGTM', createdAt: new Date().toISOString() }],
+        ...o,
+    }));
+
+const makeCommits = (overrides: Partial<any>[] = [{}]) =>
+    overrides.map((o, i) => ({
+        sha: `abcdef${i}1234567890`,
+        shortSha: `abcdef${i}`,
+        title: i === 0 ? 'Add retry logic' : `Commit ${i + 1}`,
+        message: i === 0 ? 'Add retry logic\n\nDetailed body' : `Commit ${i + 1}`,
+        author: { displayName: 'Alice', email: 'alice@example.com' },
+        authoredAt: '2024-01-01T00:00:00Z',
+        committedAt: '2024-01-01T01:00:00Z',
+        url: 'https://example.com/commit/abcdef',
+        ...o,
+    }));
+
+/** JSON response shape that satisfies both the SPA's CocApiClient and the
+ *  fallback `await response.json()` path. */
+function jsonResponse(payload: unknown, ok = true, status = 200) {
+    return {
+        ok,
+        status,
+        headers: { get: () => 'application/json' },
+        json: () => Promise.resolve(payload),
+        text: () => Promise.resolve(JSON.stringify(payload)),
+    } as unknown as Response;
+}
+
+/** File rows of the shared changed-files navigator. */
+function fileRows() {
+    return Array.from(screen.getByRole('complementary', { name: 'Changed files' }).querySelectorAll<HTMLElement>('[data-file-path]'));
+}
+
+/** text/plain response used by the diff endpoint. */
+function textResponse(body: string) {
+    return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'text/plain' },
+        text: () => Promise.resolve(body),
+    } as unknown as Response;
+}
+
+/**
+ * Catch-all for the requests the inline FileDiffPanel makes after the initial
+ * detail quintet: the per-file diff, comments, and review progress. The
+ * per-file diff is sliced out of the same combined diff the server caches, so
+ * the inline panel shows exactly one file's hunks.
+ */
+function detailFallbackResponse(diffText: string, url: string): Response {
+    if (url.includes('/diff/files/')) {
+        const path = decodeURIComponent(url.split('/diff/files/')[1].split('?')[0]);
+        return jsonResponse({ diff: extractFileDiffFromCombined(diffText, path) ?? '' });
+    }
+    if (url.includes('/review-progress')) return jsonResponse({ progress: null });
+    return jsonResponse({ comments: [] });
+}
+
+/** Mock the full PR detail fetch quintet (pr, threads, diff, commits, checks). */
+function mockFetchDetail(
+    pr: any,
+    threads: any[] = [],
+    diffText = '',
+    commits: any[] = [],
+    checks: any[] = [],
+) {
+    global.fetch = vi.fn()
+        .mockResolvedValueOnce(jsonResponse(pr))
+        .mockResolvedValueOnce(jsonResponse({ threads }))
+        .mockResolvedValueOnce(textResponse(diffText))
+        .mockResolvedValueOnce(jsonResponse({ commits }))
+        .mockResolvedValueOnce(jsonResponse({ checks }))
+        .mockImplementation((url: any) => Promise.resolve(detailFallbackResponse(diffText, String(url))));
+}
+
+function mockFetchPrError(status = 500, message = 'Server error') {
+    global.fetch = vi.fn()
+        .mockResolvedValueOnce(jsonResponse({ message }, false, status))
+        .mockResolvedValueOnce(jsonResponse({ threads: [] }))
+        .mockResolvedValueOnce(textResponse(''))
+        .mockResolvedValueOnce(jsonResponse({ commits: [] }))
+        .mockResolvedValueOnce(jsonResponse({ checks: [] }));
+}
+
+const SAMPLE_DIFF = [
+    'diff --git a/src/foo.ts b/src/foo.ts',
+    '--- a/src/foo.ts',
+    '+++ b/src/foo.ts',
+    '@@ -1,1 +1,3 @@',
+    ' keep',
+    '+added one',
+    '+added two',
+    'diff --git a/src/bar.ts b/src/bar.ts',
+    '--- a/src/bar.ts',
+    '+++ b/src/bar.ts',
+    '@@ -1,2 +1,1 @@',
+    ' keep',
+    '-removed one',
+    '',
+].join('\n');
+
+async function renderDetail(props: Partial<any> = {}) {
+    vi.doMock('../../../../src/react/features/git/diff/FileDiffPanel', async importOriginal => {
+        const actual = await importOriginal<typeof import('../../../../src/react/features/git/diff/FileDiffPanel')>();
+        return { ...actual, FileDiffPanel: (props: any) => {
+            panelOwner.destination = props.attachmentDestinationId;
+            panelOwner.workspace = props.workspaceId;
+            return <actual.FileDiffPanel {...props} />;
+        } };
+    });
+
+    const { PullRequestDetail } = await import(
+        '../../../../src/react/features/pull-requests/PullRequestDetail'
+    );
+    // Imported dynamically alongside the component: `vi.resetModules()` gives
+    // every test a fresh module graph, so a statically imported provider would
+    // create a *different* React context object than the one the component
+    // tree consumes.
+    const { QueueProvider } = await import(
+        '../../../../src/react/contexts/QueueContext'
+    );
+    const onBack = props.onBack ?? vi.fn();
+    return render(
+        <QueueProvider>
+            <PullRequestDetail
+                repoId="repo-1"
+                workspaceId="repo-1"
+                remoteUrl="https://github.com/octo/repo.git"
+                prId={142}
+                onBack={onBack}
+                {...props}
+            />
+        </QueueProvider>
+    );
+}
+
+beforeEach(() => {
+    vi.resetModules();
+    vi.resetAllMocks();
+    prefsMocks.getWorkspacePreferences.mockResolvedValue({});
+    prefsMocks.patchWorkspacePreferences.mockResolvedValue(undefined);
+    mockDispatch.mockReset();
+    configMocks.isCommitChatLensEnabled.mockReturnValue(false);
+    localStorage.clear();
+    Object.defineProperty(window, 'location', {
+        writable: true,
+        value: { hash: '' },
+    });
+    // The Files tab's inline diff scrolls to its first hunk 50ms after load; jsdom lacks scrollTo.
+    if (!HTMLElement.prototype.scrollTo) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+            configurable: true, writable: true, value: () => {},
+        });
+    }
+});
+
+// ── Loading state ──────────────────────────────────────────────────────────────
+
+describe('loading state', () => {
+    it('shows loading spinner while fetch is pending', async () => {
+        global.fetch = vi.fn().mockReturnValue(new Promise(() => {}));
+        await act(async () => { await renderDetail(); });
+        expect(screen.getByTestId('loading-spinner')).toBeInTheDocument();
+    });
+});
+
+// ── Successful render ──────────────────────────────────────────────────────────
+
+describe('successful render', () => {
+    it('renders PR title and status badge after fetch', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-title')).toBeInTheDocument());
+        expect(screen.getByTestId('pr-title').textContent).toContain('Add retry logic for transient failures');
+        expect(screen.getByTestId('pr-status-badge').textContent).toMatch(/Open/i);
+    });
+
+    it('loads provider-backed PR resources through origin APIs with selected workspace metadata', async () => {
+        mockFetchDetail(makePr());
+
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-title')).toBeInTheDocument());
+
+        const urls = vi.mocked(global.fetch).mock.calls
+            .map(([input]) => String(input))
+            .filter(url => /\/pull-requests\/142(?:[/?]|$)/.test(url));
+        expect(urls).toEqual([
+            '/origins/gh_octo_repo/pull-requests/142?workspaceId=repo-1&repoId=repo-1',
+            '/origins/gh_octo_repo/pull-requests/142/threads?workspaceId=repo-1&repoId=repo-1',
+            '/origins/gh_octo_repo/pull-requests/142/diff?workspaceId=repo-1&repoId=repo-1',
+            '/origins/gh_octo_repo/pull-requests/142/commits?workspaceId=repo-1&repoId=repo-1',
+            '/origins/gh_octo_repo/pull-requests/142/checks?workspaceId=repo-1&repoId=repo-1',
+        ]);
+    });
+
+    it('renders branch info', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-branches')).toBeInTheDocument());
+        const branches = screen.getByTestId('pr-branches').textContent ?? '';
+        expect(branches).toContain('main');
+        expect(branches).toContain('feature/retry-logic');
+    });
+
+    it('renders the description inside the merged review-summary card', async () => {
+        mockFetchDetail(makePr({ description: 'Fix flaky network calls.' }));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-review-summary')).toBeInTheDocument());
+        expect(screen.getByTestId('pr-review-summary-copy').textContent).toContain('Fix flaky network calls.');
+    });
+
+    it('shows the fallback copy without a duplicate Open-in-browser link in the summary', async () => {
+        mockFetchDetail(makePr({ description: undefined, url: 'https://example.com/pr/142' }));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-review-summary')).toBeInTheDocument());
+        expect(screen.getByTestId('pr-review-summary-copy').textContent).toContain('No PR description provided.');
+        expect(screen.queryByRole('link', { name: 'Open in browser' })).not.toBeInTheDocument();
+    });
+
+    it('hides Co-authored-by trailers from the summary body', async () => {
+        mockFetchDetail(makePr({ description: 'Fix flaky calls.\n\nCo-authored-by: Bot <bot@example.com>' }));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-review-summary')).toBeInTheDocument());
+        const copy = screen.getByTestId('pr-review-summary-copy').textContent ?? '';
+        expect(copy).toContain('Fix flaky calls.');
+        expect(copy).not.toContain('Co-authored-by');
+    });
+
+    it('renders reviewer list with correct vote icons', async () => {
+        const pr = makePr({
+            reviewers: [
+                { identity: { displayName: 'Bob' }, vote: 'approved' },
+                { identity: { displayName: 'Carol' }, vote: 'rejected' },
+            ],
+        });
+        mockFetchDetail(pr);
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getAllByTestId('reviewer-badge')).toHaveLength(2));
+        const badges = screen.getAllByTestId('reviewer-badge').map(el => el.textContent ?? '');
+        expect(badges[0]).toContain('Approved');
+        expect(badges[1]).toContain('Rejected');
+    });
+
+    it('renders label chips', async () => {
+        mockFetchDetail(makePr({ labels: ['bug', 'high-priority'] }));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getAllByTestId('label-chip')).toHaveLength(2));
+    });
+
+    it('renders the external link inside the more-actions menu', async () => {
+        mockFetchDetail(makePr({ url: 'https://example.com/pr/1' }));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-more-actions')).toBeInTheDocument());
+        expect(screen.queryByTestId('header-external-link')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        expect(screen.getByTestId('header-external-link')).toHaveAttribute('href', 'https://example.com/pr/1');
+        expect(screen.getByTestId('header-external-link')).toHaveAttribute('target', '_blank');
+        expect(screen.getByTestId('header-external-link').textContent).toBe('Open in browser');
+    });
+
+    it('omits the external link from the menu when the PR has no url', async () => {
+        mockFetchDetail(makePr({ url: undefined }));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-more-actions')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        expect(screen.getByTestId('pr-more-menu')).toBeInTheDocument();
+        expect(screen.queryByTestId('header-external-link')).not.toBeInTheDocument();
+    });
+});
+
+// ── Hero / AI badges ───────────────────────────────────────────────────────────
+
+describe('hero metadata', () => {
+    it('hides the risk line for low or unknown risk', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-title')).toBeInTheDocument());
+        expect(screen.queryByTestId('pr-risk-pill')).not.toBeInTheDocument();
+    });
+
+    it('shows medium or high risk as plain text on the status line', async () => {
+        mockFetchDetail(makePr({ diffStats: { additions: 5000, deletions: 3000, changedFiles: 80 } }));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-risk-pill')).toBeInTheDocument());
+        expect(screen.getByTestId('pr-risk-pill').textContent).toMatch(/^(Medium|High) risk$/);
+    });
+
+    it('shows auto-merge state as text without emoji', async () => {
+        mockFetchDetail(makePr({ autoMerge: { enabled: true, state: 'blocked' } }));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-auto-merge-badge')).toBeInTheDocument());
+        expect(screen.getByTestId('pr-auto-merge-badge').textContent).toBe('Auto-merge blocked');
+    });
+
+    it('renders the additions/deletions delta without a duplicate file count', async () => {
+        mockFetchDetail(makePr(), [], SAMPLE_DIFF);
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-delta')).toBeInTheDocument());
+        // SAMPLE_DIFF: +2 additions, -1 deletion across 2 files.
+        expect(screen.getByTestId('pr-delta').textContent).toBe('+2 −1');
+        expect(screen.queryByTestId('pr-file-count')).not.toBeInTheDocument();
+    });
+
+    it('hides the delta metadata when the diff is empty', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-title')).toBeInTheDocument());
+        expect(screen.queryByTestId('pr-delta')).not.toBeInTheDocument();
+    });
+
+    it('shows one primary action and moves secondary actions into the more-actions menu', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-open-ai-assistant')).toBeInTheDocument());
+        // Dead buttons are gone.
+        expect(screen.queryByTestId('pr-merge-when-ready')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('pr-request-changes')).not.toBeInTheDocument();
+        // Secondary actions stay hidden until the menu opens.
+        for (const id of ['pr-run-ai-pass', 'pr-copy-summary', 'pr-refresh']) {
+            expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+        }
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        for (const id of ['pr-run-ai-pass', 'pr-copy-summary', 'pr-refresh']) {
+            expect(screen.getByTestId(id)).toBeInTheDocument();
+        }
+        // Outside click closes the menu.
+        fireEvent.mouseDown(document.body);
+        expect(screen.queryByTestId('pr-more-menu')).not.toBeInTheDocument();
+    });
+
+    it('hides the grouped-threads sidebar when there are no threads', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('overview-tab')).toBeInTheDocument());
+        expect(screen.queryByTestId('pr-ai-thread-groups')).not.toBeInTheDocument();
+    });
+
+    it('renders deterministic review-summary facts and copies the PR description', async () => {
+        const clipboardWrite = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { writeText: clipboardWrite },
+        });
+        const pr = makePr({
+            description: 'Fix flaky network calls with bounded retries.',
+            reviewers: [
+                { identity: { displayName: 'Bob' }, vote: 'approved' },
+                { identity: { displayName: 'Carol' }, vote: 'noVote' },
+            ],
+        });
+        const threads = makeThreads([{
+            status: 'active',
+            threadContext: { filePath: 'src/retry.ts', line: 44 },
+            comments: [{
+                id: 'comment-actual',
+                body: 'Please handle timeout cancellation before merge.',
+            }],
+        }]);
+        const checks = [{
+            id: 'lint',
+            name: 'lint',
+            status: 'failure',
+            source: 'check',
+            description: 'eslint failed',
+        }];
+
+        mockFetchDetail(pr, threads, SAMPLE_DIFF, [], checks);
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-review-summary')).toBeInTheDocument());
+
+        expect(screen.getByTestId('pr-review-summary-copy').textContent?.trim()).toBe('Fix flaky network calls with bounded retries.');
+        expect(screen.queryByTestId('pr-review-metrics')).not.toBeInTheDocument();
+        const findings = screen.getByTestId('pr-review-findings').textContent ?? '';
+        expect(findings).toContain('lint: eslint failed');
+        expect(findings).toContain('src/retry.ts:44');
+        expect(screen.queryByTestId('pr-quick-workflow')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        fireEvent.click(screen.getByTestId('pr-copy-summary'));
+        expect(clipboardWrite).toHaveBeenCalledWith('Fix flaky network calls with bounded retries.');
+    });
+});
+
+// ── Back button ────────────────────────────────────────────────────────────────
+
+describe('back button', () => {
+    it('calls the panel back action when back is clicked (mobile)', async () => {
+        mockFetchDetail(makePr());
+        const onBack = vi.fn();
+        await act(async () => { await renderDetail({ onBack, isMobile: true }); });
+        await waitFor(() => expect(screen.getByTestId('back-button')).toBeInTheDocument());
+
+        fireEvent.click(screen.getByTestId('back-button'));
+        expect(onBack).toHaveBeenCalled();
+    });
+
+    it('does not render back button on desktop (isMobile=false)', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail({ isMobile: false }); });
+        await waitFor(() => expect(screen.getByTestId('pr-title')).toBeInTheDocument());
+        expect(screen.queryByTestId('back-button')).not.toBeInTheDocument();
+    });
+});
+
+// ── Tabs ───────────────────────────────────────────────────────────────────────
+
+describe('tabs', () => {
+    it('uses Overview for an invalid restored panel section', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail({ selectedTab: 'removed-section' }); });
+        await waitFor(() => expect(screen.getByTestId('overview-tab')).toBeInTheDocument());
+    });
+
+    it('opens reviews with the current concrete owner after mounted owner and PR changes', async () => {
+        const { registerCloneBaseUrls, setActiveCloneForRouting } = await import(
+            '../../../../src/react/repos/cloneRegistry'
+        );
+        registerCloneBaseUrls([
+            { workspaceId: 'repo-1', cloneKey: 'remote:one:repo-1', baseUrl: 'https://one.example' },
+            { workspaceId: 'repo-1', cloneKey: 'remote:two:repo-1', baseUrl: 'https://two.example' },
+        ]);
+        setActiveCloneForRouting('remote:two:repo-1');
+        const open = vi.spyOn(window, 'open').mockReturnValue(null);
+        mockFetchDetail(makePr(), [], SAMPLE_DIFF);
+        let result: Awaited<ReturnType<typeof renderDetail>>;
+        await act(async () => { result = await renderDetail({ attachmentDestinationId: 'remote:one:repo-1' }); });
+        await waitFor(() => expect(screen.getByTestId('tab-files')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-files'));
+        const { PullRequestDetail } = await import('../../../../src/react/features/pull-requests/PullRequestDetail');
+        const { QueueProvider } = await import('../../../../src/react/contexts/QueueContext');
+        for (const [owner, baseUrl] of [
+            ['remote:one:repo-1', 'https://one.example'],
+            ['remote:two:repo-1', 'https://two.example'],
+            ['repo-1', null],
+        ] as const) {
+            result!.rerender(<QueueProvider><PullRequestDetail repoId="repo-1" workspaceId="repo-1"
+                remoteUrl="https://github.com/octo/repo.git" prId={142} onBack={mockDispatch}
+                attachmentDestinationId={owner} /></QueueProvider>);
+            fireEvent.click(screen.getByTestId('pr-diff-popout'));
+            const url = new URL(String(open.mock.calls.at(-1)![0]), 'https://dashboard.example');
+            expect(url.searchParams.get('workspace')).toBe('repo-1');
+            expect(url.searchParams.get('sourceSelectionId')).toBe(owner);
+            expect(url.searchParams.get('cloneBaseUrl')).toBe(baseUrl);
+            expect(url.searchParams.get('origin')).toBe('gh_octo_repo');
+            expect(url.hash).toBe('#popout/git-review/pr/142');
+        }
+        global.fetch = vi.fn().mockImplementation((input: string | URL | Request) => {
+            const path = new URL(String(input), 'https://dashboard.example').pathname;
+            if (path.endsWith('/pull-requests/143')) return Promise.resolve(jsonResponse(makePr({ id: 143, number: 143 })));
+            if (path.endsWith('/143/threads')) return Promise.resolve(jsonResponse({ threads: [] }));
+            if (path.endsWith('/143/diff')) return Promise.resolve(textResponse(SAMPLE_DIFF));
+            if (path.endsWith('/143/commits')) return Promise.resolve(jsonResponse({ commits: [] }));
+            if (path.endsWith('/143/checks')) return Promise.resolve(jsonResponse({ checks: [] }));
+            return Promise.resolve(detailFallbackResponse(SAMPLE_DIFF, String(input)));
+        });
+        await act(async () => {
+            result!.rerender(<QueueProvider><PullRequestDetail repoId="repo-1" workspaceId="repo-1"
+                remoteUrl="https://github.com/octo/repo.git" prId={143} onBack={mockDispatch}
+                attachmentDestinationId="remote:one:repo-1" /></QueueProvider>);
+        });
+        await waitFor(() => expect(screen.getByTestId('pr-diff-popout')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('pr-diff-popout'));
+        const url = new URL(String(open.mock.calls.at(-1)![0]), 'https://dashboard.example');
+        expect(url.searchParams.get('sourceSelectionId')).toBe('remote:one:repo-1');
+        expect(url.hash).toBe('#popout/git-review/pr/143');
+        open.mockRestore();
+    });
+
+    it.each(['repo-1', 'remote:one:repo-1', 'remote:two:repo-1'])('passes owner %s through the real Files panel', async destination => {
+        const { registerCloneBaseUrls } = await import('../../../../src/react/repos/cloneRegistry');
+        registerCloneBaseUrls([
+            { workspaceId: 'repo-1', cloneKey: 'remote:one:repo-1', baseUrl: 'https://one.example' },
+            { workspaceId: 'repo-1', cloneKey: 'remote:two:repo-1', baseUrl: 'https://two.example' },
+        ]);
+        mockFetchDetail(makePr(), [], SAMPLE_DIFF);
+        await act(async () => { await renderDetail({ attachmentDestinationId: destination }); });
+        await waitFor(() => expect(screen.getByTestId('tab-files')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-files'));
+        await waitFor(() => expect(panelOwner.destination).toBe(destination));
+        expect(panelOwner.workspace).toBe('repo-1');
+    });
+
+    it('renders the four redesigned tabs', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-overview')).toBeInTheDocument());
+        expect(screen.getByTestId('tab-files')).toBeInTheDocument();
+        expect(screen.getByTestId('tab-commits')).toBeInTheDocument();
+        expect(screen.getByTestId('tab-checks')).toBeInTheDocument();
+    });
+
+    it('embeds the thread list inside the Overview tab when threads exist', async () => {
+        mockFetchDetail(makePr(), makeThreads([{}, {}]));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('overview-tab')).toBeInTheDocument());
+        expect(screen.getByTestId('threads-tab')).toBeInTheDocument();
+        expect(screen.getByTestId('tab-overview').textContent).toContain('2');
+    });
+
+    it('switches to the Files tab and renders rows from the real diff', async () => {
+        mockFetchDetail(makePr(), [], SAMPLE_DIFF);
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-files')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-files'));
+        expect(screen.getByTestId('files-tab')).toBeInTheDocument();
+        expect(screen.getByTestId('pr-files-panel')).toBeInTheDocument();
+        expect(fileRows()).toHaveLength(2);
+        expect(screen.queryByText(/AI annotation/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/AI focus file/i)).not.toBeInTheDocument();
+        expect(screen.getByTestId('tab-files').textContent).toContain('2');
+    });
+
+    it('opens PR review pop-out URLs with the resolved origin ID from the explicit pop-out action', async () => {
+        const openSpy = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+        mockFetchDetail(makePr(), [], SAMPLE_DIFF);
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-files')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-files'));
+
+        // Clicking a file row selects it inline and must NOT open the pop-out window.
+        fireEvent.click(fileRows()[0]);
+        expect(openSpy).not.toHaveBeenCalled();
+
+        // The pop-out remains reachable via its explicit button.
+        fireEvent.click(screen.getByTestId('pr-diff-popout'));
+        expect(openSpy).toHaveBeenCalledWith(
+            '/?workspace=repo-1&repo=repo-1&origin=gh_octo_repo#popout/git-review/pr/142',
+            'coc-git-review-pr-142',
+            'width=1200,height=800',
+        );
+        openSpy.mockRestore();
+    });
+
+    it('renders a split layout with the changed-files list and an inline diff panel in the Files tab', async () => {
+        mockFetchDetail(makePr(), makeThreads([{
+            id: 'thread-actual',
+            threadContext: { filePath: '/src/foo.ts', line: 2, side: 'right' },
+            comments: [{
+                id: 'comment-actual',
+                author: { displayName: 'Bob' },
+                body: 'This should come from the provider thread.',
+                createdAt: new Date('2024-01-03T00:00:00Z').toISOString(),
+            }],
+        }]), SAMPLE_DIFF);
+
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-files')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-files'));
+
+        // Left rail: changed-files list. Right rail: the shared FileDiffPanel —
+        // the same component the pop-out review window renders — not the slim
+        // mobile-only viewer.
+        expect(fileRows().length).toBeGreaterThan(0);
+        expect(screen.getByTestId('pr-shared-diff-panel')).toBeInTheDocument();
+        expect(screen.queryByTestId('pr-diff-panel')).not.toBeInTheDocument();
+        // The first file (src/foo.ts) is selected by default and its diff renders inline.
+        await waitFor(() => expect(screen.getByTestId('file-diff-content')).toBeInTheDocument());
+        // Pop-out stays reachable from the shared header's actions slot.
+        expect(screen.getByTestId('file-diff-header').querySelector('[data-testid="pr-diff-popout"]'))
+            .not.toBeNull();
+        // Legacy inline-comment / diff-card surfaces are not part of this panel.
+        expect(screen.queryByTestId('pr-file-inline-comments')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('pr-file-diff-card')).not.toBeInTheDocument();
+    });
+
+    it('renders the selected file diff inline and swaps it (and only it) when another file is selected', async () => {
+        mockFetchDetail(makePr(), [], SAMPLE_DIFF);
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-files')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-files'));
+
+        // Default selection is the first file (src/foo.ts): its added lines show,
+        // and the OTHER file's removed line is not rendered (per-file fetch).
+        await waitFor(() => {
+            const fooDiff = screen.getByTestId('file-diff-content');
+            expect(fooDiff.textContent).toContain('added one');
+        });
+        const fooDiff = screen.getByTestId('file-diff-content');
+        expect(fooDiff.textContent).toContain('added two');
+        expect(fooDiff.textContent).not.toContain('removed one');
+
+        // Select the second file → the panel swaps to that file's diff only.
+        const barRow = fileRows()
+            .find(r => r.getAttribute('data-file-path') === 'src/bar.ts');
+        expect(barRow).toBeDefined();
+        await act(async () => { fireEvent.click(barRow!); });
+
+        await waitFor(() => {
+            const barDiff = screen.getByTestId('file-diff-content');
+            expect(barDiff.textContent).toContain('removed one');
+        });
+        expect(screen.getByTestId('file-diff-content').textContent).not.toContain('added one');
+    });
+
+    it('switches to the Commits tab and renders real commits from the /commits endpoint', async () => {
+        const commits = [
+            {
+                id: 'abc1234deadbeef0000000000000000000000000',
+                shortId: 'abc1234',
+                message: 'feat: stream JSONL parser',
+                subject: 'feat: stream JSONL parser',
+                author: { displayName: 'Alice' },
+                authoredAt: new Date('2024-01-04T12:34:56Z').toISOString(),
+            },
+            {
+                id: 'def5678deadbeef0000000000000000000000000',
+                shortId: 'def5678',
+                message: 'fix: handle abort',
+                subject: 'fix: handle abort',
+                author: { displayName: 'Bob' },
+                authoredAt: new Date('2024-01-05T12:34:56Z').toISOString(),
+            },
+        ];
+        mockFetchDetail(makePr(), [], '', commits);
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-commits')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-commits'));
+        expect(screen.getByTestId('commits-tab')).toBeInTheDocument();
+        expect(screen.getByTestId('pr-commit-table')).toBeInTheDocument();
+        const rows = screen.getAllByTestId('pr-commit-row');
+        expect(rows).toHaveLength(2);
+        expect(rows[0].textContent).toContain('feat: stream JSONL parser');
+        expect(rows[0].textContent).toContain('abc1234');
+        expect(rows[1].textContent).toContain('fix: handle abort');
+        expect(rows[1].textContent).toContain('def5678');
+        // Commit list is no longer mocked — preview notice must not appear here.
+        expect(screen.queryByTestId('pr-tab-preview-notice')).not.toBeInTheDocument();
+        expect(screen.getByTestId('tab-commits').textContent).toContain('2');
+    });
+
+    it('renders an empty-state message when the /commits endpoint returns no commits', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-commits')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-commits'));
+        expect(screen.getByTestId('pr-commits-empty')).toBeInTheDocument();
+        expect(screen.queryByTestId('pr-commit-table')).not.toBeInTheDocument();
+    });
+
+    it('surfaces an error banner when the /commits endpoint fails', async () => {
+        global.fetch = vi.fn()
+            .mockResolvedValueOnce(jsonResponse(makePr()))
+            .mockResolvedValueOnce(jsonResponse({ threads: [] }))
+            .mockResolvedValueOnce(textResponse(''))
+            .mockResolvedValueOnce(jsonResponse({ error: 'boom' }, false, 500))
+            .mockResolvedValueOnce(jsonResponse({ checks: [] }));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-commits')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-commits'));
+        expect(screen.getByTestId('pr-commits-error').textContent).toMatch(/Failed to load commits/);
+        expect(screen.queryByTestId('pr-commit-table')).not.toBeInTheDocument();
+    });
+
+    it('renders an empty-state in the Checks tab when /checks returns no checks', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-checks')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-checks'));
+        expect(screen.getByTestId('checks-tab')).toBeInTheDocument();
+        expect(screen.getByTestId('pr-checks-table')).toBeInTheDocument();
+        expect(screen.getByTestId('pr-merge-readiness')).toBeInTheDocument();
+        expect(screen.getByTestId('pr-checks-empty').textContent).toMatch(/No CI checks reported/i);
+        // Preview notice is gone now that checks come from real data.
+        expect(screen.queryByTestId('pr-tab-preview-notice')).not.toBeInTheDocument();
+    });
+
+    it('renders real check rows + derived merge readiness when /checks returns data', async () => {
+        const checks = [
+            {
+                id: 'check-1',
+                name: 'build',
+                status: 'success',
+                source: 'check',
+                durationMs: 198000,
+                detailsUrl: 'https://example.com/runs/1',
+            },
+            {
+                id: 'check-2',
+                name: 'lint',
+                status: 'failure',
+                source: 'check',
+                description: 'eslint failed',
+                durationMs: 45000,
+            },
+        ];
+        mockFetchDetail(makePr(), [], '', [], checks);
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-checks')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-checks'));
+
+        const rows = screen.getAllByTestId('pr-check-row');
+        expect(rows).toHaveLength(2);
+        expect(rows[0].textContent).toContain('build');
+        expect(rows[0].textContent).toContain('Passed');
+        expect(rows[1].textContent).toContain('lint');
+        expect(rows[1].textContent).toContain('Failed');
+        expect(rows[1].textContent).toContain('eslint failed');
+
+        // External link rendered for checks with detailsUrl.
+        const checkLink = screen.getAllByTestId('pr-check-link');
+        expect(checkLink[0]).toHaveAttribute('href', 'https://example.com/runs/1');
+
+        // Merge readiness reflects the failing check.
+        const readiness = screen.getAllByTestId('pr-merge-readiness-item');
+        const blocking = readiness.find(el => /1 check failing/i.test(el.textContent ?? ''));
+        expect(blocking).toBeDefined();
+
+        // Tab badge shows passing/total.
+        expect(screen.getByTestId('tab-checks').textContent).toContain('1/2');
+    });
+
+    it('surfaces an error banner when the /checks endpoint fails', async () => {
+        global.fetch = vi.fn()
+            .mockResolvedValueOnce(jsonResponse(makePr()))
+            .mockResolvedValueOnce(jsonResponse({ threads: [] }))
+            .mockResolvedValueOnce(textResponse(''))
+            .mockResolvedValueOnce(jsonResponse({ commits: [] }))
+            .mockResolvedValueOnce(jsonResponse({ error: 'boom' }, false, 500));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-checks')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-checks'));
+        expect(screen.getByTestId('pr-checks-error').textContent).toMatch(/Failed to load checks/);
+    });
+});
+
+// ── AI assistant drawer / lens ─────────────────────────────────────────────────
+
+describe('AI assistant drawer', () => {
+    it('opens the legacy drawer when the chat lens flag is disabled', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-open-ai-assistant')).toBeInTheDocument());
+
+        const drawer = screen.getByTestId('pr-ai-assistant');
+        expect(drawer.getAttribute('aria-hidden')).toBe('true');
+
+        fireEvent.click(screen.getByTestId('pr-open-ai-assistant'));
+        expect(drawer.getAttribute('aria-hidden')).toBe('false');
+        expect(screen.queryByTestId('pr-chat-lens')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('pr-ai-assistant-close'));
+        expect(drawer.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('opens PR detail chat as a desktop lens and pins back to the drawer position', async () => {
+        configMocks.isCommitChatLensEnabled.mockReturnValue(true);
+        mockFetchDetail(makePr({ headSha: 'head-sha-142' }));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-open-ai-assistant')).toBeInTheDocument());
+
+        fireEvent.click(screen.getByTestId('pr-open-ai-assistant'));
+
+        await waitFor(() => expect(screen.getByTestId('pr-chat-lens')).toBeInTheDocument());
+        expect(screen.getByTestId('pr-chat-lens-header')).toHaveTextContent('PR Chat');
+        expect(screen.getByTestId('pr-chat-lens-header')).toHaveTextContent('#142');
+        expect(screen.getByTestId('pr-chat-panel')).toBeInTheDocument();
+        expect(screen.queryByTestId('pr-ai-assistant')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('pr-chat-pin-btn'));
+
+        const placementKey = getReviewChatPlacementStorageKey({
+            type: 'pr',
+            workspaceId: 'repo-1',
+            repoId: 'repo-1',
+            prId: '142',
+            headSha: 'head-sha-142',
+        });
+        expect(localStorage.getItem(placementKey)).toBe('side-panel');
+        expect(screen.getByTestId('pr-ai-assistant').getAttribute('aria-hidden')).toBe('false');
+        expect(screen.getByTestId('pr-chat-side-panel')).toBeInTheDocument();
+        expect(screen.queryByTestId('pr-chat-lens')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('pr-chat-unpin-btn'));
+
+        expect(localStorage.getItem(placementKey)).toBeNull();
+        expect(screen.getByTestId('pr-chat-lens')).toBeInTheDocument();
+        expect(screen.queryByTestId('pr-ai-assistant')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('pr-chat-frame-close-btn'));
+        expect(screen.queryByTestId('pr-chat-lens')).not.toBeInTheDocument();
+    });
+
+    it('keeps the legacy drawer on mobile even when the chat lens flag is enabled', async () => {
+        const restoreViewport = mockViewport(500);
+        try {
+            configMocks.isCommitChatLensEnabled.mockReturnValue(true);
+            localStorage.setItem(getReviewChatPlacementStorageKey({
+                type: 'pr',
+                workspaceId: 'repo-1',
+                repoId: 'repo-1',
+                prId: '142',
+                headSha: 'head-sha-142',
+            }), 'side-panel');
+            mockFetchDetail(makePr({ headSha: 'head-sha-142' }));
+            await act(async () => { await renderDetail({ isMobile: true }); });
+            await waitFor(() => expect(screen.getByTestId('pr-open-ai-assistant')).toBeInTheDocument());
+
+            fireEvent.click(screen.getByTestId('pr-open-ai-assistant'));
+
+            expect(screen.getByTestId('pr-ai-assistant').getAttribute('aria-hidden')).toBe('false');
+            expect(screen.queryByTestId('pr-chat-lens')).not.toBeInTheDocument();
+            expect(screen.queryByTestId('pr-chat-side-panel')).not.toBeInTheDocument();
+            expect(screen.queryByTestId('pr-chat-unpin-btn')).not.toBeInTheDocument();
+        } finally {
+            restoreViewport();
+        }
+    });
+});
+
+// ── Error state ────────────────────────────────────────────────────────────────
+
+describe('error state', () => {
+    it('renders error message on fetch failure', async () => {
+        mockFetchPrError(500, 'Internal server error');
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('error-message')).toBeInTheDocument());
+        expect(screen.getByTestId('error-message').textContent).toContain('Internal server error');
+    });
+});
