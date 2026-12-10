@@ -10,7 +10,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/forge';
+import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     CHAT_MODE_DIRECTIVE_TAG,
     MODE_SWITCHED_TO_AUTOPILOT_NOTE,

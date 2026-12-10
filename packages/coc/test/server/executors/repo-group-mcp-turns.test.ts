@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
-import { setHomeDirectoryOverride } from '@plusplusoneplusplus/forge';
+import { setHomeDirectoryOverride } from '@plusplusoneplusplus/coc-agent-sdk';
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';

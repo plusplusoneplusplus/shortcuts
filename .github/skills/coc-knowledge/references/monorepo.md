@@ -17,7 +17,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `coc-client/` | Node/browser REST and realtime client; [clone routing](spa/clone-routing.md) |
 | `coc-mobile/` | Expo iOS/Android app wrapping the dashboard in a WebView via its Dev Tunnel URL; outside root workspaces and CI; [mobile rules](../../../../packages/coc-mobile/AGENTS.md) |
 | `coc-workflow/` | DAG compiler/executor, scheduling and portable Ralph contracts; [workflow engine](workflow-engine.md) |
-| `forge/` | Queue/process stores, Git, policies, connectors and utilities; SDK/workflow re-exports |
+| `forge/` | Queue/process stores, Git, policies, connectors and utilities; never re-exports other packages |
 | `coc-agent-sdk/` | Providers, sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
 | `coc-memory/` | Memory stores, search, embeddings, capture and safety; [memory](memory-system.md) |
 | `coc-native/` | Rust/N-API capabilities, standalone auth/teams/whatsapp, shared messaging contract with opaque paired-account identity, symbol language server and native WebView2/WKWebView browser helper; [native contracts](../../../../packages/coc-native/AGENTS.md) |
@@ -42,6 +42,8 @@ caret ranges or `*`.
 
 Cross-package imports go through the target's package.json `exports` only:
 no `/dist/` or `/src/` subpaths and no relative paths into another package.
+Library packages never re-export another package's API (`export ... from
+'@plusplusoneplusplus/<other>'`); consumers import from the owning package.
 Dashboard client code (`coc/src/server/spa/client/`) imports only its own
 folder, `coc-client`, `monaco-kit` and the tiptap packages. coc-desktop starts the servers via
 `@plusplusoneplusplus/coc/server|config` and

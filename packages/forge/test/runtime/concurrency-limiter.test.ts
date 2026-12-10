@@ -1,13 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { ConcurrencyLimiter, CancellationError } from '../../src/runtime/concurrency-limiter';
+import { ConcurrencyLimiter, CancellationError } from '@plusplusoneplusplus/coc-workflow/runtime/concurrency-limiter';
 import {
     CancellationError as RuntimeCancellationError,
     isCancellationError,
-} from '../../src/runtime/cancellation';
-import {
-    ConcurrencyLimiter as MRLimiter,
-    CancellationError as MRCancellationError,
-} from '../../src/map-reduce';
+} from '@plusplusoneplusplus/coc-workflow/runtime/cancellation';
+import { ConcurrencyLimiter as MRLimiter, CancellationError as MRCancellationError } from '@plusplusoneplusplus/coc-workflow';
 
 describe('runtime/concurrency-limiter', () => {
     describe('canonical ConcurrencyLimiter', () => {

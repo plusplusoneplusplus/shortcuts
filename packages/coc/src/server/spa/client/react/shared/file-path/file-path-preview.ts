@@ -5,7 +5,7 @@
  * hover handlers. This module restores tooltip previews via global delegation.
  */
 
-import { toForwardSlashes } from '@plusplusoneplusplus/forge/utils/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import { escapeHtmlAttribute as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/html';
 import { getLinkHandlersConfig } from '../../hooks/useLinkHandlers';
 import { openLink } from '../../utils/link-handler';

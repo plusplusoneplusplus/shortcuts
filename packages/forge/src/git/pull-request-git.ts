@@ -1,5 +1,5 @@
 import { execGitAsync, type ExecGitOptions } from './exec';
-import { resolveWorkspaceExecutionContext, translatePathForExecution, translatePathForHostFilesystem } from '../utils/workspace-execution';
+import { resolveWorkspaceExecutionContext, translatePathForExecution, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 
 const LOCAL_TIMEOUT = 30_000;
 const LONG_RUNNING_TIMEOUT = 600_000;

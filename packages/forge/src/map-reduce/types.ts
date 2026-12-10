@@ -107,7 +107,7 @@ export interface MapReduceOptions {
 /**
  * Default options for map-reduce execution
  */
-import { DEFAULT_AI_TIMEOUT_MS, DEFAULT_MAX_CONCURRENCY } from '../config/defaults';
+import { DEFAULT_AI_TIMEOUT_MS, DEFAULT_MAX_CONCURRENCY } from '@plusplusoneplusplus/coc-workflow/config/defaults';
 
 export const DEFAULT_MAP_REDUCE_OPTIONS: MapReduceOptions = {
     maxConcurrency: DEFAULT_MAX_CONCURRENCY,

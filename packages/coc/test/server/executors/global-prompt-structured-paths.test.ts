@@ -14,7 +14,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
-import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/forge';
+import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
 import { ClassificationExecutor } from '../../../src/server/executors/classification-executor';
 import { NoteCreateExecutor } from '../../../src/server/executors/note-create-executor';
 import { TaskGenerationExecutor } from '../../../src/server/executors/task-generation-executor';

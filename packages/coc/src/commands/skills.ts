@@ -21,14 +21,14 @@ import {
     getBundledSkills,
     installBundledSkills,
     DEFAULT_SKILLS_SETTINGS,
-    isWithinDirectory,
-    setLogger,
     resolveClawHubToGitHub,
     parseBundledSkillVersion,
     parseSkillVersionFromFile,
     autoUpdateBundledSkills,
     compareVersions,
 } from '@plusplusoneplusplus/forge';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { setLogger } from '@plusplusoneplusplus/coc-workflow';
 import { listInstalledSkills } from '../server/skills/skill-handler';
 import { createCLIPinoLogger, pinoAdapterForPipelineCore } from '../pino-setup';
 

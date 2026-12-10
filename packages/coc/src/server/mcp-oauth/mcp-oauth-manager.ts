@@ -10,7 +10,7 @@
  */
 
 import { randomUUID } from 'crypto';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import type {
     PendingMcpOAuth,
     PendingMcpOAuthStatus,

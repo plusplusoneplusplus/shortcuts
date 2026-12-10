@@ -15,8 +15,8 @@ import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { registerAdminRoutes } from '../../src/server/admin/admin-handler';
 import { createRouter } from '../../src/server/shared/router';
 import type { Route } from '../../src/server/types';
-import type { IAvailabilityResult } from '@plusplusoneplusplus/forge';
-import { SDKServiceRegistry } from '@plusplusoneplusplus/forge';
+import type { IAvailabilityResult } from '@plusplusoneplusplus/coc-agent-sdk';
+import { SDKServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 
 // ============================================================================

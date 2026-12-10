@@ -3,7 +3,7 @@ import * as path from 'path';
 import { loadNativeGit, NativeAddonLoadError, type NativeGitPatchStore } from '@plusplusoneplusplus/coc-native';
 import { execGitAsync } from '../git/exec';
 import { ensureGitSafeDirectoryAsync } from '../git/safe-directory';
-import { resolveWorkspaceExecutionContext } from '../utils/workspace-execution';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { nativePatchToDiff } from './diff-utils';
 import type { GetFileDiffOptions } from './types';
 

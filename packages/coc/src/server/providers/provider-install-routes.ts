@@ -18,7 +18,7 @@ import * as fs from 'fs';
 import { createRequire } from 'module';
 import type { Route } from '../types';
 import { sendJson, send400, send404, send500 } from '../shared/router';
-import { registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService } from '@plusplusoneplusplus/forge';
+import { registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ============================================================================
 // Provider → package name mapping

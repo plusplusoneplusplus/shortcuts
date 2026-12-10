@@ -10,7 +10,7 @@ import {
     DEFAULT_AI_TIMEOUT_MS as SDK_TIMEOUT_MS,
     DEFAULT_AI_IDLE_TIMEOUT_MS as SDK_IDLE_TIMEOUT_MS,
 } from '@plusplusoneplusplus/coc-agent-sdk';
-import { DEFAULT_AI_TIMEOUT_MS, DEFAULT_AI_IDLE_TIMEOUT_MS } from '../../src/config/defaults';
+import { DEFAULT_AI_TIMEOUT_MS, DEFAULT_AI_IDLE_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
 
 describe('forge AI timeout defaults', () => {
     it('caps a single request at 8 hours', () => {

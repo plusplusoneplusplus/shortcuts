@@ -19,7 +19,7 @@ import {
     getSkillPromptPath,
     SkillResolverError,
     SKILL_PROMPT_FILENAME
-} from '../../src/skills/skill-resolver';
+} from '@plusplusoneplusplus/coc-workflow/skills/skill-resolver';
 
 describe('Skill Resolver', () => {
     let tempDir: string;

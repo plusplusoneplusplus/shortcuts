@@ -12,7 +12,7 @@
  * only the timer mechanics and the arm-after-persist ordering.
  */
 
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import type { ScheduleTimerRegistry } from './schedule-timer-registry';
 
 /** Minimal contract every periodic entry must satisfy to be scheduled. */

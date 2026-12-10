@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { toForwardSlashes } from '@plusplusoneplusplus/forge/utils/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import type { ScratchpadTabContextMenuState } from './useScratchpadTabContextMenu';
 
 export function buildScratchpadAbsolutePath(workspaceRootPath: string, relativePath: string): string {

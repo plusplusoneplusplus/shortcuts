@@ -5,7 +5,9 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
-import { scanDocumentsRecursively, scanFoldersRecursively, groupTaskDocuments, isWithinDirectory, getWslUncRoot } from '@plusplusoneplusplus/forge';
+import { scanDocumentsRecursively, scanFoldersRecursively, groupTaskDocuments } from '@plusplusoneplusplus/forge';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { getWslUncRoot } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import type { ProcessStore, TasksViewerSettings, TaskFolder } from '@plusplusoneplusplus/forge';
 import { getRepoDataPath } from '../paths';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';

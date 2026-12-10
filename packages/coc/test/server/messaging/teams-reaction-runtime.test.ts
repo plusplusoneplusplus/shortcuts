@@ -2,7 +2,7 @@ import { ic3Reader, type Ic3ReadFixture } from '../helpers/mock-ic3-reader';
 import path from 'node:path';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
-import { getLogger } from '@plusplusoneplusplus/forge';
+import { getLogger } from '@plusplusoneplusplus/coc-workflow';
 import type { TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
 import type { Ic3DirectMessageOptions, TrouterClient, TrouterMessageUpdate } from '@plusplusoneplusplus/coc-connector/teams';
 import { Ic3DirectMessageClient, Ic3ReactionClient } from '@plusplusoneplusplus/coc-connector/teams';

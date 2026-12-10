@@ -36,6 +36,42 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         READ_ONLY_SYSTEM_MESSAGE: 'READ_ONLY',
     };
 });
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+    return {
+        ...actual,
+        loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
+        buildFollowPromptText: (...args: any[]) => mockBuildFollowPromptText(...args),
+        buildAutoFolderLocationBlock: (...args: any[]) => mockBuildAutoFolderLocationBlock(...args),
+        toForwardSlashes: (...args: any[]) => mockToForwardSlashes(...args),
+        toNativePath: (...args: any[]) => mockToNativePath(...args),
+        READ_ONLY_SYSTEM_MESSAGE: 'READ_ONLY',
+    };
+});
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform/path-utils', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform/path-utils')>();
+    return {
+        ...actual,
+        loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
+        buildFollowPromptText: (...args: any[]) => mockBuildFollowPromptText(...args),
+        buildAutoFolderLocationBlock: (...args: any[]) => mockBuildAutoFolderLocationBlock(...args),
+        toForwardSlashes: (...args: any[]) => mockToForwardSlashes(...args),
+        toNativePath: (...args: any[]) => mockToNativePath(...args),
+        READ_ONLY_SYSTEM_MESSAGE: 'READ_ONLY',
+    };
+});
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+    return {
+        ...actual,
+        loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
+        buildFollowPromptText: (...args: any[]) => mockBuildFollowPromptText(...args),
+        buildAutoFolderLocationBlock: (...args: any[]) => mockBuildAutoFolderLocationBlock(...args),
+        toForwardSlashes: (...args: any[]) => mockToForwardSlashes(...args),
+        toNativePath: (...args: any[]) => mockToNativePath(...args),
+        READ_ONLY_SYSTEM_MESSAGE: 'READ_ONLY',
+    };
+});
 
 const mockCreateSuggestFollowUpsTool = vi.fn(() => ({ name: 'suggest_follow_ups' }));
 vi.mock('../../src/server/llm-tools/suggest-follow-ups-tool', () => ({
@@ -72,7 +108,7 @@ describe('READ_ONLY_SYSTEM_MESSAGE', () => {
         // the restriction. We verify the exported constant directly.
         const { READ_ONLY_SYSTEM_MESSAGE: realMsg } =
             // eslint-disable-next-line @typescript-eslint/no-var-requires
-            require('@plusplusoneplusplus/forge') as { READ_ONLY_SYSTEM_MESSAGE: string };
+            require('@plusplusoneplusplus/coc-agent-sdk') as { READ_ONLY_SYSTEM_MESSAGE: string };
         expect(realMsg).toContain('read-only');
         // Must not grant blanket write access
         expect(realMsg).not.toMatch(/you may (create|write|modify) any file/i);

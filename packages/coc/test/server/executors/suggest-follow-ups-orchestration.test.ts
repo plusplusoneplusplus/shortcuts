@@ -11,7 +11,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { QueuedTask, ToolEvent } from '@plusplusoneplusplus/forge';
+import type { QueuedTask } from '@plusplusoneplusplus/forge';
+import type { ToolEvent } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-runtime-config';
 import { SENTINEL_NEXT_STEPS_GUIDANCE } from '../../../src/server/llm-tools/suggest-follow-ups-tool';
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';

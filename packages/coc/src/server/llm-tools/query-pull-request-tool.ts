@@ -17,7 +17,7 @@
 
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import {
     createPrProviderClientFactory,
     DEFAULT_QUERY_LIMIT,

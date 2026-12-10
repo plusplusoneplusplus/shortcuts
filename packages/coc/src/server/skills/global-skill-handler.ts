@@ -6,10 +6,8 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import {
-    getBundledSkills,
-    isWithinDirectory,
-} from '@plusplusoneplusplus/forge';
+import { getBundledSkills } from '@plusplusoneplusplus/forge';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { sendJSON } from '../core/api-handler';
 import { parseBodyOrReject } from '../shared/handler-utils';
 import { handleAPIError, notFound, badRequest } from '../errors';

@@ -32,8 +32,8 @@ import { createMockProcessStore } from '../helpers/mock-process-store';
 const sdkMocks = createMockSDKService();
 const { mockSendMessage, mockIsAvailable } = sdkMocks;
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },

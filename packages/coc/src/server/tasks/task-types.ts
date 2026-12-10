@@ -18,7 +18,7 @@
  * ----------------------------------------------------------------------------
  */
 
-import type { Attachment, MCPServerConfig } from '@plusplusoneplusplus/forge';
+import type { Attachment, MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatStyle, ForEachItem, MapReduceChildMode, MapReduceItem } from '@plusplusoneplusplus/coc-client';
 import type { RalphGrillSetup } from '../ralph/grill-planning';
 import type { RalphHumanInput } from '../ralph/types';

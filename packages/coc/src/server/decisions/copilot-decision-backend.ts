@@ -5,7 +5,7 @@
  * `cwd`, and a fixed model with no silent fallback.
  */
 
-import { denyAllPermissions, type ISDKService } from '@plusplusoneplusplus/forge';
+import { denyAllPermissions, type ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { DecisionResponse, DecisionUsage } from '@plusplusoneplusplus/coc-client';
 import {
     DecisionBackendError,

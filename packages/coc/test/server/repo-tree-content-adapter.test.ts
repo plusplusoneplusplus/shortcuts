@@ -15,6 +15,16 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             : actual.resolveWorkspaceExecutionContext(root),
     };
 });
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+    return {
+        ...actual,
+        execGitAsync: execution.git,
+        resolveWorkspaceExecutionContext: (root: string) => execution.wsl
+            ? { kind: 'wsl' }
+            : actual.resolveWorkspaceExecutionContext(root),
+    };
+});
 import { RepoTreeService } from '../../src/server/repos/tree-service';
 
 // Mandatory real addon: adapter-output fixtures cannot silently use a JS backend.

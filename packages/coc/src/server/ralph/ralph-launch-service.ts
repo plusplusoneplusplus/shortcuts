@@ -8,7 +8,8 @@
  */
 
 import type { ProcessStore, CreateTaskInput } from '@plusplusoneplusplus/forge';
-import { toQueueProcessId, getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { RalphSessionStore } from './ralph-session-store';
 import { buildRalphIterationTask } from './enqueue-iteration';

@@ -55,9 +55,11 @@ import { sortPullRequestsByCreatedDesc } from '../spa/client/react/features/pull
 import { ProviderFactory } from '../providers/provider-factory';
 import type { AdoNoCredentialsSentinel } from '../providers/provider-factory';
 import { readProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
-import { execGitAsync, loadComparisonPatch, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/forge';
+import { execGitAsync, loadComparisonPatch } from '@plusplusoneplusplus/forge';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import type { CreateTaskInput, IPullRequestsService, ISDKService, ProcessStore, ProviderPullRequest, ProviderPullRequestAutoMerge, ProviderPullRequestCheck, ProviderPullRequestStatus } from '@plusplusoneplusplus/forge';
+import type { CreateTaskInput, IPullRequestsService, ProcessStore, ProviderPullRequest, ProviderPullRequestAutoMerge, ProviderPullRequestCheck, ProviderPullRequestStatus } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { readReviewHistoryCache, fetchAndCacheReviewHistory, readSuggestionsCache, rankAndCacheSuggestions, toPrMetadata } from './pr-suggestions';
 import {
     autoClassifyTeamPullRequests,

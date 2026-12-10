@@ -47,12 +47,12 @@ export default [
                 {
                     selector: 'CallExpression[callee.property.name=/Sync$/]',
                     message:
-                        'Synchronous I/O is banned in this converted RPC request-path file (non-blocking-request-io guard). Use fs.promises.* or execAsync/execFileAsync from packages/forge/src/utils/exec-utils.ts.',
+                        'Synchronous I/O is banned in this converted RPC request-path file (non-blocking-request-io guard). Use fs.promises.* or execAsync/execFileAsync from packages/coc-agent-sdk/src/platform/exec-utils.ts.',
                 },
                 {
                     selector: 'CallExpression[callee.name=/^(exec|execFile|spawn|fork)Sync$/]',
                     message:
-                        'Synchronous child_process is banned in this converted RPC request-path file (non-blocking-request-io guard). Use execAsync/execFileAsync from packages/forge/src/utils/exec-utils.ts.',
+                        'Synchronous child_process is banned in this converted RPC request-path file (non-blocking-request-io guard). Use execAsync/execFileAsync from packages/coc-agent-sdk/src/platform/exec-utils.ts.',
                 },
                 {
                     selector:

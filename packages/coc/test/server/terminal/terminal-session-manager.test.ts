@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { clearWorkspaceExecutionCaches } from '@plusplusoneplusplus/forge';
+import { clearWorkspaceExecutionCaches } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import type { IPty } from '../../../src/server/terminal/types';
 import { TerminalSessionManager, toSessionInfo } from '../../../src/server/terminal';
 

@@ -17,10 +17,10 @@ import type {
     RuleFilterConfig,
     AIFilterConfig,
     FilterRule,
-} from '../../src/workflow';
+} from '@plusplusoneplusplus/coc-workflow/workflow';
 
 // Suppress logger output during tests
-vi.mock('../../src/logger', () => ({
+vi.mock('@plusplusoneplusplus/coc-workflow/logger', () => ({
     getLogger: () => ({
         info: vi.fn(),
         warn: vi.fn(),

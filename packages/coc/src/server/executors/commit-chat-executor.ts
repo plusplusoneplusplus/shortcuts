@@ -12,8 +12,8 @@
 
 import { execGitAsync } from '@plusplusoneplusplus/forge/git';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
+import type { AgentMode } from '@plusplusoneplusplus/coc-agent-sdk';
 import type {
-    AgentMode,
     ProcessStore,
     QueuedTask,
 } from '@plusplusoneplusplus/forge';

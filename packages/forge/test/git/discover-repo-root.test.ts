@@ -6,21 +6,24 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import { discoverGitRepoRoot } from '../../src/git/discover-repo-root';
 import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
-import { resolveWorkspaceExecutionContext } from '../../src/utils/workspace-execution';
-import { execFileAsync } from '../../src/utils/exec-utils';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 
 vi.mock('@plusplusoneplusplus/coc-native', async original => {
     const actual = await original<typeof import('@plusplusoneplusplus/coc-native')>();
     return { ...actual, loadNativeGit: vi.fn(actual.loadNativeGit) };
 });
 vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
-vi.mock('../../src/utils/exec-utils', () => ({ execFileAsync: vi.fn() }));
-vi.mock('../../src/utils/workspace-execution', async original => ({
-    ...await original<typeof import('../../src/utils/workspace-execution')>(),
-    resolveWorkspaceExecutionContext: vi.fn(),
-    getWslExecutablePath: vi.fn(() => 'wsl.exe'),
-    translatePathForHostFilesystem: (value: string) => value,
-}));
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+    return {
+        ...actual,
+        execFileAsync: vi.fn(),
+        resolveWorkspaceExecutionContext: vi.fn(),
+        getWslExecutablePath: vi.fn(() => 'wsl.exe'),
+        translatePathForHostFilesystem: (value: string) => value,
+    };
+});
 let repo: string;
 beforeAll(async () => {
     repo = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'forge-discover-')));

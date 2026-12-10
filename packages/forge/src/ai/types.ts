@@ -13,27 +13,6 @@ import type { Tool, ToolEvent, SystemMessageConfig, TokenUsage, BackgroundTasksI
  */
 export type AIBackendType = 'copilot-sdk' | 'copilot-cli' | 'clipboard';
 
-/**
- * Valid AI model options for Copilot CLI.
- * Derived from the central model registry (model-registry.ts).
- */
-export { VALID_MODELS, AIModel, DEFAULT_MODEL_ID } from '@plusplusoneplusplus/coc-agent-sdk';
-
-// Re-export model registry helpers and types for convenience
-export {
-    ModelDefinition,
-    MODEL_REGISTRY,
-    getModelLabel,
-    getModelDescription,
-    getModelDefinition,
-    getAllModels,
-    getActiveModels,
-    isValidModelId,
-    getModelCount,
-    getModelsByTier,
-    getModelContextWindow
-} from '@plusplusoneplusplus/coc-agent-sdk';
-
 export interface AIInvocationResult {
     /** Whether the invocation was successful */
     success: boolean;

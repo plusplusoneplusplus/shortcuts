@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { getLogger, LogCategory, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { SentinelTodoItem, SentinelTodoStore } from '../sentinel-todos/sentinel-todo-store';
 import type { ActionExecutor, OneShotFirer, TriggerEventEmit } from './trigger-manager';
 import { OneShotFireConflictError } from './trigger-manager';

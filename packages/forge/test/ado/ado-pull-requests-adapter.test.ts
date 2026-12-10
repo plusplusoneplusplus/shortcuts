@@ -8,8 +8,8 @@ import {
 } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import type { GitPullRequest } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import type { PullRequest, CommentThread, Reviewer } from '../../src/providers/types';
-import { setLogger, nullLogger } from '../../src/logger';
-import type { Logger } from '../../src/logger';
+import { setLogger, nullLogger } from '@plusplusoneplusplus/coc-workflow/logger';
+import type { Logger } from '@plusplusoneplusplus/coc-workflow/logger';
 
 // ── fixtures ─────────────────────────────────────────────────
 

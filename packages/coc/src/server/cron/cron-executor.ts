@@ -12,7 +12,8 @@
 
 import * as crypto from 'crypto';
 import type { ProcessStore, TaskQueueManager, QueuedTask } from '@plusplusoneplusplus/forge';
-import { toTaskId, toQueueProcessId, getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { toTaskId, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import type { ScheduleTimerRegistry } from '../schedule/schedule-timer-registry';
 import { PeriodicEntryScheduler } from '../schedule/periodic-entry-scheduler';
 import type { CronStore } from './cron-store';

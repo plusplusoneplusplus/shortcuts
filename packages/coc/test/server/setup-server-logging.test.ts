@@ -16,7 +16,7 @@ import * as path from 'path';
 import { setupServerLogging, type SetupServerLoggingOptions } from '../../src/server/logging/setup-server-logging';
 import { getServerLogger } from '../../src/server/logging/server-logger';
 import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
-import { getLogger, LogCategory, resetLogger } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory, resetLogger } from '@plusplusoneplusplus/coc-workflow';
 import { getSDKLogger, resetSDKLogger } from '@plusplusoneplusplus/coc-agent-sdk';
 
 function makeTempLogDir(): string {

@@ -9,6 +9,7 @@
 //   relative-cross-package a relative path that leaves its own package
 //   spa-imports-server    dashboard client code reaching into coc server folders
 //   spa-node-package      dashboard client code importing a Node-side package
+//   cross-package-reexport a library package re-exporting another package's API
 //
 // Violations that already exist are recorded in
 // scripts/package-boundaries-baseline.json. The check fails only when a
@@ -24,6 +25,9 @@ export const SCOPE = '@plusplusoneplusplus/';
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', 'build', 'coverage', 'target', '.git', '.turbo', '.vite']);
 const SOURCE_EXT = /\.(?:[cm]?[jt]s|tsx|jsx)$/;
 const BUILD_OUTPUT = /^(?:dist|src|out|lib|build)(?:\/|$)/;
+
+// Applications may re-export what they consume; libraries must not.
+const APP_PACKAGES = new Set(['coc', 'coccontainer', 'coc-desktop']);
 
 // Dashboard client code may depend only on these packages.
 const SPA_CLIENT_DIR = 'packages/coc/src/server/spa/client/';
@@ -70,6 +74,18 @@ const IMPORT_PATTERNS = [
     /\bimport\s*(['"])([^'"]+)\1/g,
     /\b(?:import|require|require\.resolve|vi\.mock|vi\.doMock|vi\.importActual|jest\.mock)\s*\(\s*(['"])([^'"]+)\1/g,
 ];
+
+const REEXPORT_PATTERN = /\bexport\s[^'"`;]*?\bfrom\s*(['"])([^'"]+)\1/g;
+
+/** Return the module specifiers a source file re-exports with `export ... from`. */
+export function extractReexports(src) {
+    const code = stripComments(src);
+    const found = [];
+    REEXPORT_PATTERN.lastIndex = 0;
+    let m;
+    while ((m = REEXPORT_PATTERN.exec(code)) !== null) { found.push(m[2]); }
+    return found;
+}
 
 /** Return the module specifiers a source file imports. */
 export function extractSpecifiers(src) {
@@ -180,6 +196,13 @@ export function classify({ pkgs, repoRoot, file, filePkg, specifier }) {
     return null;
 }
 
+function isOtherPackage(pkgs, filePkg, specifier) {
+    if (!specifier.startsWith(SCOPE)) { return false; }
+    const shortName = specifier.slice(SCOPE.length).split('/')[0];
+    const target = pkgs.get(SCOPE + shortName);
+    return target !== undefined && target !== filePkg;
+}
+
 /** Scan the repo and return a map of violation key -> count. */
 export function scan(repoRoot) {
     const pkgs = loadPackages(repoRoot);
@@ -188,11 +211,17 @@ export function scan(repoRoot) {
         if (!pkg.scan) { continue; }
         for (const file of walk(pkg.dir)) {
             const src = readFileSync(file, 'utf8');
-            for (const specifier of extractSpecifiers(src)) {
-                const rule = classify({ pkgs, repoRoot, file, filePkg: pkg, specifier });
-                if (!rule) { continue; }
+            const add = (rule, specifier) => {
                 const key = `${rule} ${toPosix(relative(repoRoot, file))} -> ${specifier}`;
                 counts.set(key, (counts.get(key) ?? 0) + 1);
+            };
+            for (const specifier of extractSpecifiers(src)) {
+                const rule = classify({ pkgs, repoRoot, file, filePkg: pkg, specifier });
+                if (rule) { add(rule, specifier); }
+            }
+            const isLibrary = !APP_PACKAGES.has(pkg.name.slice(SCOPE.length));
+            for (const specifier of isLibrary ? extractReexports(src) : []) {
+                if (isOtherPackage(pkgs, pkg, specifier)) { add('cross-package-reexport', specifier); }
             }
         }
     }

@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { loadNativeGit, type NativeGitRepositoryStatus, type NativeGitStatusEntry } from '@plusplusoneplusplus/coc-native';
-import { resolveWorkspaceExecutionContext, runGitViaWsl, translatePathForExecution, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { runGitViaWsl, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
 
 export interface MessagingGitStatus {

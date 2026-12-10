@@ -14,7 +14,7 @@
  */
 
 import type { TaskQueueManager, ProcessStore } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import { createTrigger, type CreateTriggerFn } from '../triggers/create-trigger-service';
 import { TriggerStore } from '../triggers/trigger-store';
 import { TriggerManager } from '../triggers/trigger-manager';

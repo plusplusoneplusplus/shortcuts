@@ -1,6 +1,6 @@
 import { loadNativeGit, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
-import { getDefaultWslDistroAsync } from '../utils/workspace-execution';
-import { isLinuxAbsolutePath, parseWslUncPath, toForwardSlashes, trimTrailingPathSeparators } from '../utils/path-utils';
+import { getDefaultWslDistroAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { isLinuxAbsolutePath, parseWslUncPath, toForwardSlashes, trimTrailingPathSeparators } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 
 /** The multi-valued global key Git for Windows checks before opening a repo. */
 const SAFE_DIRECTORY_KEY = 'safe.directory';

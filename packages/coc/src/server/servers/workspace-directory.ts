@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises';
-import { BranchService, resolvePathForHostFilesystem } from '@plusplusoneplusplus/forge';
+import { BranchService } from '@plusplusoneplusplus/forge';
+import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remote-delegation-launch';
 
 /**
@@ -23,7 +24,8 @@ import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remot
 
 import type { ChatProvider } from '../tasks/task-types';
 import type { ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
-import { resolveModelForProvider, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
+import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { createCache, type CacheHandle } from '../cache';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
 import type { RemoteServerKind, RemoteServerWithRuntime } from './remote-server-types';

@@ -13,7 +13,8 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { parseSkillVersionFromFile, compareVersions, getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { parseSkillVersionFromFile, compareVersions } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 
 // ============================================================================
 // Types

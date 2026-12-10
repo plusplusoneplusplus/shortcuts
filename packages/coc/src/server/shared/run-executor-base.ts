@@ -1,5 +1,5 @@
 import type { CreateTaskInput, QueuedTask, RepoQueueRegistry } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import type { ChatProvider, ReasoningEffort } from '../tasks/task-types';
 
 /** Minimal run shape the shared child-task envelope reads. */

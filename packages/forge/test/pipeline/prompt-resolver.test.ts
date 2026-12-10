@@ -10,7 +10,7 @@ import {
     validatePromptFile,
     resolvePromptFile,
     PromptResolverError,
-} from '../../src/utils/prompt-resolver';
+} from '@plusplusoneplusplus/coc-workflow/utils/prompt-resolver';
 
 // ---------------------------------------------------------------------------
 // Helpers — temporary directory management

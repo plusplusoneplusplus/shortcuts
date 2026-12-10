@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { getLogger, LogCategory } from '../logger';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow/logger';
 import { ensureDirectoryExists, safeCopyFile, safeReadDir, safeStats } from '../utils';
 
 /**

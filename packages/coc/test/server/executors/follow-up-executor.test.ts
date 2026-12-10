@@ -14,8 +14,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { AIProcess, ModelInfo, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache, DEFAULT_AI_IDLE_TIMEOUT_MS, sdkServiceRegistry, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import type { AIProcess, WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache, sdkServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
+import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
+import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-runtime-config';
 import {
     buildChatModeDirective,

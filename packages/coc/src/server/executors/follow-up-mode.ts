@@ -18,7 +18,7 @@
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import type { ChatMode } from '../tasks/task-types';
 import { isTerminalChatMode, normalizeChatMode } from '../tasks/task-types';
 

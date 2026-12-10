@@ -1,8 +1,8 @@
 import {
     getLogger,
     LogCategory,
-    type ProcessStore,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-workflow';
+import { type ProcessStore } from '@plusplusoneplusplus/forge';
 
 export interface ImplementationPrAnnotation {
     chainId: string;

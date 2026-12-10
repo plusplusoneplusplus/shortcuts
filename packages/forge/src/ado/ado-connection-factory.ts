@@ -1,5 +1,5 @@
 import * as azdev from 'azure-devops-node-api';
-import { getLogger, LogCategory } from '../logger';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import type { AdoClientOptions, AdoConnectionResult } from './types';
 import { resolveAdoAccessToken } from './ado-token-resolver';
 

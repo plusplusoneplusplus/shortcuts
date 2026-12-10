@@ -2,7 +2,7 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { normalizeExecutionPath, resolvePathForHostFilesystemAsync } from '@plusplusoneplusplus/forge';
+import { normalizeExecutionPath, resolvePathForHostFilesystemAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { getRepoDataPath } from '../paths';
 
 export const ENDEV_XDPU_SKILL_NAME = 'EnDev-xDpu';

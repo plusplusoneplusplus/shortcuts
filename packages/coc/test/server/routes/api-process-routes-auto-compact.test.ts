@@ -22,8 +22,8 @@ const requestedProviders: string[] = [];
 
 // Stub the SDK registry but keep the REAL isCompactUnsupportedError guard and the
 // REAL CompactUnsupportedError class (the route imports the guard dynamically).
-vi.mock('@plusplusoneplusplus/forge', async () => {
-    const actual = await vi.importActual('@plusplusoneplusplus/forge');
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
+    const actual = await vi.importActual('@plusplusoneplusplus/coc-agent-sdk');
     return {
         ...actual as object,
         sdkServiceRegistry: {

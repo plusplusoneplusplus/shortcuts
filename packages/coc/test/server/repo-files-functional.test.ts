@@ -20,8 +20,8 @@ import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { safeRmSync } from '../helpers/safe-rm';
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
     return {
         ...actual,
         loadDefaultMcpConfig: vi.fn().mockReturnValue({ mcpServers: {} }),

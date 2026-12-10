@@ -18,18 +18,20 @@ import * as path from 'path';
 import type {
     AgentMode,
     Attachment,
-    AIProcess,
-    AutoFolderContext,
     ModelInfo,
-    ProcessOutputEvent,
     ISDKService,
-    ProcessStore,
-    QueuedTask,
     SDKInvocationResult,
     SendMessageOptions,
     SystemMessageConfig,
-    TimelineItem,
     TokenUsage,
+} from '@plusplusoneplusplus/coc-agent-sdk';
+import type {
+    AIProcess,
+    AutoFolderContext,
+    ProcessOutputEvent,
+    ProcessStore,
+    QueuedTask,
+    TimelineItem,
 } from '@plusplusoneplusplus/forge';
 import type { DangerousCommandGuardOptions, Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 import { buildDangerousCommandGuardWiring } from './dangerous-command-guard-wiring';
@@ -37,15 +39,19 @@ import { recordDangerousCommandDecision } from './dangerous-command-audit';
 import {
     approveAllPermissions,
     findClaudeCatalogModel,
-    getLogger,
-    LogCategory,
-    mergeConsecutiveContentItems,
     modelMetadataStore,
     resolveModelForProvider,
+} from '@plusplusoneplusplus/coc-agent-sdk';
+import {
+    getLogger,
+    LogCategory,
+} from '@plusplusoneplusplus/coc-workflow';
+import {
+    mergeConsecutiveContentItems,
     rewriteLargePrompt,
-    toForwardSlashes,
     toQueueProcessId,
 } from '@plusplusoneplusplus/forge';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
 import type { ChatMode, ChatPayload, ChatProvider, PrClassificationPayload } from '../tasks/task-types';
 import { getForEachContext, getMapReduceContext, isForEachGenerationContext, isMapReduceGenerationContext, normalizeChatMode, normalizeChatModeOrDefault } from '../tasks/task-types';

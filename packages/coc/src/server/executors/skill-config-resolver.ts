@@ -15,9 +15,11 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     DEFAULT_SKILLS_SETTINGS,
     getBundledSkillsPath,
+} from '@plusplusoneplusplus/forge';
+import {
     resolvePathForHostFilesystem,
     resolveWorkspaceExecutionContext,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 

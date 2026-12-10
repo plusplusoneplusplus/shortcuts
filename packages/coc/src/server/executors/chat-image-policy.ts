@@ -3,8 +3,9 @@ import * as path from 'node:path';
 import { downloadInboundImage } from '@plusplusoneplusplus/coc-connector';
 import { cleanupTempDir, MAX_IMAGE_BYTES, parseDataUrl } from '../core/image-utils';
 import { getRepoDataPath } from '../paths';
-import type { Attachment, ModelInfo } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory, resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/forge';
+import type { Attachment, ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import type { ChatProvider } from '../tasks/task-types';
 
 /** Fixed messages safe to send through either messaging answer relay. */

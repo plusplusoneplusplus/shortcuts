@@ -31,7 +31,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { BranchService } from '../../src/git/branch-service';
 import { GitRangeService } from '../../src/git/git-range-service';
-import { nullLogger, setLogger } from '../../src/logger';
+import { nullLogger, setLogger } from '@plusplusoneplusplus/coc-workflow/logger';
 
 setLogger(nullLogger);
 

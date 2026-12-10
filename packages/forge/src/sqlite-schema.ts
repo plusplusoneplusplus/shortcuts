@@ -1,6 +1,4 @@
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-
-export { NativeDatabase as Database };
 export type DatabaseType = NativeDatabase;
 
 export const SCHEMA_VERSION = 42;

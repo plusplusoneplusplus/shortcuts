@@ -27,7 +27,8 @@
 
 import * as os from 'os';
 import * as path from 'path';
-import type { AgentMode, ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
+import type { AgentMode } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { systemMessageBuilder } from './system-message-builder';
 import type { ChatPayload } from '../tasks/task-types';

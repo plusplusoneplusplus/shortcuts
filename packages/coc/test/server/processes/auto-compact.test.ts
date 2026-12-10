@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CompactUnsupportedError, getLogger, TaskQueueManager, type AIProcess, type QueuedTask } from '@plusplusoneplusplus/forge';
+import { CompactUnsupportedError } from '@plusplusoneplusplus/coc-agent-sdk';
+import { getLogger } from '@plusplusoneplusplus/coc-workflow';
+import { TaskQueueManager, type AIProcess, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
 import { cancelQueuedCompaction, compactProcess, SENTINEL_COMPACTION_INSTRUCTIONS } from '../../../src/server/processes/compact-process';
 import {
@@ -14,8 +16,8 @@ import { isSentinelProcess } from '../../../src/server/processes/auto-compact';
 
 const sdk = createMockSDKService();
 const compactSession = vi.fn();
-vi.mock('@plusplusoneplusplus/forge', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/forge')>(),
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>(),
     sdkServiceRegistry: { getOrThrow: () => ({ ...sdk.service, compactSession }) },
 }));
 

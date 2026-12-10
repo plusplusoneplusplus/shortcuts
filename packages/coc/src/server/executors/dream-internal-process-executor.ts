@@ -1,16 +1,18 @@
 import * as crypto from 'crypto';
 import type {
     ISDKService,
-    ProcessStore,
-    QueuedTask,
     SDKInvocationResult,
     SystemMessageConfig,
+} from '@plusplusoneplusplus/coc-agent-sdk';
+import type {
+    ProcessStore,
+    QueuedTask,
 } from '@plusplusoneplusplus/forge';
 import {
     denyAllPermissions,
     resolveModelForProvider,
-    toQueueProcessId,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-agent-sdk';
+import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatProvider } from '../tasks/task-types';
 import type {
     DreamInternalProcessPurpose,

@@ -29,7 +29,7 @@ import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { getLanguageFromFileName } from '../features/git/hooks/useSyntaxHighlight';
 import { useApp } from '../contexts/AppContext';
 import { useQueue } from '../contexts/QueueContext';
-import { toForwardSlashes } from '@plusplusoneplusplus/forge/utils/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import { isAbsolutePath } from '../utils/path-resolution';
 import { RichEditorCore } from '../features/notes/editor/RichEditorCore';
 import { markdownToHtml, htmlToMarkdown } from '../features/notes/editor/noteMarkdown';

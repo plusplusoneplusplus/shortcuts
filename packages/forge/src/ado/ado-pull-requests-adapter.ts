@@ -33,7 +33,7 @@ import type {
 import type { AdoPullRequestsService } from './pull-requests-service';
 import { GitStatusState, VersionControlChangeType } from './pull-requests-service';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
-import { getLogger, LogCategory } from '../logger';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 
 // ── mapping helpers ──────────────────────────────────────────
 

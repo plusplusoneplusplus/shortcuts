@@ -33,7 +33,7 @@ import { RemoteCloneEventBridge } from './features/remote-shell/RemoteCloneEvent
 import { ToastContainer, useToast } from './ui';
 import { BrowserControlSwitchBackNotices } from './shared/file-path/BrowserControlSwitchBackNotice';
 import { FloatingBrowserNavigationPrompts } from './shared/file-path/BrowserNavigationApprovalCard';
-import { toForwardSlashes } from '@plusplusoneplusplus/forge/utils/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import { MarkdownReviewDialog } from './processes/MarkdownReviewDialog';
 import { EnqueueDialog } from './queue/EnqueueDialog';
 import { RunScriptDialog } from './queue/RunScriptDialog';

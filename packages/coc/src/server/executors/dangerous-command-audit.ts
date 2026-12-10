@@ -12,7 +12,7 @@
  */
 
 import type { GenericProcessMetadata, ProcessStore } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import type { DangerousCommandDecisionRecord } from './dangerous-command-guard-wiring';
 
 /** Metadata key holding the per-process audit trail. */

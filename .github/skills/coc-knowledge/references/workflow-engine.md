@@ -6,8 +6,8 @@ executable DAGs and runs them with concurrency control, cancellation, and struct
 events.
 
 It is a pure compiler/executor surface with no runtime dependency on Forge; AI execution is
-injected via `WorkflowExecutionOptions.aiInvoker`. Forge depends on it and re-exports the
-workflow surface from `@plusplusoneplusplus/forge` and `@plusplusoneplusplus/forge/workflow`.
+injected via `WorkflowExecutionOptions.aiInvoker`. Forge depends on it but does not re-export
+it: consumers import `@plusplusoneplusplus/coc-workflow` (or its subpaths) directly.
 
 `@plusplusoneplusplus/coc-workflow/ralph` is a sibling public module, not part of the DAG
 internals: portable Ralph records, signal/final-check parsers, progress-section
@@ -96,9 +96,8 @@ interface WorkflowSettings {
 ## Pipeline compatibility & code placement
 
 `workflow/pipeline-compat.ts` holds the pipeline YAML config types the compiler accepts; all
-execution goes through the workflow engine. `packages/forge/src/workflow/` is only
-`index.ts` (`export * from '@plusplusoneplusplus/coc-workflow/workflow'`) — add no workflow
-implementation code there, and prefer importing `@plusplusoneplusplus/coc-workflow` directly.
+execution goes through the workflow engine. Workflow code lives only in coc-workflow; import
+`@plusplusoneplusplus/coc-workflow` directly.
 
 Forge's map-reduce package stays a higher-level abstraction for parallel processing:
 `MapReduceExecutor` (split → map → reduce), `MapReduceJob` (config and state), splitters

@@ -3,8 +3,8 @@
  * API for running operations with those cross-cutting concerns.
  */
 
-import { ErrorMetadata } from '../errors';
-import { IsCancelledFn, throwIfCancelled } from './cancellation';
+import { ErrorMetadata } from '@plusplusoneplusplus/coc-workflow/errors';
+import { IsCancelledFn, throwIfCancelled } from '@plusplusoneplusplus/coc-workflow/runtime/cancellation';
 import { withTimeout, TimeoutOptions } from './timeout';
 import { withRetry, RetryOptions, BackoffStrategy } from './retry';
 

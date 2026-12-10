@@ -32,8 +32,9 @@ vi.mock('../../src/config', async (importOriginal) => {
     };
 });
 
-import type { ModelInfo, QueuedTask } from '@plusplusoneplusplus/forge';
-import { modelMetadataStore } from '@plusplusoneplusplus/forge';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { QueuedTask } from '@plusplusoneplusplus/forge';
+import { modelMetadataStore } from '@plusplusoneplusplus/coc-agent-sdk';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore, createCompletedProcessWithSession } from '../helpers/mock-process-store';
@@ -44,8 +45,8 @@ import { createMockProcessStore, createCompletedProcessWithSession } from '../he
 
 const sdkMocks = createMockSDKService();
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },

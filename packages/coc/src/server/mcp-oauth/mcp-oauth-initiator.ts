@@ -18,8 +18,9 @@
  * the SDK and its registered OAuth metadata discovery.
  */
 
-import { getLogger, LogCategory, denyAllPermissions } from '@plusplusoneplusplus/forge';
-import type { ISDKService, MCPServerConfig } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { denyAllPermissions } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ISDKService, MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { McpOauthManager } from './mcp-oauth-manager';
 import type { PendingMcpOAuth } from './mcp-oauth-types';
 import { readMcpServerAuthInfo } from './mcp-oauth-token-cache';

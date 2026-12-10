@@ -8,14 +8,8 @@ import {
     extractJSON as sharedExtractJSON, 
     parseAIResponse as sharedParseAIResponse 
 } from '../utils/ai-response-parser';
-import {
-    TEMPLATE_VARIABLE_REGEX,
-    SPECIAL_VARIABLES,
-    TemplateVariableError,
-    extractVariables as extractTemplateVariables,
-    validateVariables
-} from '../utils/template-engine';
-import { PipelineCoreError, ErrorCode } from '../errors';
+import { TEMPLATE_VARIABLE_REGEX, SPECIAL_VARIABLES, TemplateVariableError, extractVariables as extractTemplateVariables, validateVariables } from '@plusplusoneplusplus/coc-workflow/utils/template-engine';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-workflow/errors';
 
 /**
  * Error thrown when a template variable is missing

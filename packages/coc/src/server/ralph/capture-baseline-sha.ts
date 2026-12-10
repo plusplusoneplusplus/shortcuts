@@ -11,7 +11,8 @@
  */
 
 import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import { execGitAsync, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/forge';
+import { execGitAsync } from '@plusplusoneplusplus/forge';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 
 const FULL_SHA_RE = /^[0-9a-f]{40}$/i;

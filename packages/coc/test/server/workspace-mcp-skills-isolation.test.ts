@@ -20,8 +20,8 @@ import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 // Mock loadDefaultMcpConfig (used by api-handler internals)
 // ============================================================================
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
     return {
         ...actual,
         loadDefaultMcpConfig: vi.fn().mockReturnValue({ mcpServers: {} }),

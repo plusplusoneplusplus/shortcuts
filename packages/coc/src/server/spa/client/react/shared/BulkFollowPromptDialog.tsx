@@ -11,7 +11,7 @@ import { usePreferences } from '../hooks/preferences/usePreferences';
 import { useRecentSkills } from '../features/skills/hooks/useRecentSkills';
 import { useApp } from '../contexts/AppContext';
 import { useGlobalToast } from '../contexts/ToastContext';
-import { toNativePath } from '@plusplusoneplusplus/forge/utils/path-utils';
+import { toNativePath } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import type { TaskFolder } from '../tasks/hooks/useTaskTree';
 import { isContextFile } from '../tasks/hooks/useTaskTree';
 import { RunSkillPanel } from './RunSkillPanel';

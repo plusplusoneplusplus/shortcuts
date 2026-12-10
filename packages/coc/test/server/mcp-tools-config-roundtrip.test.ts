@@ -19,7 +19,7 @@ import { readRepoPreferences } from '../../src/server/preferences-handler';
 
 const mockLoadDefaultMcpConfig = vi.hoisted(() => vi.fn());
 const mockLoadWorkspaceMcpConfig = vi.hoisted(() => vi.fn());
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,

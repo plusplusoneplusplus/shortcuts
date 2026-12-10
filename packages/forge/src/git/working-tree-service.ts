@@ -16,10 +16,10 @@ import * as path from 'path';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import { loadWorkingTreePatch } from '../diff/local-patch';
 import type { NativeGitAddon, NativeGitStatusEntry } from '@plusplusoneplusplus/coc-native';
-import { getLogger } from '../logger';
+import { getLogger } from '@plusplusoneplusplus/coc-workflow';
 import { runGitViaWsl, translateWslArgs } from './exec';
 import { GitChange, GitChangeStatus, GitChangeStage, GitOperationResult } from './types';
-import { resolveWorkspaceExecutionContext } from '../utils/workspace-execution';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Internal helpers

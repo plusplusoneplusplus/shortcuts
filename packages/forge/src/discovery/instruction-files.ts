@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { getLogger } from '../logger';
+import { getLogger } from '@plusplusoneplusplus/coc-workflow';
 import type { InstructionFileSet } from './types';
 
 /** Maximum combined instruction size (50 KB) */

@@ -10,12 +10,14 @@ import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import {
     getBundledSkills,
     DEFAULT_SKILLS_SETTINGS,
+} from '@plusplusoneplusplus/forge';
+import {
     isWithinDirectory,
     normalizeExecutionPath,
     resolvePathForHostFilesystem,
     resolvePathInExecutionContext,
     resolveWorkspaceExecutionContext,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { sendJSON } from '../core/api-handler';
 import { handleAPIError, notFound, badRequest, internalError } from '../errors';
 import { resolveWorkspaceOrFail } from '../shared/handler-utils';

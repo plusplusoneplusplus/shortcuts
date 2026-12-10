@@ -4,7 +4,7 @@
  * to focused collaborators from `runtime/` and local helper modules.
  */
 
-import { ConcurrencyLimiter, CancellationError } from '../runtime/concurrency-limiter';
+import { ConcurrencyLimiter, CancellationError } from '@plusplusoneplusplus/coc-workflow';
 import { withTimeoutDoubling } from '../runtime/timeout';
 import { withRetry, isRetryExhaustedError } from '../runtime/retry';
 import { ProgressReporter } from './progress-reporter';

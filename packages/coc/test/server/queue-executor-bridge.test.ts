@@ -33,8 +33,8 @@ import {
     createQueueExecutor,
     QueuedTask,
     TaskExecutionResult,
-    modelMetadataStore,
 } from '@plusplusoneplusplus/forge';
+import { modelMetadataStore } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ProcessStore, AIProcess } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor, createQueueExecutorBridge, defaultIsExclusive } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
@@ -70,11 +70,24 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         resolveSkillSync: (...args: any[]) => mockResolveSkillSync(...args),
     };
 });
-
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+    return {
+        ...actual,
+        sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
+        executePipeline: (...args: any[]) => mockExecutePipeline(...args),
+        gatherFeatureContext: (...args: any[]) => mockGatherFeatureContext(...args),
+        resolveSkillSync: (...args: any[]) => mockResolveSkillSync(...args),
+    };
+});
 vi.mock('@plusplusoneplusplus/coc-workflow', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-workflow')>();
     return {
         ...actual,
+        sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
+        executePipeline: (...args: any[]) => mockExecutePipeline(...args),
+        gatherFeatureContext: (...args: any[]) => mockGatherFeatureContext(...args),
+        resolveSkillSync: (...args: any[]) => mockResolveSkillSync(...args),
         executeWorkflow: (...args: any[]) => mockExecuteWorkflow(...args),
         compileToWorkflow: (...args: any[]) => mockCompileToWorkflow(...args),
         flattenWorkflowResult: (...args: any[]) => mockFlattenWorkflowResult(...args),

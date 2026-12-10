@@ -10,7 +10,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { QueuedTask, SendMessageOptions } from '@plusplusoneplusplus/forge';
+import type { QueuedTask } from '@plusplusoneplusplus/forge';
+import type { SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';
 import { AutopilotExecutor } from '../../../src/server/executors/autopilot-executor';
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';

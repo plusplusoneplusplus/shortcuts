@@ -14,7 +14,8 @@ import * as url from 'url';
 import { sendJSON } from '../core/api-handler';
 import { readGlobalPreferences } from '../preferences-handler';
 import type { Route } from '../types';
-import type { ISDKService, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { PromptAutocompleteService, type PromptAutocompleteMode, type PromptAutocompleteSurface } from './prompt-autocomplete-service';
 
 // ============================================================================

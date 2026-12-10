@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { getLogger } from '../logger';
-import { DEFAULT_SKILLS_DIRECTORY } from '../config/defaults';
+import { getLogger } from '@plusplusoneplusplus/coc-workflow';
+import { DEFAULT_SKILLS_DIRECTORY } from '@plusplusoneplusplus/coc-workflow/config/defaults';
 import type { SkillInfo } from './types';
 
 /** Standard skill filename within a skill directory */

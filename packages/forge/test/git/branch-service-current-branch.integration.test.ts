@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { BranchService } from '../../src/git/branch-service';
-import { nullLogger, setLogger } from '../../src/logger';
+import { nullLogger, setLogger } from '@plusplusoneplusplus/coc-workflow/logger';
 
 function git(cwd: string, args: string[]): string {
     return execFileSync('git', args, {

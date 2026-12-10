@@ -7,8 +7,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 
 // Mock modelMetadataStore before importing the server
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
     return {
         ...actual,
         modelMetadataStore: {
@@ -21,7 +21,7 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
 });
 
 import { createExecutionServer } from '../../src/server/index';
-import { modelMetadataStore } from '@plusplusoneplusplus/forge';
+import { modelMetadataStore } from '@plusplusoneplusplus/coc-agent-sdk';
 
 const mockInitialize = modelMetadataStore.initialize as ReturnType<typeof vi.fn>;
 

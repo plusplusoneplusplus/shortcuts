@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { RelatedItem, RelatedItemsConfig } from './types';
-import { getLogger, LogCategory } from '../logger';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow/logger';
 
 /** Name of the related items configuration file */
 export const RELATED_ITEMS_FILENAME = 'related.yaml';

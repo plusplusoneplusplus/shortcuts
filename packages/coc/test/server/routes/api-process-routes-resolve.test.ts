@@ -18,8 +18,8 @@ import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 // Mocks
 // ============================================================================
 
-vi.mock('@plusplusoneplusplus/forge', async () => {
-    const actual = await vi.importActual('@plusplusoneplusplus/forge');
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
+    const actual = await vi.importActual('@plusplusoneplusplus/coc-agent-sdk');
     return {
         ...actual as object,
         sdkServiceRegistry: { getOrThrow: () => ({ forkSession: vi.fn() }) },

@@ -11,11 +11,19 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type {
-    ProcessStore, ProcessFilter, AIProcess, AIProcessStatus,
-    CreateTaskInput, Attachment, QueuedTask, SearchFilter,
-    GenericProcessMetadata, PendingMessage,
+    ProcessStore,
+    ProcessFilter,
+    AIProcess,
+    AIProcessStatus,
+    CreateTaskInput,
+    QueuedTask,
+    SearchFilter,
+    GenericProcessMetadata,
+    PendingMessage,
 } from '@plusplusoneplusplus/forge';
-import { deserializeProcess, getLogger, LogCategory, PASTE_THRESHOLD, isQueueProcessId, toTaskId, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
+import { deserializeProcess, PASTE_THRESHOLD, isQueueProcessId, toTaskId, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import type { Route } from '../types';
 import {
     sendJSON, parseBody, parseQueryParams, parseIncludeFields, stripExcludedFields,
@@ -1007,7 +1015,7 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             // the CoC turns — so we never drop CoC history while the provider
             // session still remembers it (the reverse would resurrect removed turns
             // on the next resume).
-            const { sdkServiceRegistry, isRewindUnsupportedError } = await import('@plusplusoneplusplus/forge');
+            const { sdkServiceRegistry, isRewindUnsupportedError } = await import('@plusplusoneplusplus/coc-agent-sdk');
             const sdkService = sdkServiceRegistry.get(provider);
             // A provider with no registered service — or one whose service predates
             // rewind — is unsupported, not a server fault: same typed 409 codex gets
@@ -1169,7 +1177,7 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
                 ));
             }
 
-            const { sdkServiceRegistry } = await import('@plusplusoneplusplus/forge');
+            const { sdkServiceRegistry } = await import('@plusplusoneplusplus/coc-agent-sdk');
             const service = sdkServiceRegistry.get(provider);
             // Providers that cannot stay warm (Claude) — or that aren't registered
             // — fall back transparently: prewarm becomes a no-op, never an error.

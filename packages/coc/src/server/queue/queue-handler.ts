@@ -3,7 +3,8 @@
  * Each module owns one HTTP concern (enqueue, stats, control, follow-up, images).
  */
 
-import type { ProcessStore, StoredEffortTiersMap } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { Route } from '../types';
 import type { MultiRepoQueueRouter } from './multi-repo-queue-router';
 import type { QueueGlobalState, QueueRouteContext } from '../routes/queue-shared';

@@ -4,8 +4,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { withTimeout, TimeoutError, isTimeoutError } from '../../src/runtime/timeout';
-import { CancellationError } from '../../src/runtime/cancellation';
-import { PipelineCoreError, ErrorCode } from '../../src/errors';
+import { CancellationError } from '@plusplusoneplusplus/coc-workflow/runtime/cancellation';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-workflow/errors';
 
 describe('TimeoutError', () => {
     it('creates with TIMEOUT code and correct name', () => {

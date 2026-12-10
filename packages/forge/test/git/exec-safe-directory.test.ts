@@ -13,14 +13,11 @@ vi.mock('../../src/git/safe-directory', () => ({
     ensureGitSafeDirectoryAsync: vi.fn(),
 }));
 
-vi.mock('../../src/utils/exec-utils', () => ({
-    execFileAsync: vi.fn(),
-}));
-
-vi.mock('../../src/utils/workspace-execution', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/utils/workspace-execution')>();
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
     return {
         ...actual,
+        execFileAsync: vi.fn(),
         getWslExecutablePath: vi.fn().mockReturnValue('C:\\Windows\\System32\\wsl.exe'),
         resolveWorkspaceExecutionContext: vi.fn((workingDirectory?: string) => {
             if (workingDirectory?.startsWith('\\\\wsl$')) {

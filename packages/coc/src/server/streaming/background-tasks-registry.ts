@@ -17,7 +17,7 @@
  * nothing actually draining. In-memory state has exactly the right lifetime.
  */
 
-import type { BackgroundTasksInfo } from '@plusplusoneplusplus/forge';
+import type { BackgroundTasksInfo } from '@plusplusoneplusplus/coc-agent-sdk';
 
 export class BackgroundTasksRegistry {
     /** processId → latest snapshot with at least one active task. */
