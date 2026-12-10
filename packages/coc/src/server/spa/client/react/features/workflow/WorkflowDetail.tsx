@@ -13,7 +13,7 @@ import { WorkflowDAGPreview } from './WorkflowDAGPreview';
 import { WorkflowAIRefinePanel } from './WorkflowAIRefinePanel';
 import { WorkflowDetailView } from '../../processes/dag/WorkflowDetailView';
 import type { WorkflowInfo } from '../../repos/repoGrouping';
-import { TaskDefs } from '../../../../../tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { useCocClient } from '../../repos/cloneRouting';
 import { workspaceReadCacheKey, workspaceReadSource } from '../../api/workspaceReads';
 

@@ -12,7 +12,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { CommitChatBindingStore } from '../processes/commit-chat-binding-store';
 import { startFreshLensChat } from '../processes/fresh-lens-chat-binding';
-import { readCommitChatContext } from '../tasks/task-types';
+import { readCommitChatContext } from '@plusplusoneplusplus/coc-client';
 
 const COMMIT_HASH_RE = /^[a-f0-9]{4,40}$/;
 

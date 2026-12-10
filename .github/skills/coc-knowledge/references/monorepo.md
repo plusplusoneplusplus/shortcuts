@@ -48,7 +48,8 @@ Library packages never re-export another package's API (`export ... from
 Dashboard client code (`coc/src/server/spa/client/`) imports only its own
 folder, `coc-client`, `monaco-kit` and the tiptap packages; browser-safe rules and types that
 both server and dashboard need (target and chat references, cron validation,
-chat folder validation, chat-style prompts) live in `coc-client`. coc-desktop starts the servers via
+chat folder validation, chat-style prompts, task kinds and task metadata
+readers) live in `coc-client`. coc-desktop starts the servers via
 `@plusplusoneplusplus/coc/server|config` and
 `@plusplusoneplusplus/coccontainer/server|config`.
 `scripts/check-package-boundaries.mjs` (`npm run lint:boundaries`, part of

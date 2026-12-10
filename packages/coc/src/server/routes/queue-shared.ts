@@ -20,7 +20,13 @@ import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { CHAT_STYLES, isChatStyle } from '@plusplusoneplusplus/coc-client';
 import { truncateDisplayName } from '../shared/queue-utils';
-import { TaskDefs, VALID_ENQUEUE_TYPES, VISIBLE_TASK_TYPE_LABELS, VALID_CHAT_PROVIDERS, normalizeChatMode, resolveChatProvider, type ChatProvider } from '../tasks/task-types';
+import {
+    VALID_CHAT_PROVIDERS,
+    normalizeChatMode,
+    resolveChatProvider,
+    type ChatProvider,
+} from '../tasks/task-types';
+import { TaskDefs, VALID_ENQUEUE_TYPES, VISIBLE_TASK_TYPE_LABELS } from '@plusplusoneplusplus/coc-client';
 import { isAutoProviderRoutingRequested, parseAutoProviderRoutingContext } from '../tasks/auto-provider-routing';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { AutoProviderResolutionResult } from '../agent-providers/auto-provider-router';

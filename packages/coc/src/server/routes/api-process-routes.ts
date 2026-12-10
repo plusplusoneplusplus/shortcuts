@@ -40,7 +40,13 @@ import { recordedChatStyle } from '../executors/chat-style-prompt';
 import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../executors/chat-mode-directive';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import { isChatStyle, type ChatStyle, type ConversationToolInventoryResponse } from '@plusplusoneplusplus/coc-client';
-import { getStoppedChatResumeUnavailableMessage, normalizeChatMode, normalizeChatModeOrDefault, resolveChatProvider, serializeCommitChatMetadata } from '../tasks/task-types';
+import {
+    normalizeChatMode,
+    normalizeChatModeOrDefault,
+    resolveChatProvider,
+    serializeCommitChatMetadata,
+} from '../tasks/task-types';
+import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-client';
 import type { ChatProvider } from '../tasks/task-types';
 import {
     ProcessMessageDeliveryService, emitDeliveryEvents,

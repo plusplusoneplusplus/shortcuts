@@ -25,7 +25,7 @@ import { useFloatingChats } from '../contexts/FloatingChatsContext';
 import { SkillPicker } from './SkillPicker';
 import { RichTextInput } from '../shared/RichTextInput';
 import type { RichTextInputHandle } from '../shared/RichTextInput';
-import type { PostAction } from '../../../task-types';
+import type { PostAction } from '@plusplusoneplusplus/coc-client';
 import { useOnboardingPreferences } from '../hooks/useOnboardingPreferences';
 import { usePromptAutocomplete } from '../hooks/usePromptAutocomplete';
 import { usePromptAutocompleteEnabled } from '../hooks/usePromptAutocompleteEnabled';

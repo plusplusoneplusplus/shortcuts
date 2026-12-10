@@ -147,7 +147,8 @@ import { TERMINAL_WORK_ITEM_STATUSES, WORK_ITEM_STATUSES, type WorkItemChangeCom
 import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
 import type { ResolvedCLIConfig } from '../../config';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
-import { TaskDefs, type ChatMode, type ChatProvider } from '../tasks/task-types';
+import { type ChatMode, type ChatProvider } from '../tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import type { TerminalSessionManager } from '../terminal/index';
 import { registerRemoteServerRoutes } from '../servers/remote-server-routes';
 import { createWorkspaceDirectory, type RemoteServerSource } from '../servers/workspace-directory';

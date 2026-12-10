@@ -41,9 +41,11 @@ import {
     isForEachGenerationContext,
     isMapReduceGenerationContext,
     normalizeChatModeOrDefault,
+} from '../tasks/task-types';
+import {
     STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE,
     STOPPED_CHAT_STRICT_RESUME_FAILED_REASON,
-} from '../tasks/task-types';
+} from '@plusplusoneplusplus/coc-client';
 import {
     getLogger,
     LogCategory,

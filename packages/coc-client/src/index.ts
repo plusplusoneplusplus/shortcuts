@@ -15,6 +15,7 @@ export * from './sentinel-todo-reference';
 export * from './dashboard-discovery';
 export * from './date-time-trigger';
 export * from './sentinel-overture';
+export * from './task-kinds';
 export * from './ask-user-textarea';
 export * from './arxiv-url';
 export * from './chat-folder-validation';

@@ -1,6 +1,6 @@
 import { createContext, type Dispatch, type SetStateAction } from 'react';
 import { RailJobMetadata } from '../chat/RailJobMetadata';
-import { getTaskDef } from '../../../../../tasks/task-types';
+import { getTaskDef } from '@plusplusoneplusplus/coc-client';
 import type { QueueJob } from '../../queue/hooks/useRepoQueueStats';
 import { queueJobHash } from '../../queue/queueJobRoute';
 import { RailHoverPreview, RailPreviewRow, type RailControls, type RailPreviewControl } from './RailHoverPreview';

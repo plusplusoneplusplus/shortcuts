@@ -10,7 +10,7 @@ import { ClassificationExecutor } from '../../../src/server/executors/classifica
 import { AutopilotExecutor } from '../../../src/server/executors/autopilot-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-import { TaskDefs } from '../../../src/server/tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 
 vi.mock('fs', async (importOriginal) => {
     const actual = await importOriginal<typeof import('fs')>();
