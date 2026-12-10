@@ -37,7 +37,7 @@ test.beforeAll(async () => {
                 const [narrow, setNarrow] = React.useState(false);
                 return <>
                     <div style={{ width: narrow ? 320 : 1300 }}>
-                        <UnifiedPanelTabStrip tabs={tabs} activeId={activeId} groupsEnabled
+                        <UnifiedPanelTabStrip tabs={tabs} activeId={activeId}
                             foldedGroups={folded} onToggleGroup={group => setFolded(previous => {
                                 const next = new Set(previous);
                                 if (!next.delete(group)) next.add(group);

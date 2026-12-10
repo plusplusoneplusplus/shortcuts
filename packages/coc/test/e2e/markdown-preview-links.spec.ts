@@ -42,7 +42,7 @@ test.beforeAll(async () => {
                 resourceId: 'coc-canvas:chat:canvas-plan', label: 'Canvas plan',
             }) };
             function Fixture() {
-                const api = useUnifiedPanelTabs('ws', 'chat', true);
+                const api = useUnifiedPanelTabs('ws', 'chat');
                 window.fixture.tabs = api.tabs;
                 window.fixture.activeId = api.activeId;
                 return <UnifiedPanelHostProvider host={host}>

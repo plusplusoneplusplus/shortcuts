@@ -32,14 +32,13 @@ import {
 const WS = 'ws-1';
 
 /** Probe that exposes one consumer's view of the session to the test. */
-function Probe({ workspaceId, chatId, name, onApi, reorderEnabled }: {
+function Probe({ workspaceId, chatId, name, onApi }: {
     workspaceId: string;
     chatId: string | null;
     name: string;
     onApi?: (api: UnifiedPanelTabsApi) => void;
-    reorderEnabled?: boolean;
 }) {
-    const api = useUnifiedPanelTabs(workspaceId, chatId, reorderEnabled);
+    const api = useUnifiedPanelTabs(workspaceId, chatId);
     onApi?.(api);
     return (
         <div>
@@ -142,7 +141,7 @@ describe('unifiedPanelStore', () => {
         let api!: UnifiedPanelTabsApi;
         const ownerA = 'remote:host-a:workspace';
         const ownerB = 'remote:host-b:workspace';
-        const props = { workspaceId: ownerA, chatId: 'chat-a', name: 'a', reorderEnabled: true, onApi: (next: UnifiedPanelTabsApi) => { api = next; } };
+        const props = { workspaceId: ownerA, chatId: 'chat-a', name: 'a', onApi: (next: UnifiedPanelTabsApi) => { api = next; } };
         const mounted = render(<Probe {...props} />);
         act(() => {
             api.open({ kind: 'work-items', ownerWorkspaceId: 'workspace', ownerRoutingRef: ownerA, chatId: 'chat-a', resourceId: 'work-items', label: 'Terminal' });

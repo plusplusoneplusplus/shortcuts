@@ -87,7 +87,7 @@ describe('Git tab Open submenu', () => {
 
         fireEvent.contextMenu(gitNode, { clientX: 20, clientY: 30 });
         const menu = screen.getByRole('menu', { name: 'Tab actions' });
-        expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Open▶', 'Duplicate', 'Close', 'Close Other▶']);
+        expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Move left', 'Move right', 'Open▶', 'Duplicate', 'Close', 'Close Other▶']);
         expect(openRow().getAttribute('aria-haspopup')).toBe('menu');
         expect(screen.getByTestId('unified-panel-tab-menu-open-git-chevron')).toBeTruthy();
         cleanup();

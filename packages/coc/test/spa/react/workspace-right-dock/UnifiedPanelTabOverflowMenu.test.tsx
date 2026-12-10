@@ -3,7 +3,6 @@ import { createRef, type ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { UnifiedPanelTabOverflowMenu } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedPanelTabOverflowMenu';
-import { UnifiedPanelCanvasStack } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedPanelCanvasStack';
 import {
     EMPTY_UNIFIED_PANEL, openTab, visibleTabs,
 } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
@@ -174,33 +173,5 @@ describe('UnifiedPanelTabOverflowMenu', () => {
         renderMenu({ tabs, activeId: tabs[0].id });
         fireEvent.click(screen.getByRole('button', { name: '+2' }));
         expect((screen.getByRole('button', { name: 'Close others in group' }) as HTMLButtonElement).disabled).toBe(true);
-    });
-});
-
-describe('CanvasStack compatibility wrapper', () => {
-    it('preserves the canvas trigger, dialog, labels, testids and configured empty and close wording', () => {
-        const tabs = sampleTabs();
-        const props = {
-            tabs, activeId: tabs[0].id, dirtyIds: new Set<string>(), errorIds: new Set<string>(),
-            onActivate: vi.fn(), onClose: vi.fn(), onCloseMany: vi.fn(),
-        };
-        const { rerender } = render(<UnifiedPanelCanvasStack {...props} className="custom-chip" />);
-        const trigger = screen.getByRole('button', { name: 'Show 3 canvas tabs' });
-        expect(trigger.getAttribute('data-testid')).toBe('unified-panel-canvas-stack');
-        expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
-        expect(trigger.getAttribute('title')).toBe('3 canvas tabs');
-        expect(trigger.className).toContain('custom-chip');
-        fireEvent.click(trigger);
-        expect(screen.getByRole('dialog', { name: 'Canvas tabs' })).toBeTruthy();
-        expect(screen.queryByRole('listbox')).toBeNull();
-        const search = screen.getByRole('textbox', { name: 'Search canvas tabs' });
-        expect(search.getAttribute('placeholder')).toBe('Search open canvases…');
-        expect(screen.getByTestId(`unified-panel-canvas-stack-row-${tabs[0].id}`)).toBeTruthy();
-        expect(screen.getByTestId(`unified-panel-canvas-stack-close-${tabs[0].id}`)).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Close other canvases' })).toBeTruthy();
-        fireEvent.change(search, { target: { value: 'missing' } });
-        expect(screen.getByText('No matching canvases')).toBeTruthy();
-        rerender(<UnifiedPanelCanvasStack {...props} activeId={null} />);
-        expect(screen.getByRole('button', { name: 'Close all canvases' })).toBeTruthy();
     });
 });
