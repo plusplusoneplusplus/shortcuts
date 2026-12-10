@@ -22,7 +22,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 import {
     MonacoFileEditor,
-    EXPLORER_EDITOR_OPTIONS,
+    COMPACT_EDITOR_OPTIONS,
 } from '../../../../../src/server/spa/client/react/shared/file-viewer/MonacoFileEditor';
 
 const stub = vi.hoisted(() => ({
@@ -96,8 +96,8 @@ async function flushMount() {
 describe('MonacoFileEditor — layout ownership', () => {
     it('keeps automaticLayout explicitly off so embedded editors do not inherit it', () => {
         // Stated, not omitted: `@monaco-editor/react` defaults it to true.
-        expect(EXPLORER_EDITOR_OPTIONS.automaticLayout).toBe(false);
-        expect('automaticLayout' in EXPLORER_EDITOR_OPTIONS).toBe(true);
+        expect(COMPACT_EDITOR_OPTIONS.automaticLayout).toBe(false);
+        expect('automaticLayout' in COMPACT_EDITOR_OPTIONS).toBe(true);
     });
 
     it('passes automaticLayout: false to Monaco', async () => {
@@ -115,7 +115,7 @@ describe('MonacoFileEditor — layout ownership', () => {
         expect(stub.options?.automaticLayout).toBe(false);
         view.rerender(<MonacoFileEditor value="a" language="typescript" readOnly={false} />);
         expect(stub.options?.readOnly).toBe(false);
-        expect(EXPLORER_EDITOR_OPTIONS).not.toHaveProperty('readOnly');
+        expect(COMPACT_EDITOR_OPTIONS).not.toHaveProperty('readOnly');
     });
 
     it('lays the editor out from its own measurement once mounted', async () => {

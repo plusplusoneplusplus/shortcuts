@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { getMonacoLanguage } from '../../../../../src/server/spa/client/react/shared/file-viewer/monacoLanguage';
+import { getMonacoLanguage } from '../src/fileLanguage';
 import {
     LEAN_LANGUAGE_ID, leanLanguageConfiguration, leanMonarchLanguage, registerLeanLanguage,
-} from '../../../../../src/server/spa/client/react/shared/monaco/leanLanguage';
+} from '../src/leanLanguage';
 
 type MonacoApi = typeof import('monaco-editor/esm/vs/editor/editor.api.js');
 let monaco: MonacoApi;

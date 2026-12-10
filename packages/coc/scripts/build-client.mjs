@@ -17,6 +17,8 @@ import autoprefixer from 'autoprefixer';
 import * as esbuild from 'esbuild';
 import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
+// Read from source (Node strips the types) so the client build needs no monaco-kit dist.
+import { MONACO_WORKERS } from '../../monaco-kit/src/workers.ts';
 
 async function buildTailwindBundle(inputPath, outputPath) {
     const source = await readFile(inputPath, 'utf-8');
@@ -81,13 +83,6 @@ await esbuild.build({
 });
 
 // Monaco Editor web workers (separate files — cannot be inlined in IIFE)
-const MONACO_WORKERS = [
-    { entry: 'monaco-editor/esm/vs/editor/editor.worker.js', out: 'editor.worker.js' },
-    { entry: 'monaco-editor/esm/vs/language/json/json.worker.js', out: 'json.worker.js' },
-    { entry: 'monaco-editor/esm/vs/language/css/css.worker.js', out: 'css.worker.js' },
-    { entry: 'monaco-editor/esm/vs/language/html/html.worker.js', out: 'html.worker.js' },
-    { entry: 'monaco-editor/esm/vs/language/typescript/ts.worker.js', out: 'ts.worker.js' },
-];
 
 await Promise.all(MONACO_WORKERS.map(worker =>
     esbuild.build({

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MonacoFileDiffViewer } from '../../../../../../src/server/spa/client/react/features/git/diff/MonacoFileDiffViewer';
 import { createMonacoDiffSelectionDragPayload } from '../../../../../../src/server/spa/client/react/features/git/diff/diffSelectionContext';
 import { createFakeDiffEditor, createFakeSelectionEditors, flush } from './fakeDiffEditorAdapter';
-import { focusedMonacoSelection } from '../../../../../../src/server/spa/client/react/shared/monaco/focusedSelection';
+import { focusedMonacoSelection } from '@plusplusoneplusplus/monaco-kit';
 import { useContentSearchShortcut } from '../../../../../../src/server/spa/client/react/features/repo-detail/content-search/useContentSearchShortcut';
 const state = vi.hoisted(() => ({ enabled: true, route: vi.fn() }));
 vi.mock('../../../../../../src/server/spa/client/react/layout/ThemeProvider', () => ({ useTheme: () => ({ theme: 'light' }) }));
