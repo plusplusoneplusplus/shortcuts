@@ -20,7 +20,7 @@ function makeService(overrides: Partial<AcpAgentSpec> = {}): AcpSDKService {
         command: process.execPath,
         args: launch => [MOCK_AGENT, ...(launch.model ? ['--model', launch.model] : []), ...(launch.reasoningEffort ? ['--effort', launch.reasoningEffort] : [])],
         ...overrides,
-    });
+    }, { usagePollIntervalMs: 20 });
 }
 
 let services: AcpSDKService[] = [];
@@ -177,6 +177,44 @@ describe('AcpSDKService.sendMessage', () => {
     it('reports usage updates', async () => {
         const result = await service().sendMessage({ prompt: 'USAGE' });
         expect(result.tokenUsage).toMatchObject({ currentTokens: 1234, tokenLimit: 200000, cost: 0.5 });
+    });
+
+    it('merges usage the spec tracks outside ACP over usage updates', async () => {
+        const tracked = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 40, cacheWriteTokens: 0, totalTokens: 120, turnCount: 2, actualUsdCost: 0.01 };
+        const seen: Array<[string, string | undefined]> = [];
+        const result = await service({
+            trackUsage: async (sessionId, launch) => {
+                seen.push([sessionId, launch.model]);
+                return { read: async () => tracked };
+            },
+        }).sendMessage({ prompt: 'USAGE', model: 'm1' });
+        expect(seen).toEqual([[result.sessionId, 'm1']]);
+        expect(result.tokenUsage).toMatchObject({ ...tracked, tokenLimit: 200000, cost: 0.5 });
+    });
+
+    it('reports tracked usage mid-turn through onTokenUsage', async () => {
+        let reads = 0;
+        const midTurn: unknown[] = [];
+        const result = await service({
+            trackUsage: async () => ({
+                read: async () => {
+                    reads += 1;
+                    return { inputTokens: reads, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: reads, turnCount: 1 };
+                },
+            }),
+        }).sendMessage({ prompt: 'SLOW', onTokenUsage: usage => midTurn.push(usage) });
+        expect(result.success).toBe(true);
+        expect(midTurn.length).toBeGreaterThan(0);
+        expect(result.tokenUsage?.inputTokens).toBe(reads);
+    });
+
+    it('still answers when usage tracking fails', async () => {
+        const failing = await service({ trackUsage: async () => { throw new Error('no journal'); } }).sendMessage({ prompt: 'hi' });
+        expect(failing).toMatchObject({ success: true, response: 'Echo: hi' });
+        expect(failing.tokenUsage).toBeUndefined();
+        const badRead = await service({ trackUsage: async () => ({ read: async () => { throw new Error('gone'); } }) }).sendMessage({ prompt: 'hi' });
+        expect(badRead).toMatchObject({ success: true, response: 'Echo: hi' });
+        expect(badRead.tokenUsage).toBeUndefined();
     });
 
     it('sends image attachments inline and lists other attachments', async () => {
