@@ -155,7 +155,7 @@ export interface DevTunnelMenuHandlers {
     onRetry: () => void;
     /** Surfaces the bounded last-error detail (shown only when an error exists). */
     onShowLastError: () => void;
-    /** Copies the public URL to the clipboard (shown only when online). */
+    /** Copies the tunnel's stable public URL (shown whenever one is known). */
     onCopyPublicUrl: () => void;
 }
 
@@ -166,16 +166,17 @@ export interface DevTunnelMenuInput {
     /** The persisted feature gate (drives Start vs Stop). */
     enabled: boolean;
     /**
-     * The URL predicted from the configured tunnel ID, the active port, and the
-     * cached cluster. Shown (marked expected) while Starting, before the host has
-     * reported its real URL. Omitted when no cluster has been observed yet.
+     * The persistent tunnel's public URL: the live one while Online, otherwise
+     * the one cached from an earlier run (or looked up from the service). Dev
+     * Tunnels keeps this URL for the life of the tunnel, so it is shown and
+     * copyable in every state. Omitted only when it has never been observed.
      */
-    expectedUrl?: string;
+    stableUrl?: string;
     handlers: DevTunnelMenuHandlers;
 }
 
-/** Suffix marking a predicted — not yet confirmed — public URL row. */
-export const DEV_TUNNEL_EXPECTED_URL_SUFFIX = ' (expected)';
+/** Suffix on the public URL row while the tunnel is not Online. */
+export const DEV_TUNNEL_OFFLINE_URL_SUFFIX = ' (not online)';
 
 /** Max characters of the public URL rendered in the menu row before eliding. */
 export const DEV_TUNNEL_URL_LABEL_MAX = 60;
@@ -216,33 +217,32 @@ export function devTunnelStatusLabel(status: DevTunnelHostStatus): string {
  *
  * Rows, in order:
  *   - a disabled status row (Off / Starting / Online / Failed);
- *   - a disabled public-URL row (the reported URL when Online, or the predicted
- *     one marked "(expected)" while Starting);
+ *   - a disabled public-URL row (the tunnel's stable URL, marked "(not online)"
+ *     unless the host is Online);
  *   - Configure… (always available);
  *   - Start (while the feature is disabled) OR Stop (while enabled) — Start/Stop
  *     toggles the persisted `enabled` gate; Retry never touches it;
  *   - Retry (only when the current status is Failed);
  *   - Show Last Error… (only when a normalized error is present);
- *   - Copy Public URL (only when Online with a resolved public URL).
+ *   - Copy Public URL (whenever the tunnel's stable URL is known).
  */
 export function buildDevTunnelMenu(
     input: DevTunnelMenuInput,
 ): MenuItemConstructorOptions {
-    const { state, enabled, expectedUrl, handlers } = input;
+    const { state, enabled, handlers } = input;
+    const online = state.status === 'online' && Boolean(state.publicUrl);
+    const publicUrl = online ? state.publicUrl : input.stableUrl;
     const items: MenuItemConstructorOptions[] = [
         // Disabled status row — reflects the runtime status, not the gate.
         { label: devTunnelStatusLabel(state.status), enabled: false },
     ];
 
     // Disabled public-URL row, right under the status row, so the address is
-    // visible without having to copy it first. Online shows the URL the host
-    // actually reported; Starting shows the predicted one (marked expected) when
-    // a cluster has been cached from an earlier run.
-    if (state.status === 'online' && state.publicUrl) {
-        items.push({ label: devTunnelPublicUrlLabel(state.publicUrl), enabled: false });
-    } else if (state.status === 'starting' && expectedUrl) {
+    // visible without having to copy it first. The URL belongs to the
+    // persistent tunnel, so it is the same whether or not the host is up.
+    if (publicUrl) {
         items.push({
-            label: `${devTunnelPublicUrlLabel(expectedUrl)}${DEV_TUNNEL_EXPECTED_URL_SUFFIX}`,
+            label: `${devTunnelPublicUrlLabel(publicUrl)}${online ? '' : DEV_TUNNEL_OFFLINE_URL_SUFFIX}`,
             enabled: false,
         });
     }
@@ -269,8 +269,8 @@ export function buildDevTunnelMenu(
         items.push({ label: DEV_TUNNEL_SHOW_ERROR_LABEL, click: handlers.onShowLastError });
     }
 
-    // Copy Public URL only when online with a resolved URL.
-    if (state.status === 'online' && state.publicUrl) {
+    // Copy Public URL whenever the stable URL is known.
+    if (publicUrl) {
         items.push(
             { type: 'separator' },
             { label: DEV_TUNNEL_COPY_URL_LABEL, click: handlers.onCopyPublicUrl },
