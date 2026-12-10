@@ -163,7 +163,7 @@ describe('ChatDetail implement-plan handoff', () => {
 
     it('planChatBusy is derived right after isTerminal', () => {
         // isTerminal comes from deriveFollowUpAvailability; planChatBusy follows that call directly.
-        expect(source).toMatch(/\bisTerminal\b[^}]*\}\s*=\s*deriveFollowUpAvailability\(\{[\s\S]*?\}\);\n\s*const planChatBusy =/);
+        expect(source).toMatch(/\bisTerminal\b[^}]*\}\s*=\s*deriveFollowUpAvailability\(\{[\s\S]*?\}\);\s*const planChatBusy =/);
     });
 
     // Regression: a remote report's plan path used to be enqueued on the LOCAL
