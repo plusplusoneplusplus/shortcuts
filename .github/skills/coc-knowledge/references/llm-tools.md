@@ -433,7 +433,7 @@ provider; Auto preference applies to new chats unless the user requests a partic
 provider/model. Tracked sends with `todoItemId` reject `processId`; agents report unsupported
 reuse and preserve tracking through a fresh explicitly authorized tracked launch.
 The tool description requests reuse of application-generated `openLink` unchanged.
-`server/shared/chat-reference.ts` builds encoded `#chat-references/<serverIdentity>/<workspaceId>/<processId>`
+coc-client `chat-reference.ts` builds encoded `#chat-references/<serverIdentity>/<workspaceId>/<processId>`
 links for local, remote and Ralph jobs. Server composition supplies installation identity;
 post mode reads the existing process's exact workspace. Missing ownership fails before send.
 Cancellation omits the link when its owner is unavailable. The SPA's

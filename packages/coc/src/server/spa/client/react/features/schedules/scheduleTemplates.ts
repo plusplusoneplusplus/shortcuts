@@ -1,4 +1,4 @@
-import { TaskDefs } from '../../../../../tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 
 interface ScheduleTemplateParam {
     key: string;

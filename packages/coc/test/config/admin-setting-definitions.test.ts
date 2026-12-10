@@ -848,10 +848,7 @@ describe('Features card UI metadata', () => {
 
     it.each([
         ['features.explorerEditorTabs', 'explorerEditorTabs', 'explorerEditorTabsEnabled', 'editorFiles', 10],
-        ['features.markdownPanelPreview', 'markdownPanelPreview', 'markdownPanelPreviewEnabled', 'editorFiles', 20],
-        ['features.panelSourceSplit', 'panelSourceSplit', 'panelSourceSplitEnabled', 'editorFiles', 30],
         ['features.explorerDelete', 'explorerDelete', 'explorerDeleteEnabled', 'editorFiles', 60],
-        ['features.panelTabReordering', 'panelTabReordering', 'panelTabReorderingEnabled', 'editorFiles', 40],
         ['features.schedulerDelayHint', 'schedulerDelayHint', 'schedulerDelayHintEnabled', 'uiGeneral', 75],
     ] as const)('enables experimental %s by default with an explicit false opt-out', (key, field, flag, group, order) => {
         const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === key)!;
@@ -875,66 +872,26 @@ describe('Features card UI metadata', () => {
         expect(buildRuntimeFeatureFlags({ features: { explorerDelete: false } }).explorerDeleteEnabled).toBe(false);
     });
 
-    it('exposes panel tab groups as a live, experimental default-on Appearance toggle', () => {
-        const def = getAdminSettingDefinition('features.panelTabGroups')!;
-        expect(def.value).toEqual({ kind: 'boolean' });
-        expect(def.default).toBe(true);
-        expect(def.runtime).toBe('live');
-        expect(def.runtimeFlag).toBe('panelTabGroupsEnabled');
-        expect(def.ui).toMatchObject({
-            tab: 'appearance', group: 'editorFiles', order: 45, badge: 'experimental',
-            testId: 'toggle-panel-tab-groups-enabled',
-        });
-        expect(def.ui?.hint).toContain('Enabled by default.');
-        expect(DEFAULT_CONFIG.features.panelTabGroups).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).panelTabGroupsEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({ features: {} }).panelTabGroupsEnabled).toBe(true);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).panelTabGroupsEnabled).toBe(true);
-        // A saved opt-out survives the default flip.
-        expect(buildRuntimeFeatureFlags({ features: { panelTabGroups: false } }).panelTabGroupsEnabled).toBe(false);
-        expect(buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {
-            features: { panelTabGroups: false },
-        })).panelTabGroupsEnabled).toBe(false);
-    });
-
-    it('omits panel tab categories from settings, defaults, schema leaves, sources and runtime flags', () => {
-        const key = 'features.panelTabCategories';
+    it.each([
+        'panelTabCategories', 'markdownPanelPreview', 'panelSourceSplit',
+        'panelTabReordering', 'panelTabGroups', 'binaryFileReveal',
+    ])('omits retired right-panel flag %s from settings, defaults, schema leaves, sources and runtime flags', field => {
+        const key = `features.${field}`;
+        const flag = `${field}Enabled`;
         expect(getAdminSettingDefinition(key)).toBeUndefined();
         expect(ADMIN_SETTING_KEYS).not.toContain(key);
         expect(ADMIN_EDITABLE_KEYS).not.toContain(key);
         expect(CONFIG_SOURCE_KEYS).not.toContain(key);
-        expect(getFeatureCardSettings('editorFiles', 'appearance').some(def => def.ui?.label === 'Panel tab categories')).toBe(false);
-        expect(DEFAULT_CONFIG.features).not.toHaveProperty('panelTabCategories');
-        expect(buildRuntimeFeatureFlags({})).not.toHaveProperty('panelTabCategoriesEnabled');
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG)).not.toHaveProperty('panelTabCategoriesEnabled');
+        expect(DEFAULT_CONFIG.features).not.toHaveProperty(field);
+        expect(buildRuntimeFeatureFlags({})).not.toHaveProperty(flag);
+        expect(buildRuntimeFeatures(DEFAULT_CONFIG)).not.toHaveProperty(flag);
 
-        // Unknown file keys remain readable, but are not schema leaves or resolved settings.
-        const stale = { features: { panelTabCategories: 'unused', panelTabGroups: true } };
+        // Stale file keys remain readable, but are not schema leaves or resolved settings.
+        const stale = { features: { [field]: false } };
         expect(CLIConfigSchema.safeParse(stale).success).toBe(true);
         const resolved = mergeConfig(DEFAULT_CONFIG, stale);
-        expect(resolved.features).not.toHaveProperty('panelTabCategories');
-        expect(resolved.features.panelTabGroups).toBe(true);
-        expect(buildRuntimeFeatures(resolved)).not.toHaveProperty('panelTabCategoriesEnabled');
-    });
-
-    it('exposes binary-file Open in Explorer as a live, experimental default-on Appearance toggle', () => {
-        const def = getAdminSettingDefinition('features.binaryFileReveal')!;
-        expect(def.value).toEqual({ kind: 'boolean' });
-        expect(def.default).toBe(true);
-        expect(def.absentFallback).toBeUndefined();
-        expect(def.ui?.hint).toContain('Enabled by default');
-        expect(def.runtime).toBe('live');
-        expect(def.runtimeFlag).toBe('binaryFileRevealEnabled');
-        expect(def.ui).toMatchObject({
-            tab: 'appearance', group: 'editorFiles', badge: 'experimental',
-            testId: 'toggle-binary-file-reveal-enabled',
-        });
-        expect(DEFAULT_CONFIG.features.binaryFileReveal).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).binaryFileRevealEnabled).toBe(true);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).binaryFileRevealEnabled).toBe(true);
-        expect(buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {
-            features: { binaryFileReveal: false },
-        })).binaryFileRevealEnabled).toBe(false);
+        expect(resolved.features).not.toHaveProperty(field);
+        expect(buildRuntimeFeatures(resolved)).not.toHaveProperty(flag);
     });
 
     it('exposes file history as a live, experimental default-off Appearance toggle', () => {
@@ -1127,8 +1084,6 @@ describe('feature toggle settings-tab placement', () => {
         'features.commitChatLensDormantMode': 'appearance',
         'features.schedulesInScheduledSlide': 'appearance',
         'features.explorerEditorTabs': 'appearance',
-        'features.markdownPanelPreview': 'appearance',
-        'features.panelSourceSplit': 'appearance',
         'features.diffFilePicker': 'appearance',
         'features.diffContentSearch': 'appearance',
         'features.diffEngineToggle': 'appearance',
@@ -1139,9 +1094,6 @@ describe('feature toggle settings-tab placement', () => {
         'features.railStatusActions': 'appearance',
         'features.schedulerDelayHint': 'appearance',
         'features.explorerDelete': 'appearance',
-        'features.panelTabReordering': 'appearance',
-        'features.panelTabGroups': 'appearance',
-        'features.binaryFileReveal': 'appearance',
         'features.fileHistory': 'appearance',
         'features.fileBlame': 'appearance',
         'features.htmlPageTab': 'browser',
@@ -1206,7 +1158,6 @@ describe('feature toggle settings-tab placement', () => {
         'features.queryPullRequestTool': 'features',
         'features.sensitiveInput': 'browser',
         'features.focusedDiff': 'features',
-        'features.gitCrossCloneCherryPick': 'features',
         'features.nativeCliSessions': 'features',
         'features.adminMachineSwitch': 'features',
         'features.repoGroupExclusiveWriter': 'features',
@@ -1240,7 +1191,7 @@ describe('feature toggle settings-tab placement', () => {
     it('keeps only functional editor settings on the Editors tab', () => {
         const editorDefs = uiDefs.filter(d => getFeatureSettingTab(d) === 'editors');
         expect(editorDefs.map(d => [d.key, d.ui!.group])).toEqual([['features.arxivPaperIngest', 'editorNotes']]);
-        for (const key of ['features.explorerEditorTabs', 'features.markdownPanelPreview', 'features.panelSourceSplit']) {
+        for (const key of ['features.explorerEditorTabs']) {
             const def = getAdminSettingDefinition(key)!;
             expect(def.ui).toMatchObject({ tab: 'appearance', group: 'editorFiles', badge: 'experimental' });
             expect(def.default, key).toBe(true);

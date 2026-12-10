@@ -1,5 +1,6 @@
 import { toQueueProcessId, type ProcessStore } from '@plusplusoneplusplus/forge';
-import { isRalphTask, normalizeChatMode, type ChatMode } from '../tasks/task-types';
+import { normalizeChatMode, type ChatMode } from '../tasks/task-types';
+import { isRalphTask } from '@plusplusoneplusplus/coc-client';
 
 interface ModeJob {
     id: string;

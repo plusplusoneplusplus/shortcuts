@@ -13,7 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
-import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '../../../src/server/delegation/sentinel-job-review-instructions';
+import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-client';
 import {
     buildChatTurnSystemMessage,
     buildCodexAskUserDiscoveryBlock,

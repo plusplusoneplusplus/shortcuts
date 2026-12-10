@@ -11,7 +11,7 @@
  * Pure — no I/O, no dependencies beyond the context type.
  */
 
-import type { RalphContext } from '../tasks/task-types';
+import type { RalphContext } from '@plusplusoneplusplus/coc-client';
 
 export type RalphTaskKind = 'iteration' | 'final-check' | 'submit';
 

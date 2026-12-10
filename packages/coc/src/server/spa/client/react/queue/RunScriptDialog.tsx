@@ -14,7 +14,7 @@ import { useScriptTemplates, type ScriptTemplate } from '../features/templates/h
 import { getSpaCocClient } from '../api/cocClient';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { useMinimizedDialog } from '../contexts/MinimizedDialogsContext';
-import { TaskDefs } from '../../../../tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { useOnboardingPreferences } from '../hooks/useOnboardingPreferences';
 
 export function RunScriptDialog() {

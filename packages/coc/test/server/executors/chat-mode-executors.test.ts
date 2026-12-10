@@ -37,7 +37,7 @@ import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper'
 import { backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
 import { SENTINEL_DISPATCHER_DIRECTIVE } from '../../../src/server/executors/chat-mode-directive';
 import { ADDITIONAL_INSTRUCTIONS_TAG } from '../../../src/server/processes/sentinel-additional-instructions';
-import { SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '../../../src/server/delegation/sentinel-job-review-instructions';
+import { SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-client';
 import { saveImagesToTempFiles } from '../../../src/server/core/image-utils';
 import * as imageStore from '../../../src/server/executors/image-store';
 import { prepareIncomingImages } from '../../../src/server/messaging/incoming-images';

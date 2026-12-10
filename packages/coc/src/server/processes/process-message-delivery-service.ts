@@ -27,7 +27,13 @@ import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { CHAT_STYLES, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import type { ChatProvider } from '../tasks/task-types';
-import { getStoppedChatResumeUnavailableMessage, normalizeChatMode, normalizeChatModeOrDefault, resolveChatProvider, VALID_CHAT_PROVIDERS } from '../tasks/task-types';
+import {
+    normalizeChatMode,
+    normalizeChatModeOrDefault,
+    resolveChatProvider,
+    VALID_CHAT_PROVIDERS,
+} from '../tasks/task-types';
+import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-client';
 import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../executors/chat-mode-directive';
 import { readActiveProviderSession, turnProviderAttribution } from './active-provider-session';
 import {

@@ -45,7 +45,7 @@ import {
     buildSourceLocationMarkdownLinkSystemMessage,
 } from './prompt-builder';
 import { systemMessageBuilder } from './system-message-builder';
-import { SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '../delegation/sentinel-job-review-instructions';
+import { SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-client';
 
 // ============================================================================
 // Types

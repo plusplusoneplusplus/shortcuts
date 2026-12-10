@@ -7,7 +7,7 @@ import {
     type RalphGrillDepth,
     type RalphGrillEffortTier,
     type RalphGrillSetup,
-} from '../../../../../ralph/grill-planning';
+} from '@plusplusoneplusplus/coc-client';
 import { useAgentProviders } from '../../hooks/useAgentProviders';
 import { useDefaultModelForMode, type ChatModeForModel } from '../../hooks/useDefaultModelForMode';
 import type { EffortTierKey, LocalEffortTiersMap } from '../../hooks/useProviderEffortTiers';

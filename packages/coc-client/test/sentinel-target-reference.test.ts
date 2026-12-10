@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseTargetHref, targetHref, targetPlainText, targetQuery, targetSpans, targetToken, withSentinelTargetContext, type SentinelTarget } from '../../src/server/shared/sentinel-target-reference';
+import { parseTargetHref, targetHref, targetPlainText, targetQuery, targetSpans, targetToken, withSentinelTargetContext, type SentinelTarget } from '../src/sentinel-target-reference';
 
 const repo: SentinelTarget = { kind: 'workspace', serverIdentity: 'durable/server', workspaceId: 'ws exact' };
 describe('Sentinel target serialization and parsing', () => {

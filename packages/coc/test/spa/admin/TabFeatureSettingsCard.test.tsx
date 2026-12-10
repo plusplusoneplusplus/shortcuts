@@ -226,23 +226,15 @@ describe('TabFeatureSettingsCard', () => {
         expect(controller.featureValues['teamsRouting.workspaceId']).toBe('group-team');
     });
 
-    it('ignores saved panel categories in Appearance while preserving the groups control and save path', async () => {
+    it('ignores saved retired right-panel flags in Appearance', () => {
         render(<Harness tabs={['appearance']} />);
-        act(() => controller.hydrate({ features: { panelTabCategories: true, panelTabGroups: true } }));
-        expect(screen.queryByText('Panel tab categories')).toBeNull();
-        expect(screen.queryByTestId('toggle-panel-tab-categories-enabled')).toBeNull();
-        expect(controller.featureValues).not.toHaveProperty('features.panelTabCategories');
-        expect(readRuntimeFeatureValues(controller.featureValues)).not.toHaveProperty('panelTabCategoriesEnabled');
-        expect(screen.getByTestId('toggle-panel-tab-groups-enabled')).toHaveProperty('checked', true);
+        act(() => controller.hydrate({ features: { panelTabCategories: true, panelTabGroups: false, binaryFileReveal: false } }));
+        for (const id of ['toggle-panel-tab-categories-enabled', 'toggle-panel-tab-groups-enabled', 'toggle-binary-file-reveal-enabled']) {
+            expect(screen.queryByTestId(id), id).toBeNull();
+        }
+        expect(controller.featureValues).not.toHaveProperty('features.panelTabGroups');
+        expect(readRuntimeFeatureValues(controller.featureValues)).not.toHaveProperty('panelTabGroupsEnabled');
         expect(controller.isTabDirty('appearance')).toBe(false);
-
-        fireEvent.click(screen.getByTestId('toggle-panel-tab-groups-enabled'));
-        await act(async () => { await controller.handleSaveTab('appearance'); });
-        expect(updateConfig).toHaveBeenCalledTimes(1);
-        expect(updateConfig.mock.calls[0][0]).not.toHaveProperty('features.panelTabCategories');
-        expect(updateConfig.mock.calls[0][0]).toHaveProperty('features.panelTabGroups', false);
-        expect(applyRuntimeConfigPatch.mock.calls[0][0]).not.toHaveProperty('panelTabCategoriesEnabled');
-        expect(applyRuntimeConfigPatch.mock.calls[0][0]).toHaveProperty('panelTabGroupsEnabled', false);
     });
 
     it('ignores saved rail Git opt-outs in Appearance and runtime updates', () => {
@@ -359,13 +351,13 @@ describe('TabFeatureSettingsCard', () => {
         }
         const editorGroup = section.querySelector('#appearance-group-editorFiles')!;
         const chatGroup = section.querySelector('#appearance-group-uiChat')!;
-        for (const testId of ['toggle-explorer-editor-tabs-enabled', 'toggle-markdown-panel-preview-enabled', 'toggle-diff-file-picker-enabled']) {
+        for (const testId of ['toggle-explorer-editor-tabs-enabled', 'toggle-diff-file-picker-enabled']) {
             expect(editorGroup.querySelector(`[data-testid="${testId}"]`), testId).not.toBeNull();
         }
         for (const testId of ['toggle-composer-word-hint-enabled', 'toggle-chat-folders-enabled', 'toggle-sentinel-result-cards-enabled']) {
             expect(chatGroup.querySelector(`[data-testid="${testId}"]`), testId).not.toBeNull();
         }
-        for (const testId of ['toggle-explorer-editor-tabs-enabled', 'toggle-markdown-panel-preview-enabled']) {
+        for (const testId of ['toggle-explorer-editor-tabs-enabled', 'toggle-diff-file-picker-enabled']) {
             const toggle = section.querySelector(`[data-testid="${testId}"]`) as HTMLInputElement;
             // Default-on experimental toggles drop the Experimental pill.
             expect(toggle.checked, testId).toBe(true);
@@ -388,12 +380,12 @@ describe('TabFeatureSettingsCard', () => {
         const payload = updateConfig.mock.calls[0][0] as Record<string, unknown>;
         expect(payload).toMatchObject({
             'features.explorerEditorTabs': false,
-            'features.markdownPanelPreview': true,
+            'features.diffFilePicker': true,
         });
         expect(payload).not.toHaveProperty('features.arxivPaperIngest');
         expect(applyRuntimeConfigPatch.mock.calls[0][0]).toMatchObject({
             explorerEditorTabsEnabled: false,
-            markdownPanelPreviewEnabled: true,
+            diffFilePickerEnabled: true,
         });
         expect(controller.isTabDirty('appearance')).toBe(false);
         expect(controller.isTabDirty('editors')).toBe(true);

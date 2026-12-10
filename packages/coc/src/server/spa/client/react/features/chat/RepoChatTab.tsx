@@ -47,7 +47,7 @@ import { ToastContext } from '../../contexts/ToastContext';
 import { setPinOrder } from '../../queue/hooks/pinArchiveApi';
 import { applyPendingChatStamps, applyPendingGroupStamps, stampPinOrder, type PendingPinOrder } from './pin-order-pending';
 import { getGroupPinKey } from './group-pinning';
-import { TaskDefs } from '../../../../../tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { queueJobHash } from '../../queue/queueJobRoute';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';

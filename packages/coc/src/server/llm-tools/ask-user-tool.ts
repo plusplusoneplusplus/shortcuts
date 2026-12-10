@@ -12,7 +12,7 @@
  */
 
 import { randomUUID } from 'crypto';
-import { ASK_USER_TEXTAREA_MAX_BYTES, textareaAnswerError, isDraftEdited } from '../shared/ask-user-textarea';
+import { ASK_USER_TEXTAREA_MAX_BYTES, textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-client';
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ============================================================================

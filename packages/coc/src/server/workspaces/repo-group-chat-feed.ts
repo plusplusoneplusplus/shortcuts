@@ -27,7 +27,7 @@ import type {
 } from '@plusplusoneplusplus/coc-client';
 import { toProcessHistoryItem, type ProcessHistoryItem } from '../shared/process-history-item';
 import type { RepoGroupMember } from './repo-group-workspace';
-import { getTaskDef } from '../tasks/task-types';
+import { getTaskDef } from '@plusplusoneplusplus/coc-client';
 
 export const REPO_GROUP_CHAT_STATUSES: readonly RepoGroupChatStatus[] = ['running', 'queued', 'completed', 'failed', 'cancelled'];
 const TERMINAL_STATUSES = ['completed', 'failed', 'cancelled'] as const;

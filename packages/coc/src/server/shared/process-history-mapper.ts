@@ -8,7 +8,7 @@
 
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { readCommitChatContext } from '../tasks/task-types';
+import { readCommitChatContext } from '@plusplusoneplusplus/coc-client';
 import type { BotControlPresentation } from '@plusplusoneplusplus/coc-client';
 import { projectBotControl } from '../processes/bot-control-read-model';
 

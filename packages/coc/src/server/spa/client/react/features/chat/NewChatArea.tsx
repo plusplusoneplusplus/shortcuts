@@ -15,7 +15,7 @@ import { acknowledgeBrowserAnnotationChips, buildBrowserAnnotationAttachments, f
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SentinelTargetInput } from './SentinelTargetInput';
 import { validateSentinelTargetSend } from './sentinelTargetDiscovery';
-import { targetSpans } from '../../../../../shared/sentinel-target-reference';
+import { targetSpans } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
 import type { RichTextInputHandle } from '../../shared/RichTextInput';
 import { AttachmentPreviews } from '../../ui/AttachmentPreviews';
@@ -93,8 +93,8 @@ import {
 } from '../../utils/composerKeyboardShortcuts';
 import { RalphLaunchDialog } from '../../shared/RalphLaunchDialog';
 import type { ResolvedModalJobAiSelection } from '../../shared/ModalJobAiControls';
-import { buildRalphGrillingSubmission } from '../../../../../ralph/grilling-submission';
-import type { RalphGrillSetup } from '../../../../../ralph/grill-planning';
+import { buildRalphGrillingSubmission } from '@plusplusoneplusplus/coc-client';
+import type { RalphGrillSetup } from '@plusplusoneplusplus/coc-client';
 import { RalphGrillSetupPanel } from './RalphGrillSetupPanel';
 import { AttachedContextPreviews } from '../../ui/AttachedContextPreviews';
 import { formatAttachedContext, useAttachedContext } from './hooks/useAttachedContext';

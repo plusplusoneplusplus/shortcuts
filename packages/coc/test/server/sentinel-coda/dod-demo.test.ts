@@ -2,7 +2,7 @@ import * as http from 'node:http';
 import { CocClient } from '@plusplusoneplusplus/coc-client';
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { describeCron } from '../../../src/server/schedule/cron-utils';
+import { describeCron } from '@plusplusoneplusplus/coc-client';
 import { createRouter, type Route } from '../../../src/server/shared/router';
 import { CodaEngine } from '../../../src/server/sentinel-coda/coda-engine';
 import { registerCodaRoutes } from '../../../src/server/sentinel-coda/coda-routes';

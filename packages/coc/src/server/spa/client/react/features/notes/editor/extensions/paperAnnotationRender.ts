@@ -17,7 +17,7 @@ import type {
     PaperAnnotation,
     PaperRectAnchor,
     PaperRegionAnchor,
-} from '../../../../../../../notes/paper-annotations-types';
+} from '@plusplusoneplusplus/coc-client';
 
 /** Attribute stamped on every overlay box (used to find + clear them). */
 export const PAPER_OVERLAY_ATTR = 'data-paper-annotation-overlay';

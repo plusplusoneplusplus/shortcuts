@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { isQueueProcessId, toTaskId, toQueueProcessId, type CreateTaskInput, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { ReasoningEffort, SentinelRefrain, SentinelRefrainGateTest } from '@plusplusoneplusplus/coc-client';
 import { getRepoDataPath } from '../paths';
-import { nextCronTime } from '../schedule/cron-utils';
+import { nextCronTime } from '@plusplusoneplusplus/coc-client';
 import { readAutoCompact } from '../processes/auto-compact';
 import type { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';
 import { SentinelTodoError, type SentinelTodoOwner } from '../sentinel-todos/sentinel-todo-store';

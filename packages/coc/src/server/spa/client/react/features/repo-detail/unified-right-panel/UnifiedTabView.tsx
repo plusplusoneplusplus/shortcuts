@@ -34,7 +34,7 @@
  * tab in turn.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { PreviewPane, type FileReloadControl, type PreviewStatus } from '../explorer/PreviewPane';
 import { ExternalSourcePane } from '../explorer/ExternalSourcePane';
 import type {
@@ -50,7 +50,6 @@ import { UnifiedWorkResourceTab } from './UnifiedWorkResourceTab';
 import { useUnifiedPanelHost } from './unifiedPanelHost';
 import { DiffDefinitionReturnChip } from '../../git/diff/DiffDefinitionReturnChip';
 import type { UnifiedPanelTab } from './unifiedPanelTabsModel';
-import { DASHBOARD_CONFIG_UPDATED_EVENT, isBinaryFileRevealEnabled, isMarkdownPanelPreviewEnabled } from '../../../utils/config';
 
 export interface UnifiedTabViewProps {
     tab: UnifiedPanelTab;
@@ -124,18 +123,6 @@ export function UnifiedTabView({
     blameShown, onBlameSupportChange, onOpenBlameCommit,
 }: UnifiedTabViewProps) {
     const panelHost = useUnifiedPanelHost();
-    const [markdownPreviewEnabled, setMarkdownPreviewEnabled] = useState(
-        () => isMarkdownPanelPreviewEnabled(),
-    );
-    const [binaryRevealEnabled, setBinaryRevealEnabled] = useState(() => isBinaryFileRevealEnabled());
-    useEffect(() => {
-        const update = () => {
-            setMarkdownPreviewEnabled(isMarkdownPanelPreviewEnabled());
-            setBinaryRevealEnabled(isBinaryFileRevealEnabled());
-        };
-        window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, update);
-        return () => window.removeEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, update);
-    }, []);
     // One instance of this component exists per tab (the panel keys the list by
     // tab id), so binding the id here keeps the callbacks the reused views see
     // stable — `PreviewPane` re-registers its save handler whenever they change.
@@ -214,8 +201,8 @@ export function UnifiedTabView({
                     definitionPreviewOwners={definitionPreviewOwners}
                     filePath={tab.resourceId}
                     fileName={fileNameOf(tab)}
-                    markdownPreview={markdownPreviewEnabled}
-                    revealBinary={binaryRevealEnabled}
+                    markdownPreview
+                    revealBinary
                     revealLine={tab.line}
                     endLine={tab.endLine}
                     revealColumn={tab.column}

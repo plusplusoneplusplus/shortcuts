@@ -54,19 +54,6 @@ const UNIFIED_ACTIVE_FILE = `${UNIFIED_PANEL} [data-testid^="unified-panel-view-
 const EXPLORER_PANEL_ROOT = '[data-testid="unified-panel-explorer-mode"]';
 const SEARCH_PANEL_ROOT = '[data-testid="unified-panel-search-mode"]';
 
-/**
- * Panel tab groups are default-on and cap each group at three visible tabs with
- * Home/End landing on group labels. Specs about the plain scrolling strip turn
- * them off before the page load.
- */
-async function disablePanelTabGroups(baseURL: string): Promise<void> {
-    const res = await request(`${baseURL}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ 'features.panelTabGroups': false }),
-    });
-    if (res.status !== 200) throw new Error(`Failed to disable panel tab groups: ${res.status} ${res.body}`);
-}
-
 /** Create a repo with files for explorer testing. */
 function createExplorerRepoFixture(tmpDir: string): string {
     const repoDir = path.join(tmpDir, 'explorer-repo');
@@ -98,32 +85,9 @@ function createExplorerRepoFixture(tmpDir: string): string {
     return repoDir;
 }
 
-/**
- * Add files whose names are long enough to hit the tab's 180 px cap, so the
- * number of tabs needed to overflow the strip stays predictable.
- *
- * Returns the repo-relative paths, in creation order.
- */
-function createOverflowFiles(repoDir: string, count: number): string[] {
-    const dir = path.join(repoDir, 'overflow');
-    fs.mkdirSync(dir, { recursive: true });
-    const paths: string[] = [];
-    for (let i = 0; i < count; i++) {
-        const name = `overflow-tab-fixture-${String(i).padStart(2, '0')}.ts`;
-        fs.writeFileSync(path.join(dir, name), `export const overflow${i} = ${i};\n`);
-        paths.push(`overflow/${name}`);
-    }
-    return paths;
-}
-
 /** A narrow phone-sized viewport: below the 767 px mobile breakpoint. */
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
 
-/**
- * The strip's horizontal scroll geometry, plus whether one tab currently sits
- * inside the visible slice of it. Read in one evaluate so the numbers describe
- * the same frame.
- */
 function normalizeTabLabel(idOrLabel: string): string {
     return idOrLabel.startsWith('file:') ? idOrLabel.slice(5).split('/').pop()! : idOrLabel;
 }
@@ -157,25 +121,6 @@ function explorerPanel(page: Page): Locator {
 
 function searchPanel(page: Page): Locator {
     return page.locator(`${SEARCH_PANEL_ROOT} [data-testid="content-search-panel"]`);
-}
-
-async function stripGeometry(page: Page, idOrLabel: string) {
-    return page.evaluate((label: string) => {
-        const list = document.querySelector('[data-testid="unified-panel-tab-list"]') as HTMLElement | null;
-        const tab = Array.from(list?.querySelectorAll('[role="tab"]') ?? []).find(node =>
-            (node.querySelector('[data-testid^="unified-panel-tab-label-"]')?.textContent ?? '').trim() === label,
-        ) as HTMLElement | null;
-        if (!list || !tab) return null;
-        const listBox = list.getBoundingClientRect();
-        const tabBox = tab.getBoundingClientRect();
-        return {
-            scrollWidth: list.scrollWidth,
-            clientWidth: list.clientWidth,
-            scrollLeft: list.scrollLeft,
-            // 1 px of slack: sub-pixel layout should not decide this.
-            fullyVisible: tabBox.left >= listBox.left - 1 && tabBox.right <= listBox.right + 1,
-        };
-    }, normalizeTabLabel(idOrLabel));
 }
 
 /**
@@ -858,65 +803,12 @@ test.describe('ExplorerPanel – Editor tabs', () => {
         }
     });
 
-    test('E.22 the strip overflows instead of squeezing, and reveals an off-screen tab', async ({ page, serverUrl }) => {
-        test.setTimeout(90_000);
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-explorer-'));
-        try {
-            const repoDir = createExplorerRepoFixture(tmpDir);
-            const overflowPaths = createOverflowFiles(repoDir, 8);
-            await seedWorkspace(serverUrl, WORKSPACE_ID, 'explorer-repo', repoDir);
-            await enableExplorerEditorTabs(serverUrl);
-            await disablePanelTabGroups(serverUrl);
-
-            await gotoExplorer(page, serverUrl);
-            await expect(treeNode(page, 'overflow')).toBeVisible({ timeout: 8_000 });
-            await treeNode(page, 'overflow').click();
-            await expect(treeNode(page, overflowPaths[0])).toBeVisible({ timeout: 5_000 });
-
-            // Pin every file so they stack instead of replacing one preview tab.
-            for (const filePath of overflowPaths) {
-                await treeNode(page, filePath).dblclick();
-                await expect(editorTab(page, `file:${filePath}`)).not.toHaveAttribute('data-preview', 'true', { timeout: 15_000 });
-            }
-            await expectEditorTabs(page, overflowPaths.map(p => `file:${p}`));
-
-            const firstId = `file:${overflowPaths[0]}`;
-            const lastId = `file:${overflowPaths[overflowPaths.length - 1]}`;
-            await expect(editorTab(page, lastId)).toHaveAttribute('aria-selected', 'true');
-
-            // With more tabs than fit, the strip scrolls: it does not shrink the
-            // tabs down until every label is unreadable.
-            const overflowing = await stripGeometry(page, firstId);
-            expect(overflowing).not.toBeNull();
-            expect(overflowing!.scrollWidth).toBeGreaterThan(overflowing!.clientWidth);
-
-            // Opening the last tab scrolled the strip past the first one.
-            await expect.poll(async () => (await stripGeometry(page, firstId))!.scrollLeft, { timeout: 5_000 })
-                .toBeGreaterThan(0);
-            expect((await stripGeometry(page, firstId))!.fullyVisible).toBe(false);
-
-            // Activating that off-screen tab from outside the strip (the tree)
-            // has to scroll it back into view — it is unreachable otherwise.
-            await treeNode(page, overflowPaths[0]).click();
-            await expect(editorTab(page, firstId)).toHaveAttribute('aria-selected', 'true');
-            await expect.poll(async () => (await stripGeometry(page, firstId))!.fullyVisible, { timeout: 5_000 })
-                .toBe(true);
-
-            // The tab really is clickable now that it has been revealed.
-            await editorTab(page, firstId).click();
-            await expect(editorTab(page, firstId)).toHaveAttribute('aria-selected', 'true');
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-
     test('E.23 reordering and keyboard focus stay visible in the host strip', async ({ page, serverUrl }) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-explorer-'));
         try {
             const repoDir = createExplorerRepoFixture(tmpDir);
             await seedWorkspace(serverUrl, WORKSPACE_ID, 'explorer-repo', repoDir);
             await enableExplorerEditorTabs(serverUrl);
-            await disablePanelTabGroups(serverUrl);
 
             await gotoExplorer(page, serverUrl);
             await expect(treeNode(page, 'src')).toBeVisible({ timeout: 8_000 });
@@ -954,8 +846,11 @@ test.describe('ExplorerPanel – Editor tabs', () => {
             expect(focusedShadow).not.toBe(restingShadow);
             expect(focusedShadow).not.toBe('none');
 
-            // 4. Home/End jump to the ends of the strip, still by keyboard.
+            // 4. Home lands on the first group label and End on the last tab,
+            //    still by keyboard.
             await page.keyboard.press('Home');
+            await expect(page.locator('[data-testid="unified-panel-tab-list"] [data-strip-stop]').first()).toBeFocused();
+            await page.keyboard.press('ArrowRight');
             await expect(utilsTab).toBeFocused();
             await expect(utilsTab).toHaveAttribute('aria-selected', 'true');
             await page.keyboard.press('End');

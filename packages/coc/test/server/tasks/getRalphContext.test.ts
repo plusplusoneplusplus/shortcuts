@@ -10,18 +10,16 @@ import { describe, it, expect } from 'vitest';
 import {
     getForEachContext,
     getMapReduceContext,
-    getRalphContext,
     isForEachGenerationContext,
     isMapReduceGenerationContext,
-    isRalphTask,
     serializeForEachMetadata,
     serializeMapReduceMetadata,
     serializeRalphMetadata,
     type ForEachGenerationContext,
     type MapReduceGenerationContext,
     type MapReduceContext,
-    type RalphContext,
 } from '../../../src/server/tasks/task-types';
+import { getRalphContext, isRalphTask, type RalphContext } from '@plusplusoneplusplus/coc-client';
 
 const sampleRalph: RalphContext = {
     originalGoal: 'Refactor the foo module',

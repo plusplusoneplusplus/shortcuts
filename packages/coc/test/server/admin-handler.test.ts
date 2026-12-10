@@ -690,7 +690,7 @@ describe('Admin Handler', () => {
             expect(diskConfig.features.autoMemoryPromotion).toBe(true);
         });
 
-        it('should persist features.gitCrossCloneCherryPick to disk', async () => {
+        it('should persist features.diffContentSearch to disk', async () => {
             const configPath = path.join(dataDir, 'config.yaml');
             const yaml = require('js-yaml');
             fs.writeFileSync(configPath, yaml.dump({
@@ -700,18 +700,18 @@ describe('Admin Handler', () => {
 
             const res = await request(`${srv.url}/api/admin/config`, {
                 method: 'PUT',
-                body: JSON.stringify({ 'features.gitCrossCloneCherryPick': true }),
+                body: JSON.stringify({ 'features.diffContentSearch': true }),
                 headers: { 'Content-Type': 'application/json' },
             });
 
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
-            expect(body.resolved.features.gitCrossCloneCherryPick).toBe(true);
+            expect(body.resolved.features.diffContentSearch).toBe(true);
             expect(body.resolved.features.focusedDiff).toBe(true);
-            expect(body.sources['features.gitCrossCloneCherryPick']).toBe('file');
+            expect(body.sources['features.diffContentSearch']).toBe('file');
 
             const diskConfig = yaml.load(fs.readFileSync(configPath, 'utf-8'));
-            expect(diskConfig.features.gitCrossCloneCherryPick).toBe(true);
+            expect(diskConfig.features.diffContentSearch).toBe(true);
             expect(diskConfig.features.focusedDiff).toBe(true);
         });
 
@@ -946,19 +946,19 @@ describe('Admin Handler', () => {
             expect(body.error).toContain('features.focusedDiff');
         });
 
-        it('should reject non-boolean features.gitCrossCloneCherryPick', async () => {
+        it('should reject non-boolean features.diffContentSearch', async () => {
             const configPath = path.join(dataDir, 'config.yaml');
             const srv = await startServerWithConfig(configPath);
 
             const res = await request(`${srv.url}/api/admin/config`, {
                 method: 'PUT',
-                body: JSON.stringify({ 'features.gitCrossCloneCherryPick': 'yes' }),
+                body: JSON.stringify({ 'features.diffContentSearch': 'yes' }),
                 headers: { 'Content-Type': 'application/json' },
             });
 
             expect(res.status).toBe(400);
             const body = JSON.parse(res.body);
-            expect(body.error).toContain('features.gitCrossCloneCherryPick');
+            expect(body.error).toContain('features.diffContentSearch');
         });
 
         it('should reject non-boolean features.sessionContextAttachments', async () => {

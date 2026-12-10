@@ -1,12 +1,8 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
 import { UnifiedTabView } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedTabView';
 import type { UnifiedPanelTab } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
-import {
-    _resetRuntimeConfig,
-    applyRuntimeConfigPatch,
-} from '../../../../src/server/spa/client/react/utils/config';
 
 vi.mock('../../../../src/server/spa/client/react/features/repo-detail/explorer/PreviewPane', () => ({
     PreviewPane: ({ repoId, routingRef, filePath, markdownPreview, revealBinary, revealLine }: {
@@ -33,23 +29,16 @@ const file: UnifiedPanelTab = {
     label: 'README.md',
 };
 
-describe('unified Markdown file-tab opt-in', () => {
-    beforeEach(() => _resetRuntimeConfig());
-
-    it('defaults on, reacts to live config changes, and retains the concrete file owner', () => {
+describe('unified Markdown file tabs', () => {
+    it('renders the Markdown preview and retains the concrete file owner', () => {
         render(<UnifiedTabView tab={file} scopeWorkspaceId="ws-group" onClose={vi.fn()} />);
         const view = screen.getByTestId('panel-file');
         expect(view).toHaveAttribute('data-preview', 'true');
         expect(view).toHaveAttribute('data-repo', 'ws-member');
         expect(view).toHaveAttribute('data-route', 'remote:member');
-        act(() => applyRuntimeConfigPatch({ markdownPanelPreviewEnabled: false }));
-        expect(view).toHaveAttribute('data-preview', 'false');
-        act(() => applyRuntimeConfigPatch({ markdownPanelPreviewEnabled: true }));
-        expect(view).toHaveAttribute('data-preview', 'true');
     });
 
     it('forwards repeat line navigation on the same file without replacing its view', () => {
-        applyRuntimeConfigPatch({ markdownPanelPreviewEnabled: true });
         const { rerender } = render(
             <UnifiedTabView tab={file} scopeWorkspaceId="ws-group" onClose={vi.fn()} />,
         );
@@ -62,22 +51,14 @@ describe('unified Markdown file-tab opt-in', () => {
     });
 });
 
-describe('unified file-tab binary Open in Explorer gate', () => {
-    beforeEach(() => _resetRuntimeConfig());
-
-    it('defaults on and follows live features.binaryFileReveal changes for the same owner', () => {
+describe('unified file-tab binary Open in Explorer', () => {
+    it('offers Open in Explorer for the concrete file owner', () => {
         render(<UnifiedTabView tab={{ ...file, resourceId: 'assets/blob.bin', label: 'blob.bin' }}
             scopeWorkspaceId="ws-group" onClose={vi.fn()} />);
         const view = screen.getByTestId('panel-file');
         expect(view).toHaveAttribute('data-reveal-binary', 'true');
-        act(() => applyRuntimeConfigPatch({ binaryFileRevealEnabled: false }));
-        expect(view).toHaveAttribute('data-reveal-binary', 'false');
-        act(() => applyRuntimeConfigPatch({ binaryFileRevealEnabled: true }));
-        expect(view).toHaveAttribute('data-reveal-binary', 'true');
         expect(view).toHaveAttribute('data-repo', 'ws-member');
         expect(view).toHaveAttribute('data-route', 'remote:member');
         expect(view).toHaveAttribute('data-path', 'assets/blob.bin');
-        act(() => applyRuntimeConfigPatch({ binaryFileRevealEnabled: false }));
-        expect(view).toHaveAttribute('data-reveal-binary', 'false');
     });
 });

@@ -9,7 +9,7 @@ import { RemoteDelegationResults } from '../../../src/server/delegation/remote-d
 import type { RemoteDelegationClaim } from '../../../src/server/delegation/remote-delegation-auth';
 import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
-import { buildDashboardArtifactReference } from '../../../src/server/shared/chat-reference';
+import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-client';
 import { RalphGrillingStore } from '../../../src/server/ralph/grilling-state';
 
 const workspaceId = 'destination-repo';

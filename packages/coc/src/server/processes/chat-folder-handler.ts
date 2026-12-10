@@ -30,7 +30,7 @@ import {
     normalizeChatFolderName,
     type ChatFolderColor,
     type ValidationResult,
-} from './chat-folder-validation';
+} from '@plusplusoneplusplus/coc-client';
 
 // The name/color rules live in a dependency-free module because the SPA's
 // inline create/rename row enforces exactly the same ones; re-exported here so
@@ -42,8 +42,8 @@ export {
     clampChatFolderNameInput,
     normalizeChatFolderColor,
     normalizeChatFolderName,
-} from './chat-folder-validation';
-export type { ChatFolderColor, ValidationResult } from './chat-folder-validation';
+} from '@plusplusoneplusplus/coc-client';
+export type { ChatFolderColor, ValidationResult } from '@plusplusoneplusplus/coc-client';
 
 // ============================================================================
 // Types & constants

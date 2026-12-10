@@ -12,7 +12,7 @@ import {
     listTeamEligiblePullRequests,
     type TeamEligiblePullRequest,
 } from '../../src/server/repos/pr-team-eligibility';
-import { getPrTeamIdentityKey } from '../../src/server/shared/pr-team-matching';
+import { getPrTeamIdentityKey } from '@plusplusoneplusplus/coc-client';
 
 let tmpDir: string;
 let dataDir: string;

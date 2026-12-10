@@ -37,7 +37,7 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         cron: { enabled: false },
         excalidraw: { enabled: false },
         mcpOauth: { enabled: false },
-        features: { focusedDiff: false, autoMemoryPromotion: false, gitCommitLookup: false, gitCrossCloneCherryPick: true, sessionContextAttachments: false, commitChatLens: false, ralphMultiAgentGrill: false },
+        features: { focusedDiff: false, autoMemoryPromotion: false, gitCommitLookup: false, sessionContextAttachments: false, commitChatLens: false, ralphMultiAgentGrill: false },
         memoryPromotion: { enabled: false },
         defaultModels: {},
         ...overrides,
@@ -96,7 +96,7 @@ describe('buildRuntimeDashboardConfig', () => {
         expect((result.features as Record<string, unknown>).explorationEnabled).toBeUndefined();
         expect(result.features.mcpOauthEnabled).toBe(false);
         expect(result.features.focusedDiffEnabled).toBe(false);
-        expect(result.features.gitCrossCloneCherryPickEnabled).toBe(true);
+        expect(result.features).not.toHaveProperty('gitCrossCloneCherryPickEnabled');
         expect(result.features.sessionContextAttachmentsEnabled).toBe(false);
         expect(result.features.commitChatLensEnabled).toBe(false);
         expect(result.features.autoAgentProviderRoutingEnabled).toBe(false);
@@ -106,26 +106,22 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.workItemsSyncEnabled).toBe(false);
         expect(result.features.workItemsWorkflowEnabled).toBe(false);
         expect(result.features.gitWorktreeExecutionEnabled).toBe(false);
-        expect(result.features.markdownPanelPreviewEnabled).toBe(true);
         expect(result.features.explorerEditorTabsEnabled).toBe(true);
-        expect((result.features as Record<string, unknown>).panelSourceSplitEnabled).toBe(true);
         expect(result.features.schedulerDelayHintEnabled).toBe(true);
         expect(result.features.chatFoldersEnabled).toBe(false);
         expect(result.features.repoGroupAggregatedChatsEnabled).toBe(false);
         expect((result.features as Record<string, unknown>).vimNavigationEnabled).toBe(false);
-        expect(result.features.panelTabReorderingEnabled).toBe(true);
-        expect(result.features.panelTabGroupsEnabled).toBe(true);
-        expect(result.features).not.toHaveProperty('panelTabCategoriesEnabled');
+        for (const retired of [
+            'panelTabCategoriesEnabled', 'panelTabReorderingEnabled', 'panelTabGroupsEnabled',
+            'markdownPanelPreviewEnabled', 'panelSourceSplitEnabled', 'binaryFileRevealEnabled',
+        ]) {
+            expect(result.features).not.toHaveProperty(retired);
+        }
         expect(result.features.browserTabShortcutsEnabled).toBe(true);
         expect(result.features.explorerDeleteEnabled).toBe(true);
         expect(result.features.chatHistoryPagingEnabled).toBe(true);
         expect(result.features.railManualRefreshEnabled).toBe(true);
         expect(result.features.railStatusActionsEnabled).toBe(true);
-    });
-
-    it.each([false, true])('exposes explicit panel tab reordering without a restart (%s)', enabled => {
-        const svc = createMockRuntimeConfigService({ features: { panelTabReordering: enabled } });
-        expect(buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features.panelTabReorderingEnabled).toBe(enabled);
     });
 
     it('exposes annotation changes live without enabling AI browser control', () => {
@@ -139,17 +135,12 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(read().browserAnnotationEnabled).toBe(true);
     });
 
-    it.each([false, true])('exposes explicit panel tab groups without a restart (%s)', enabled => {
-        const svc = createMockRuntimeConfigService({ features: { panelTabGroups: enabled } });
-        expect(buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features.panelTabGroupsEnabled).toBe(enabled);
-    });
-
-    it.each([false, true])('ignores stale panel tab categories while preserving groups (%s)', enabled => {
-        const stale = { features: { ...DEFAULT_CONFIG.features, panelTabCategories: true, panelTabGroups: enabled } };
-        const svc = createMockRuntimeConfigService(stale);
-        const features = buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features;
+    it('ignores stale retired right-panel flags', () => {
+        const stale = { features: { ...DEFAULT_CONFIG.features, panelTabCategories: true, panelTabGroups: false, binaryFileReveal: false } };
+        const features = buildRuntimeDashboardConfig(createMockRuntimeConfigService(stale), 'host', '127.0.0.1').features;
         expect(features).not.toHaveProperty('panelTabCategoriesEnabled');
-        expect(features.panelTabGroupsEnabled).toBe(enabled);
+        expect(features).not.toHaveProperty('panelTabGroupsEnabled');
+        expect(features).not.toHaveProperty('binaryFileRevealEnabled');
     });
 
     it.each([false, true])('retains explicit collapsed-sidebar settings in runtime config (%s)', enabled => {
@@ -174,15 +165,11 @@ describe('buildRuntimeDashboardConfig', () => {
         const svc = createMockRuntimeConfigService({
             features: {
                 explorerEditorTabs: false,
-                markdownPanelPreview: false,
-                panelSourceSplit: false,
                 schedulerDelayHint: false,
             },
         });
         const features = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1').features;
         expect(features.explorerEditorTabsEnabled).toBe(false);
-        expect(features.markdownPanelPreviewEnabled).toBe(false);
-        expect((features as Record<string, unknown>).panelSourceSplitEnabled).toBe(false);
         expect(features.schedulerDelayHintEnabled).toBe(false);
     });
 
@@ -204,7 +191,7 @@ describe('buildRuntimeDashboardConfig', () => {
                 focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
-                gitCrossCloneCherryPick: true,
+               
                 sessionContextAttachments: false,
                 gitWorktreeExecution: true,
             },
@@ -219,7 +206,7 @@ describe('buildRuntimeDashboardConfig', () => {
                 focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
-                gitCrossCloneCherryPick: true,
+               
                 sessionContextAttachments: false,
                 autoAgentProviderRouting: true,
             },
@@ -234,7 +221,7 @@ describe('buildRuntimeDashboardConfig', () => {
                 focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
-                gitCrossCloneCherryPick: true,
+               
                 sessionContextAttachments: false,
                 ralphMultiAgentGrill: true,
             },
@@ -262,7 +249,7 @@ describe('buildRuntimeDashboardConfig', () => {
                 focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
-                gitCrossCloneCherryPick: true,
+               
                 sessionContextAttachments: false,
                 autoAgentProviderRouting: true,
             },
@@ -344,7 +331,6 @@ describe('buildRuntimeDashboardConfig', () => {
                 focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
-                gitCrossCloneCherryPick: false,
                 sessionContextAttachments: true,
             },
         } as any);
@@ -830,14 +816,11 @@ describe('AC-08: live-classified route registration', () => {
         const { ADMIN_CONFIG_FIELDS } = await import('../../../src/server/admin/admin-config-fields');
         const excalidrawField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'excalidraw.enabled');
         const focusedDiffField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'features.focusedDiff');
-        const crossCloneField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'features.gitCrossCloneCherryPick');
         const sessionContextField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'features.sessionContextAttachments');
         expect(excalidrawField).toBeDefined();
         expect(excalidrawField!.runtime).toBe('live');
         expect(focusedDiffField).toBeDefined();
         expect(focusedDiffField!.runtime).toBe('live');
-        expect(crossCloneField).toBeDefined();
-        expect(crossCloneField!.runtime).toBe('live');
         expect(sessionContextField).toBeDefined();
         expect(sessionContextField!.runtime).toBe('live');
     });

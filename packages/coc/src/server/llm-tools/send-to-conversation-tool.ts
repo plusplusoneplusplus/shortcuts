@@ -49,7 +49,7 @@ import { normalizeChatMode, resolveChatProvider, resolveChatProviderOrDefault, V
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { MessagingJobOrigin } from '../messaging/job-notices';
 import { APIError } from '../errors';
-import { buildDashboardChatReference } from '../shared/chat-reference';
+import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-client';
 import type { ConversationCancellationResult } from '../processes/cancel-conversation';
 import {
     createWorkspaceDirectory,

@@ -131,7 +131,7 @@ vi.mock('../../../../../src/server/spa/client/react/ui/cn', () => ({
 }));
 
 import { RalphGrillSetupPanel } from '../../../../../src/server/spa/client/react/features/chat/RalphGrillSetupPanel';
-import type { RalphGrillSetup } from '../../../../../src/server/ralph/grill-planning';
+import type { RalphGrillSetup } from '@plusplusoneplusplus/coc-client';
 
 function renderPanel(overrides: Partial<Parameters<typeof RalphGrillSetupPanel>[0]> = {}) {
     const onChange = vi.fn();

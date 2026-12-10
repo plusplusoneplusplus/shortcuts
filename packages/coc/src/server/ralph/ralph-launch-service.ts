@@ -24,7 +24,7 @@ import * as fs from 'node:fs';
 import { getRepoDataPath } from '../paths';
 import { atomicWriteJsonUnique } from '../shared/fs-utils';
 import { processOperationAdmission } from '../processes/process-operation-admission';
-import { buildRalphGrillingSubmission } from './grilling-submission';
+import { buildRalphGrillingSubmission } from '@plusplusoneplusplus/coc-client';
 import { prepareRalphGrilling } from './grilling-state';
 import type { WorktreeMetadata, SentinelTodoTrackedAdmission } from '@plusplusoneplusplus/coc-client';
 

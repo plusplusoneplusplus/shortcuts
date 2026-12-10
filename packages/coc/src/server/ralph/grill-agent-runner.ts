@@ -3,8 +3,8 @@ import type {
     RalphGrillAgentRunResult,
     RalphGrillQuestionPlannerOptions,
     RalphGrillQuestionPlanningContext,
-    ResolvedRalphGrillAgent,
 } from './grill-planning-types';
+import type { ResolvedRalphGrillAgent } from '@plusplusoneplusplus/coc-client';
 import { formatRalphGrillProvenance } from './grill-setup';
 import {
     GRILL_AGENT_SYSTEM_PROMPT,

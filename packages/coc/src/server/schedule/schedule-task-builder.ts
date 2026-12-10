@@ -11,7 +11,7 @@
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { buildRalphIterationTask } from '../ralph/enqueue-iteration';
 import { normalizeChatMode } from '../tasks/task-types';
-import { TaskDefs } from '../tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import type { ScheduleEntry, ScheduleRunRecord } from './schedule-manager-types';
 
 /** The three payload shapes a schedule can execute as. */

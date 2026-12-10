@@ -1,4 +1,4 @@
-import { TaskDefs } from '../../../../tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { encodeSegment, repoHashBase } from '../layout/routePath';
 import { ensureQueueProcessId } from '../utils/queue-process-id';
 import type { QueueJob } from './hooks/useRepoQueueStats';

@@ -22,11 +22,13 @@ import {
     normalizeChatMode,
     normalizeChatModeOrDefault,
     resolveInstructionMode,
+} from '../../src/server/tasks/task-types';
+import {
     TaskDefs,
     getTaskDef,
     VISIBLE_TASK_TYPE_LABELS,
     VALID_ENQUEUE_TYPES,
-} from '../../src/server/tasks/task-types';
+} from '@plusplusoneplusplus/coc-client';
 import type { RunWorkflowPayload } from '../../src/server/tasks/task-types';
 import type { MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 

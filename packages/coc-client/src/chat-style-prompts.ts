@@ -12,7 +12,7 @@
  * so it is rejected as an override key.
  */
 
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from './contracts/common';
 
 /** The styles that carry prompt text, and are therefore admin-editable. */
 export const EDITABLE_CHAT_STYLES = ['human', 'direct', 'terse', 'structured'] as const;

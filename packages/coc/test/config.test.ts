@@ -83,7 +83,6 @@ describe('Config', () => {
                 conversationLimit: 20,
                 timeoutMs: 3_600_000,
             });
-            expect(DEFAULT_CONFIG.features.gitCrossCloneCherryPick).toBe(true);
             expect(DEFAULT_CONFIG.features.commitChatLens).toBe(true);
             expect(DEFAULT_CONFIG.features.autoAgentProviderRouting).toBe(false);
             expect(DEFAULT_CONFIG.features.scopeSwitcher).toBe(true);
@@ -197,15 +196,15 @@ timeout: 300
             fs.writeFileSync(configPath, [
                 'features:',
                 '  unifiedRightPanel: false',
-                '  gitCrossCloneCherryPick: true',
+                '  gitCommitLookup: true',
             ].join('\n') + '\n');
 
             const result = loadConfigFile(configPath);
             expect(result).toBeDefined();
-            expect(result!.features!.gitCrossCloneCherryPick).toBe(true);
+            expect(result!.features!.gitCommitLookup).toBe(true);
 
             const resolved = getResolvedConfigWithSource(configPath);
-            expect(resolved.resolved.features.gitCrossCloneCherryPick).toBe(true);
+            expect(resolved.resolved.features.gitCommitLookup).toBe(true);
             expect(resolved.resolved.features).not.toHaveProperty('unifiedRightPanel');
             expect(Object.keys(resolved.sources)).not.toContain('features.unifiedRightPanel');
         });
@@ -1229,7 +1228,6 @@ timeout: 300
                 '  diffContentSearch: true',
                 '  diffEngineToggle: true',
                 '  diffFilePicker: false',
-                '  gitCrossCloneCherryPick: true',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
                 '  teamsBridgeObservability: true',
@@ -1275,11 +1273,6 @@ timeout: 300
                 '  explorerEditorTabs: false',
                 '  explorerDelete: true',
                 '  mcpServer: true',
-                '  markdownPanelPreview: false',
-                '  panelSourceSplit: false',
-                '  panelTabReordering: true',
-                '  panelTabGroups: false',
-                '  binaryFileReveal: true',
                 '  fileHistory: true',
                 '  fileBlame: true',
                 '  browserTabShortcuts: false',
@@ -1330,7 +1323,6 @@ timeout: 300
             expect(result.resolved.browserControl.framesEnabled).toBe(false);
             expect(result.resolved.browserControl.richPasteEnabled).toBe(false);
             expect(result.resolved.browserControl.backgroundEnabled).toBe(false);
-            expect(result.resolved.features.panelTabGroups).toBe(false);
             expect(result.resolved.features.browserTabShortcuts).toBe(false);
             expect(result.resolved.features.chatScopedBrowserTabs).toBe(true);
             expect(result.resolved.features.browserFavorites).toBe(true);
@@ -1350,7 +1342,7 @@ timeout: 300
             'sentinelTodoCategories', 'sentinelTodoDateTimeTriggers', 'sentinelTodoScrubber', 'sentinelTodoJobs',
             'sentinelTodoDependencies', 'sentinelResultCards', 'sentinelPrOutcomeWake', 'sentinelFollowUpResults', 'sentinelRemoteResults',
             'sentinelTodoExternalReferences', 'railManualRefresh', 'railStatusActions',
-            'explorerDelete', 'panelTabReordering', 'panelTabGroups', 'binaryFileReveal', 'browserTabShortcuts', 'chatScopedBrowserTabs',
+            'explorerDelete', 'browserTabShortcuts', 'chatScopedBrowserTabs',
             'fileHistory', 'fileBlame', 'browserFavorites', 'mcpServer',
         ] as const)('%s', feature => {
             it.each([undefined, false, true])('resolves its value and source (%s)', value => {
@@ -1374,19 +1366,6 @@ timeout: 300
             expect(result.resolved.features).not.toHaveProperty('panelAddressBar');
             expect(result.sources).not.toHaveProperty('features.panelAddressBar');
             expect(result.resolved.features.fileBlame).toBe(true);
-            expect(fs.readFileSync(configPath, 'utf-8')).toBe(yaml);
-        });
-
-        it.each([false, true])('ignores persisted panel tab categories and preserves groups (%s)', groups => {
-            const configPath = path.join(tmpDir, 'stale-panel-categories.yaml');
-            const yaml = `features:\n  panelTabCategories: true\n  panelTabGroups: ${groups}\n`;
-            fs.writeFileSync(configPath, yaml);
-
-            const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved.features).not.toHaveProperty('panelTabCategories');
-            expect(result.sources).not.toHaveProperty('features.panelTabCategories');
-            expect(result.resolved.features.panelTabGroups).toBe(groups);
-            expect(result.sources['features.panelTabGroups']).toBe('file');
             expect(fs.readFileSync(configPath, 'utf-8')).toBe(yaml);
         });
 
@@ -1650,7 +1629,6 @@ timeout: 300
                     "arxivPaperIngest": false,
                     "autoAgentProviderRouting": false,
                     "autoMemoryPromotion": true,
-                    "binaryFileReveal": true,
                     "botManagedConversations": false,
                     "browserFavorites": false,
                     "browserSearchEngine": "off",
@@ -1675,15 +1653,10 @@ timeout: 300
                     "fileHistory": false,
                     "focusedDiff": true,
                     "gitCommitLookup": false,
-                    "gitCrossCloneCherryPick": true,
                     "gitWorktreeExecution": true,
                     "htmlPageTab": true,
-                    "markdownPanelPreview": true,
                     "mcpServer": false,
                     "nativeCliSessions": false,
-                    "panelSourceSplit": true,
-                    "panelTabGroups": true,
-                    "panelTabReordering": true,
                     "pinnedScopes": true,
                     "queryPullRequestTool": true,
                     "quickAskSidenotes": true,
@@ -1933,7 +1906,6 @@ timeout: 300
                   "features.arxivPaperIngest": "default",
                   "features.autoAgentProviderRouting": "default",
                   "features.autoMemoryPromotion": "file",
-                  "features.binaryFileReveal": "default",
                   "features.botManagedConversations": "default",
                   "features.browserFavorites": "default",
                   "features.browserSearchEngine": "default",
@@ -1957,15 +1929,10 @@ timeout: 300
                   "features.fileBlame": "default",
                   "features.fileHistory": "default",
                   "features.focusedDiff": "file",
-                  "features.gitCrossCloneCherryPick": "default",
                   "features.gitWorktreeExecution": "file",
                   "features.htmlPageTab": "default",
-                  "features.markdownPanelPreview": "default",
                   "features.mcpServer": "default",
                   "features.nativeCliSessions": "default",
-                  "features.panelSourceSplit": "default",
-                  "features.panelTabGroups": "default",
-                  "features.panelTabReordering": "default",
                   "features.pinnedScopes": "default",
                   "features.queryPullRequestTool": "default",
                   "features.quickAskSidenotes": "default",
@@ -2122,7 +2089,6 @@ timeout: 300
             expect(defaults['dreams.confidenceThreshold']).toBe(DEFAULT_CONFIG.dreams.confidenceThreshold);
             expect(defaults['dreams.timeoutMs']).toBe(DEFAULT_CONFIG.dreams.timeoutMs);
             expect(defaults['features.focusedDiff']).toBe(DEFAULT_CONFIG.features.focusedDiff);
-            expect(defaults['features.gitCrossCloneCherryPick']).toBe(DEFAULT_CONFIG.features.gitCrossCloneCherryPick);
             expect(defaults['pullRequests.autoClassifyTeam']).toBe(DEFAULT_CONFIG.pullRequests.autoClassifyTeam);
             expect(defaults['effortLevels.enabled']).toBe(DEFAULT_CONFIG.effortLevels.enabled);
         });

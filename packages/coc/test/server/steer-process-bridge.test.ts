@@ -1,4 +1,4 @@
-import { targetToken } from '../../src/server/shared/sentinel-target-reference';
+import { targetToken } from '@plusplusoneplusplus/coc-client';
 /**
  * CLITaskExecutor.steerProcess() unit tests
  *

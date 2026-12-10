@@ -122,7 +122,7 @@ First turns (`ChatBaseExecutor.execute`) and follow-ups (`FollowUpExecutor.execu
 2. `chat-turn-system-message.ts`: canonical system-message assembly. The shared
    `system-message-builder.ts` prepends default autonomy instructions for every provider
    and user-facing executor; chat modes and follow-ups share the same text. Sentinel
-   job-review rules come from `delegation/sentinel-job-review-instructions.ts`.
+   job-review rules come from coc-client `sentinel-job-review-instructions.ts`.
 3. `chat-turn-policy-resolver.ts`: provider-aware model, effort and context policy.
 4. `chat-turn-runner.ts`: common `sendMessage` options and callbacks.
 5. `chat-turn-settlement.ts`: token roll-up and turn-end side effects.

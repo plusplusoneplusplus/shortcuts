@@ -7,7 +7,7 @@ import { createSentinelTodoDelegationHooks } from '../../../src/server/sentinel-
 import { DelegatedJobStore, type DelegatedJobResult } from '../../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
 import { DelegatedJobReviews } from '../../../src/server/delegation/delegated-job-reviews';
-import { SENTINEL_JOB_REVIEW_PREFIX } from '../../../src/server/delegation/sentinel-job-review-instructions';
+import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
 import { sentinelTodoDisplayStatus } from '../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/sentinelTodoPanelModel';
 import { createTodoTestDatabase, createTodoTestDirectory, failTodoWrites } from './test-db';
 

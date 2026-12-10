@@ -57,8 +57,6 @@ export interface GitContextMenuInput {
     /** Available skills, ranked by `skillUsageMap` recency. */
     skills: ReadonlyArray<{ name: string; description?: string }>;
     skillUsageMap: Record<string, string>;
-    /** Whether the cross-clone cherry-pick feature flag is on. */
-    crossCloneCherryPickEnabled: boolean;
     /** Whether this is a touch-only device, which gets the selection entries. */
     touchOnly: boolean;
     /** Whether a touch multi-select is already in progress. */
@@ -69,7 +67,7 @@ export interface GitContextMenuInput {
 /** Build the items for the currently open context menu. Empty when none is open. */
 export function buildGitContextMenuItems(input: GitContextMenuInput): ContextMenuItem[] {
     const { menu, commits, unpushedCount, fixupGroups, skills, skillUsageMap,
-        crossCloneCherryPickEnabled, touchOnly, mobileSelecting, handlers: h } = input;
+        touchOnly, mobileSelecting, handlers: h } = input;
     if (!menu) return [];
 
     const items: ContextMenuItem[] = [];
@@ -118,13 +116,7 @@ export function buildGitContextMenuItems(input: GitContextMenuInput): ContextMen
         items.push(SEPARATOR);
         items.push({ label: 'Hard Reset to Here', icon: '⏪', onClick: () => h.hardReset(commit) });
         items.push({ label: 'Cherry-pick to branch…', icon: '🍒', onClick: () => h.cherryPickToBranch([commit]) });
-        if (crossCloneCherryPickEnabled) {
-            items.push({
-                label: 'Cherry-pick to another clone...',
-                icon: '🍒',
-                onClick: () => h.crossCloneCherryPick([commit]),
-            });
-        }
+        items.push({ label: 'Cherry-pick to another clone...', icon: '🍒', onClick: () => h.crossCloneCherryPick([commit]) });
         items.push(SEPARATOR);
         items.push({ label: 'Ask AI', icon: '💡', onClick: () => h.askAboutCommit(commit, 'ask') });
         items.push({ label: 'Queue Task', icon: '🤖', onClick: () => h.askAboutCommit(commit, 'task') });
@@ -166,13 +158,7 @@ export function buildGitContextMenuItems(input: GitContextMenuInput): ContextMen
             icon: '🍒',
             onClick: () => h.cherryPickToBranch(selectedCommits),
         });
-        if (crossCloneCherryPickEnabled) {
-            items.push({
-                label: 'Cherry-pick to another clone...',
-                icon: '🍒',
-                onClick: () => h.crossCloneCherryPick(selectedCommits),
-            });
-        }
+        items.push({ label: 'Cherry-pick to another clone...', icon: '🍒', onClick: () => h.crossCloneCherryPick(selectedCommits) });
         items.push({ label: 'Ask AI', icon: '💡', onClick: () => h.askAboutCommits(selectedCommits, 'ask') });
         items.push({ label: 'Queue Task', icon: '🤖', onClick: () => h.askAboutCommits(selectedCommits, 'task') });
     }

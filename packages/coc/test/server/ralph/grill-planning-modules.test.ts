@@ -3,15 +3,15 @@ import { describe, expect, it } from 'vitest';
 import type {
     RalphGrillCandidateQuestion,
     RalphGrillQuestionPlanningContext,
-    ResolvedRalphGrillAgent,
 } from '../../../src/server/ralph/grill-planning-types';
+import type { ResolvedRalphGrillAgent } from '@plusplusoneplusplus/coc-client';
 import { RALPH_GRILL_MAX_ROUNDS } from '../../../src/server/ralph/grill-planning-types';
 import {
-    AGENT_DEFINITIONS,
+    RALPH_GRILL_AGENT_DEFINITIONS,
     getRalphGrillAgentDefinition,
     getRalphGrillAgentDefinitions,
     normalizeRalphGrillDepth,
-} from '../../../src/server/ralph/grill-agent-config';
+} from '@plusplusoneplusplus/coc-client';
 import { formatRalphGrillProvenance, resolveRalphGrillSetup } from '../../../src/server/ralph/grill-setup';
 import {
     GRILL_AGENT_SYSTEM_PROMPT,
@@ -40,7 +40,7 @@ import {
 } from '../../../src/server/ralph/grill-termination';
 
 const productAgent: ResolvedRalphGrillAgent = {
-    ...AGENT_DEFINITIONS.product,
+    ...RALPH_GRILL_AGENT_DEFINITIONS.product,
     provider: 'copilot',
     model: 'gpt-5',
     provenanceLabel: 'Product Agent · copilot/gpt-5',
@@ -130,7 +130,7 @@ describe('grill-prompts', () => {
         const prompt = buildRalphGrillAgentPrompt(context({ setup: { enabled: true, depth: 'deep' } }), productAgent);
         expect(prompt).toContain('Selected Ralph grilling depth: deep');
         expect(prompt).toContain('Agent role: Product Agent');
-        expect(prompt).toContain(`Agent focus: ${AGENT_DEFINITIONS.product.focus}.`);
+        expect(prompt).toContain(`Agent focus: ${RALPH_GRILL_AGENT_DEFINITIONS.product.focus}.`);
         expect(prompt).toContain('Product Agent · copilot/gpt-5');
         expect(prompt).toContain('Add a repo-group workspace view.');
         expect(prompt).toContain('Return role-specific candidate questions as strict JSON.');
@@ -138,7 +138,7 @@ describe('grill-prompts', () => {
 
     it('omits the provenance line when the agent has no provider, model, or tier', () => {
         const bare: ResolvedRalphGrillAgent = {
-            ...AGENT_DEFINITIONS.ux,
+            ...RALPH_GRILL_AGENT_DEFINITIONS.ux,
             provenanceLabel: 'UX Agent · model unavailable',
         };
         expect(buildRalphGrillAgentPrompt(context(), bare)).not.toContain('provenance for this run');

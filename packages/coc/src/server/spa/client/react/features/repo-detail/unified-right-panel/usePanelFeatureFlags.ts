@@ -11,30 +11,21 @@ import {
     isChatScopedBrowserTabsEnabled,
     isFileBlameEnabled,
     isFileHistoryEnabled,
-    isPanelSourceSplitEnabled,
-    isPanelTabGroupsEnabled,
-    isPanelTabReorderingEnabled,
 } from '../../../utils/config';
 
 export interface PanelFeatureFlags {
-    reorderEnabled: boolean;
-    groupsEnabled: boolean;
     browserTabShortcutsEnabled: boolean;
     chatScopedBrowserTabs: boolean;
     browserFavoritesEnabled: boolean;
-    splitEnabled: boolean;
     fileHistoryEnabled: boolean;
     fileBlameEnabled: boolean;
 }
 
 function readPanelFeatureFlags(): PanelFeatureFlags {
     return {
-        reorderEnabled: isPanelTabReorderingEnabled(),
-        groupsEnabled: isPanelTabGroupsEnabled(),
         browserTabShortcutsEnabled: isBrowserTabShortcutsEnabled(),
         chatScopedBrowserTabs: isChatScopedBrowserTabsEnabled(),
         browserFavoritesEnabled: isBrowserFavoritesEnabled(),
-        splitEnabled: isPanelSourceSplitEnabled(),
         fileHistoryEnabled: isFileHistoryEnabled(),
         fileBlameEnabled: isFileBlameEnabled(),
     };

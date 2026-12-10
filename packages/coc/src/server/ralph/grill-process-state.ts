@@ -1,9 +1,9 @@
 import type {
-    RalphGrillAgentRole,
     RalphGrillProcessState,
     RalphGrillQuestionPlanningResult,
     RalphGrillRoleSessionState,
 } from './grill-planning-types';
+import type { RalphGrillAgentRole } from '@plusplusoneplusplus/coc-client';
 
 export function buildRalphGrillProcessStateFromPlan(
     plan: RalphGrillQuestionPlanningResult,

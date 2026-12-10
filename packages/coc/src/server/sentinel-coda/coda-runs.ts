@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { toQueueProcessId, toTaskId, type CreateTaskInput, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { z } from 'zod';
 import { getRepoDataPath } from '../paths';
-import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE } from '../delegation/sentinel-job-review-instructions';
+import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE } from '@plusplusoneplusplus/coc-client';
 import type { SentinelTodoItemView, SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';
 import type { SentinelTodoOwner } from '../sentinel-todos/sentinel-todo-store';
 import type { Trigger } from '../triggers/trigger-types';

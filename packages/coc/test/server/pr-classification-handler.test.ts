@@ -7,7 +7,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { buildClassificationPrompt } from '../../src/server/repos/pr-classification-handler';
-import { TaskDefs } from '../../src/server/tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 
 // ── buildClassificationPrompt ────────────────────────────────────────────────
 

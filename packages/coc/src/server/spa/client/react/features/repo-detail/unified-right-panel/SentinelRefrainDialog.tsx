@@ -6,7 +6,7 @@ import { resolveEffectiveTier } from '../../../utils/resolveEffortTier';
 import { EffortTierSelector } from '../../chat/EffortTierSelector';
 import { Button } from '../../../ui/Button';
 import { Dialog } from '../../../ui/Dialog';
-import { SCRUB_CRON_PRESETS, validateScrubCron } from '../../../../../../schedule/scrub-cron';
+import { SCRUB_CRON_PRESETS, validateScrubCron } from '@plusplusoneplusplus/coc-client';
 import { describeCron } from '../../../utils/cron';
 import { formatThresholdInput, parseThresholdInput } from '../../../utils/autoCompactThreshold';
 

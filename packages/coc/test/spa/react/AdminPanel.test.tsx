@@ -1228,7 +1228,7 @@ describe('AdminPanel', () => {
         // settings stay on their domain tabs.
         const APPEARANCE_ONLY = [
             'toggle-show-report-intent', 'tool-compactness-full', 'pref-theme', 'pref-html-embed-enabled',
-            'toggle-explorer-editor-tabs-enabled', 'toggle-markdown-panel-preview-enabled', 'toggle-diff-file-picker-enabled',
+            'toggle-explorer-editor-tabs-enabled', 'toggle-diff-file-picker-enabled',
             'toggle-composer-word-hint-enabled', 'toggle-chat-folders-enabled', 'toggle-sentinel-result-cards-enabled',
             'toggle-commit-chat-lens-enabled', 'toggle-repo-group-aggregated-chats-enabled',
             'toggle-schedules-in-scheduled-slide-enabled', 'toggle-vim-navigation-enabled', 'toggle-explorer-delete-enabled',
@@ -1324,10 +1324,10 @@ describe('AdminPanel', () => {
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('appearance');
-            await waitFor(() => expect(screen.getByTestId('toggle-markdown-panel-preview-enabled')).toBeDefined());
+            await waitFor(() => expect(screen.getByTestId('toggle-diff-file-picker-enabled')).toBeDefined());
             await act(async () => {
                 fireEvent.click(screen.getByTestId('toggle-show-report-intent'));
-                fireEvent.click(screen.getByTestId('toggle-markdown-panel-preview-enabled'));
+                fireEvent.click(screen.getByTestId('toggle-diff-file-picker-enabled'));
             });
 
             let event!: KeyboardEvent;
@@ -1337,8 +1337,8 @@ describe('AdminPanel', () => {
             await waitFor(() => expect(writes).toHaveLength(2));
             const display = writes.find(w => 'showReportIntent' in w.body)!;
             expect(display.body).toEqual({ taskCardDensity: 'compact', historyGrouping: true, showReportIntent: true, toolCompactness: 1 });
-            const registry = writes.find(w => 'features.markdownPanelPreview' in w.body)!;
-            expect(registry.body['features.markdownPanelPreview']).toBe(false);
+            const registry = writes.find(w => 'features.diffFilePicker' in w.body)!;
+            expect(registry.body['features.diffFilePicker']).toBe(false);
             expect(registry.body['features.explorerEditorTabs']).toBe(true);
             expect(registry.body).not.toHaveProperty('features.arxivPaperIngest');
             expect(registry.body).not.toHaveProperty('chat.followUpSuggestions.enabled');
@@ -1630,7 +1630,7 @@ describe('AdminPanel', () => {
             await gotoSettingsSubTab('features');
             expect(screen.getAllByTestId('toggle-canvas-enabled')).toHaveLength(1);
             await gotoSettingsSubTab('appearance');
-            expect(screen.getAllByTestId('toggle-panel-tab-reordering-enabled')).toHaveLength(1);
+            expect(screen.getAllByTestId('toggle-explorer-delete-enabled')).toHaveLength(1);
             expect(screen.getAllByTestId('pref-html-embed-enabled')).toHaveLength(1);
             for (const sub of ['ai', 'chat', 'sentinel', 'appearance', 'editors', 'features', 'providers', 'integrations', 'advanced'] as const) {
                 await gotoSettingsSubTab(sub);
@@ -1730,8 +1730,8 @@ describe('AdminPanel', () => {
             const writes = recordWrites();
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('appearance');
-            await waitFor(() => expect(screen.getByTestId('toggle-panel-tab-reordering-enabled')).toBeDefined());
-            await act(async () => { fireEvent.click(screen.getByTestId('toggle-panel-tab-reordering-enabled')); });
+            await waitFor(() => expect(screen.getByTestId('toggle-explorer-delete-enabled')).toBeDefined());
+            await act(async () => { fireEvent.click(screen.getByTestId('toggle-explorer-delete-enabled')); });
 
             await gotoBrowserPage();
             expect((screen.getByTestId('toggle-html-page-tab-enabled') as HTMLInputElement).checked).toBe(false);
@@ -1990,51 +1990,6 @@ describe('AdminPanel', () => {
             });
             await waitFor(() => expect(capturedBody).not.toBeNull());
             expect(capturedBody!['features.ralphMultiAgentGrill']).toBe(true);
-        });
-
-        it('cross-clone cherry-pick toggle saves features.gitCrossCloneCherryPick', async () => {
-            let capturedBody: Record<string, unknown> | null = null;
-            mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
-                if (url.includes('/preferences')) {
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (opts?.method === 'PUT' && url.includes('/admin/config')) {
-                    capturedBody = JSON.parse(opts.body as string);
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {
-                                terminal: { enabled: false }, notes: { enabled: false },
-                                myWork: { enabled: false }, myLife: { enabled: false },
-                                features: { focusedDiff: false, gitCrossCloneCherryPick: false },
-                            },
-                            sources: {},
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('features');
-            await waitFor(() => expect(screen.getByTestId('toggle-git-cross-clone-cherry-pick-enabled')).toBeDefined());
-
-            const toggle = screen.getByTestId('toggle-git-cross-clone-cherry-pick-enabled') as HTMLInputElement;
-            expect(toggle.checked).toBe(false);
-
-            await act(async () => {
-                fireEvent.click(toggle);
-            });
-            expect((screen.getByTestId('settings-features-save') as HTMLButtonElement).disabled).toBe(false);
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('settings-features-save'));
-            });
-            await waitFor(() => expect(capturedBody).not.toBeNull());
-            expect(capturedBody!['features.gitCrossCloneCherryPick']).toBe(true);
         });
 
         it('commit chat lens toggle saves features.commitChatLens', async () => {

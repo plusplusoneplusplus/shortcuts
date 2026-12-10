@@ -200,7 +200,6 @@ beforeEach(() => {
     clearUnifiedPanelState();
     clearSourceSplits();
     _resetRuntimeConfig();
-    applyRuntimeConfigPatch({ panelSourceSplitEnabled: true });
     viewsWidth = 900;
     observers.clear();
     vi.stubGlobal('ResizeObserver', TestResizeObserver);
@@ -274,7 +273,6 @@ describe('source tab drag to chat context', () => {
 
 describe('source split creation (AC-01)', () => {
     it('closes the rendered file pane clicked most recently, leaving its peer open', async () => {
-        applyRuntimeConfigPatch({ markdownPanelPreviewEnabled: true });
         const a = openFile('AGENTS.md');
         const b = openFile('README.md');
         renderPanel();
@@ -360,24 +358,12 @@ describe('source split creation (AC-01)', () => {
         expect(screen.getAllByTestId(/^unified-panel-split-pane-header-/)).toHaveLength(2);
     });
 
-    it('is offered when the flag is absent from runtime config (default on)', () => {
+    it('is offered with a fresh runtime config', () => {
         _resetRuntimeConfig();
         const a = openFile('src/a.ts');
         renderPanel();
         fireEvent.contextMenu(screen.getByTestId(`unified-panel-tab-${a}`), { clientX: 5, clientY: 5 });
         expect(screen.getByRole('menuitem', { name: 'Open to the Right' })).toBeInTheDocument();
-    });
-
-    it('is absent while the feature flag is explicitly off', async () => {
-        _resetRuntimeConfig();
-        applyRuntimeConfigPatch({ panelSourceSplitEnabled: false });
-        const a = openFile('src/a.ts');
-        renderPanel();
-        fireEvent.dragStart(screen.getByTestId(`unified-panel-tab-${a}`), { dataTransfer: { setData: () => undefined } });
-        expect(screen.queryByTestId('unified-panel-split-drop-target')).toBeNull();
-        fireEvent.dragEnd(screen.getByTestId(`unified-panel-tab-${a}`));
-        fireEvent.contextMenu(screen.getByTestId(`unified-panel-tab-${a}`), { clientX: 5, clientY: 5 });
-        expect(screen.queryByRole('menuitem', { name: 'Open to the Right' })).toBeNull();
     });
 });
 

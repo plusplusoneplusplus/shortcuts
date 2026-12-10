@@ -18,7 +18,7 @@ import {
     CHAT_STYLE_PROMPT_MAX_LENGTH,
     EDITABLE_CHAT_STYLES,
     type EditableChatStyle,
-} from '../../../../../config/chat-style-prompts';
+} from '@plusplusoneplusplus/coc-client';
 import type { ChatStylePromptDraft } from './useAdminChatStyleSettings';
 
 export interface ChatStyleSettingsCardProps {

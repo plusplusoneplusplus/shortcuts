@@ -26,7 +26,8 @@ import {
     writePending,
     clearPending,
 } from './classification-store';
-import { TaskDefs, resolveChatProvider, type ChatProvider, type ReasoningEffort } from '../tasks/task-types';
+import { resolveChatProvider, type ChatProvider, type ReasoningEffort } from '../tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { isReasoningEffort } from '../tasks/ai-selection';
 import { buildClassificationPrompt } from './pr-classification-handler';
 import { renderClassificationPrompt } from './classification-prompt';

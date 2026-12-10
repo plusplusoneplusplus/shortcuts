@@ -329,26 +329,6 @@ describe('browser tab shortcuts', () => {
         outside.remove();
     });
 
-    it('numbers 1–8 and the last tab as 9 when there are more than nine', () => {
-        // Ten visible browser tabs need the ungrouped strip.
-        applyRuntimeConfigPatch({ browserTabShortcutsEnabled: true, panelTabGroupsEnabled: false });
-        render(<UnifiedRightPanel workspaceId={WS} dock={dockStub({ width: 4000, maxWidth: 4000 })} />);
-        const tabs = Array.from({ length: 10 }, (_, index) => openBrowser(`t${index}.test`));
-        focusChrome();
-        vi.useFakeTimers();
-        reveal();
-        expect(hints()).toEqual([
-            ...tabs.slice(0, 8).map((tab, index) => [tab.id, `Ctrl+${index + 1}`]),
-            [tabs[9].id, 'Ctrl+9'],
-        ]);
-        expect(screen.getByTestId(`unified-panel-tab-${tabs[8].id}`).hasAttribute('aria-keyshortcuts')).toBe(false);
-        digit(8);
-        expect(activeId()).toBe(tabs[7].id);
-        focusChrome();
-        digit(9);
-        expect(activeId()).toBe(tabs[9].id);
-    });
-
     it('uses Command and ⌘ hints on macOS', () => {
         vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
         applyRuntimeConfigPatch({ browserTabShortcutsEnabled: true });

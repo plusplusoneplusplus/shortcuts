@@ -1,4 +1,4 @@
-import { withSentinelTargetContext } from '../shared/sentinel-target-reference';
+import { withSentinelTargetContext } from '@plusplusoneplusplus/coc-client';
 /**
  * Chat Mode Base Executor
  *
@@ -86,7 +86,8 @@ import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveRepoGroupChatContext, appendRepoGroupContext, persistRepoGroupContextOnUserTurn } from '../workspaces/repo-group-chat-context';
 import type { RepoGroupChatContext } from '../workspaces/repo-group-chat-context';
 import { attachRalphGrillMetadataToAskUserPayloads, buildRalphGrillPlanningCompletedProgress, buildRalphGrillPlanningStartedProgress, buildRalphGrillProcessStateFromPlan, buildRalphMultiAgentGrillDirective, formatRalphGrillQuestionPlanForPrompt, planRalphGrillCandidateQuestions } from '../ralph/grill-planning';
-import type { RalphGrillPlanningProgress, RalphGrillQuestionPlanningResult, RalphGrillSetup } from '../ralph/grill-planning';
+import type { RalphGrillPlanningProgress, RalphGrillQuestionPlanningResult } from '../ralph/grill-planning';
+import type { RalphGrillSetup } from '@plusplusoneplusplus/coc-client';
 import { createToolCallLedger } from './tool-call-ledger';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';

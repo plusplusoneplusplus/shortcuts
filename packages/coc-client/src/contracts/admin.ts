@@ -112,7 +112,6 @@ export interface AdminResolvedConfig {
     autoMemoryPromotion?: boolean;
     focusedDiff?: boolean;
     gitCommitLookup?: boolean;
-    gitCrossCloneCherryPick?: boolean;
     diffFilePicker?: boolean;
     diffContentSearch?: boolean;
     diffEngineToggle?: boolean;
@@ -222,7 +221,6 @@ export interface AdminConfigUpdate {
   'workItems.sync.enabled'?: boolean;
   'workItems.aiAuthoring.enabled'?: boolean;
   'workItems.workflow.enabled'?: boolean;
-  'features.gitCrossCloneCherryPick'?: boolean;
   'features.diffFilePicker'?: boolean;
   'features.diffContentSearch'?: boolean;
   'features.diffEngineToggle'?: boolean;
@@ -305,7 +303,6 @@ export interface RuntimeDashboardConfig {
     workItemsAiAuthoringEnabled: boolean;
     workItemsWorkflowEnabled: boolean;
     gitCommitLookupEnabled: boolean;
-    gitCrossCloneCherryPickEnabled: boolean;
     /** Searchable changed-file navigation from diff headers (`features.diffFilePicker`). */
     diffFilePickerEnabled: boolean;
     /** Full-content multi-file review search (`features.diffContentSearch`), default off. */
@@ -375,14 +372,6 @@ export interface RuntimeDashboardConfig {
     explorerEditorTabsEnabled: boolean;
     /** Confirmed permanent Explorer deletion on this owning server; defaults off. */
     explorerDeleteEnabled: boolean;
-    /** Rendered Markdown preview in unified right-panel file tabs (`features.markdownPanelPreview`). */
-    markdownPanelPreviewEnabled: boolean;
-    /** Mixed-type resource tab ordering; defaults off. */
-    panelTabReorderingEnabled: boolean;
-    /** Fixed inline right-panel tab groups (`features.panelTabGroups`); defaults on. */
-    panelTabGroupsEnabled: boolean;
-    /** "Open in Explorer" under a right-panel file tab's binary placeholder (`features.binaryFileReveal`); defaults on. */
-    binaryFileRevealEnabled: boolean;
     /** Read-only Git history view for right-panel file tabs (`features.fileHistory`); defaults off. */
     fileHistoryEnabled: boolean;
     /** VS Code-style Git blame toggle for right-panel file tabs (`features.fileBlame`); defaults off. */

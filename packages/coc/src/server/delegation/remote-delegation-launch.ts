@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { toQueueProcessId, type CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { RemoteDelegationDispatch, RemoteDelegationFindChild } from './remote-delegation-admission';
 import { launchRalphSession } from '../ralph/ralph-launch-service';
-import { getRalphContext, type ChatProvider } from '../tasks/task-types';
+import { type ChatProvider } from '../tasks/task-types';
+import { getRalphContext } from '@plusplusoneplusplus/coc-client';
 import { prepareTaskForEnqueue } from '../routes/queue-enqueue';
 import { enqueueViaBridge, validateAndParseTask, type QueueRouteContext } from '../routes/queue-shared';
 
