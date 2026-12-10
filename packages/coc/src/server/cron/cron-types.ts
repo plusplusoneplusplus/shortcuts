@@ -1,7 +1,7 @@
 /**
  * Defines the `CronEntry` type and related types for the cron subsystem.
  * Crons are a **separate** concept from schedules — own type, own persistence,
- * own executor.  They reuse `ScheduleTimerRegistry` for timing and
+ * own executor.  They reuse the shared `BackgroundScheduler` for timing and
  * `TaskQueueManager` for execution.
  *
  * A cron fires recurring follow-up messages into the same conversation

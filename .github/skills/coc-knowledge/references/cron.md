@@ -23,8 +23,9 @@ CronStore (cron/cron-store.ts) — `crons` table in processes.db
 CronExecutor (cron/cron-executor.ts) — arms timers, and on tick checks TTL,
    circuit breakers, process status, inflight guard → TaskQueueManager
    │
-ScheduleTimerRegistry (schedule/schedule-timer-registry.ts)
-   setTimeout wrapper with cancel/set API; shared with wakeups and triggers
+BackgroundScheduler (schedule/background-scheduler.ts)
+   server-wide job scheduler; cron ticks are `cron:<id>` jobs, trigger ticks
+   `trigger:<id>` jobs (via PeriodicEntryScheduler); shut down once on close
 ```
 
 ## Source Files
@@ -71,7 +72,7 @@ interface CronEntry {
 
 ### WakeupEntry (durable one-shot)
 
-Wakeups are the one-shot, durable counterpart to crons. They share the `ScheduleTimerRegistry` and `processes.db` handle with crons but keep their own table, store, and executor, so no recurrence or failure-count policy leaks between the two.
+Wakeups are the one-shot, durable counterpart to crons. They share the `processes.db` handle with crons (but arm through their own `ScheduleTimerRegistry`) but keep their own table, store, and executor, so no recurrence or failure-count policy leaks between the two.
 
 ```typescript
 interface WakeupEntry {
@@ -132,7 +133,7 @@ A single merged tool from `createCronTool()`, dispatched by a required `action`.
 
 ## Tick Execution Flow
 
-1. `ScheduleTimerRegistry` fires the callback for a cron ID; `CronExecutor.onTick(cronId)` runs.
+1. The `BackgroundScheduler` fires the `cron:<id>` job; `CronExecutor.onTick(cronId)` runs.
 2. Guards, in order: status must be `active`; load the bound process; TTL check (expire if past `expiresAt`); per-process wakeup limit (100); concurrency guard (skip if the process has an in-flight tick); process status (auto-pause if `cancelled`/`failed`, skip if `running`).
 3. Enqueue the follow-up via `TaskQueueManager` with `turnSource: { source: 'cron', cronId }`.
 4. `ProcessLifecycleRunner` invokes the `onCronTickComplete(cronId, success)` lifecycle option once a cron-originated follow-up (`context.source === 'cron'` with a string `context.cronId`) finishes. The queue-executor-bridge routes it to `CronExecutor.onTickComplete()`, which advances `tickCount`/`lastTickAt`, resets `consecutiveFailures` on success (auto-pausing at the threshold on failure), clears the in-flight guard, and re-arms the next timer. Bookkeeping errors are logged but never mask the follow-up's own result.
@@ -142,7 +143,7 @@ A single merged tool from `createCronTool()`, dispatched by a required `action`.
 Wakeups bypass the queue/tick-completion path; `WakeupExecutor` owns them end to end.
 
 1. `createEnqueueWakeup` inserts a `pending` entry, then calls `WakeupExecutor.arm()`.
-2. `arm()` registers a one-shot timer keyed `wakeup:<id>` in the shared `ScheduleTimerRegistry`, with delay `firesAt - now` clamped to `0` for overdue values. The key is not owned by the per-turn executor session, so a wakeup scheduled mid-turn survives turn-end teardown.
+2. `arm()` registers a one-shot timer keyed `wakeup:<id>` in the cron infrastructure's `ScheduleTimerRegistry`, with delay `firesAt - now` clamped to `0` for overdue values. The key is not owned by the per-turn executor session, so a wakeup scheduled mid-turn survives turn-end teardown.
 3. On fire, `resolveFollowUpMode` runs and `executeFollowUp` is invoked directly (bridge) with `turnSource: { source: 'wakeup', wakeupId }`.
 4. Terminal marking: success → `markFired`; a thrown error → `markFailed` with the message persisted in `failure_reason`, plus a structured `logger.error`. Wakeups never recur.
 
@@ -185,7 +186,7 @@ When `cron.enabled = false`: cron REST routes are not registered, `scheduleWakeu
 
 ## Relationship to Schedules
 
-Crons are separate from the schedule subsystem. They share only `ScheduleTimerRegistry`, which is generic over its key type: crons, wakeups, and triggers key by their own globally unique `string` IDs, while `ScheduleManager` keys by a branded `(repoId, scheduleId)` runtime key. Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and routes (`/crons` vs `/schedules`). Schedules are cron-expression recurring tasks that create new processes; crons are interval-based recurring follow-ups inside an existing conversation.
+Crons are separate from the schedule subsystem. Cron and trigger ticks run on the server-wide `BackgroundScheduler` (job ids `cron:<id>` / `trigger:<id>`, armed through `PeriodicEntryScheduler`); `ScheduleManager`, wakeups, Coda and Refrains still use `ScheduleTimerRegistry` until they move over. Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and routes (`/crons` vs `/schedules`). Schedules are cron-expression recurring tasks that create new processes; crons are interval-based recurring follow-ups inside an existing conversation.
 
 ### Sentinel Coda schedules
 

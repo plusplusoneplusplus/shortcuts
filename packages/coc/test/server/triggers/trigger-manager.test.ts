@@ -19,6 +19,7 @@ import type {
     TriggerManagerDeps,
 } from '../../../src/server/triggers/trigger-manager';
 import type { PrMergedMonitorEvent, Trigger, TriggerAction, TriggerEvent } from '../../../src/server/triggers/trigger-types';
+import { createSchedulerStub } from '../../helpers/background-scheduler-stub';
 
 // ============================================================================
 // Helpers & fakes
@@ -56,24 +57,6 @@ function makeTrigger(overrides: Partial<Trigger> = {}): Trigger {
     };
 }
 
-function createTimerRegistryStub() {
-    const timers = new Map<string, { callback: () => void; delayMs: number }>();
-    return {
-        set: vi.fn((id: string, callback: () => void, delayMs: number) => {
-            timers.set(id, { callback, delayMs });
-            return { wasCapped: false };
-        }),
-        cancel: vi.fn((id: string) => { timers.delete(id); }),
-        has: vi.fn((id: string) => timers.has(id)),
-        clear: vi.fn(() => timers.clear()),
-        _fire: (id: string) => {
-            const entry = timers.get(id);
-            if (entry) { timers.delete(id); entry.callback(); }
-        },
-        _delay: (id: string) => timers.get(id)?.delayMs,
-        _timers: timers,
-    };
-}
 
 function fakeEvaluator(outcome: EvaluationOutcome | (() => EvaluationOutcome)): EventEvaluator {
     return {
@@ -117,7 +100,7 @@ const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
 interface Harness {
     store: TriggerStore;
-    timer: ReturnType<typeof createTimerRegistryStub>;
+    timer: ReturnType<typeof createSchedulerStub>;
     manager: TriggerManager;
     action: ReturnType<typeof fakeActionExecutor>;
     clock: { t: number };
@@ -132,12 +115,12 @@ function makeManager(
     } = {},
 ): Harness {
     const store = new TriggerStore(new Database(':memory:'));
-    const timer = createTimerRegistryStub();
+    const timer = createSchedulerStub('trigger:', () => clock.t);
     const action = opts.action ?? fakeActionExecutor();
     const clock = { t: BASE };
     const manager = new TriggerManager({
         store,
-        timerRegistry: timer as any,
+        scheduler: timer.scheduler,
         resolveEvaluator: () => evaluator,
         actionExecutor: action,
         oneShotFirer: opts.oneShotFirer,
