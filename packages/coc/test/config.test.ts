@@ -83,7 +83,6 @@ describe('Config', () => {
                 conversationLimit: 20,
                 timeoutMs: 3_600_000,
             });
-            expect(DEFAULT_CONFIG.features.gitCrossCloneCherryPick).toBe(true);
             expect(DEFAULT_CONFIG.features.commitChatLens).toBe(true);
             expect(DEFAULT_CONFIG.features.autoAgentProviderRouting).toBe(false);
             expect(DEFAULT_CONFIG.features.scopeSwitcher).toBe(true);
@@ -197,15 +196,15 @@ timeout: 300
             fs.writeFileSync(configPath, [
                 'features:',
                 '  unifiedRightPanel: false',
-                '  gitCrossCloneCherryPick: true',
+                '  gitCommitLookup: true',
             ].join('\n') + '\n');
 
             const result = loadConfigFile(configPath);
             expect(result).toBeDefined();
-            expect(result!.features!.gitCrossCloneCherryPick).toBe(true);
+            expect(result!.features!.gitCommitLookup).toBe(true);
 
             const resolved = getResolvedConfigWithSource(configPath);
-            expect(resolved.resolved.features.gitCrossCloneCherryPick).toBe(true);
+            expect(resolved.resolved.features.gitCommitLookup).toBe(true);
             expect(resolved.resolved.features).not.toHaveProperty('unifiedRightPanel');
             expect(Object.keys(resolved.sources)).not.toContain('features.unifiedRightPanel');
         });
@@ -1229,7 +1228,6 @@ timeout: 300
                 '  diffContentSearch: true',
                 '  diffEngineToggle: true',
                 '  diffFilePicker: false',
-                '  gitCrossCloneCherryPick: true',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
                 '  teamsBridgeObservability: true',
@@ -1675,7 +1673,6 @@ timeout: 300
                     "fileHistory": false,
                     "focusedDiff": true,
                     "gitCommitLookup": false,
-                    "gitCrossCloneCherryPick": true,
                     "gitWorktreeExecution": true,
                     "htmlPageTab": true,
                     "markdownPanelPreview": true,
@@ -1957,7 +1954,6 @@ timeout: 300
                   "features.fileBlame": "default",
                   "features.fileHistory": "default",
                   "features.focusedDiff": "file",
-                  "features.gitCrossCloneCherryPick": "default",
                   "features.gitWorktreeExecution": "file",
                   "features.htmlPageTab": "default",
                   "features.markdownPanelPreview": "default",
@@ -2122,7 +2118,6 @@ timeout: 300
             expect(defaults['dreams.confidenceThreshold']).toBe(DEFAULT_CONFIG.dreams.confidenceThreshold);
             expect(defaults['dreams.timeoutMs']).toBe(DEFAULT_CONFIG.dreams.timeoutMs);
             expect(defaults['features.focusedDiff']).toBe(DEFAULT_CONFIG.features.focusedDiff);
-            expect(defaults['features.gitCrossCloneCherryPick']).toBe(DEFAULT_CONFIG.features.gitCrossCloneCherryPick);
             expect(defaults['pullRequests.autoClassifyTeam']).toBe(DEFAULT_CONFIG.pullRequests.autoClassifyTeam);
             expect(defaults['effortLevels.enabled']).toBe(DEFAULT_CONFIG.effortLevels.enabled);
         });

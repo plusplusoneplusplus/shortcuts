@@ -792,10 +792,6 @@ describe('RepoGitTab', () => {
             expect(source).toContain("import { CrossCloneCherryPickModal } from '../CrossCloneCherryPickModal'");
         });
 
-        it('imports the cross-clone cherry-pick runtime flag helper', () => {
-            expect(source).toContain('isGitCrossCloneCherryPickEnabled');
-        });
-
         it('renders GitPanelHeader', () => {
             expect(source).toContain('<GitPanelHeader');
         });
@@ -935,11 +931,6 @@ describe('RepoGitTab', () => {
         it('tracks the commits selected for cross-clone cherry-pick', () => {
             expect(source).toContain('crossCloneCherryPickCommits');
             expect(source).toContain('setCrossCloneCherryPickCommits');
-        });
-
-        it('gates the context menu entry behind the runtime feature flag', () => {
-            const menuBlock = source.match(/if \(crossCloneCherryPickEnabled\)[\s\S]*?Cherry-pick to another clone\.\.\./);
-            expect(menuBlock).toBeTruthy();
         });
 
         it('opens the modal from the single-commit context menu', () => {
@@ -1579,11 +1570,10 @@ describe('RepoGitTab', () => {
             expect(multiBlock![0]).toContain("label: 'Queue Task'");
         });
 
-        it('multi-commit context menu offers cross-clone cherry-pick behind the feature flag', () => {
+        it('multi-commit context menu offers cross-clone cherry-pick', () => {
             const re = new RegExp("if \\(menu\\.type === 'multi-commit'[\\s\\S]*?(?=if \\(menu\\.type === 'branch-range'\\))");
             const multiBlock = source.match(re);
             expect(multiBlock).toBeTruthy();
-            expect(multiBlock![0]).toContain('crossCloneCherryPickEnabled');
             expect(multiBlock![0]).toContain('Cherry-pick to another clone...');
             expect(multiBlock![0]).toContain('h.crossCloneCherryPick(selectedCommits)');
         });
@@ -2024,7 +2014,7 @@ describe('RepoGitTab', () => {
     describe('git commit lookup feature', () => {
         it('imports isGitCommitLookupEnabled from config utils', () => {
             expect(source).toContain('isGitCommitLookupEnabled');
-            expect(source).toContain("from '../../utils/config'");
+            expect(source).toMatch(/from '(\.\.\/)+utils\/config'/);
         });
 
         it('declares commitLookupLoading state', () => {

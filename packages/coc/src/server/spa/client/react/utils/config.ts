@@ -80,7 +80,6 @@ interface DashboardConfig {
     /** Whether direct commit SHA lookup in the Git tab is enabled (feature flag). */
     gitCommitLookupEnabled?: boolean;
     /** Whether cross-clone cherry-pick transfer in the Git tab is enabled (feature flag). */
-    gitCrossCloneCherryPickEnabled?: boolean;
     /** Whether diff headers offer searchable changed-file navigation (feature flag, default on). */
     diffFilePickerEnabled?: boolean;
     /** Full-content search within multi-file reviews (feature flag, default off). */
@@ -669,10 +668,6 @@ export function isGitCommitLookupEnabled(): boolean {
     return getConfig().gitCommitLookupEnabled === true;
 }
 
-/** Returns true when cross-clone cherry-pick transfer in the Git tab is enabled. */
-export function isGitCrossCloneCherryPickEnabled(): boolean {
-    return getConfig().gitCrossCloneCherryPickEnabled === true;
-}
 
 /** Searchable changed-file navigation from diff headers (`features.diffFilePicker`); on unless the server says off. */
 export function isDiffFilePickerEnabled(): boolean {

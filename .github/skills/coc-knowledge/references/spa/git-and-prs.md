@@ -574,7 +574,7 @@ selector and sends hashes **oldest-first** through
 show in the tab action banner; success refreshes and leaves the user on the original
 branch after the server switches back.
 
-Cross-clone (`features.gitCrossCloneCherryPick`, enabled by default):
+Cross-clone (always available):
 `CrossCloneCherryPickModal` on the single- and multi-commit menus takes `commits[]`
 ordered oldest-first via `orderOldestFirst`. It lists current-CoC registered workspaces
 plus online registered remote-CoC workspaces through typed workspace/git-info clients,

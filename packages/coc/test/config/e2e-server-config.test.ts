@@ -44,8 +44,8 @@ describe('E2E server boot config', () => {
             expect(runtime.showPlanDepTab).toBe(true);
 
             // The pin is a targeted override — other feature defaults (deep-merged
-            // from DEFAULT_CONFIG) must survive, e.g. gitCrossCloneCherryPick.
-            expect(resolved.features.gitCrossCloneCherryPick).toBe(true);
+            // from DEFAULT_CONFIG) must survive, e.g. pinnedScopes.
+            expect(resolved.features.pinnedScopes).toBe(true);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

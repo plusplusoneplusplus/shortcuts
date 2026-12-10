@@ -43,7 +43,6 @@ import { findRepoBySelectionId } from '../../repos/cloneIdentity';
 import { useGitReviewPopOut, gitReviewPopOutKey } from '../../contexts/GitReviewPopOutContext';
 import { buildGitReviewPopOutUrl } from '../../layout/Router';
 import { buildFixupGroups } from './fixup-utils';
-import { isGitCrossCloneCherryPickEnabled } from '../../utils/config';
 import { useCommitClassificationStatus } from './hooks/useCommitClassificationStatus';
 import { isEditableTarget, useScopedFindShortcut } from '../../hooks/useScopedFindShortcut';
 import { popOutOpened } from '../../utils/popOutWindow';
@@ -581,7 +580,6 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
         fixupGroups: fixupGroupsForMenu,
         skills: skillActions.skills,
         skillUsageMap: skillActions.commitSkillUsageMap,
-        crossCloneCherryPickEnabled: isGitCrossCloneCherryPickEnabled(),
         touchOnly: isTouchOnly(),
         mobileSelecting: isMobileSelecting,
         handlers: {

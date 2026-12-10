@@ -1002,7 +1002,6 @@ features default off.
 |---|---|---|
 | `workItems.sync.enabled` | — | Usable sync UI only when `workItems.hierarchy.enabled` is also true |
 | `pullRequests.autoClassifyTeam` | `pullRequestsAutoClassifyTeamEnabled` | off |
-| `features.gitCrossCloneCherryPick` | `gitCrossCloneCherryPickEnabled` | on |
 | `features.gitWorktreeExecution` | `isGitWorktreeExecutionEnabled()` | off |
 | `features.sessionContextAttachments` | `sessionContextAttachmentsEnabled` | off |
 | `features.markdownPanelPreview` | `isMarkdownPanelPreviewEnabled()` | on |

@@ -112,7 +112,6 @@ export interface AdminResolvedConfig {
     autoMemoryPromotion?: boolean;
     focusedDiff?: boolean;
     gitCommitLookup?: boolean;
-    gitCrossCloneCherryPick?: boolean;
     diffFilePicker?: boolean;
     diffContentSearch?: boolean;
     diffEngineToggle?: boolean;
@@ -222,7 +221,6 @@ export interface AdminConfigUpdate {
   'workItems.sync.enabled'?: boolean;
   'workItems.aiAuthoring.enabled'?: boolean;
   'workItems.workflow.enabled'?: boolean;
-  'features.gitCrossCloneCherryPick'?: boolean;
   'features.diffFilePicker'?: boolean;
   'features.diffContentSearch'?: boolean;
   'features.diffEngineToggle'?: boolean;
@@ -305,7 +303,6 @@ export interface RuntimeDashboardConfig {
     workItemsAiAuthoringEnabled: boolean;
     workItemsWorkflowEnabled: boolean;
     gitCommitLookupEnabled: boolean;
-    gitCrossCloneCherryPickEnabled: boolean;
     /** Searchable changed-file navigation from diff headers (`features.diffFilePicker`). */
     diffFilePickerEnabled: boolean;
     /** Full-content multi-file review search (`features.diffContentSearch`), default off. */

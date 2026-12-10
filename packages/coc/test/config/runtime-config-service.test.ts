@@ -44,7 +44,6 @@ describe('RuntimeConfigService', () => {
             expect(svc.config.ralph.enabled).toBe(false);
             expect(svc.config.forEach.enabled).toBe(false);
             expect(svc.config.sentinel.enabled).toBe(false);
-            expect(svc.config.features.gitCrossCloneCherryPick).toBe(true);
             expect(svc.config.features.commitChatLens).toBe(true);
             expect(svc.config.features.chatStyleSelector).toBe(true);
             expect(svc.config.features).not.toHaveProperty('sentinelTodoLedger');
