@@ -9,7 +9,7 @@ import { isSafeCanvasFilePath } from '../canvas/canvas-file-sandbox';
 import { resolveRepoGroupReadRoots, TRUSTED_READ_ONLY_DIRS } from '../tasks/tasks-handler-utils';
 import { sessionWorkspacePath, type SessionOwner } from './session-workspace';
 import { discoverCanvasExtensions, type DiscoveredCanvasExtension } from './discovery';
-import type { CLIConfig } from '../../config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 
 export const GENERATED_SOURCE_BYTES = 512 * 1024;
 export const GENERATED_ASSET_BYTES = 8 * 1024 * 1024;

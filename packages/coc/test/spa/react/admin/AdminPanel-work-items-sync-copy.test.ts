@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getAdminSettingDefinition } from '../../../../src/config/admin-setting-definitions';
+import { getAdminSettingDefinition } from '@plusplusoneplusplus/coc-client';
 
 describe('Admin Features card — remote work item provider integration copy', () => {
     it('describes workItems.sync.enabled as remote provider integration, not manual GitHub sync', () => {

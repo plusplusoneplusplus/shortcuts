@@ -22,7 +22,7 @@ import {
     readAdminSettingValue,
     type FeatureSettingTab,
     type AdminSettingDefinition,
-} from '../../../../../config/admin-setting-definitions';
+} from '@plusplusoneplusplus/coc-client';
 
 export type FeatureValues = Record<string, boolean | string>;
 

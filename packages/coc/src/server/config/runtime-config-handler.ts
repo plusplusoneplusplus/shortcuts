@@ -9,8 +9,8 @@ import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { sendJson } from '../shared/router';
 import type { RuntimeDashboardConfig } from '@plusplusoneplusplus/coc-client';
 import { shortenHostname } from '../core/hostname-utils';
-import { buildRuntimeFeatureFlags } from '../../config/admin-setting-definitions';
-import type { ResolvedCLIConfig } from '../../config';
+import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-client';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import { resolveWarmPrewarmDebounceMs, resolveWarmClientTtlMs } from '@plusplusoneplusplus/coc-agent-sdk';
 
 /**

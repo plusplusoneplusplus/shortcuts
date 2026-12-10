@@ -35,7 +35,6 @@ import {
     activeTabId,
     closeTab,
     findTab,
-    moveTab,
     moveVisibleTab,
     openPreviewTab,
     openTab,
@@ -111,7 +110,7 @@ export interface UnifiedPanelTabsApi {
  * (null when no chat is selected). Safe to call from several components at
  * once: they share one persisted session through the store.
  */
-export function useUnifiedPanelTabs(workspaceId: string, chatId: string | null, reorderEnabled = false): UnifiedPanelTabsApi {
+export function useUnifiedPanelTabs(workspaceId: string, chatId: string | null): UnifiedPanelTabsApi {
     const [storedState, setState] = useUnifiedPanelState(workspaceId);
     // Excursion tabs are transient; only the chat's own tabs persist.
     const excursion = useSentinelTodoExcursion();
@@ -136,8 +135,8 @@ export function useUnifiedPanelTabs(workspaceId: string, chatId: string | null, 
     }, [setState]);
 
     const openBeside = useCallback((input: OpenUnifiedTabInput, besideId: string) => {
-        setState(prev => openTabBeside(prev, latestChat.current, input, besideId, reorderEnabled));
-    }, [setState, reorderEnabled]);
+        setState(prev => openTabBeside(prev, latestChat.current, input, besideId, true));
+    }, [setState]);
 
     const openPreview = useCallback((input: OpenUnifiedPreviewTabInput) => {
         setState(prev => openPreviewTab(prev, input));
@@ -161,10 +160,8 @@ export function useUnifiedPanelTabs(workspaceId: string, chatId: string | null, 
     const move = useCallback((id: string, beforeId: string | null) => {
         const pinned = latestPinned.current;
         if (pinned !== null && (id === pinned || beforeId === pinned)) return;
-        setState(prev => reorderEnabled
-            ? moveVisibleTab(prev, latestChat.current, id, beforeId)
-            : moveTab(prev, id, beforeId));
-    }, [setState, reorderEnabled]);
+        setState(prev => moveVisibleTab(prev, latestChat.current, id, beforeId));
+    }, [setState]);
 
     const updateBrowser = useCallback((id: string, update: { url?: string; label?: string }) => {
         setState(prev => updateBrowserTab(prev, id, update));
@@ -178,7 +175,7 @@ export function useUnifiedPanelTabs(workspaceId: string, chatId: string | null, 
     const find = useCallback((id: string) => findTab(latest.current, id), []);
     const visibleIds = useCallback(() => visibleTabIds(latest.current, latestChat.current), []);
 
-    const tabs = useMemo(() => visibleTabs(state, chatId, reorderEnabled), [state, chatId, reorderEnabled]);
+    const tabs = useMemo(() => visibleTabs(state, chatId), [state, chatId]);
     const activeId = useMemo(() => activeTabId(state, chatId), [state, chatId]);
     const active = useMemo(() => activeTab(state, chatId), [state, chatId]);
     const preview = useMemo(() => previewTab(state, chatId), [state, chatId]);

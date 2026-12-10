@@ -57,7 +57,7 @@ import {
     prependChatModeDirective,
     resolveFirstTurnDirectiveMode,
 } from './chat-mode-directive';
-import type { AutoProviderResolutionResult } from '../agent-providers/auto-provider-router';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
 import type { ChatPayload, ChatProvider, PrClassificationPayload } from '../tasks/task-types';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import {

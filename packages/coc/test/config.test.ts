@@ -29,7 +29,8 @@ import {
     createProcessStore,
 } from '../src/config';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { CLIConfig, ResolvedCLIConfig, ConfigSourceKey } from '../src/config';
+import type { ConfigSourceKey } from '../src/config';
+import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 
 describe('Config', () => {
     // ========================================================================

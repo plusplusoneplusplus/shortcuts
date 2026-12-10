@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage } from '../../../../messaging/teams-ic3-own-commands-runtime';
-import type { TeamsOutboundComplianceFailure } from '../../../../messaging/teams-outbound-compliance';
+import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage, TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-client';
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
 

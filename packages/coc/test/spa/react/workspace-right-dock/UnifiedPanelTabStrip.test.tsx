@@ -2,10 +2,10 @@
  * UnifiedPanelTabStrip — the Cursor-style resource strip at the top of the
  * unified right panel.
  *
- * These cases cover what the strip decides on its own: where the
- * workspace/chat divider falls, that reorder is reachable from the keyboard and
- * confined to one section, that every tab state has a non-color signal, and
- * that the "+" stays outside the scrolling row.
+ * These cases cover what the strip decides on its own: that reorder is
+ * reachable from the keyboard and confined to one group, that every tab state
+ * has a non-color signal, and that the "+" stays outside the scrolling row.
+ * Group labels, caps and folds are in UnifiedPanelTabStrip.groups.test.tsx.
  *
  * @vitest-environment jsdom
  */
@@ -14,7 +14,6 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 
 import { UnifiedPanelTabStrip } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip';
 import { POINTER_CONTEXT_DRAG_MIME } from '../../../../src/server/spa/client/react/features/chat/sessionContextDrag';
-import { CANVAS_TAB_COMPRESSION_THRESHOLD, UnifiedPanelCanvasStack } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/UnifiedPanelCanvasStack';
 import { canvasPageInput } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedBrowserTabs';
 import { cocPageKindOf } from '../../../../src/server/spa/client/react/features/repo-detail/unified-right-panel/unifiedPanelAddresses';
 import {
@@ -54,6 +53,15 @@ function sampleTabs(): readonly UnifiedPanelTab[] {
     return visibleTabs(state, CHAT);
 }
 
+/** Three chat files: one strip group, so every move stays inside it. */
+function sampleFileTabs(): readonly UnifiedPanelTab[] {
+    let state = EMPTY_UNIFIED_PANEL;
+    for (const name of ['a.ts', 'b.ts', 'c.ts']) {
+        state = openTab(state, { kind: 'file', ownerWorkspaceId: WS, chatId: CHAT, resourceId: `src/${name}`, label: name });
+    }
+    return visibleTabs(state, CHAT);
+}
+
 function tabsOfEveryKind(): readonly UnifiedPanelTab[] {
     let state = EMPTY_UNIFIED_PANEL;
     for (const kind of ALL_UNIFIED_TAB_KINDS) {
@@ -64,16 +72,6 @@ function tabsOfEveryKind(): readonly UnifiedPanelTab[] {
             resourceId: `${kind}-resource`,
             label: kind,
         });
-    }
-    return visibleTabs(state, CHAT);
-}
-
-function manyCanvasTabs(count = CANVAS_TAB_COMPRESSION_THRESHOLD): readonly UnifiedPanelTab[] {
-    let state = EMPTY_UNIFIED_PANEL;
-    state = openTab(state, { kind: 'work-items', ownerWorkspaceId: WS, chatId: CHAT, resourceId: 's1', label: 'bash' });
-    state = openTab(state, { kind: 'file', ownerWorkspaceId: WS, chatId: CHAT, resourceId: 'src/a.ts', label: 'a.ts' });
-    for (let index = 1; index <= count; index++) {
-        state = openCanvas(state, `canvas-${index}`, `Canvas ${index}`);
     }
     return visibleTabs(state, CHAT);
 }
@@ -93,23 +91,19 @@ function renderStrip(overrides: Partial<React.ComponentProps<typeof UnifiedPanel
     return props;
 }
 
-/** Render the switcher chip the way the canvas header hosts it. */
-function renderStack(tabs: readonly UnifiedPanelTab[], activeId: string) {
-    const props = {
-        tabs: tabs.filter(tab => isCanvasTab(tab)),
-        activeId,
-        dirtyIds: new Set<string>(),
-        errorIds: new Set<string>(),
-        onActivate: vi.fn(),
-        onClose: vi.fn(),
-        onCloseMany: vi.fn(),
-    };
-    render(<UnifiedPanelCanvasStack {...props} />);
-    return props;
-}
-
 function tabNode(tab: UnifiedPanelTab): HTMLElement {
     return screen.getByTestId(`unified-panel-tab-${tab.id}`);
+}
+
+/** jsdom tabs have an empty rect, so a negative clientX drops before the target. */
+function dropBefore(node: HTMLElement): void {
+    fireEvent(node, new MouseEvent('drop', { bubbles: true, cancelable: true, clientX: -1 }));
+}
+
+/** The tabs the grouped strip renders (each group shows at most three). */
+function renderedTabs(tabs: readonly UnifiedPanelTab[]): UnifiedPanelTab[] {
+    const ids = new Set(screen.getAllByRole('tab').map(node => node.getAttribute('data-tab-id')));
+    return tabs.filter(tab => ids.has(tab.id));
 }
 
 describe('UnifiedPanelTabStrip', () => {
@@ -120,120 +114,6 @@ describe('UnifiedPanelTabStrip', () => {
         expect(screen.queryAllByRole('tab')).toHaveLength(0);
         // The "+" survives an empty strip; it is the way back to a resource.
         expect(screen.getByTestId('unified-panel-open-menu')).toBeTruthy();
-    });
-
-    it('separates workspace tools from chat resources with a dedicated tab-strip divider', () => {
-        const tabs = sampleTabs();
-        renderStrip({ tabs });
-        expect(screen.getAllByRole('tab').map(el => el.getAttribute('data-kind')))
-            .toEqual(['work-items', 'file', 'file']);
-        // The boundary is derived from the kinds, not passed in: exactly one tab
-        // opens the chat section and the divider remains outside both tabs.
-        const starts = screen.getAllByRole('tab').filter(el => el.getAttribute('data-section-start') === 'true');
-        expect(starts).toHaveLength(1);
-        expect(starts[0].getAttribute('data-tab-id')).toBe(tabs[1].id);
-        const divider = screen.getByTestId('unified-panel-tab-section-divider');
-        expect(divider.getAttribute('aria-hidden')).toBe('true');
-        expect(divider.nextElementSibling).toBe(starts[0]);
-    });
-
-    it('puts chat canvases on the tools side of the divider, before files', () => {
-        let state = EMPTY_UNIFIED_PANEL;
-        state = openTab(state, { kind: 'work-items', ownerWorkspaceId: WS, chatId: CHAT, resourceId: 's1', label: 'bash' });
-        state = openTab(state, { kind: 'file', ownerWorkspaceId: WS, chatId: CHAT, resourceId: 'src/a.ts', label: 'a.ts' });
-        state = openCanvas(state, 'c1', 'Plan');
-        const tabs = visibleTabs(state, CHAT);
-        renderStrip({ tabs });
-        expect(screen.getAllByRole('tab').map(el => el.getAttribute('data-kind')))
-            .toEqual(['work-items', 'browser', 'file']);
-        const divider = screen.getByTestId('unified-panel-tab-section-divider');
-        expect(divider.previousElementSibling?.getAttribute('data-kind')).toBe('browser');
-        expect(divider.previousElementSibling?.querySelector('[data-icon="canvas-palette"]')).toBeTruthy();
-        expect(divider.nextElementSibling?.getAttribute('data-kind')).toBe('file');
-        // The page is a workspace web tab kept with the chat that opened it.
-        expect(screen.getAllByRole('tab')[1].getAttribute('data-scope')).toBe('workspace');
-        expect(tabs[1].browserUrl).toBe('coc://canvas/c1');
-        expect(tabs[1].browserChatId).toBe(CHAT);
-    });
-
-    it('draws no divider while only tools (including canvases) are open', () => {
-        let state = EMPTY_UNIFIED_PANEL;
-        state = openTab(state, { kind: 'work-items', ownerWorkspaceId: WS, chatId: CHAT, resourceId: 's1', label: 'bash' });
-        state = openCanvas(state, 'c1', 'Plan');
-        renderStrip({ tabs: visibleTabs(state, CHAT) });
-        expect(screen.queryByTestId('unified-panel-tab-section-divider')).toBeNull();
-    });
-
-    describe('canvas tab compression', () => {
-        it('keeps small canvas sets as ordinary tabs', () => {
-            const tabs = manyCanvasTabs(CANVAS_TAB_COMPRESSION_THRESHOLD - 1);
-            renderStrip({ tabs, activeId: tabs.find(tab => isCanvasTab(tab))!.id });
-
-            expect(screen.queryByTestId('unified-panel-canvas-stack')).toBeNull();
-            expect(screen.getAllByRole('tab')).toHaveLength(tabs.length);
-        });
-
-        it('keeps the active canvas readable and leaves the count chip to the canvas header', () => {
-            const tabs = manyCanvasTabs();
-            const canvases = tabs.filter(tab => isCanvasTab(tab));
-            const active = canvases[2];
-            renderStrip({ tabs, activeId: active.id });
-
-            // The active canvas's own header carries the switcher (UnifiedRightPanel wires it).
-            expect(screen.queryByTestId('unified-panel-canvas-stack')).toBeNull();
-            expect(screen.getAllByRole('tab').map(tab => tab.getAttribute('data-tab-id')))
-                .toEqual([tabs[0].id, active.id, tabs[tabs.length - 1].id]);
-            expect(tabNode(active).className).toContain('min-w-[160px]');
-        });
-
-        it('shows only the stack when a non-canvas tab is active', () => {
-            const tabs = manyCanvasTabs();
-            const file = tabs.find(tab => tab.kind === 'file')!;
-            renderStrip({ tabs, activeId: file.id });
-
-            expect(screen.getByTestId('unified-panel-canvas-stack').textContent).toContain('Canvases 4');
-            expect(screen.getAllByRole('tab').map(tab => tab.getAttribute('data-kind')))
-                .toEqual(['work-items', 'file']);
-        });
-
-        it('searches and activates a collapsed canvas with the keyboard', () => {
-            const tabs = manyCanvasTabs(6);
-            const canvases = tabs.filter(tab => isCanvasTab(tab));
-            const props = renderStack(tabs, canvases[0].id);
-
-            fireEvent.click(screen.getByTestId('unified-panel-canvas-stack'));
-            const search = screen.getByTestId('unified-panel-canvas-stack-search');
-            fireEvent.change(search, { target: { value: 'Canvas 5' } });
-            expect(screen.getByTestId('unified-panel-canvas-stack-results').textContent).toContain('Canvas 5');
-            expect(screen.getByTestId('unified-panel-canvas-stack-results').textContent).not.toContain('Canvas 1');
-            fireEvent.keyDown(search, { key: 'Enter' });
-
-            expect(props.onActivate).toHaveBeenCalledWith(canvases[4].id);
-            expect(screen.queryByTestId('unified-panel-canvas-stack-menu')).toBeNull();
-        });
-
-        it('closes one canvas or bulk closes every canvas except the active one', () => {
-            const tabs = manyCanvasTabs(5);
-            const canvases = tabs.filter(tab => isCanvasTab(tab));
-            const props = renderStack(tabs, canvases[1].id);
-
-            fireEvent.click(screen.getByTestId('unified-panel-canvas-stack'));
-            fireEvent.click(screen.getByTestId(`unified-panel-canvas-stack-close-${canvases[3].id}`));
-            expect(props.onClose).toHaveBeenCalledWith(canvases[3].id);
-
-            fireEvent.click(screen.getByTestId('unified-panel-canvas-stack-close-others'));
-            expect(props.onCloseMany).toHaveBeenCalledWith(canvases.filter(tab => tab.id !== canvases[1].id).map(tab => tab.id));
-        });
-
-        it('moves keyboard focus across rendered tabs without targeting collapsed canvases', () => {
-            const tabs = manyCanvasTabs();
-            const canvases = tabs.filter(tab => isCanvasTab(tab));
-            const file = tabs.find(tab => tab.kind === 'file')!;
-            const props = renderStrip({ tabs, activeId: canvases[0].id });
-
-            fireEvent.keyDown(tabNode(canvases[0]), { key: 'ArrowRight' });
-            expect(props.onActivate).toHaveBeenCalledWith(file.id);
-        });
     });
 
     it('stops Alt+Arrow at the divider between canvases and files', () => {
@@ -305,7 +185,7 @@ describe('UnifiedPanelTabStrip', () => {
         const props = renderStrip({ tabs, activeId: tabs[0].id });
 
         // `fireEvent` has no auxClick helper; dispatch the DOM event React listens for.
-        for (const tab of tabs) {
+        for (const tab of renderedTabs(tabs)) {
             fireEvent(tabNode(tab), new MouseEvent('auxclick', { bubbles: true, button: 1 }));
             expect(props.onClose).toHaveBeenLastCalledWith(tab.id);
         }
@@ -343,19 +223,20 @@ describe('UnifiedPanelTabStrip', () => {
 
             fireEvent.contextMenu(tabNode(tabs[0]), { clientX: 20, clientY: 30 });
             expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-                'Close', 'Close Other▶',
+                'Move left', 'Move right', 'Close', 'Close Other▶',
             ]);
             fireEvent.click(screen.getByRole('menuitem', { name: 'Close Other' }));
             expect(within(screen.getByRole('menu', { name: 'Close Other' })).getAllByRole('menuitem')
                 .map(item => item.textContent)).toEqual([
                 'Close Others', 'Close to the Right', 'Close Saved', 'Close All',
+                'Close all in group', 'Close others in group',
             ]);
             fireEvent.mouseDown(document.body);
 
             const file = tabs.find(tab => tab.kind === 'file')!;
             fireEvent.contextMenu(tabNode(file), { clientX: 20, clientY: 30 });
             expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-                'Close', 'Close Other▶', 'Copy path', 'Copy Relative Path', 'Reveal in Explorer',
+                'Move left', 'Move right', 'Close', 'Close Other▶', 'Copy path', 'Copy Relative Path', 'Reveal in Explorer',
             ]);
             expect(props.onActivate).not.toHaveBeenCalled();
         });
@@ -416,7 +297,7 @@ describe('UnifiedPanelTabStrip', () => {
 
             it('keeps Move and Close at the top level and nests all six bulk closes in order', () => {
                 const tabs = sampleTabs();
-                renderStrip({ tabs, activeId: tabs[0].id, groupsEnabled: true });
+                renderStrip({ tabs, activeId: tabs[0].id });
                 fireEvent.contextMenu(tabNode(tabs[tabs.length - 1]), { clientX: 20, clientY: 30 });
 
                 const menu = screen.getByRole('menu', { name: 'Tab actions' });
@@ -468,8 +349,9 @@ describe('UnifiedPanelTabStrip', () => {
                 expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Close Others' }));
                 fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
                 expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Close to the Right' }));
+                // The work-items tab is alone in Tools, so Close others in group is disabled.
                 fireEvent.keyDown(document.activeElement!, { key: 'End' });
-                expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Close All' }));
+                expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Close all in group' }));
                 fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
                 expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Close Others' }));
 
@@ -591,53 +473,6 @@ describe('UnifiedPanelTabStrip', () => {
             expect(screen.queryByTestId('unified-panel-tab-menu')).toBeNull();
             expect(document.activeElement).toBe(origin);
         });
-
-        it('dismisses when canvas compression hides the menu origin', () => {
-            const initialTabs = manyCanvasTabs(CANVAS_TAB_COMPRESSION_THRESHOLD - 1);
-            const origin = initialTabs.find(tab => isCanvasTab(tab))!;
-            const baseProps: React.ComponentProps<typeof UnifiedPanelTabStrip> = {
-                tabs: initialTabs,
-                activeId: initialTabs[0].id,
-                onActivate: vi.fn(),
-                onClose: vi.fn(),
-                onCloseMany: vi.fn(),
-                onMove: vi.fn(),
-                onMenuAction: vi.fn(),
-            };
-            const { rerender } = render(<UnifiedPanelTabStrip {...baseProps} />);
-
-            fireEvent.contextMenu(tabNode(origin), { clientX: 20, clientY: 30 });
-            expect(screen.getByTestId('unified-panel-tab-menu')).toBeTruthy();
-
-            const compressedTabs = manyCanvasTabs(CANVAS_TAB_COMPRESSION_THRESHOLD);
-            const activeCanvas = compressedTabs.filter(tab => isCanvasTab(tab)).at(-1)!;
-            rerender(
-                <UnifiedPanelTabStrip
-                    {...baseProps}
-                    tabs={compressedTabs}
-                    activeId={activeCanvas.id}
-                />,
-            );
-
-            expect(screen.queryByTestId('unified-panel-tab-menu')).toBeNull();
-        });
-    });
-
-    it('walks tabs with the arrow keys, wrapping at both ends', () => {
-        const tabs = sampleTabs();
-        const props = renderStrip({ tabs, activeId: tabs[0].id });
-
-        fireEvent.keyDown(tabNode(tabs[0]), { key: 'ArrowRight' });
-        expect(props.onActivate).toHaveBeenCalledWith(tabs[1].id);
-
-        fireEvent.keyDown(tabNode(tabs[0]), { key: 'ArrowLeft' });
-        expect(props.onActivate).toHaveBeenCalledWith(tabs[2].id);
-
-        fireEvent.keyDown(tabNode(tabs[1]), { key: 'End' });
-        expect(props.onActivate).toHaveBeenCalledWith(tabs[2].id);
-
-        fireEvent.keyDown(tabNode(tabs[1]), { key: 'Home' });
-        expect(props.onActivate).toHaveBeenCalledWith(tabs[0].id);
     });
 
     it('activates on Enter and Space', () => {
@@ -696,7 +531,7 @@ describe('UnifiedPanelTabStrip', () => {
             dropEffect: '',
         };
         fireEvent.dragStart(tabNode(tabs[2]), { dataTransfer });
-        fireEvent.drop(tabNode(tabs[1]), { dataTransfer });
+        dropBefore(tabNode(tabs[1]));
         expect(props.onMove).toHaveBeenCalledWith(tabs[2].id, tabs[1].id);
     });
 
@@ -719,7 +554,7 @@ describe('UnifiedPanelTabStrip', () => {
         // No text flavour: dropping a tab on an editor must not type into it.
         expect(data.has('text/plain')).toBe(false);
         expect(dataTransfer.effectAllowed).toBe('copyMove');
-        fireEvent.drop(tabNode(tabs[1]), { dataTransfer });
+        dropBefore(tabNode(tabs[1]));
         expect(props.onMove).toHaveBeenCalledWith(tabs[2].id, tabs[1].id);
 
         data.clear();
@@ -731,7 +566,7 @@ describe('UnifiedPanelTabStrip', () => {
     it('reports the dragged tab until the drag ends or is cancelled', () => {
         const tabs = sampleTabs();
         const onTabDragChange = vi.fn();
-        renderStrip({ tabs, activeId: tabs[1].id, reorderEnabled: true, onTabDragChange });
+        renderStrip({ tabs, activeId: tabs[1].id, onTabDragChange });
         const dataTransfer = { setData: () => undefined, effectAllowed: '', dropEffect: '' };
         fireEvent.dragStart(tabNode(tabs[2]), { dataTransfer });
         expect(onTabDragChange).toHaveBeenLastCalledWith(tabs[2].id);
@@ -745,7 +580,7 @@ describe('UnifiedPanelTabStrip', () => {
         expect(onTabDragChange).toHaveBeenCalledTimes(4);
     });
 
-    describe('mixed-type reordering', () => {
+    describe('drag and keyboard reordering within a group', () => {
         function drag(node: HTMLElement, type: string, clientX = 0) {
             fireEvent(node, new MouseEvent(type, { bubbles: true, cancelable: true, clientX }));
         }
@@ -757,9 +592,9 @@ describe('UnifiedPanelTabStrip', () => {
             });
         }
 
-        it('moves across kinds with Alt+Arrow without activating or closing and retains focus', () => {
-            const tabs = sampleTabs();
-            const props = renderStrip({ tabs, activeId: tabs[1].id, reorderEnabled: true });
+        it('moves with Alt+Arrow without activating or closing and retains focus', () => {
+            const tabs = sampleFileTabs();
+            const props = renderStrip({ tabs, activeId: tabs[1].id });
             const node = tabNode(tabs[1]);
             node.focus();
             fireEvent.keyDown(node, { key: 'ArrowLeft', altKey: true });
@@ -767,13 +602,12 @@ describe('UnifiedPanelTabStrip', () => {
             expect(props.onActivate).not.toHaveBeenCalled();
             expect(props.onClose).not.toHaveBeenCalled();
             expect(document.activeElement).toBe(node);
-            expect(screen.queryByTestId('unified-panel-tab-section-divider')).toBeNull();
             expect(screen.getByRole('status').textContent).toBe('Tab moved left. Position 1 of 3.');
         });
 
         it('offers menu moves, disables boundaries, and leaves other menu commands unchanged', async () => {
-            const tabs = sampleTabs();
-            const props = renderStrip({ tabs, activeId: tabs[0].id, reorderEnabled: true });
+            const tabs = sampleFileTabs();
+            const props = renderStrip({ tabs, activeId: tabs[0].id });
             fireEvent.keyDown(tabNode(tabs[0]), { key: 'F10', shiftKey: true });
             expect(screen.getByTestId('unified-panel-tab-menu-move-left')).toBeDisabled();
             fireEvent.click(screen.getByTestId('unified-panel-tab-menu-move-right'));
@@ -787,8 +621,8 @@ describe('UnifiedPanelTabStrip', () => {
         });
 
         it('uses target halves for insertion, styles the drag and suppresses trailing click/close', () => {
-            const tabs = sampleTabs();
-            const props = renderStrip({ tabs, activeId: tabs[0].id, reorderEnabled: true });
+            const tabs = sampleFileTabs();
+            const props = renderStrip({ tabs, activeId: tabs[0].id });
             rect(tabNode(tabs[2]));
             drag(tabNode(tabs[0]), 'dragstart');
             drag(tabNode(tabs[2]), 'dragover', 175);
@@ -805,8 +639,8 @@ describe('UnifiedPanelTabStrip', () => {
         });
 
         it('clears a previous insertion marker over the source tab or a pinned tab', () => {
-            const tabs = sampleTabs();
-            renderStrip({ tabs, reorderEnabled: true, pinnedId: tabs[2].id });
+            const tabs = sampleFileTabs();
+            renderStrip({ tabs, pinnedId: tabs[2].id });
             rect(tabNode(tabs[1]));
             drag(tabNode(tabs[0]), 'dragstart');
             drag(tabNode(tabs[1]), 'dragover', 110);
@@ -819,8 +653,8 @@ describe('UnifiedPanelTabStrip', () => {
         });
 
         it('rejects foreign transfers and cancels on Escape or dragend', () => {
-            const tabs = sampleTabs();
-            const props = renderStrip({ tabs, reorderEnabled: true });
+            const tabs = sampleFileTabs();
+            const props = renderStrip({ tabs });
             rect(tabNode(tabs[1]));
             drag(tabNode(tabs[1]), 'drop', 110);
             expect(props.onMove).not.toHaveBeenCalled();
@@ -837,10 +671,10 @@ describe('UnifiedPanelTabStrip', () => {
         });
 
         it('rejects cross-strip drops even when both strips contain the same tab identities', () => {
-            const tabs = sampleTabs();
+            const tabs = sampleFileTabs();
             const props = {
                 tabs, activeId: tabs[0].id, onActivate: vi.fn(), onClose: vi.fn(), onCloseMany: vi.fn(),
-                onMove: vi.fn(), reorderEnabled: true,
+                onMove: vi.fn(),
             };
             const source = render(<UnifiedPanelTabStrip {...props} />);
             const onOtherMove = vi.fn();
@@ -852,11 +686,11 @@ describe('UnifiedPanelTabStrip', () => {
             expect(props.onMove).not.toHaveBeenCalled();
         });
 
-        it('cancels when the source closes, scope switches, or the feature is disabled', () => {
-            const tabs = sampleTabs();
+        it('cancels when the source closes or the scope switches', () => {
+            const tabs = sampleFileTabs();
             const props = {
                 tabs, activeId: tabs[0].id, onActivate: vi.fn(), onClose: vi.fn(), onCloseMany: vi.fn(),
-                onMove: vi.fn(), reorderEnabled: true, reorderScope: 'owner-a',
+                onMove: vi.fn(), reorderScope: 'owner-a',
             };
             const { rerender } = render(<UnifiedPanelTabStrip {...props} />);
             drag(tabNode(tabs[0]), 'dragstart');
@@ -866,28 +700,26 @@ describe('UnifiedPanelTabStrip', () => {
             drag(tabNode(tabs[0]), 'dragstart');
             rerender(<UnifiedPanelTabStrip {...props} reorderScope="owner-b" />);
             drag(tabNode(tabs[1]), 'drop');
-            drag(tabNode(tabs[0]), 'dragstart');
-            rerender(<UnifiedPanelTabStrip {...props} reorderEnabled={false} />);
-            drag(tabNode(tabs[1]), 'drop');
             expect(props.onMove).not.toHaveBeenCalled();
         });
 
-        it('scrolls overflow near the edge and accepts a drop on the row tail', () => {
-            const tabs = sampleTabs();
-            const props = renderStrip({ tabs, reorderEnabled: true });
+        it('scrolls overflow near the edge while dragging over a tab', () => {
+            const tabs = sampleFileTabs();
+            const props = renderStrip({ tabs });
             const list = screen.getByTestId('unified-panel-tab-list');
             rect(list, 0);
             drag(tabNode(tabs[0]), 'dragstart');
-            drag(list, 'dragover', 95);
+            drag(tabNode(tabs[2]), 'dragover', 95);
             expect(list.scrollLeft).toBe(24);
-            expect(screen.getByTestId('unified-panel-tab-drop-indicator').getAttribute('data-position')).toBe('after');
-            drag(list, 'drop', 95);
-            expect(props.onMove).toHaveBeenCalledWith(tabs[0].id, null);
+            drag(list, 'dragover', 5);
+            expect(list.scrollLeft).toBe(24);
+            expect(screen.queryByTestId('unified-panel-tab-drop-indicator')).toBeNull();
+            expect(props.onMove).not.toHaveBeenCalled();
         });
 
         it('excludes pinned excursion tabs and prevents dragging a close button', () => {
-            const tabs = sampleTabs();
-            const props = renderStrip({ tabs, reorderEnabled: true, pinnedId: tabs[0].id });
+            const tabs = sampleFileTabs();
+            const props = renderStrip({ tabs, pinnedId: tabs[0].id });
             expect(tabNode(tabs[0]).getAttribute('draggable')).toBe('false');
             drag(tabNode(tabs[0]), 'dragstart');
             drag(tabNode(tabs[1]), 'drop');
@@ -898,8 +730,8 @@ describe('UnifiedPanelTabStrip', () => {
         });
 
         it('keeps middle-click close working when no drag is in progress', () => {
-            const tabs = sampleTabs();
-            const props = renderStrip({ tabs, reorderEnabled: true });
+            const tabs = sampleFileTabs();
+            const props = renderStrip({ tabs });
             fireEvent(tabNode(tabs[1]), new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
             expect(props.onClose).toHaveBeenCalledWith(tabs[1].id);
         });
@@ -1015,11 +847,11 @@ describe('UnifiedPanelTabStrip', () => {
             expect(tabNode(tabs[0]).getAttribute('title')).toBe('report.md — remote: /remote/out/report.md');
         });
 
-        it.each([false, true])('shows the path on keyboard focus and hides it on blur or Escape (groups: %s)', groupsEnabled => {
+        it('shows the path on keyboard focus and hides it on blur or Escape', () => {
             const tabs = pathTabs();
             const note = byKind(tabs, 'note');
             const file = byKind(tabs, 'file');
-            const props = renderStrip({ tabs, activeId: note.id, groupsEnabled });
+            const props = renderStrip({ tabs, activeId: note.id });
             fireEvent.focus(tabNode(note));
             const tip = screen.getByRole('tooltip');
             expect(tip).toHaveTextContent('api: docs/plans/unify-review-chat-tabs.md');
@@ -1096,10 +928,10 @@ describe('UnifiedPanelTabStrip', () => {
         expect(tabNode(tabs[0]).querySelector('.sr-only')?.textContent).not.toContain('api');
     });
 
-    it.each([false, true])('hides only browser repo labels in repo groups (grouped tabs: %s)', groupsEnabled => {
+    it('hides only browser repo labels in repo groups', () => {
         const tabs = tabsOfEveryKind().filter(tab => ['browser', 'work-items', 'file', 'note'].includes(tab.kind))
             .map(tab => ({ ...tab, repoLabel: 'Target repo' }));
-        renderStrip({ tabs, hideBrowserRepoLabels: true, groupsEnabled });
+        renderStrip({ tabs, hideBrowserRepoLabels: true });
         for (const tab of tabs) {
             const badge = screen.queryByTestId(`unified-panel-tab-repo-${tab.id}`);
             if (tab.kind === 'browser') {
@@ -1136,7 +968,9 @@ describe('UnifiedPanelTabStrip', () => {
         state = openTab(state, { kind: 'work-items', ownerWorkspaceId: WS, chatId: CHAT, resourceId: 's1', label: 'bash' });
         const tabs = visibleTabs(state, CHAT);
         renderStrip({ tabs, activeId: tabs[0].id });
-        const browserTabs = tabs.filter(tab => tab.kind === 'browser');
+        // The Web group shows three of the four pages.
+        const browserTabs = renderedTabs(tabs).filter(tab => tab.kind === 'browser');
+        expect(browserTabs).toHaveLength(3);
         const sizing = (tab: UnifiedPanelTab) => tabNode(tab).className.split(/\s+/)
             .filter(name => /^(min-w|max-w|basis|flex-shrink)/.test(name)).sort().join(' ');
         expect(new Set(browserTabs.map(sizing))).toEqual(new Set([sizing(browserTabs[0])]));
@@ -1179,7 +1013,7 @@ describe('UnifiedPanelTabStrip', () => {
         const tabs = sampleTabs();
         const props = {
             tabs, activeId: tabs[0].id, onActivate: vi.fn(), onClose: vi.fn(),
-            onCloseMany: vi.fn(), onMove: vi.fn(), reorderEnabled: true,
+            onCloseMany: vi.fn(), onMove: vi.fn(),
         };
         const { rerender } = render(<UnifiedPanelTabStrip {...props} />);
         const scroll = vi.fn();

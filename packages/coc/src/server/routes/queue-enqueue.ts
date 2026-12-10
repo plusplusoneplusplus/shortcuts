@@ -36,7 +36,7 @@ import { NoteChatBindingStore } from '../notes/note-chat-binding-store';
 import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-bindings-handler';
 import { isChatPayload, isDreamRunPayload, isInheritedLensChatMode, normalizeChatMode, resolveChatProvider, VALID_CHAT_PROVIDERS, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
-import type { AutoProviderResolutionResult } from '../agent-providers/auto-provider-router';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
 import { MirrorAttachmentError, type MirrorUploadSource } from '../messaging/sentinel-mirror-attachments';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 

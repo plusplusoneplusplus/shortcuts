@@ -42,17 +42,16 @@
  * panel.
  */
 
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../../ui/cn';
 import { POINTER_CONTEXT_DRAG_MIME, type PointerContextDragPayload } from '../../chat/sessionContextDrag';
 import { getHorizontalDropPosition } from '../repoTabModel';
 import { FileNameIcon } from '../explorer/FileTypeIcon';
-import { displayGroupForKind, scopeForKind, type UnifiedPanelTab, type UnifiedTabKind } from './unifiedPanelTabsModel';
+import { scopeForKind, type UnifiedPanelTab, type UnifiedTabKind } from './unifiedPanelTabsModel';
 import { UnifiedPanelTabContextMenu } from './UnifiedPanelTabContextMenu';
 import type { UnifiedPanelGitOpenSource } from './panelGitCommit';
 import type { UnifiedPanelGitSwitchSource } from './UnifiedPanelGitSwitchSubmenu';
-import { compressedCanvasTabs, UnifiedPanelCanvasStack } from './UnifiedPanelCanvasStack';
 import { groupStripTabs, isGroupBoundaryMove, stripGroupForTab, type UnifiedTabStripGroup } from './unifiedPanelTabGroups';
 import { TAB_GROUP_LABELS, UnifiedPanelTabGroupLabel } from './UnifiedPanelTabGroupLabel';
 import { unifiedTabRepoLabel } from './unifiedTabLabels';
@@ -278,8 +277,6 @@ export interface UnifiedPanelTabStripProps {
     onCloseMany: (ids: readonly string[]) => void;
     /** Put `id` before `beforeId`, or at the end of the permitted ordering. */
     onMove: (id: string, beforeId: string | null) => void;
-    /** Mixed-type presentation ordering, gated by the panel's live feature flag. */
-    reorderEnabled?: boolean;
     /**
      * Ctrl/Cmd+1–9 numbering of the rendered web tabs (`features.browserTabShortcuts`);
      * `hintsVisible` shows the badges while the panel's platform modifier is held.
@@ -287,7 +284,6 @@ export interface UnifiedPanelTabStripProps {
     browserShortcuts?: { mac: boolean; hintsVisible: boolean } | null;
     /** Repo-group browser tabs use page names while retaining their owners. */
     hideBrowserRepoLabels?: boolean;
-    groupsEnabled?: boolean;
     foldedGroups?: ReadonlySet<UnifiedTabStripGroup>;
     onToggleGroup?: (group: UnifiedTabStripGroup) => void;
     /** Saved group block order (panel scope); missing groups follow in default order. */
@@ -348,10 +344,8 @@ export function UnifiedPanelTabStrip({
     onClose,
     onCloseMany,
     onMove,
-    reorderEnabled: mixedReorderEnabled = false,
     browserShortcuts = null,
     hideBrowserRepoLabels = false,
-    groupsEnabled = false,
     foldedGroups = EMPTY_FOLDED_GROUPS,
     onToggleGroup,
     groupOrder,
@@ -370,7 +364,6 @@ export function UnifiedPanelTabStrip({
     leadingControls,
     className,
 }: UnifiedPanelTabStripProps) {
-    const reorderEnabled = mixedReorderEnabled || groupsEnabled;
     const tabRefs = useRef(new Map<string, HTMLDivElement>());
     const draggingId = useRef<string | null>(null);
     const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -399,12 +392,12 @@ export function UnifiedPanelTabStrip({
     const [contextMenu, setContextMenu] = useState<{ tabId: string; x: number; y: number } | null>(null);
     const [groupMenu, setGroupMenu] = useState<{ group: UnifiedTabStripGroup; x: number; y: number } | null>(null);
     const groups = useMemo(() =>
-        groupsEnabled ? groupStripTabs(tabs, {
+        groupStripTabs(tabs, {
             activeId, previewId: tabs.find(tab => tab.preview)?.id ?? null, pinnedId,
             cap: 3, order: groupOrder, folded: foldedGroups, narrow: false, dirtyIds, errorIds,
-        }) : [],
-        [groupsEnabled, tabs, activeId, pinnedId, groupOrder, foldedGroups, dirtyIds, errorIds]);
-    const groupMoves = groupsEnabled && !!onMoveGroup && groups.length > 1;
+        }),
+        [tabs, activeId, pinnedId, groupOrder, foldedGroups, dirtyIds, errorIds]);
+    const groupMoves = !!onMoveGroup && groups.length > 1;
     // Window listeners outlive the render that installed them.
     const latestGroups = useRef({ order: groups.map(entry => entry.group), onMoveGroup });
     latestGroups.current = { order: groups.map(entry => entry.group), onMoveGroup };
@@ -424,12 +417,7 @@ export function UnifiedPanelTabStrip({
     useEffect(() => {
         if (groupDrag && !groups.some(entry => entry.group === groupDrag.group)) endGroupPress('Group move cancelled.');
     }, [groups, groupDrag, endGroupPress]);
-    const { visibleTabs: stripTabs, canvasTabs: stackedCanvasTabs } = useMemo(
-        () => groupsEnabled
-            ? { visibleTabs: groups.flatMap(group => group.shown), canvasTabs: [] }
-            : compressedCanvasTabs(tabs, activeId),
-        [activeId, tabs, groupsEnabled, groups],
-    );
+    const stripTabs = useMemo(() => groups.flatMap(group => group.shown), [groups]);
     // Numbered in render order, so a hint always names the tab its digit selects.
     const shortcutsOn = browserShortcuts !== null;
     const browserShortcutDigitById = useMemo(() => {
@@ -439,7 +427,7 @@ export function UnifiedPanelTabStrip({
         return new Map(browserTabs.map((tab, index) => [tab.id, digits[index]]));
     }, [shortcutsOn, stripTabs]);
     const { listRef, thumb, onThumbPointerDown } = useOverlayScrollbar(stripTabs);
-    useEffect(() => { cancelDrag(); endGroupPress(); setContextMenu(null); setGroupMenu(null); }, [reorderScope, reorderEnabled, groupsEnabled, cancelDrag, endGroupPress]);
+    useEffect(() => { cancelDrag(); endGroupPress(); setContextMenu(null); setGroupMenu(null); }, [reorderScope, cancelDrag, endGroupPress]);
     useEffect(() => {
         if (draggedId && !stripTabs.some(tab => tab.id === draggedId)) cancelDrag();
         if (dropIndicator && !stripTabs.some(tab => tab.id === dropIndicator.id)) setDropIndicator(null);
@@ -480,21 +468,16 @@ export function UnifiedPanelTabStrip({
         if (originId) queueMicrotask(() => tabRefs.current.get(originId)?.focus());
     }, [contextMenu?.tabId]);
 
-    /** The contiguous run of tabs sharing `tab`'s scope and display group — its own section. */
-    const sectionOf = (tab: UnifiedPanelTab) => {
-        if (groupsEnabled) return tabs.filter(entry => entry.id !== pinnedId && stripGroupForTab(entry) === stripGroupForTab(tab));
-        if (reorderEnabled) return tabs.filter(entry => entry.id !== pinnedId);
-        const scope = scopeForKind(tab.kind);
-        const group = displayGroupForKind(tab.kind);
-        return tabs.filter(entry => scopeForKind(entry.kind) === scope && displayGroupForKind(entry.kind) === group);
-    };
+    /** The movable tabs in `tab`'s strip group — its own section. */
+    const sectionOf = (tab: UnifiedPanelTab) =>
+        tabs.filter(entry => entry.id !== pinnedId && stripGroupForTab(entry) === stripGroupForTab(tab));
 
     const moveAndFocus = (id: string, beforeId: string | null, message: string) => {
         onMove(id, beforeId);
         setLiveMessage(message);
         queueMicrotask(() => {
             const tab = tabs.find(entry => entry.id === id);
-            const groupNode = groupsEnabled && tab
+            const groupNode = tab
                 ? listRef.current?.querySelector<HTMLElement>(`[data-strip-group="${stripGroupForTab(tab)}"]`)
                 : null;
             // Reordering a non-active tab can move it beyond the visible cap.
@@ -676,22 +659,6 @@ export function UnifiedPanelTabStrip({
             if (tab.preview) onPromote?.(tab.id);
             return;
         }
-        if (groupsEnabled) return;
-        const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-        if (step !== 0) {
-            event.preventDefault();
-            const index = stripTabs.findIndex(entry => entry.id === tab.id);
-            const next = stripTabs[(index + step + stripTabs.length) % stripTabs.length];
-            onActivate(next.id);
-            tabRefs.current.get(next.id)?.focus?.();
-            return;
-        }
-        if (event.key === 'Home' || event.key === 'End') {
-            event.preventDefault();
-            const next = event.key === 'Home' ? stripTabs[0] : stripTabs[stripTabs.length - 1];
-            onActivate(next.id);
-            tabRefs.current.get(next.id)?.focus?.();
-        }
     };
 
     return (
@@ -712,7 +679,7 @@ export function UnifiedPanelTabStrip({
                 className="unified-panel-tab-list scrollbar-hide flex min-w-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden"
                 data-testid="unified-panel-tab-list"
                 onKeyDown={event => {
-                    if (!groupsEnabled || event.altKey || event.ctrlKey || event.metaKey) return;
+                    if (event.altKey || event.ctrlKey || event.metaKey) return;
                     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-strip-stop]');
                     if (!target || !event.currentTarget.contains(target)) return;
@@ -729,61 +696,30 @@ export function UnifiedPanelTabStrip({
                     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropIndicator(null);
                 }}
                 onDragOver={event => {
-                    if (!reorderEnabled || !draggingId.current) return;
-                    if (groupsEnabled) {
-                        const targetId = (event.target as HTMLElement).closest<HTMLElement>('[data-tab-id]')?.dataset.tabId;
-                        if (!targetId || targetId === pinnedId || isGroupBoundaryMove(tabs, draggingId.current, targetId)) {
-                            setDropIndicator(null);
-                            if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
-                            return;
-                        }
+                    if (!draggingId.current) return;
+                    const targetId = (event.target as HTMLElement).closest<HTMLElement>('[data-tab-id]')?.dataset.tabId;
+                    if (!targetId || targetId === pinnedId || isGroupBoundaryMove(tabs, draggingId.current, targetId)) {
+                        setDropIndicator(null);
+                        if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+                        return;
                     }
                     event.preventDefault();
                     const list = event.currentTarget;
                     const rect = list.getBoundingClientRect();
                     if (event.clientX < rect.left + 28) list.scrollLeft -= 24;
                     else if (event.clientX > rect.right - 28) list.scrollLeft += 24;
-                    if (event.target === list) {
-                        if (groupsEnabled) {
-                            setDropIndicator(null);
-                            return;
-                        }
-                        const last = stripTabs.filter(tab => tab.id !== pinnedId).at(-1);
-                        if (last) setDropIndicator({ id: last.id, position: 'after' });
-                    }
-                }}
-                onDrop={event => {
-                    if (groupsEnabled || !reorderEnabled || event.target !== event.currentTarget || !draggingId.current) return;
-                    event.preventDefault();
-                    moveAndFocus(draggingId.current, null, 'Tab order updated.');
-                    cancelDrag();
+                    if (event.target === list) setDropIndicator(null);
                 }}
             >
-                {(groupsEnabled ? groups : [{ group: null, shown: stripTabs }]).map(section => {
-                    const tabNodes = section.shown.map((tab, index) => {
+                {groups.map(section => {
+                    const tabNodes = section.shown.map(tab => {
                     const repoLabel = unifiedTabRepoLabel(tab, hideBrowserRepoLabels);
                     const showRepoBadge = !!repoLabel && tab.kind !== 'file';
                     const isActive = tab.id === activeId;
                     const isDirty = dirtyIds?.has(tab.id) ?? false;
                     const hasError = errorIds?.has(tab.id) ?? false;
                     const shortcutDigit = browserShortcutDigitById?.get(tab.id) ?? null;
-                    // The divider marks where tools (Terminal, Notes, Git, and
-                    // the chat's canvases) end and resources (files, diffs)
-                    // begin — derived, never passed in.
-                    const startsResourceSection = !groupsEnabled && !reorderEnabled && index > 0
-                        && displayGroupForKind(tab.kind) === 'resources'
-                        && displayGroupForKind(stripTabs[index - 1].kind) === 'tools';
                     return (
-                        <Fragment key={tab.id}>
-                            {startsResourceSection && (
-                                <div
-                                    aria-hidden="true"
-                                    data-testid="unified-panel-tab-section-divider"
-                                    className="flex h-[35px] w-4 flex-shrink-0 items-center justify-center"
-                                >
-                                    <span className="h-5 w-px bg-[#808080] dark:bg-[#858585]" />
-                                </div>
-                            )}
                         <div
                             key={tab.id}
                             ref={node => {
@@ -799,7 +735,7 @@ export function UnifiedPanelTabStrip({
                             aria-describedby={pathTip?.tabId === tab.id ? pathTipId : undefined}
                             data-testid={`unified-panel-tab-${tab.id}`}
                             data-tab-id={tab.id}
-                            data-strip-stop={groupsEnabled ? '' : undefined}
+                            data-strip-stop=""
                             data-kind={tab.kind}
                             data-browser-shortcut={shortcutDigit ?? undefined}
                             aria-keyshortcuts={shortcutDigit !== null && browserShortcuts
@@ -808,7 +744,6 @@ export function UnifiedPanelTabStrip({
                             data-active={isActive || undefined}
                             data-dirty={isDirty || undefined}
                             data-preview={tab.preview || undefined}
-                            data-section-start={startsResourceSection || undefined}
                             data-dragging={draggedId === tab.id || undefined}
                             onClick={() => { if (Date.now() >= suppressClickUntil.current) onActivate(tab.id); }}
                             onDoubleClick={() => { if (Date.now() >= suppressClickUntil.current) onPromote?.(tab.id); }}
@@ -837,10 +772,8 @@ export function UnifiedPanelTabStrip({
                                 }
                                 draggingId.current = tab.id;
                                 onTabDragChange?.(tab.id);
-                                if (reorderEnabled) {
-                                    setDraggedId(tab.id);
-                                    setContextMenu(null);
-                                }
+                                setDraggedId(tab.id);
+                                setContextMenu(null);
                                 event.dataTransfer?.setData('application/x-coc-panel-tab', tab.id);
                                 // No `text/plain`: a tab dropped on an editor must not type into it.
                                 const context = contextDragPayload?.(tab);
@@ -849,14 +782,12 @@ export function UnifiedPanelTabStrip({
                             }}
                             onDragEnd={cancelDrag}
                             onDragOver={event => {
-                                if (reorderEnabled) {
-                                    if (!draggingId.current || tab.id === pinnedId || tab.id === draggingId.current
-                                        || (groupsEnabled && isGroupBoundaryMove(tabs, draggingId.current, tab.id))) {
-                                        setDropIndicator(null);
-                                        return;
-                                    }
-                                    setDropIndicator({ id: tab.id, position: getHorizontalDropPosition(event) });
+                                if (!draggingId.current || tab.id === pinnedId || tab.id === draggingId.current
+                                    || isGroupBoundaryMove(tabs, draggingId.current, tab.id)) {
+                                    setDropIndicator(null);
+                                    return;
                                 }
+                                setDropIndicator({ id: tab.id, position: getHorizontalDropPosition(event) });
                                 event.preventDefault();
                                 if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
                             }}
@@ -864,25 +795,14 @@ export function UnifiedPanelTabStrip({
                                 event.preventDefault();
                                 event.stopPropagation();
                                 const from = draggingId.current;
-                                if (groupsEnabled && from && isGroupBoundaryMove(tabs, from, tab.id)) {
-                                    cancelDrag();
-                                    return;
-                                }
-                                if (reorderEnabled && from && tab.id !== pinnedId && from !== tab.id) {
+                                if (from && tab.id !== pinnedId && from !== tab.id && !isGroupBoundaryMove(tabs, from, tab.id)) {
                                     const position = getHorizontalDropPosition(event);
                                     const movable = sectionOf(tab);
                                     const index = movable.findIndex(entry => entry.id === tab.id);
                                     const beforeId = position === 'before' ? tab.id : (movable[index + 1]?.id ?? null);
                                     moveAndFocus(from, beforeId, 'Tab order updated.');
-                                    cancelDrag();
-                                    return;
                                 }
                                 cancelDrag();
-                                if (reorderEnabled) return;
-                                if (!from || from === tab.id) return;
-                                // A cross-section drop is rejected by the model,
-                                // so ownership survives a wrong-target drag.
-                                onMove(from, tab.id);
                             }}
                             className={cn(
                                 // `flex-shrink-0` is what makes the row scroll: without it every
@@ -892,7 +812,6 @@ export function UnifiedPanelTabStrip({
                                 tab.kind === 'browser' ? BROWSER_TAB_SIZE : DEFAULT_TAB_SIZE,
                                 'items-center gap-1.5 whitespace-nowrap px-2.5 text-xs',
                                 'focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#0078d4] dark:focus-visible:ring-[#3794ff]',
-                                stackedCanvasTabs.length > 0 && cocPageKindOf(tab.browserUrl) === 'canvas' && 'min-w-[160px] max-w-[260px]',
                                 draggedId === tab.id && 'opacity-50',
                             )}
                         >
@@ -976,10 +895,8 @@ export function UnifiedPanelTabStrip({
                             </button>
                             <span aria-hidden="true" className="unified-panel-tab-separator" />
                         </div>
-                        </Fragment>
                     );
                     });
-                    if (section.group === null) return tabNodes;
                     const group = section.group;
                     const groupDropPosition = groupDrag?.drop?.group === group ? groupDrag.drop.position : null;
                     return (
@@ -1070,19 +987,6 @@ export function UnifiedPanelTabStrip({
             )}
             </div>
 
-            {/* Outside the scrolling row, so they stay reachable at any tab count.
-              * An active canvas shows the chip in its own header instead. */}
-            {stackedCanvasTabs.length > 0 && !stackedCanvasTabs.some(tab => tab.id === activeId) && (
-                <UnifiedPanelCanvasStack
-                    tabs={stackedCanvasTabs}
-                    activeId={activeId}
-                    dirtyIds={dirtyIds ?? EMPTY_TAB_IDS}
-                    errorIds={errorIds ?? EMPTY_TAB_IDS}
-                    onActivate={onActivate}
-                    onClose={onClose}
-                    onCloseMany={onCloseMany}
-                />
-            )}
             {leadingControls}
             {onOpenMenu && (
                 <button
@@ -1147,8 +1051,8 @@ export function UnifiedPanelTabStrip({
                     tabs,
                     dirtyIds ?? new Set<string>(),
                     fileActionAvailability?.(tab),
-                    reorderEnabled ? sectionOf(tab).map(entry => entry.id) : undefined,
-                    groupsEnabled,
+                    sectionOf(tab).map(entry => entry.id),
+                    true,
                     gitOpen !== null,
                     gitSwitch !== null,
                 );

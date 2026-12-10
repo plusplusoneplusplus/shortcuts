@@ -21,7 +21,7 @@
 import type pino from 'pino';
 import { createCLIPinoLogger, pinoAdapterForPipelineCore } from '../../pino-setup';
 import { resolveLoggingConfig } from '../../config';
-import type { LoggingConfig } from '../../config';
+import type { LoggingConfig } from '@plusplusoneplusplus/coc-client';
 import { setLogger } from '@plusplusoneplusplus/coc-core';
 import { initAIServiceLogger } from '@plusplusoneplusplus/forge';
 import { initSDKLogger } from '@plusplusoneplusplus/coc-agent-sdk';

@@ -9,7 +9,7 @@ import type { MapReduceRunExecutor } from '../map-reduce/map-reduce-run-executor
 import type { MapReduceChildMode, MapReduceItem } from '../map-reduce/types';
 import { MAP_REDUCE_CHILD_MODES } from '../map-reduce/types';
 import type { GenerateMapReducePlanFn } from '../map-reduce/map-reduce-plan-generator';
-import type { AutoProviderResolutionResult } from '../agent-providers/auto-provider-router';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
 
 export interface MapReduceRouteContext {
     routes: Route[];

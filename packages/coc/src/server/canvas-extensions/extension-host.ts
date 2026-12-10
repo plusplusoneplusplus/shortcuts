@@ -9,7 +9,7 @@ import {
     type MessageConnection,
 } from 'vscode-jsonrpc/node';
 import type { CanvasDeclaration } from '@github/copilot-sdk';
-import type { CLIConfig } from '../../config';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import type { DiscoveredCanvasExtension } from './discovery';
 import { validateExtensionScriptTools } from './script-tools';
 import type { OwnerToolScriptRequest, OwnerToolScriptOutcome } from '../canvas/owner-tool-script-service';

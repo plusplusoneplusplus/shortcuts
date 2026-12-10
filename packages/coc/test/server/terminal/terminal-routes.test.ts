@@ -13,7 +13,7 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerTerminalRoutes } from '../../../src/server/terminal/terminal-routes';
 import type { Route } from '../../../src/server/types';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ResolvedCLIConfig } from '../../../src/config';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import type { TerminalSessionManager } from '../../../src/server/terminal/terminal-session-manager';
 import { createMockProcessStore } from '../../helpers/mock-process-store';
 import { TerminalSessionRunningError } from '../../../src/server/terminal/terminal-session-manager';

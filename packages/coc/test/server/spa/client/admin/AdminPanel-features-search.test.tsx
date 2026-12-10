@@ -121,7 +121,7 @@ import {
     FEATURE_CARD_GROUPS,
     getFeatureCardSettings,
     getFeatureSettingTab,
-} from '../../../../../src/config/admin-setting-definitions';
+} from '@plusplusoneplusplus/coc-client';
 
 /** Config keys that legitimately appear in the Features save payload. */
 const FEATURE_KEYS = new Set(

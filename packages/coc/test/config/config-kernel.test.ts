@@ -9,12 +9,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    CONFIG_SOURCE_KEYS,
-    DEFAULT_CONFIG,
-    mergeConfig,
-    type CLIConfig,
-} from '../../src/config';
+import { CONFIG_SOURCE_KEYS, DEFAULT_CONFIG, mergeConfig } from '../../src/config';
+import { type CLIConfig } from '@plusplusoneplusplus/coc-client';
 import {
     FILE_ONLY_TOP_LEVEL_LEAVES,
     FILE_ONLY_NAMESPACE_LEAVES,
@@ -24,7 +20,7 @@ import {
     TOP_LEVEL_ADMIN_SETTING_KEYS,
     getConfigValueAtPath,
     setConfigValueAtPath,
-} from '../../src/config/admin-setting-definitions';
+} from '@plusplusoneplusplus/coc-client';
 
 function configWith(key: string, value: unknown): CLIConfig {
     const config: Record<string, unknown> = {};
