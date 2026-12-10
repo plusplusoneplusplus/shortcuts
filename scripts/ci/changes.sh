@@ -1,20 +1,30 @@
 #!/usr/bin/env bash
 # Decides what a CI run covers and prints GitHub step outputs (key=value).
 #
-# Usage: changes.sh <event-name>, with the pull request's changed files, one
-# per line, on stdin when the event is pull_request.
+# Usage: changes.sh <event-name> [changed-lines-file], with the pull request's
+# changed files, one per line, on stdin when the event is pull_request. The
+# file holds the added and removed lines of its non-Markdown files, with
+# "<<no patch>>" for a file GitHub sends no patch for (binary or too large).
 #
 # Main (push, schedule, dispatch) covers everything. A pull request:
 #   - runs macOS only when it touches non-Markdown files in the native or
-#     desktop packages (coc-native, coc-desktop, devtunnel), or this workflow, where macOS-specific breakage lives.
+#     desktop packages (coc-native, coc-desktop, devtunnel), or this workflow,
+#     where macOS-specific breakage lives.
 #     GitHub's macOS ARM64 pool is small and often out of capacity;
 #   - leaves the five macOS coc-test shards to main either way;
-#   - skips every build and test suite when it changes only Markdown or docs/.
+#   - runs the five Windows coc-test shards only when it touches the native or
+#     desktop packages, this workflow, dependencies, Windows scripts, or lines
+#     that deal with paths, processes, shells, line endings or home/temp dirs,
+#     where Windows behaves differently. A file without a patch counts too;
+#   - skips every build and test suite when it changes only Markdown or docs/;
+#   - audits dependencies only when it changes a dependency manifest or lockfile.
 set -euo pipefail
 
 macos=true
 coc_test_macos=true
+coc_test_windows=true
 docs_only=false
+deps_changed=true
 if [ "${1:-}" = pull_request ]; then
     files="$(cat)"
     coc_test_macos=false
@@ -25,10 +35,26 @@ if [ "${1:-}" = pull_request ]; then
     if [ -n "$files" ] && ! grep -qvE '(\.md$|^docs/)' <<<"$files"; then
         docs_only=true
     fi
+    lines="$(cat "${2:-/dev/null}")"
+    windows_files='^(packages/coc-native/|packages/coc-desktop/|\.github/workflows/ci\.yml$|\.gitattributes$)|(^|/)(package\.json|package-lock\.json)$|\.(ps1|cmd|bat)$'
+    windows_lines='<<no patch>>|process\.platform|win32|\bpath\.|node:path|from .path.|require\(.path.\)|child_process|\b(spawn|execFile|execSync|fork)\b|\bexec\(|shell:|\\r\\n|\bEOL\b|\b(homedir|tmpdir)\b|(fileURLToPath|pathToFileURL)|\bsep\b|\b(chmod|symlink|realpath)|(USERPROFILE|APPDATA|LOCALAPPDATA)'
+    if ! grep -qE "$windows_files" <<<"$code" && ! grep -qE "$windows_lines" <<<"$lines"; then
+        coc_test_windows=false
+    fi
+    if ! grep -qE '(^|/)(package\.json|package-lock\.json|Cargo\.toml|Cargo\.lock)$|^scripts/ci-npm-audit\.sh$|^\.github/workflows/ci\.yml$' <<<"$files"; then
+        deps_changed=false
+    fi
 fi
 
-exclude() { if [ "$1" = true ]; then echo '[]'; else echo '[{"os":"macos-15"}]'; fi; }
+# A matrix exclude list for the platforms that are off.
+exclude() {
+    local off=()
+    [ "$1" = true ] || off+=('{"os":"macos-15"}')
+    [ "${2:-true}" = true ] || off+=('{"os":"windows-latest"}')
+    (IFS=,; echo "[${off[*]}]")
+}
 [ "$macos" = true ] || coc_test_macos=false
 echo "exclude=$(exclude "$macos")"
-echo "coc_test_exclude=$(exclude "$coc_test_macos")"
+echo "coc_test_exclude=$(exclude "$coc_test_macos" "$coc_test_windows")"
 echo "docs_only=$docs_only"
+echo "deps_changed=$deps_changed"

@@ -1,0 +1,322 @@
+/**
+ * AcpSDKService against a real child process: test/fixtures/mock-acp-agent.mjs,
+ * a scripted ACP v1 agent speaking newline-delimited JSON-RPC on stdio.
+ */
+import { describe, it, expect, afterEach } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { AcpSDKService, type AcpAgentSpec } from '../../src/acp/acp-sdk-service';
+import { RewindUnsupportedError, CompactUnsupportedError } from '../../src/sdk-service-interface';
+import { approveAllPermissions } from '../../src/types';
+import type { ToolEvent } from '../../src/types';
+
+const MOCK_AGENT = path.join(__dirname, '..', 'fixtures', 'mock-acp-agent.mjs');
+
+function makeService(overrides: Partial<AcpAgentSpec> = {}): AcpSDKService {
+    return new AcpSDKService({
+        provider: 'mock-acp',
+        displayName: 'Mock ACP',
+        command: process.execPath,
+        args: launch => [MOCK_AGENT, ...(launch.model ? ['--model', launch.model] : []), ...(launch.reasoningEffort ? ['--effort', launch.reasoningEffort] : [])],
+        ...overrides,
+    });
+}
+
+let services: AcpSDKService[] = [];
+function service(overrides?: Partial<AcpAgentSpec>): AcpSDKService {
+    const svc = makeService(overrides);
+    services.push(svc);
+    return svc;
+}
+
+afterEach(async () => {
+    for (const svc of services) {await svc.cleanup();}
+    services = [];
+});
+
+describe('AcpSDKService availability', () => {
+    it('is available when the agent completes the ACP handshake', async () => {
+        await expect(service().isAvailable()).resolves.toEqual({ available: true });
+    });
+
+    it('reports a missing command with the install hint', async () => {
+        const result = await service({ command: path.join(os.tmpdir(), 'no-such-acp-agent'), args: [], installHint: 'Install it with: pip install x' }).isAvailable();
+        expect(result.available).toBe(false);
+        expect(result.error).toContain('Mock ACP is not available');
+        expect(result.error).toContain('pip install x');
+    });
+
+    it('rejects an agent speaking another protocol version', async () => {
+        const result = await service({ env: { MOCK_ACP_PROTOCOL: '2' } }).isAvailable();
+        expect(result.available).toBe(false);
+        expect(result.error).toContain('unsupported ACP protocol version 2');
+    });
+
+    it('lists models from the spec, or none by default', async () => {
+        await expect(service().listModels()).resolves.toEqual([]);
+        const models = [{ id: 'm1', name: 'Model 1' }];
+        await expect(service({ listModels: async () => models }).listModels()).resolves.toEqual(models);
+    });
+});
+
+describe('AcpSDKService.sendMessage', () => {
+    it('streams the reply, reports the session and ends the stream', async () => {
+        const chunks: string[] = [];
+        const created: string[] = [];
+        const result = await service().sendMessage({
+            prompt: 'hello',
+            onStreamingChunk: c => chunks.push(c),
+            onSessionCreated: id => created.push(id),
+        });
+        expect(result.success).toBe(true);
+        expect(result.response).toBe('Echo: hello');
+        expect(result.sessionId).toMatch(/^mock-/);
+        expect(created).toEqual([result.sessionId]);
+        expect(chunks).toEqual(['Echo: ', 'hello', '']);
+    });
+
+    it('passes model and effort to the agent through the spec args', async () => {
+        const result = await service().sendMessage({ prompt: 'INFO', model: 'gpt-x', reasoningEffort: 'high' });
+        expect(JSON.parse(result.response!).argv).toEqual(['--model', 'gpt-x', '--effort', 'high']);
+        expect(result.effectiveModel).toBe('gpt-x');
+    });
+
+    it('uses the working directory as the session cwd', async () => {
+        const dir = fs.realpathSync(os.tmpdir());
+        const result = await service().sendMessage({ prompt: 'INFO', workingDirectory: dir });
+        expect(JSON.parse(result.response!).cwd).toBe(dir);
+    });
+
+    it('continues a conversation with session/load and hides the replayed history', async () => {
+        const svc = service();
+        const first = await svc.sendMessage({ prompt: 'hello' });
+        const chunks: string[] = [];
+        const second = await svc.sendMessage({ prompt: 'INFO', sessionId: first.sessionId, onStreamingChunk: c => chunks.push(c) });
+        expect(second.success).toBe(true);
+        expect(second.sessionId).toBe(first.sessionId);
+        const info = JSON.parse(second.response!);
+        expect(info.sessionId).toBe(first.sessionId);
+        expect(info.turns).toBe(2);
+        expect(chunks.join('')).not.toContain('REPLAYED');
+    });
+
+    it('starts a new session when load fails, unless resume is strict', async () => {
+        const svc = service();
+        const fallback = await svc.sendMessage({ prompt: 'hi', sessionId: 'unknown-session' });
+        expect(fallback.success).toBe(true);
+        expect(fallback.sessionId).not.toBe('unknown-session');
+
+        const strict = await svc.sendMessage({ prompt: 'hi', sessionId: 'unknown-session', strictSessionResume: true });
+        expect(strict.success).toBe(false);
+        expect(strict.error).toContain('Session not found');
+    });
+
+    it('refuses a strict resume when the agent cannot load sessions', async () => {
+        const result = await service({ env: { MOCK_ACP_NO_LOAD: '1' } })
+            .sendMessage({ prompt: 'hi', sessionId: 'mock-1', strictSessionResume: true });
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('cannot resume sessions');
+    });
+
+    it('sends the system message as systemPrompt when supported', async () => {
+        const result = await service({ env: { MOCK_ACP_SYSTEM_PROMPT: '1' } })
+            .sendMessage({ prompt: 'INFO', systemMessage: { mode: 'append', content: 'Be brief.' } });
+        const info = JSON.parse(result.response!);
+        expect(info.systemPrompt).toBe('Be brief.');
+        expect(info.prompt).toBe('INFO');
+    });
+
+    it('prepends the system message to the first prompt otherwise', async () => {
+        const result = await service().sendMessage({ prompt: 'INFO', systemMessage: { mode: 'append', content: 'Be brief.' } });
+        const info = JSON.parse(result.response!);
+        expect(info.systemPrompt).toBeNull();
+        expect(info.prompt).toContain('<system>\nBe brief.\n</system>');
+    });
+
+    it('maps tool calls to tool events and the result', async () => {
+        const events: ToolEvent[] = [];
+        const result = await service().sendMessage({ prompt: 'TOOL', onToolEvent: e => events.push(e) });
+        expect(events.map(e => e.type)).toEqual(['tool-start', 'tool-progress', 'tool-complete']);
+        expect(events[0]).toMatchObject({ toolCallId: 't1', toolName: 'bash', parameters: { command: 'ls' } });
+        expect(events[1].progressMessage).toBe('line2');
+        expect(events[2].result).toBe('line1\nline2\ndone');
+        const toolCalls = (result as { toolCalls?: Array<{ status: string }> }).toolCalls;
+        expect(toolCalls?.[0].status).toBe('completed');
+    });
+
+    it('reports failed tool calls', async () => {
+        const events: ToolEvent[] = [];
+        await service().sendMessage({ prompt: 'TOOLFAIL', onToolEvent: e => events.push(e) });
+        expect(events.at(-1)).toMatchObject({ type: 'tool-failed', error: 'boom' });
+    });
+
+    it('denies permission requests without a handler', async () => {
+        const result = await service().sendMessage({ prompt: 'PERMISSION' });
+        expect(result.response).toBe('permission:no');
+    });
+
+    it('asks the permission handler with a shell request and picks the matching option', async () => {
+        const seen: Array<{ kind: string; fullCommandText?: string; toolCallId?: string }> = [];
+        const result = await service().sendMessage({
+            prompt: 'PERMISSION',
+            onPermissionRequest: request => {
+                seen.push(request as never);
+                return approveAllPermissions(request, { sessionId: '' });
+            },
+        });
+        expect(seen).toEqual([expect.objectContaining({ kind: 'shell', fullCommandText: 'rm -rf build', toolCallId: 'p1' })]);
+        expect(result.response).toBe('permission:yes');
+    });
+
+    it('prefers allow_always for session-wide approvals', async () => {
+        const result = await service().sendMessage({ prompt: 'PERMISSION', onPermissionRequest: () => ({ kind: 'approve-for-session' } as never) });
+        expect(result.response).toBe('permission:always');
+    });
+
+    it('reports usage updates', async () => {
+        const result = await service().sendMessage({ prompt: 'USAGE' });
+        expect(result.tokenUsage).toMatchObject({ currentTokens: 1234, tokenLimit: 200000, cost: 0.5 });
+    });
+
+    it('sends image attachments inline and lists other attachments', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acp-test-'));
+        const image = path.join(dir, 'shot.png');
+        fs.writeFileSync(image, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+        try {
+            const result = await service().sendMessage({
+                prompt: 'INFO',
+                attachments: [
+                    { type: 'file', path: image, displayName: 'shot.png' },
+                    { type: 'directory', path: dir, displayName: 'dir' },
+                ],
+            });
+            const info = JSON.parse(result.response!);
+            expect(info.images).toBe(1);
+            expect(info.prompt).toContain(`- ${dir}`);
+            expect(info.prompt).not.toContain('shot.png');
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('passes MCP servers the agent supports and skips the rest', async () => {
+        const result = await service().sendMessage({
+            prompt: 'INFO',
+            mcpServers: {
+                local: { command: 'node', args: ['server.js'] },
+                remote: { type: 'http', url: 'https://example.test/mcp' },
+                legacy: { type: 'sse', url: 'https://example.test/sse' },
+                off: { command: 'node', enabled: false },
+            },
+        });
+        expect(JSON.parse(result.response!).mcpServers).toEqual(['local', 'remote']);
+    });
+
+    it('exposes CoC tools through the LLM-tools MCP bridge', async () => {
+        const result = await service().sendMessage({
+            prompt: 'INFO',
+            tools: [{ name: 'coc_echo', description: 'echo', parameters: { type: 'object', properties: {} }, handler: () => 'ok' }],
+        });
+        expect(JSON.parse(result.response!).mcpServers).toEqual(['coc_llm_tools']);
+    });
+
+    it('surfaces prompt errors', async () => {
+        const result = await service().sendMessage({ prompt: 'ERROR' });
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('mock failure');
+    });
+
+    it('fails cleanly when the agent process dies mid-turn', async () => {
+        const result = await service().sendMessage({ prompt: 'CRASH' });
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('agent process exited');
+    });
+
+    it('rejects read-only directories it cannot enforce', async () => {
+        const result = await service().sendMessage({ prompt: 'hi', readOnlyDirectories: [os.tmpdir()] });
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('read-only');
+    });
+});
+
+describe('AcpSDKService cancellation and timeouts', () => {
+    async function startHangingTurn(svc: AcpSDKService, extra: Parameters<AcpSDKService['sendMessage']>[0] = { prompt: '' }) {
+        let sessionId = '';
+        let started!: () => void;
+        const ready = new Promise<void>(r => { started = r; });
+        const turn = svc.sendMessage({
+            ...extra,
+            prompt: 'HANG',
+            onSessionCreated: id => { sessionId = id; },
+            onStreamingChunk: () => started(),
+        });
+        await ready;
+        return { turn, sessionId: () => sessionId };
+    }
+
+    it('soft abort sends session/cancel and settles as aborted', async () => {
+        const svc = service();
+        const { turn, sessionId } = await startHangingTurn(svc);
+        expect(svc.hasActiveSession(sessionId())).toBe(true);
+        expect(svc.getActiveSessionCount()).toBe(1);
+        await expect(svc.softAbortSession(sessionId())).resolves.toBe(true);
+        const result = await turn;
+        expect(result).toMatchObject({ success: false, error: 'Request aborted' });
+        expect(svc.hasActiveSession(sessionId())).toBe(false);
+    });
+
+    it('hard abort kills the agent', async () => {
+        const svc = service();
+        const { turn, sessionId } = await startHangingTurn(svc);
+        await expect(svc.abortSession(sessionId())).resolves.toBe(true);
+        expect((await turn).error).toBe('Request aborted');
+        await expect(svc.abortSession(sessionId())).resolves.toBe(false);
+    });
+
+    it('honours the abort signal', async () => {
+        const controller = new AbortController();
+        const { turn } = await startHangingTurn(service(), { prompt: '', signal: controller.signal });
+        controller.abort();
+        expect((await turn).error).toBe('Request aborted');
+    });
+
+    it('fails an idle turn with the idle-timeout message', async () => {
+        const result = await service().sendMessage({ prompt: 'HANG', idleTimeoutMs: 200 });
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('idle-timed out');
+    });
+
+    it('fails a turn past its wall-clock timeout', async () => {
+        const result = await service().sendMessage({ prompt: 'HANG', timeoutMs: 200 });
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('timed out after 200ms');
+    });
+});
+
+describe('AcpSDKService unsupported operations and transform', () => {
+    it('reports rewind, compact, fork and steer as unsupported', async () => {
+        const svc = service();
+        await expect(svc.rewindSession('s', 'e')).rejects.toBeInstanceOf(RewindUnsupportedError);
+        await expect(svc.compactSession('s')).rejects.toBeInstanceOf(CompactUnsupportedError);
+        await expect(svc.forkSession('s')).rejects.toThrow('not supported');
+        await expect(svc.steerSession('s', 'x')).resolves.toBe(false);
+    });
+
+    it('transform runs one isolated turn', async () => {
+        const result = await service().transform('rewrite me');
+        expect(result).toMatchObject({ success: true, text: 'Echo: rewrite me' });
+    });
+
+    it('transform denies permissions by default', async () => {
+        const result = await service().transform('PERMISSION');
+        expect(result.text).toBe('permission:no');
+    });
+
+    it('refuses work after dispose', async () => {
+        const svc = service();
+        svc.dispose();
+        expect((await svc.sendMessage({ prompt: 'hi' })).success).toBe(false);
+        expect((await svc.isAvailable()).available).toBe(false);
+    });
+});
