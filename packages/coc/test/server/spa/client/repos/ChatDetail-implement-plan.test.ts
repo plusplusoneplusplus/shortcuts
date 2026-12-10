@@ -18,6 +18,9 @@ const CHAT_DETAIL_SOURCE = resolve(
 );
 
 const source = readFileSync(CHAT_DETAIL_SOURCE, 'utf-8');
+// Implementation-run state and plan detection live in hooks ChatDetail calls.
+const runsSource = readFileSync(resolve(CHAT_DETAIL_SOURCE, '../hooks/useImplementationRuns.ts'), 'utf-8');
+const planArtifactsSource = readFileSync(resolve(CHAT_DETAIL_SOURCE, '../hooks/useDetectedPlanArtifacts.ts'), 'utf-8');
 
 describe('ChatDetail implement-plan handoff', () => {
     it('imports ImplementPlanCard from the chat features folder', () => {
@@ -25,7 +28,8 @@ describe('ChatDetail implement-plan handoff', () => {
     });
 
     it('imports ImplementationRecord and ExistingRun types', () => {
-        expect(source).toContain("import type { ImplementationRecord, ExistingRun, RunLiveStatus } from './ImplementPlanCard'");
+        expect(runsSource).toContain("import type { ImplementationRecord, ExistingRun, RunLiveStatus } from '../ImplementPlanCard'");
+        expect(source).toContain('const resolvedRuns = useImplementationRuns(');
     });
 
     it('gates rendering on terminal status, not busy, Ask mode, and a known plan path', () => {
@@ -66,9 +70,12 @@ describe('ChatDetail implement-plan handoff', () => {
 
     it('derives switchable plans from the explicit task path, not persisted plan metadata', () => {
         expect(source).toContain('const explicitPlanPath =');
-        expect(source).toContain('resolveSwitchablePlanFiles({');
-        expect(source).toContain('explicitPlanPath,');
-        expect(source).not.toContain('() => (planPath || effectivePlanCanvasId ? [] : detectedPlanFiles)');
+        expect(source).toMatch(/useDetectedPlanArtifacts\(\{[^}]*explicitPlanPath[^}]*\}\)/);
+        expect(planArtifactsSource).toContain('resolveSwitchablePlanFiles({');
+        expect(planArtifactsSource).toContain('explicitPlanPath,');
+        for (const text of [source, planArtifactsSource]) {
+            expect(text).not.toContain('() => (planPath || effectivePlanCanvasId ? [] : detectedPlanFiles)');
+        }
     });
 
     it('navigates by dispatching SELECT_QUEUE_TASK in the onImplemented handler', () => {
@@ -106,18 +113,18 @@ describe('ChatDetail implement-plan handoff', () => {
     });
 
     it('resolves remote run status via the target-routed client', () => {
-        expect(source).toContain('getCocClientForWorkspace');
-        expect(source).toMatch(/run\.isRemoteTarget\s*\?\s*getCocClientForWorkspace\(run\.targetWorkspaceId\)/);
+        expect(runsSource).toContain('getCocClientForWorkspace');
+        expect(runsSource).toMatch(/run\.isRemoteTarget\s*\?\s*getCocClientForWorkspace\(run\.targetWorkspaceId\)/);
     });
 
     it('reads run and source process headers without downloading conversations', () => {
         // Status and PR sync need only status/metadata; a long chat can be tens of MB.
-        const runReads = source.match(/runClient\.processes\.get\([^)]*\)/g) ?? [];
+        const runReads = runsSource.match(/runClient\.processes\.get\([^)]*\)/g) ?? [];
         expect(runReads).toHaveLength(2);
-        for (const call of [...runReads, ...(source.match(/client\.processes\.get\(processId[^)]*\)/g) ?? [])]) {
+        for (const call of [...runReads, ...(runsSource.match(/client\.processes\.get\(processId[^)]*\)/g) ?? [])]) {
             expect(call).toContain("{ exclude: 'conversation' }");
         }
-        expect(source).toContain("await client.processes.get(processId, { exclude: 'conversation' })");
+        expect(runsSource).toContain("await client.processes.get(processId, { exclude: 'conversation' })");
     });
 
     it('passes sourceProcessId and sourceMetadata for persistence', () => {
@@ -155,13 +162,8 @@ describe('ChatDetail implement-plan handoff', () => {
     });
 
     it('planChatBusy is derived right after isTerminal', () => {
-        const terminalIdx = source.indexOf('const isTerminal =');
-        const busyIdx = source.indexOf('const planChatBusy =');
-        expect(terminalIdx).toBeGreaterThan(-1);
-        expect(busyIdx).toBeGreaterThan(terminalIdx);
-        // Should be within a few lines (no large gap)
-        const between = source.slice(terminalIdx, busyIdx);
-        expect(between.split('\n').length).toBeLessThanOrEqual(3);
+        // isTerminal comes from deriveFollowUpAvailability; planChatBusy follows that call directly.
+        expect(source).toMatch(/\bisTerminal\b[^}]*\}\s*=\s*deriveFollowUpAvailability\(\{[\s\S]*?\}\);\n\s*const planChatBusy =/);
     });
 
     // Regression: a remote report's plan path used to be enqueued on the LOCAL
@@ -191,8 +193,8 @@ describe('ChatDetail implement-plan handoff', () => {
     });
 
     it('resolves implementation runs from task metadata', () => {
-        expect(source).toContain('rawImplementations');
-        expect(source).toContain('task?.metadata?.implementations');
+        expect(runsSource).toContain('rawImplementations');
+        expect(runsSource).toContain('task?.metadata?.implementations');
         expect(source).toContain('resolvedRuns');
     });
 });
