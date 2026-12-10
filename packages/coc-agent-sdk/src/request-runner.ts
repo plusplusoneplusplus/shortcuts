@@ -37,6 +37,7 @@ import {
 import { StreamingSession, StreamingResult } from './streaming-session';
 import { createMidTurnUsageThrottle } from './mid-turn-usage';
 import { captureCopilotToolInventory } from './copilot-tool-inventory';
+import { registerCopilotCocTools, isCocToolPermissionRequest, type CopilotCocTools } from './copilot-coc-tools';
 import type { TransformOptions, TransformResult } from './sdk-service-interface';
 import { SessionManager } from './session-manager';
 import { isStreamDestroyedError } from './stream-error-guard';
@@ -193,6 +194,7 @@ export class RequestRunner {
         // When the caller provides a pre-created client we reuse it and must
         // NOT stop it in the finally block — the caller owns its lifecycle.
         const clientOwned = !options.client;
+        let cocTools: CopilotCocTools | undefined;
 
         try {
             throwIfAborted();
@@ -237,9 +239,11 @@ export class RequestRunner {
                             }
                         }
                     };
-                    const handlerResult = options.readOnlyDirectories?.length
-                        && (request as PermissionRequest & { requestSandboxBypass?: boolean }).requestSandboxBypass
-                        ? { kind: 'reject' as const }
+                    const sandboxBypass = !!options.readOnlyDirectories?.length
+                        && !!(request as PermissionRequest & { requestSandboxBypass?: boolean }).requestSandboxBypass;
+                    // CoC's own bridged tools run without a prompt, as native tools did.
+                    const handlerResult = isCocToolPermissionRequest(request) ? { kind: 'approve-once' as const }
+                        : sandboxBypass ? { kind: 'reject' as const }
                         : effectiveHandler(request, invocation);
                     if (handlerResult && typeof (handlerResult as Promise<PermissionRequestResult>).then === 'function') {
                         return (handlerResult as Promise<PermissionRequestResult>).then(r => {
@@ -258,7 +262,6 @@ export class RequestRunner {
 
             if (options.model && !switchModelAfterSessionCreate) sessionOptions.model = options.model;
             if (options.streaming) sessionOptions.streaming = options.streaming;
-            if (options.tools) sessionOptions.tools = options.tools;
             if (options.systemMessage) sessionOptions.systemMessage = options.systemMessage;
             if (options.reasoningEffort && !switchModelAfterSessionCreate) sessionOptions.reasoningEffort = options.reasoningEffort;
             if (options.contextTier && !switchModelAfterSessionCreate) sessionOptions.contextTier = options.contextTier;
@@ -299,6 +302,18 @@ export class RequestRunner {
                     sessionOptions.mcpServers = {};
                     aiLog.debug('MCP servers explicitly disabled');
                 }
+            }
+
+            // CoC's own LLM tools reach Copilot over MCP, like every other provider.
+            if (options.tools?.length) {
+                cocTools = await registerCopilotCocTools(options.tools, { sessionId: options.sessionId, excludedTools: options.excludedTools });
+            }
+            if (cocTools) {
+                sessionOptions.mcpServers = { ...(sessionOptions.mcpServers ?? {}), ...cocTools.mcpServers };
+                if (cocTools.excludedTools.length) {
+                    sessionOptions.excludedTools = [...((sessionOptions.excludedTools as string[] | undefined) ?? []), ...cocTools.excludedTools];
+                }
+                throwIfAborted();
             }
 
             const sessionOptionsForLog = Object.fromEntries(
@@ -497,7 +512,7 @@ export class RequestRunner {
             this.sessionManager.track(session);
 
             if (options.onToolInventory) {
-                const inventory = await captureCopilotToolInventory(session, options.tools ?? [], options.signal);
+                const inventory = await captureCopilotToolInventory(session, options.signal);
                 throwIfAborted();
                 await options.onToolInventory(inventory);
                 throwIfAborted();
@@ -578,6 +593,7 @@ export class RequestRunner {
             } else if (client && clientOwned) {
                 try { await client.stop(); } catch { /* ignore */ }
             }
+            cocTools?.cleanup();
         }
     }
 

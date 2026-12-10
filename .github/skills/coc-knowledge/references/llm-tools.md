@@ -944,7 +944,7 @@ source-location directive. Disabling a tool drops its whole tagged block with it
 ## Provider Parity (Copilot / Codex / Claude)
 
 The assembled `Tool<any>[]` bundle is passed to every provider via `SendMessageOptions.tools`.
-Copilot consumes it natively; Codex and Claude consume the **same already-filtered array**
+Every provider (Copilot, Codex, Claude, OpenCode, ACP agents) consumes the **same already-filtered array**
 through `coc-agent-sdk`'s provider-neutral MCP bridge (`CocToolRuntime` + `CocToolBridgeServer`
 + the `coc-llm-tools-mcp` stdio bridge). The runtime calls the same in-process handler
 closures, so workspace/process context and `ask_user` blocking survive the bridge. Providers

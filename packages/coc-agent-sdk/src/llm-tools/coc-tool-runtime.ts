@@ -1,10 +1,10 @@
 /**
  * CocToolRuntime — provider-neutral CoC LLM-tool runtime.
  *
- * Adapts the existing Copilot SDK-native `Tool<any>[]` bundle (assembled by
- * `buildChatToolBundle()` / `applyLlmToolPreferences()` in the coc package) into
- * a provider-neutral internal shape so the same tools can be exposed to Codex
- * and Claude through MCP, not just to Copilot through native `SendMessageOptions.tools`.
+ * Adapts the `Tool<any>[]` bundle (assembled by `buildChatToolBundle()` /
+ * `applyLlmToolPreferences()` in the coc package) into a provider-neutral shape
+ * so every provider (Copilot, Claude, Codex, OpenCode, ACP agents) gets the
+ * same tools through the `coc_llm_tools` MCP bridge.
  *
  * Design constraints (mirrors the CoC LLM-tool invariants):
  * - **Per-invocation:** Construct one runtime per AI call from that call's
@@ -19,8 +19,9 @@
  *   `applyLlmToolPreferences()`, so `listTools()` reflecting the input array is
  *   equivalent to "only enabled tools are exposed".
  * - **No event emission here:** Tool lifecycle events (`onToolEvent`) are
- *   emitted by each provider from its own message stream (Copilot natively,
- *   Codex from `mcp_tool_call` items, Claude from `tool_use` blocks). The
+ *   emitted by each provider from its own message stream (Copilot from
+ *   `tool.execution_*` events, Codex from `mcp_tool_call` items, Claude from
+ *   `tool_use` blocks). The
  *   runtime only *executes* handlers, so wiring it into a provider does not
  *   double-emit timeline/capture events.
  */

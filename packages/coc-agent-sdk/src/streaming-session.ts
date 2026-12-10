@@ -29,6 +29,7 @@ import { StreamingStateMachine, StreamingState } from './streaming-state-machine
 import { SessionTimerManager } from './session-timer-manager';
 import { SessionTelemetry } from './session-telemetry';
 import { createAnswerFallback } from './answer-fallback';
+import { bareCocLlmToolName } from './llm-tools/mcp-config';
 import type { CapturedToolExecutionResult } from './tool-result-images';
 
 // Re-export for backward compatibility
@@ -108,6 +109,8 @@ export interface ISessionEvent {
         // Tool execution (tool.execution_start / tool.execution_complete)
         toolCallId?: string;
         toolName?: string;
+        mcpServerName?: string;
+        mcpToolName?: string;
         arguments?: unknown;
         parentToolCallId?: string;
         success?: boolean;
@@ -126,7 +129,7 @@ export interface ISessionEvent {
         previous_mode?: string;
         new_mode?: string;
         // Assistant message tool requests
-        toolRequests?: Array<{ toolCallId: string; name: string; arguments?: unknown }>;
+        toolRequests?: Array<{ toolCallId: string; name: string; mcpServerName?: string; mcpToolName?: string; arguments?: unknown }>;
         // Abort reason
         reason?: string;
     };
@@ -498,7 +501,7 @@ export class StreamingSession {
             if (messageContent.trim()) this.answerFallback.onText();
             if (event.data?.reasoningText) this.answerFallback.onThinking(event.data.reasoningText);
             for (const request of event.data?.toolRequests ?? []) {
-                const recovered = this.answerFallback.onToolUse(request.name);
+                const recovered = this.answerFallback.onToolUse(bareCocLlmToolName(request.name, request.mcpServerName, request.mcpToolName));
                 if (recovered) {
                     this.timers.resetIdleTimer();
                 }
@@ -631,11 +634,14 @@ export class StreamingSession {
         const truncatedArgs = event.data?.arguments
             ? JSON.stringify(event.data.arguments).substring(0, 200)
             : undefined;
-        this.sessionLog.debug({ toolName: event.data?.toolName, toolCallId: event.data?.toolCallId, args: truncatedArgs }, 'Tool execution started');
+        const toolName = event.data?.toolName
+            ? bareCocLlmToolName(event.data.toolName, event.data.mcpServerName, event.data.mcpToolName)
+            : undefined;
+        this.sessionLog.debug({ toolName, toolCallId: event.data?.toolCallId, args: truncatedArgs }, 'Tool execution started');
 
         const { event: toolEvent } = this.telemetry.recordToolStart({
             toolCallId:       event.data?.toolCallId,
-            toolName:         event.data?.toolName,
+            toolName,
             parentToolCallId: event.data?.parentToolCallId,
             arguments:        event.data?.arguments,
         });

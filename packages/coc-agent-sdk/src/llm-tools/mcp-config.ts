@@ -102,3 +102,13 @@ export function buildCocLlmToolsMcpConfig(options: {
         ...(options.enabledTools?.length ? { enabled_tools: options.enabledTools } : {}),
     };
 }
+
+/**
+ * Model-facing name of a tool event, with CoC's own bridged tools reported by
+ * their bare CoC name. Providers that tag MCP tools with their server
+ * (`mcpServerName` + `mcpToolName`, as Copilot does) are mapped here so CoC
+ * tools keep one name across providers. Other tools keep `name` unchanged.
+ */
+export function bareCocLlmToolName(name: string, mcpServerName?: string, mcpToolName?: string): string {
+    return mcpServerName === COC_LLM_TOOLS_MCP_SERVER_NAME && mcpToolName ? mcpToolName : name;
+}
