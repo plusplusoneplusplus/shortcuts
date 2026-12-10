@@ -17,6 +17,9 @@ import {
     DevTunnelHostState,
     computeBackoffMs,
     createDevTunnelHostManager,
+    parseDevTunnelHostConnections,
+    probeDevTunnelHostConnections,
+    resolveLivenessIntervalMs,
     deriveDevTunnelPublicUrl,
     devTunnelUrlMatchesPort,
     parseDevTunnelCluster,
@@ -107,6 +110,15 @@ class TimerHarness {
         return [...this.timers.values()].map((t) => t.ms);
     }
 
+    /** Fire the single pending timer with delay `ms`. */
+    fire(ms: number): void {
+        const matches = [...this.timers.entries()].filter(([, t]) => t.ms === ms);
+        expect(matches.length).toBe(1);
+        const [id, { fn }] = matches[0];
+        this.timers.delete(id);
+        fn();
+    }
+
     /** Assert exactly one pending timer and fire it, returning its delay ms. */
     fireOnly(): number {
         const entries = [...this.timers.entries()];
@@ -151,6 +163,7 @@ function makeManager(overrides: Partial<Parameters<typeof createDevTunnelHostMan
         onStateChange: (s) => states.push(s),
         onFailureNotification: (e) => notifications.push({ category: e.category, message: e.message }),
         log: () => {},
+        random: () => 0.5, // no jitter, so delays are exact
         ...overrides,
     });
     return { manager, procs, last, timers, states, notifications };
@@ -320,8 +333,11 @@ describe('computeBackoffMs', () => {
         expect(computeBackoffMs(1)).toBe(4_000);
         expect(computeBackoffMs(2)).toBe(8_000);
         expect(computeBackoffMs(3)).toBe(16_000);
-        expect(computeBackoffMs(4)).toBe(30_000);
-        expect(computeBackoffMs(10)).toBe(30_000);
+        expect(computeBackoffMs(4)).toBe(32_000);
+        expect(computeBackoffMs(5)).toBe(64_000);
+        expect(computeBackoffMs(6)).toBe(120_000);
+        expect(computeBackoffMs(10)).toBe(120_000);
+        expect(computeBackoffMs(1e9)).toBe(120_000);
     });
 });
 
@@ -422,18 +438,18 @@ describe('DevTunnelHostManager reconnect', () => {
         expect(h.manager.state.status).toBe('failed');
         expect(h.manager.state.error?.category).toBe('unexpected-exit');
 
-        // Escalating backoff on repeated exit-before-URL: 2s, 4s, 8s, 16s, cap 30s.
+        // Escalating backoff on repeated exit-before-URL: 2s … 64s, cap 120s.
         const delays: number[] = [];
-        for (const _ of [0, 1, 2, 3, 4]) {
+        for (const _ of [0, 1, 2, 3, 4, 5, 6]) {
             delays.push(h.timers.fireOnly()); // fire the pending backoff timer
             await flush(); // let the reconnect attempt spawn a new child
             h.last().exit(1); // it dies before publishing a URL
         }
-        expect(delays).toEqual([2_000, 4_000, 8_000, 16_000, 30_000]);
+        expect(delays).toEqual([2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 120_000]);
 
         // A successful reconnect resets the backoff.
         const delayAfterCap = h.timers.fireOnly();
-        expect(delayAfterCap).toBe(30_000);
+        expect(delayAfterCap).toBe(120_000);
         await flush();
         h.last().emit(urlFor(PORT));
         await flush();
@@ -555,6 +571,47 @@ describe('DevTunnelHostManager failure UX (AC-04 seam)', () => {
         await h.manager.start({ tunnelId: TUNNEL, port: PORT }, { trigger: 'launch' });
         expect(h.notifications).toHaveLength(1);
         expect(h.notifications[0].category).toBe('unauthenticated');
+    });
+
+    it('a launch failure keeps retrying with backoff and recovers when the cause clears', async () => {
+        let bindingOk = false;
+        const h = makeManager({
+            ensureBinding: async () =>
+                bindingOk ? { ok: true, port: PORT } : { ok: false, category: 'reconcile-failed', message: 'offline' },
+        });
+        await h.manager.start({ tunnelId: TUNNEL, port: PORT }, { trigger: 'launch' });
+        expect(h.manager.state.status).toBe('failed');
+        expect(h.timers.pending()).toEqual([2_000]);
+
+        // Still offline: escalates quietly, no second notification.
+        h.timers.fireOnly();
+        await flush();
+        expect(h.timers.pending()).toEqual([4_000]);
+        expect(h.notifications).toHaveLength(1);
+
+        // Network back: the next retry spawns a host and goes Online.
+        bindingOk = true;
+        h.timers.fireOnly();
+        await flush();
+        expect(h.procs).toHaveLength(1);
+        h.last().emit(urlFor(PORT));
+        await flush();
+        expect(h.manager.state.status).toBe('online');
+        expect(h.notifications).toHaveLength(1);
+    });
+
+    it('a manual Start failure does not schedule a retry', async () => {
+        const h = makeManager({ ensureBinding: failBinding('reconcile-failed') });
+        await h.manager.start({ tunnelId: TUNNEL, port: PORT });
+        expect(h.timers.pending()).toEqual([]);
+    });
+
+    it('Stop cancels a pending launch-failure retry', async () => {
+        const h = makeManager({ ensureBinding: failBinding('reconcile-failed') });
+        await h.manager.start({ tunnelId: TUNNEL, port: PORT }, { trigger: 'launch' });
+        expect(h.timers.pending()).toEqual([2_000]);
+        await h.manager.stop();
+        expect(h.timers.pending()).toEqual([]);
     });
 
     it('recovery to Online clears the stale error from the state', async () => {
@@ -712,5 +769,216 @@ describe('DevTunnelHostManager periodic restart', () => {
         await h.manager.start({ tunnelId: TUNNEL, port: PORT });
         expect(h.procs).toHaveLength(1);
         expect(h.timers.pending()).toEqual([RESTART_INTERVAL_MS]);
+    });
+});
+
+describe('computeBackoffMs jitter', () => {
+    it('spreads each delay by ±20% and never exceeds the cap', () => {
+        expect(computeBackoffMs(0, 0)).toBe(1_600);
+        expect(computeBackoffMs(0, 1)).toBe(2_400);
+        expect(computeBackoffMs(3, 0)).toBe(12_800);
+        expect(computeBackoffMs(10, 0)).toBe(96_000);
+        expect(computeBackoffMs(10, 1)).toBe(120_000);
+    });
+
+    it('treats an out-of-range sample as the midpoint/edges', () => {
+        expect(computeBackoffMs(0, Number.NaN)).toBe(2_000);
+        expect(computeBackoffMs(0, -3)).toBe(1_600);
+        expect(computeBackoffMs(0, 7)).toBe(2_400);
+    });
+
+    it('the manager applies its jitter sample to scheduled reconnects', async () => {
+        const h = makeManager({ random: () => 0 });
+        const proc0 = await bringOnline(h);
+        proc0.exit(1);
+        expect(h.timers.pending()).toEqual([1_600]);
+    });
+});
+
+describe('resolveLivenessIntervalMs', () => {
+    it('defaults to 60s and honours a positive-integer seconds override', () => {
+        expect(resolveLivenessIntervalMs({})).toBe(60_000);
+        expect(resolveLivenessIntervalMs({ COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC: '15' })).toBe(15_000);
+        expect(resolveLivenessIntervalMs({ COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC: '0' })).toBe(60_000);
+        expect(resolveLivenessIntervalMs({ COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC: 'x' })).toBe(60_000);
+    });
+});
+
+describe('parseDevTunnelHostConnections', () => {
+    it('reads the text-table row', () => {
+        const out = ['Tunnel ID             : box-coc.usw2', 'Host connections      : 1', 'Client connections    : 0'].join('\n');
+        expect(parseDevTunnelHostConnections(out)).toBe(1);
+        expect(parseDevTunnelHostConnections('Host connections : 0')).toBe(0);
+    });
+
+    it('reads a JSON count field', () => {
+        expect(parseDevTunnelHostConnections('{"hostConnections": 2}')).toBe(2);
+        expect(parseDevTunnelHostConnections('{"status":{"hostConnectionCount":0}}')).toBe(0);
+    });
+
+    it('returns undefined when no count is reported', () => {
+        expect(parseDevTunnelHostConnections('Client connections : 3')).toBeUndefined();
+        expect(parseDevTunnelHostConnections('')).toBeUndefined();
+    });
+});
+
+describe('probeDevTunnelHostConnections', () => {
+    it('runs `devtunnel show <id>` and parses the host count', async () => {
+        const calls: string[][] = [];
+        const count = await probeDevTunnelHostConnections('/opt/devtunnel', TUNNEL, async (_cli, args) => {
+            calls.push(args);
+            return { exitCode: 0, stdout: 'Host connections : 1\n', stderr: '' };
+        });
+        expect(calls).toEqual([['show', TUNNEL]]);
+        expect(count).toBe(1);
+    });
+
+    it('returns undefined on a failed, unspawnable, or throwing CLI', async () => {
+        expect(
+            await probeDevTunnelHostConnections('x', TUNNEL, async () => ({ exitCode: 1, stdout: 'Host connections : 0', stderr: '' })),
+        ).toBeUndefined();
+        expect(
+            await probeDevTunnelHostConnections('x', TUNNEL, async () => ({
+                exitCode: -1, stdout: '', stderr: '', spawnError: Object.assign(new Error('nope'), { code: 'ENOENT' }),
+            })),
+        ).toBeUndefined();
+        expect(await probeDevTunnelHostConnections('x', TUNNEL, async () => { throw new Error('boom'); })).toBeUndefined();
+    });
+});
+
+describe('DevTunnelHostManager liveness', () => {
+    const LIVENESS_MS = 10_000;
+
+    /** Fire the pending liveness timer (identified by its delay) and let the probe settle. */
+    async function fireLiveness(h: Harness): Promise<void> {
+        expect(h.timers.pending()).toContain(LIVENESS_MS);
+        h.timers.fire(LIVENESS_MS);
+        await flush();
+    }
+
+    function withProbe(answers: Array<number | undefined | Error>) {
+        const calls: Array<{ cliPath: string; tunnelId: string }> = [];
+        const probeHostConnections = async (opts: { cliPath: string; tunnelId: string }) => {
+            calls.push(opts);
+            const next = answers.shift();
+            if (next instanceof Error) {
+                throw next;
+            }
+            return next;
+        };
+        return { calls, probeHostConnections };
+    }
+
+    it('does not probe when no probe is configured', async () => {
+        const h = makeManager({ livenessIntervalMs: LIVENESS_MS });
+        await bringOnline(h);
+        expect(h.timers.pending()).toEqual([RESTART_INTERVAL_MS]);
+    });
+
+    it('keeps probing while hosts are connected', async () => {
+        const probe = withProbe([1, 1, 1]);
+        const h = makeManager({ livenessIntervalMs: LIVENESS_MS, probeHostConnections: probe.probeHostConnections });
+        const proc = await bringOnline(h);
+        for (const _ of [0, 1, 2]) {
+            await fireLiveness(h);
+        }
+        expect(probe.calls).toEqual([
+            { cliPath: '/opt/devtunnel', tunnelId: TUNNEL },
+            { cliPath: '/opt/devtunnel', tunnelId: TUNNEL },
+            { cliPath: '/opt/devtunnel', tunnelId: TUNNEL },
+        ]);
+        expect(proc.killed).toBe(false);
+        expect(h.manager.state.status).toBe('online');
+        expect(h.timers.pending().sort()).toEqual([LIVENESS_MS, RESTART_INTERVAL_MS].sort());
+    });
+
+    it('reconnects after two consecutive zero-host probes and notifies once', async () => {
+        const probe = withProbe([0, 0]);
+        const h = makeManager({ livenessIntervalMs: LIVENESS_MS, probeHostConnections: probe.probeHostConnections });
+        const proc0 = await bringOnline(h);
+
+        await fireLiveness(h); // first miss: still online
+        expect(proc0.killed).toBe(false);
+        expect(h.manager.state.status).toBe('online');
+
+        await fireLiveness(h); // second miss: drop detected
+        expect(proc0.killed).toBe(true);
+        expect(h.manager.state.status).toBe('failed');
+        expect(h.manager.state.error?.category).toBe('host-disconnected');
+        expect(h.notifications).toEqual([
+            { category: 'host-disconnected', message: 'The dev tunnel host lost its connection to the Dev Tunnels service.' },
+        ]);
+        // Only the reconnect backoff remains: restart and liveness clocks are gone.
+        expect(h.timers.pending()).toEqual([2_000]);
+
+        // The killed child's late exit is stale and must not open a second episode.
+        proc0.exit(1);
+        expect(h.timers.pending()).toEqual([2_000]);
+
+        // Reconnect succeeds → Online again with a fresh liveness clock.
+        h.timers.fire(2_000);
+        await flush();
+        expect(h.procs).toHaveLength(2);
+        h.last().emit(urlFor(PORT));
+        await flush();
+        expect(h.manager.state.status).toBe('online');
+        expect(h.timers.pending()).toContain(LIVENESS_MS);
+        expect(h.notifications).toHaveLength(1);
+    });
+
+    it('a healthy probe between misses resets the count', async () => {
+        const probe = withProbe([0, 1, 0, 1]);
+        const h = makeManager({ livenessIntervalMs: LIVENESS_MS, probeHostConnections: probe.probeHostConnections });
+        const proc = await bringOnline(h);
+        for (const _ of [0, 1, 2, 3]) {
+            await fireLiveness(h);
+        }
+        expect(proc.killed).toBe(false);
+        expect(h.manager.state.status).toBe('online');
+    });
+
+    it('unknown or failing probes never count as a miss', async () => {
+        const probe = withProbe([undefined, new Error('cli flaked'), undefined, 0]);
+        const h = makeManager({ livenessIntervalMs: LIVENESS_MS, probeHostConnections: probe.probeHostConnections });
+        const proc = await bringOnline(h);
+        for (const _ of [0, 1, 2, 3]) {
+            await fireLiveness(h);
+        }
+        expect(proc.killed).toBe(false);
+        expect(h.manager.state.status).toBe('online');
+    });
+
+    it('ignores a probe answer that lands after Stop', async () => {
+        let release: (n: number) => void = () => {};
+        const h = makeManager({
+            livenessIntervalMs: LIVENESS_MS,
+            probeHostConnections: () => new Promise<number>((resolve) => { release = resolve; }),
+        });
+        await bringOnline(h);
+        h.timers.fire(LIVENESS_MS);
+        await h.manager.stop();
+        release(0);
+        await flush();
+        expect(h.manager.state.status).toBe('off');
+        expect(h.timers.pending()).toEqual([]);
+        expect(h.procs).toHaveLength(1);
+    });
+
+    it('the liveness clock stops on an unexpected exit, stop, and periodic restart', async () => {
+        const probe = withProbe([]);
+        const exited = makeManager({ livenessIntervalMs: LIVENESS_MS, probeHostConnections: probe.probeHostConnections });
+        (await bringOnline(exited)).exit(1);
+        expect(exited.timers.pending()).toEqual([2_000]);
+
+        const stopped = makeManager({ livenessIntervalMs: LIVENESS_MS, probeHostConnections: probe.probeHostConnections });
+        await bringOnline(stopped);
+        await stopped.manager.stop();
+        expect(stopped.timers.pending()).toEqual([]);
+
+        const restarted = makeManager({ livenessIntervalMs: LIVENESS_MS, probeHostConnections: probe.probeHostConnections });
+        await bringOnline(restarted);
+        restarted.timers.fire(RESTART_INTERVAL_MS);
+        await flush();
+        expect(restarted.timers.pending()).toEqual([URL_TIMEOUT_MS]);
     });
 });
