@@ -1010,7 +1010,6 @@ features default off.
 | `workItems.sync.enabled` | — | Usable sync UI only when `workItems.hierarchy.enabled` is also true |
 | `pullRequests.autoClassifyTeam` | `pullRequestsAutoClassifyTeamEnabled` | off |
 | `features.gitWorktreeExecution` | `isGitWorktreeExecutionEnabled()` | off |
-| `features.sessionContextAttachments` | `sessionContextAttachmentsEnabled` | off |
 | `features.explorerEditorTabs` | `isExplorerEditorTabsEnabled()` | on |
 | `features.schedulerDelayHint` | `isSchedulerDelayHintEnabled()` | on |
 | `features.htmlPageTab` | `htmlPageTabEnabled` | on |
@@ -1457,7 +1456,7 @@ Remote-target dialogs additionally fetch the selected server's `/config/runtime`
 `gitWorktreeExecutionEnabled` as a **per-target capability signal**, since the local flag
 says nothing about a remote host.
 
-`features.sessionContextAttachments` turns same-workspace chat rows, process cards,
+Session-context attachments turn same-workspace chat rows, process cards,
 queue/history rows, process search results, Ralph session group rows, Work Item
 rows/cards, Git commit rows, branch-range headers, and PR rows into copy-drag sources with
 pointer-only MIME payloads, and makes the desktop repo-header Ask / Queue Task buttons

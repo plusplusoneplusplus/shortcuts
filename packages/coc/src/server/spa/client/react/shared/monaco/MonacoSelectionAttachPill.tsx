@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { editor as MonacoEditor, Selection } from 'monaco-editor';
 import { attachSelectionToChat } from '../../features/chat/activeChatAttach';
 import type { SessionContextAttachmentDragPayload } from '../../features/chat/sessionContextDrag';
-import { isSessionContextAttachmentsEnabled } from '../../utils/config';
 import { SELECTION_ACTION_BUTTON_CLASS, SelectionActionsGroup } from '../SelectionActionsGroup';
 
 export interface MonacoSelectionAttachPillProps {
@@ -56,7 +55,7 @@ export function MonacoSelectionAttachPill({ editor, workspaceId, destinationId =
     const [size, setSize] = useState({ width: 0, height: 0 });
     const [position, setPosition] = useState<{ left: number; top: number; maxWidth: number } | null>(null);
     const dismissRef = useRef<() => void>(() => {});
-    const enabled = isSessionContextAttachmentsEnabled() && !!buildPayload;
+    const enabled = !!buildPayload;
     const visible = !!position;
     useLayoutEffect(() => {
         const node = actionsRef.current;

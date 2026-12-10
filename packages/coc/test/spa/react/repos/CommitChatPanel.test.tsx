@@ -508,18 +508,4 @@ describe('CommitChatPlacementFrame chat drop wiring', () => {
         expect(screen.getByTestId('commit-chat-drop-rejection')).toBeTruthy();
     });
 
-    it('offers no drop target when session-context drag is disabled', async () => {
-        setFlag(false);
-        const lens = await renderFrame();
-
-        await act(async () => {
-            fireEvent.dragOver(lens, { dataTransfer: sessionDataTransfer() });
-        });
-        expect(screen.queryByTestId('commit-chat-drop-overlay')).toBeNull();
-
-        await act(async () => {
-            fireEvent.drop(lens, { dataTransfer: sessionDataTransfer() });
-        });
-        expect(mockBindExistingChat).not.toHaveBeenCalled();
-    });
 });

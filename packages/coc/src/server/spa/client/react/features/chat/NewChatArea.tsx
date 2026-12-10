@@ -57,7 +57,7 @@ import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { appendDictation } from './voice/wav-encoder';
 import { useComposerWordHintEnabled } from '../../hooks/feature-flags/useComposerWordHintEnabled';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
-import { isRalphEnabled, isRalphMultiAgentGrillEnabled, isForEachEnabled, isMapReduceEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, isSessionContextAttachmentsEnabled, getDefaultChatStyle } from '../../utils/config';
+import { isRalphEnabled, isRalphMultiAgentGrillEnabled, isForEachEnabled, isMapReduceEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
 import type { EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { EffortTierSelector } from './EffortTierSelector';
@@ -435,8 +435,7 @@ export function InitialChatComposer({
     // AC-04: receive desktop-shell screenshot pushes into this composer's draft.
     useDesktopScreenshotAttach(addScreenshotDataUrl);
     const attachedContext = useAttachedContext();
-    const sessionContextAttachmentsEnabled = isSessionContextAttachmentsEnabled();
-    const canRetrieveConversations = useConversationRetrievalCapability(workspaceId, sessionContextAttachmentsEnabled);
+    const canRetrieveConversations = useConversationRetrievalCapability(workspaceId);
     const composerWidth = useContainerWidth(composerRootRef);
     // Responsive layout compacts as soon as the composer is no longer `wide`
     // (<700px): the full chip row (provider · mode · model/effort · tools ·
@@ -1027,7 +1026,6 @@ export function InitialChatComposer({
             }
         }
         const sessionContextSendError = validateSessionContextAttachmentsForSend({
-            featureEnabled: sessionContextAttachmentsEnabled,
             activeWorkspaceId: workspaceId,
             activeRoutingRef: commitContextOwner,
             currentProcessId: null,
@@ -1195,7 +1193,6 @@ export function InitialChatComposer({
     function getUnsupportedSessionContextDropError(): string {
         const validation = validateSessionContextDrop({
             payload: null,
-            featureEnabled: sessionContextAttachmentsEnabled,
             activeWorkspaceId: workspaceId,
             activeRoutingRef: commitContextOwner,
             currentProcessId: null,
@@ -1210,7 +1207,7 @@ export function InitialChatComposer({
         // of the session-context attachments flag.
         if (!dataTransferHasFilePath(e.dataTransfer)
             && !dataTransferHasOsFileDrag(e.dataTransfer)
-            && (!sessionContextAttachmentsEnabled || !dataTransferHasSessionContext(e.dataTransfer))) return;
+            && !dataTransferHasSessionContext(e.dataTransfer)) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
         sessionContextDragDepthRef.current += 1;
@@ -1222,7 +1219,7 @@ export function InitialChatComposer({
         // of the session-context attachments flag.
         if (!dataTransferHasFilePath(e.dataTransfer)
             && !dataTransferHasOsFileDrag(e.dataTransfer)
-            && (!sessionContextAttachmentsEnabled || !dataTransferHasSessionContext(e.dataTransfer))) return;
+            && !dataTransferHasSessionContext(e.dataTransfer)) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
         setSessionContextDragActive(true);
@@ -1233,7 +1230,7 @@ export function InitialChatComposer({
         // of the session-context attachments flag.
         if (!dataTransferHasFilePath(e.dataTransfer)
             && !dataTransferHasOsFileDrag(e.dataTransfer)
-            && (!sessionContextAttachmentsEnabled || !dataTransferHasSessionContext(e.dataTransfer))) return;
+            && !dataTransferHasSessionContext(e.dataTransfer)) return;
         sessionContextDragDepthRef.current = Math.max(0, sessionContextDragDepthRef.current - 1);
         if (sessionContextDragDepthRef.current === 0) {
             setSessionContextDragActive(false);
@@ -1278,7 +1275,6 @@ export function InitialChatComposer({
 
     function handleSessionContextDrop(e: React.DragEvent<HTMLElement>) {
         if (handleFilePathDrop(e)) return;
-        if (!sessionContextAttachmentsEnabled) return;
         if (!dataTransferHasSessionContext(e.dataTransfer)) {
             if (dataTransferHasAnyData(e.dataTransfer)) {
                 e.preventDefault();
@@ -1291,7 +1287,6 @@ export function InitialChatComposer({
         resetSessionContextDragState();
         const validation = validateSessionContextDrop({
             payload: readSessionContextDropPayload(e.dataTransfer),
-            featureEnabled: sessionContextAttachmentsEnabled,
             activeWorkspaceId: workspaceId,
             activeRoutingRef: commitContextOwner,
             currentProcessId: null,
@@ -1312,7 +1307,7 @@ export function InitialChatComposer({
     // the opted-in Activity owner is drained; other views retain their items.
     useEffect(() => {
         const pull = () => {
-            if (!workspaceId || !newChatSeedDestinationId || !sessionContextAttachmentsEnabled
+            if (!workspaceId || !newChatSeedDestinationId
                 || !isContextComposerVisible(composerRootRef.current)) return;
             const drained = drainNewChatSeedContext(newChatSeedDestinationId);
             if (drained.length > 0) {
@@ -1331,10 +1326,6 @@ export function InitialChatComposer({
     // the capability is still resolving (null), then retry once it settles.
     useEffect(() => {
         if (pendingSeedContext.length === 0 || !isContextComposerVisible(composerRootRef.current)) return;
-        if (!sessionContextAttachmentsEnabled) {
-            setPendingSeedContext([]);
-            return;
-        }
         const stillPending: typeof pendingSeedContext = [];
         let nextError: string | null = null;
         let attachedAny = false;
@@ -1361,7 +1352,6 @@ export function InitialChatComposer({
                 || payload.kind === DIFF_SELECTION_CONTEXT_DRAG_KIND;
             const validation = validateSessionContextDrop({
                 payload,
-                featureEnabled: sessionContextAttachmentsEnabled,
                 activeWorkspaceId: workspaceId,
                 activeRoutingRef: commitContextOwner,
                 currentProcessId: null,

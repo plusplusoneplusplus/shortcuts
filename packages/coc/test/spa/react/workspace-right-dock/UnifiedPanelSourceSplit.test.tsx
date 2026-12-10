@@ -264,11 +264,6 @@ describe('source tab drag to chat context', () => {
         expect(terminal.dataTransfer.effectAllowed).toBe('move');
     });
 
-    it('adds no chat context while session-context attachments are off', () => {
-        const a = openFile('src/a.ts');
-        renderPanel();
-        expect(startTabDrag(a).context).toBeNull();
-    });
 });
 
 describe('source split creation (AC-01)', () => {

@@ -97,7 +97,6 @@ browser control. The registry derives validation, merge and source tracking.
 | `diffFilePicker` | on | Searchable changed-file picker on multi-file diff header paths (Unified/Split banners, `FileDiffPanel`); live, explicit false restores passive paths |
 | `diffContentSearch` | off | Live opt-in for multi-file review content search; runtime `diffContentSearchEnabled`, under Appearance → Editors & Files |
 | `diffEngineToggle` | off | Live opt-in Classic/Editor switch in file diff toolbars; runtime `diffEngineToggleEnabled`. Off uses Monaco, with automatic Classic fallback; under Appearance → Editors & Files |
-| `sessionContextAttachments` | on | Drag/drop session-context attachments in chat composers |
 | `quickAskSidenotes` | on | Quick Ask side-note endpoints (per-process one-shot AI lookups on assistant turns); SPA rendering also needs the compile-time `QUICK_ASK_SIDENOTES` flag |
 | `commitChatLens` | on | Desktop review-chat lens on commit and PR chat surfaces |
 | `commitChatLensDormantMode` | `'ghost'` | Enum `'ghost'` \| `'pill'` — how the lens recedes on pointer-out |
@@ -290,7 +289,7 @@ The Browser page (`#admin/browser`) has a section jump bar (`BrowserSectionNav`,
 
 Manual additions send `{ url }` and return `{ site, added, sites }` through the existing persistent approval store. UI previews and server validation share `browserApprovalSite` / `validateBrowserApprovalUrl` from coc-client (`coc-client/src/browser-approval-site.ts`, uses `tldts`): canonical root-domain/private-suffix or exact-host scope, HTTP(S), all ports/paths. Invalid, credential-bearing, wildcard, public-suffix and approval-exempt local entries are rejected. Canonical duplicates return `added: false`; failed writes retain the input. Inline HTML previews (chat iframes) and link handlers are not browser settings and stay on Appearance and Integrations.
 
-Editors keeps only `features.arxivPaperIngest` (Notes Editor). The Chat tab hosts the Chat card (follow-up suggestions, ask-user), the Chat Style card (`ChatStyleSettingsCard`, shown only while `features.chatStyleSelector` is on; the composer's "Configure styles…" links to `#admin/settings/chat`) and the chat registry card (session context attachments, Quick Ask, style selector, provider switching); each card keeps its own Save/Cancel and Ctrl+S saves every dirty card on the visible tab. Selection defaults to `ai` and syncs with `#admin/settings/<sub>`; the default collapses to `#admin/settings`. Tests touching non-`ai` cards navigate via `gotoSettingsSubTab(...)`. Credentials use `ProviderTokensSection`.
+Editors keeps only `features.arxivPaperIngest` (Notes Editor). The Chat tab hosts the Chat card (follow-up suggestions, ask-user), the Chat Style card (`ChatStyleSettingsCard`, shown only while `features.chatStyleSelector` is on; the composer's "Configure styles…" links to `#admin/settings/chat`) and the chat registry card (Quick Ask, style selector, provider switching); each card keeps its own Save/Cancel and Ctrl+S saves every dirty card on the visible tab. Selection defaults to `ai` and syncs with `#admin/settings/<sub>`; the default collapses to `#admin/settings`. Tests touching non-`ai` cards navigate via `gotoSettingsSubTab(...)`. Credentials use `ProviderTokensSection`.
 
 ### Sentinel settings
 

@@ -10,7 +10,7 @@ const h = vi.hoisted(() => {
 });
 
 vi.mock('../../../src/server/spa/client/react/repos/cloneRouting', () => ({ useCocClient: h.useClient }));
-vi.mock('../../../src/server/spa/client/react/repos/cloneRegistry', () => ({ getCocClientForWorkspace: h.getClient }));
+vi.mock('../../../src/server/spa/client/react/repos/cloneRegistry', () => ({ getCocClientForWorkspace: h.getClient, resolveCloneRoute: () => ({ kind: 'local' }) }));
 vi.mock('../../../src/server/spa/client/react/features/git/hooks/useFilesViewMode', () => ({
     useFilesViewMode: () => ({ mode: 'flat', setMode: vi.fn() }),
 }));

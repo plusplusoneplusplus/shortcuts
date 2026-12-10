@@ -25,7 +25,7 @@ import {
     type WorkItemTreeNode,
     type WorkItemTreeResponse,
 } from '@plusplusoneplusplus/coc-client';
-import { isSessionContextAttachmentsEnabled, isWorkItemsSyncEnabled } from '../../utils/config';
+import { isWorkItemsSyncEnabled } from '../../utils/config';
 import type { WorkItemTypeLabel } from './WorkItemHierarchyNode';
 import { TYPE_LABELS } from './WorkItemHierarchyNode';
 import {
@@ -236,7 +236,6 @@ export function WorkItemHierarchyTree({
     const isGitHubTrackerView = isGitHubTrackerKind(trackerKind);
     const isRemoteView = isRemoteTrackerView(trackerViewKind);
     const workItemsSyncEnabled = isWorkItemsSyncEnabled();
-    const sessionContextDragEnabled = isSessionContextAttachmentsEnabled();
     const detectedRemoteProvider = isRemoteView ? remoteStatus.response?.remoteProvider : undefined;
     const visibleRemoteProviderFilter: WorkItemRemoteProviderFilter = detectedRemoteProvider ?? remoteProviderFilter;
     const remoteProviderFilterOptions = isRemoteView && remoteStatus.response && !remoteStatus.response.disabled
@@ -518,9 +517,7 @@ export function WorkItemHierarchyTree({
         const id = node.item.id;
         const hasChildren = node.children.length > 0;
         const collapsed = collapsedIds.has(id);
-        const sessionContextPayload = sessionContextDragEnabled
-            ? createWorkItemContextDragPayload(node.item, { activeWorkspaceId: workspaceId })
-            : null;
+        const sessionContextPayload = createWorkItemContextDragPayload(node.item, { activeWorkspaceId: workspaceId });
 
         return (
             <WorkItemHierarchyNode
@@ -542,7 +539,7 @@ export function WorkItemHierarchyTree({
                 {!collapsed && node.children.map(child => renderNode(child, depth + 1))}
             </WorkItemHierarchyNode>
         );
-    }, [collapsedIds, selectedWorkItemId, onSelectWorkItem, handleToggleCollapse, handleContextMenu, isMobile, handleAddChild, highlightedWorkItemId, sessionContextDragEnabled, workspaceId, isRemoteView]);
+    }, [collapsedIds, selectedWorkItemId, onSelectWorkItem, handleToggleCollapse, handleContextMenu, isMobile, handleAddChild, highlightedWorkItemId, workspaceId, isRemoteView]);
 
     const readyCount = useMemo(() => {
         const countReady = (nodes: WorkItemTreeNode[]): number =>

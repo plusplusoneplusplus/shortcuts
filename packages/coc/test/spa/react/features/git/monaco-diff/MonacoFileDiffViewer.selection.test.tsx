@@ -52,10 +52,6 @@ it('hides on collapse, scroll out of view, model change, and blur in unified vie
     h.select('modified'); act(() => { side.data.empty = true; side.events.model(); });
     expect(screen.queryByText('Attach as context')).toBeNull();
 });
-it('hides with the feature disabled', async () => {
-    state.enabled = false; const h = await mount(); h.select('modified');
-    expect(screen.queryByText('Attach as context')).toBeNull(); expect(state.route).not.toHaveBeenCalled();
-});
 
 it.each(['original', 'modified'])('exposes only the focused %s buffer selection for search', async side => {
     const onOpen = vi.fn();

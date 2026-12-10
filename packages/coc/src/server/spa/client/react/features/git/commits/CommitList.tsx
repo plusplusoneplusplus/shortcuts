@@ -22,7 +22,6 @@ import { useCommitCommentTotals } from '../hooks/useCommitCommentTotals';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
 import { buildFixupGroups, FIXUP_GROUP_COLORS_LIGHT, FIXUP_GROUP_COLORS_DARK } from '../fixup-utils';
 import type { FixupGroupMap } from '../fixup-utils';
-import { isSessionContextAttachmentsEnabled } from '../../../utils/config';
 import { isTouchOnly, type GitCommitItem } from './commitListTypes';
 import {
     resolveSelectedSet,
@@ -108,7 +107,6 @@ export function CommitList({ title, commits, selectedHash, selectedHashes, onMul
     const isDarkMode = typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
     const groupColors = isDarkMode ? FIXUP_GROUP_COLORS_DARK : FIXUP_GROUP_COLORS_LIGHT;
     const touchOnly = isTouchOnly();
-    const sessionContextDragEnabled = isSessionContextAttachmentsEnabled();
 
     const { expandedHash, fileCache, filesLoading, fileCommentMap, toggleExpansion } =
         useCommitListExpansion(workspaceId, initialExpandedHash);
@@ -122,7 +120,6 @@ export function CommitList({ title, commits, selectedHash, selectedHashes, onMul
         sourceSelectionId,
         sourceWorkspaceName,
         unpushedCount,
-        sessionContextDragEnabled,
         onReorder,
     });
 

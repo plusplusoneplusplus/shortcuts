@@ -9,7 +9,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { useCommitContextOwner } from '../../chat/gitCommitContext';
 import { createWorkingTreeFileContextPayload, gitFileContextScopeError } from '../../chat/gitFileContext';
-import { isSessionContextAttachmentsEnabled } from '../../../utils/config';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { Spinner } from '../../../ui';
 import { copyToClipboard } from '../../../utils/format';
@@ -80,7 +79,7 @@ export function repoRelative(absPath: string, repositoryRoot: string): string {
 /** Working changes attach the current disk file, never an index or historical substitute. */
 export function workingChangeContextPayload(change: WorkingTreeChange | undefined, workspaceId: string,
     ownerRoutingRef: string | null | undefined, workspaceRoot?: string) {
-    if (!isSessionContextAttachmentsEnabled() || !change || normalizeStatus(change.status) === 'D') return null;
+    if (!change || normalizeStatus(change.status) === 'D') return null;
     const payload = createWorkingTreeFileContextPayload({
         ownerWorkspaceId: workspaceId, ownerRoutingRef,
         resourceId: workspaceRoot ? repoRelative(change.filePath, workspaceRoot) : change.filePath,

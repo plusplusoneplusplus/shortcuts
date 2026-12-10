@@ -326,14 +326,6 @@ describe('ChatListPane Activity tab — ralph session grouping (Plan 002)', () =
         expect(screen.getByTestId('ralph-session-title').textContent).not.toContain('Waiting for your input');
     });
 
-    it('does not make Ralph session groups drag sources when context attachments are disabled', () => {
-        renderActivity(fixtureFiveIterPlusThreeStandalone(), { workspaceId: 'ws-1' });
-
-        const body = screen.getByTestId('ralph-session-body');
-        expect(body.getAttribute('draggable')).not.toBe('true');
-        expect(body.getAttribute('data-session-context-source')).toBeNull();
-    });
-
     it('sets a pointer-only Ralph session drag payload when context attachments are enabled', () => {
         mockSessionContextAttachmentsEnabled = true;
         renderActivity(fixtureFiveIterPlusThreeStandalone(), { workspaceId: 'ws-1' });

@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
 // resolves to the shared local client.
 vi.mock('../../../src/server/spa/client/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: mocks.getCocClientForWorkspace,
+    resolveCloneRoute: () => ({ kind: 'local' }),
 }));
 
 // Inert stubs for the comment-count / view-mode hooks: each makes its own

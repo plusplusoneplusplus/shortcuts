@@ -71,7 +71,7 @@ beforeEach(() => {
     Object.values(api).forEach(mock => mock.mockReset());
     panelBrowser.mockReset().mockReturnValue(false);
     api.connect.mockReturnValue({ close: vi.fn() });
-    applyRuntimeConfigPatch({ sentinelTodoExternalReferencesEnabled: false, sessionContextAttachmentsEnabled: false });
+    applyRuntimeConfigPatch({ sentinelTodoExternalReferencesEnabled: false });
     api.get.mockImplementation(async () => snapshot);
     api.update.mockImplementation(async (_ws, _parent, id, patch) => {
         const current = snapshot.items.find(candidate => candidate.id === id)!;

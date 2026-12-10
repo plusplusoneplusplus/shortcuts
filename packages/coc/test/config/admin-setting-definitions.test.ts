@@ -1049,7 +1049,6 @@ describe('feature toggle settings-tab placement', () => {
         // Chat (functional chat behavior only; chat UI lives on Appearance)
         'features.chatProviderSwitching': 'chat',
         'features.quickAskSidenotes': 'chat',
-        'features.sessionContextAttachments': 'chat',
         'features.chatPad': 'chat',
         'features.chatStyleSelector': 'chat',
         // Sentinel

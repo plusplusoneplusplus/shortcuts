@@ -48,9 +48,10 @@ export function useCommitContextPayloadBuilder(options: {
     workspaceId?: string;
     sourceSelectionId?: string;
     sourceWorkspaceName?: string;
-    enabled: boolean;
+    /** Defaults on; callers pass false to switch the drag off. */
+    enabled?: boolean;
 }): (commit: GitCommitItem) => GitCommitContextDragPayload | null {
-    const { workspaceId, sourceSelectionId, sourceWorkspaceName, enabled } = options;
+    const { workspaceId, sourceSelectionId, sourceWorkspaceName, enabled = true } = options;
     const sourceRoutingRef = useCommitContextOwner(workspaceId, sourceSelectionId);
     return useCallback((commit: GitCommitItem): GitCommitContextDragPayload | null => {
         if (!(enabled && workspaceId)) return null;
@@ -70,11 +71,10 @@ export function useCommitListDragController(options: {
     sourceSelectionId?: string;
     sourceWorkspaceName?: string;
     unpushedCount: number;
-    sessionContextDragEnabled: boolean;
     onReorder?: (newOrder: GitCommitItem[]) => void;
 }): CommitListDragController {
-    const { commits, selectedHashes, workspaceId, sourceSelectionId, sourceWorkspaceName, unpushedCount, sessionContextDragEnabled, onReorder } = options;
-    const buildContextPayload = useCommitContextPayloadBuilder({ workspaceId, sourceSelectionId, sourceWorkspaceName, enabled: sessionContextDragEnabled });
+    const { commits, selectedHashes, workspaceId, sourceSelectionId, sourceWorkspaceName, unpushedCount, onReorder } = options;
+    const buildContextPayload = useCommitContextPayloadBuilder({ workspaceId, sourceSelectionId, sourceWorkspaceName });
 
     // Drag-and-drop reorder state
     const [dragIndex, setDragIndex] = useState<number | null>(null);

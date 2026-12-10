@@ -769,7 +769,7 @@ describe('Sentinel Overtures', () => {
         render(<UnifiedTodoTab owner={owner} />);
         const link = await screen.findByRole('link', { name: '→ Follow-up work' });
         const activeRow = screen.getByTestId('sentinel-todo-row-normal-active');
-        fireEvent.click(within(activeRow).getByRole('button', { name: /normal active/ }));
+        fireEvent.click(within(activeRow).getByRole('button', { name: /^(?!Attach ).*normal active/ }));
         fireEvent.click(screen.getByTestId('sentinel-todo-manual-toggle'));
         const sectionToggle = (section: string) => section === 'manual'
             ? screen.getByTestId('sentinel-todo-manual-toggle')
@@ -780,7 +780,7 @@ describe('Sentinel Overtures', () => {
                 if (section.startsWith('manual-') && !requiredSections.includes('manual')) continue;
                 expect(sectionToggle(section).getAttribute('aria-expanded')).toBe(String(requiredSections.includes(section)));
             }
-            expect(within(activeRow).getByRole('button', { name: /normal active/ }).getAttribute('aria-pressed')).toBe('false');
+            expect(within(activeRow).getByRole('button', { name: /^(?!Attach ).*normal active/ }).getAttribute('aria-pressed')).toBe('false');
             for (const other of items.filter(candidate => candidate.id !== 'item-1' && candidate.id !== 'normal-active')) {
                 const row = screen.queryByTestId(`sentinel-todo-row-${other.id}`);
                 if (row) expect(within(row).getByRole('button', { name: new RegExp(other.title), pressed: false }).getAttribute('aria-pressed')).toBe('false');
@@ -866,7 +866,7 @@ describe('Sentinel Overtures', () => {
         expect(screen.queryByText('Stale target')).toBeNull();
         expect(scroll).not.toHaveBeenCalled();
         expect(screen.getByTestId('sentinel-todo-row-item-1').dataset.sentinelOvertureHighlight).toBeUndefined();
-        expect(within(screen.getByTestId('sentinel-todo-row-item-1')).getByRole('button', { name: /New owner item/ }).getAttribute('aria-pressed')).toBe('false');
+        expect(within(screen.getByTestId('sentinel-todo-row-item-1')).getByRole('button', { name: /^(?!Attach ).*New owner item/ }).getAttribute('aria-pressed')).toBe('false');
         expect(screen.getByTestId('sentinel-todo-row-item-1').contains(document.activeElement)).toBe(false);
     });
 });

@@ -109,7 +109,7 @@ import { buildScratchpadCandidates } from './scratchpad/scratchpadCandidates';
 import { resolveLoadedTaskMode } from './chatMode';
 import { isJobManagedChat, useChatAutoCompact } from './AutoCompactPanel';
 import { normalizeChatMode } from '../../repos/modeConfig';
-import { isRalphEnabled, isRalphMultiAgentGrillEnabled, isCanvasEnabled, isCronEnabled, getDefaultProvider, isEffortLevelsEnabled, isSessionContextAttachmentsEnabled, getDefaultChatStyle } from '../../utils/config';
+import { isRalphEnabled, isRalphMultiAgentGrillEnabled, isCanvasEnabled, isCronEnabled, getDefaultProvider, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
 import type { ChatMode } from '../../repos/modeConfig';
 import { useProviderReasoningEfforts } from '../../hooks/useProviderReasoningEfforts';
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
@@ -691,8 +691,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (!chatProviderSwitchingEnabled) setPendingProvider(null);
     }, [chatProviderSwitchingEnabled]);
 
-    const sessionContextAttachmentsEnabled = isSessionContextAttachmentsEnabled();
-    const canRetrieveConversations = useConversationRetrievalCapability(workspaceId, sessionContextAttachmentsEnabled);
+    const canRetrieveConversations = useConversationRetrievalCapability(workspaceId);
 
     // ── Docked source-file canvas (right panel) ─────────────────────────────
     // Mutually exclusive with the scratchpad and the whisper diff: opening it
@@ -1873,7 +1872,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         owningWorkspaceId,
         draftKey: conversationStateKey,
         ralphGrillSetup: selectedMode === 'ralph' && ralphMultiAgentGrillEnabled ? ralphGrillSetup : undefined,
-        sessionContextAttachmentsEnabled,
         conversationRetrievalAvailable: canRetrieveConversations,
         sentinelTodoOwner,
         // After a successful Ralph promotion the follow-up area's `allowedModes`
@@ -3494,7 +3492,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             }
                             workspaceId={workspaceId}
                             currentProcessId={processId ?? taskId}
-                            sessionContextAttachmentsEnabled={sessionContextAttachmentsEnabled}
                             canRetrieveConversations={canRetrieveConversations}
                             task={task}
                             slashCommands={slashCommands}
@@ -3657,7 +3654,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     }
                     workspaceId={workspaceId}
                     currentProcessId={processId ?? taskId}
-                    sessionContextAttachmentsEnabled={sessionContextAttachmentsEnabled}
                     canRetrieveConversations={canRetrieveConversations}
                     task={task}
                     slashCommands={slashCommands}

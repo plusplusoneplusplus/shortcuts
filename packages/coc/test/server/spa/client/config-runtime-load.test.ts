@@ -12,7 +12,6 @@ describe('loadRuntimeConfig', () => {
     let isForEachEnabled: () => boolean;
     let isDreamsEnabled: () => boolean;
     let isKustoEnabled: () => boolean;
-    let isSessionContextAttachmentsEnabled: () => boolean;
     let isCommitChatLensEnabled: () => boolean;
     let isPullRequestsAutoClassifyTeamEnabled: () => boolean;
     let isContainerMode: () => boolean;
@@ -29,7 +28,6 @@ describe('loadRuntimeConfig', () => {
         isForEachEnabled = mod.isForEachEnabled;
         isDreamsEnabled = mod.isDreamsEnabled;
         isKustoEnabled = mod.isKustoEnabled;
-        isSessionContextAttachmentsEnabled = mod.isSessionContextAttachmentsEnabled;
         isCommitChatLensEnabled = mod.isCommitChatLensEnabled;
         isPullRequestsAutoClassifyTeamEnabled = mod.isPullRequestsAutoClassifyTeamEnabled;
         isContainerMode = mod.isContainerMode;
@@ -53,7 +51,6 @@ describe('loadRuntimeConfig', () => {
         expect(isForEachEnabled()).toBe(false);
         expect(isDreamsEnabled()).toBe(false);
         expect(isKustoEnabled()).toBe(false);
-        expect(isSessionContextAttachmentsEnabled()).toBe(false);
         expect(isCommitChatLensEnabled()).toBe(false);
         expect(isPullRequestsAutoClassifyTeamEnabled()).toBe(false);
 
@@ -80,7 +77,6 @@ describe('loadRuntimeConfig', () => {
                     excalidrawEnabled: false,
                     mcpOauthEnabled: false,
                     focusedDiffEnabled: false,
-                    sessionContextAttachmentsEnabled: true,
                     commitChatLensEnabled: true,
                 },
                 hostname: 'test-host',
@@ -93,7 +89,6 @@ describe('loadRuntimeConfig', () => {
         expect(isForEachEnabled()).toBe(true);
         expect(isDreamsEnabled()).toBe(true);
         expect(isKustoEnabled()).toBe(true);
-        expect(isSessionContextAttachmentsEnabled()).toBe(true);
         expect(isCommitChatLensEnabled()).toBe(true);
         expect(isPullRequestsAutoClassifyTeamEnabled()).toBe(true);
     });

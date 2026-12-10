@@ -323,20 +323,6 @@ test.describe('Admin: Display settings', () => {
 
         const featuresBody = JSON.parse((await featuresPutPromise).postData() ?? '{}');
         expect(typeof featuresBody['terminal.enabled']).toBe('boolean');
-        expect(featuresBody).not.toHaveProperty('features.sessionContextAttachments');
-
-        await gotoSettingsSubTab(page, 'chat');
-        await expect(page.locator('[data-testid="toggle-session-context-attachments-enabled"]')).toBeAttached({ timeout: 5000 });
-        await page.locator('[data-testid="toggle-session-context-attachments-enabled"]').evaluate((el) => (el as HTMLInputElement).click());
-
-        const chatPutPromise = page.waitForRequest(req =>
-            req.url().includes('/api/admin/config') && req.method() === 'PUT',
-        );
-        await page.click('[data-testid="settings-tab-features-chat-save"]');
-
-        const chatBody = JSON.parse((await chatPutPromise).postData() ?? '{}');
-        expect(chatBody['features.sessionContextAttachments']).toBe(true);
-        expect(chatBody).not.toHaveProperty('terminal.enabled');
 
         // Toast 'Settings saved'
         await expect(page.locator('.toast-success').last()).toBeVisible({ timeout: 5000 });

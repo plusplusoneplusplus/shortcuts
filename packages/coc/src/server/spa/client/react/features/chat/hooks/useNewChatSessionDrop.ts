@@ -10,14 +10,15 @@ import { dataTransferHasSessionContext, readSessionContextDropPayloads } from '.
 import { pushNewChatSeedContext } from '../newChatSeedContext';
 
 export interface UseNewChatSessionDropOptions {
-    enabled: boolean;
+    /** Defaults on. */
+    enabled?: boolean;
     /** Workspace the dropped items are seeded into. */
     seedWorkspaceId: string | undefined;
     /** Opens the new-chat composer. */
     openNewChat: (() => void) | undefined;
 }
 
-export function useNewChatSessionDrop({ enabled, seedWorkspaceId, openNewChat }: UseNewChatSessionDropOptions) {
+export function useNewChatSessionDrop({ enabled = true, seedWorkspaceId, openNewChat }: UseNewChatSessionDropOptions) {
     const [newChatDropActive, setNewChatDropActive] = useState(false);
     const newChatDropDepthRef = useRef(0);
 

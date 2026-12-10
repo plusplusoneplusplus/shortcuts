@@ -39,7 +39,7 @@ import { EditableNotesArea, NotesActionButton, SentinelTodoNotesEditor } from '.
 import { Button } from '../../../ui/Button';
 import { Spinner } from '../../../ui/Spinner';
 import { cn } from '../../../ui/cn';
-import { DASHBOARD_CONFIG_UPDATED_EVENT, isSentinelEnabled, isSessionContextAttachmentsEnabled } from '../../../utils/config';
+import { DASHBOARD_CONFIG_UPDATED_EVENT, isSentinelEnabled } from '../../../utils/config';
 import { useContainerWidth } from '../../chat/hooks/useContainerWidth';
 import { ChatHeaderOverflowMenu } from '../../chat/ChatHeaderOverflowMenu';
 import { ChatStatusPill } from '../../chat/ChatStatusPill';
@@ -346,7 +346,6 @@ export function UnifiedTodoTab(props: UnifiedTodoTabProps) {
     const route = resolveCloneRoute(ref);
     const transportKey = route.kind === 'remote' ? route.baseUrl : route.kind;
     const sentinelTodos = useSyncExternalStore(subscribeMessageConfig, isSentinelEnabled, isSentinelEnabled);
-    const sessionContextAttachments = useSyncExternalStore(subscribeMessageConfig, isSessionContextAttachmentsEnabled, isSessionContextAttachmentsEnabled);
     // Keep the draft above the owner/transport-keyed ledger and its refreshing rows.
     const [message, setMessage] = useState<{ target: SentinelTodoMessageTarget; item: SentinelTodoItem } | null>(null);
     const messageOpen = useRef(false);
@@ -355,7 +354,7 @@ export function UnifiedTodoTab(props: UnifiedTodoTabProps) {
     const [error, setError] = useState<string | null>(null);
     const [queued, setQueued] = useState<string | null>(null);
     const openMessage: OpenTodoMessage = (item, origin) => {
-        if (messageOpen.current || !isSentinelEnabled() || !isSessionContextAttachmentsEnabled()) return;
+        if (messageOpen.current || !isSentinelEnabled()) return;
         setQueued(null);
         setError(null);
         originRef.current = origin ?? null;
@@ -377,9 +376,9 @@ export function UnifiedTodoTab(props: UnifiedTodoTabProps) {
         <p role="status" aria-live="polite" className={queued ? 'px-2 py-1 text-xs' : 'sr-only'}>{queued}</p>
         {error && <p ref={noticeRef} role="alert" tabIndex={-1} className="px-2 py-1 text-xs text-red-600 dark:text-red-400">{error}</p>}
         <TodoTab key={`${sentinelTodoOwnerKey(props.owner)}:${transportKey}`} {...props} client={client}
-            unavailable={route.kind === 'unresolved-remote'} onMessage={sentinelTodos && sessionContextAttachments ? openMessage : undefined} />
+            unavailable={route.kind === 'unresolved-remote'} onMessage={sentinelTodos ? openMessage : undefined} />
         {message && <SentinelTodoMessageComposer target={message.target} item={message.item}
-            gates={{ sentinelTodos, sessionContextAttachments }} returnFocusRef={originRef}
+            gates={{ sentinelTodos }} returnFocusRef={originRef}
             onClose={closeMessage} onAdmitted={name => {
                 closeMessage();
                 setQueued(`Message queued to ${name}`);
@@ -1354,7 +1353,6 @@ type TodoDetailProps = {
 };
 
 function useTodoAttachment(owner: SentinelTodoOwner, item: SentinelTodoItem) {
-    const canAttach = isSessionContextAttachmentsEnabled();
     const [attachError, setAttachError] = useState<string | null>(null);
     const attachmentOwner = {
         ...owner,
@@ -1363,7 +1361,7 @@ function useTodoAttachment(owner: SentinelTodoOwner, item: SentinelTodoItem) {
             ? null : owner.ownerRoutingRef ?? owner.ownerWorkspaceId,
     };
     return {
-        canAttach, attachError,
+        attachError,
         attach: () => {
             const target = attachSelectionToChat(
                 owner.ownerRoutingRef ?? owner.ownerWorkspaceId,
@@ -1372,7 +1370,7 @@ function useTodoAttachment(owner: SentinelTodoOwner, item: SentinelTodoItem) {
             setAttachError(target === 'unavailable' ? 'Open the owning Sentinel chat to attach this to-do.' : null);
         },
         drag: (event: DragEvent<HTMLElement>) => {
-            if (!canAttach || (event.target instanceof Element && event.target.closest('input, textarea, select, a'))) {
+            if (event.target instanceof Element && event.target.closest('input, textarea, select, a')) {
                 event.preventDefault();
                 return;
             }
@@ -1466,7 +1464,7 @@ function CompactTodoRow({ item, owner, currentWorkspaceId, onFollowLink, categor
     categoryLabel?: string;
 }) {
     const excerpt = search ? sentinelTodoSearchExcerpt(item, search) : null;
-    const { canAttach, attach, attachError, drag } = useTodoAttachment(owner, item);
+    const { attach, attachError, drag } = useTodoAttachment(owner, item);
     const card = useRef<HTMLLIElement>(null);
     const selectedTextOnRelease = useRef(false);
     const hasSelectedText = () => {
@@ -1482,7 +1480,7 @@ function CompactTodoRow({ item, owner, currentWorkspaceId, onFollowLink, categor
     const canMove = !!onMoveDragStart && !menuDisabled && !mutationPending;
     const gripDragStart = (event: DragEvent<HTMLElement>) => {
         onGripDragEnd();
-        if (canAttach) drag(event); else event.stopPropagation();
+        drag(event);
         if (canReopen) onReopenDragStart?.(event);
         if (canMove) onMoveDragStart?.(event);
     };
@@ -1525,18 +1523,16 @@ function CompactTodoRow({ item, owner, currentWorkspaceId, onFollowLink, categor
                     <TodoTime label="Updated" iso={item.updatedAt} testId={`sentinel-todo-updated-${item.id}`} hideLabel />
                 </div>
             </div>
-            {(canAttach || canReopen) ? <button type="button" draggable onDragStart={gripDragStart} onDragEnd={onGripDragEnd}
-                onClick={canAttach ? attach : () => onMenuAction({ itemId: item.id, status: 'todo' })}
-                aria-label={canAttach ? `Attach ${item.title} as context` : `Reopen ${item.title} as To do`}
-                title={canReopen ? `Drag to To do to reopen, or click to ${canAttach ? 'attach to owning Sentinel' : 'reopen'}`
+            <button type="button" draggable onDragStart={gripDragStart} onDragEnd={onGripDragEnd}
+                data-testid={`sentinel-todo-grip-${item.id}`} onClick={attach}
+                aria-label={`Attach ${item.title} as context`}
+                title={canReopen ? 'Drag to To do to reopen, or click to attach to owning Sentinel'
                     : canMove ? 'Drag to a category or the owning Sentinel, or click to attach'
                     : 'Drag to owning Sentinel as context, or click to attach'}
                 className="flex h-6 w-6 shrink-0 cursor-grab select-none items-center justify-center rounded text-[#848484] hover:bg-black/[0.04] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0078d4] active:cursor-grabbing dark:hover:bg-white/[0.04]">
                 <span aria-hidden="true">⠿</span>
-            </button> : canMove && <span draggable onDragStart={gripDragStart} onDragEnd={onGripDragEnd} aria-hidden="true"
-                title="Drag to a category to move; use the actions menu from the keyboard" data-testid={`sentinel-todo-move-grip-${item.id}`}
-                className="flex h-6 w-6 shrink-0 cursor-grab select-none items-center justify-center rounded text-[#848484] hover:bg-black/[0.04] active:cursor-grabbing dark:hover:bg-white/[0.04]">⠿</span>}
-            <TodoCardMenu owner={owner} item={item} onAttach={canAttach ? attach : undefined} disabled={menuDisabled || mutationPending} onAction={onMenuAction}
+            </button>
+            <TodoCardMenu owner={owner} item={item} onAttach={attach} disabled={menuDisabled || mutationPending} onAction={onMenuAction}
                 categories={categories} contextTargetRef={card} onMessage={onMessage} />
         </div>
         {excerpt && search && <p className={cn('m-0 min-w-0 break-words px-1.5 pb-1 text-[11px] [overflow-wrap:anywhere]', MUTED)}
@@ -1588,7 +1584,7 @@ function TodoDetail({ item, owner, currentWorkspaceId, onSave, onDetachReference
         }
         wasEditingNotes.current = editing?.notesOnly === true;
     }, [editing?.notesOnly, hidden]);
-    const { canAttach, attach, attachError, drag } = useTodoAttachment(owner, item);
+    const { attach, attachError, drag } = useTodoAttachment(owner, item);
     const [busy, setBusy] = useState(false);
     const [dependenciesBusy, setDependenciesBusy] = useState(false);
     const [outcomesBusy, setOutcomesBusy] = useState(false);
@@ -1804,7 +1800,7 @@ function TodoDetail({ item, owner, currentWorkspaceId, onSave, onDetachReference
                 )}
                 {item.targetRepo && <span aria-hidden="true">·</span>}
                 <TodoTime label="Updated" iso={item.updatedAt} testId={`sentinel-todo-updated-${item.id}`} />
-                {canAttach && <AttachTodoButton title={item.title} onClick={attach} onDragStart={drag} />}
+                <AttachTodoButton title={item.title} onClick={attach} onDragStart={drag} />
             </div>
             {categories && !item.archived && <div className="flex flex-wrap items-center gap-1.5 px-2 pb-1.5 text-[11px]">
                 <label className={MUTED} htmlFor={`${domId}-category`}>Category</label>
