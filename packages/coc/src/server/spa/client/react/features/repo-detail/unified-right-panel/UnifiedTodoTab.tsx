@@ -35,7 +35,7 @@ import { SentinelTodoJobPreview } from './SentinelTodoJobPreview';
 import { SentinelTodoConversationReferences } from './SentinelTodoConversationReferences';
 import { SentinelTodoNotes } from './SentinelTodoNotes';
 import { SentinelTodoOrganizeNotes } from './SentinelTodoOrganizeNotes';
-import { EditableNotesArea, NotesActionButton, SentinelTodoNotesEditor, useSentinelTodoInlineNotesEnabled } from './SentinelTodoNotesEditor';
+import { EditableNotesArea, NotesActionButton, SentinelTodoNotesEditor } from './SentinelTodoNotesEditor';
 import { Button } from '../../../ui/Button';
 import { Spinner } from '../../../ui/Spinner';
 import { cn } from '../../../ui/cn';
@@ -1574,7 +1574,6 @@ function TodoDetail({ item, owner, currentWorkspaceId, onSave, onDetachReference
     }, [editing?.titleOnly, hidden]);
     const [statusDraft, setStatusDraft] = useState<{ status: SentinelTodoStatus; reason: string } | null>(restoredDraft?.statusDraft ?? null);
     const [error, setError] = useState<string | null>(restoredDraft?.error ?? null);
-    const inlineNotes = useSentinelTodoInlineNotesEnabled();
     const notesInput = useRef<HTMLTextAreaElement>(null);
     const notesEditButton = useRef<HTMLButtonElement>(null);
     const wasEditingNotes = useRef(false);
@@ -1740,7 +1739,7 @@ function TodoDetail({ item, owner, currentWorkspaceId, onSave, onDetachReference
     const high = sentinelTodoPriority(item) === 'high';
     const displayStatus = sentinelTodoDisplayStatus(item);
     const foldNotes = sentinelTodoFoldNotes(item.notes);
-    const canStartNotes = inlineNotes && !item.archived;
+    const canStartNotes = !item.archived;
     const notesStartBlocked = closeBlocked || editing !== null || statusDraft !== null;
     const startNotes = () => { if (canStartNotes && !notesStartBlocked) startEdit('notes'); };
     // Every row reserves the band's gutter, so changing priority never shifts content.

@@ -100,8 +100,8 @@ per workspace; New Chat submits them like any other mode.
 
 ### Sentinel target references
 
-Default-on `features.sentinelTargetAutocomplete` enables `SentinelTargetInput` in initial
-and follow-up Sentinel composers. It resolves the owning server's runtime policy and searches
+`SentinelTargetInput` is always on in initial and follow-up Sentinel composers. It
+checks that the owning server advertises `sentinelTargetAutocompleteEnabled` and searches
 `dashboard-discovery/topology` inventory, including cached offline rows and machines without
 repositories. Discovery verifies durable health identity around live workspace/group reads;
 owner/topology changes revoke results. Names, owner labels and routing endpoints stay separate.
@@ -124,8 +124,7 @@ badges. References grant no permission to send, navigate, launch, reassign, dele
 `FollowUpInputArea` reuses `SuggestionChips`: one non-wrapping, horizontally scrolling
 row of compact outline pills (long text truncated, full text in the tooltip) with the
 dismiss button inline at the row end. Ordinary clicks fill the composer and
-Ctrl/Meta clicks send. With default-on `features.sentinelNextSteps`, Sentinel clicks
-send the named action through the same `onSend` / `useSendMessage` owner-qualified
+Ctrl/Meta clicks send. Sentinel clicks send the named action through the same `onSend` / `useSendMessage` owner-qualified
 flow, including draft, attachment and pending-context guards. A synchronous guard
 prevents duplicate activation while submitting. Native buttons share mouse and keyboard
 activation; rendering suggestions sends nothing and grants no execution authority.

@@ -328,17 +328,14 @@ describe('suggest_follow_ups onToolEvent orchestration', () => {
 
 describe('Sentinel next-step gating', () => {
     it.each([
-        ['sentinel', true, true], ['sentinel', false, false],
-        ['ask', true, false], ['autopilot', true, false],
-    ] as const)('%s with flag %s uses optional guidance: %s', async (mode, enabled, optional) => {
+        ['sentinel', true], ['ask', false], ['autopilot', false],
+    ] as const)('%s uses optional guidance: %s', async (mode, optional) => {
         sdkMocks.resetAll();
         sdkMocks.mockIsAvailable.mockResolvedValue({ available: true });
         sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'Answer', sessionId: 's', toolCalls: [] });
         const store = createMockProcessStore();
         const Executor = mode === 'autopilot' ? AutopilotExecutor : ChatExecutor;
-        const executor = new Executor(store, makeOptions(store, {
-            queueConfig: createFixedQueueRuntimeConfig({ config: { features: { sentinelNextSteps: enabled } } }),
-        }));
+        const executor = new Executor(store, makeOptions(store));
         const result = await executor.execute(makeChatTask(mode), 'Hello') as any;
         const call = sdkMocks.mockSendMessage.mock.calls[0][0];
         const tool = call.tools.find((t: any) => t.name === 'suggest_follow_ups');
@@ -360,7 +357,7 @@ describe('Sentinel next-step gating', () => {
         });
         const store = createMockProcessStore();
         const executor = new ChatExecutor(store, makeOptions(store, {
-            queueConfig: createFixedQueueRuntimeConfig({ config: { features: { sentinelNextSteps: true } } }),
+            queueConfig: createFixedQueueRuntimeConfig(),
         }));
         const task = makeChatTask('sentinel');
         expect((await executor.execute(task, 'Hello') as any).pendingSuggestions).toEqual(suggestions);

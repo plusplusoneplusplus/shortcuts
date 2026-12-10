@@ -873,15 +873,10 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
     }));
 
     // GET/PUT /api/processes/:id/additional-instructions — A Sentinel chat's
-    // saved additional instructions. Gated by the owning server's live
-    // `features.sentinelAdditionalInstructions`; the workspace query scopes the
+    // saved additional instructions. The workspace query scopes the
     // request to the owning workspace. Saving never interrupts work: the text
     // applies when Sentinel context is next built.
     const resolveInstructionsTarget = async (req: http.IncomingMessage, res: http.ServerResponse, rawId: string) => {
-        if (ctx.getLiveFeatureFlags?.().sentinelAdditionalInstructionsEnabled !== true) {
-            handleAPIError(res, new APIError(404, 'Sentinel additional instructions are disabled.', 'ADDITIONAL_INSTRUCTIONS_DISABLED'));
-            return undefined;
-        }
         const proc = await resolveProcess(store, decodeURIComponent(rawId), parseQueryParams(req.url || '/').workspaceId);
         if (!proc) {
             handleAPIError(res, notFound('Process'));

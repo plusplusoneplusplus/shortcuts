@@ -71,7 +71,7 @@ beforeEach(() => {
     Object.values(api).forEach(mock => mock.mockReset());
     panelBrowser.mockReset().mockReturnValue(false);
     api.connect.mockReturnValue({ close: vi.fn() });
-    applyRuntimeConfigPatch({ sentinelTodoInlineNotesEnabled: true, sentinelTodoExternalReferencesEnabled: false, sessionContextAttachmentsEnabled: false });
+    applyRuntimeConfigPatch({ sentinelTodoExternalReferencesEnabled: false, sessionContextAttachmentsEnabled: false });
     api.get.mockImplementation(async () => snapshot);
     api.update.mockImplementation(async (_ws, _parent, id, patch) => {
         const current = snapshot.items.find(candidate => candidate.id === id)!;
@@ -84,20 +84,10 @@ afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
     resetCloneRegistryForTests();
-    applyRuntimeConfigPatch({ sentinelTodoInlineNotesEnabled: false });
     window.location.hash = '';
 });
 
 describe('Sentinel To-do inline Notes editing', () => {
-    it('is hidden while the feature flag is off', async () => {
-        applyRuntimeConfigPatch({ sentinelTodoInlineNotesEnabled: false });
-        const { detail } = await openDetail([item('a', 'Some notes'), item('b', '')]);
-        expect(within(detail).queryByRole('button', { name: 'Edit notes' })).toBeNull();
-        fireEvent.click(within(detail).getByTestId('sentinel-todo-notes-a'));
-        expect(within(detail).queryByLabelText('Notes')).toBeNull();
-        const empty = await select('b');
-        expect(within(empty).queryByRole('button', { name: 'Add notes' })).toBeNull();
-    });
 
     it('opens the editor from a click on the note text with the current text and saves only notes with Ctrl+Enter', async () => {
         const { detail, owner } = await openDetail([item('a', 'Line one\nLine two')]);

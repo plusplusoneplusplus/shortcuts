@@ -22,6 +22,10 @@ export function buildRuntimeFeatures(config: Partial<ResolvedCLIConfig>): Runtim
     return {
         ...buildRuntimeFeatureFlags(config),
         gitCommitLookupEnabled: config.features?.gitCommitLookup ?? false,
+        // Capability signals, not settings: remote dashboards check them
+        // because owners older than these features do not advertise them.
+        sentinelNextStepsEnabled: true,
+        sentinelTargetAutocompleteEnabled: true,
         // Env-driven (COC_WARM_PREWARM_DEBOUNCE_MS), mirroring the warm-client
         // idle TTL. Surfaced so useTypingPrewarmClient debounces by the configured
         // window instead of a hardcoded default. Not an admin/CLI setting.

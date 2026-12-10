@@ -1,17 +1,8 @@
-import { forwardRef, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { DASHBOARD_CONFIG_UPDATED_EVENT, isFeatureEnabled } from '../../../utils/config';
+import { forwardRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
 import { Button } from '../../../ui/Button';
 import { cn } from '../../../ui/cn';
 
-function subscribeConfig(listener: () => void) {
-    window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, listener);
-    return () => window.removeEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, listener);
-}
-const enabled = () => isFeatureEnabled('sentinelTodoInlineNotesEnabled');
-export function useSentinelTodoInlineNotesEnabled() {
-    return useSyncExternalStore(subscribeConfig, enabled, enabled);
-}
 
 /**
  * Click-to-edit surface around the rendered notes. Links stop propagation in

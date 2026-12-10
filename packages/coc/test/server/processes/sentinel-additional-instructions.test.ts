@@ -40,19 +40,13 @@ describe('resolveAdditionalInstructionsBlock', () => {
 
     it('reads the latest saved text from the store', async () => {
         const s = store({ type: 'chat', additionalInstructions: { text: 'Be brief.' } });
-        expect(await resolveAdditionalInstructionsBlock(s, 'p', true)).toContain('Be brief.');
+        expect(await resolveAdditionalInstructionsBlock(s, 'p')).toContain('Be brief.');
         expect(s.getProcess).toHaveBeenCalledWith('p');
     });
 
-    it('skips the read entirely when the flag is off', async () => {
-        const s = store({ type: 'chat', additionalInstructions: { text: 'Be brief.' } });
-        expect(await resolveAdditionalInstructionsBlock(s, 'p', false)).toBeUndefined();
-        expect(s.getProcess).not.toHaveBeenCalled();
-    });
-
     it('yields nothing for missing values and never throws on read failures', async () => {
-        expect(await resolveAdditionalInstructionsBlock(store({ type: 'chat' }), 'p', true)).toBeUndefined();
-        expect(await resolveAdditionalInstructionsBlock(store(undefined, true), 'p', true)).toBeUndefined();
+        expect(await resolveAdditionalInstructionsBlock(store({ type: 'chat' }), 'p')).toBeUndefined();
+        expect(await resolveAdditionalInstructionsBlock(store(undefined, true), 'p')).toBeUndefined();
     });
 });
 

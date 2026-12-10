@@ -288,7 +288,7 @@ immediately hides preceding-turn data and rejects delayed reads. Search matches 
 descriptions and server labels; source/server groups retain actual descriptors and
 explicit completeness gaps. The shared `Dialog` provides opt-in focus containment.
 
-For Sentinel chats with the live `sentinelAdditionalInstructionsEnabled` flag on,
+For Sentinel chats,
 `ChatDetail` derives `ChatHeaderMetadata.additionalInstructionsTarget` (client, workspace,
 process ID) from the same exact-owner tool target, so edits never resolve a fallback
 server. The popover then shows an "Additional instructions" footer action that opens

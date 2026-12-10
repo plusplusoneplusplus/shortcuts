@@ -8,8 +8,8 @@ import { atomicPoint, readAtomicText } from '../../../src/server/spa/client/reac
 import { targetPlainText, targetSpans, targetToken } from '../../../src/server/shared/sentinel-target-reference';
 import { clearDraft, getDraft, setDraft } from '../../../src/server/spa/client/react/features/chat/hooks/useDraftStore';
 import { chatMarkdownToHtml } from '../../../src/server/spa/client/react/features/chat/conversation/markdownHtml';
-const mocks = vi.hoisted(() => ({ enabled: false, remote: false, unresolved: false, discover: vi.fn(), request: vi.fn(), client: {} as any }));
-vi.mock('../../../src/server/spa/client/react/utils/config', () => ({ getFeatureValue: () => mocks.enabled, DASHBOARD_CONFIG_UPDATED_EVENT: 'config-updated', getApiBase: () => '/api', isContainerMode: () => false }));
+const mocks = vi.hoisted(() => ({ remote: false, unresolved: false, discover: vi.fn(), request: vi.fn(), client: {} as any }));
+vi.mock('../../../src/server/spa/client/react/utils/config', () => ({ getFeatureValue: () => undefined, DASHBOARD_CONFIG_UPDATED_EVENT: 'config-updated', getApiBase: () => '/api', isContainerMode: () => false }));
 vi.mock('../../../src/server/spa/client/react/repos/cloneRouting', () => ({ useCocClient: () => mocks.client }));
 vi.mock('../../../src/server/spa/client/react/repos/cloneRegistry', () => ({ resolveCloneRoute: () => mocks.unresolved ? { kind: 'unresolved-remote' } : mocks.remote ? { kind: 'remote', baseUrl: 'https://remote' } : { kind: 'local' } }));
 vi.mock('../../../src/server/spa/client/react/api/cocClient', () => ({ getCocClientFor: () => mocks.client }));
@@ -33,7 +33,7 @@ function type(text: string) {
     fireEvent.input(editor);
 }
 beforeEach(() => {
-    mocks.enabled = true; mocks.remote = false; mocks.unresolved = false;
+    mocks.remote = false; mocks.unresolved = false;
     mocks.client = { request: mocks.request };
     mocks.request.mockReset().mockResolvedValue({ features: { sentinelTargetAutocompleteEnabled: true } });
     mocks.discover.mockReset().mockResolvedValue(rows);
@@ -42,8 +42,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
 describe('Sentinel target autocomplete', () => {
-    it.each(['off', 'ordinary', 'unresolved'] as const)('does not discover targets when %s', async gate => {
-        if (gate === 'off') mocks.enabled = false;
+    it.each(['ordinary', 'unresolved'] as const)('does not discover targets when %s', async gate => {
         if (gate === 'unresolved') mocks.unresolved = true;
         render(<Composer sentinel={gate !== 'ordinary'} />);
         type('#short');

@@ -43,13 +43,11 @@ describe('Sentinel additional-instructions routes', () => {
     let store: SqliteProcessStore;
     let server: http.Server;
     let baseUrl: string;
-    let enabled: boolean;
 
     const listen = async () => {
         const routes: Route[] = [];
         registerApiProcessRoutes({
             routes, store, dataDir, gitOpsStore: {} as any,
-            getLiveFeatureFlags: () => ({ sentinelAdditionalInstructionsEnabled: enabled } as any),
         });
         server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
@@ -70,7 +68,6 @@ describe('Sentinel additional-instructions routes', () => {
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-additional-instructions-'));
         store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
-        enabled = true;
         await addChat('s1', 'ws-a', 'sentinel', { autoCompact: { enabled: true, thresholdTokens: 700000 }, pinnedNote: 'keep' });
         await addChat('s2', 'ws-a', 'sentinel');
         await addChat('s3', 'ws-b', 'sentinel');
@@ -155,17 +152,6 @@ describe('Sentinel additional-instructions routes', () => {
         expect((await get('plain')).status).toBe(422);
         expect((await put('missing', { text: 'x' })).status).toBe(404);
         expect((await store.getProcess('plain'))!.metadata!.additionalInstructions).toBeUndefined();
-    });
-
-    it('is unavailable while the flag is off and retains saved data', async () => {
-        await put('s1', { text: 'Kept' });
-        enabled = false;
-        const off = await get('s1');
-        expect(off.status).toBe(404);
-        expect(off.body).toContain('ADDITIONAL_INSTRUCTIONS_DISABLED');
-        expect((await put('s1', { text: 'Changed' })).status).toBe(404);
-        enabled = true;
-        expect((await get('s1')).json().additionalInstructions.text).toBe('Kept');
     });
 
     it('keeps the value out of generic metadata writes', async () => {

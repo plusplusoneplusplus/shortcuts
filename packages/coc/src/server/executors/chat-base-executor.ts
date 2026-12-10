@@ -435,7 +435,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             dataDir, store: this.store,
             workspaceId, processId: owner.id, workingDirectory,
             followUpSuggestions: this.followUpSuggestions,
-            sentinelNextSteps: normalizeChatMode(mode) === 'sentinel' && this.queueConfig.getSentinelNextStepsEnabled(),
+            sentinelNextSteps: normalizeChatMode(mode) === 'sentinel',
             enqueueChat: this.runtime.getEnqueueChat?.(),
             launchRalph: this.runtime.getLaunchRalph?.(),
             sendMessage: this.runtime.getSendMessage?.(),
@@ -1077,7 +1077,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             processId,
             query: prompt,
             followUpSuggestions: this.followUpSuggestions,
-            sentinelNextSteps: isAsk && normalizeChatMode(payload.mode) === 'sentinel' && this.queueConfig.getSentinelNextStepsEnabled(),
+            sentinelNextSteps: isAsk && normalizeChatMode(payload.mode) === 'sentinel',
             enqueueChat: this.runtime.getEnqueueChat?.(),
             launchRalph: this.runtime.getLaunchRalph?.(),
             sendMessage: this.runtime.getSendMessage?.(),
@@ -1172,8 +1172,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         // Initial Sentinel context also carries the chat's saved additional
         // instructions (kept out of the recorded marker).
         const additionalInstructions = directiveMode === 'sentinel'
-            ? await resolveAdditionalInstructionsBlock(
-                this.store, processId, this.queueConfig.getSentinelAdditionalInstructionsEnabled())
+            ? await resolveAdditionalInstructionsBlock(this.store, processId)
             : undefined;
         const effectivePrompt = prependChatModeDirective(
             ctx.browserPrompt ? `${ctx.browserPrompt}\n\n${grilledPrompt}` : grilledPrompt,
@@ -1394,7 +1393,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             await assertIncomingImageFiles(payloadRecord.attachments, payloadImages, preBuiltTempDir,
                 this.dataDir ?? path.join(os.homedir(), '.coc'), payload.workspaceId, turnAbort.signal);
             assertChatImageTransport(taskProvider, attachments, workingDirectory);
-            if (chatMode === 'sentinel' && this.queueConfig.getSentinelTargetAutocompleteEnabled()) effectivePrompt = withSentinelTargetContext(effectivePrompt);
+            if (chatMode === 'sentinel') effectivePrompt = withSentinelTargetContext(effectivePrompt);
             // Rewrite large prompts to file-path references
             const effectiveDataDir = this.dataDir ?? path.join(os.homedir(), '.coc');
             const wsId = payload.workspaceId;

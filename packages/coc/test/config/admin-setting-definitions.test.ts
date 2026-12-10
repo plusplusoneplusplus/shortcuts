@@ -215,10 +215,9 @@ describe('admin validate/apply round-trip', () => {
 describe('resolved config merge honors file overrides', () => {
     describe.each([
         'railManualRefresh', 'railStatusActions',
-        'sentinelNextSteps', 'sentinelTargetAutocomplete', 'sentinelAdditionalInstructions',
         'sentinelTodoDependencies', 'sentinelTodoCategories', 'sentinelTodoDateTimeTriggers',
         'sentinelPrOutcomeWake', 'sentinelFollowUpResults', 'sentinelRemoteResults',
-        'sentinelTodoExternalReferences', 'sentinelTodoInlineNotes', 'sentinelTodoScrubber', 'sentinelTodoJobs',
+        'sentinelTodoExternalReferences', 'sentinelTodoScrubber', 'sentinelTodoJobs',
     ] as const)('%s default-on contract', feature => {
         const key = `features.${feature}`;
         const flag = `${feature}Enabled`;
@@ -491,36 +490,16 @@ describe('Features card UI metadata', () => {
         }
     });
 
-    it('exposes Sentinel additional instructions as a live, experimental default-on toggle', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.sentinelAdditionalInstructions')!;
-        expect(def.default).toBe(true);
-        expect(def.ui?.hint).toContain('Enabled by default');
-        expect(def.runtime).toBe('live');
-        expect(def.runtimeFlag).toBe('sentinelAdditionalInstructionsEnabled');
-        expect(def.ui).toMatchObject({
-            tab: 'sentinel', group: 'sentinelMode', badge: 'experimental',
-            testId: 'toggle-sentinel-additional-instructions-enabled',
-        });
-        expect(buildRuntimeFeatureFlags({}).sentinelAdditionalInstructionsEnabled).toBe(true);
-        expect(DEFAULT_CONFIG.features.sentinelAdditionalInstructions).toBe(true);
-        expect(buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {
-            features: { sentinelAdditionalInstructions: false },
-        })).sentinelAdditionalInstructionsEnabled).toBe(false);
-        expect(buildRuntimeFeatureFlags({ features: { sentinelAdditionalInstructions: false } }).sentinelAdditionalInstructionsEnabled).toBe(false);
-    });
-
-    it('exposes Sentinel next steps as a live, experimental default-on toggle', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.sentinelNextSteps')!;
-        expect(def.default).toBe(true);
-        expect(def.ui?.hint).toContain('Enabled by default');
-        expect(def.runtime).toBe('live');
-        expect(def.runtimeFlag).toBe('sentinelNextStepsEnabled');
-        expect(DEFAULT_CONFIG.features.sentinelNextSteps).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).sentinelNextStepsEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({ features: { sentinelNextSteps: false } }).sentinelNextStepsEnabled).toBe(false);
-        expect(buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {
-            features: { sentinelNextSteps: false },
-        })).sentinelNextStepsEnabled).toBe(false);
+    it('retires finished Sentinel rollout flags and keeps their capability signals', () => {
+        for (const key of ['sentinelNextSteps', 'sentinelTargetAutocomplete', 'sentinelAdditionalInstructions', 'sentinelTodoInlineNotes']) {
+            expect(getAdminSettingDefinition(`features.${key}`)).toBeUndefined();
+            expect(key in DEFAULT_CONFIG.features).toBe(false);
+        }
+        const features = buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {}));
+        expect(features.sentinelNextStepsEnabled).toBe(true);
+        expect(features.sentinelTargetAutocompleteEnabled).toBe(true);
+        expect('sentinelAdditionalInstructionsEnabled' in features).toBe(false);
+        expect('sentinelTodoInlineNotesEnabled' in features).toBe(false);
     });
 
     it('exposes tool scripting as a live, default-on toggle', () => {
@@ -1015,24 +994,6 @@ describe('Features card UI metadata', () => {
         expect(readAdminSettingValue(def, { features: { [name]: false } })).toBe(false);
     });
 
-    it('exposes Sentinel To-do inline Notes editing as a live, experimental default-on Sentinel toggle', () => {
-        const def = getAdminSettingDefinition('features.sentinelTodoInlineNotes')!;
-        expect(def.value).toEqual({ kind: 'boolean' });
-        expect(def.default).toBe(true);
-        expect(def.runtime).toBe('live');
-        expect(def.runtimeFlag).toBe('sentinelTodoInlineNotesEnabled');
-        expect(def.ui).toMatchObject({
-            tab: 'sentinel', group: 'sentinelTodos', badge: 'experimental',
-            testId: 'toggle-sentinel-todo-inline-notes-enabled',
-        });
-        expect(DEFAULT_CONFIG.features.sentinelTodoInlineNotes).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).sentinelTodoInlineNotesEnabled).toBe(true);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).sentinelTodoInlineNotesEnabled).toBe(true);
-        expect(buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {
-            features: { sentinelTodoInlineNotes: true },
-        })).sentinelTodoInlineNotesEnabled).toBe(true);
-    });
-
     it('exposes browser tab shortcuts as a live, experimental default-on Browser page toggle', () => {
         const def = getAdminSettingDefinition('features.browserTabShortcuts')!;
         expect(def.value).toEqual({ kind: 'boolean' });
@@ -1144,15 +1105,11 @@ describe('feature toggle settings-tab placement', () => {
         'features.chatStyleSelector': 'chat',
         // Sentinel
         'sentinel.enabled': 'sentinel',
-        'features.sentinelNextSteps': 'sentinel',
-        'features.sentinelTargetAutocomplete': 'sentinel',
         'features.sentinelTodoDependencies': 'sentinel',
         'features.sentinelTodoCategories': 'sentinel',
         'features.sentinelTodoExternalReferences': 'sentinel',
-        'features.sentinelTodoInlineNotes': 'sentinel',
         'features.sentinelTodoScrubber': 'sentinel',
         'features.sentinelTodoJobs': 'sentinel',
-        'features.sentinelAdditionalInstructions': 'sentinel',
         'features.sentinelPrOutcomeWake': 'sentinel',
         'features.sentinelFollowUpResults': 'sentinel',
         'features.sentinelRemoteResults': 'sentinel',

@@ -53,8 +53,6 @@ Queue execution never loads a config file itself. `packages/coc/src/server/queue
 | `getDefaultTimeoutMs()` | `timeout` (seconds → ms) | execution start, when a task has no `config.timeoutMs` |
 | `getDefaultIdleTimeoutMs()` | `idleTimeout` (seconds → ms) | execution start; unset falls back to `DEFAULT_AI_IDLE_TIMEOUT_MS` (1 h) |
 | `getFollowUpSuggestions()` | `chat.followUpSuggestions` | chat-turn context build |
-| `getSentinelTargetAutocompleteEnabled()` | `features.sentinelTargetAutocomplete` (default on; absent = on, explicit `false` = off) | Sentinel target context build |
-| `getSentinelNextStepsEnabled()` | `features.sentinelNextSteps` (default on; absent = on, explicit `false` = off) | Sentinel chat-turn context build |
 | `getAskUser()` | `chat.askUser` | chat-turn context build |
 | `getSkillFolders()` | `skills.globalExtraFolders`, `skills.autoDetectDefaultFolders` | each `resolveSkillConfig` call |
 | `getRalphFinalCheckPolicy()` | `ralph.finalCheck.maxGapFixLoops` | when a final check is scheduled |
@@ -123,7 +121,6 @@ browser control. The registry derives validation, merge and source tracking.
 | `teamsIc3OwnCommands` | off | Native Azure CLI own-user `@coc <prompt>` launcher; configured under Connectors -> Teams |
 | `sentinelTodoDependencies` | on | Live gate for native owner-scoped prerequisite authoring; publishes `sentinelTodoDependenciesEnabled`, and grants no execution authority |
 | `sentinelTodoExternalReferences` | on | Live gate for typed PR/email/Teams/Slack/web display references in item create/update, tool and panel; publishes `sentinelTodoExternalReferencesEnabled`; preserves conversation attachments and grants no authority |
-| `sentinelTodoInlineNotes` | on | Live SPA-only gate for inline Notes editing in To-do details; publishes `sentinelTodoInlineNotesEnabled`; writes only revisioned `notes` through the existing item update and grants no authority |
 | `sentinelTodoJobs` | on | Live gate for Sentinel Refrains (Admin label "Sentinel Refrains"); publishes `sentinelTodoJobsEnabled`. The Admin row requires `sentinel.enabled`; Coda (`sentinelTodoScrubber`, label "Sentinel Coda") retains its independent flag. Keys keep the older names on purpose |
 | `sentinelFollowUpResults` | on | Live gate for returning each tracked Sentinel `send_to_conversation` post-mode turn result as a delegated review; publishes `sentinelFollowUpResultsEnabled` |
 | `sentinelPrOutcomeWake` | on | Live gate for tracked delegated-PR outcome reviews and To-do detail controls; publishes `sentinelPrOutcomeWakeEnabled`, uses native trigger infrastructure, and does not change CI/conflict repair permission |
@@ -304,11 +301,14 @@ Editors keeps only `features.arxivPaperIngest` (Notes Editor). The Chat tab host
 ### Sentinel settings
 
 `#admin/settings/sentinel` owns the Sentinel behavior controls. The live
-`features.*` settings `sentinelNextSteps`, `sentinelTargetAutocomplete`,
-`sentinelAdditionalInstructions`, `sentinelTodoDependencies`, `sentinelTodoCategories`,
+`features.*` settings `sentinelTodoDependencies`, `sentinelTodoCategories`,
 `sentinelTodoDateTimeTriggers`, `sentinelPrOutcomeWake`, `sentinelFollowUpResults`,
-`sentinelRemoteResults`, `sentinelTodoExternalReferences`, `sentinelTodoInlineNotes`,
+`sentinelRemoteResults`, `sentinelTodoExternalReferences`,
 `sentinelTodoScrubber` (Coda), and `sentinelTodoJobs` (Refrains) default on.
+Next steps, target references, additional instructions and inline To-do notes are
+always on. `/api/config/runtime` still advertises `sentinelNextStepsEnabled` and
+`sentinelTargetAutocompleteEnabled` as constant `true` capability signals, because
+clients check a remote owner's support before using those features.
 Omitted keys resolve on; explicit `false` wins without rewriting saved config.
 Sentinel Mode (`sentinel.enabled`) and `sentinelDesktopMirror` retain their off defaults.
 Refrains also requires Sentinel Mode, and the `sentinel_jobs` tool keeps its separate

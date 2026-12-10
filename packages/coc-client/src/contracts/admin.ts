@@ -128,12 +128,10 @@ export interface AdminResolvedConfig {
     teamsMessageReaction?: boolean;
     sentinelTodoScrubber?: boolean;
     sentinelTodoJobs?: boolean;
-    sentinelAdditionalInstructions?: boolean;
     toolScripting?: boolean;
     queryPullRequestTool?: boolean;
     sentinelTodoCategories?: boolean;
     sentinelTodoExternalReferences?: boolean;
-    sentinelTodoInlineNotes?: boolean;
     sentinelPrOutcomeWake?: boolean;
     sentinelTodoDateTimeTriggers?: boolean;
     sentinelFollowUpResults?: boolean;
@@ -240,12 +238,10 @@ export interface AdminConfigUpdate {
   'features.teamsMessageReaction'?: boolean;
   'features.sentinelTodoScrubber'?: boolean;
   'features.sentinelTodoJobs'?: boolean;
-  'features.sentinelAdditionalInstructions'?: boolean;
   'features.toolScripting'?: boolean;
   'features.queryPullRequestTool'?: boolean;
   'features.sentinelTodoCategories'?: boolean;
   'features.sentinelTodoExternalReferences'?: boolean;
-  'features.sentinelTodoInlineNotes'?: boolean;
   'features.sentinelPrOutcomeWake'?: boolean;
   'features.sentinelTodoDateTimeTriggers'?: boolean;
   'features.sentinelFollowUpResults'?: boolean;
@@ -328,15 +324,15 @@ export interface RuntimeDashboardConfig {
     teamsBridgeObservabilityEnabled: boolean;
     teamsAiAnswerRelayEnabled: boolean;
     teamsMessageReactionEnabled: boolean;
+    /** Capability: this server supports Sentinel next steps (always true; older servers may omit it). */
     sentinelNextStepsEnabled: boolean;
+    /** Capability: this server supports Sentinel # target references (always true; older servers may omit it). */
+    sentinelTargetAutocompleteEnabled?: boolean;
     sentinelTodoDependenciesEnabled: boolean;
     sentinelTodoCategoriesEnabled: boolean;
     sentinelTodoExternalReferencesEnabled: boolean;
-    /** Inline Notes editing in Sentinel To-do details (`features.sentinelTodoInlineNotes`); defaults on. */
-    sentinelTodoInlineNotesEnabled: boolean;
     sentinelTodoScrubberEnabled: boolean;
     sentinelTodoJobsEnabled: boolean;
-    sentinelAdditionalInstructionsEnabled: boolean;
     toolScriptingEnabled: boolean;
     queryPullRequestToolEnabled: boolean;
     sentinelPrOutcomeWakeEnabled: boolean;
