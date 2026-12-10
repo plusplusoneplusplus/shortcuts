@@ -200,6 +200,13 @@ export function devTunnelUrlMatchesPort(url: string, port: number): boolean {
  * `*.devtunnels.ms` URL whose port/label matches the active CoC port, falling
  * back to the first such URL. Returns `undefined` when none is present yet.
  * Ports `Select-DevTunnelUrl` from `coc-serve-loop.ps1`.
+ *
+ * `devtunnel host` prints the same address in two shapes —
+ * `https://<code>.<cluster>.devtunnels.ms:<port>` and
+ * `https://<code>-<port>.<cluster>.devtunnels.ms` — plus an `-inspect` variant.
+ * The result is always the canonical `<code>-<port>` form (see
+ * {@link canonicalDevTunnelPublicUrl}), so the copied URL never flips between
+ * shapes from one run to the next.
  */
 export function selectDevTunnelUrl(text: string, port: number): string | undefined {
     if (!text) {
@@ -210,75 +217,164 @@ export function selectDevTunnelUrl(text: string, port: number): string | undefin
         return undefined;
     }
     const urls = matches.map((raw) => raw.replace(/[.;)\]]+$/, ''));
+    const parsed = urls.map((raw) => ({ raw, parts: parseDevTunnelPublicUrl(raw) }));
+    const forPort = parsed.find((c) => c.parts?.port === port);
+    if (forPort?.parts) {
+        return formatDevTunnelPublicUrl(forPort.parts);
+    }
     return urls.find((candidate) => devTunnelUrlMatchesPort(candidate, port)) ?? urls[0];
 }
 
 /**
  * The DevTunnels host suffix every public URL ends with. The label before it is
  * the service-assigned cluster (region), e.g. `usw2` in
- * `abc-4000.usw2.devtunnels.ms`.
+ * `k0n84s8w-4000.usw2.devtunnels.ms`.
  */
 const DEVTUNNELS_HOST_SUFFIX = '.devtunnels.ms';
 /** A single DNS label: the shape a cluster (region) id is allowed to take. */
 const CLUSTER_LABEL_RE = /^[a-z0-9]([a-z0-9-]{0,20}[a-z0-9])?$/;
-/** The tunnel ID label — same shape, but as long as a DNS label may be. */
-const TUNNEL_ID_LABEL_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+/** The service-assigned tunnel code label — as long as a DNS label may be. */
+const TUNNEL_CODE_LABEL_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /**
- * Extract the service-assigned cluster (region) label from a public tunnel URL —
- * `https://abc-4000.usw2.devtunnels.ms/` → `usw2`. Returns `undefined` for a
- * non-devtunnels URL, or for a clusterless host like `abc.devtunnels.ms` where
- * there is no region label to cache.
+ * The parts of a persistent tunnel's public web-forwarding URL.
  *
- * The cluster is the one part of the public URL that cannot be derived from the
- * configured tunnel ID and port, so caching it (see `setDevTunnelCluster`) is
- * what lets {@link deriveDevTunnelPublicUrl} predict the URL before a host comes
- * online.
+ * Microsoft Dev Tunnels never puts the tunnel ID you choose (`devtunnel create
+ * <id>`) into the URL: the host label is a service-assigned code, e.g.
+ * `devtunnel create box-coc` → `https://k0n84s8w-4000.usw2.devtunnels.ms`. The
+ * code belongs to the persistent tunnel, so the URL stays the same for as long
+ * as the tunnel exists and the port does not change. That is why the URL is
+ * cached once it has been seen, instead of rebuilt from the tunnel ID.
  */
-export function parseDevTunnelCluster(url: string): string | undefined {
-    let hostname: string;
+export interface DevTunnelPublicUrlParts {
+    /** Service-assigned tunnel code (the host label before `-<port>`). */
+    code: string;
+    /** The forwarded HTTP port. */
+    port: number;
+    /** Service-assigned cluster (region), e.g. `usw2`. */
+    cluster: string;
+}
+
+function isValidPort(port: unknown): port is number {
+    return Number.isInteger(port) && (port as number) > 0 && (port as number) <= 65535;
+}
+
+/**
+ * Parse a Dev Tunnels web-forwarding URL in either shape the CLI prints —
+ * `https://<code>-<port>.<cluster>.devtunnels.ms[/…]` or
+ * `https://<code>.<cluster>.devtunnels.ms:<port>` — into its parts. Returns
+ * `undefined` for anything else, including the `-inspect` URL, a clusterless
+ * host, or a non-devtunnels URL.
+ */
+export function parseDevTunnelPublicUrl(url: string): DevTunnelPublicUrlParts | undefined {
+    let parsed: URL;
     try {
-        hostname = new URL(url).hostname.toLowerCase();
+        parsed = new URL((url ?? '').trim());
     } catch {
         return undefined;
     }
+    if (parsed.protocol !== 'https:') {
+        return undefined;
+    }
+    const hostname = parsed.hostname.toLowerCase();
     if (!hostname.endsWith(DEVTUNNELS_HOST_SUFFIX)) {
         return undefined;
     }
     const labels = hostname.slice(0, -DEVTUNNELS_HOST_SUFFIX.length).split('.');
-    // Expect `<tunnel-label>.<cluster>`; anything else carries no cluster.
     if (labels.length !== 2) {
         return undefined;
     }
-    const cluster = labels[1];
-    return CLUSTER_LABEL_RE.test(cluster) ? cluster : undefined;
+    const [label, cluster] = labels;
+    if (!CLUSTER_LABEL_RE.test(cluster)) {
+        return undefined;
+    }
+    const labelled = /^(.+)-(\d{1,5})$/.exec(label);
+    if (labelled) {
+        const port = Number(labelled[2]);
+        if (!TUNNEL_CODE_LABEL_RE.test(labelled[1]) || !isValidPort(port)) {
+            return undefined;
+        }
+        return { code: labelled[1], port, cluster };
+    }
+    const port = parsed.port ? Number(parsed.port) : NaN;
+    if (!TUNNEL_CODE_LABEL_RE.test(label) || /-inspect$/.test(label) || !isValidPort(port)) {
+        return undefined;
+    }
+    return { code: label, port, cluster };
+}
+
+/** Format parts as the canonical `https://<code>-<port>.<cluster>.devtunnels.ms`. */
+export function formatDevTunnelPublicUrl(parts: DevTunnelPublicUrlParts): string {
+    return `https://${parts.code}-${parts.port}.${parts.cluster}${DEVTUNNELS_HOST_SUFFIX}`;
 }
 
 /**
- * Rebuild the public URL from the configured tunnel ID, the active HTTP port,
- * and a previously cached cluster: `https://<id>-<port>.<cluster>.devtunnels.ms`.
- * Returns `undefined` when any input is missing or malformed, so a caller never
- * shows a half-formed address.
- *
- * This is the *expected* URL, not an observed one — the service could move the
- * tunnel to another region, in which case the cached cluster is refreshed the
- * next time a host actually reports its URL.
+ * Normalize a Dev Tunnels URL to the canonical `<code>-<port>` form, or return
+ * `undefined` when it is not a recognizable web-forwarding URL.
+ */
+export function canonicalDevTunnelPublicUrl(url: string): string | undefined {
+    const parts = parseDevTunnelPublicUrl(url);
+    return parts ? formatDevTunnelPublicUrl(parts) : undefined;
+}
+
+/**
+ * The stable public URL for the persistent tunnel on `port`, from a URL the
+ * tunnel reported earlier (cached in `desktop-devtunnel.json`). The tunnel code
+ * and cluster come from the cached URL; only the port is swapped, because a
+ * Dev Tunnels URL is `<code>-<port>`. Returns `undefined` when nothing usable is
+ * cached, so a caller never shows a half-formed address. When `port` is omitted
+ * the cached URL's own port is kept.
  */
 export function deriveDevTunnelPublicUrl(params: {
-    tunnelId?: string;
+    knownUrl?: string;
     port?: number;
-    cluster?: string;
 }): string | undefined {
-    const tunnelId = (params.tunnelId ?? '').trim().toLowerCase();
-    const cluster = (params.cluster ?? '').trim().toLowerCase();
-    const port = params.port;
-    if (!TUNNEL_ID_LABEL_RE.test(tunnelId) || !CLUSTER_LABEL_RE.test(cluster)) {
+    const parts = params.knownUrl ? parseDevTunnelPublicUrl(params.knownUrl) : undefined;
+    if (!parts) {
         return undefined;
     }
-    if (!Number.isInteger(port) || (port as number) <= 0 || (port as number) > 65535) {
+    if (params.port === undefined) {
+        return formatDevTunnelPublicUrl(parts);
+    }
+    if (!isValidPort(params.port)) {
         return undefined;
     }
-    return `https://${tunnelId}-${port}.${cluster}${DEVTUNNELS_HOST_SUFFIX}`;
+    return formatDevTunnelPublicUrl({ ...parts, port: params.port });
+}
+
+/**
+ * Ask the Dev Tunnels service for the persistent tunnel's public URL on `port`
+ * without hosting anything: `devtunnel port list <id>` reports each port's URI.
+ * Lets Copy Public URL work before the tunnel has ever been seen Online on this
+ * machine. Returns the canonical URL, or `undefined` when the CLI fails or the
+ * output carries no URL for that port.
+ */
+export async function readDevTunnelPublicUrl(options: {
+    tunnelId: string;
+    port: number;
+    cliPath?: string;
+    runner?: DevTunnelCliRunner;
+}): Promise<string | undefined> {
+    const cliPath = options.cliPath ?? resolveDevTunnelCliPath();
+    if (!cliPath) {
+        return undefined;
+    }
+    try {
+        const result = await (options.runner ?? defaultDevTunnelCliRunner)(cliPath, ['port', 'list', options.tunnelId]);
+        if (result.exitCode !== 0 || result.spawnError) {
+            return undefined;
+        }
+        const urls = `${result.stdout}\n${result.stderr}`.match(/https:\/\/[^\s,"]+devtunnels\.ms[^\s,"]*/g) ?? [];
+        for (const raw of urls) {
+            const parts = parseDevTunnelPublicUrl(raw.replace(/[.;)\]]+$/, ''));
+            if (parts && parts.port === options.port) {
+                return formatDevTunnelPublicUrl(parts);
+            }
+        }
+        return undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 function boundedDetail(text: string): string | undefined {

@@ -36,6 +36,7 @@ import { getSDKLogger } from '../logger';
 import { CocToolRuntime } from '../llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from '../llm-tools/bridge-server';
 import { buildCocLlmToolsMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from '../llm-tools/mcp-config';
+import { createMidTurnUsagePoller } from '../mid-turn-usage';
 import { AcpConnection, AcpConnectionClosedError, AcpRpcError } from './acp-connection';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -67,6 +68,23 @@ export interface AcpAgentSpec {
     installHint?: string;
     /** Handshake timeout for the availability probe. @default 15000 */
     probeTimeoutMs?: number;
+    /**
+     * Usage the agent records outside ACP, e.g. in its own session files.
+     * Called once per turn, just before the prompt; the reader returns the usage
+     * of the turn so far, or `undefined` when none is known. Overrides the
+     * matching fields of ACP `usage_update`s.
+     */
+    trackUsage?: (sessionId: string, launch: AcpLaunchOptions) => Promise<AcpUsageReader | undefined>;
+}
+
+/** Reads one turn's usage from wherever the agent records it. */
+export interface AcpUsageReader {
+    read(): Promise<TokenUsage | undefined>;
+}
+
+export interface AcpServiceOptions {
+    /** Gap between mid-turn usage reads. Defaults to the shared mid-turn interval. */
+    usagePollIntervalMs?: number;
 }
 
 /** Grace period between a soft cancel and killing the agent. */
@@ -98,7 +116,7 @@ export class AcpSDKService implements ISDKService {
     /** Turns in flight, by agent session id. Holds no state past the turn. */
     private readonly active = new Map<string, ActiveTurn>();
 
-    constructor(public readonly spec: AcpAgentSpec) {}
+    constructor(public readonly spec: AcpAgentSpec, private readonly serviceOptions: AcpServiceOptions = {}) {}
 
     // ── Availability ─────────────────────────────────────────────────────────
 
@@ -167,6 +185,7 @@ export class AcpSDKService implements ISDKService {
         let tokenUsage: TokenUsage | undefined;
         let killTimer: ReturnType<typeof setTimeout> | undefined;
         let toolsCleanup: () => void = () => {};
+        let usagePoll: { dispose(): void } | undefined;
 
         const watchdog = new IdleWatchdog({
             idleTimeoutMs: options.idleTimeoutMs,
@@ -277,9 +296,21 @@ export class AcpSDKService implements ISDKService {
                 options.attachments,
                 Boolean(capabilities.promptCapabilities?.image),
             );
+            const usageReader = await this.startUsageTracking(sessionId, { model: options.model, reasoningEffort: options.reasoningEffort });
+            if (usageReader) {
+                usagePoll = createMidTurnUsagePoller({
+                    callback: options.onTokenUsage,
+                    read: () => usageReader.read(),
+                    intervalMs: this.serviceOptions.usagePollIntervalMs,
+                    onError: err => getSDKLogger().debug({ provider, error: errorText(err) }, 'ACP mid-turn usage read failed'),
+                });
+            }
             watchdog.start();
             const response = await connection.request<{ stopReason?: string }>('session/prompt', { sessionId, prompt });
+            usagePoll?.dispose();
             options.onStreamingChunk?.('');
+            const tracked = usageReader ? await usageReader.read().catch(() => undefined) : undefined;
+            if (tracked) {tokenUsage = { ...tokenUsage, ...tracked };}
 
             if (failure) {return { success: false, error: failure, sessionId };}
             if (cancelled || response.stopReason === 'cancelled') {return { success: false, error: 'Request aborted', sessionId };}
@@ -297,12 +328,23 @@ export class AcpSDKService implements ISDKService {
             getSDKLogger().error({ provider, sessionId, error: errorText(err) }, 'ACP sendMessage failed');
             return { success: false, error: `${name} error: ${errorText(err)}`, sessionId };
         } finally {
+            usagePoll?.dispose();
             watchdog.dispose();
             if (killTimer) {clearTimeout(killTimer);}
             options.signal?.removeEventListener('abort', onSignal);
             toolsCleanup();
             connection.dispose();
             if (sessionId && this.active.get(sessionId)?.connection === connection) {this.active.delete(sessionId);}
+        }
+    }
+
+    private async startUsageTracking(sessionId: string, launch: AcpLaunchOptions): Promise<AcpUsageReader | undefined> {
+        if (!this.spec.trackUsage) {return undefined;}
+        try {
+            return await this.spec.trackUsage(sessionId, launch);
+        } catch (err) {
+            getSDKLogger().debug({ provider: this.spec.provider, error: errorText(err) }, 'ACP usage tracking unavailable');
+            return undefined;
         }
     }
 
@@ -648,8 +690,8 @@ function buildPromptBlocks(text: string, attachments: Attachment[] | undefined, 
 // ============================================================================
 
 /** Create an {@link AcpSDKService} for `spec` and register it under `spec.provider`. */
-export function registerAcpSDKService(spec: AcpAgentSpec): AcpSDKService {
-    const service = new AcpSDKService(spec);
+export function registerAcpSDKService(spec: AcpAgentSpec, serviceOptions?: AcpServiceOptions): AcpSDKService {
+    const service = new AcpSDKService(spec, serviceOptions);
     sdkServiceRegistry.register(spec.provider, service);
     return service;
 }

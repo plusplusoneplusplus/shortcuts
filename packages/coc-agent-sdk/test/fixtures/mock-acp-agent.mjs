@@ -9,6 +9,7 @@
  *   PERMISSION  asks session/request_permission, then reports the chosen option
  *   HANG        never finishes until session/cancel arrives
  *   USAGE       sends a usage_update
+ *   SLOW        waits 300ms before replying
  *   ERROR       fails the prompt with a JSON-RPC error
  *   INFO        replies with JSON describing argv, the session and its MCP servers
  *   CRASH       exits the process mid-turn
@@ -91,6 +92,9 @@ async function runPrompt(session, params) {
     }
     if (promptText.includes('USAGE')) {
         update(sid, { sessionUpdate: 'usage_update', used: 1234, size: 200000, cost: { amount: 0.5, currency: 'USD' } });
+    }
+    if (promptText.includes('SLOW')) {
+        await sleep(300);
     }
     if (promptText.includes('HANG')) {
         text(sid, 'agent_message_chunk', 'working...');

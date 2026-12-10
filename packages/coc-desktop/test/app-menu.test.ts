@@ -17,7 +17,7 @@ import {
     devTunnelStatusLabel,
     devTunnelPublicUrlLabel,
     DEV_TUNNEL_URL_LABEL_MAX,
-    DEV_TUNNEL_EXPECTED_URL_SUFFIX,
+    DEV_TUNNEL_OFFLINE_URL_SUFFIX,
     CHECK_FOR_UPDATES_LABEL,
     UPDATE_CHANNEL_LABEL,
     AUTO_UPDATE_LABEL,
@@ -422,9 +422,9 @@ describe('buildDevTunnelMenu', () => {
         state: DevTunnelHostState,
         enabled: boolean,
         handlers: DevTunnelMenuHandlers = makeHandlers(),
-        expectedUrl?: string,
+        stableUrl?: string,
     ): { menu: Item; items: Item[]; handlers: DevTunnelMenuHandlers } => {
-        const input: DevTunnelMenuInput = { state, enabled, expectedUrl, handlers };
+        const input: DevTunnelMenuInput = { state, enabled, stableUrl, handlers };
         const menu = buildDevTunnelMenu(input);
         return { menu, items: submenuOf(menu), handlers };
     };
@@ -524,7 +524,7 @@ describe('buildDevTunnelMenu', () => {
         expect(items[1].click).toBeUndefined();
     });
 
-    it('omits the public-URL row unless online with a resolved URL', () => {
+    it('omits the public-URL row when no stable URL is known and the host is not online', () => {
         for (const state of [
             { status: 'off' } as DevTunnelHostState,
             { status: 'starting' } as DevTunnelHostState,
@@ -540,48 +540,38 @@ describe('buildDevTunnelMenu', () => {
         }
     });
 
-    it('shows the derived URL marked "(expected)" while starting', () => {
-        const { items } = build(
-            { status: 'starting' },
-            true,
-            makeHandlers(),
-            'https://box-coc-4000.usw2.devtunnels.ms',
-        );
-        expect(items[1].enabled).toBe(false);
-        expect(items[1].label).toBe(
-            `box-coc-4000.usw2.devtunnels.ms${DEV_TUNNEL_EXPECTED_URL_SUFFIX}`,
-        );
-    });
-
-    it('prefers the reported URL over the expected one once online', () => {
-        const { items } = build(
-            { status: 'online', publicUrl: 'https://box-coc-4000.euw.devtunnels.ms/' },
-            true,
-            makeHandlers(),
-            'https://box-coc-4000.usw2.devtunnels.ms',
-        );
-        expect(items[1].label).toBe('box-coc-4000.euw.devtunnels.ms');
-    });
-
-    it('never shows an expected URL for a status other than starting', () => {
-        const expected = 'https://box-coc-4000.usw2.devtunnels.ms';
+    it('shows the stable URL marked "(not online)" in every non-online state', () => {
+        const stable = 'https://k0n84s8w-4000.usw2.devtunnels.ms';
         for (const state of [
             { status: 'off' } as DevTunnelHostState,
+            { status: 'starting' } as DevTunnelHostState,
             {
                 status: 'failed',
                 error: { category: 'url-timeout', message: 'x' },
             } as DevTunnelHostState,
         ]) {
-            const { items } = build(state, state.status !== 'off', makeHandlers(), expected);
-            expect(items[1].type).toBe('separator');
+            const { items } = build(state, state.status !== 'off', makeHandlers(), stable);
+            expect(items[1].enabled).toBe(false);
+            expect(items[1].label).toBe(`k0n84s8w-4000.usw2.devtunnels.ms${DEV_TUNNEL_OFFLINE_URL_SUFFIX}`);
         }
     });
 
-    it('shows Copy Public URL ONLY when online with a resolved URL, and wires it', () => {
-        // off / starting / failed → no Copy URL
+    it('prefers the live URL over the cached one once online', () => {
+        const { items } = build(
+            { status: 'online', publicUrl: 'https://k0n84s8w-4000.euw.devtunnels.ms' },
+            true,
+            makeHandlers(),
+            'https://k0n84s8w-4000.usw2.devtunnels.ms',
+        );
+        expect(items[1].label).toBe('k0n84s8w-4000.euw.devtunnels.ms');
+    });
+
+    it('shows Copy Public URL whenever a stable URL is known, and wires it', () => {
+        // Nothing known → no Copy URL, in any state.
         for (const state of [
             { status: 'off' } as DevTunnelHostState,
             { status: 'starting' } as DevTunnelHostState,
+            { status: 'online' } as DevTunnelHostState,
             {
                 status: 'failed',
                 error: { category: 'cli-missing', message: 'x' },
@@ -590,12 +580,19 @@ describe('buildDevTunnelMenu', () => {
             const { items } = build(state, state.status !== 'off');
             expect(labels(items)).not.toContain(DEV_TUNNEL_COPY_URL_LABEL);
         }
-        // online but no URL yet → still no Copy URL (defensive).
-        const { items: onlineNoUrl } = build({ status: 'online' }, true);
-        expect(labels(onlineNoUrl)).not.toContain(DEV_TUNNEL_COPY_URL_LABEL);
+
+        // A cached stable URL makes it copyable even while off.
+        const { items: offItems, handlers: offHandlers } = build(
+            { status: 'off' },
+            false,
+            makeHandlers(),
+            'https://k0n84s8w-4000.usw2.devtunnels.ms',
+        );
+        (offItems.find((i) => i.label === DEV_TUNNEL_COPY_URL_LABEL)!.click as () => void)();
+        expect(offHandlers.onCopyPublicUrl).toHaveBeenCalledTimes(1);
 
         const { items, handlers } = build(
-            { status: 'online', publicUrl: 'https://abc.devtunnels.ms/' },
+            { status: 'online', publicUrl: 'https://abc-4000.usw2.devtunnels.ms' },
             true,
         );
         const copy = items.find((i) => i.label === DEV_TUNNEL_COPY_URL_LABEL)!;
