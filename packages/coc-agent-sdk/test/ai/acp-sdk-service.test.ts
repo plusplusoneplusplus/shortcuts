@@ -251,12 +251,17 @@ describe('AcpSDKService.sendMessage', () => {
         expect(JSON.parse(result.response!).mcpServers).toEqual(['local', 'remote']);
     });
 
-    it('exposes CoC tools through the LLM-tools MCP bridge', async () => {
-        const result = await service().sendMessage({
+    it.each([
+        { env: {}, type: 'http' },
+        { env: { MOCK_ACP_NO_HTTP: '1' }, type: 'stdio' },
+    ])('exposes CoC tools through the LLM-tools MCP bridge over $type', async ({ env, type }) => {
+        const result = await service({ env }).sendMessage({
             prompt: 'INFO',
             tools: [{ name: 'coc_echo', description: 'echo', parameters: { type: 'object', properties: {} }, handler: () => 'ok' }],
         });
-        expect(JSON.parse(result.response!).mcpServers).toEqual(['coc_llm_tools']);
+        const info = JSON.parse(result.response!);
+        expect(info.mcpServers).toEqual(['coc_llm_tools']);
+        expect(info.mcpServerTypes).toEqual([type]);
     });
 
     it('surfaces prompt errors', async () => {

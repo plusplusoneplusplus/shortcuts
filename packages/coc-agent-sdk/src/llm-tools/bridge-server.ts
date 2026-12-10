@@ -9,6 +9,13 @@
  *
  *   POST /list  { }                       → { tools: RuntimeToolDescriptor[] }
  *   POST /call  { name, arguments }        → RuntimeToolResult ({ content, isError })
+ *   POST /mcp   JSON-RPC message           → MCP Streamable HTTP endpoint (stateless)
+ *
+ * `/mcp` lets a provider connect as an HTTP MCP client with no bridge child
+ * process: each POST carries one JSON-RPC message, answered with JSON, except
+ * `tools/call`, which is answered as an SSE stream that sends a comment every
+ * {@link MCP_HEARTBEAT_MS} until the result is ready. The heartbeat keeps HTTP
+ * clients with body/idle timeouts connected while a blocking tool waits.
  *
  * Each registered runtime gets a random bearer token; the bridge presents it on
  * every request. `/call` awaits `runtime.callTool()` with no server-side timeout,
@@ -28,6 +35,7 @@ import * as crypto from 'crypto';
 import type { AddressInfo } from 'net';
 import { getSDKLogger } from '../logger';
 import { CocToolRuntime } from './coc-tool-runtime';
+import { createBridgeHandlers } from './bridge';
 
 /** Handle returned from {@link CocToolBridgeServer.register}. */
 export interface CocToolBridgeRegistration {
@@ -35,13 +43,20 @@ export interface CocToolBridgeRegistration {
     token: string;
     /** Base endpoint URL (e.g. `http://127.0.0.1:54321`). */
     endpoint: string;
+    /** Streamable HTTP MCP endpoint (`<endpoint>/mcp`); send `token` as a bearer header. */
+    mcpUrl: string;
     /** Remove this runtime and tear the server down if it was the last one. */
     unregister: () => void;
 }
 
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
+/** Interval of SSE keep-alive comments while a `/mcp` tools/call is pending. */
+export const MCP_HEARTBEAT_MS = 15_000;
 
 export class CocToolBridgeServer {
+    /** @param mcpHeartbeatMs SSE keep-alive interval for pending `/mcp` tool calls. */
+    constructor(private readonly mcpHeartbeatMs = MCP_HEARTBEAT_MS) {}
+
     private server: http.Server | null = null;
     private startPromise: Promise<void> | null = null;
     private port = 0;
@@ -67,9 +82,11 @@ export class CocToolBridgeServer {
         const token = crypto.randomBytes(24).toString('hex');
         this.runtimes.set(token, runtime);
         getSDKLogger().debug({ activeCount: this.runtimes.size, port: this.port }, '[CocToolBridge] runtime registered');
+        const endpoint = `http://127.0.0.1:${this.port}`;
         return {
             token,
-            endpoint: `http://127.0.0.1:${this.port}`,
+            endpoint,
+            mcpUrl: `${endpoint}/mcp`,
             unregister: () => this.unregister(token),
         };
     }
@@ -128,6 +145,8 @@ export class CocToolBridgeServer {
     private async handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
         try {
             if (req.method !== 'POST') {
+                // Stateless MCP: no server-initiated GET stream and no session to DELETE.
+                res.setHeader('allow', 'POST');
                 return sendJson(res, 405, { error: 'Method not allowed' });
             }
 
@@ -136,7 +155,10 @@ export class CocToolBridgeServer {
                 return sendJson(res, 401, { error: 'Unknown or missing bridge token' });
             }
 
-            const url = req.url ?? '';
+            const url = (req.url ?? '').split('?', 1)[0];
+            if (url === '/mcp') {
+                return await handleMcpPost(req, res, runtime, this.mcpHeartbeatMs);
+            }
             if (url === '/list') {
                 await readJsonBody(req); // drain body
                 return sendJson(res, 200, { tools: runtime.listTools() });
@@ -180,6 +202,40 @@ export const cocToolBridgeServer = new CocToolBridgeServer();
 // ============================================================================
 // Helpers
 // ============================================================================
+
+/** Answer one Streamable HTTP POST: JSON for most messages, SSE for tools/call. */
+async function handleMcpPost(req: http.IncomingMessage, res: http.ServerResponse, runtime: CocToolRuntime, heartbeatMs: number): Promise<void> {
+    const message = await readJsonBody(req) as { id?: unknown; method?: unknown } | unknown[];
+    if (Array.isArray(message) || !message || typeof message !== 'object') {
+        return sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Expected one JSON-RPC message' } });
+    }
+    const { handleMessage } = createBridgeHandlers({
+        transport: async (path, body) => {
+            if (path === '/list') {return { tools: runtime.listTools() };}
+            const call = body as { name: string; arguments?: unknown };
+            return runtime.callTool(call.name, call.arguments ?? {});
+        },
+    });
+    // Notifications and client responses carry no id and get no reply.
+    if (message.id === undefined || message.id === null || typeof message.method !== 'string') {
+        res.writeHead(202);
+        res.end();
+        return;
+    }
+    if (message.method !== 'tools/call') {
+        return sendJson(res, 200, await handleMessage(message as Parameters<typeof handleMessage>[0]));
+    }
+
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+    res.flushHeaders();
+    const heartbeat = setInterval(() => res.write(': keep-alive\n\n'), heartbeatMs);
+    try {
+        const response = await handleMessage(message as Parameters<typeof handleMessage>[0]);
+        res.end(`event: message\ndata: ${JSON.stringify(response)}\n\n`);
+    } finally {
+        clearInterval(heartbeat);
+    }
+}
 
 function sendJson(res: http.ServerResponse, status: number, payload: unknown): void {
     const body = JSON.stringify(payload);

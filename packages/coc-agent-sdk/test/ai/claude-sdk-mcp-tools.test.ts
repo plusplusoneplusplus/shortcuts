@@ -1,5 +1,5 @@
 /**
- * Covers exposing CoC LLM tools to Claude Code through the stdio MCP bridge:
+ * Covers exposing CoC LLM tools to Claude Code through the HTTP MCP bridge:
  * - query() receives a mcpServers map with the coc_llm_tools bridge entry
  * - caller-provided mcpServers are forwarded (normalized to Claude's shape)
  * - no tools / no servers → no mcpServers passed
@@ -18,8 +18,7 @@ import { dynamicImportModule } from '../../src/sdk-esm-loader';
 import { cocToolBridgeServer } from '../../src/llm-tools/bridge-server';
 import {
     COC_LLM_TOOLS_MCP_SERVER_NAME,
-    COC_LLM_TOOLS_ENDPOINT_ENV,
-    COC_LLM_TOOLS_TOKEN_ENV,
+    COC_LLM_TOOLS_CALL_TIMEOUT_MS,
 } from '../../src/llm-tools/mcp-config';
 import type { Tool } from '../../src/types';
 import { captureClaudeToolInventory } from '../../src/claude-tool-inventory';
@@ -148,13 +147,12 @@ describe('ClaudeSDKService MCP tool wiring', () => {
         const servers = callOptions.options?.mcpServers;
         expect(servers).toBeDefined();
         const entry = servers![COC_LLM_TOOLS_MCP_SERVER_NAME];
-        expect(entry.type).toBe('stdio');
-        expect(entry.command).toBe(process.execPath);
-        expect(Array.isArray(entry.args)).toBe(true);
+        expect(entry.type).toBe('http');
+        expect(entry.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+        expect(entry.headers.Authorization).toMatch(/^Bearer .+/);
         expect(entry.alwaysLoad).toBe(true);
-        expect(entry.env[COC_LLM_TOOLS_ENDPOINT_ENV]).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-        expect(typeof entry.env[COC_LLM_TOOLS_TOKEN_ENV]).toBe('string');
-        expect(entry.env[COC_LLM_TOOLS_TOKEN_ENV].length).toBeGreaterThan(0);
+        // Claude Code stops MCP calls after 60 s by default; blocking tools need longer.
+        expect(entry.timeout).toBe(COC_LLM_TOOLS_CALL_TIMEOUT_MS);
     });
 
     it('pre-approves the bridged CoC tools via allowedTools (no permission prompt)', async () => {
@@ -248,7 +246,7 @@ describe('ClaudeSDKService MCP tool wiring', () => {
         });
         const servers = (queryFn.mock.calls[0][0] as any).options.mcpServers;
         expect(servers.myhttp).toEqual({ type: 'sse', url: 'https://example.com/sse' });
-        expect(servers[COC_LLM_TOOLS_MCP_SERVER_NAME].type).toBe('stdio');
+        expect(servers[COC_LLM_TOOLS_MCP_SERVER_NAME].type).toBe('http');
     });
 
     it('de-namespaces bridged tool-use events to bare CoC tool names', async () => {

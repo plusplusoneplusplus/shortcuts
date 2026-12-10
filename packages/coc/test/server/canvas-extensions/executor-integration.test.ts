@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { ClaudeSDKService, CodexSDKService, createBridgeHandlers, createHttpTransport } from '@plusplusoneplusplus/coc-agent-sdk';
+import { ClaudeSDKService, CodexSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
 import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
@@ -128,8 +128,19 @@ describe('canvas extensions in executor turn contexts', () => {
             codexConfig = await (codex as any).resolveRequestClient({ tools });
             expect(constructor.mock.calls[0][0].config.mcp_servers.coc_llm_tools.enabled_tools).toEqual(names);
             expect(startHost).not.toHaveBeenCalled();
-            const env = claudeConfig.servers.coc_llm_tools.env;
-            const bridge = createBridgeHandlers({ transport: createHttpTransport(env.COC_LLM_TOOLS_ENDPOINT, env.COC_LLM_TOOLS_TOKEN) });
+            const server = claudeConfig.servers.coc_llm_tools;
+            expect(server.type).toBe('http');
+            // Talk to the bridge's Streamable HTTP endpoint exactly as the provider CLIs do.
+            const bridge = { handleMessage: async (message: Record<string, unknown>) => {
+                const res = await fetch(server.url, {
+                    method: 'POST',
+                    headers: { ...server.headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+                    body: JSON.stringify({ jsonrpc: '2.0', ...message }),
+                });
+                const text = await res.text();
+                const data = text.split('\n').find(line => line.startsWith('data: '));
+                return JSON.parse(data ? data.slice('data: '.length) : text) as { result?: unknown };
+            } };
             const response = await bridge.handleMessage({ id: 1, method: 'tools/list' });
             expect((response!.result as any).tools.map((tool: any) => tool.name)).toEqual(names);
             const opened = await tools.find(tool => tool.name === 'manage_canvas')!.handler({ action: 'open', canvasId: 'workspace-1:counter/counter', instanceId: 'bridge-instance' }) as any;

@@ -47,7 +47,7 @@ import { CocToolRuntime, type RuntimeToolDescriptor } from './llm-tools/coc-tool
 import { captureClaudeToolInventory } from './claude-tool-inventory';
 import { unavailableToolInventory } from './tool-inventory';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
-import { buildCocLlmToolsMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
+import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_CALL_TIMEOUT_MS, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import { evaluateClaudeImageFile, isSupportedCodexImagePath } from './image-converter';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { spawn } from 'child_process';
@@ -381,7 +381,7 @@ const ASK_MODE_AUTO_APPROVED_TOOLS = ['Bash', 'WebFetch', 'WebSearch'] as const;
  */
 type ClaudeMcpServerConfig =
     | { type?: 'stdio'; command: string; args?: string[]; env?: Record<string, string>; alwaysLoad?: boolean }
-    | { type: 'http'; url: string; headers?: Record<string, string> }
+    | { type: 'http'; url: string; headers?: Record<string, string>; alwaysLoad?: boolean; timeout?: number }
     | { type: 'sse'; url: string; headers?: Record<string, string> };
 
 /**
@@ -1725,9 +1725,10 @@ export class ClaudeSDKService implements ISDKService {
      * Combines any caller-provided `options.mcpServers` (normalized from forge's
      * MCP config shape to Claude Code's) with the CoC LLM-tool bridge: when the
      * caller supplies CoC tools, a per-invocation {@link CocToolRuntime} is
-     * registered on the loopback {@link cocToolBridgeServer} and exposed as a
-     * stdio MCP server (`alwaysLoad: true` so the tools are not deferred behind
-     * tool search). The returned `cleanup` disposes the runtime and unregisters
+     * registered on the loopback {@link cocToolBridgeServer} and reached as a
+     * Streamable HTTP MCP server (`alwaysLoad: true` so the tools are not
+     * deferred behind tool search; a long `timeout` so blocking tools are not
+     * cut off at Claude Code's 60 s default). The returned `cleanup` disposes the runtime and unregisters
      * the bridge route after the turn — no caching.
      */
     private async buildClaudeMcpServers(
@@ -1749,16 +1750,11 @@ export class ClaudeSDKService implements ISDKService {
 
         const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId });
         const registration = await cocToolBridgeServer.register(runtime);
-        const mcpConfig = buildCocLlmToolsMcpConfig({
-            endpoint: registration.endpoint,
-            token: registration.token,
-        });
         servers[COC_LLM_TOOLS_MCP_SERVER_NAME] = {
-            type: 'stdio',
-            command: mcpConfig.command,
-            args: mcpConfig.args,
-            env: mcpConfig.env,
+            type: 'http',
+            ...buildCocLlmToolsHttpMcpConfig(registration),
             alwaysLoad: true,
+            timeout: COC_LLM_TOOLS_CALL_TIMEOUT_MS,
         };
         // Pre-approve CoC's own first-party tools so Claude Code does not prompt
         // for (or block) them — parity with Copilot, which runs the same bundle

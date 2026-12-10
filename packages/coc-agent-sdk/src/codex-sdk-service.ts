@@ -39,7 +39,7 @@ import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { loadNativeGit, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
-import { buildCocLlmToolsMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
+import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import { isSupportedCodexImagePath } from './image-converter';
 import { getModelContextWindow } from './model-registry';
 import { readCodexRolloutContextUsage } from './codex-rollout-usage';
@@ -79,10 +79,10 @@ const runtimeRequire = createRequire(__filename);
 /**
  * Per-server MCP tool-call timeout (seconds) for the CoC LLM-tools bridge under Codex.
  *
- * CoC exposes deliberately long-blocking tools (notably `ask_user`) whose bridge HTTP
- * transport sets no client-side timeout — it waits indefinitely for the human/SPA reply
- * (matching Claude Code, whose MCP client also waits forever). Codex CLI, however,
- * applies its own default `tool_timeout_sec` to MCP tool calls, so a slow human answer
+ * CoC exposes deliberately long-blocking tools (notably `ask_user`) that wait for the
+ * human/SPA reply; the bridge's `/mcp` endpoint keeps such calls alive with SSE
+ * keep-alives. Codex CLI, however, applies its own default `tool_timeout_sec` to MCP
+ * tool calls, so a slow human answer
  * gets aborted as "user cancelled MCP tool call". We therefore pin an effectively
  * unbounded timeout (365 days) on the `coc_llm_tools` server entry. A large finite value
  * is used instead of `0`/omission because codex's config does not document those as
@@ -764,17 +764,12 @@ export class CodexSDKService implements ISDKService {
 
         const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId });
         const registration = await cocToolBridgeServer.register(runtime);
-        const mcpConfig = buildCocLlmToolsMcpConfig({
-            endpoint: registration.endpoint,
-            token: registration.token,
-            enabledTools: Array.from(new Set(tools.map(tool => tool.name).filter(Boolean))),
-        });
+        const http = buildCocLlmToolsHttpMcpConfig(registration);
         const serverConfig = {
-            command: mcpConfig.command,
-            args: mcpConfig.args,
-            env: mcpConfig.env,
+            url: http.url,
+            http_headers: http.headers,
             tool_timeout_sec: CODEX_LLM_TOOLS_TIMEOUT_SEC,
-            ...(mcpConfig.enabled_tools ? { enabled_tools: mcpConfig.enabled_tools } : {}),
+            enabled_tools: Array.from(new Set(tools.map(tool => tool.name).filter(Boolean))),
         };
         const client = new this.codexCtor(
             this.resolveCodexConstructorOptions({

@@ -222,8 +222,6 @@ describe('Copilot native canvas loader ownership', () => {
             vi.spyOn(client, 'createSession').mockImplementation(config => create({
                 ...sessionConfig(`http://127.0.0.1:${address.port}/v1`), ...config,
             }));
-            // Run the compiled bridge; the source tree has no bridge.js next to mcp-config.ts.
-            vi.stubEnv('COC_LLM_TOOLS_BRIDGE_PATH', path.resolve('../coc-agent-sdk/dist/llm-tools/bridge.js'));
             let inventorySeen = false;
             const runner = new RequestRunner(async () => ({ available: true }), async () => client, new SessionManager());
             const result = await runner.send({

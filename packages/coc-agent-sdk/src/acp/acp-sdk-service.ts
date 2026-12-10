@@ -35,7 +35,7 @@ import { IdleWatchdog, idleTimeoutErrorMessage } from '../idle-watchdog';
 import { getSDKLogger } from '../logger';
 import { CocToolRuntime } from '../llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from '../llm-tools/bridge-server';
-import { buildCocLlmToolsMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from '../llm-tools/mcp-config';
+import { buildCocLlmToolsHttpMcpConfig, buildCocLlmToolsMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from '../llm-tools/mcp-config';
 import { createMidTurnUsagePoller } from '../mid-turn-usage';
 import { AcpConnection, AcpConnectionClosedError, AcpRpcError } from './acp-connection';
 import * as fs from 'fs';
@@ -463,13 +463,24 @@ export class AcpSDKService implements ISDKService {
 
         const runtime = new CocToolRuntime(options.tools, { sessionId: options.sessionId });
         const registration = await cocToolBridgeServer.register(runtime);
-        const bridge = buildCocLlmToolsMcpConfig({ endpoint: registration.endpoint, token: registration.token });
-        servers.push({
-            name: COC_LLM_TOOLS_MCP_SERVER_NAME,
-            command: bridge.command,
-            args: bridge.args,
-            env: Object.entries(bridge.env).map(([key, value]) => ({ name: key, value })),
-        });
+        if (capabilities.mcpCapabilities?.http) {
+            const http = buildCocLlmToolsHttpMcpConfig(registration);
+            servers.push({
+                type: 'http',
+                name: COC_LLM_TOOLS_MCP_SERVER_NAME,
+                url: http.url,
+                headers: Object.entries(http.headers).map(([key, value]) => ({ name: key, value })),
+            });
+        } else {
+            // Agents without HTTP MCP support get the stdio bridge child.
+            const bridge = buildCocLlmToolsMcpConfig({ endpoint: registration.endpoint, token: registration.token });
+            servers.push({
+                name: COC_LLM_TOOLS_MCP_SERVER_NAME,
+                command: bridge.command,
+                args: bridge.args,
+                env: Object.entries(bridge.env).map(([key, value]) => ({ name: key, value })),
+            });
+        }
         return {
             servers,
             cleanup: () => {
