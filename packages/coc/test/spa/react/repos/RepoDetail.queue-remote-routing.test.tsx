@@ -106,8 +106,6 @@ vi.mock('../../../../src/server/spa/client/react/layout/MobileTabBar', () => ({ 
 
 vi.mock('../../../../src/server/spa/client/react/utils/config', () => ({
     isSchedulerDelayHintEnabled: () => false,
-    isMarkdownPanelPreviewEnabled: () => false,
-    isPanelSourceSplitEnabled: () => false,
     isContainerMode: () => false,
     getApiBase: () => '',
     getHostname: () => 'Local',
@@ -125,8 +123,6 @@ vi.mock('../../../../src/server/spa/client/react/utils/config', () => ({
     isSchedulesInScheduledSlideEnabled: () => false,
     getScratchpadLayout: () => 'horizontal',
     isFeatureEnabled: () => false,
-    isPanelTabReorderingEnabled: () => true,
-    isPanelTabGroupsEnabled: () => false,
     isFileHistoryEnabled: () => false,
     isFileBlameEnabled: () => false,
     isBrowserFavoritesEnabled: () => false,

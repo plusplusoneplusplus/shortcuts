@@ -309,11 +309,9 @@ describe('UnifiedRightPanel', () => {
             return state;
         }
 
-        it.each([
-            { nested: true, groups: false }, { nested: true, groups: true },
-            { nested: false, groups: false }, { nested: false, groups: true },
-        ])('ignores stale category bootstrap and live flags without changing tabs or groups (%j)', async ({ nested, groups }) => {
-            const flags = { panelTabCategoriesEnabled: true, panelTabGroupsEnabled: groups, panelTabReorderingEnabled: false };
+        it.each([true, false])('ignores stale category and grouping flags without changing tabs or groups (nested %s)', async nested => {
+            // Retired flags in an old bootstrap must not ungroup the strip.
+            const flags = { panelTabCategoriesEnabled: true, panelTabGroupsEnabled: false, panelTabReorderingEnabled: false };
             Object.defineProperty(window, '__DASHBOARD_CONFIG__', {
                 configurable: true,
                 value: { apiBasePath: '/api', wsPath: '/ws', ...(nested ? { features: flags } : flags) },
@@ -333,18 +331,13 @@ describe('UnifiedRightPanel', () => {
             const tabIds = () => screen.getAllByRole('tab').map(node => node.getAttribute('data-tab-id'));
             const renderedIds = tabIds();
             expect(screen.getAllByRole('tab').filter(node => node.getAttribute('data-kind') === 'file')).toHaveLength(2);
-            expect(screen.getAllByRole('tab').filter(node => node.querySelector('[data-icon="canvas-palette"]'))).toHaveLength(groups ? 3 : 1);
+            expect(screen.getAllByRole('tab').filter(node => node.querySelector('[data-icon="canvas-palette"]'))).toHaveLength(3);
             expect(screen.queryByTestId('unified-panel-category-canvas')).toBeNull();
-            if (groups) {
-                expect(screen.getByRole('button', { name: 'Canvas, 5 tabs' })).toBeTruthy();
-                expect(screen.getByTestId('unified-panel-group-overflow-canvas')).toHaveTextContent('+2');
-            } else {
-                expect(screen.getByTestId('unified-panel-tab-section-divider')).toBeTruthy();
-                expect(screen.getByTestId('unified-panel-canvas-stack')).toHaveTextContent('Canvases 5');
-            }
+            expect(screen.getByRole('button', { name: 'Canvas, 5 tabs' })).toBeTruthy();
+            expect(screen.getByTestId('unified-panel-group-overflow-canvas')).toHaveTextContent('+2');
 
             for (const enabled of [false, true]) {
-                act(() => { applyRuntimeConfigPatch({ panelTabCategoriesEnabled: enabled }); });
+                act(() => { applyRuntimeConfigPatch({ panelTabCategoriesEnabled: enabled, panelTabGroupsEnabled: enabled } as Record<string, unknown>); });
                 expect(tabIds()).toEqual(renderedIds);
                 expect(screen.getByTestId(`unified-panel-view-${activeId}`)).toBe(view);
                 expect(readUnifiedPanelState(WS)).toBe(state);
@@ -356,8 +349,7 @@ describe('UnifiedRightPanel', () => {
             expect(readUnifiedPanelState('ws-2')).toBe(otherScope);
         });
 
-        it('renders grouped tabs by default and replaces the active canvas header count chip with group overflow', async () => {
-            // No flag set: the shipped default groups the strip.
+        it('renders grouped tabs and replaces the active canvas header count chip with group overflow', async () => {
             const state = seedCanvasBurst();
             const activeId = state.activeByScope['chat-a'];
             renderPanel({ chatId: 'chat-a' });
@@ -372,31 +364,7 @@ describe('UnifiedRightPanel', () => {
             expect(readUnifiedPanelState(WS)).toBe(state);
         });
 
-        it('reacts to live grouping config changes without replacing the active view or saved tab state', async () => {
-            applyRuntimeConfigPatch({ panelTabGroupsEnabled: false });
-            const state = seedCanvasBurst();
-            const activeId = state.activeByScope['chat-a'];
-            renderPanel({ chatId: 'chat-a' });
-            await waitFor(() => expect(screen.getByTestId('unified-panel-canvas-stack')).toHaveTextContent('Canvases 5'));
-            const view = screen.getByTestId(`unified-panel-view-${activeId}`);
-            expect(screen.queryByTestId('unified-panel-group-canvas')).toBeNull();
-
-            act(() => { applyRuntimeConfigPatch({ panelTabGroupsEnabled: true }); });
-            expect(screen.getByRole('button', { name: 'Canvas, 5 tabs' })).toBeTruthy();
-            expect(screen.getByTestId('unified-panel-group-overflow-canvas')).toHaveTextContent('+2');
-            expect(screen.queryByTestId('unified-panel-canvas-stack')).toBeNull();
-            expect(screen.getByTestId(`unified-panel-view-${activeId}`)).toBe(view);
-            expect(readUnifiedPanelState(WS)).toBe(state);
-
-            act(() => { applyRuntimeConfigPatch({ panelTabGroupsEnabled: false }); });
-            expect(screen.queryByTestId('unified-panel-group-canvas')).toBeNull();
-            expect(screen.getByTestId('unified-panel-canvas-stack')).toHaveTextContent('Canvases 5');
-            expect(screen.getByTestId(`unified-panel-view-${activeId}`)).toBe(view);
-            expect(readUnifiedPanelState(WS)).toBe(state);
-        });
-
         it('persists folds across chat switches and remounts while keeping panel workspaces isolated', async () => {
-            applyRuntimeConfigPatch({ panelTabGroupsEnabled: true });
             function seedFiles(workspaceId: string) {
                 let state = EMPTY_UNIFIED_PANEL;
                 for (const chatId of ['chat-a', 'chat-b']) {
@@ -434,26 +402,10 @@ describe('UnifiedRightPanel', () => {
             await waitFor(() => expect(readUnifiedPanelState(WS)).toBe(firstState));
         });
 
-        it('retains fold preferences while live grouping is disabled and re-enabled', () => {
-            applyRuntimeConfigPatch({ panelTabGroupsEnabled: true });
-            seedCanvasBurst();
-            renderPanel({ chatId: 'chat-a' });
-            fireEvent.click(screen.getByRole('button', { name: 'Canvas, 5 tabs' }));
-            expect(screen.getByRole('button', { name: 'Canvas, 5 tabs' })).toHaveAttribute('aria-expanded', 'false');
-
-            act(() => { applyRuntimeConfigPatch({ panelTabGroupsEnabled: false }); });
-            expect(screen.queryByTestId('unified-panel-group-canvas')).toBeNull();
-            act(() => { applyRuntimeConfigPatch({ panelTabGroupsEnabled: true }); });
-            expect(screen.getByRole('button', { name: 'Canvas, 5 tabs' })).toHaveAttribute('aria-expanded', 'false');
-            expect(screen.queryByTestId('unified-panel-group-overflow-canvas')).toBeNull();
-            expect(screen.getAllByRole('tab').filter(node => node.querySelector('[data-icon="canvas-palette"]'))).toHaveLength(1);
-        });
-
         it.each(['Alt+ArrowRight', 'Move right menu'] as const)(
             'restores focus to group overflow when %s moves a nonactive tab beyond the cap',
             async gesture => {
-                applyRuntimeConfigPatch({ panelTabGroupsEnabled: true });
-                let state = EMPTY_UNIFIED_PANEL;
+                    let state = EMPTY_UNIFIED_PANEL;
                 for (let index = 1; index <= 5; index++) {
                     state = openTab(state, {
                         kind: 'file', ownerWorkspaceId: WS, chatId: 'chat-a',

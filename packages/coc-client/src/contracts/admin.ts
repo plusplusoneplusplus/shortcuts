@@ -372,14 +372,6 @@ export interface RuntimeDashboardConfig {
     explorerEditorTabsEnabled: boolean;
     /** Confirmed permanent Explorer deletion on this owning server; defaults off. */
     explorerDeleteEnabled: boolean;
-    /** Rendered Markdown preview in unified right-panel file tabs (`features.markdownPanelPreview`). */
-    markdownPanelPreviewEnabled: boolean;
-    /** Mixed-type resource tab ordering; defaults off. */
-    panelTabReorderingEnabled: boolean;
-    /** Fixed inline right-panel tab groups (`features.panelTabGroups`); defaults on. */
-    panelTabGroupsEnabled: boolean;
-    /** "Open in Explorer" under a right-panel file tab's binary placeholder (`features.binaryFileReveal`); defaults on. */
-    binaryFileRevealEnabled: boolean;
     /** Read-only Git history view for right-panel file tabs (`features.fileHistory`); defaults off. */
     fileHistoryEnabled: boolean;
     /** VS Code-style Git blame toggle for right-panel file tabs (`features.fileBlame`); defaults off. */

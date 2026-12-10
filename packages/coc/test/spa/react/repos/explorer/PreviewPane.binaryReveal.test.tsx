@@ -1,5 +1,5 @@
 /**
- * "Open in Explorer" under the binary placeholder (`features.binaryFileReveal`):
+ * "Open in Explorer" under the binary placeholder:
  * only the binary branch shows it, it reveals the exact owner/path through
  * `explorerApi.reveal`, and failures and unaddressable paths never look like a
  * success.

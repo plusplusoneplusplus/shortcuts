@@ -85,8 +85,6 @@ const { mockState } = vi.hoisted(() => ({
 vi.mock('../../../../src/server/spa/client/react/utils/config', () => ({
     isSchedulerDelayHintEnabled: () => false,
     isChatPadEnabled: () => false,
-    isMarkdownPanelPreviewEnabled: () => false,
-    isPanelSourceSplitEnabled: () => false,
     isFeatureEnabled: (name: string) => name === 'chatHistoryPagingEnabled' && mockState.chatHistoryPagingEnabled,
     getFeatureValue: () => undefined,
     isComposerWordHintEnabled: () => false,

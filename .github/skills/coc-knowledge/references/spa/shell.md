@@ -1004,12 +1004,9 @@ features default off.
 | `pullRequests.autoClassifyTeam` | `pullRequestsAutoClassifyTeamEnabled` | off |
 | `features.gitWorktreeExecution` | `isGitWorktreeExecutionEnabled()` | off |
 | `features.sessionContextAttachments` | `sessionContextAttachmentsEnabled` | off |
-| `features.markdownPanelPreview` | `isMarkdownPanelPreviewEnabled()` | on |
-| `features.panelSourceSplit` | `isPanelSourceSplitEnabled()` | on |
 | `features.explorerEditorTabs` | `isExplorerEditorTabsEnabled()` | on |
 | `features.schedulerDelayHint` | `isSchedulerDelayHintEnabled()` | on |
 | `features.htmlPageTab` | `htmlPageTabEnabled` | on |
-| `features.binaryFileReveal` | `isBinaryFileRevealEnabled()` | on |
 | `features.fileHistory` | `isFileHistoryEnabled()` | off |
 | `features.fileBlame` | `isFileBlameEnabled()` | off |
 | `features.browserFavorites` | `isBrowserFavoritesEnabled()` | off |
@@ -1136,9 +1133,8 @@ the Tools group. The add-menu Terminal action opens or focuses the dock-target-o
 creation through the canonical PTY lifecycle; pending creates coalesce repeated
 requests. Existing sessions receive focus, and passive mounting/restoration only
 hydrates. Failed hydration surfaces a terminal notice and retries on a new request.
-Default-on `features.panelTabGroups` partitions saved order into Tools, Files,
-Web and Canvas group blocks in one Chrome-style strip row; an explicit `false`
-restores the ungrouped strip. `unifiedPanelTabs.css` owns the rounded active
+The strip partitions saved order into Tools, Files, Web and Canvas group
+blocks in one Chrome-style strip row. `unifiedPanelTabs.css` owns the rounded active
 surface and inline colored group labels in both themes. The cap is three, with
 pinned, active and preview priority; the +N overflow lists the group's hidden
 tabs in a searchable native-view-overlay portal shared with canvas compression.
@@ -1159,9 +1155,7 @@ whole block without touching membership, member order, activation or keyed
 views; a shorter press folds, Escape cancels. Tab moves stay within the kind
 group and bulk closes retain the panel's guards.
 Canvas uses group overflow without a header count chip.
-With groups explicitly `false` and `features.panelTabReordering` set to `false`, the
-strip divides tools from resources and confines moves to a section. With either
-flag enabled, native drag, Alt+Arrow and tab-menu moves share `moveVisibleTab`:
+Native drag, Alt+Arrow and tab-menu moves share `moveVisibleTab`:
 per-chat `orderByScope` orders stable ids without changing ownership, activation or keyed views.
 The panel's owner-qualified storage prunes stale/ephemeral ids and retains
 preview replacement slots; ordering does not broaden tab restoration.
@@ -1398,7 +1392,7 @@ Explorer editor tabs render the same filename-classified badge or generic
 document icon as the file tree. Search-result editor tabs render a decorative
 search icon.
 
-With `features.markdownPanelPreview` enabled, unified-panel file tabs for
+Unified-panel file tabs for
 editable `.md` and `.markdown` files show the shared rendered Markdown view
 by default. Their `PreviewPane` toolbar switches to Raw Monaco using the
 same in-memory edit buffer; line-targeted navigation opens Raw, as does a
@@ -1408,7 +1402,7 @@ workspace and concrete clone route continue to own file reads and saves.
 Rendered tabs keep a navigation handle for history replay into Raw.
 The standalone Explorer and the read-only source canvas are unaffected.
 
-With `features.panelSourceSplit` enabled, dragging a file tab onto the right
+Dragging a file tab onto the right
 half of the panel's editor area, or the tab menu's **Open to the Right**, shows
 two file tabs side by side (at most two panes). Opens go to the focused pane;
 narrow content (below two 280px panes plus the divider) shows only the focused

@@ -138,16 +138,6 @@ interface DashboardConfig {
     voiceDictationEnabled?: boolean;
     /** Whether the File Explorer shows VS Code-style multiple editor tabs. Default true. */
     explorerEditorTabsEnabled?: boolean;
-    /** Whether unified right-panel Markdown file tabs offer a rendered preview. Default true. */
-    markdownPanelPreviewEnabled?: boolean;
-    /** Whether unified right-panel source files can be split into two panes. Default true. */
-    panelSourceSplitEnabled?: boolean;
-    /** Whether unified right-panel resource tabs can be reordered. Default true. */
-    panelTabReorderingEnabled?: boolean;
-    /** Whether fixed inline right-panel tab groups are enabled. Default true. */
-    panelTabGroupsEnabled?: boolean;
-    /** Whether right-panel binary placeholders offer "Open in Explorer". Default false. */
-    binaryFileRevealEnabled?: boolean;
     fileHistoryEnabled?: boolean;
     fileBlameEnabled?: boolean;
     /** Whether right-panel web tabs show `coc://` To-do, Settings and Terminal pages. Default false. */
@@ -372,21 +362,6 @@ export function isHtmlPageTabEnabled(): boolean {
     return getConfig().htmlPageTabEnabled !== false;
 }
 
-/** Unified right-panel tab reordering (`features.panelTabReordering`); on unless the server says off. */
-export function isPanelTabReorderingEnabled(): boolean {
-    return getConfig().panelTabReorderingEnabled !== false;
-}
-
-/** Fixed inline right-panel tab groups (`features.panelTabGroups`); on unless the server says off. */
-export function isPanelTabGroupsEnabled(): boolean {
-    return getConfig().panelTabGroupsEnabled !== false;
-}
-
-/** "Open in Explorer" under right-panel binary placeholders (`features.binaryFileReveal`); on unless the server says off. */
-export function isBinaryFileRevealEnabled(): boolean {
-    return getConfig().binaryFileRevealEnabled !== false;
-}
-
 /** Read-only Git history for right-panel file tabs (`features.fileHistory`); off unless the server says on. */
 export function isFileHistoryEnabled(): boolean {
     return getConfig().fileHistoryEnabled === true;
@@ -418,16 +393,6 @@ export type BrowserSearchEngine = 'off' | 'google' | 'bing' | 'duckduckgo';
 export function getBrowserSearchEngine(): BrowserSearchEngine {
     const engine = getConfig().browserSearchEngine;
     return engine === 'google' || engine === 'bing' || engine === 'duckduckgo' ? engine : 'off';
-}
-
-/** Rendered Markdown in unified right-panel file tabs (`features.markdownPanelPreview`); on unless the server says off. */
-export function isMarkdownPanelPreviewEnabled(): boolean {
-    return getConfig().markdownPanelPreviewEnabled !== false;
-}
-
-/** Side-by-side unified right-panel source files (`features.panelSourceSplit`); on unless the server says off. */
-export function isPanelSourceSplitEnabled(): boolean {
-    return getConfig().panelSourceSplitEnabled !== false;
 }
 
 /** Scheduler delay labels on the ALL/AP buttons (`features.schedulerDelayHint`); on unless the server says off. */

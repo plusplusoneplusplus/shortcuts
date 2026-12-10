@@ -17,8 +17,8 @@ The workspace's only right panel. Work Items, Pull Requests, files, chat diffs, 
 
 - `unifiedPanelTabsModel.ts` is pure. No-ops keep the state reference. `orderByScope` is id-only.
 - `migrateUnifiedPanelState` writes, so it runs in an effect, never in `getSnapshot`.
-- Group folds and block order are `unified-right-panel:<scope>:groups`, separate from descriptors. `normalizeGroupOrder` drops unknown groups and appends missing ones. Moves stay inside the kind group. A group-pill drag past `GROUP_DRAG_THRESHOLD` moves the block. Shorter presses fold. Default-on `features.panelTabGroups`. Explicit false restores the ungrouped strip.
-- Default-on `features.panelTabReordering`. Disabling it confines moves to sections. The strip accepts only its own HTML drag session and cancels on Escape, drag end, source close, or scope/flag change.
+- Group folds and block order are `unified-right-panel:<scope>:groups`, separate from descriptors. `normalizeGroupOrder` drops unknown groups and appends missing ones. Moves stay inside the kind group. A group-pill drag past `GROUP_DRAG_THRESHOLD` moves the block. Shorter presses fold.
+- The strip accepts only its own HTML drag session and cancels on Escape, drag end, source close, or scope change.
 - With session-context attachments on, a file-tab drag also carries a `git-file` pointer. Reorder ignores it.
 - One preview tab per scope section. Single click replaces it. Every other entry is permanent and inserts before the preview. An existing visible file is focused, never previewed. A line open mints a new `revealNonce` and replaces the stored `endLine`. Replacing a dirty preview waits on the unsaved-edits prompt. First edit, double-click, and a move promote in place.
 - File history is one stack per scope, at most 50 locations, VS Code ten-line coalescing. Replay of a missing file drops every entry for it and keeps stepping. Alt+Left/Right (Ctrl+-/Ctrl+Shift+- on macOS) and mouse buttons 3/4. Focus must be inside the visible panel. Strip-tab Alt+Arrow stays with reorder.
@@ -39,8 +39,8 @@ Reuse existing views. Do not add a second editor, terminal manager, search backe
 - Git addresses cannot represent `working-tree-file`, `working-tree-comments`, `branch-range-comments`, or `multi-commit`. Reload of those lands on history.
 - Settings is one shared form. The newest slot shows it. A `coc://settings` slot mounts only while its tab is active. Terminal sessions belong to the workspace server. Leaving the page detaches. `cocOpenRequest` asks for a session only for the address the tab opened at.
 - WI/PR tools follow the dock target and its concrete route. Notes and Settings belong to the panel workspace. Missing or changed remote routes do not fall through locally. Provider work-item and PR links open an owner-bound browser tab on desktop and the system browser on the web. Group roots need a member target.
-- Source split (`features.panelSourceSplit`, default on) holds two `file` tabs in memory, keyed by scope plus chat. The focused pane is the active tab. The same file in both panes is one buffer. `UnifiedSourceMirror` is a second editor on that model. Panes keep at least 280px.
-- Trusted `__trusted__:` and `__workspace_preview__:` paths are read-only. Default-on `features.binaryFileReveal` reveals through the owning server and never opens the file.
+- Source split holds two `file` tabs in memory, keyed by scope plus chat. The focused pane is the active tab. The same file in both panes is one buffer. `UnifiedSourceMirror` is a second editor on that model. Panes keep at least 280px.
+- Trusted `__trusted__:` and `__workspace_preview__:` paths are read-only. Binary files offer Open in Explorer, which reveals through the owning server and never opens the file.
 - A tab mounts on first activation and leaves on close. Collapse is `display:none`. Restored terminals spawn nothing until shown.
 - Close order is terminal check, then dirty check, then `closeTab`. Terminal terminate goes through `getCocClientForWorkspace(owner)` before close. 404 is success. Anything else keeps the tab. Dirty files, notes, canvas, and Git use `ExplorerCloseTabsDialog`. A false save keeps the tab.
 

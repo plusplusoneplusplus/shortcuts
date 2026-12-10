@@ -318,7 +318,7 @@ describe('RepoDetail — always-available rail Git summary', () => {
     });
 });
 
-describe('RepoDetail — panel reordering configuration', () => {
+describe('RepoDetail — panel tab reordering', () => {
     const workspaceId = 'ws-panel-config';
 
     afterEach(() => {
@@ -327,11 +327,8 @@ describe('RepoDetail — panel reordering configuration', () => {
         clearUnifiedPanelState(workspaceId);
     });
 
-    it.each([undefined, false, true])('mounts the real panel and honors reordering=%s', enabled => {
+    it('mounts the real panel with Alt+Arrow tab reordering', () => {
         _resetRuntimeConfig();
-        // Cross-kind reordering is ungrouped behavior; tab groups keep each kind in its own block.
-        applyRuntimeConfigPatch({ panelTabGroupsEnabled: false });
-        if (enabled !== undefined) applyRuntimeConfigPatch({ panelTabReorderingEnabled: enabled });
         mockActiveRepoSubTab = 'activity';
         const ids = (['note', 'diff'] as const).map(kind => openUnifiedPanelTab(workspaceId, {
             kind, ownerWorkspaceId: workspaceId, chatId: null, resourceId: kind, label: kind,
@@ -341,8 +338,7 @@ describe('RepoDetail — panel reordering configuration', () => {
         const first = screen.getByTestId(`unified-panel-tab-${ids[0]}`);
         fireEvent.keyDown(first, { key: 'ArrowRight', altKey: true });
 
-        expect(screen.getAllByRole('tab').map(tab => tab.getAttribute('data-tab-id')))
-            .toEqual(enabled === false ? ids : [...ids].reverse());
+        expect(screen.getAllByRole('tab').map(tab => tab.getAttribute('data-tab-id'))).toEqual([...ids].reverse());
     });
 });
 

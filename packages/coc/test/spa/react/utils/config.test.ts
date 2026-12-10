@@ -15,12 +15,7 @@ import {
     isExplorerDeleteEnabled,
     isExplorerEditorTabsEnabled,
     isFeatureEnabled,
-    isMarkdownPanelPreviewEnabled,
-    isPanelSourceSplitEnabled,
-    isPanelTabReorderingEnabled,
-    isPanelTabGroupsEnabled,
     isBrowserBackgroundControlEnabled,
-    isBinaryFileRevealEnabled,
     isBrowserTabShortcutsEnabled,
     isChatScopedBrowserTabsEnabled,
     isBrowserFavoritesEnabled,
@@ -44,13 +39,8 @@ describe.each([
     ['railManualRefreshEnabled', isRailManualRefreshEnabled],
     ['railStatusActionsEnabled', isRailStatusActionsEnabled],
     ['explorerDeleteEnabled', isExplorerDeleteEnabled],
-    ['panelTabReorderingEnabled', isPanelTabReorderingEnabled],
-    ['panelTabGroupsEnabled', isPanelTabGroupsEnabled],
     ['explorerEditorTabsEnabled', isExplorerEditorTabsEnabled],
-    ['markdownPanelPreviewEnabled', isMarkdownPanelPreviewEnabled],
-    ['panelSourceSplitEnabled', isPanelSourceSplitEnabled],
     ['schedulerDelayHintEnabled', isSchedulerDelayHintEnabled],
-    ['binaryFileRevealEnabled', isBinaryFileRevealEnabled],
 ] as const)('%s default-on behavior', (flag, isEnabled) => {
     it('enables an absent setting with or without bootstrap config', () => {
         expect(isEnabled()).toBe(true);

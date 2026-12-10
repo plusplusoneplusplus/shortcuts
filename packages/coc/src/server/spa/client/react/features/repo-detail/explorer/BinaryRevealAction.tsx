@@ -1,6 +1,6 @@
 /**
  * BinaryRevealAction — the "Open in Explorer" button under a binary file's
- * placeholder (`features.binaryFileReveal`).
+ * placeholder in right-panel file tabs.
  *
  * It only asks the file's owning server to reveal the repo-relative path in its
  * OS file manager through `explorerApi.reveal` — the same route the Explorer

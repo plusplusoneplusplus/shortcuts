@@ -116,7 +116,7 @@ beforeEach(() => {
         git: { getFileBlame },
         canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
     });
-    applyRuntimeConfigPatch({ fileBlameEnabled: true, fileHistoryEnabled: true, markdownPanelPreviewEnabled: true });
+    applyRuntimeConfigPatch({ fileBlameEnabled: true, fileHistoryEnabled: true });
 });
 afterEach(() => {
     cleanup();
