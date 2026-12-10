@@ -64,6 +64,7 @@ import { startScreenshotCapture, setScreenshotMainWindowProvider } from './scree
 import { buildWindowOptions, buildMacInsetCss } from './window-config';
 import { readDevTunnelHttpPort } from '@plusplusoneplusplus/devtunnel';
 import { createDevTunnelGlue, type DevTunnelGlue } from './devtunnel-glue';
+import { cocDevTunnelCliResolve } from './devtunnel-coc-defaults';
 import {
     buildIssueUrl,
     reportIssueDataUrl,
@@ -1036,7 +1037,7 @@ async function bootstrap(): Promise<void> {
             ? getDevTunnelGlue().readConfigSafe()
             : undefined;
         const devTunnelPort = devTunnelConfig?.enabled
-            ? await readDevTunnelHttpPort({ tunnelId: devTunnelConfig.tunnelId })
+            ? await readDevTunnelHttpPort({ tunnelId: devTunnelConfig.tunnelId, resolve: cocDevTunnelCliResolve() })
             : undefined;
         // AC-02: attach to an already-running CoC server, or fork our own
         // against the shared ~/.coc data dir. Fix 2: when we start our own server,

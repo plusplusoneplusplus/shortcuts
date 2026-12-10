@@ -45,6 +45,7 @@ import {
     DEVTUNNEL_MODAL_SUBMIT_CHANNEL,
 } from './devtunnel-modal';
 import type { DevTunnelMenuInput } from './app-menu';
+import { cocDevTunnelCliResolve, cocDevTunnelEnv, cocDevTunnelStore } from './devtunnel-coc-defaults';
 
 // ---------------------------------------------------------------------------
 // Injected dependencies — each entry point provides its own values.
@@ -116,18 +117,20 @@ export interface DevTunnelGlue {
 }
 
 export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
-    const lookupPublicUrl = opts.readPublicUrl ?? ((params) => readDevTunnelPublicUrl(params));
+    const store = cocDevTunnelStore(opts.store);
+    const cliResolve = cocDevTunnelCliResolve();
+    const lookupPublicUrl = opts.readPublicUrl ?? ((params) => readDevTunnelPublicUrl({ ...params, resolve: cliResolve }));
     let manager: DevTunnelHostManager | null = null;
     let modalWindow: BrowserWindow | null = null;
     let modalIpcRegistered = false;
 
     function readConfigSafe(): DevTunnelConfig {
         try {
-            return readDevTunnelConfig(opts.dataDir(), opts.store);
+            return readDevTunnelConfig(opts.dataDir(), store);
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             process.stderr.write(`${opts.logPrefix} devtunnel config unreadable: ${message}\n`);
-            return defaultDevTunnelConfig(undefined, opts.store?.defaultSuffix);
+            return defaultDevTunnelConfig(undefined, store.defaultSuffix);
         }
     }
 
@@ -178,7 +181,7 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
             if (config.publicUrl === url) {
                 return;
             }
-            setDevTunnelPublicUrl(opts.dataDir(), url, opts.store);
+            setDevTunnelPublicUrl(opts.dataDir(), url, store);
             opts.rebuildMenu();
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
@@ -240,7 +243,7 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
 
     async function saveConfig(tunnelId: string): Promise<void> {
         try {
-            setDevTunnelId(opts.dataDir(), tunnelId, opts.store);
+            setDevTunnelId(opts.dataDir(), tunnelId, store);
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             process.stderr.write(`${opts.logPrefix} failed to save devtunnel id: ${message}\n`);
@@ -271,8 +274,9 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
         setup(port: number): void {
             registerModalIpc();
             manager = createDevTunnelHostManager({
-                ensureBinding: (o) => ensureDevTunnelHttpBinding(o),
-                resolveCliPath: () => resolveDevTunnelCliPath(),
+                ensureBinding: (o) => ensureDevTunnelHttpBinding({ ...o, resolve: cliResolve }),
+                resolveCliPath: () => resolveDevTunnelCliPath(cliResolve),
+                env: cocDevTunnelEnv(),
                 spawn: defaultDevTunnelHostSpawner,
                 probeHostConnections: ({ cliPath, tunnelId }) => probeDevTunnelHostConnections(cliPath, tunnelId),
                 onStateChange: (state) => {
@@ -287,7 +291,7 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
             primePublicUrl(port);
             autoStartDevTunnelOnLaunch({
                 port,
-                readConfig: () => readDevTunnelConfig(opts.dataDir(), opts.store),
+                readConfig: () => readDevTunnelConfig(opts.dataDir(), store),
                 manager,
             });
         },
@@ -301,7 +305,7 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
                 return;
             }
             const tunnelId = readConfigSafe().tunnelId ||
-                defaultTunnelId(undefined, opts.store?.defaultSuffix);
+                defaultTunnelId(undefined, store.defaultSuffix);
             const modal = opts.electron.createBrowserWindow({
                 width: 440,
                 height: 250,
@@ -345,7 +349,7 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
             if (!manager || port === undefined) {
                 return;
             }
-            const config = setDevTunnelEnabled(opts.dataDir(), true, opts.store);
+            const config = setDevTunnelEnabled(opts.dataDir(), true, store);
             opts.rebuildMenu();
             const state = await manager.start(
                 { tunnelId: config.tunnelId, port },
@@ -357,7 +361,7 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
         },
 
         async stop(): Promise<void> {
-            setDevTunnelEnabled(opts.dataDir(), false, opts.store);
+            setDevTunnelEnabled(opts.dataDir(), false, store);
             opts.rebuildMenu();
             await manager?.stop();
         },

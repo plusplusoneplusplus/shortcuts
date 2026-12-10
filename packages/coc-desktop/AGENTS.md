@@ -47,7 +47,7 @@ Follow [root guidance](../../AGENTS.md). Load [coc-knowledge](../../.github/skil
 
 ## Dev Tunnel
 
-The CLI reconciler, host lifecycle, preference store, and launch gate live in `packages/devtunnel` (Electron-free). This package keeps only the Electron wiring (`devtunnel-glue.ts`, shared by `main.ts` and `container-main.ts`) and the Configure dialog (`devtunnel-modal.ts`). Behavior changes belong in `packages/devtunnel` with its tests. That folder is a git submodule of [plusplusoneplusplus/devtunnel-manager](https://github.com/plusplusoneplusplus/devtunnel-manager): land the change there first, then bump the submodule here.
+The CLI reconciler, host lifecycle, preference store, and launch gate live in `packages/devtunnel` (Electron-free). This package keeps only the Electron wiring (`devtunnel-glue.ts`, shared by `main.ts` and `container-main.ts`) and the Configure dialog (`devtunnel-modal.ts`). Behavior changes belong in `packages/devtunnel` with its tests. That folder is a git submodule of [plusplusoneplusplus/devtunnel-manager](https://github.com/plusplusoneplusplus/devtunnel-manager): land the change there first, then bump the submodule here. The library is app-neutral; CoC's own settings (the `desktop-devtunnel.json` file, the `-coc` tunnel suffix, the `~/.coc/bin` CLI fallback, and the `COC_DEVTUNNEL_*` env overrides) live in `devtunnel-coc-defaults.ts` and are passed in by `devtunnel-glue.ts`, `main.ts` and `container-main.ts`.
 
 ## Updates
 

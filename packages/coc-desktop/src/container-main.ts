@@ -26,6 +26,7 @@ import { splashDataUrl } from './splash';
 import { buildMacInsetCss, buildWindowOptions } from './window-config';
 import { readDevTunnelHttpPort } from '@plusplusoneplusplus/devtunnel';
 import { createDevTunnelGlue, type DevTunnelGlue } from './devtunnel-glue';
+import { cocDevTunnelCliResolve } from './devtunnel-coc-defaults';
 import { buildAppMenuTemplate, buildTrayMenuTemplate } from './app-menu';
 import { confirmBrowserDemoQuit, disposeBrowserViews, registerBrowserViewIpc } from './browser-view-host';
 
@@ -250,7 +251,7 @@ async function bootstrap(): Promise<void> {
         const devTunnelConfig =
             process.platform === 'win32' ? getDevTunnelGlue().readConfigSafe() : undefined;
         const devTunnelPort = devTunnelConfig?.enabled
-            ? await readDevTunnelHttpPort({ tunnelId: devTunnelConfig.tunnelId })
+            ? await readDevTunnelHttpPort({ tunnelId: devTunnelConfig.tunnelId, resolve: cocDevTunnelCliResolve() })
             : undefined;
 
         serverHandle = await attachOrStart({

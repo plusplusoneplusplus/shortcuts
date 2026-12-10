@@ -20,9 +20,10 @@ import {
     writeDevTunnelConfig,
     setDevTunnelEnabled,
     DevTunnelConfigStore,
-    DESKTOP_DEVTUNNEL_VERSION,
+    DEVTUNNEL_CONFIG_VERSION,
 } from '@plusplusoneplusplus/devtunnel';
 import { shouldAutoStartTunnel } from '@plusplusoneplusplus/devtunnel';
+import { cocDevTunnelStore } from '../src/devtunnel-coc-defaults';
 
 const CONTAINER_TUNNEL_SUFFIX = 'coccontainer';
 const CONTAINER_DATA_DIR = '/home/user/.coccontainer';
@@ -43,7 +44,7 @@ describe('CoCContainer default tunnel identity', () => {
         expect(config).toEqual({
             tunnelId: 'mybox-coccontainer',
             enabled: false,
-            version: DESKTOP_DEVTUNNEL_VERSION,
+            version: DEVTUNNEL_CONFIG_VERSION,
         });
     });
 
@@ -98,7 +99,7 @@ describe('CoCContainer config store persists under container data dir', () => {
 
     it('regular CoC default (no suffix) still produces -coc', () => {
         const { store } = memStore();
-        const config = readDevTunnelConfig('/home/user/.coc', store);
+        const config = readDevTunnelConfig('/home/user/.coc', cocDevTunnelStore(store));
         expect(config.tunnelId).toMatch(/-coc$/);
         expect(config.tunnelId).not.toMatch(/-coccontainer$/);
     });
@@ -110,13 +111,13 @@ describe('CoCContainer config store persists under container data dir', () => {
             {
                 tunnelId: 'mybox-coccontainer',
                 enabled: true,
-                version: DESKTOP_DEVTUNNEL_VERSION,
+                version: DEVTUNNEL_CONFIG_VERSION,
             },
-            store,
+            cocDevTunnelStore(store),
         );
         const configPath = path.join(CONTAINER_DATA_DIR, 'desktop-devtunnel.json');
         expect(files.has(configPath)).toBe(true);
-        const readBack = readDevTunnelConfig(CONTAINER_DATA_DIR, store);
+        const readBack = readDevTunnelConfig(CONTAINER_DATA_DIR, cocDevTunnelStore(store));
         expect(readBack.tunnelId).toBe('mybox-coccontainer');
         expect(readBack.enabled).toBe(true);
     });
@@ -129,7 +130,7 @@ describe('CoCContainer config store persists under container data dir', () => {
             {
                 tunnelId: 'mybox-coccontainer',
                 enabled: false,
-                version: DESKTOP_DEVTUNNEL_VERSION,
+                version: DEVTUNNEL_CONFIG_VERSION,
             },
             store,
         );
