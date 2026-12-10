@@ -90,7 +90,6 @@ import { getGroupFolderKey, type GroupFolderTarget } from './group-folder-key';
 import { collapseAllChatFolders, loadCollapsedChatFolderIds, toggleCollapsedChatFolder } from './chat-folder-view-state';
 import { useAllCrons } from './hooks/useAllCrons';
 import { CronIcon } from './icons/CronIcon';
-import { isRalphTask } from '../../../../../tasks/task-types';
 import { getTaskChatProvider } from './ProviderBadge';
 import { CHAT_ROW_LAYOUT_CLASSES, CHAT_ROW_SELECTED_CLASSES, getChatRowDotClasses, getChatRowModeBadgeClasses } from './chat-row-style';
 import { normalizeChatMode } from '../../repos/modeConfig';
@@ -101,7 +100,7 @@ import type { ForEachRunSummary, MapReduceRunSummary, PinOrderEntry, ProcessGrou
 import { useAgentProvidersQuota } from '../../shared/useAgentProvidersQuota';
 import { getMostConstrainedProviderQuota, getQuotaRiskClass } from '../../shared/quotaUtils';
 import { PauseDurationMenu, PauseInsertZone, PauseMarkerRow, type PauseMenuScope, type QueuePauseInsertOptions, type QueuePauseOptions, formatPauseRemaining, formatPauseResumeTime } from './ChatListPauseMenus';
-import { type ActivityScope, CHAT_MODE_LABELS, SESSION_CATEGORY_LABELS, forEachRunMatchesSearch, formatFrozenRemaining, getChatTitle, getForEachGenerationPreview, getMapReduceGenerationPreview, getTaskModeKey, getTaskModeLabel, isAutomation, isChat, isRunningForEachRunGroup, isRunningMapReduceRunGroup, isScheduledTask, mapReduceRunMatchesSearch, taskIdentityMatches, taskInScope, taskMatchesSearch } from './chat-list-task-utils';
+import { type ActivityScope, CHAT_MODE_LABELS, SESSION_CATEGORY_LABELS, forEachRunMatchesSearch, formatFrozenRemaining, getChatTitle, getForEachGenerationPreview, getMapReduceGenerationPreview, getTaskModeKey, getTaskModeLabel, isAutomation, isChat, isRunningForEachRunGroup, isRunningMapReduceRunGroup, isRalphTask, isScheduledTask, mapReduceRunMatchesSearch, taskIdentityMatches, taskInScope, taskMatchesSearch } from './chat-list-task-utils';
 import { type HistoryRangeInput, addHistoryRangeRowSelectionIds, buildHistoryRangeRows, entryHasUnseen, getEntryChildTasks, getForEachRunRangeId, getForEachRunSubIds, getMapReduceRunRangeId, getMapReduceRunSubIds, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, resolveHistoryRangeSelection, resolveListEntryTimestamp } from './chat-list-history-range';
 import { RepoGateBanner } from './RepoGateBanner';
 import { useNewChatSessionDrop } from './hooks/useNewChatSessionDrop';
