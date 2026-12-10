@@ -119,6 +119,16 @@ No JavaScript fallback. Root resolution and `localeCompare` sorting stay in Node
 - Writes are atomic via a containment-checked `.tmp` rename. A successful write updates the live Rust search index in process. Index failure does not fail the save. A directory rename that exceeds the bound falls back to full `refresh()`.
 - The capability guard in `src/notes-fs.ts` lists every export.
 
+## Agent CLI transcripts
+
+Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. Workspace scoping, filters, dedupe, sorting and paging stay in `packages/coc/src/server/native-copilot-sessions/`.
+
+- Output is pinned to the TypeScript parsers it replaced: `test/fixtures/transcripts/golden.json`. A deliberate output change updates the golden in the same change; add a corpus file for every new edge case.
+- Values use `transcripts::json::Json`, not `serde_json::Value`: insertion-ordered keys and `Number.prototype.toString` printing keep stringified tool results identical to `JSON.stringify`. `float_roundtrip` keeps number parsing exact.
+- Lines split on `\n`, decode lossily, and trim with the JavaScript whitespace set. A Copilot `null` line makes the whole log `null`, as the old parser's throw did.
+- Walks skip symlinks and visit names in byte order (libuv's sorted `readdir`). Snippet windows count UTF-16 code units of the full-string `to_lowercase`.
+- Conversations cross the boundary as JSON text; list metadata as N-API objects.
+
 ## Filesystem watch batching
 
 `rust/core/src/watch/` is the subscription state machine. One native watcher per canonical root. The last unsubscribe closes it. Filters use extensions, ignored prefixes, and cached nested Git ignore rules. `.git` is excluded. Paths are root-relative and forward-slashed.

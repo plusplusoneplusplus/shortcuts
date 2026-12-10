@@ -6,3 +6,7 @@ docker/** text eol=lf
 # only skips a leading hashbang with the LF-only regex `/^#!.*\n/`. A CRLF
 # checkout therefore breaks any .mjs a test imports.
 *.mjs text eol=lf
+
+# Transcript parity fixtures are byte-exact (BOM, invalid UTF-8, LF-delimited
+# JSONL); a CRLF checkout would shift snippet windows against golden.json.
+packages/coc-native/test/fixtures/transcripts/** -text

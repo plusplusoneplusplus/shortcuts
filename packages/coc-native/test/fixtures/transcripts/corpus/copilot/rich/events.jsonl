@@ -1,0 +1,26 @@
+{"type":"session.start","id":"session.start-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"sessionId":"rich"}}
+{"type":"system.message","id":"system.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"role":"system","content":"You are the CLI."}}
+{"type":"user.message","id":"user.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.000Z","data":{"content":"check the db","attachments":[]}}
+{"type":"assistant.message","id":"assistant.message-id","parentId":null,"timestamp":"2026-06-11T15:18:15.000Z","data":{"model":"gpt-5.5","content":"I'll inspect it.","reasoningText":"Read schema first.","turnId":"0"}}
+{"type":"tool.execution_start","id":"tool.execution_start-id","parentId":null,"timestamp":"2026-06-11T15:18:16.000Z","data":{"toolCallId":"c1","toolName":"bash","arguments":{"command":"sqlite3 db .schema","n":1.5,"big":12345678901234567000,"z":1,"e":1e-7,"f":1e+21}}}
+{"type":"tool.execution_complete","id":"tool.execution_complete-id","parentId":null,"timestamp":"2026-06-11T15:18:17.000Z","data":{"toolCallId":"c1","success":true,"result":{"content":"ok","detailedContent":"sessions: 3\nturns: 9"}}}
+{"type":"assistant.message","id":"assistant.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"model":"gpt-5.5","content":"More from the same turn.","reasoningText":"Second thought.","turnId":"0"}}
+{"type":"assistant.message","id":"assistant.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"model":"gpt-6","content":"Now editing.","turnId":"1"}}
+{"type":"tool.execution_start","id":"tool.execution_start-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"c2","toolName":"edit","arguments":{"path":"a.ts"}}}
+{"type":"tool.execution_complete","id":"tool.execution_complete-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"c2","success":false,"error":{"message":"No match found"}}}
+{"type":"tool.execution_start","id":"tool.execution_start-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"c3","arguments":null}}
+{"type":"tool.execution_complete","id":"tool.execution_complete-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"c3","success":false,"error":"plain error string"}}
+{"type":"tool.execution_start","id":"tool.execution_start-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"c4","toolName":"view"}}
+{"type":"tool.execution_complete","id":"tool.execution_complete-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"c4","success":false}}
+{"type":"tool.execution_start","id":"tool.execution_start-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"c5","toolName":"grep"}}
+{"type":"tool.execution_complete","id":"tool.execution_complete-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"c5","result":"raw string result"}}
+{"type":"tool.execution_start","id":"tool.execution_start-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"c6","toolName":"glob"}}
+{"type":"tool.execution_complete","id":"tool.execution_complete-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"c6","success":true,"result":{"content":"short only"}}}
+{"type":"tool.execution_start","id":"tool.execution_start-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"c7","toolName":"noresult"}}
+{"type":"tool.execution_complete","id":"tool.execution_complete-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"c7","success":true,"result":{"other":1}}}
+{"type":"tool.execution_complete","id":"tool.execution_complete-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"never-started","success":true}}
+{"type":"tool.execution_start","id":"tool.execution_start-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolName":"no-id"}}
+{"type":"skill.invoked","id":"skill.invoked-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"name":"impl"}}
+{"type":"skill.invoked","id":"skill.invoked-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"name":"impl"}}
+{"type":"skill.invoked","id":"skill.invoked-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{}}
+{"type":"session.shutdown","id":"session.shutdown-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{}}

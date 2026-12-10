@@ -1,0 +1,17 @@
+{bad json
+   
+{"type":42,"data":{}}
+{"data":{}}
+{"type":"tool.execution_start","id":"tool.execution_start-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"t1","toolName":"bash","arguments":{"cmd":"ls"}}}
+{"type":"tool.execution_complete","data":{"toolCallId":"t1","success":true,"result":{"detailedContent":"a b"}}}
+{"type":"skill.invoked","id":"skill.invoked-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"name":"review"}}
+{"type":"user.message","id":"user.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"content":"with pictures 😀","attachments":[{"type":"image","data":"AAAA","mimeType":"image/png"},{"type":"image","data":"data:image/jpeg;base64,BBBB","mediaType":"image/jpeg"},{"type":"file","path":"/x.txt","displayName":"x"},{"data":"CCCC","mimeType":"text/plain"},"not-a-record",null]}}
+{"type":"skill.invoked","id":"skill.invoked-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"name":"orphan"}}
+{"type":"tool.execution_complete","id":"tool.execution_complete-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"toolCallId":"t1","success":false,"error":{"message":"late failure after user turn"}}}
+{"type":"user.message","id":"user.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"attachments":"nope"}}
+{"type":"assistant.message","id":"assistant.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"content":"","reasoningText":"","model":""}}
+{"type":"assistant.message","id":"assistant.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"content":"no turn id","model":"m1"}}
+{"type":"assistant.message","id":"assistant.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"content":"still no turn id","model":"m2"}}
+{"type":"assistant.message","id":"assistant.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"content":"turn 5","turnId":"5"}}
+{"type":"assistant.message","id":"assistant.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"content":"no id after turn 5"}}
+{"type":"assistant.message","id":"assistant.message-id","parentId":null,"timestamp":"2026-06-11T15:18:14.371Z","data":{"turnId":5}}

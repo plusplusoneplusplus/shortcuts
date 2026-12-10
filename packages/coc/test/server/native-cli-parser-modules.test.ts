@@ -1,14 +1,11 @@
 /**
- * The per-provider parser modules must stay interchangeable with the historic
- * `cli-session-parsers` barrel, and a Codex envelope must never be reconstructed
- * by the Claude parser (or the reverse). These fixtures freeze that boundary so
- * a change to one CLI's parser cannot silently alter the other's output.
+ * A Codex envelope must never be reconstructed by the Claude parser (or the
+ * reverse). These fixtures freeze that boundary so a change to one CLI's
+ * parser cannot silently alter the other's output.
  */
 
 import { describe, expect, it } from 'vitest';
-import { parseClaudeTranscript, parseCodexRollout } from '../../src/server/native-copilot-sessions/cli-session-parsers';
-import { parseClaudeTranscript as parseClaudeDirect } from '../../src/server/native-copilot-sessions/parsers/claude-transcript-parser';
-import { parseCodexRollout as parseCodexDirect } from '../../src/server/native-copilot-sessions/parsers/codex-rollout-parser';
+import { parseClaudeTranscript, parseCodexRollout } from '../support/native-transcripts';
 
 const CLAUDE_FIXTURE = [
     { type: 'user', timestamp: '2026-06-13T10:00:00.000Z', message: { role: 'user', content: 'Fix the billing bug' } },
@@ -57,16 +54,8 @@ const CODEX_FIXTURE = [
 ].map(record => JSON.stringify(record)).join('\n');
 
 describe('parser module split', () => {
-    it('serves the Claude parser identically through the barrel and the module', () => {
-        expect(parseClaudeTranscript(CLAUDE_FIXTURE)).toEqual(parseClaudeDirect(CLAUDE_FIXTURE));
-    });
-
-    it('serves the Codex parser identically through the barrel and the module', () => {
-        expect(parseCodexRollout(CODEX_FIXTURE)).toEqual(parseCodexDirect(CODEX_FIXTURE));
-    });
-
-    it('reconstructs the frozen Claude fixture', () => {
-        const turns = parseClaudeTranscript(CLAUDE_FIXTURE);
+    it('reconstructs the frozen Claude fixture', async () => {
+        const turns = await parseClaudeTranscript(CLAUDE_FIXTURE);
         expect(turns).not.toBeNull();
         expect(turns!.map(turn => turn.role)).toEqual(['user', 'assistant']);
         expect(turns![0].content).toBe('Fix the billing bug');
@@ -81,8 +70,8 @@ describe('parser module split', () => {
         expect(turns!.map(turn => turn.turnIndex)).toEqual([0, 1]);
     });
 
-    it('reconstructs the frozen Codex fixture', () => {
-        const turns = parseCodexRollout(CODEX_FIXTURE);
+    it('reconstructs the frozen Codex fixture', async () => {
+        const turns = await parseCodexRollout(CODEX_FIXTURE);
         expect(turns).not.toBeNull();
         expect(turns!.map(turn => turn.role)).toEqual(['user', 'assistant']);
         expect(turns![0].content).toBe('Fix the billing bug');
@@ -97,17 +86,17 @@ describe('parser module split', () => {
         });
     });
 
-    it('keeps each provider parser blind to the other envelope', () => {
+    it('keeps each provider parser blind to the other envelope', async () => {
         // A Codex rollout has no Claude `type: 'user' | 'assistant'` records and
         // a Claude transcript has no Codex `payload` envelope, so neither parser
         // can produce turns from the other's fixture.
-        expect(parseClaudeTranscript(CODEX_FIXTURE)).toBeNull();
-        expect(parseCodexRollout(CLAUDE_FIXTURE)).toBeNull();
+        expect(await parseClaudeTranscript(CODEX_FIXTURE)).toBeNull();
+        expect(await parseCodexRollout(CLAUDE_FIXTURE)).toBeNull();
     });
 
-    it('tolerates malformed and partially-written lines', () => {
+    it('tolerates malformed and partially-written lines', async () => {
         const damaged = `${CLAUDE_FIXTURE}\n{"type":"assistant","message":`;
-        expect(parseClaudeTranscript(damaged)).toEqual(parseClaudeTranscript(CLAUDE_FIXTURE));
-        expect(parseCodexRollout('not json\n')).toBeNull();
+        expect(await parseClaudeTranscript(damaged)).toEqual(await parseClaudeTranscript(CLAUDE_FIXTURE));
+        expect(await parseCodexRollout('not json\n')).toBeNull();
     });
 });

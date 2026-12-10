@@ -1,0 +1,2 @@
+{"type":"session_meta","timestamp":"2026-06-14T00:00:00Z","payload":{"id":"codex-b","cwd":"/elsewhere","branch":"fallback-branch"}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_image","image_url":"x"},{"type":"local_image","source":{"media_type":"image/png","data":"LL"}}]}}

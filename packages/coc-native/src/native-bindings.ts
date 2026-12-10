@@ -239,6 +239,33 @@ export declare class RepoFiles {
   replaceContent(query: string, replacement: string, files: Array<RepoReplaceFile>, options?: RepoReplaceOptions | undefined | null): Promise<RepoReplaceResult>
 }
 
+/**
+ * A read-only Claude Code or Codex transcript store with a stat-keyed
+ * metadata cache. Every method resolves on a libuv worker.
+ */
+export declare class TranscriptStore {
+  constructor(options: TranscriptStoreOptions)
+  /**
+   * Metadata for every usable `.jsonl` transcript under `roots`, in walk
+   * order. Unchanged files (same mtime and size) are served from the cache.
+   */
+  list(options: TranscriptListOptions): Promise<Array<TranscriptMetadataEntry>>
+  /**
+   * The full conversation as the JSON text of
+   * `ReconstructedConversationTurn[] | null`. Rejects when the file cannot
+   * be read.
+   */
+  readConversation(filePath: string): Promise<string>
+  /**
+   * For each file, the whitespace-collapsed text within 60 UTF-16 code
+   * units of the first case-insensitive match of `query`, or `null` when
+   * the file does not match or cannot be read.
+   */
+  snippets(filePaths: Array<string>, query: string): Promise<Array<string | null>>
+  /** Cache counters, for tests and diagnostics. */
+  stats(): TranscriptStoreStats
+}
+
 /** Recursively build a complete immutable snapshot for one resolved Notes root. */
 export declare function buildNotesIndex(root: string, options?: NotesIndexBuildOptions | undefined | null): Promise<NotesIndex>
 
@@ -1288,6 +1315,14 @@ export interface RankedFileMatch {
   ranking: FileMatchRanking
 }
 
+/**
+ * Reconstruct `<sessionStateDir>/<sessionId>/events.jsonl` from the GitHub
+ * Copilot CLI as the JSON text of `ReconstructedConversationTurn[]`.
+ * Resolves `null` for an unsafe id, a missing or unreadable log, or a log
+ * without usable turns.
+ */
+export declare function readCopilotSessionState(sessionStateDir: string, sessionId: string): Promise<string | null>
+
 /** Read one note's text and mtime. Rejects with a 404 when it is missing. */
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>
 
@@ -1427,6 +1462,45 @@ export type TeamsIc3Result =
 export interface TeamsIc3SessionOptions {
   region: string
   timeoutMs?: number
+}
+
+/** Which files one `list` call walks. */
+export interface TranscriptListOptions {
+  /** Directories to walk recursively. Missing directories list nothing. */
+  roots: Array<string>
+  /** Only `.jsonl` files whose name starts with this prefix. */
+  fileNamePrefix?: string
+}
+
+/** List metadata for one transcript file that carries a usable session. */
+export interface TranscriptMetadataEntry {
+  filePath: string
+  id: string
+  cwd: string
+  /** Every distinct `cwd` the transcript recorded, in order (Claude only). */
+  recordedCwds: Array<string>
+  branch?: string
+  /** The first non-blank turn's content, trimmed. */
+  summary: string
+  createdAt?: string
+  updatedAt?: string
+  turnCount: number
+}
+
+/** Which CLI store a `TranscriptStore` reads. */
+export interface TranscriptStoreOptions {
+  /** `"claude"` (Claude Code projects) or `"codex"` (Codex rollouts). */
+  format: string
+  /** Bound on cached transcript files. Defaults to 2000. */
+  capacity?: number
+}
+
+/** Cache counters, for tests and diagnostics. */
+export interface TranscriptStoreStats {
+  /** Files parsed for metadata so far (cache misses). */
+  parsedFiles: number
+  /** Files the metadata cache holds now. */
+  cachedFiles: number
 }
 
 /**

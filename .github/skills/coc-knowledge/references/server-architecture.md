@@ -52,7 +52,7 @@ This table locates boundaries, not individual implementation classes.
 | `streaming/` | Process SSE and dashboard WebSockets; [streaming](streaming-architecture.md) |
 | `terminal/`, `language-servers/` | PTY and language-server lifecycles; [language servers](language-servers.md) |
 | `servers/`, `container-link/`, `container-sessions/` | Remote server/container connections; [remote servers](remote-servers.md) |
-| `native-copilot-sessions/` | Read-only provider transcript adapters and explicit import |
+| `native-copilot-sessions/` | Read-only provider transcript adapters and explicit import; file reads and parsing run in `coc-native` (`TranscriptStore`, `readCopilotSessionState`) |
 | `messaging/` | Teams/WhatsApp routing and durable answer relays |
 | `storage/` | Startup migrations, snapshots, import/export and wipe |
 | `spa/` | Bundled React dashboard; [SPA shell](spa/shell.md), [clone routing](spa/clone-routing.md) |

@@ -31,6 +31,10 @@ export type {
     MessagingInboundMessage, MessagingInboundImage, ImageDownloadOptions,
     MessagingPairingChallenge, MessagingWhatsAppMetadata, MessagingErrorCode, MessagingDelivery, WhatsAppConnectorOptions,
 } from './messaging';
+export { loadNativeTranscripts, NativeTranscriptStore, readCopilotSessionState } from './transcripts';
+export type {
+    NativeTranscriptFormat, NativeTranscriptMetadata, NativeTranscriptsAddon, NativeTranscriptStoreStats,
+} from './transcripts';
 export { NativeTeamsError, TeamsIc3Session } from './teams';
 export type {
     NativeTeamsDelivery, NativeTeamsErrorCode, TeamsIc3Account, TeamsIc3SessionOptions,

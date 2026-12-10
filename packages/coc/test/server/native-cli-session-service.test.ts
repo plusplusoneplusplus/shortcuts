@@ -32,12 +32,12 @@ afterEach(() => {
 });
 
 describe('dashEncodeWorkspaceRoot', () => {
-    it('returns undefined when no root is provided', () => {
+    it('returns undefined when no root is provided', async () => {
         expect(dashEncodeWorkspaceRoot(undefined)).toBeUndefined();
         expect(dashEncodeWorkspaceRoot('')).toBeUndefined();
     });
 
-    it('encodes to a single path segment with no separators or colons', () => {
+    it('encodes to a single path segment with no separators or colons', async () => {
         // Regression: Windows drive-letter roots (C:\...) previously kept their
         // colon, yielding an invalid path segment that broke directory reads.
         const encoded = dashEncodeWorkspaceRoot(path.join(tmpDir, 'repo'));
@@ -45,13 +45,13 @@ describe('dashEncodeWorkspaceRoot', () => {
         expect(encoded!).not.toMatch(/[:/\\]/);
     });
 
-    it('strips the drive-letter colon from the encoded folder name', () => {
+    it('strips the drive-letter colon from the encoded folder name', async () => {
         expect(dashEncodeWorkspaceRoot('/home/runner/C:fakepath')).not.toContain(':');
     });
 });
 
 describe('CodexNativeSessionProvider', () => {
-    it('lists workspace-scoped rollout sessions with filters, pagination, text snippets, and dedup', () => {
+    it('lists workspace-scoped rollout sessions with filters, pagination, text snippets, and dedup', async () => {
         const workspaceRoot = path.join(tmpDir, 'repo');
         const storePath = path.join(tmpDir, 'codex', 'sessions');
         const inScope = path.join(storePath, '2026', '06', '13', 'rollout-2026-06-13T10-00-00-codex-1.jsonl');
@@ -77,7 +77,7 @@ describe('CodexNativeSessionProvider', () => {
         fs.utimesSync(outOfScope, new Date('2026-06-13T12:05:00.000Z'), new Date('2026-06-13T12:05:00.000Z'));
 
         const provider = new CodexNativeSessionProvider({ storePath });
-        const result = provider.listSessions(
+        const result = await provider.listSessions(
             { rootPath: workspaceRoot },
             {
                 q: 'billing regression',
@@ -109,7 +109,7 @@ describe('CodexNativeSessionProvider', () => {
         expect(result.items[0].matchSnippets[0]).toContain('billing regression');
     });
 
-    it('returns reconstructed detail and null for out-of-workspace IDs', () => {
+    it('returns reconstructed detail and null for out-of-workspace IDs', async () => {
         const workspaceRoot = path.join(tmpDir, 'repo');
         const storePath = path.join(tmpDir, 'codex', 'sessions');
         writeJsonl(path.join(storePath, '2026', '06', '13', 'rollout-2026-06-13T10-00-00-codex-detail.jsonl'), [
@@ -118,38 +118,38 @@ describe('CodexNativeSessionProvider', () => {
         ]);
 
         const provider = new CodexNativeSessionProvider({ storePath });
-        const detail = provider.getSession({ rootPath: workspaceRoot }, 'codex-detail');
+        const detail = await provider.getSession({ rootPath: workspaceRoot }, 'codex-detail');
 
         expect(detail.available).toBe(true);
         if (!detail.available) return;
         expect(detail.session?.provider).toBe('codex');
         expect(detail.session?.conversation).toHaveLength(1);
         expect(detail.session?.conversation[0].content).toBe('Ready.');
-        expect(provider.getSession({ rootPath: path.join(tmpDir, 'other') }, 'codex-detail')).toEqual({
+        expect(await provider.getSession({ rootPath: path.join(tmpDir, 'other') }, 'codex-detail')).toEqual({
             available: true,
             session: null,
         });
     });
 
-    it('returns store-missing for absent Codex stores', () => {
+    it('returns store-missing for absent Codex stores', async () => {
         const provider = new CodexNativeSessionProvider({ storePath: path.join(tmpDir, 'missing') });
 
-        expect(provider.listSessions({ rootPath: tmpDir }).available).toBe(false);
-        expect(provider.getSession({ rootPath: tmpDir }, 'any')).toEqual({ available: false, reason: 'store-missing' });
+        expect((await provider.listSessions({ rootPath: tmpDir })).available).toBe(false);
+        expect(await provider.getSession({ rootPath: tmpDir }, 'any')).toEqual({ available: false, reason: 'store-missing' });
     });
 
-    it('returns store-invalid when the configured store path is not a directory', () => {
+    it('returns store-invalid when the configured store path is not a directory', async () => {
         const storePath = path.join(tmpDir, 'codex-store-file');
         fs.writeFileSync(storePath, 'not a directory', 'utf8');
         const provider = new CodexNativeSessionProvider({ storePath });
 
-        expect(provider.listSessions({ rootPath: tmpDir })).toMatchObject({ available: false, reason: 'store-invalid' });
-        expect(provider.getSession({ rootPath: tmpDir }, 'any')).toEqual({ available: false, reason: 'store-invalid' });
+        expect(await provider.listSessions({ rootPath: tmpDir })).toMatchObject({ available: false, reason: 'store-invalid' });
+        expect(await provider.getSession({ rootPath: tmpDir }, 'any')).toEqual({ available: false, reason: 'store-invalid' });
     });
 });
 
 describe('ClaudeNativeSessionProvider', () => {
-    it('scopes projects by dash-encoded workspace folder and confirms transcript cwd', () => {
+    it('scopes projects by dash-encoded workspace folder and confirms transcript cwd', async () => {
         const workspaceRoot = path.join(tmpDir, 'repo');
         const storePath = path.join(tmpDir, 'claude', 'projects');
         const encodedFolder = path.join(storePath, dashEncode(workspaceRoot));
@@ -166,7 +166,7 @@ describe('ClaudeNativeSessionProvider', () => {
         ]);
 
         const provider = new ClaudeNativeSessionProvider({ storePath });
-        const result = provider.listSessions({ rootPath: workspaceRoot }, { q: 'transcript', branch: 'feature/native-cli' });
+        const result = await provider.listSessions({ rootPath: workspaceRoot }, { q: 'transcript', branch: 'feature/native-cli' });
 
         expect(result.available).toBe(true);
         if (!result.available) return;
@@ -181,11 +181,11 @@ describe('ClaudeNativeSessionProvider', () => {
             turnCount: 2,
         });
         expect(result.items[0].matchSnippets[0]).toContain('transcript');
-        const mixedDetail = provider.getSession({ rootPath: workspaceRoot }, 'claude-mixed-cwd');
+        const mixedDetail = await provider.getSession({ rootPath: workspaceRoot }, 'claude-mixed-cwd');
         expect(mixedDetail).toEqual({ available: true, session: null });
     });
 
-    it('collapses duplicate transcript files with the same session id to the newest record', () => {
+    it('collapses duplicate transcript files with the same session id to the newest record', async () => {
         const workspaceRoot = path.join(tmpDir, 'repo');
         const storePath = path.join(tmpDir, 'claude', 'projects');
         const encodedFolder = path.join(storePath, dashEncode(workspaceRoot));
@@ -199,7 +199,7 @@ describe('ClaudeNativeSessionProvider', () => {
         ]);
 
         const provider = new ClaudeNativeSessionProvider({ storePath });
-        const listed = provider.listSessions({ rootPath: workspaceRoot });
+        const listed = await provider.listSessions({ rootPath: workspaceRoot });
 
         expect(listed.available).toBe(true);
         if (!listed.available) return;
@@ -211,12 +211,12 @@ describe('ClaudeNativeSessionProvider', () => {
             updatedAt: '2026-06-13T09:00:01.000Z',
         });
 
-        const detail = provider.getSession({ rootPath: workspaceRoot }, 'claude-dup');
+        const detail = await provider.getSession({ rootPath: workspaceRoot }, 'claude-dup');
         expect(detail.available).toBe(true);
         if (!detail.available) return;
         expect(detail.session?.conversation[0].content).toBe('Newer duplicate transcript');
 
-        const deduped = provider.listSessions({ rootPath: workspaceRoot }, {
+        const deduped = await provider.listSessions({ rootPath: workspaceRoot }, {
             excludeSessionIds: new Set(['claude-dup']),
         });
         expect(deduped.available).toBe(true);
@@ -225,7 +225,7 @@ describe('ClaudeNativeSessionProvider', () => {
         expect(deduped.deduplicatedCount).toBe(1);
     });
 
-    it('returns reconstructed Claude detail with tool results', () => {
+    it('returns reconstructed Claude detail with tool results', async () => {
         const workspaceRoot = path.join(tmpDir, 'repo');
         const storePath = path.join(tmpDir, 'claude', 'projects');
         writeJsonl(path.join(storePath, dashEncode(workspaceRoot), 'claude-detail.jsonl'), [
@@ -234,7 +234,7 @@ describe('ClaudeNativeSessionProvider', () => {
         ]);
 
         const provider = new ClaudeNativeSessionProvider({ storePath });
-        const detail = provider.getSession({ rootPath: workspaceRoot }, 'claude-detail');
+        const detail = await provider.getSession({ rootPath: workspaceRoot }, 'claude-detail');
 
         expect(detail.available).toBe(true);
         if (!detail.available) return;

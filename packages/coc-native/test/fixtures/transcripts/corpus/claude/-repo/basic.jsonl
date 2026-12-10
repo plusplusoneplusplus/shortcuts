@@ -1,0 +1,14 @@
+{"type":"summary","summary":"ignored"}
+{"type":"user","timestamp":"2026-06-13T10:00:00.000Z","sessionId":"claude-basic","cwd":"/repo","gitBranch":"main","message":{"role":"user","content":[{"type":"text","text":"  Inspect this screenshot  "},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"abc123"}}]}}
+{"type":"assistant","timestamp":"2026-06-13T10:00:01.000Z","sessionId":"claude-basic","cwd":"/repo","message":{"role":"assistant","model":"claude-x","content":[{"type":"thinking","thinking":"Need to inspect files first."},{"type":"text","text":"I will check."},{"type":"tool_use","id":"tool-1","name":"Bash","input":{"command":"ls","opts":{"a":[1,2.5,true,null]}}},{"type":"tool_use","name":"NoId"},{"type":"tool_use","id":"tool-2"},{"type":"redacted_thinking","data":"x"},{"type":"image","source":{"media_type":"image/gif","data":"data:image/gif;base64,R0"}}]}}
+{"type":"user","timestamp":"2026-06-13T10:00:02.000Z","sessionId":"claude-basic","cwd":"/repo","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tool-1","content":[{"type":"text","text":"package.json"},{"type":"text","text":"src"}]},{"type":"tool_result","tool_use_id":"tool-2","is_error":true,"content":{"code":7,"msg":"obj"}},{"type":"tool_result","tool_use_id":"missing","content":"nope"}]}}
+{"type":"assistant","timestamp":"2026-06-13T10:00:03.000Z","message":{"role":"assistant","content":"plain string reply"}}
+{"type":"user","timestamp":"2026-06-13T10:00:04.000Z","message":{"role":"user","content":"string user content"}}
+{"type":"user","timestamp":"2026-06-13T10:00:05.000Z","message":{"role":"user","content":""}}
+{"type":"assistant","timestamp":"2026-06-13T10:00:06.000Z","message":{"role":"assistant","content":[]}}
+{"type":"assistant","message":{"content":[{"type":"output_text","output_text":"no role field"},{"input_text":"typeless input_text"},{"type":"summary_text","text":"summary as thinking"},{"type":"reasoning","summary":"reasoning summary"}]}}
+{"type":"user","message":{"role":"assistant","content":"role overrides type"}}
+{"type":"user","timestamp":"2026-06-13T10:00:09.000Z","gitBranch":"feature","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tool-1","content":[]}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"x","content":null,"is_error":true}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"late","name":"T","input":"str"}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"late","is_error":true}]}}
