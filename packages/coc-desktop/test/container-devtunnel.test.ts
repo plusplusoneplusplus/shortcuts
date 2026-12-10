@@ -5,7 +5,7 @@
  *     default tunnel identity from the main CoC desktop (`coc`);
  *   - the config store round-trips correctly under the container data directory;
  *   - `autoStartDevTunnelOnLaunch` works for the container data dir (the
- *     function itself is already tested in devtunnel-launch.test.ts; here we
+ *     function itself is already tested in packages/devtunnel/test/launch.test.ts; here we
  *     just verify the integration with container-specific config);
  *   - preferred port selection: when DevTunnel is enabled with exactly one HTTP
  *     binding, that port is preferred; otherwise DEFAULT_PORT is used.
@@ -21,8 +21,8 @@ import {
     setDevTunnelEnabled,
     DevTunnelConfigStore,
     DESKTOP_DEVTUNNEL_VERSION,
-} from '../src/devtunnel-config';
-import { shouldAutoStartTunnel } from '../src/devtunnel-launch';
+} from '@plusplusoneplusplus/devtunnel';
+import { shouldAutoStartTunnel } from '@plusplusoneplusplus/devtunnel';
 
 const CONTAINER_TUNNEL_SUFFIX = 'coccontainer';
 const CONTAINER_DATA_DIR = '/home/user/.coccontainer';

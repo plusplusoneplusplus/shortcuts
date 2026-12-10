@@ -23,7 +23,7 @@ import {
     setDevTunnelEnabled,
     setDevTunnelId,
     type DevTunnelConfigStore,
-} from './devtunnel-config';
+} from '@plusplusoneplusplus/devtunnel';
 import {
     createDevTunnelHostManager,
     defaultDevTunnelHostSpawner,
@@ -33,12 +33,12 @@ import {
     DevTunnelHostState,
     parseDevTunnelCluster,
     probeDevTunnelHostConnections,
-} from './devtunnel-host';
+} from '@plusplusoneplusplus/devtunnel';
 import {
     ensureDevTunnelHttpBinding,
     resolveDevTunnelCliPath,
-} from './devtunnel-cli';
-import { autoStartDevTunnelOnLaunch } from './devtunnel-launch';
+} from '@plusplusoneplusplus/devtunnel';
+import { autoStartDevTunnelOnLaunch } from '@plusplusoneplusplus/devtunnel';
 import {
     devTunnelConfigDataUrl,
     DEVTUNNEL_MODAL_CANCEL_CHANNEL,

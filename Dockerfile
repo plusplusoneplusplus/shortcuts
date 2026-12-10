@@ -37,6 +37,7 @@ COPY packages/forge/package.json           packages/forge/
 COPY packages/coc/package.json             packages/coc/
 COPY packages/coc-client/package.json      packages/coc-client/
 COPY packages/coc-desktop/package.json     packages/coc-desktop/
+COPY packages/devtunnel/package.json       packages/devtunnel/
 COPY packages/coccontainer/package.json    packages/coccontainer/
 COPY packages/coc-connector/package.json   packages/coc-connector/
 COPY packages/coc-native/package.json      packages/coc-native/
@@ -78,6 +79,7 @@ COPY packages/forge/package.json           packages/forge/
 COPY packages/coc/package.json             packages/coc/
 COPY packages/coc-client/package.json      packages/coc-client/
 COPY packages/coc-desktop/package.json     packages/coc-desktop/
+COPY packages/devtunnel/package.json       packages/devtunnel/
 COPY packages/coccontainer/package.json    packages/coccontainer/
 COPY packages/coc-connector/package.json   packages/coc-connector/
 COPY packages/coc-native/package.json      packages/coc-native/

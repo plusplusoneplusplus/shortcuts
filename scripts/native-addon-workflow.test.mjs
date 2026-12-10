@@ -465,8 +465,8 @@ test("pull requests run macOS only when native or desktop code changes", () => {
     const changes = jobBlock(ci, "changes");
     assert.match(changes, /if \[ "\$EVENT" = pull_request \]; then/);
     assert.ok(changes.includes(`code="$(grep -vE '\\.md$' <<<"$files" || true)"`), "Markdown alone must not trigger macOS");
-    assert.ok(changes.includes("grep -qE '^(packages/coc-native/|packages/coc-desktop/|\\.github/workflows/ci\\.yml$)' <<<\"$code\""),
-        "the macOS path filter must cover the native and desktop packages and this workflow");
+    assert.ok(changes.includes("grep -qE '^(packages/coc-native/|packages/coc-desktop/|packages/devtunnel/|\\.github/workflows/ci\\.yml$)' <<<\"$code\""),
+        "the macOS path filter must cover the native, desktop and devtunnel packages and this workflow");
     assert.match(changes, /echo 'exclude=\[\]'/);
     assert.match(changes, /echo 'exclude=\[\{"os":"macos-15"\}\]'/);
     for (const name of PLATFORM_MATRICES) {

@@ -1,7 +1,7 @@
 /**
  * Unit tests for the DevTunnel preference store (AC-01).
  *
- * `devtunnel-config.ts` is electron-free and routes all filesystem access
+ * `config.ts` is electron-free and routes all filesystem access
  * through injectable seams, so the persistence rules — default tunnel ID, the
  * feature-off default, atomic writes, malformed-file errors, and the
  * Start/Stop/Retry (enable/disable/relaunch) transitions — are asserted here
@@ -23,7 +23,7 @@ import {
     setDevTunnelEnabled,
     setDevTunnelId,
     writeDevTunnelConfig,
-} from '../src/devtunnel-config';
+} from '../src/config';
 
 const DATA_DIR = '/home/user/.coc';
 const CONFIG_PATH = path.join(DATA_DIR, DESKTOP_DEVTUNNEL_FILENAME);

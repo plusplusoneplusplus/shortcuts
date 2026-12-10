@@ -1,7 +1,7 @@
 /**
  * Unit tests for the DevTunnel host lifecycle (AC-03).
  *
- * `devtunnel-host.ts` is electron-free and drives every `devtunnel host`
+ * `host.ts` is electron-free and drives every `devtunnel host`
  * invocation through an injectable spawner plus injectable timer seams, so the
  * whole state machine — URL parsing, readiness timeout, serialized transitions,
  * duplicate-start prevention, unexpected-exit reconnect with exponential backoff
@@ -27,8 +27,8 @@ import {
     resolveRestartIntervalMs,
     resolveUrlTimeoutMs,
     selectDevTunnelUrl,
-} from '../src/devtunnel-host';
-import type { DevTunnelConfigureResult } from '../src/devtunnel-cli';
+} from '../src/host';
+import type { DevTunnelConfigureResult } from '../src/cli';
 
 const TUNNEL = 'box-coc';
 const PORT = 4000;

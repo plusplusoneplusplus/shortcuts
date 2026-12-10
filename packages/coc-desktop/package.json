@@ -6,6 +6,7 @@
   "description": "CoC desktop app (Electron) — boots the CoC server in a forked child and points a native window at the served SPA",
   "main": "dist/main.js",
   "scripts": {
+    "prebuild": "npm run build -w @plusplusoneplusplus/devtunnel",
     "build": "tsc",
     "start": "electron .",
     "icon": "node scripts/generate-icon.mjs",
@@ -21,7 +22,8 @@
   "dependencies": {
     "@plusplusoneplusplus/coc-native": "^0.1.0",
     "@plusplusoneplusplus/coc": "^1.2.0",
-    "@plusplusoneplusplus/coccontainer": "^0.1.0"
+    "@plusplusoneplusplus/coccontainer": "^0.1.0",
+    "@plusplusoneplusplus/devtunnel": "^0.1.0"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

@@ -50,7 +50,7 @@ jobs:
             coc_test_exclude='[{"os":"macos-15"}]'
             files="$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')"
             code="$(grep -vE '\.md$' <<<"$files" || true)"
-            if ! grep -qE '^(packages/coc-native/|packages/coc-desktop/|\.github/workflows/ci\.yml$)' <<<"$code"; then
+            if ! grep -qE '^(packages/coc-native/|packages/coc-desktop/|packages/devtunnel/|\.github/workflows/ci\.yml$)' <<<"$code"; then
               macos=false
             fi
             if [ -n "$files" ] && ! grep -qvE '(\.md$|^docs/)' <<<"$files"; then
@@ -1116,6 +1116,12 @@ jobs:
       - name: Build coc-desktop package
         run: npm run build
         working-directory: packages/coc-desktop
+
+      # coc-desktop's prebuild already built packages/devtunnel; its tests run
+      # here so the Windows/macOS process-tree handling is covered per OS.
+      - name: Run devtunnel tests
+        run: npm run test:run
+        working-directory: packages/devtunnel
 
       - name: Run coc-desktop tests
         run: npm run test:run
