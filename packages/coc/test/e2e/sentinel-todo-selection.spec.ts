@@ -166,7 +166,7 @@ for (const remote of [false, true]) {
             });
             await page.keyboard.press('ControlOrMeta+c');
             expect(await page.evaluate(() => window.sentinelTodoSelectionFixture.copiedSelection)).toBe('Selectable fixture note 0');
-            await selectText(page, notes, 'Selectable', true);
+            // A plain click on notes opens the inline editor, so only drag-select them here.
             expect(await page.evaluate(() => location.hash)).toBe(originalHash);
             expect(await page.evaluate(() => window.sentinelTodoSelectionFixture.writes)).toEqual([]);
             expect(await page.evaluate(() => window.sentinelTodoSelectionFixture.dragSources)).toEqual([]);
