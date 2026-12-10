@@ -5,7 +5,7 @@
  * recency rule and one row-title rule without a module cycle.
  */
 
-import { isRalphTask } from '../../../../../tasks/task-types';
+import { isRalphTask } from '@plusplusoneplusplus/coc-client';
 import { normalizeChatMode } from '../../repos/modeConfig';
 import { isQueueProcessId, toQueueProcessId } from '../../utils/queue-process-id';
 

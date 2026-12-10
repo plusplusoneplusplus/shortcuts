@@ -28,7 +28,7 @@ import { QuickAskSidenotePopover } from '../../../chat/quick-ask/QuickAskSidenot
 import { resolveSidenoteAnchor } from '../../../chat/quick-ask/sidenoteAnchoring';
 import { clearInlineChips, injectInlineChip } from '../../../chat/quick-ask/sidenoteInlineChips';
 import type { ClientSideNote, QuickAskTurn } from '../../../chat/quick-ask/types';
-import type { PaperAnnotation, PaperAnnotationTurn } from '../../../../../../../notes/paper-annotations-types';
+import type { PaperAnnotation, PaperAnnotationTurn } from '@plusplusoneplusplus/coc-client';
 import { usePaperAnnotations } from './usePaperAnnotations';
 import {
     annotationsForPdf,

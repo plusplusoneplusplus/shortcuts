@@ -7,7 +7,7 @@ import {
     createSentinelTodoTracking,
 } from '../../../src/server/llm-tools/sentinel-todos-tool';
 import { buildSentinelTodosAddon, SENTINEL_TODO_LEDGER_GUIDANCE } from '../../../src/server/executors/prompt-builder';
-import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE, SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '../../../src/server/delegation/sentinel-job-review-instructions';
+import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE, SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-client';
 import { buildChatModeDirective, SENTINEL_DISPATCHER_DIRECTIVE } from '../../../src/server/executors/chat-mode-directive';
 import { createTodoTestDatabase, createTodoTestDirectory, failTodoWrites } from './test-db';
 

@@ -15,7 +15,7 @@ import {
     normalizeChatStylePromptOverrides,
     resolveChatStylePrompt,
     validateChatStylePromptOverrides,
-} from '../../src/config/chat-style-prompts';
+} from '../src/chat-style-prompts';
 
 describe('CHAT_STYLE_FOCUS_LINES', () => {
     it('carries exactly the four editable styles and no default entry', () => {

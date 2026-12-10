@@ -79,7 +79,7 @@ import {
 } from './sessionContextDrop';
 import { isContextComposerVisible, subscribeActiveChatAttach } from './activeChatAttach';
 import { findComposerEditable, textOffsetFromPoint } from './filePathDropCaret';
-import type { RalphGrillSetup } from '../../../../../ralph/grill-planning';
+import type { RalphGrillSetup } from '@plusplusoneplusplus/coc-client';
 import { RalphGrillSetupPanel } from './RalphGrillSetupPanel';
 import type { ConcreteChatProvider } from '../../utils/providerSelection';
 import type { AgentSelectorProvider } from '../../utils/providerSelection';

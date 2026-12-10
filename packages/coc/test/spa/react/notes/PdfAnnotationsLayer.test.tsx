@@ -35,7 +35,7 @@ import { PdfAnnotationsLayer }
 import { PAPER_ANNOTATION_PERSISTED_EVENT }
     from '../../../../src/server/spa/client/react/features/notes/editor/extensions/usePaperAnnotations';
 import type { PaperAnnotation }
-    from '../../../../src/server/notes/paper-annotations-types';
+    from '@plusplusoneplusplus/coc-client';
 
 const PDF_URL = 'https://arxiv.org/pdf/1802.05799';
 const PAGE_TEXT = 'the paper describes a ring all-reduce communication pattern';

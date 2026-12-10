@@ -107,7 +107,7 @@ repositories. Discovery verifies durable health identity around live workspace/g
 owner/topology changes revoke results. Names, owner labels and routing endpoints stay separate.
 Server drill-down requires an explicit server-only selection; groups retain their own IDs.
 
-`shared/sentinel-target-reference.ts` serializes versioned `#sentinel-targets/v1/` Markdown
+coc-client `sentinel-target-reference.ts` serializes versioned `#sentinel-targets/v1/` Markdown
 links containing exact durable server and workspace/group IDs. `RichTextInput` paints them as
 noneditable inline spans, retaining serialized offsets, native undo, a private clipboard flavor
 and readable plain-text fallback. The text is the only reference state across draft restore,

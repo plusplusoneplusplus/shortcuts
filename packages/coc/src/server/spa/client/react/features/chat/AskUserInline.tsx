@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import type { AskUserResponseRequest } from '@plusplusoneplusplus/coc-client';
 import { useCocClient } from '../../repos/cloneRouting';
 import type { AskUserBatch, AskUserQuestion } from './hooks/useChatSSE';
-import { textareaAnswerError, isDraftEdited } from '../../../../../shared/ask-user-textarea';
+import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-client';
 import { AskUserMarkdown } from './AskUserMarkdown';
 import { DangerousCommandApprovalCard } from './DangerousCommandApprovalCard';
 import { LlmToolApprovalCard } from './LlmToolApprovalCard';

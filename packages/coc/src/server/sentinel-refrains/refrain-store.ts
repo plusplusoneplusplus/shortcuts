@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { SentinelRefrain, SentinelRefrainInput, SentinelRefrainRun } from '@plusplusoneplusplus/coc-client';
 import { z } from 'zod';
-import { validateScrubCron } from '../schedule/scrub-cron';
+import { validateScrubCron } from '@plusplusoneplusplus/coc-client';
 import type { SentinelTodoOwner } from '../sentinel-todos/sentinel-todo-store';
 
 export const refrainInputSchema = z.object({

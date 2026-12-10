@@ -3,7 +3,7 @@ import { type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { DelegatedJobStore, DelegatedJob, DelegatedJobPullRequest } from '../delegation/delegated-job-store';
 import type { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';
 import { SentinelTodoError, type SentinelTodoOwner } from '../sentinel-todos/sentinel-todo-store';
-import { getRalphContext } from '../tasks/task-types';
+import { getRalphContext } from '@plusplusoneplusplus/coc-client';
 import { resolveRalphExecutionOwner } from '../ralph/ralph-execution-owner';
 import type { TriggerStore } from './trigger-store';
 import type { TriggerManager, OneShotFirer, TriggerEventEmit, PrOutcomeRegistrationPolling } from './trigger-manager';

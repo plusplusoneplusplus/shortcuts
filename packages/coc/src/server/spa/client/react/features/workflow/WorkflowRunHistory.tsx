@@ -10,7 +10,7 @@ import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { useQueue } from '../../contexts/QueueContext';
 import { formatDuration, statusIcon, formatRelativeTime } from '../../utils/format';
 import { toQueueProcessId } from '../../utils/queue-process-id';
-import { TaskDefs } from '../../../../../tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import type { QueueTaskSummary } from '@plusplusoneplusplus/coc-client';
 import { useCocClient } from '../../repos/cloneRouting';
 import { workspaceReadCacheKey, workspaceReadSource } from '../../api/workspaceReads';

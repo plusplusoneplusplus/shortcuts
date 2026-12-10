@@ -1,4 +1,5 @@
 import type { ChatStyle, JsonObject } from './common';
+import type { ChatFolderColor } from '../chat-folder-validation';
 
 /** Concrete AI providers a conversation turn can run on. */
 export type ChatProviderId = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
@@ -289,33 +290,6 @@ export interface ProcessMessageResponse extends JsonObject, Partial<MessageSteer
   delivery?: 'steered' | 'queued';
 }
 
-export type RalphGrillDepth = 'light' | 'standard' | 'deep';
-export type RalphGrillAgentRole =
-  | 'product'
-  | 'ux'
-  | 'architecture-system'
-  | 'interaction'
-  | 'failure-edge-cases'
-  | 'quality-test'
-  | 'deduplication'
-  | 'provenance';
-export type RalphGrillAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
-export type RalphGrillEffortTier = 'very-low' | 'low' | 'medium' | 'high';
-
-export interface RalphGrillAgentModelSelection {
-  role: RalphGrillAgentRole;
-  provider?: RalphGrillAgentProvider;
-  model?: string;
-  reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh';
-  effortTier?: RalphGrillEffortTier;
-}
-
-export interface RalphGrillSetup {
-  enabled?: boolean;
-  depth?: RalphGrillDepth;
-  agents?: RalphGrillAgentModelSelection[];
-}
-
 export interface PendingProcessMessage {
   id: string;
   content: string;
@@ -414,7 +388,6 @@ export interface ProcessGroupPinResponse {
 }
 
 /** The six preset chat-folder colors, stored by name. */
-export type ChatFolderColor = 'purple' | 'green' | 'amber' | 'blue' | 'red' | 'pink';
 
 /** A user-created chat folder — a manual organizing layer over the chat list. */
 export interface ChatFolder {

@@ -5,7 +5,7 @@ import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { getCocClientFor } from '../../api/cocClient';
 import { getDashboardTopology, subscribeDashboardTopology } from '../../shared/dashboard-discovery/topology';
-import { targetQuery, targetToken, targetSpans } from '../../../../../shared/sentinel-target-reference';
+import { targetQuery, targetToken, targetSpans } from '@plusplusoneplusplus/coc-client';
 import { discoverSentinelTargets, type SentinelTargetResult } from './sentinelTargetDiscovery';
 
 interface Props extends RichTextInputProps {

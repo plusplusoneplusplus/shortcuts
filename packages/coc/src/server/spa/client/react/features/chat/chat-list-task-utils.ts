@@ -4,7 +4,7 @@
 
 import { type ForEachRunGroup } from './for-each-run-grouping';
 import { type MapReduceRunGroup } from './map-reduce-run-grouping';
-import { isRalphTask } from '../../../../../tasks/task-types';
+import { isRalphTask } from '@plusplusoneplusplus/coc-client';
 
 // Re-exported so ChatListPane reads the server task rules through this one
 // module (one SPA -> server import instead of two).

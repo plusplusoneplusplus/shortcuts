@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { getRalphTaskKind } from '../../../src/server/ralph/task-kind';
-import type { RalphContext } from '../../../src/server/tasks/task-types';
+import type { RalphContext } from '@plusplusoneplusplus/coc-client';
 
 const FINAL_CHECK: RalphContext['finalCheck'] = {
     kind: 'goal-gap-check',

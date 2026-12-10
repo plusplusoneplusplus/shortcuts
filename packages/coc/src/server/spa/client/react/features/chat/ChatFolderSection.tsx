@@ -20,7 +20,7 @@ import {
     clampChatFolderNameInput,
     normalizeChatFolderName,
     type ChatFolderColor,
-} from '../../../../../processes/chat-folder-validation';
+} from '@plusplusoneplusplus/coc-client';
 
 /** Per-depth indent, in px. v1 renders folders at depth 0 and members at depth 1. */
 export const CHAT_FOLDER_INDENT_PX = 14;

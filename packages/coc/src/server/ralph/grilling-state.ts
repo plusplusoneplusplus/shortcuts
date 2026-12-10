@@ -5,7 +5,7 @@ import type { AIProcess, CreateTaskInput, ProcessStore } from '@plusplusoneplusp
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { z } from 'zod';
 import { getNotesRoot } from '../notes/notes-paths';
-import { getRalphContext } from '../tasks/task-types';
+import { getRalphContext } from '@plusplusoneplusplus/coc-client';
 import { RalphSessionStore } from './ralph-session-store';
 import { RALPH_DEFAULT_MAX_ITERATIONS, readRepoPreferences } from '../preferences-handler';
 import { processOperationAdmission } from '../processes/process-operation-admission';

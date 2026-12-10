@@ -23,7 +23,7 @@ import { TaskProvider } from '../../../../src/server/spa/client/react/contexts/T
 import {
     STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE,
     STOPPED_CHAT_STRICT_RESUME_FAILED_REASON,
-} from '../../../../src/server/tasks/task-types';
+} from '@plusplusoneplusplus/coc-client';
 
 import { attachSelectionToChat, hasActiveChatAttachSubscriber, resetActiveChatAttach } from '../../../../src/server/spa/client/react/features/chat/activeChatAttach';
 import { createFileSelectionContextPayload } from '../../../../src/server/spa/client/react/features/chat/sessionContextDrag';

@@ -10,7 +10,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ISDKService, MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { RunWorkflowPayload } from '../tasks/task-types';
-import { TaskDefs } from '../tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { denyAllPermissions, loadEffectiveMcpConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import { sendJSON, sendError, parseBody } from '../core/api-handler';
 import type { Route } from '../types';

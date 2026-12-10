@@ -23,7 +23,7 @@ import { ScheduleYamlPersistence } from './schedule-yaml-persistence';
 import type { SqliteScheduleRunPersistence } from './sqlite-schedule-run-persistence';
 import { loadRepoSchedulesAsync, getRepoScheduleDir } from './repo-schedule-loader';
 import type { RepoScheduleOverrideStore } from './repo-schedule-overrides';
-import { parseCron, nextCronTime, slugifyName } from './cron-utils';
+import { parseCron, nextCronTime, slugifyName } from '@plusplusoneplusplus/coc-client';
 import { ScheduleTimerRegistry } from './schedule-timer-registry';
 import { scheduleRuntimeKey, type ScheduleRuntimeKey } from './schedule-runtime-key';
 import { ScheduleRunHistory } from './schedule-run-history';
@@ -57,8 +57,8 @@ function normalizeScheduleUpdates(updates: ScheduleUpdates): ScheduleUpdates {
 }
 
 // Re-export cron utilities for backward compatibility
-export { parseCron, nextCronTime, describeCron, slugifyName } from './cron-utils';
-export type { CronFields } from './cron-utils';
+export { parseCron, nextCronTime, describeCron, slugifyName } from '@plusplusoneplusplus/coc-client';
+export type { CronFields } from '@plusplusoneplusplus/coc-client';
 
 // Re-export shared types for backward compatibility
 export type {

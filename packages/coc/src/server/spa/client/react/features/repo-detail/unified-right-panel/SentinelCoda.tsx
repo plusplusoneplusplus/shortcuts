@@ -7,7 +7,7 @@ import { describeCron } from '../../../utils/cron';
 import { formatRelativeTime } from '../../../utils/format';
 import { Button } from '../../../ui/Button';
 import { Spinner } from '../../../ui/Spinner';
-import { SCRUB_CRON_PRESETS, validateScrubCron } from '../../../../../../schedule/scrub-cron';
+import { SCRUB_CRON_PRESETS, validateScrubCron } from '@plusplusoneplusplus/coc-client';
 import { AcceptAllCodaProposals, CodaFindingsContext } from './SentinelCodaFinding';
 import { AutomationActions, AutomationError, AutomationTitleButton, CODA_DETAIL_KEY, RefrainHistoryHostContext, selectCardOnClick } from './SentinelAutomationCard';
 import { SentinelCodaDetails, useLeaveCodaHost } from './SentinelCodaDetails';

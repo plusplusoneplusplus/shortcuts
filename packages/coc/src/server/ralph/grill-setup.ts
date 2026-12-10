@@ -7,9 +7,9 @@ import type {
     RalphGrillSetup,
     ResolvedRalphGrillAgent,
     ResolvedRalphGrillSetup,
-} from './grill-planning-types';
-import { RALPH_GRILL_AGENT_ROLES, RALPH_GRILL_EFFORT_TIERS } from './grill-planning-types';
-import { getRalphGrillAgentDefinitions, normalizeRalphGrillDepth } from './grill-agent-config';
+} from '@plusplusoneplusplus/coc-client';
+import { RALPH_GRILL_AGENT_ROLES, RALPH_GRILL_EFFORT_TIERS } from '@plusplusoneplusplus/coc-client';
+import { getRalphGrillAgentDefinitions, normalizeRalphGrillDepth } from '@plusplusoneplusplus/coc-client';
 
 const PROVIDERS = new Set<RalphGrillAgentProvider>(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
 const EFFORT_TIERS = new Set<RalphGrillEffortTier>(RALPH_GRILL_EFFORT_TIERS);

@@ -1,4 +1,4 @@
-import { targetToken } from '../../../../src/server/shared/sentinel-target-reference';
+import { targetToken } from '@plusplusoneplusplus/coc-client';
 import { publishDashboardTopology } from '../../../../src/server/spa/client/react/shared/dashboard-discovery/topology';
 /**
  * Tests for useSendMessage — follow-up message sending, slash commands, error handling.

@@ -1,58 +1,6 @@
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatProvider, ReasoningEffort } from '../tasks/task-types';
-
-export const RALPH_GRILL_DEPTHS = ['light', 'standard', 'deep'] as const;
-export type RalphGrillDepth = typeof RALPH_GRILL_DEPTHS[number];
-
-export const RALPH_GRILL_AGENT_ROLES = [
-    'product',
-    'ux',
-    'architecture-system',
-    'interaction',
-    'failure-edge-cases',
-    'quality-test',
-    'deduplication',
-    'provenance',
-] as const;
-export type RalphGrillAgentRole = typeof RALPH_GRILL_AGENT_ROLES[number];
-
-export type RalphGrillAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
-export const RALPH_GRILL_EFFORT_TIERS = ['very-low', 'low', 'medium', 'high'] as const;
-export type RalphGrillEffortTier = typeof RALPH_GRILL_EFFORT_TIERS[number];
-
-export interface RalphGrillAgentDefinition {
-    role: RalphGrillAgentRole;
-    label: string;
-    focus: string;
-}
-
-export interface RalphGrillAgentModelSelection {
-    role: RalphGrillAgentRole;
-    provider?: RalphGrillAgentProvider;
-    model?: string;
-    reasoningEffort?: ReasoningEffort;
-    effortTier?: RalphGrillEffortTier;
-}
-
-export interface RalphGrillSetup {
-    enabled?: boolean;
-    depth?: RalphGrillDepth;
-    agents?: RalphGrillAgentModelSelection[];
-}
-
-export interface ResolvedRalphGrillAgent extends RalphGrillAgentDefinition {
-    provider?: RalphGrillAgentProvider;
-    model?: string;
-    reasoningEffort?: ReasoningEffort;
-    effortTier?: RalphGrillEffortTier;
-    provenanceLabel: string;
-}
-
-export interface ResolvedRalphGrillSetup {
-    enabled: boolean;
-    depth: RalphGrillDepth;
-    agents: ResolvedRalphGrillAgent[];
-}
+import type { RalphGrillAgentProvider, RalphGrillAgentRole, RalphGrillDepth, RalphGrillEffortTier, RalphGrillSetup, ResolvedRalphGrillAgent } from '@plusplusoneplusplus/coc-client';
 
 export type RalphGrillQuestionType = 'select' | 'multi-select' | 'yes-no' | 'confirm' | 'text';
 

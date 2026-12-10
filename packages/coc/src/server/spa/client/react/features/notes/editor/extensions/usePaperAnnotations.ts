@@ -17,7 +17,7 @@ import type {
     PaperAnnotation,
     PaperAnnotationsSidecar,
     PaperAnnotationTurn,
-} from '../../../../../../../notes/paper-annotations-types';
+} from '@plusplusoneplusplus/coc-client';
 
 /**
  * Fired on `window` after the write half persists an answered annotation, so any

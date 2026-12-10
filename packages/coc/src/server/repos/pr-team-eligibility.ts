@@ -12,7 +12,7 @@ import type { PullRequestStorageScopeInput } from './pr-origin-scope';
 import {
     pullRequestMatchesPrTeamRoster,
     type PrTeamPullRequest,
-} from '../shared/pr-team-matching';
+} from '@plusplusoneplusplus/coc-client';
 
 export interface TeamEligiblePullRequest extends PrTeamPullRequest {
     status?: string;

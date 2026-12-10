@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { discoverSentinelTargets, validateSentinelTargetSend } from '../../../src/server/spa/client/react/features/chat/sentinelTargetDiscovery';
 import { getDashboardTopology, publishDashboardTopology } from '../../../src/server/spa/client/react/shared/dashboard-discovery/topology';
-import { targetToken } from '../../../src/server/shared/sentinel-target-reference';
+import { targetToken } from '@plusplusoneplusplus/coc-client';
 const mocks = vi.hoisted(() => ({ clients: new Map<string | undefined, any>() }));
 vi.mock('../../../src/server/spa/client/react/api/cocClient', () => ({ getCocClientFor: (url?: string) => mocks.clients.get(url) }));
 const remote = (offline = false): any => ({ id: 'same-id', name: 'shortcuts', baseUrl: 'https://arm', remote: {

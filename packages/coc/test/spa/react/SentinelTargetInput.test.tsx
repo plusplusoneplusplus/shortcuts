@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SentinelTargetInput } from '../../../src/server/spa/client/react/features/chat/SentinelTargetInput';
 import { RichTextInput, type RichTextInputHandle } from '../../../src/server/spa/client/react/shared/RichTextInput';
 import { atomicPoint, readAtomicText } from '../../../src/server/spa/client/react/shared/atomicTargetText';
-import { targetPlainText, targetSpans, targetToken } from '../../../src/server/shared/sentinel-target-reference';
+import { targetPlainText, targetSpans, targetToken } from '@plusplusoneplusplus/coc-client';
 import { clearDraft, getDraft, setDraft } from '../../../src/server/spa/client/react/features/chat/hooks/useDraftStore';
 import { chatMarkdownToHtml } from '../../../src/server/spa/client/react/features/chat/conversation/markdownHtml';
 const mocks = vi.hoisted(() => ({ remote: false, unresolved: false, discover: vi.fn(), request: vi.fn(), client: {} as any }));

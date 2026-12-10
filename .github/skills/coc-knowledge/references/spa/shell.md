@@ -1329,7 +1329,7 @@ History lists all retained statuses and lazily reads selected details with abort
 and late-result guards. Its read-only log preserves finding states, audit actors,
 before/after and exclusions; chat links share owner-routed excursion navigation.
 The editor uses browser-safe
-`schedule/scrub-cron.ts` validation/presets; the server owns writes and single-flight.
+coc-client `scrub-cron.ts` validation/presets; the server owns writes and single-flight.
 
 ### Sentinel Overtures
 

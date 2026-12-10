@@ -74,7 +74,7 @@ import {
     buildMoveToFolderLabel,
     shouldShowFolderFilter,
 } from './chat-folder-assignment';
-import { CHAT_FOLDER_COLORS } from '../../../../../processes/chat-folder-validation';
+import { CHAT_FOLDER_COLORS } from '@plusplusoneplusplus/coc-client';
 import type { ChatFolderColor } from '@plusplusoneplusplus/coc-client';
 import {
     buildChatFolderRows,

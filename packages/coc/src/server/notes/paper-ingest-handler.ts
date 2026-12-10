@@ -25,7 +25,7 @@ import { resolveNotesRoot, isRootResolveError } from './notes-root-resolver';
 import type { ResolvedNotesRoot } from './notes-root-resolver';
 import { loadNativeNotesFs, isNativeNotesPathError } from '@plusplusoneplusplus/coc-native';
 import { readRepoPreferences } from '../preferences-handler';
-import { recognizeArxivUrl } from './arxiv-url';
+import { recognizeArxivUrl } from '@plusplusoneplusplus/coc-client';
 import { extractPdfText } from './pdf-text-extract';
 
 /** Cache directory (relative to the notes root) for ingested papers. */

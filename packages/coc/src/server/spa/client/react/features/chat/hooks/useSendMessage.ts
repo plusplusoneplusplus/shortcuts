@@ -2,7 +2,7 @@ import { acknowledgeBrowserAnnotationChips, buildBrowserAnnotationAttachments, f
 import { sameChatOwner } from '../../../shared/file-path/browser-demo';
 import type { BrowserDemoOwner } from '../../../shared/file-path/browser-bridge';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { targetSpans } from '../../../../../../shared/sentinel-target-reference';
+import { targetSpans } from '@plusplusoneplusplus/coc-client';
 import { validateSentinelTargetSend } from '../sentinelTargetDiscovery';
 import { clearDraft } from './useDraftStore';
 import { reconcileSteering } from '../conversation/reconcileSteering';
@@ -23,7 +23,7 @@ import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { validateSessionContextAttachmentsForSend } from '../sessionContextDrop';
 import { useCommitContextOwner } from '../gitCommitContext';
 import type { MetaCommand } from '../slash-command-parser';
-import type { RalphGrillSetup } from '../../../../../../ralph/grill-planning';
+import type { RalphGrillSetup } from '@plusplusoneplusplus/coc-client';
 import { getSentinelTodoContextClient, resolveSentinelTodoContext } from '../sentinelTodoContext';
 import { SENTINEL_TODO_CONTEXT_DRAG_KIND } from '../sessionContextDrag';
 import { sentinelTodoOwnerKey, type SentinelTodoOwner } from '../../repo-detail/unified-right-panel/sentinelTodoPanelModel';

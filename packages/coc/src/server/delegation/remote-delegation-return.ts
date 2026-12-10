@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { MessagingJobOrigin } from '../messaging/job-notices';
-import { buildDashboardChatReference, parseDashboardChatReference } from '../shared/chat-reference';
+import { buildDashboardChatReference, parseDashboardChatReference } from '@plusplusoneplusplus/coc-client';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import { RemoteChatAdmissionError } from '../servers/workspace-directory';
 import { captureRemoteDelegationIntent, type RemoteDelegationIntent } from './remote-delegation-admission';

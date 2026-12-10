@@ -10,8 +10,8 @@
  */
 
 import { shortenFilePath } from '../../../../shared';
-import { isDisplayImageDataUrl as isImageDataUrl } from '../../../../../../../core/image-data-url';
-export { isDisplayImageDataUrl as isImageDataUrl } from '../../../../../../../core/image-data-url';
+import { isDisplayImageDataUrl as isImageDataUrl } from '@plusplusoneplusplus/coc-client';
+export { isDisplayImageDataUrl as isImageDataUrl } from '@plusplusoneplusplus/coc-client';
 import { getApplyPatchText, parseApplyPatchFileChanges } from '../../../../utils/applyPatchParser';
 import type { ToolCallVariant } from './ToolCallVariant';
 import { getToolKindInfo, KIND_PILL_CLASSES, getToolMetric, getSemanticShellMetric } from './toolKindUtils';

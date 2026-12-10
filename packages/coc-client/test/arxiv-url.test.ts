@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { recognizeArxivUrl, arxivIdToFilename } from '../../src/server/notes/arxiv-url';
+import { recognizeArxivUrl, arxivIdToFilename } from '../src/arxiv-url';
 
 describe('recognizeArxivUrl', () => {
     it('recognizes a canonical /pdf/ URL', () => {

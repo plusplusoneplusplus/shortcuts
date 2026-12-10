@@ -9,7 +9,7 @@ import { fetchWorkflows } from '../workflow/workflow-api';
 import { describeCron, parseCronToInterval, intervalToCron } from '../../utils/cron';
 import { SCHEDULE_TEMPLATES } from './scheduleTemplates';
 import { ScheduleTriggerPanel } from './ScheduleTriggerPanel';
-import { TaskDefs } from '../../../../../tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import type { WorkflowDefinition } from '@plusplusoneplusplus/coc-client';
 import { useWorkflowsEnabled } from '../../hooks/feature-flags/useWorkflowsEnabled';
 import { normalizePromptScheduleMode } from './scheduleTypes';

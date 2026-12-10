@@ -17,7 +17,7 @@ import type { LanguageServerWebSocketServer } from '../language-servers/ws-bridg
 import { projectQueueTaskBotControl } from '../processes/bot-control-read-model';
 import { getServerLogger } from '../logging/server-logger';
 import { projectQueueJobModes } from '../shared/queue-job-mode';
-import { isRalphTask } from '../tasks/task-types';
+import { isRalphTask } from '@plusplusoneplusplus/coc-client';
 
 // ============================================================================
 // Factory

@@ -1,7 +1,7 @@
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
 import { getDashboardTopology } from '../../shared/dashboard-discovery/topology';
-import { targetSpans, type SentinelTarget } from '../../../../../shared/sentinel-target-reference';
+import { targetSpans, type SentinelTarget } from '@plusplusoneplusplus/coc-client';
 
 export interface SentinelTargetResult {
     target: SentinelTarget;

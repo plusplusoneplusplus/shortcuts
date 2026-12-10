@@ -26,7 +26,7 @@ import { SentinelOvertureError, type SentinelOvertureService } from '../triggers
 import type { Trigger } from '../triggers/trigger-types';
 import type { SentinelTodoCategorySet, SentinelTodoDependencyEvaluation, SentinelTodoPrProvenance, SentinelTodoExternalReference, SentinelOvertureEventInput, SentinelRefrainRun } from '@plusplusoneplusplus/coc-client';
 import { SENTINEL_TODO_RECENT_LIMIT } from '@plusplusoneplusplus/coc-client';
-import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE, SENTINEL_SHALLOW_RESULT_CHECK_GUIDANCE } from '../delegation/sentinel-job-review-instructions';
+import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_DESIGN_ONLY_COMPLETION_GUIDANCE, SENTINEL_SHALLOW_RESULT_CHECK_GUIDANCE } from '@plusplusoneplusplus/coc-client';
 import { sentinelTodoRecentList } from '../sentinel-todos/sentinel-todo-list';
 
 export const SENTINEL_TODOS_TOOL_NAME = 'sentinel_todos';

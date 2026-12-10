@@ -1,5 +1,4 @@
 import type {
-    RalphGrillAgentRole,
     RalphGrillAgentRunResult,
     RalphGrillCandidateQuestion,
     RalphGrillConsolidatedQuestion,
@@ -8,7 +7,8 @@ import type {
     RalphGrillQuestionOption,
     RalphGrillQuestionSource,
 } from './grill-planning-types';
-import { AGENT_DEFINITIONS } from './grill-agent-config';
+import type { RalphGrillAgentRole } from '@plusplusoneplusplus/coc-client';
+import { RALPH_GRILL_AGENT_DEFINITIONS } from '@plusplusoneplusplus/coc-client';
 
 export const SEMANTIC_DUPLICATE_THRESHOLD = 0.67;
 const STOP_WORDS = new Set([
@@ -464,7 +464,7 @@ export function consolidateRalphGrillCandidateQuestions(
             .map(result => result.agent.label)
         : [...contributions.entries()]
             .filter(([, contribution]) => contribution.total > 0 && contribution.productive === 0)
-            .map(([role]) => AGENT_DEFINITIONS[role].label);
+            .map(([role]) => RALPH_GRILL_AGENT_DEFINITIONS[role].label);
 
     const warnings = duplicateOnlyAgents.map(agentLabel =>
         `${agentLabel} contributed only duplicate candidate questions after consolidation.`);

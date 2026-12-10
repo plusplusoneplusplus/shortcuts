@@ -1,5 +1,5 @@
 import type { SentinelCodaConfig, SentinelCodaRunSummary } from '@plusplusoneplusplus/coc-client';
-import { nextCronTime } from '../schedule/cron-utils';
+import { nextCronTime } from '@plusplusoneplusplus/coc-client';
 import type { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';
 import type { SentinelTodoOwner } from '../sentinel-todos/sentinel-todo-store';
 import { validateScrubCron } from './coda-model';

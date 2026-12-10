@@ -31,7 +31,7 @@ import { groupConsecutiveToolChunks, filterWhisperChunks } from './tool-calls/to
 import type { WhisperGroupChunk } from './tool-calls/toolGroupUtils';
 import { ToolCallGroupView } from './tool-calls/ToolCallGroupView';
 import { normalizeToolForDisplay } from './tool-calls/toolNormalization';
-import { TaskDefs } from '../../../../../../tasks/task-types';
+import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { WhisperCollapsedGroup } from './tool-calls/WhisperCollapsedGroup';
 import { dispatchOpenWhisperDiff } from '../whisper-diff/whisperDiffEvent';
 import { detectCommitsByToolCallId, type DetectedCommit } from './commitDetection';

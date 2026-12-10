@@ -19,7 +19,7 @@ import {
     formatPaperAnnotationsMarkdown,
     paperDisplayLabel,
 } from '../../src/server/notes/paper-annotations-export';
-import type { PaperAnnotation } from '../../src/server/notes/paper-annotations-types';
+import type { PaperAnnotation } from '@plusplusoneplusplus/coc-client';
 
 const WS_ID = 'ws-1';
 

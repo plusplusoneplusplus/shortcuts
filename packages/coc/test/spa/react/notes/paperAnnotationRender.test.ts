@@ -21,7 +21,7 @@ import {
 import type {
     PaperAnnotation,
     PaperRectAnchor,
-} from '../../../../src/server/notes/paper-annotations-types';
+} from '@plusplusoneplusplus/coc-client';
 
 function ann(partial: Partial<PaperAnnotation> & { id: string }): PaperAnnotation {
     return {

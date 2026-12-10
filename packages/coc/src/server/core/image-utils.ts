@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
-export { isImageDataUrl } from './image-data-url';
+export { isImageDataUrl } from '@plusplusoneplusplus/coc-client';
 
 /**
  * Maximum decoded byte size for a single image / attachment buffer (10 MB).

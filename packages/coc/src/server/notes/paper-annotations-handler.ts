@@ -26,13 +26,13 @@ import { sendJSON, sendError } from '../core/api-handler';
 import { resolveWorkspaceOrFail, parseBodyOrReject } from '../shared/handler-utils';
 import type { Route } from '../types';
 import { readRepoPreferences } from '../preferences-handler';
-import type { PaperAnnotationsSidecar, PaperAnnotation } from './paper-annotations-types';
+import type { PaperAnnotationsSidecar, PaperAnnotation } from '@plusplusoneplusplus/coc-client';
 import {
     createEmptyPaperAnnotationsSidecar,
     validateAnnotationDraft,
     normalizeAnnotationDraft,
     normalizeAnnotationTurns,
-} from './paper-annotations-types';
+} from '@plusplusoneplusplus/coc-client';
 import { formatPaperAnnotationsMarkdown } from './paper-annotations-export';
 import { resolveNotesRoot, isRootResolveError } from './notes-root-resolver';
 import type { ResolvedNotesRoot } from './notes-root-resolver';

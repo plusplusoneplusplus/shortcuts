@@ -2,8 +2,8 @@ import type {
     RalphGrillPlanningProgress,
     RalphGrillProcessState,
     RalphGrillQuestionPlanningResult,
-    RalphGrillSetup,
 } from './grill-planning-types';
+import type { RalphGrillSetup } from '@plusplusoneplusplus/coc-client';
 import { RALPH_GRILL_MAX_ROUNDS } from './grill-planning-types';
 import { resolveRalphGrillSetup } from './grill-setup';
 

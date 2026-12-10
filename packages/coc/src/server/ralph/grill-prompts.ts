@@ -1,10 +1,7 @@
 import type { SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
-import type {
-    RalphGrillQuestionPlanningContext,
-    RalphGrillSetup,
-    ResolvedRalphGrillAgent,
-} from './grill-planning-types';
-import { normalizeRalphGrillDepth } from './grill-agent-config';
+import type { RalphGrillQuestionPlanningContext } from './grill-planning-types';
+import type { RalphGrillSetup, ResolvedRalphGrillAgent } from '@plusplusoneplusplus/coc-client';
+import { normalizeRalphGrillDepth } from '@plusplusoneplusplus/coc-client';
 import { resolveRalphGrillSetup } from './grill-setup';
 
 export function buildRalphGrillPromptHistory(ctx: RalphGrillQuestionPlanningContext): string[] {

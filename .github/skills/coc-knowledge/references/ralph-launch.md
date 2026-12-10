@@ -148,10 +148,13 @@ providers without tier mode use their own default model and reasoning-effort pre
 
 The engine is the `packages/coc/src/server/ralph/grill-*.ts` module family, with
 `grill-planning.ts` as the facade that owns round orchestration and re-exports the public API:
-`grill-planning-types`, `grill-agent-config` (role/depth definitions), `grill-setup`
+`grill-planning-types`, `grill-setup`
 (normalization and provenance), `grill-progress`, `grill-prompts`, `grill-response-parser`,
 `grill-question-consolidator` (pure dedupe/conflict), `grill-agent-runner` (SDK invocation),
 `grill-termination`, `grill-process-state`, `grill-plan-prompt`, `grill-ask-user-metadata`.
+Grill setup types, the role/depth roster (`getRalphGrillAgentDefinitions`), `RalphContext` with
+`getRalphContext`/`isRalphTask`, and `buildRalphGrillingSubmission` live in coc-client's
+`ralph.ts`, shared with the dashboard.
 Provenance labels read `Role Agent · provider/tier`, falling back to `provider/model`.
 
 A preflight runner issues one SDK request per selected grill agent before the main grilling

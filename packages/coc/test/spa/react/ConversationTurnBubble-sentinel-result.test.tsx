@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { ConversationTurnBubble } from '../../../src/server/spa/client/react/features/chat/conversation/ConversationTurnBubble';
 import { isSentinelResultReviewTurn, parseSentinelResult, sentinelResultJobHref } from '../../../src/server/spa/client/react/features/chat/conversation/sentinelResult';
-import { SENTINEL_JOB_REVIEW_PREFIX } from '../../../src/server/delegation/sentinel-job-review-instructions';
+import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
 import { _resetRuntimeConfig, applyRuntimeConfigPatch } from '../../../src/server/spa/client/react/utils/config';
 import { copyToClipboard } from '../../../src/server/spa/client/react/utils/format';
 import type { ClientConversationTurn } from '../../../src/server/spa/client/react/types/dashboard';

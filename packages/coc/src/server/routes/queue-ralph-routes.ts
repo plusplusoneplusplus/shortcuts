@@ -10,7 +10,7 @@ import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessStore, CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { getRalphContext } from '../tasks/task-types';
+import { getRalphContext } from '@plusplusoneplusplus/coc-client';
 import { RalphSessionStore } from '../ralph/ralph-session-store';
 import { buildRalphIterationTask } from '../ralph/enqueue-iteration';
 import { RALPH_DEFAULT_MAX_ITERATIONS, readRepoPreferences } from '../preferences-handler';

@@ -9,7 +9,7 @@ import { GATE_FAILURE_LIMIT, SentinelRefrainService, getRefrainTaskContext, type
 import { SentinelRefrainCommands } from '../../../src/server/sentinel-refrains/refrain-commands';
 import { SentinelJobScheduler } from '../../../src/server/sentinel-refrains/job-scheduler';
 import { getRepoDataPath } from '../../../src/server/paths';
-import { nextCronTime } from '../../../src/server/schedule/cron-utils';
+import { nextCronTime } from '@plusplusoneplusplus/coc-client';
 import { SentinelTodoService } from '../../../src/server/sentinel-todos/sentinel-todo-service';
 import { SentinelTodoStore } from '../../../src/server/sentinel-todos/sentinel-todo-store';
 import { createTodoTestDatabase } from '../sentinel-todos/test-db';

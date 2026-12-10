@@ -18,7 +18,7 @@ import { registerPaperAnnotationsRoutes } from '../../src/server/notes/paper-ann
 import {
     validateAnnotationDraft,
     normalizeAnnotationDraft,
-} from '../../src/server/notes/paper-annotations-types';
+} from '@plusplusoneplusplus/coc-client';
 
 const WS_ID = 'ws-1';
 

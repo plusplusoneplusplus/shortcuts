@@ -1,4 +1,4 @@
-import { parseTargetHref } from '../../../../../../shared/sentinel-target-reference';
+import { parseTargetHref } from '@plusplusoneplusplus/coc-client';
 import { Marked } from 'marked';
 import { mathMarkedExtension } from '@plusplusoneplusplus/tiptap-kit/math';
 import { htmlLineBreakMarkedExtension } from '../../../../shared/htmlLineBreaks';

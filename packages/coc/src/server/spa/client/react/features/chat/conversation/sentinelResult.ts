@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { SENTINEL_JOB_REVIEW_PREFIX } from '../../../../../../delegation/sentinel-job-review-instructions';
+import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../../repos/cloneIdentity';
 import { lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
-import { parseDashboardChatReference } from '../../../../../../shared/chat-reference';
+import { parseDashboardChatReference } from '@plusplusoneplusplus/coc-client';
 
 const id = z.string().min(1);
 const resultSchema = z.object({

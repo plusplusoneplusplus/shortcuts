@@ -28,7 +28,7 @@ import {
     normalizeChatStylePromptOverrides,
     type ChatStylePromptOverrides,
     type EditableChatStyle,
-} from '../../../../../config/chat-style-prompts';
+} from '@plusplusoneplusplus/coc-client';
 
 const DEFAULT_CHAT_STYLE_KEY = 'features.defaultChatStyle';
 
