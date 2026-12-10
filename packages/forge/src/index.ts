@@ -359,7 +359,7 @@ export {
     CHAT_FOLDER_GROUP_TYPE,
     isTaskGroupStatus,
 } from './task-group-store';
-export { Database, initializeDatabase, SCHEMA_VERSION, getSchemaVersion } from './sqlite-schema';
+export { Database, initializeDatabase, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError, getSchemaVersion } from './sqlite-schema';
 
 // ============================================================================
 // Map-Reduce Framework
