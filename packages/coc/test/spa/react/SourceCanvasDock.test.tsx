@@ -46,7 +46,7 @@ vi.mock('../../../src/server/spa/client/react/features/repo-detail/explorer/Mona
         const map: Record<string, string> = { ts: 'typescript', js: 'javascript', md: 'markdown' };
         return map[parts[parts.length - 1].toLowerCase()] ?? 'plaintext';
     },
-    EXPLORER_EDITOR_OPTIONS: {},
+    COMPACT_EDITOR_OPTIONS: {},
     revealEditorLine: () => {},
     buildHighlightDecorations: () => [],
     EDITOR_HIGHLIGHT_CLASS: 'source-canvas-line-highlight',

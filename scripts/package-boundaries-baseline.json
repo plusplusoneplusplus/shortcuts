@@ -19,6 +19,7 @@
     "relative-cross-package packages/coc-desktop/test/e2e/browser-control-workflow-runner.cjs -> ../../../coc/dist/server/llm-tools/browser-tools": 1,
     "relative-cross-package packages/coc-desktop/test/e2e/browser-control-workflow-runner.cjs -> ../../../coc/dist/server/streaming/websocket": 1,
     "relative-cross-package packages/coc-native/test/parity.test.ts -> ../../coc/test/support/fuzzy-file-score": 1,
+    "relative-cross-package packages/coc/scripts/build-client.mjs -> ../../monaco-kit/src/workers.ts": 1,
     "relative-cross-package packages/coc/test/server/canvas-extensions/copilot-native-loader.test.ts -> ../../../../coc-agent-sdk/src/request-runner": 1,
     "relative-cross-package packages/coc/test/server/canvas-extensions/copilot-native-loader.test.ts -> ../../../../coc-agent-sdk/src/sdk-client-factory": 3,
     "relative-cross-package packages/coc/test/server/canvas-extensions/copilot-native-loader.test.ts -> ../../../../coc-agent-sdk/src/session-manager": 1,

@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { editor as monacoEditor, Selection } from 'monaco-editor';
-import { createEditorFileSelectionPayload, EXPLORER_EDITOR_OPTIONS, type EditorModelMountContext } from '../../../shared/file-viewer/MonacoFileEditor';
+import { createEditorFileSelectionPayload, COMPACT_EDITOR_OPTIONS, type EditorModelMountContext } from '../../../shared/file-viewer/MonacoFileEditor';
 import { MonacoSelectionAttachPill } from '../../../shared/monaco/MonacoSelectionAttachPill';
 
 export interface UnifiedSourceMirrorProps {
@@ -38,7 +38,7 @@ export function UnifiedSourceMirror({ shared, onSave }: UnifiedSourceMirrorProps
         const { monaco, model, editor: source } = shared;
         const readOnlyOption = monaco.editor.EditorOption.readOnly;
         const editor = monaco.editor.create(host, {
-            ...EXPLORER_EDITOR_OPTIONS,
+            ...COMPACT_EDITOR_OPTIONS,
             model,
             readOnly: source.getOption(readOnlyOption),
         });

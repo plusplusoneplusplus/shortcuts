@@ -227,7 +227,7 @@ describe('source assertions', () => {
             const text = readFileSync(join(SRC, 'features/git/diff', file), 'utf8');
             expect(text, file).not.toMatch(/import\s+(?!type\b)[^;]*from\s+'monaco-editor/);
         }
-        const language = readFileSync(join(SRC, 'shared/file-viewer/monacoLanguage.ts'), 'utf8');
+        const language = readFileSync(join(SRC, '../../../../../../monaco-kit/src/fileLanguage.ts'), 'utf8');
         expect(language).not.toMatch(/^import /m);
     });
 

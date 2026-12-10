@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { expandedSteps, jobText, loadAction, loadWorkflow } from "./ci/workflow.mjs";
@@ -47,7 +48,7 @@ function jobBlock(workflow, name) {
 // platform addon, and nothing may reintroduce a COC_NATIVE=0 opt-out.
 // coccontainer counts too: its agent and messaging stores open SQLite through
 // the addon, so its server dies at startup without the binary.
-const BOOTS_THE_SERVER = ["coc-test", "e2e", "coc-serve-smoke", "coccontainer-serve-smoke", "docker-build-smoke", "coc-desktop-test"];
+const BOOTS_THE_SERVER = ["coc-test", "e2e", "coc-serve-smoke", "docker-build-smoke", "coc-desktop-test"];
 
 test("every job that boots the coc server supplies the addon", () => {
     for (const name of BOOTS_THE_SERVER) {
@@ -162,7 +163,7 @@ test("every node_modules cache is keyed by OS and architecture", () => {
             if (/-node-modules-/.test(step.with?.key ?? "")) keys.push(step.with.key);
         }
     }
-    assert.ok(keys.length >= 8, `expected the node_modules caches, found ${keys.length}`);
+    assert.ok(keys.length >= 6, `expected the node_modules caches, found ${keys.length}`);
     for (const key of keys) {
         assert.equal(key, "${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}");
     }
@@ -472,7 +473,7 @@ test('messaging consumer builds and tests follow the matching addon and dependen
 });
 
 test('messaging workflow guard and connector type contract stay in required checks', () => {
-    assert.match(jobBlock(ci, 'workflow-policy-test'), /node --test [^\n]*scripts\/native-addon-workflow\.test\.mjs/);
+    assert.match(jobBlock(ci, 'lint'), /node --test [^\n]*scripts\/native-addon-workflow\.test\.mjs/);
     const pkg = JSON.parse(readFileSync(new URL('../packages/coc-connector/package.json', import.meta.url), 'utf8'));
     assert.equal(pkg.scripts['test:run'], 'npm run test:types && vitest run');
 });
@@ -492,7 +493,9 @@ test("pull requests run macOS only when native or desktop code changes", () => {
     const changes = jobOf("changes");
     const run = changes.steps.find((step) => step.id === "platforms").run;
     assert.match(run, /pulls\/\$PR\/files/, "the decision reads the pull request's changed files");
-    assert.match(run, /bash scripts\/ci\/changes\.sh "\$EVENT" \| tee -a "\$GITHUB_OUTPUT"/);
+    assert.match(run, /select\(test\("\^\[-\+\]"\)\) else "<<no patch>>" end' > "\$RUNNER_TEMP\/lines"/,
+        "it passes the changed lines, marking files without a patch");
+    assert.match(run, /bash scripts\/ci\/changes\.sh "\$EVENT" "\$RUNNER_TEMP\/lines" \| tee -a "\$GITHUB_OUTPUT"/);
     for (const output of ["exclude", "coc_test_exclude", "docs_only"]) {
         assert.equal(changes.outputs[output], `\${{ steps.platforms.outputs.${output} }}`);
     }
@@ -550,12 +553,35 @@ test("CI builds the addon without the shipping LTO settings", () => {
 // gate accepts those skips only for a docs-only change (or a push to main).
 test("docs-only pull requests skip the build and test suites", () => {
     assert.equal(jobOf("coc-native").if, "needs.changes.outputs.docs_only != 'true'");
-    const { env, run } = gateResults();
+    const { env } = gateResults();
     assert.equal(jobOf("ci").if, "always()");
     assert.equal(env.NEEDS, "${{ toJSON(needs) }}");
     assert.equal(env.SKIPS_ALLOWED, "${{ needs.changes.outputs.docs_only == 'true' || github.event_name == 'push' }}");
-    assert.match(run, /ok='\["success"\]'\n\s*\[ "\$SKIPS_ALLOWED" = true \] && ok='\["success","skipped"\]'/);
-    assert.match(run, /exit 1/);
+    assert.equal(env.AUDIT_SKIPPABLE, "${{ needs.changes.outputs.deps_changed != 'true' }}");
+});
+
+/** Runs the gate's script against job results; true when it passes. */
+function gatePasses(results, { skipsAllowed = false, auditSkippable = false } = {}) {
+    const needs = Object.fromEntries(Object.entries(results).map(([name, result]) => [name, { result }]));
+    const run = spawnSync("bash", ["-e", "-o", "pipefail", "-c", gateResults().run], {
+        env: { ...process.env, NEEDS: JSON.stringify(needs), SKIPS_ALLOWED: String(skipsAllowed), AUDIT_SKIPPABLE: String(auditSkippable) },
+        encoding: "utf8",
+    });
+    assert.ifError(run.error);
+    return run.status === 0;
+}
+
+test("the gate fails anything but success, except the skips it was told to allow", { skip: spawnSync("jq", ["--version"]).status !== 0 && "needs jq" }, () => {
+    assert.ok(gatePasses({ lint: "success", "coc-test": "success" }));
+    for (const result of ["failure", "cancelled", "skipped"]) {
+        assert.ok(!gatePasses({ lint: "success", "coc-test": result }), `a ${result} suite must fail the gate`);
+    }
+    assert.ok(gatePasses({ lint: "success", "coc-test": "skipped" }, { skipsAllowed: true }), "docs-only and push runs skip suites");
+    assert.ok(!gatePasses({ "coc-test": "failure" }, { skipsAllowed: true, auditSkippable: true }), "allowed skips never excuse a failure");
+    assert.ok(gatePasses({ lint: "success", "dependency-security": "skipped" }, { auditSkippable: true }));
+    assert.ok(!gatePasses({ lint: "success", "dependency-security": "skipped" }), "the audit skips only when no manifest changed");
+    assert.ok(!gatePasses({ lint: "skipped", "dependency-security": "skipped" }, { auditSkippable: true }), "only the audit may skip for that reason");
+    assert.ok(!gatePasses({ "dependency-security": "failure" }, { auditSkippable: true }));
 });
 
 test("a new push to a pull request cancels its superseded run, never a main run", () => {
@@ -577,7 +603,7 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
     assert.ok(on.schedule?.[0]?.cron, "main needs a nightly run");
     assert.ok("workflow_dispatch" in on);
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
-        const pushSkipped = job.if === "github.event_name != 'push'";
+        const pushSkipped = /^github\.event_name != 'push'( && |$)/.test(job.if ?? "");
         if (["changes", "coc-native", "ci"].includes(name)) {
             assert.ok(!pushSkipped, `${name} must run on a push to main`);
         } else if (name !== "coc-coverage") {

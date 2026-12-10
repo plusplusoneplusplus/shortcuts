@@ -27,7 +27,7 @@ const BUILD_OUTPUT = /^(?:dist|src|out|lib|build)(?:\/|$)/;
 
 // Dashboard client code may depend only on these packages.
 const SPA_CLIENT_DIR = 'packages/coc/src/server/spa/client/';
-const SPA_ALLOWED_PACKAGES = new Set(['coc-client', 'tiptap-kit', 'tiptap-react', 'tiptap-embeds']);
+const SPA_ALLOWED_PACKAGES = new Set(['coc-client', 'tiptap-kit', 'tiptap-react', 'tiptap-embeds', 'monaco-kit']);
 
 /** Remove comments while keeping string and template contents intact. */
 export function stripComments(src) {

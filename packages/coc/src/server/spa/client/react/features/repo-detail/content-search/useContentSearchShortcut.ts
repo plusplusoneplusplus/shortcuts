@@ -8,7 +8,7 @@
  * terminal focus, whether the overlay is already up) and performs the outcome.
  */
 import { useEffect } from 'react';
-import { focusedMonacoSelection } from '../../../shared/monaco/focusedSelection';
+import { focusedMonacoSelection } from '@plusplusoneplusplus/monaco-kit';
 import { reviewContentSearchOwner } from '../../git/diff/useReviewContentSearchShortcut';
 import {
     contentSearchOwner,

@@ -582,9 +582,9 @@ describe('semantic tokens provider', () => {
 
 describe('explorer editor options', () => {
     it('turn semantic coloring on, since the built-in themes leave it off', async () => {
-        const { EXPLORER_EDITOR_OPTIONS } = await import(
+        const { COMPACT_EDITOR_OPTIONS } = await import(
             '../../../../src/server/spa/client/react/shared/file-viewer/MonacoFileEditor'
         );
-        expect(EXPLORER_EDITOR_OPTIONS['semanticHighlighting.enabled']).toBe(true);
+        expect(COMPACT_EDITOR_OPTIONS['semanticHighlighting.enabled']).toBe(true);
     });
 });
