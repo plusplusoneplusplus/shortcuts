@@ -1,0 +1,38 @@
+name: Node.js and workspace dependencies
+description: >-
+  Sets up Node.js 24 and restores node_modules (every workspace) from a cache
+  keyed by OS, architecture and the lockfile; runs `npm ci` only on a miss. One
+  key format everywhere: an OS-only key would restore another architecture's
+  native npm dependencies.
+inputs:
+  before-install:
+    description: Shell command to run before `npm ci` on a cache miss.
+    required: false
+    default: ''
+outputs:
+  cache-hit:
+    description: Whether node_modules came from the cache.
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 24.x
+        cache: 'npm'
+
+    - id: cache
+      uses: actions/cache@v5
+      with:
+        path: |
+          node_modules
+          packages/*/node_modules
+        key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
+
+    - if: steps.cache.outputs.cache-hit != 'true' && inputs.before-install != ''
+      shell: bash
+      run: ${{ inputs.before-install }}
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci
