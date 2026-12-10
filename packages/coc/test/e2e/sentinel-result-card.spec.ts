@@ -27,7 +27,7 @@ test.beforeAll(async () => {
                 import { createRoot } from 'react-dom/client';
                 import { SentinelResultCard } from './src/server/spa/client/react/features/chat/conversation/SentinelResultCard';
                 import { parseSentinelResult } from './src/server/spa/client/react/features/chat/conversation/sentinelResult';
-                import { SENTINEL_JOB_REVIEW_PREFIX } from './src/server/delegation/sentinel-job-review-instructions';
+                import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
                 const rawJson = ${JSON.stringify(rawJson)};
                 const content = SENTINEL_JOB_REVIEW_PREFIX + '\\n' + rawJson;
                 const result = parseSentinelResult({
