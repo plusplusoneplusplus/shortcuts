@@ -26,7 +26,6 @@ import { useBrowserControlScope } from '../../shared/file-path/browser-control-s
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
 import { useWorkspaceRemoteUrl } from '../../repos/useWorkspaceRemoteUrl';
 import { getConversationTurns, getRetryProvider } from './conversation/chatConversationUtils';
-import { getSessionIdFromProcess } from './conversation/ConversationMetadataPopover';
 import type { ChatHeaderMetadata } from './conversation/ChatMetadataButton';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
@@ -40,7 +39,7 @@ import { useModelCommand, selectPickableModels } from './hooks/useModelCommand';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { getMetaSkillItems, mergeSkillsWithMeta, type SkillItem } from './SlashCommandMenu';
 import { useBrowserToolEnabled } from './hooks/useBrowserMode';
-import { scanTurnsForCreatedFiles, scanTurnsForPlanCanvas } from '../../utils/conversationScan';
+import { scanTurnsForCreatedFiles } from '../../utils/conversationScan';
 import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { getDraft, setDraft, pruneExpired } from './hooks/useDraftStore';
@@ -90,8 +89,7 @@ import { buildEffortOptionsForModel } from './EffortPillSelector';
 import type { EffortLevel } from './EffortPillSelector';
 import type { RichTextInputHandle } from '../../shared/RichTextInput';
 import { ConversationMiniMap, CONVERSATION_MINIMAP_WIDTH } from './conversation/ConversationMiniMap';
-import { AgentCanvas, AgentTreeMenu, SubAgentDetailView, buildAgentRunTreeFromTurns, buildSubAgentTurns, findAgentNode, pathToAgent, readAgentNavFromHash, applyAgentNavToHash } from './agent-canvas';
-import type { AgentNav, AgentRunNode } from './agent-canvas';
+import { AgentCanvas, AgentTreeMenu, SubAgentDetailView } from './agent-canvas';
 import { useConversationSelection } from './hooks/useConversationSelection';
 import { snapshotConversation, embedMathCssForCopy } from '../../utils/snapshot-copy-utils';
 import { copyHtmlToClipboard, copyToClipboard, formatConversationAsText } from '../../utils/format';
@@ -119,12 +117,11 @@ import { resolveEffortTier, resolveEffectiveTier } from '../../utils/resolveEffo
 import { deriveEffort } from '../../utils/effortUtils';
 import { RalphStartPanel, type RalphLaunchedSession } from './RalphStartPanel';
 import { ImplementPlanCard } from './ImplementPlanCard';
-import type { ImplementationRecord, ExistingRun, RunLiveStatus } from './ImplementPlanCard';
-import {
-    mergeImplementationPrAnnotations,
-    parseImplementationPrAnnotation,
-} from './implementation-pr-sync';
-import { resolveSwitchablePlanFiles } from './implementPlanFiles';
+import { deriveFollowUpAvailability, queuedFollowUpsFromProcess } from './chat-follow-up-availability';
+import { useAgentNavigation } from './hooks/useAgentNavigation';
+import { useImplementationRuns } from './hooks/useImplementationRuns';
+import { useTurnPinArchive } from './hooks/useTurnPinArchive';
+import { useDetectedPlanArtifacts } from './hooks/useDetectedPlanArtifacts';
 import { buildImplementTargets } from './implementTargets';
 import { ForEachPlanReviewCard, type ForEachGenerationMetadata } from './ForEachPlanReviewCard';
 import { MapReducePlanReviewCard, type MapReduceGenerationMetadata } from './MapReducePlanReviewCard';
@@ -395,7 +392,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // is deep-linked through legacy-compatible `?view=agents` and `?agent=<id>`
     // hash params.
     const hashViewSync = variant === 'inline' && !standalone;
-    const [nav, setNav] = useState<AgentNav>(() => (hashViewSync ? readAgentNavFromHash(window.location.hash) : { kind: 'thread' }));
     const [noteEdits, setNoteEdits] = useState<Array<{
         editId: string; notePath: string; preEditContent: string;
         postEditContent?: string; timestamp: string; turnIndex: number; tooLarge?: boolean;
@@ -967,62 +963,30 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (wasGeneratingRef.current && !isActiveGeneration && chatPadEnabled) chatPad.reload();
         wasGeneratingRef.current = isActiveGeneration;
     }, [isActiveGeneration, chatPadEnabled, chatPad.reload]);
-    const isCancelling = effectiveStatus === 'cancelling';
-    const isPending = effectiveStatus === 'queued';
-    const isTerminal = effectiveStatus === 'completed' || effectiveStatus === 'failed' || effectiveStatus === 'cancelled';
+    const {
+        isCancelling, isPending, isTerminal, resumeSessionId,
+        nonRetryableFollowUpError, inputDisabled, noSessionForFollowUp,
+    } = deriveFollowUpAvailability({
+        effectiveStatus, processDetails, task, loading, sessionExpired,
+        stoppedChatResumeUnavailableError: getStoppedChatResumeUnavailableMessage(processDetails)
+            ?? getStoppedChatResumeUnavailableMessage(task),
+    });
     const planChatBusy = sending || isActiveGeneration || (pendingQueue?.length ?? 0) > 0;
-    const resumeSessionId = getSessionIdFromProcess(processDetails) || getSessionIdFromProcess(task);
-    const savedSdkSessionId = [processDetails?.sdkSessionId, task?.sdkSessionId]
-        .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
-        ?.trim() ?? null;
-    const stoppedChatResumeUnavailableError =
-        getStoppedChatResumeUnavailableMessage(processDetails)
-        ?? getStoppedChatResumeUnavailableMessage(task);
-    const cancelledWithoutResumeSession = effectiveStatus === 'cancelled' && processDetails !== null && !savedSdkSessionId;
-    const nonRetryableFollowUpError = stoppedChatResumeUnavailableError ?? (cancelledWithoutResumeSession
-        ? 'This stopped chat cannot be continued because no SDK session was saved. Start a new chat manually.'
-        : null);
-    const inputDisabled = loading || isPending || isCancelling || sessionExpired || !!nonRetryableFollowUpError;
-    const isCanonicalFork = typeof processDetails?.metadata?.forkSourceId === 'string';
-    const noSessionForFollowUp = isTerminal
-        && effectiveStatus !== 'cancelled'
-        && processDetails !== null
-        && !resumeSessionId
-        && !isCanonicalFork
-        && !nonRetryableFollowUpError;
 
     const createdFiles = useMemo(() => scanTurnsForCreatedFiles(turns), [turns]);
     const conversationSourceFiles = useConversationSourceFiles(turns, workspaceId);
 
     // ── Agents view: spatial tree of this chat's recursive sub-agent runs ──
-    const agentRoot = useMemo<AgentRunNode>(() => buildAgentRunTreeFromTurns(turns, {
-        id: 'root',
-        title: (task?.customTitle as string | undefined) || title || task?.title || task?.displayName,
+    const {
+        agentRoot, hasSubAgents, selectedAgentNode, effectiveNav, selectedAgentId,
+        showAgentDetail, subAgentTurns, subAgentPath, handleSelectAgent, handleOpenMap, openAgentDetail,
+    } = useAgentNavigation({
+        turns,
+        rootTitle: (task?.customTitle as string | undefined) || title || task?.title || task?.displayName,
         status: effectiveStatus,
-    }), [turns, task?.customTitle, task?.title, task?.displayName, title, effectiveStatus]);
-
-    // Agent navigation only makes sense once this chat has spawned sub-agents.
-    // With none, hide the header control and pin rendering to the thread, so a
-    // stale `?view=agents` deep-link cannot strand the user on an empty map.
-    const hasSubAgents = agentRoot.children.length > 0;
-    const rawSelectedAgentId = nav.kind === 'agent' ? nav.id : null;
-    const selectedAgentNode = useMemo(
-        () => (rawSelectedAgentId ? findAgentNode(agentRoot, rawSelectedAgentId) : null),
-        [agentRoot, rawSelectedAgentId],
-    );
-    const effectiveNav: AgentNav = !hasSubAgents || (nav.kind === 'agent' && !selectedAgentNode)
-        ? { kind: 'thread' }
-        : nav;
-    const selectedAgentId = effectiveNav.kind === 'agent' ? effectiveNav.id : null;
-    const showAgentDetail = effectiveNav.kind === 'agent' && selectedAgentNode != null;
-    const subAgentTurns = useMemo(
-        () => (showAgentDetail && selectedAgentId ? buildSubAgentTurns(turns, selectedAgentId) : null),
-        [showAgentDetail, turns, selectedAgentId],
-    );
-    const subAgentPath = useMemo(
-        () => (selectedAgentNode && selectedAgentId ? pathToAgent(agentRoot, selectedAgentId) : []),
-        [agentRoot, selectedAgentNode, selectedAgentId],
-    );
+        taskId,
+        hashViewSync,
+    });
     // A terminal *failed* chat can always be re-run from its original payload via
     // the queue retry endpoint, regardless of whether a resumable session was
     // saved. This single flag drives every "Retry task" affordance: the
@@ -1033,18 +997,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         && !readOnly
         && effectiveNav.kind !== 'agent'
         && !isPending;
-
-    const handleSelectAgent = useCallback((agentId: string | null) => {
-        setNav(agentId ? { kind: 'agent', id: agentId } : { kind: 'thread' });
-    }, []);
-
-    const handleOpenMap = useCallback(() => {
-        setNav({ kind: 'map' });
-    }, []);
-
-    const openAgentDetail = useCallback((node: AgentRunNode) => {
-        handleSelectAgent(node.isRoot ? null : node.id);
-    }, [handleSelectAgent]);
 
     // Compute the follow-up mode pill set, optionally appending Ralph when
     // the chat is eligible for in-place promotion. Eligibility:
@@ -1084,57 +1036,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [selectedMode, effectiveAllowedModes]);
 
-    // Detect .plan.md created mid-conversation and elevate to planPath slot
-    const detectedPlanFile = useMemo(
-        () => createdFiles.find(f => f.filePath.endsWith('.plan.md'))?.filePath ?? '',
-        [createdFiles],
-    );
-    // Detect ALL .plan.md files (AC-01), preserving conversation scan order. The
-    // first equals `detectedPlanFile` (default effective plan); the rest power the
-    // Implement banner's plan-file selector when 2+ plans exist.
-    const detectedPlanFiles = useMemo(
-        () => createdFiles.filter(f => f.filePath.endsWith('.plan.md')).map(f => f.filePath),
-        [createdFiles],
-    );
-    // Detect a canvas written with purpose 'plan' as an alternative plan source
-    // when no .plan.md file was created (file-based plans take precedence).
-    const detectedPlanCanvas = useMemo(
-        () => scanTurnsForPlanCanvas(turns),
-        [turns],
-    );
-    // The canvas title is only a display label; the canvasId drives content reads.
-    const effectivePlanPath = planPath || detectedPlanFile || detectedPlanCanvas?.title || '';
-    const persistedPlanCanvasId = typeof task?.metadata?.planCanvasId === 'string'
-        ? task.metadata.planCanvasId
-        : undefined;
-    // A real file-based plan takes precedence; only treat as canvas-backed when
-    // no .plan.md file was detected/persisted for this task.
-    const effectivePlanCanvasId = detectedPlanFile || (planPath && !persistedPlanCanvasId)
-        ? undefined
-        : (detectedPlanCanvas?.canvasId ?? persistedPlanCanvasId);
-    // Keep every auto-detected plan switchable even after the first path is
-    // persisted to metadata. Only a path supplied by the task itself, or a
-    // canvas-backed plan, intentionally keeps the banner single-file.
-    const switchablePlanFiles = useMemo(
-        () => resolveSwitchablePlanFiles({
-            detectedPlanFiles,
-            explicitPlanPath,
-            effectivePlanCanvasId,
-        }),
-        [detectedPlanFiles, explicitPlanPath, effectivePlanCanvasId],
-    );
-
-    // Detect goal.md or *.goal.md created mid-conversation for direct Ralph launch
-    const detectedGoalFile = useMemo(
-        () => createdFiles.find(f => {
-            const lower = f.filePath.toLowerCase();
-            if (lower.endsWith('.goal.md')) return true;
-            const sep = lower.lastIndexOf('/') >= 0 ? '/' : '\\';
-            const base = lower.slice(lower.lastIndexOf(sep) + 1);
-            return base === 'goal.md';
-        })?.filePath ?? '',
-        [createdFiles],
-    );
+    // Plan and goal files detected in the conversation (AC-01).
+    const {
+        detectedPlanFile, detectedPlanCanvas, effectivePlanPath, effectivePlanCanvasId, switchablePlanFiles, detectedGoalFile,
+    } = useDetectedPlanArtifacts({ createdFiles, turns, planPath, explicitPlanPath, persistedPlanCanvasId: task?.metadata?.planCanvasId });
 
     const handleCopySelected = useCallback(async () => {
         if (!turnsContainerRef.current || selection.selectedTurns.size === 0) return;
@@ -1237,175 +1142,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setLocalCompactInstructions(undefined);
     }, [taskId]);
 
-    // Reset agent navigation when switching chats, but honor a deep-linked nav
-    // on first mount (the useState initializer already read it from the hash).
-    const viewResetMountRef = useRef(true);
-    useEffect(() => {
-        if (viewResetMountRef.current) {
-            viewResetMountRef.current = false;
-            return;
-        }
-        setNav(hashViewSync ? readAgentNavFromHash(window.location.hash) : { kind: 'thread' });
-    }, [taskId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    // Mirror the active agent navigation into the chat hash so it can be
-    // shared/bookmarked. replaceState avoids history spam and doesn't refire
-    // the router's hashchange handler.
-    useEffect(() => {
-        if (!hashViewSync || !window.location.hash) return;
-        const next = applyAgentNavToHash(window.location.hash, nav);
-        if (next !== window.location.hash) {
-            window.history.replaceState(null, '', next);
-        }
-    }, [nav, hashViewSync]);
-
-    // A stale `?agent=<id>` (or a sub-agent that vanished after a refresh)
-    // resolves to no node — clear it so the user lands on the thread rather
-    // than an empty detail pane.
-    useEffect(() => {
-        if (nav.kind === 'agent' && !selectedAgentNode) {
-            setNav({ kind: 'thread' });
-        }
-    }, [nav, selectedAgentNode]);
-
     // ── Resolve existing implementation runs from task metadata ─────────
-    const rawImplementations: ImplementationRecord[] = useMemo(() => {
-        const impls = task?.metadata?.implementations;
-        return Array.isArray(impls) ? impls : [];
-    }, [task?.metadata?.implementations]);
-
-    useEffect(() => {
-        if (!processId) return;
-        const gatedRuns = rawImplementations.filter(run =>
-            run.prGateChainId && run.prState !== 'merged',
-        );
-        if (gatedRuns.length === 0) return;
-
-        let cancelled = false;
-        let syncing = false;
-        const syncPrRecords = async () => {
-            if (syncing) return;
-            syncing = true;
-            try {
-                const annotations = await Promise.all(gatedRuns.map(async (run) => {
-                    const runClient = run.isRemoteTarget
-                        ? getCocClientForWorkspace(run.targetWorkspaceId)
-                        : client;
-                    try {
-                        const data = await runClient.processes.get(run.processId, { exclude: 'conversation' });
-                        return parseImplementationPrAnnotation(data?.process?.metadata?.implementationPr);
-                    } catch (error) {
-                        console.warn(`Failed to read implementation PR state for ${run.processId}:`, error);
-                        return undefined;
-                    }
-                }));
-                if (cancelled) return;
-
-                const byProcessId = Object.fromEntries(gatedRuns.flatMap((run, index) => {
-                    const annotation = annotations[index];
-                    return annotation ? [[run.processId, annotation]] : [];
-                }));
-                if (Object.keys(byProcessId).length === 0) return;
-
-                const source = await client.processes.get(processId, { exclude: 'conversation' });
-                const current = Array.isArray(source?.process?.metadata?.implementations)
-                    ? source.process.metadata.implementations as ImplementationRecord[]
-                    : rawImplementations;
-                const updated = mergeImplementationPrAnnotations(current, byProcessId);
-                if (updated === current || cancelled) return;
-
-                const response = await client.processes.patchMetadata(processId, {
-                    set: { implementations: updated },
-                });
-                if (!cancelled) {
-                    setTask((prev: any) => prev ? {
-                        ...prev,
-                        metadata: response?.process?.metadata ?? {
-                            ...prev.metadata,
-                            implementations: updated,
-                        },
-                    } : prev);
-                }
-            } catch (error) {
-                console.warn('Failed to synchronize implementation PR record:', error);
-            } finally {
-                syncing = false;
-            }
-        };
-
-        void syncPrRecords();
-        const timer = setInterval(() => { void syncPrRecords(); }, 60_000);
-        return () => {
-            cancelled = true;
-            clearInterval(timer);
-        };
-    }, [client, processId, rawImplementations]);
-
-    // Resolve live status for each recorded implementation from the queue context
-    const existingRuns: ExistingRun[] = useMemo(() => {
-        if (rawImplementations.length === 0) return [];
-        const allTasks = scopedOwner ? [] : [...queueState.queued, ...queueState.running, ...queueState.history];
-        return rawImplementations.map((rec) => {
-            const bareId = rec.processId.startsWith('queue_') ? rec.processId.slice(6) : rec.processId;
-            const found = allTasks.find((t: any) => t.id === bareId || t.id === rec.processId);
-            let liveStatus: RunLiveStatus = 'unknown';
-            if (found) {
-                const s = found.status as string;
-                if (s === 'queued' || s === 'running' || s === 'completed' || s === 'failed' || s === 'cancelled') {
-                    liveStatus = s;
-                }
-            }
-            return { ...rec, liveStatus };
-        });
-    }, [rawImplementations, queueState.queued, queueState.running, queueState.history, scopedOwner]);
-
-    // One-time fetch for implementation runs not found in queue state
-    const implFetchedRef = useRef(false);
-    useEffect(() => {
-        if (implFetchedRef.current || rawImplementations.length === 0) return;
-        const unknown = existingRuns.filter(r => r.liveStatus === 'unknown');
-        if (unknown.length === 0) return;
-        implFetchedRef.current = true;
-        Promise.all(
-            unknown.map(async (run) => {
-                // Remote runs live on the target server, so resolve their status via
-                // the target-routed client; local runs use the default client (AC-05).
-                const runClient = run.isRemoteTarget
-                    ? getCocClientForWorkspace(run.targetWorkspaceId)
-                    : client;
-                try {
-                    const data = await runClient.processes.get(run.processId, { exclude: 'conversation' });
-                    return { processId: run.processId, status: data?.process?.status as RunLiveStatus ?? 'unknown' };
-                } catch {
-                    return { processId: run.processId, status: 'unknown' as RunLiveStatus };
-                }
-            }),
-        ).then((results) => {
-            const statusMap = Object.fromEntries(results.map(r => [r.processId, r.status]));
-            setTask((prev: any) => {
-                if (!prev) return prev;
-                const impls = Array.isArray(prev.metadata?.implementations) ? prev.metadata.implementations : [];
-                const updatedImpls = impls.map((rec: ImplementationRecord) => ({
-                    ...rec,
-                    _resolvedStatus: statusMap[rec.processId] ?? undefined,
-                }));
-                return { ...prev, metadata: { ...prev.metadata, implementations: updatedImpls, _implStatusMap: statusMap } };
-            });
-        });
-    }, [rawImplementations, existingRuns]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    // Merge fetched statuses into existingRuns
-    const resolvedRuns: ExistingRun[] = useMemo(() => {
-        const statusMap = task?.metadata?._implStatusMap as Record<string, RunLiveStatus> | undefined;
-        if (!statusMap) return existingRuns;
-        return existingRuns.map(run => ({
-            ...run,
-            liveStatus: run.liveStatus === 'unknown' ? (statusMap[run.processId] ?? 'unknown') : run.liveStatus,
-        }));
-    }, [existingRuns, task?.metadata?._implStatusMap]);
-
-    // Reset impl-fetch guard when switching tasks
-    useEffect(() => { implFetchedRef.current = false; }, [taskId]);
+    const resolvedRuns = useImplementationRuns({ client, processId, taskId, task, setTask, scopedOwner, queueState });
 
     // Reactively sync title, customTitle, lastMessagePreview, and status from
     // process-updated WS events (via AppContext).
@@ -2324,12 +2062,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             // returns early, so without this a still-running chat
                             // with pending follow-ups would show an empty
                             // "Queued · N" section after a switch-away/return.
-                            const serverPending = Array.isArray(loadedProcess.pendingMessages) ? loadedProcess.pendingMessages : [];
-                            setPendingQueue(serverPending.map((m: any) => ({
-                                id: m.id,
-                                content: m.content,
-                                status: 'queued' as const,
-                            })));
+                            setPendingQueue(queuedFollowUpsFromProcess(loadedProcess));
                         }).catch(() => { /* best-effort revalidation */ });
                         return;
                     }
@@ -2347,12 +2080,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         // Re-hydrate the queued follow-ups so a cold processId
                         // load of a still-running chat keeps its "Queued · N"
                         // section instead of clearing it.
-                        const serverPending = Array.isArray(loadedProcess.pendingMessages) ? loadedProcess.pendingMessages : [];
-                        setPendingQueue(serverPending.map((m: any) => ({
-                            id: m.id,
-                            content: m.content,
-                            status: 'queued' as const,
-                        })));
+                        setPendingQueue(queuedFollowUpsFromProcess(loadedProcess));
                         setLoading(false);
                         return;
                     }
@@ -2403,12 +2131,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                                 } : prev);
                             }
                             // Sync queued follow-ups from server
-                            const serverPending: any[] = data?.process?.pendingMessages ?? [];
-                            setPendingQueue(serverPending.map((m: any) => ({
-                                id: m.id,
-                                content: m.content,
-                                status: 'queued' as const,
-                            })));
+                            setPendingQueue(queuedFollowUpsFromProcess(data?.process));
                         })
                         .catch(() => { /* metadata refresh is best-effort */ });
                 } else {
@@ -2451,12 +2174,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     }
 
                     // Sync queued follow-ups from server
-                    const serverPending = Array.isArray(procData?.process?.pendingMessages) ? procData.process.pendingMessages : [];
-                    setPendingQueue(serverPending.map((m: any) => ({
-                        id: m.id,
-                        content: m.content,
-                        status: 'queued' as const,
-                    })));
+                    setPendingQueue(queuedFollowUpsFromProcess(procData?.process));
                 }
             } catch (err: any) {
                 if (loadCounterRef.current !== loadId || err instanceof ObsoleteChatReadError) return;
@@ -2662,54 +2380,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     });
 
     // ── Per-turn actions: pin, archive ──
-    const handlePinTurn = useCallback((turnIndex: number, pinned: boolean) => {
-        if (!processId) return;
-        const previousTurn = turnsRef.current.find(t => t.turnIndex === turnIndex);
-        const optimisticPinnedAt = new Date().toISOString();
-        setTurnsAndRef(prev => prev.map(t =>
-            t.turnIndex === turnIndex
-                ? { ...t, pinnedAt: pinned ? optimisticPinnedAt : undefined, archived: pinned ? false : t.archived }
-                : t
-        ));
-        client.processes.pinTurn(processId, turnIndex, pinned).then((result: any) => {
-            setTurnsAndRef(prev => prev.map(t =>
-                t.turnIndex === turnIndex
-                    ? {
-                        ...t,
-                        pinnedAt: result?.pinnedAt === null
-                            ? undefined
-                            : (typeof result?.pinnedAt === 'string' ? result.pinnedAt : (pinned ? optimisticPinnedAt : undefined)),
-                        archived: typeof result?.archived === 'boolean' ? result.archived : t.archived,
-                    }
-                    : t
-            ));
-            historyRef.current?.refreshPins();
-        }).catch(() => {
-            setTurnsAndRef(prev => prev.map(t =>
-                t.turnIndex === turnIndex
-                    ? { ...t, pinnedAt: previousTurn?.pinnedAt, archived: previousTurn?.archived }
-                    : t
-            ));
-        });
-    }, [client, processId, setTurnsAndRef]);
-
-    const handleArchiveTurn = useCallback((turnIndex: number, archived: boolean) => {
-        if (!processId) return;
-        const previousTurn = turnsRef.current.find(t => t.turnIndex === turnIndex);
-        setTurnsAndRef(prev => prev.map(t =>
-            t.turnIndex === turnIndex ? { ...t, archived } : t
-        ));
-        client.processes.archiveTurn(processId, turnIndex, archived).then((result: any) => {
-            if (typeof result?.archived !== 'boolean') return;
-            setTurnsAndRef(prev => prev.map(t =>
-                t.turnIndex === turnIndex ? { ...t, archived: result.archived } : t
-            ));
-        }).catch(() => {
-            setTurnsAndRef(prev => prev.map(t =>
-                t.turnIndex === turnIndex ? { ...t, archived: previousTurn?.archived } : t
-            ));
-        });
-    }, [client, processId, setTurnsAndRef]);
+    const { handlePinTurn, handleArchiveTurn } = useTurnPinArchive({ client, processId, turnsRef, historyRef, setTurnsAndRef });
 
     // "Rewind to here": restore the rewound user message into the composer.
     const restoreComposerFromRewind = useCallback((content: string, atts: ChatAttachment[]) => {
@@ -3207,7 +2878,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 >
                     {/* Inner row: ConversationArea + MiniMap, or the Agents canvas */}
                     <div className="relative flex flex-1 min-h-0 overflow-hidden min-w-0">
-                    {showAgentDetail ? (
+                    {showAgentDetail && selectedAgentNode ? (
                     <SubAgentDetailView
                         node={selectedAgentNode}
                         path={subAgentPath}
