@@ -30,6 +30,11 @@ async function setup(options: { html?: string; rootId?: string; receiveImages?: 
     return { reader, fetch, acquireToken, message: page.messages[0], image: page.messages[0].images?.[0]! };
 }
 
+// The token the reader actually sent. Rebuilding it with token() can cross a
+// second boundary and change `exp`.
+const lastToken = (acquireToken: { mock: { results: { value: unknown }[] } }) =>
+    acquireToken.mock.results.at(-1)!.value as Promise<string>;
+
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('Graph channel image transport', () => {
@@ -51,7 +56,7 @@ describe('Graph channel image transport', () => {
         expect(s.image.mimeType).toBe('image/png');
         expect(s.fetch).toHaveBeenCalledExactlyOnceWith(contentUrl, expect.objectContaining({
             method: 'GET', redirect: 'error', signal: expect.any(AbortSignal),
-            headers: { Authorization: `Bearer ${token()}` },
+            headers: { Authorization: `Bearer ${await lastToken(s.acquireToken)}` },
         }));
         s.reader.stop();
     });
@@ -256,7 +261,7 @@ describe('Graph channel native image file references', () => {
         expect(await s.image.download({ maxBytes: 100 })).toEqual(png);
         expect(s.image.mimeType).toBe('image/png');
         expect(s.fetch).toHaveBeenCalledExactlyOnceWith(streamUrl(), expect.objectContaining({
-            headers: { Authorization: `Bearer ${token()}` }, redirect: 'error', signal: expect.any(AbortSignal),
+            headers: { Authorization: `Bearer ${await lastToken(s.acquireToken)}` }, redirect: 'error', signal: expect.any(AbortSignal),
         }));
         s.reader.stop();
     });

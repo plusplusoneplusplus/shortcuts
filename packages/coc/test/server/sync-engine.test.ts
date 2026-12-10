@@ -1710,7 +1710,9 @@ describe('SyncEngine — unusable sync repo is rebuilt (real git)', () => {
  * did complete, so it is surfaced as `pushPending` (amber, retrying) rather than
  * `lastError` (red, broken) — and cleared only when a later push succeeds.
  */
-describe('SyncEngine push-pending state (real git)', () => {
+// Each test runs up to three real-git syncs (commit, push, hook); on a loaded
+// Windows runner that can exceed the 60s default.
+describe('SyncEngine push-pending state (real git)', { timeout: 180_000 }, () => {
     let tmpDir: string;
     let remoteDir: string;
     let engine: SyncEngine;
@@ -1751,7 +1753,8 @@ describe('SyncEngine push-pending state (real git)', () => {
     afterEach(() => {
         engine?.stop();
         restoreGitConfigEnv(gitEnvSnapshot);
-        fs.rmSync(tmpDir, { recursive: true, force: true });
+        // Windows can briefly hold a git process's handles after the sync returns.
+        fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     });
 
     it('flags a failed push as pending without reporting a hard error', async () => {
