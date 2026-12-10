@@ -48,7 +48,6 @@ function renderStrip(overrides: Partial<UnifiedPanelTabStripProps> = {}, statefu
     const props = {
         tabs: files(),
         activeId: null,
-        groupsEnabled: true,
         foldedGroups: new Set<UnifiedTabStripGroup>(),
         onActivate: vi.fn(),
         onClose: vi.fn(),
@@ -514,7 +513,7 @@ describe('UnifiedPanelTabStrip group block reordering', () => {
     function Harness({ scope, ...props }: { scope: string } & Partial<UnifiedPanelTabStripProps>) {
         const order = useUnifiedTabGroupOrder(scope);
         return <UnifiedPanelTabStrip
-            tabs={tabs} activeId={web[1].id} groupsEnabled foldedGroups={folded}
+            tabs={tabs} activeId={web[1].id} foldedGroups={folded}
             onActivate={vi.fn()} onClose={vi.fn()} onCloseMany={vi.fn()} onMove={vi.fn()}
             groupOrder={order} onMoveGroup={(group, before) => moveTabGroup(scope, group, before)}
             {...props}
@@ -672,7 +671,7 @@ describe('UnifiedPanelTabStrip group block reordering', () => {
         renderHarness({ tabs: web });
         expect(label('web')).not.toHaveAttribute('aria-keyshortcuts');
         cleanup();
-        render(<UnifiedPanelTabStrip tabs={tabs} activeId={null} groupsEnabled onActivate={vi.fn()} onClose={vi.fn()}
+        render(<UnifiedPanelTabStrip tabs={tabs} activeId={null} onActivate={vi.fn()} onClose={vi.fn()}
             onCloseMany={vi.fn()} onMove={vi.fn()} />);
         expect(label('web')).not.toHaveAttribute('aria-keyshortcuts');
         fireEvent.keyDown(label('web'), { key: 'ArrowLeft', altKey: true });
@@ -691,15 +690,12 @@ describe('UnifiedPanelTabStrip folded group menu', () => {
     const groupMenu = (group: UnifiedTabStripGroup = 'files') => screen.getByTestId(`unified-panel-group-menu-${group}`);
     const optionNames = () => screen.getAllByRole('option').map(node => node.textContent);
 
-    it('appears only on folded groups and only when groups are enabled', () => {
+    it('appears only on folded groups', () => {
         const tabs = files();
-        const { unmount } = renderStrip({ tabs: [shell, ...tabs], activeId: shell.id, foldedGroups: new Set(['files']) });
+        renderStrip({ tabs: [shell, ...tabs], activeId: shell.id, foldedGroups: new Set(['files']) });
         expect(groupMenu()).toHaveAttribute('aria-label', 'Show all 5 Files tabs');
         expect(groupMenu()).toHaveAttribute('aria-haspopup', 'listbox');
         expect(screen.queryByTestId('unified-panel-group-menu-tools')).toBeNull();
-        unmount();
-        renderStrip({ tabs: [shell, ...tabs], activeId: shell.id, groupsEnabled: false, foldedGroups: new Set(['files']) });
-        expect(screen.queryByTestId('unified-panel-group-menu-files')).toBeNull();
     });
 
     it('lists every tab with icons and activates one without expanding the group', () => {

@@ -1136,7 +1136,7 @@ The strip partitions saved order into Tools, Files, Web and Canvas group
 blocks in one Chrome-style strip row. `unifiedPanelTabs.css` owns the rounded active
 surface and inline colored group labels in both themes. The cap is three, with
 pinned, active and preview priority; the +N overflow lists the group's hidden
-tabs in a searchable native-view-overlay portal shared with canvas compression.
+tabs in a searchable native-view-overlay portal.
 A folded group keeps its active and pinned tabs, and a ▾ button beside its pill
 opens that portal over all the group's tabs with their strip icons; picking one
 activates it without unfolding the group.
@@ -1153,7 +1153,6 @@ default order. Dragging a group pill past 4px, or Alt+Arrow on it, moves the
 whole block without touching membership, member order, activation or keyed
 views; a shorter press folds, Escape cancels. Tab moves stay within the kind
 group and bulk closes retain the panel's guards.
-Canvas uses group overflow without a header count chip.
 Native drag, Alt+Arrow and tab-menu moves share `moveVisibleTab`:
 per-chat `orderByScope` orders stable ids without changing ownership, activation or keyed views.
 The panel's owner-qualified storage prunes stale/ephemeral ids and retains

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TerminalSessionSummary } from '../../terminal/TerminalView';
 import { BrowserCookieImportDialog } from './BrowserCookieImportDialog';
 import { BrowserToolbarMenu } from './BrowserToolbarMenu';
@@ -78,7 +78,6 @@ export interface UnifiedBrowserTabProps {
     onClose?: () => void;
     onDirtyChange?: (isDirty: boolean) => void;
     onRegisterSave?: (save: (() => Promise<boolean>) | null) => void;
-    canvasSwitcher?: ReactNode;
     onCanvasTitle?: (title: string) => void;
 }
 
@@ -119,7 +118,7 @@ function cocEntry(text: string, resolve: (address: CocAddress) => CocPage | stri
  * The web app offers Open in system browser instead.
  */
 export function UnifiedBrowserTab({
-    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, favoritesEnabled, resolveCocPage, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, canvasSwitcher, onCanvasTitle, selectedChatId = null,
+    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, favoritesEnabled, resolveCocPage, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, selectedChatId = null,
 }: UnifiedBrowserTabProps) {
     const bridge = desktopBrowserBridge();
     // A tab opened (or reopened) at a `coc://` address resolves it once.
@@ -567,7 +566,6 @@ export function UnifiedBrowserTab({
                         onClose={onClose}
                         onDirtyChange={onDirtyChange}
                         onRegisterSave={onRegisterSave}
-                        canvasSwitcher={canvasSwitcher}
                         onCanvasTitle={onCanvasTitle}
                         notePath={cocPage.address.kind === 'notes' ? cocPage.address.notePath ?? null : null}
                         onNotesSelectionChange={followNotesSelection}

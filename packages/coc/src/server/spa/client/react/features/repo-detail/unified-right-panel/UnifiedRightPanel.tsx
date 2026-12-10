@@ -274,7 +274,7 @@ export function UnifiedRightPanel({
     const {
         state, tabs, activeId, active, pinnedId, open, openBeside, openPreview, previewToReplace, promote, activate, close, move,
         updateBrowser,
-    } = useUnifiedPanelTabs(workspaceId, chatId, true);
+    } = useUnifiedPanelTabs(workspaceId, chatId);
     // With `features.chatScopedBrowserTabs` off, every page shows in every chat again.
     useEffect(() => {
         if (!chatScopedBrowserTabs) updateUnifiedPanelState(workspaceId, releaseBrowserChatOwners);
@@ -2001,9 +2001,7 @@ export function UnifiedRightPanel({
                     onClose={requestClose}
                     onCloseMany={requestBulkClose}
                     onMove={move}
-                    reorderEnabled
                     browserShortcuts={browserTabShortcutsEnabled ? { mac: browserTabShortcutsMac(), hintsVisible: tabHintsVisible } : null}
-                    groupsEnabled
                     foldedGroups={foldedGroups}
                     onToggleGroup={group => toggleGroupFolded(workspaceId, group)}
                     groupOrder={groupOrder}

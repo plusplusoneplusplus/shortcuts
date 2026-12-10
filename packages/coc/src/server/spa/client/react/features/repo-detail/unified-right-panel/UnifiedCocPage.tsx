@@ -1,4 +1,3 @@
-import { type ReactNode } from 'react';
 import { NotesView } from '../../notes/NotesView';
 import { TerminalView, type TerminalSessionSummary } from '../../terminal/TerminalView';
 import { WorkspaceSettingsSlot } from '../../repo-settings/WorkspaceSettingsHost';
@@ -13,7 +12,7 @@ import type { CocPage } from './unifiedPanelAddresses';
  * The body of a `coc://` page inside a web tab. Each page reuses an existing
  * view; nothing here is re-implemented.
  */
-export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRequest, reloadNonce = 0, onTodoSelectionChange, onTerminalSessionsChange, onClose, onDirtyChange, onRegisterSave, canvasSwitcher, onCanvasTitle, notePath = null, onNotesSelectionChange, selectedChatId = null }: {
+export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRequest, reloadNonce = 0, onTodoSelectionChange, onTerminalSessionsChange, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, notePath = null, onNotesSelectionChange, selectedChatId = null }: {
     page: CocPage;
     active: boolean;
     /** Bumped on each navigation to `coc://terminal`, as the "+" menu does. */
@@ -29,7 +28,6 @@ export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRe
     onClose?: () => void;
     onDirtyChange?: (isDirty: boolean) => void;
     onRegisterSave?: (save: (() => Promise<boolean>) | null) => void;
-    canvasSwitcher?: ReactNode;
     onCanvasTitle?: (title: string) => void;
     /** The note a `coc://notes/…` address currently shows. */
     notePath?: string | null;
@@ -65,7 +63,6 @@ export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRe
                 canvasId={page.canvasId}
                 chatId={page.chatId}
                 {...(page.repoLabel ? { repoLabel: page.repoLabel } : {})}
-                titleAccessory={canvasSwitcher}
                 reloadNonce={reloadNonce}
                 onClose={onClose ?? (() => {})}
                 onDirtyChange={onDirtyChange}

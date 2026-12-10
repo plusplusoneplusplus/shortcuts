@@ -95,7 +95,7 @@ describe('Git tab Switch repository submenu', () => {
         fireEvent.contextMenu(gitNode, { clientX: 20, clientY: 30 });
         const menu = screen.getByRole('menu', { name: 'Tab actions' });
         expect(within(menu).getAllByRole('menuitem').map(item => item.textContent))
-            .toEqual(['Switch repository▶', 'Duplicate', 'Close', 'Close Other▶']);
+            .toEqual(['Move left', 'Move right', 'Switch repository▶', 'Duplicate', 'Close', 'Close Other▶']);
         expect(switchRow().getAttribute('aria-haspopup')).toBe('menu');
         expect(screen.getByTestId('unified-panel-tab-menu-switch-git-repo-chevron')).toBeTruthy();
         // Badges load only once the flyout opens.
