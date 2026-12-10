@@ -19,9 +19,11 @@ import {
     isQueueProcessId,
     toTaskId,
     toQueueProcessId,
+} from '@plusplusoneplusplus/forge';
+import {
     getLogger,
     LogCategory,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-workflow';
 import { getRalphContext } from '../tasks/task-types';
 import { RalphGrillingStore } from '../ralph/grilling-state';
 import { RalphSessionStore } from '../ralph/ralph-session-store';

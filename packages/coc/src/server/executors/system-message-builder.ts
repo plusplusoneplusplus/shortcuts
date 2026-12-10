@@ -13,12 +13,13 @@
  * `build()` is always async and resolves deferred steps in insertion order.
  */
 
-import type { AutoFolderContext, InstructionMode, InstructionScope, SystemMessageConfig } from '@plusplusoneplusplus/forge';
+import type { AutoFolderContext, InstructionMode, InstructionScope } from '@plusplusoneplusplus/forge';
+import type { SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     buildAutoFolderLocationBlock,
     loadInstructions,
-    toForwardSlashes,
 } from '@plusplusoneplusplus/forge';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import type { ChatMode } from '../tasks/task-types';
 import { resolveInstructionMode } from '../tasks/task-types';
 import type { MemoryV2Addon } from './memory-v2-addon';

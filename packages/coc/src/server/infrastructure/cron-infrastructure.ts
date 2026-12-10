@@ -6,7 +6,7 @@
  */
 
 import type { TaskQueueManager, ProcessStore } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import { CronStore } from '../cron/cron-store';
 import { CronExecutor } from '../cron/cron-executor';
 import type { CronEventEmit } from '../cron/cron-executor';

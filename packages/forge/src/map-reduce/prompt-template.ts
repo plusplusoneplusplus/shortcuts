@@ -4,11 +4,8 @@
  */
 
 import { PromptRenderOptions, PromptTemplate } from './types';
-import {
-    substituteVariables,
-    extractVariables as extractTemplateVariables
-} from '../utils/template-engine';
-import { PipelineCoreError, ErrorCode } from '../errors';
+import { substituteVariables, extractVariables as extractTemplateVariables } from '@plusplusoneplusplus/coc-workflow/utils/template-engine';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-workflow/errors';
 
 // Re-export PromptTemplate for convenience
 export type { PromptTemplate } from './types';

@@ -3,7 +3,8 @@ import { mkdtemp, mkdir, rm, copyFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { CopilotSDKService, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { CopilotSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 

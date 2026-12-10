@@ -1,6 +1,6 @@
 import path from 'path';
 import pino from 'pino';
-import type { Logger } from './logger';
+import type { Logger } from '@plusplusoneplusplus/coc-workflow/logger';
 
 export interface StoreOptions {
     /** Override the log level for this store. */

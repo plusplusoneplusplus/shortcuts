@@ -1,7 +1,7 @@
 /**
  * Regression coverage for the de-vendored shared utilities.
  *
- * `forge/utils/path-utils` and `forge/git/origin-id` are imported by React
+ * `coc-agent-sdk/platform/path-utils` and `forge/git/origin-id` are imported by React
  * components, but their implementations now live behind package boundaries —
  * path helpers in the agent SDK, origin identity in a pure forge subpath. A
  * re-export that reaches the Node-only `coc-agent-sdk/platform` barrel, or an
@@ -17,7 +17,7 @@ import { describe, it, expect } from 'vitest';
 import * as esbuild from 'esbuild';
 
 const BROWSER_SAFE_ENTRY_POINTS = [
-    '@plusplusoneplusplus/forge/utils/path-utils',
+    '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils',
     '@plusplusoneplusplus/forge/git/origin-id',
     '@plusplusoneplusplus/forge/git/normalize-url',
     '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils',

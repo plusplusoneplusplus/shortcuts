@@ -30,12 +30,6 @@ export {
     getFilesWithExtension
 } from './glob-utils';
 
-// Exec utilities
-export {
-    execAsync,
-    execFileAsync
-} from './exec-utils';
-
 // HTTP utilities
 export {
     HttpResponse,
@@ -76,26 +70,7 @@ export {
     ProcessMonitor,
     getProcessMonitor,
     resetProcessMonitor,
-    DEFAULT_POLL_INTERVAL_MS
 } from './process-monitor';
-
-// Path utilities
-export {
-    toForwardSlashes,
-    toNativePath,
-    isWindowsDrivePath,
-    isLinuxAbsolutePath,
-    isWslUncPath,
-    getWslUncRoot,
-    parseWslUncPath,
-    trimTrailingPathSeparators,
-    windowsPathToWslPath,
-    toWslUncPath,
-} from './path-utils';
-
-export {
-    isWithinDirectory
-} from './path-security';
 
 // Paste context manager
 export {
@@ -110,46 +85,8 @@ export {
 } from './paste-context-manager';
 export type { SeparatedContent, SavePasteResult } from './paste-context-manager';
 
-export {
-    WindowsExecutionContext,
-    WslExecutionContext,
-    WorkspaceExecutionContext,
-    getWslExecutablePath,
-    clearWorkspaceExecutionCaches,
-    getDefaultWslDistro,
-    getDefaultWslDistroAsync,
-    warmWslDistroCache,
-    resolveWorkspaceExecutionContext,
-    resolveWorkspaceExecutionContextAsync,
-    translatePathForExecution,
-    translatePathForHostFilesystem,
-    translatePathForHostFilesystemAsync,
-    resolvePathInExecutionContext,
-    resolvePathForHostFilesystem,
-    resolvePathForHostFilesystemAsync,
-    buildWslCommandArgs,
-    normalizeWslExecutionPath,
-    normalizeExecutionPath,
-    normalizeExecutionPathAsync,
-    isWslExecutionContext,
-    isWslPath,
-} from './workspace-execution';
-
 // Version comparison
 export { compareVersions } from './version-compare';
 
 // Message preview cleaner
 export { computeMessagePreview } from './message-preview';
-
-// Template engine
-export {
-    TEMPLATE_VARIABLE_REGEX,
-    SPECIAL_VARIABLES,
-    SubstituteVariablesOptions,
-    TemplateVariableError,
-    substituteVariables,
-    extractVariables as extractTemplateVariables,
-    hasVariables,
-    containsVariables,
-    validateVariables
-} from './template-engine';

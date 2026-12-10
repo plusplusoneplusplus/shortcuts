@@ -19,7 +19,8 @@ import {
     toPrMetadata,
 } from '../../src/server/repos/pr-suggestions';
 import type { ReviewHistoryCache, SuggestionsCache, PrMetadataForRanking, SerializedReviewedPullRequest } from '../../src/server/repos/pr-suggestions';
-import type { IPullRequestsService, ReviewedPullRequest, CopilotSDKService } from '@plusplusoneplusplus/forge';
+import type { IPullRequestsService, ReviewedPullRequest } from '@plusplusoneplusplus/forge';
+import type { CopilotSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ── Fixtures ─────────────────────────────────────────────────
 

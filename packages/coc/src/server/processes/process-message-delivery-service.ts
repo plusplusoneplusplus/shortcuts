@@ -13,9 +13,17 @@
 
 import { randomUUID } from 'crypto';
 import type {
-    ProcessStore, AIProcess, AIProcessStatus, Attachment, PendingMessage, GenericProcessMetadata, TurnSource, ConversationTurn,
+    ProcessStore,
+    AIProcess,
+    AIProcessStatus,
+    PendingMessage,
+    GenericProcessMetadata,
+    TurnSource,
+    ConversationTurn,
 } from '@plusplusoneplusplus/forge';
-import { resolveModelForProvider, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
+import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
+import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { CHAT_STYLES, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import type { ChatProvider } from '../tasks/task-types';

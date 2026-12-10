@@ -1,5 +1,5 @@
 import { loadNativeGit, type NativeGitPatchStore, type NativeGitRemotePatchSource } from '@plusplusoneplusplus/coc-native';
-import type { WorkspaceExecutionContext } from '../utils/workspace-execution';
+import type { WorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 
 export function openRemotePatchStore(
     workspaceId: string, execution: WorkspaceExecutionContext, source: NativeGitRemotePatchSource,

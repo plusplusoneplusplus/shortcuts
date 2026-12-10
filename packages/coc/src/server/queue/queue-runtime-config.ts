@@ -22,7 +22,7 @@
  *   config path can never execute tasks against a different file.
  */
 
-import { DEFAULT_AI_IDLE_TIMEOUT_MS, DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/forge';
+import { DEFAULT_AI_IDLE_TIMEOUT_MS, DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
 import { DEFAULT_CONFIG } from '../../config';
 import type { CLIConfig, ResolvedCLIConfig } from '../../config';
 

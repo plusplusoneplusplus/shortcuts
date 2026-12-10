@@ -3,8 +3,8 @@
  * Mirrors the queue-handler.ts pattern.
  */
 
-import type { ISDKService } from '@plusplusoneplusplus/forge';
-import { denyAllPermissions } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { denyAllPermissions } from '@plusplusoneplusplus/coc-agent-sdk';
 import { sendJSON, sendError } from '../core/api-handler';
 import { parseBodyOrReject } from '../shared/handler-utils';
 import { getErrorMessage } from '../shared/fs-utils';

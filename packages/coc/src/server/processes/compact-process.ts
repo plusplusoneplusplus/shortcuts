@@ -250,7 +250,7 @@ async function admitCompaction(
         ...(instructions ? { customInstructions: instructions } : {}),
     });
 
-    const { sdkServiceRegistry, isCompactUnsupportedError } = await import('@plusplusoneplusplus/forge');
+    const { sdkServiceRegistry, isCompactUnsupportedError } = await import('@plusplusoneplusplus/coc-agent-sdk');
     try {
         const sdkService = sdkServiceRegistry.getOrThrow(provider);
         const result = await sdkService.compactSession(activeBinding.sessionId!, instructions);

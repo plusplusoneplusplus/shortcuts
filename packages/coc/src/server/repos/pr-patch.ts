@@ -1,5 +1,6 @@
 import { loadNativeGit, type NativeGitPatchStore, type NativeGitRemotePatchSource } from '@plusplusoneplusplus/coc-native';
-import { loadSuppliedPatch, openRemotePatchStore, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/forge';
+import { loadSuppliedPatch, openRemotePatchStore } from '@plusplusoneplusplus/forge';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { ProviderFactory } from '../providers/provider-factory';
 import type { ProvidersFileConfig } from '../providers/providers-config';
 import type { RepoInfo } from './types';

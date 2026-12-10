@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { CopilotSDKService } from '@plusplusoneplusplus/forge';
+import { CopilotSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
 import { createExecutionServer } from '../../src/server/index';
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';

@@ -11,17 +11,21 @@ import type {
     ConversationTurn,
     ProcessStore,
     QueuedTask,
+} from '@plusplusoneplusplus/forge';
+import type {
     SendMessageOptions,
     SystemMessageConfig,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-agent-sdk';
+import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
-    READ_ONLY_SYSTEM_MESSAGE,
     buildAutoFolderLocationBlock,
     buildFollowPromptText,
     loadInstructions,
+} from '@plusplusoneplusplus/forge';
+import {
     toForwardSlashes,
     toNativePath,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import * as fs from 'fs';
 import * as path from 'path';
 import { CONFIG_FILE_NAME, resolveConfig } from '../../config';

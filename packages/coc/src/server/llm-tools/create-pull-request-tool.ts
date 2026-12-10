@@ -17,7 +17,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import {
     createPullRequest as defaultCreatePullRequest,
     CreatePullRequestError,

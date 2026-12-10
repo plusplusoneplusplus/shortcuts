@@ -11,8 +11,8 @@
  * and the handler writes them to the file-based classification store.
  */
 
+import type { AgentMode } from '@plusplusoneplusplus/coc-agent-sdk';
 import type {
-    AgentMode,
     ProcessStore,
     QueuedTask,
 } from '@plusplusoneplusplus/forge';

@@ -6,8 +6,8 @@
  */
 
 import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
-import type { IAccountQuotaResult } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import type { IAccountQuotaResult } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 
 export const AGENT_PROVIDERS_QUOTA_REFRESH_INTERVAL_MS = 5 * 60 * 1000;

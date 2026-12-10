@@ -19,13 +19,16 @@ import {
     RepoQueueRegistry,
     QueueExecutor,
     TaskQueueManager,
-    sdkServiceRegistry,
-    SDK_PROVIDER_COPILOT,
     toQueueProcessId,
     isQueueProcessId,
     toTaskId,
 } from '@plusplusoneplusplus/forge';
-import type { ProcessStore, QueueChangeEvent, CreateTaskInput, QueuedTask, QueueStats, Attachment, TurnSource } from '@plusplusoneplusplus/forge';
+import {
+    sdkServiceRegistry,
+    SDK_PROVIDER_COPILOT,
+} from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ProcessStore, QueueChangeEvent, CreateTaskInput, QueuedTask, QueueStats, TurnSource } from '@plusplusoneplusplus/forge';
+import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import { applyFollowUpToTask } from '../shared/queue-utils';
 import {
     QueueExecutorBridgeOptions,

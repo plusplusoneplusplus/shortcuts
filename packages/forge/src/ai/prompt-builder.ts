@@ -2,7 +2,7 @@
  * Template variable substitution for AI prompts.
  */
 
-import { substituteVariables } from '../utils/template-engine';
+import { substituteVariables } from '@plusplusoneplusplus/coc-workflow/utils/template-engine';
 
 export interface PromptContext {
     /** The selected text to process */

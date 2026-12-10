@@ -25,8 +25,8 @@ const mockPrewarm = vi.fn();
 // Populated per-test in beforeEach (the mock factory captures the binding).
 const providerServices: Record<string, any> = {};
 
-vi.mock('@plusplusoneplusplus/forge', async () => {
-    const actual = await vi.importActual('@plusplusoneplusplus/forge');
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
+    const actual = await vi.importActual('@plusplusoneplusplus/coc-agent-sdk');
     return {
         ...actual as object,
         sdkServiceRegistry: { get: (name: string) => providerServices[name] },

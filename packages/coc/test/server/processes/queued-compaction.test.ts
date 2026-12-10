@@ -9,8 +9,8 @@ import { createMockSDKService } from '../../helpers/mock-sdk-service';
 
 const sdk = createMockSDKService();
 const compactSession = vi.fn();
-vi.mock('@plusplusoneplusplus/forge', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/forge')>(),
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>(),
     sdkServiceRegistry: { getOrThrow: () => ({ ...sdk.service, compactSession }) },
 }));
 

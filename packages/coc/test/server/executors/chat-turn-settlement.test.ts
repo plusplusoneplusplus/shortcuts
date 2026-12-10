@@ -30,7 +30,8 @@ vi.mock('../../../src/server/processes/process-metadata-read-model', async (impo
     return { ...actual, buildLiveConversationCostEstimate: mockBuildLiveConversationCostEstimate };
 });
 
-import type { ProcessStore, TokenUsage } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import { SNAPSHOT_SIZE_LIMIT } from '../../../src/server/executors/note-chat-executor';
 import {
     buildCumulativeTokenUsage,

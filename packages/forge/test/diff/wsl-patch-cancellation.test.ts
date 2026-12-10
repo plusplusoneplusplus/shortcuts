@@ -3,20 +3,24 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import { execFileAsync as realExecFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
-import { execFileAsync } from '../../src/utils/exec-utils';
-import * as execution from '../../src/utils/workspace-execution';
+import { execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import * as execution from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import {
     loadCommitPatch, loadCommitShowPatch, loadComparisonPatch, loadRangePatch, loadWorkingTreePatch,
     type LocalPatchOptions,
 } from '../../src/diff/local-patch';
 
-vi.mock('../../src/utils/exec-utils', () => ({ execFileAsync: vi.fn() }));
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+    return {
+        ...actual,
+        execFileAsync: vi.fn(),
+        getWslExecutablePath: () => process.execPath,
+    };
+});
 vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
-vi.mock('../../src/utils/workspace-execution', async importOriginal => ({
-    ...await importOriginal<typeof import('../../src/utils/workspace-execution')>(),
-    getWslExecutablePath: () => process.execPath,
-}));
+
+const { execFileAsync: realExecFileAsync } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>('@plusplusoneplusplus/coc-agent-sdk/platform');
 
 const patch = 'diff --git a/a.txt b/a.txt\n@@ -1 +1 @@\n-old\n+new\n';
 // Real child processes start and die slower on loaded Windows runners than

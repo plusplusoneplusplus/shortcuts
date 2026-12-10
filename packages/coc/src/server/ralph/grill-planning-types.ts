@@ -1,4 +1,4 @@
-import type { ISDKService } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatProvider, ReasoningEffort } from '../tasks/task-types';
 
 export const RALPH_GRILL_DEPTHS = ['light', 'standard', 'deep'] as const;

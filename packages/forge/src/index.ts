@@ -1,21 +1,7 @@
 /**
- * AI pipeline execution engine with map-reduce framework.
+ * Forge: queue and process stores, Git, diff, tasks, map-reduce and connectors.
+ * Agent SDK, workflow and memory APIs are imported from their own packages.
  */
-
-// ============================================================================
-// Logger (standalone file — cannot use export *)
-// ============================================================================
-
-export {
-    Logger,
-    LogCategory,
-    consoleLogger,
-    nullLogger,
-    setLogger,
-    getLogger,
-    resetLogger,
-    formatTimestamp
-} from './logger';
 
 // ============================================================================
 // Pino Logger (structured logging)
@@ -41,12 +27,6 @@ export {
 } from './ai-logger';
 
 // ============================================================================
-// Errors
-// ============================================================================
-
-export * from './errors';
-
-// ============================================================================
 // Runtime (Async Policies + Concurrency Limiter)
 // ============================================================================
 
@@ -59,37 +39,14 @@ export * from './runtime';
 export * from './utils';
 
 // ============================================================================
-// Config (Centralized Defaults)
-// ============================================================================
-
-export * from './config';
-
-// ============================================================================
 // AI Service
 // ============================================================================
 
 export {
-    // Types
     AIBackendType,
     AIInvocationResult,
     DEFAULT_PROMPTS,
     InteractiveToolType,
-    // Model registry
-    AIModel,
-    VALID_MODELS,
-    DEFAULT_MODEL_ID,
-    ModelDefinition,
-    MODEL_REGISTRY,
-    getModelLabel,
-    getModelDescription,
-    getModelDefinition,
-    getAllModels,
-    getActiveModels,
-    isValidModelId,
-    getModelCount,
-    getModelsByTier,
-    getModelContextWindow,
-    // AI Command Types
     AICommand,
     AICommandMode,
     AICommandsConfig,
@@ -98,17 +55,14 @@ export {
     SerializedAIMenuConfig,
     serializeCommand,
     serializeCommands,
-    // Prompt Builder (Pure)
     PromptContext,
     substitutePromptVariables,
     buildPromptFromContext,
     usesTemplateVariables,
     getAvailableVariables,
-    // Program Utilities
     checkProgramExists,
     clearProgramExistsCache,
     parseCopilotOutput,
-    // Process Types
     AIToolType,
     AIProcessStatus,
     AIProcessType,
@@ -147,7 +101,6 @@ export {
     ProcessEventType,
     ProcessEvent,
     ProcessCounts,
-    // CLI Utilities
     PROMPT_LENGTH_THRESHOLD,
     PROBLEMATIC_CHARS_PATTERN,
     COPILOT_BASE_FLAGS,
@@ -157,135 +110,10 @@ export {
     buildCliCommand,
     BuildCliCommandResult,
     BuildCliCommandOptions,
-    // Copilot SDK Service
-    CopilotSDKService,
-    resetCopilotSDKService,
-    BackgroundTasksInfo,
-    type IAccountQuotaResult,
-    type IAccountQuotaSnapshot,
-    // ISDKService interface and provider-agnostic types
-    ISDKService,
-    IModelInfo,
-    IAvailabilityResult,
-    IInvocationResult,
-    TransformOptions,
-    TransformResult,
-    RewindResult,
-    RewindUnsupportedError,
-    isRewindUnsupportedError,
-    CompactResult,
-    CompactUnsupportedError,
-    isCompactUnsupportedError,
-    // SDK Service Registry
-    SDKServiceRegistry,
-    sdkServiceRegistry,
-    COPILOT_PROVIDER,
-    SDK_PROVIDER_COPILOT,
-    CODEX_PROVIDER,
-    SDK_PROVIDER_CODEX,
-    CLAUDE_PROVIDER,
-    SDK_PROVIDER_CLAUDE,
-    OPENCODE_PROVIDER,
-    FREEHAND_PROVIDER,
-    SDK_PROVIDER_OPENCODE,
-    SDK_PROVIDER_FREEHAND,
-    // Codex SDK Service
-    registerCodexSDKService,
-    CodexSDKService,
-    type CodexAuthCheckResult,
-    type CodexAuthChecker,
-    // Claude SDK Service
-    ClaudeSDKService,
-    registerClaudeSDKService,
-    mapClaudeRateLimitInfoToQuota,
-    type ClaudeRateLimitInfo,
-    // OpenCode SDK Service
-    OpenCodeSDKService,
-    registerOpenCodeSDKService,
-    flattenOpenCodeProvidersToModelInfo,
-    parseOpenCodeModelRef,
-    // ACP agents (generic client + Freehand)
-    AcpSDKService,
-    registerAcpSDKService,
-    registerFreehandSDKService,
-    FREEHAND_INSTALL_HINT,
-    // Model Metadata Store
-    modelMetadataStore,
-    resolveReasoningEffort,
-    resolveReasoningSelection,
-    resolveModelForProvider,
-    findClaudeCatalogModel,
-    type ClaudeCatalogModelLike,
-    ResolvedReasoningSelection,
-    ResolveReasoningEffortOptions,
-    ProviderModelResolution,
-    SupportedProvider,
-    ModelInfo,
-    // SDK types
-    TokenUsage,
-    MCPServerConfigBase,
-    MCPLocalServerConfig,
-    MCPRemoteServerConfig,
-    MCPServerConfig,
-    MCPControlOptions,
-    Attachment,
-    SendMessageOptions,
-    McpOAuthEvent,
-    SystemMessageConfig,
-    SDKInvocationResult,
-    SDKAvailabilityResult,
-    AgentMode,
-    DeliveryMode,
-    PermissionRequest,
-    PermissionRequestResult,
-    PermissionHandler,
-    approveAllPermissions,
-    denyAllPermissions,
-    isPermissionApproved,
-    READ_ONLY_SYSTEM_MESSAGE,
-    ToolEvent,
-    // MCP Config Loader
-    MCPConfigFile,
-    MCPConfigLoadResult,
-    VSCodeMCPConfigFile,
-    getHomeDirectory,
-    getMcpConfigPath,
-    getWorkspaceMcpConfigPath,
-    loadDefaultMcpConfig,
-    loadDefaultMcpConfigAsync,
-    loadWorkspaceMcpConfig,
-    loadEffectiveMcpConfig,
-    mergeMcpConfigs,
-    mergeMcpConfigSources,
-    clearMcpConfigCache,
-    invalidateCachedConfig,
-    mcpConfigExists,
-    getCachedMcpConfig,
-    setHomeDirectoryOverride,
-    // Trusted Folder Management
-    ensureFolderTrusted,
-    isFolderTrusted,
-    getCopilotConfigPath,
-    setTrustedFolderHomeOverride,
-    // Effort-tier defaults
-    getDefaultEffortTiers,
-    mergeEffortTiersWithDefaults,
-    isEffortTierKey,
-    type EffortTierDefaultEntry,
-    type EffortTierDefaultsMap,
-    type DefaultedProvider,
-    type EffortTierSource,
-    type MergedEffortTierEntry,
-    type MergedEffortTiersMap,
-    type StoredEffortTierEntry,
-    type StoredEffortTiersMap,
-    // Timeline Utilities
     mergeConsecutiveContentItems,
-    // Token Usage Stats
     TokenUsageStatsEntry,
     TokenUsageStatsResponse,
     aggregateTokenUsageStats,
-    // Turn Performance (TTFT / TPS raw metric events)
     TurnPerformanceEvent,
     TurnPerformanceStatus,
     AggregateTurnPerformanceOptions,
@@ -359,7 +187,7 @@ export {
     CHAT_FOLDER_GROUP_TYPE,
     isTaskGroupStatus,
 } from './task-group-store';
-export { Database, initializeDatabase, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError, getSchemaVersion } from './sqlite-schema';
+export { initializeDatabase, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError, getSchemaVersion } from './sqlite-schema';
 
 // ============================================================================
 // Map-Reduce Framework
@@ -487,31 +315,6 @@ export type {
 } from './map-reduce';
 
 // ============================================================================
-// Pipeline Config Types (from workflow/pipeline-compat)
-// ============================================================================
-
-export type {
-    PipelineConfig,
-    InputConfig,
-    MapConfig,
-    ReduceConfig,
-    FilterConfig,
-    CSVSource,
-    CSVParseOptions,
-    CSVParseResult,
-    PipelineParameter,
-    GenerateInputConfig,
-    FilterOperator,
-    FilterRule,
-    RuleFilterConfig,
-    AIFilterConfig,
-    FilterStats,
-    FilterResult,
-    JobConfig,
-} from '@plusplusoneplusplus/coc-workflow/workflow';
-export { isCSVSource, isGenerateConfig } from '@plusplusoneplusplus/coc-workflow/workflow';
-
-// ============================================================================
 // Pipeline Phase/Event Types (from pipeline-types)
 // ============================================================================
 
@@ -524,21 +327,6 @@ export type {
     PipelinePhaseInfo,
     PipelineProcessMetadata,
 } from './pipeline-types';
-
-// ============================================================================
-// CSV Reader (from utils/csv-reader)
-// ============================================================================
-
-export {
-    parseCSVContent,
-    readCSVFile,
-    readCSVFileSync,
-    resolveCSVPath,
-    validateCSVHeaders,
-    getCSVPreview,
-    CSVParseError,
-    DEFAULT_CSV_OPTIONS,
-} from './utils/csv-reader';
 
 // ============================================================================
 // Template Engine (from utils/pipeline-template)
@@ -566,43 +354,6 @@ export {
     executeHybridFilter,
 } from './utils/filter-executor';
 export type { FilterExecuteOptions, FilterProgress } from './utils/filter-executor';
-
-// ============================================================================
-// Prompt Resolver (from utils/prompt-resolver)
-// ============================================================================
-
-export {
-    resolvePromptFile,
-    resolvePromptFileSync,
-    resolvePromptFileWithDetails,
-    resolvePromptPath,
-    getSearchPaths,
-    extractPromptContent,
-    promptFileExists,
-    validatePromptFile,
-    PromptResolverError,
-} from './utils/prompt-resolver';
-export type { PromptResolutionResult } from './utils/prompt-resolver';
-
-// ============================================================================
-// Skill Resolver (from skills/skill-resolver)
-// ============================================================================
-
-export {
-    resolveSkill,
-    resolveSkillSync,
-    resolveSkillWithDetails,
-    resolveSkillWithDetailsSync,
-    getSkillsDirectory,
-    getSkillDirectory,
-    getSkillPromptPath,
-    skillExists,
-    listSkills,
-    validateSkill,
-    SkillResolverError,
-    SKILL_PROMPT_FILENAME,
-} from './skills/skill-resolver';
-export type { SkillResolutionResult, SkillMetadata } from './skills/skill-resolver';
 
 // ============================================================================
 // Input Generator (from utils/input-generator)
@@ -851,105 +602,6 @@ export { createAdoPullRequestsAdapter } from './ado/create-ado-adapter';
 // ============================================================================
 
 export * from './templates';
-
-// ============================================================================
-// Workflow Engine
-// ============================================================================
-
-export {
-    // Item types
-    type Item as WorkflowItem,
-    type Items as WorkflowItems,
-
-    // Load source
-    type LoadSource,
-
-    // Filter rule types
-    type WorkflowFilterOp,
-    type WorkflowFilterRule,
-
-    // Transform operations
-    type TransformOp,
-
-    // Reduce strategy
-    type ReduceStrategy,
-
-    // Base node
-    type BaseNode,
-
-    // Concrete node configs
-    type LoadNodeConfig,
-    type ScriptNodeConfig,
-    type FilterNodeConfig,
-    type MapNodeConfig,
-    type ReduceNodeConfig,
-    type MergeNodeConfig,
-    type TransformNodeConfig,
-    type AINodeConfig,
-
-    // Node config union
-    type NodeConfig,
-
-    // Workflow configuration
-    type WorkflowSettings,
-    type WorkflowConfig,
-
-    // Execution results
-    type NodeStats,
-    type NodeResult,
-    type WorkflowResult,
-
-    // DAG graph types
-    type DAGGraph,
-    type ExecutionTier,
-
-    // Execution options
-    type WorkflowExecutionOptions,
-
-    // Progress events
-    type WorkflowNodePhase,
-    type WorkflowProgressEvent,
-    type WorkflowItemProcessEvent,
-
-    // Type guards
-    isLoadNode,
-    isScriptNode,
-    isFilterNode,
-    isMapNode,
-    isReduceNode,
-    isMergeNode,
-    isTransformNode,
-    isAINode,
-    isNodeConfig,
-
-    // Graph utilities
-    buildGraph,
-    detectCycle,
-
-    // Validator
-    validate as validateWorkflow,
-    WorkflowValidationError,
-
-    // Scheduler
-    schedule as scheduleWorkflow,
-    getExecutionOrder,
-
-    // Executor
-    executeWorkflow,
-
-    // Compiler
-    compileToWorkflow,
-    compileToWorkflowFromObject,
-    detectFormat,
-    CompilerError,
-    type DetectedFormat,
-
-    // Result adapter
-    flattenWorkflowResult,
-    type ExecutionStats as WorkflowExecutionStats,
-    type ItemResult as WorkflowItemResult,
-    type FlatWorkflowResult,
-} from '@plusplusoneplusplus/coc-workflow/workflow';
 
 // ============================================================================
 // Provider Abstractions (pull requests + work items)

@@ -7,11 +7,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as path from 'path';
 
 // Mock external dependencies before importing scanner
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>(),
+    execAsync: vi.fn(),
+}));
 vi.mock('../../src/utils', async (importOriginal) => {
     const original = await importOriginal<typeof import('../../src/utils')>();
     return {
         ...original,
-        execAsync: vi.fn(),
         httpGetJson: vi.fn(),
         safeExists: vi.fn().mockReturnValue(false),
     };
@@ -19,7 +22,8 @@ vi.mock('../../src/utils', async (importOriginal) => {
 
 import { scanForSkills, _resetGhCliCache } from '../../src/skills/skill-scanner';
 import type { ParsedSource } from '../../src/skills/types';
-import { execAsync, httpGetJson, safeExists } from '../../src/utils';
+import { execAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { httpGetJson, safeExists } from '../../src/utils';
 
 const mockedExecAsync = vi.mocked(execAsync);
 const mockedHttpGetJson = vi.mocked(httpGetJson);

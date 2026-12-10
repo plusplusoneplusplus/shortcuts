@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { execSync } from 'child_process';
-import { execAsync, execFileAsync } from '../../src/utils/exec-utils';
+import { execAsync, execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
 import { BranchService } from '../../src/git/branch-service';
 
@@ -9,19 +9,12 @@ vi.mock('child_process', () => ({
     execFileSync: vi.fn(),
 }));
 
-vi.mock('../../src/utils/exec-utils', () => ({
-    execAsync: vi.fn(),
-    execFileAsync: vi.fn(),
-}));
-
-vi.mock('../../src/git/safe-directory', () => ({
-    ensureGitSafeDirectoryAsync: vi.fn(),
-}));
-
-vi.mock('../../src/utils/workspace-execution', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/utils/workspace-execution')>();
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
     return {
         ...actual,
+        execAsync: vi.fn(),
+        execFileAsync: vi.fn(),
         getWslExecutablePath: vi.fn().mockReturnValue('C:\\Windows\\System32\\wsl.exe'),
         resolveWorkspaceExecutionContext: vi.fn((workingDirectory?: string) => {
             if (workingDirectory?.startsWith('\\\\wsl$')) {
@@ -31,6 +24,10 @@ vi.mock('../../src/utils/workspace-execution', async (importOriginal) => {
         }),
     };
 });
+
+vi.mock('../../src/git/safe-directory', () => ({
+    ensureGitSafeDirectoryAsync: vi.fn(),
+}));
 
 const mockedExecSync = vi.mocked(execSync);
 const mockedExecAsync = vi.mocked(execAsync);

@@ -13,10 +13,11 @@ import type {
     ProcessStore,
     ConversationTurn,
     PauseMarker,
-    StoredEffortTiersMap,
     TaskDelayMinutes,
 } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory, resolveModelForProvider } from '@plusplusoneplusplus/forge';
+import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { CHAT_STYLES, isChatStyle } from '@plusplusoneplusplus/coc-client';
 import { truncateDisplayName } from '../shared/queue-utils';
 import { TaskDefs, VALID_ENQUEUE_TYPES, VISIBLE_TASK_TYPE_LABELS, VALID_CHAT_PROVIDERS, normalizeChatMode, resolveChatProvider, type ChatProvider } from '../tasks/task-types';

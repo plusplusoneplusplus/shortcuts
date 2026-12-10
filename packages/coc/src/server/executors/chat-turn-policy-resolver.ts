@@ -25,8 +25,8 @@
  * module changes no observable behavior on either path.
  */
 
-import type { ModelInfo } from '@plusplusoneplusplus/forge';
-import { resolveModelForProvider, resolveReasoningSelection } from '@plusplusoneplusplus/forge';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import { resolveModelForProvider, resolveReasoningSelection } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getCopilotContextTierForModel } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatProvider } from '../tasks/task-types';
 import { loadConfigFile } from '../../config';

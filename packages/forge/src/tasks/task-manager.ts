@@ -12,7 +12,7 @@
 
 import * as path from 'path';
 import { ensureDirectoryExists, safeExists, safeReadDirAsync, safeStatsAsync } from '../utils';
-import { toForwardSlashes } from '../utils/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import {
     Task,
     TaskDocument,

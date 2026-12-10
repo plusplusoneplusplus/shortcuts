@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { getLogger, LogCategory } from '../logger';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow/logger';
 
 function matchesExtension(filename: string, extension: string): boolean {
     return filename.toLowerCase().endsWith(extension.toLowerCase());

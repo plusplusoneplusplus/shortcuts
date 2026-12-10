@@ -17,7 +17,7 @@ import {
     buildWslCommandArgs,
     getWslExecutablePath,
     resolveWorkspaceExecutionContext,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import * as fs from 'fs';
 import { getServerLogger } from '../logging/server-logger';
 import * as path from 'path';

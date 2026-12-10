@@ -1,4 +1,4 @@
-import type { PipelineConfig, InputConfig, FilterConfig, MapConfig, ReduceConfig, JobConfig } from '@plusplusoneplusplus/forge';
+import type { PipelineConfig, InputConfig, FilterConfig, MapConfig, ReduceConfig, JobConfig } from '@plusplusoneplusplus/coc-workflow';
 
 export interface DAGHoverTooltipProps {
     phase: string;

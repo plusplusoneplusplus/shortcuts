@@ -19,7 +19,7 @@ import {
     PullRequestStatus,
 } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import type { WebApi } from 'azure-devops-node-api';
-import { getLogger, LogCategory } from '../logger';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 
 export type { GitPullRequest, GitPullRequestSearchCriteria, GitPullRequestCommentThread };
 export type { IdentityRefWithVote };

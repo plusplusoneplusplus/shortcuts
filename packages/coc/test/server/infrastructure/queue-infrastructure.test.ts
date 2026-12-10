@@ -10,8 +10,8 @@ import { createMockSDKService } from '../../helpers/mock-sdk-service';
 
 const sdkMocks = createMockSDKService();
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },

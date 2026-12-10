@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CreateTaskInput, StoredEffortTiersMap } from '@plusplusoneplusplus/forge';
+import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
+import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     prepareTaskForEnqueue,
     resolveEffortTierConfig,

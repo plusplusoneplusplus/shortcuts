@@ -28,7 +28,7 @@ import type {
     GenerateImproveItemDraftFn,
 } from '../routes/work-item-ai-routes';
 import { MAX_CLARIFICATION_ROUNDS } from '../routes/work-item-ai-routes';
-import type { ISDKService } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ============================================================================

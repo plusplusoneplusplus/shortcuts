@@ -3,7 +3,8 @@
  * No route or HTTP concerns live here.
  */
 
-import { READ_ONLY_SYSTEM_MESSAGE, SECURITY_PATTERNS_DESCRIPTION } from '@plusplusoneplusplus/forge';
+import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
+import { SECURITY_PATTERNS_DESCRIPTION } from '@plusplusoneplusplus/coc-memory';
 import { getAllPromptOverrides } from './admin-prompt-overrides';
 import { SUGGEST_FOLLOW_UPS_DESCRIPTION } from '../llm-tools/suggest-follow-ups-tool';
 

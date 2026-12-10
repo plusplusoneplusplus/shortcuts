@@ -26,7 +26,9 @@
  * the safety valves.
  */
 
-import { READ_ONLY_SYSTEM_MESSAGE, buildAutoFolderLocationBlock, loadInstructions, toForwardSlashes } from '@plusplusoneplusplus/forge';
+import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
+import { buildAutoFolderLocationBlock, loadInstructions } from '@plusplusoneplusplus/forge';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import type { AutoFolderContext, ConversationTurn, ProcessCompactionState, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ChatMode, ChatPayload, LegacyChatMode } from '../tasks/task-types';
 import {

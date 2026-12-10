@@ -11,7 +11,7 @@ import {
     setLogger,
     getLogger,
     resetLogger,
-} from '../src/logger';
+} from '@plusplusoneplusplus/coc-workflow/logger';
 
 describe('Logger', () => {
     // ========================================================================

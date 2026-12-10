@@ -16,15 +16,17 @@ import * as path from 'path';
 import type {
     AgentMode,
     Attachment,
+    DeliveryMode,
+    ModelInfo,
+    SDKInvocationResult,
+    SystemMessageConfig,
+} from '@plusplusoneplusplus/coc-agent-sdk';
+import type {
     AIProcess,
     AutoFolderContext,
     ConversationTurn,
-    DeliveryMode,
-    ModelInfo,
     ProcessStore,
     QueuedTask,
-    SDKInvocationResult,
-    SystemMessageConfig,
     TurnSource,
 } from '@plusplusoneplusplus/forge';
 import type { PermissionHandler, ReasoningEffort } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -44,12 +46,14 @@ import {
 } from '../tasks/task-types';
 import {
     getLogger,
-    getModelContextWindow,
     LogCategory,
-    mergeConsecutiveContentItems,
+} from '@plusplusoneplusplus/coc-workflow';
+import {
+    getModelContextWindow,
     resolveModelForProvider,
     resolveReasoningSelection,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-agent-sdk';
+import { mergeConsecutiveContentItems } from '@plusplusoneplusplus/forge';
 import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
 import { resolveContinuationMode } from './continuation-mode';
 import { readNoteContent } from './note-chat-executor';

@@ -10,7 +10,7 @@
  * through the injected {@link WorkItemCommandRunner}.
  */
 
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import { badRequest, notFound } from '../errors';
 import { createPullRequest } from '../git/create-pull-request-service';
 import { recordPullRequestBinding } from '../processes/record-pull-request-binding';

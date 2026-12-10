@@ -19,7 +19,7 @@
 
 import * as os from 'os';
 import * as path from 'path';
-import { isWithinDirectory } from '@plusplusoneplusplus/forge';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { encodeRootPath } from './notes-root-resolver';
 import type { ResolvedNotesRoot } from './notes-root-resolver';
 import { loadNativeNotesFs, isNativeNotesPathError } from '@plusplusoneplusplus/coc-native';

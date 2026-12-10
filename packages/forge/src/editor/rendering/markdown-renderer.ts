@@ -2,7 +2,7 @@
  * Pure markdown-to-HTML conversion, testable in Node.js and used in the webview.
  */
 
-import { toForwardSlashes } from '../../utils/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import { isEmbeddableHtmlPath, parseHtmlEmbedTitle } from './html-embed';
 
 export interface MarkdownLineResult {

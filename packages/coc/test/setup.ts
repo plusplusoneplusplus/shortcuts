@@ -114,3 +114,23 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         },
     };
 });
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const original = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+    const throwingStub = {
+        sendMessage: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
+        isAvailable: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
+        sendFollowUp: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
+        hasKeptAliveSession: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
+        canResumeSession: () => { throw new Error('Real SDK call leaked in test — inject a mock aiService'); },
+    };
+    return {
+        ...original,
+        sdkServiceRegistry: {
+            getOrThrow: (_name: string) => throwingStub,
+        },
+        loadConfigFile: (filePath?: string) => {
+            // Return undefined to allow tests to handle missing config gracefully
+            return undefined;
+        },
+    };
+});

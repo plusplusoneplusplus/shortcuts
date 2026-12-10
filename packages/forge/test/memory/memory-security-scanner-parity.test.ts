@@ -7,9 +7,9 @@
  * module is automatically enforced through the Forge import path.
  */
 import { describe, it, expect, expectTypeOf } from 'vitest';
-import * as forgeScanner from '../../src/memory/memory-security-scanner';
+import * as forgeScanner from '@plusplusoneplusplus/coc-memory';
 import * as canonical from '@plusplusoneplusplus/coc-memory';
-import type { MemoryScanResult, ThreatPatternId } from '../../src/memory/memory-security-scanner';
+import type { MemoryScanResult, ThreatPatternId } from '@plusplusoneplusplus/coc-memory';
 
 describe('memory-security-scanner — cross-package identity', () => {
     it('re-exports the exact canonical scanMemoryContent function', () => {

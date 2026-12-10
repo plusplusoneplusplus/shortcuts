@@ -14,10 +14,12 @@
  * No execution-mode logic (chat, autopilot, workflows, scripts) lives here.
  */
 
-import type { ConversationTurn, GenericProcessMetadata, ProcessStore, TimelineItem, ToolEvent, BackgroundTasksInfo } from '@plusplusoneplusplus/forge';
+import type { ConversationTurn, GenericProcessMetadata, ProcessStore, TimelineItem } from '@plusplusoneplusplus/forge';
+import type { ToolEvent, BackgroundTasksInfo } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { MidTurnTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
-import { getLogger, LogCategory, mergeConsecutiveContentItems } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { mergeConsecutiveContentItems } from '@plusplusoneplusplus/forge';
 import { OutputFileManager } from '../processes/output-file-manager';
 import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
 import { TurnPerformanceTracker } from './turn-performance-tracker';

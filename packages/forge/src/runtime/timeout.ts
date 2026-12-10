@@ -3,8 +3,8 @@
  * Produces a structured PipelineCoreError with the TIMEOUT code.
  */
 
-import { PipelineCoreError, ErrorCode, ErrorMetadata } from '../errors';
-import { IsCancelledFn, throwIfCancelled } from './cancellation';
+import { PipelineCoreError, ErrorCode, ErrorMetadata } from '@plusplusoneplusplus/coc-workflow/errors';
+import { IsCancelledFn, throwIfCancelled } from '@plusplusoneplusplus/coc-workflow/runtime/cancellation';
 
 /**
  * Carries the TIMEOUT code.

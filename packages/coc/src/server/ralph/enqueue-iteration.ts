@@ -8,7 +8,8 @@
  */
 
 import { buildRalphIterationPrompt } from '@plusplusoneplusplus/coc-workflow/ralph';
-import { isEffortTierKey, type TaskExecutionConfig } from '@plusplusoneplusplus/forge';
+import { isEffortTierKey } from '@plusplusoneplusplus/coc-agent-sdk';
+import { type TaskExecutionConfig } from '@plusplusoneplusplus/forge';
 import { RalphSessionStore } from './ralph-session-store';
 import type { RalphHumanInput } from './types';
 import type { ChatContext, ChatProvider, ReasoningEffort } from '../tasks/task-types';

@@ -15,7 +15,7 @@ import {
     getCSVPreview,
     CSVParseError,
     DEFAULT_CSV_OPTIONS
-} from '../../src/utils/csv-reader';
+} from '@plusplusoneplusplus/coc-workflow/utils/csv-reader';
 
 describe('CSV Reader', () => {
     describe('parseCSVContent', () => {

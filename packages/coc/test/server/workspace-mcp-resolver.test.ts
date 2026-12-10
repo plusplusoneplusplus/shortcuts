@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { setHomeDirectoryOverride } from '@plusplusoneplusplus/forge';
+import { setHomeDirectoryOverride } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     anchorStdioServer,
     mcpConnectionFingerprint,

@@ -3,7 +3,7 @@ import { parseBodyOrReject } from '../shared/handler-utils';
 import type { Route } from '../types';
 import { SentinelTodoError } from '../sentinel-todos/sentinel-todo-store';
 import { SentinelOvertureError, type SentinelOvertureService } from './sentinel-overture-service';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 
 const base = '/api/workspaces/([^/]+)/sentinel-todos/([^/]+)/triggers';
 

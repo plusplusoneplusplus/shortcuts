@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it, afterEach } from 'vitest';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/forge';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { hostRepoPath } from './host-repo-path';
 
 const realPlatform = process.platform;

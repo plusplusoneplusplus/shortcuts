@@ -9,7 +9,8 @@
  * cancellation flow, leaving them stuck in 'running' state.
  */
 
-import { TaskQueueManager, DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/forge';
+import { TaskQueueManager } from '@plusplusoneplusplus/forge';
+import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { finalizeOrphanedProcess } from './finalize-orphaned-turn';
 

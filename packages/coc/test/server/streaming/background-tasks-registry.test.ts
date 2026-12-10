@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import type { BackgroundTasksInfo } from '@plusplusoneplusplus/forge';
+import type { BackgroundTasksInfo } from '@plusplusoneplusplus/coc-agent-sdk';
 import { BackgroundTasksRegistry, backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
 
 function makeInfo(overrides: Partial<BackgroundTasksInfo> = {}): BackgroundTasksInfo {

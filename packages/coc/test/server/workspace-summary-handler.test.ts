@@ -36,6 +36,20 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         },
     };
 });
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+    return {
+        ...actual,
+        loadDefaultMcpConfig: () => mockLoadDefaultMcpConfig(),
+        executePipeline: vi.fn().mockResolvedValue({
+            executionStats: { totalItems: 0, successfulItems: 0, failedItems: 0, durationMs: 0 },
+            output: { formattedOutput: '' },
+        }),
+        sdkServiceRegistry: {
+            getOrThrow: () => ({ sendMessage: vi.fn(), isAvailable: vi.fn().mockResolvedValue({ available: false }) }),
+        },
+    };
+});
 
 // ============================================================================
 // Helpers

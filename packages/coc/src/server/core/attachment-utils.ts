@@ -6,7 +6,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { Attachment } from '@plusplusoneplusplus/forge';
+import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import { parseDataUrl, isImageDataUrl, saveImagesToTempFiles, MAX_IMAGE_BYTES } from './image-utils';
 import { getFileCategory } from './file-category';
 

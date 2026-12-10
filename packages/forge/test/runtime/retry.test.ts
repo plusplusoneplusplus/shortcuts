@@ -11,9 +11,9 @@ import {
     defaultRetryOn,
     retryOnTimeout,
 } from '../../src/runtime/retry';
-import { CancellationError } from '../../src/runtime/cancellation';
+import { CancellationError } from '@plusplusoneplusplus/coc-workflow/runtime/cancellation';
 import { TimeoutError } from '../../src/runtime/timeout';
-import { PipelineCoreError, ErrorCode } from '../../src/errors';
+import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-workflow/errors';
 
 describe('calculateDelay', () => {
     it('fixed: returns baseDelayMs regardless of attempt', () => {

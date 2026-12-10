@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Readable } from 'node:stream';
 import { AdoPullRequestsService, AdoPullRequestError, AdoPullRequestNotFoundError, GitVersionType, PullRequestStatus } from '../../src/ado/pull-requests-service';
 import type { WebApi } from 'azure-devops-node-api';
-import { setLogger, nullLogger } from '../../src/logger';
-import type { Logger } from '../../src/logger';
+import { setLogger, nullLogger } from '@plusplusoneplusplus/coc-workflow/logger';
+import type { Logger } from '@plusplusoneplusplus/coc-workflow/logger';
 
 function makeMockGitApi(overrides: Record<string, unknown> = {}) {
     return {

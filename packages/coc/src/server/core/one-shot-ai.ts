@@ -13,7 +13,7 @@
  * and permission-denied, so callers see one behaviour.
  */
 
-import type { Attachment } from '@plusplusoneplusplus/forge';
+import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 
 /** Timeout for a one-shot lookup (ms). Kept short — this is a cheap ask. */
 export const ONE_SHOT_AI_TIMEOUT_MS = 60000;
@@ -69,7 +69,7 @@ export async function invokeOneShotAI(
         }
 
         // Lazy-import forge so a server that never asks never loads the SDK stack.
-        const { sdkServiceRegistry, SDK_PROVIDER_COPILOT } = await import('@plusplusoneplusplus/forge');
+        const { sdkServiceRegistry, SDK_PROVIDER_COPILOT } = await import('@plusplusoneplusplus/coc-agent-sdk');
         const service = sdkServiceRegistry.getOrThrow(SDK_PROVIDER_COPILOT);
         const result = await service.transform(prompt, { model: options.model, timeoutMs });
         if (!result.success) {

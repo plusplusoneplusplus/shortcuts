@@ -16,7 +16,7 @@
  */
 
 import type { ProcessStore, ProcessOutputEvent } from '@plusplusoneplusplus/forge';
-import { sdkServiceRegistry } from '@plusplusoneplusplus/forge';
+import { sdkServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
 import { makeWarmKey, type WarmStatus } from '@plusplusoneplusplus/coc-agent-sdk';
 
 /**

@@ -15,7 +15,7 @@ import { registerApiProcessRoutes } from '../../../src/server/routes/api-process
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
-import { CompactUnsupportedError } from '@plusplusoneplusplus/forge';
+import { CompactUnsupportedError } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ============================================================================
 // Mocks
@@ -26,8 +26,8 @@ const requestedProviders: string[] = [];
 
 // Stub the SDK registry but keep the REAL isCompactUnsupportedError guard and the
 // REAL CompactUnsupportedError class (the route imports the guard dynamically).
-vi.mock('@plusplusoneplusplus/forge', async () => {
-    const actual = await vi.importActual('@plusplusoneplusplus/forge');
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
+    const actual = await vi.importActual('@plusplusoneplusplus/coc-agent-sdk');
     return {
         ...actual as object,
         sdkServiceRegistry: {

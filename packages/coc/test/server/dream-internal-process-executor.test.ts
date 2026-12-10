@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ISDKService } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     DreamInternalProcessExecutionError,
     DreamInternalProcessExecutor,

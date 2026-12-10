@@ -37,8 +37,8 @@ vi.mock('../../../src/server/executors/image-store', () => ({
 }));
 
 // Mock resolveSkill from forge to avoid real filesystem calls, but keep rewriteLargePrompt real
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-workflow', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-workflow')>();
     return {
         ...actual,
         resolveSkill: vi.fn(),

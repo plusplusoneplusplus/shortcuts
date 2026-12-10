@@ -7,7 +7,7 @@ import pino from 'pino';
 import { Writable } from 'stream';
 import { setServerLogger, getServerLogger, createRequestLogger, createWSLogger, createQueueLogger } from '../../src/server/logging/server-logger';
 import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
-import { setLogger, getLogger, LogCategory, resetLogger } from '@plusplusoneplusplus/forge';
+import { setLogger, getLogger, LogCategory, resetLogger } from '@plusplusoneplusplus/coc-workflow';
 import { pinoAdapterForPipelineCore } from '../../src/pino-setup';
 
 // ============================================================================

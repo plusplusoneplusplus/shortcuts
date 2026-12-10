@@ -24,7 +24,7 @@ vi.mock('../../../src/server/preferences-handler', async (importOriginal) => {
     return { ...actual, resolveDefaultModel: mockResolveDefaultModel };
 });
 
-import type { ModelInfo } from '@plusplusoneplusplus/forge';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     resolveChatTurnModel,
     resolvePersistedReasoningEffort,

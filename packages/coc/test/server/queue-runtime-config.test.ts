@@ -18,7 +18,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-import { DEFAULT_AI_IDLE_TIMEOUT_MS, DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/forge';
+import { DEFAULT_AI_IDLE_TIMEOUT_MS, DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { DEFAULT_CONFIG } from '../../src/config';
 import {

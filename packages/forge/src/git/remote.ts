@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { loadNativeGit, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
-import { resolveWorkspaceExecutionContext } from '../utils/workspace-execution';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { execGitAsync } from './exec';
 import { normalizeRemoteUrlForHash } from './origin-id';
 import { ensureGitSafeDirectoryAsync } from './safe-directory';

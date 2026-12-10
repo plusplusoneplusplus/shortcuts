@@ -11,7 +11,7 @@ import {
     createRootPinoLogger,
     createLogStore,
 } from '../src/pino-logger';
-import type { Logger } from '../src/logger';
+import type { Logger } from '@plusplusoneplusplus/coc-workflow/logger';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';

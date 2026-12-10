@@ -12,7 +12,7 @@ import {
     toPipelineCoreError,
     wrapError,
     getErrorCauseMessage,
-} from '../../src/errors';
+} from '@plusplusoneplusplus/coc-workflow/errors';
 
 describe('mapSystemErrorCode', () => {
     it('should map ENOENT to FILE_NOT_FOUND', () => {

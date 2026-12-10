@@ -4,9 +4,13 @@ const status = vi.hoisted(() => vi.fn());
 vi.mock('@plusplusoneplusplus/coc-native', () => ({
     loadNativeGit: () => ({ gitStatusEntries: status }),
 }));
-vi.mock('../../src/utils/workspace-execution', () => ({
-    resolveWorkspaceExecutionContext: () => ({ kind: 'native' }),
-}));
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+    return {
+        ...actual,
+        resolveWorkspaceExecutionContext: () => ({ kind: 'native' }),
+    };
+});
 
 import { WorkingTreeService } from '../../src/git/working-tree-service';
 

@@ -3,14 +3,17 @@ import { loadComparisonPatch, loadCommitShowPatch, loadCommitFiles } from '../..
 import { createCommitDiffProvider, createWorkingTreeDiffProvider } from '../../src/diff/git-diff-provider';
 import { GitLogService } from '../../src/git/git-log-service';
 import { WorkingTreeService } from '../../src/git/working-tree-service';
-import { execFileAsync } from '../../src/utils/exec-utils';
+import { execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 
-vi.mock('../../src/utils/workspace-execution', async (importOriginal) => ({
-    ...await importOriginal<typeof import('../../src/utils/workspace-execution')>(),
-    getWslExecutablePath: () => 'C:\\Windows\\System32\\wsl.exe',
-}));
-vi.mock('../../src/utils/exec-utils', () => ({ execFileAsync: vi.fn() }));
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+    return {
+        ...actual,
+        getWslExecutablePath: () => 'C:\\Windows\\System32\\wsl.exe',
+        execFileAsync: vi.fn(),
+    };
+});
 vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
 const raw = 'diff --git "a/caf\\303\\251.txt" "b/caf\\303\\251.txt"\n@@ -1 +1 @@\n-old\n+new\n';
 

@@ -11,7 +11,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
-import { setHomeDirectoryOverride } from '@plusplusoneplusplus/forge';
+import { setHomeDirectoryOverride } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';

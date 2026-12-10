@@ -6,7 +6,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as yaml from 'js-yaml';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { isWithinDirectory } from '@plusplusoneplusplus/forge';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { discoverPipelines } from '../core/api-handler';
 import { validatePipeline } from '../../commands/validate';
 

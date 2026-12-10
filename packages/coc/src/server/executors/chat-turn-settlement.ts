@@ -10,8 +10,9 @@
  * pure/narrow functions here so completion semantics have one home.
  */
 
-import type { AIProcess, ConversationTurn, ProcessStore, TokenUsage } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ConversationTurn, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
 import { readNoteContent, appendNoteEditSnapshot, SNAPSHOT_SIZE_LIMIT } from './note-chat-executor';
 

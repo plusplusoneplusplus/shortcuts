@@ -11,7 +11,7 @@ import * as os from 'os';
 const mockGetMcpConfigPath = vi.hoisted(() => vi.fn<[], string>());
 const mockGetWorkspaceMcpConfigPath = vi.hoisted(() => vi.fn<[string], string>());
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
@@ -25,7 +25,7 @@ import {
     loadWorkspaceMcpConfig,
     setHomeDirectoryOverride,
     clearMcpConfigCache,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-agent-sdk';
 
 import {
     readRawGlobalConfig,

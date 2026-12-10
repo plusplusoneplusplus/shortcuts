@@ -8,8 +8,10 @@
  * Re-syncs the visible title to the task's displayName with custom-title precedence.
  */
 
-import type { ConversationTurn, ISDKService, ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
-import { getLogger, LogCategory, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import type { ConversationTurn, ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 
 const SCRIPT_TITLE_MAX_LEN = 60;
 export const TITLE_GENERATION_TIMEOUT_MS = 30_000;

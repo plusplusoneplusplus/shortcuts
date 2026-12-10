@@ -5,15 +5,15 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import { CompactUnsupportedError } from '@plusplusoneplusplus/forge';
+import { CompactUnsupportedError } from '@plusplusoneplusplus/coc-agent-sdk';
 import { APIError } from '../../../src/server/errors';
 import { compactGuardError, compactProcess, SENTINEL_COMPACTION_INSTRUCTIONS } from '../../../src/server/processes/compact-process';
 
 const compactSession = vi.fn();
 const requestedProviders: string[] = [];
 
-vi.mock('@plusplusoneplusplus/forge', async () => {
-    const actual = await vi.importActual('@plusplusoneplusplus/forge');
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
+    const actual = await vi.importActual('@plusplusoneplusplus/coc-agent-sdk');
     return {
         ...actual as object,
         sdkServiceRegistry: { getOrThrow: (provider: string) => {

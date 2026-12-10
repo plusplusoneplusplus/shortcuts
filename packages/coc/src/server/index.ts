@@ -31,9 +31,10 @@ import {
     nativeNotesIndexStatus,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ModelInfo } from '@plusplusoneplusplus/forge';
-import { warmWslDistroCache, disposeAdoTokenResolver } from '@plusplusoneplusplus/forge';
-import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService, registerFreehandSDKService } from '@plusplusoneplusplus/forge';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import { warmWslDistroCache } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { disposeAdoTokenResolver } from '@plusplusoneplusplus/forge';
+import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService, registerFreehandSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { cleanupAllStalePasteFiles, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
@@ -411,7 +412,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Per-chat provider resolver: checks runtime enablement, then looks up the
     // SDK service. Returns the Copilot service unconditionally; blocks Codex/Claude
     // when their respective enabled flag is false in the live admin config.
-    const resolveAiServiceForProvider = (provider: import('./tasks/task-types').ChatProvider): import('@plusplusoneplusplus/forge').ISDKService => {
+    const resolveAiServiceForProvider = (provider: import('./tasks/task-types').ChatProvider): import('@plusplusoneplusplus/coc-agent-sdk').ISDKService => {
         if (provider === 'codex') {
             const liveConfig = runtimeConfigService.config;
             if (!liveConfig.codex?.enabled) {

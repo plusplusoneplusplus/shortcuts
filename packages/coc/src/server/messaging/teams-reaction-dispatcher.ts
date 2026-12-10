@@ -1,6 +1,8 @@
 import { promises as fs } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { resolvePathForHostFilesystem, resolveSkillWithDetails, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { resolveSkillWithDetails } from '@plusplusoneplusplus/coc-workflow';
+import { type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { CLIConfig } from '../../config';
 import { resolveSkillConfig } from '../executors/skill-config-resolver';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';

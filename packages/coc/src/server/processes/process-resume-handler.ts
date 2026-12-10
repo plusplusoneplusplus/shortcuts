@@ -7,7 +7,7 @@ import { spawn, type SpawnOptions } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { resolveWorkspaceExecutionContextAsync, translatePathForHostFilesystemAsync } from '@plusplusoneplusplus/forge';
+import { resolveWorkspaceExecutionContextAsync, translatePathForHostFilesystemAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { sendError, sendJSON, parseBody } from '../core/api-handler';
 import type { Route } from '../types';
 import { readActiveProviderSession } from './active-provider-session';

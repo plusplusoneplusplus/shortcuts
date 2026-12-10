@@ -3,7 +3,7 @@
 AI tool factories injected into chat executor sessions. Each factory creates fresh
 tools per invocation; conversation-level tool data is explicitly owner-qualified. All tools use
 `defineTool()` and the `Tool` type imported directly from `@plusplusoneplusplus/coc-agent-sdk`
-(the provider-neutral contract owner), not via the forge re-export.
+(the provider-neutral contract owner).
 
 ## Tool Registry
 

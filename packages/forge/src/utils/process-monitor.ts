@@ -10,7 +10,7 @@
  */
 
 import { execSync } from 'child_process';
-import { getLogger, LogCategory } from '../logger';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow/logger';
 
 export interface Disposable {
     dispose(): void;
@@ -39,11 +39,8 @@ interface MonitoredSession {
     onTerminated: () => void;
 }
 
-// Re-export for backward compatibility
-export { DEFAULT_POLL_INTERVAL_MS } from '../config/defaults';
-
 // Import for internal use
-import { DEFAULT_POLL_INTERVAL_MS } from '../config/defaults';
+import { DEFAULT_POLL_INTERVAL_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
 
 /**
  * Monitors external terminal processes and notifies when they terminate.

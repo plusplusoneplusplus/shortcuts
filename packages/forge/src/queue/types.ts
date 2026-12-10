@@ -142,7 +142,7 @@ import {
     DEFAULT_AI_TIMEOUT_MS,
     DEFAULT_RETRY_ATTEMPTS,
     DEFAULT_RETRY_DELAY_MS
-} from '../config/defaults';
+} from '@plusplusoneplusplus/coc-workflow/config/defaults';
 
 export const DEFAULT_TASK_CONFIG: TaskExecutionConfig = {
     timeoutMs: DEFAULT_AI_TIMEOUT_MS,

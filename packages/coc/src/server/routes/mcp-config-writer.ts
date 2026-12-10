@@ -10,7 +10,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { getMcpConfigPath, getWorkspaceMcpConfigPath, invalidateCachedConfig } from '@plusplusoneplusplus/forge';
+import { getMcpConfigPath, getWorkspaceMcpConfigPath, invalidateCachedConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ============================================================================
 // Types

@@ -8,11 +8,11 @@ import * as path from 'path';
 import { loadCommitMetadata, loadCommitPatch, loadPendingPatch, loadWorkingTreePatch } from '../diff/local-patch';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import type { NativeGitLogCommit } from '@plusplusoneplusplus/coc-native';
-import { getLogger, LogCategory } from '../logger';
-import { toForwardSlashes } from '../utils/path-utils';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import { GitCommit, GitCommitFile, CommitLoadOptions, CommitLoadResult } from './types';
 import { loadGitHistory } from './git-history';
-import { resolveWorkspaceExecutionContext } from '../utils/workspace-execution';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import { execGitAsync } from './exec';
 
 /** Shared budget tolerates concurrent Git workers in large repositories. */

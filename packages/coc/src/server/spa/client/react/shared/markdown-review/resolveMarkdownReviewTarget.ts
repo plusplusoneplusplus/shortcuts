@@ -19,7 +19,7 @@
  * This mirrors what `App.tsx`'s handler used to compute inline; keeping it in
  * one place keeps the floating dialog and the canvas editor in sync.
  */
-import { toForwardSlashes as normalizePath } from '@plusplusoneplusplus/forge/utils/path-utils';
+import { toForwardSlashes as normalizePath } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 import {
     deriveHomeDirFromWorkspaces,
     expandTildePath,

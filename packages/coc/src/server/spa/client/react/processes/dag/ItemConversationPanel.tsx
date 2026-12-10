@@ -17,7 +17,7 @@ import { RichTextInput } from '../../shared/RichTextInput';
 import type { RichTextInputHandle } from '../../shared/RichTextInput';
 import { useFileAttachments } from '../../features/chat/hooks/useFileAttachments';
 import type { ClientConversationTurn } from '../../types/dashboard';
-import type { DeliveryMode } from '@plusplusoneplusplus/forge';
+import type { DeliveryMode } from '@plusplusoneplusplus/coc-agent-sdk';
 import { useModifierKey } from '../../hooks/ui/useModifierKey';
 
 export interface ItemConversationPanelProps {

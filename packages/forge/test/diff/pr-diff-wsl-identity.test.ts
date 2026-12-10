@@ -2,9 +2,13 @@ import { expect, it, vi } from 'vitest';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import { createPullRequestIterationDiffProvider } from '../../src/diff/pr-diff-provider';
 
-vi.mock('../../src/utils/workspace-execution', () => ({
-    resolveWorkspaceExecutionContext: () => ({ kind: 'wsl', linuxWorkingDirectory: '/fixture/repo' }),
-}));
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+    return {
+        ...actual,
+        resolveWorkspaceExecutionContext: () => ({ kind: 'wsl', linuxWorkingDirectory: '/fixture/repo' }),
+    };
+});
 
 it('rejects unresolved default WSL identity before opening a scope or fetching authenticated data', async () => {
     const open = vi.spyOn(loadNativeGit(), 'openRemoteGitPatchStore');

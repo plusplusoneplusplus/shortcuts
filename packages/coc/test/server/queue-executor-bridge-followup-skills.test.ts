@@ -78,6 +78,70 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         },
     };
 });
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+    const ensureBareLinuxContext = (workingDirectory?: string) => {
+        const ctx = actual.resolveWorkspaceExecutionContext(workingDirectory);
+        if (process.platform === 'win32' && workingDirectory?.startsWith('/') && ctx.kind === 'wsl' && !ctx.distro) {
+            return { ...ctx, distro: 'Ubuntu' };
+        }
+        return ctx;
+    };
+
+    return {
+        ...actual,
+        sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
+        resolveWorkspaceExecutionContext: ensureBareLinuxContext,
+        normalizeExecutionPath: (pathLike: string) => {
+            const ctx = ensureBareLinuxContext(pathLike);
+            if (ctx.kind === 'wsl') {
+                return actual.normalizeWslExecutionPath(ctx.linuxWorkingDirectory, ctx.distro);
+            }
+            return actual.normalizeExecutionPath(pathLike);
+        },
+        resolvePathForHostFilesystem: (basePath: string, ...segments: string[]) => {
+            if (process.platform === 'win32' && basePath.startsWith('/')) {
+                const linuxPath = segments.length > 0
+                    ? normalizeLinuxPathForTest([basePath, ...segments.map(segment => segment.replace(/\\/g, '/').replace(/^\/+/, ''))].join('/'))
+                    : normalizeLinuxPathForTest(basePath);
+                return path.win32.normalize(`\\\\wsl$\\Ubuntu${linuxPath === '/' ? '' : linuxPath.replace(/\//g, '\\')}`);
+            }
+            return actual.resolvePathForHostFilesystem(basePath, ...segments);
+        },
+    };
+});
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+    const ensureBareLinuxContext = (workingDirectory?: string) => {
+        const ctx = actual.resolveWorkspaceExecutionContext(workingDirectory);
+        if (process.platform === 'win32' && workingDirectory?.startsWith('/') && ctx.kind === 'wsl' && !ctx.distro) {
+            return { ...ctx, distro: 'Ubuntu' };
+        }
+        return ctx;
+    };
+
+    return {
+        ...actual,
+        sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
+        resolveWorkspaceExecutionContext: ensureBareLinuxContext,
+        normalizeExecutionPath: (pathLike: string) => {
+            const ctx = ensureBareLinuxContext(pathLike);
+            if (ctx.kind === 'wsl') {
+                return actual.normalizeWslExecutionPath(ctx.linuxWorkingDirectory, ctx.distro);
+            }
+            return actual.normalizeExecutionPath(pathLike);
+        },
+        resolvePathForHostFilesystem: (basePath: string, ...segments: string[]) => {
+            if (process.platform === 'win32' && basePath.startsWith('/')) {
+                const linuxPath = segments.length > 0
+                    ? normalizeLinuxPathForTest([basePath, ...segments.map(segment => segment.replace(/\\/g, '/').replace(/^\/+/, ''))].join('/'))
+                    : normalizeLinuxPathForTest(basePath);
+                return path.win32.normalize(`\\\\wsl$\\Ubuntu${linuxPath === '/' ? '' : linuxPath.replace(/\//g, '\\')}`);
+            }
+            return actual.resolvePathForHostFilesystem(basePath, ...segments);
+        },
+    };
+});
 
 vi.mock('../../src/ai-invoker', () => ({
     createCLIAIInvoker: vi.fn().mockReturnValue(vi.fn()),

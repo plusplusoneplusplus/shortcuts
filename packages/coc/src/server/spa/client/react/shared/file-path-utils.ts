@@ -8,7 +8,7 @@
  *   `file-path-preview.ts`).
  */
 
-import { toForwardSlashes } from '@plusplusoneplusplus/forge/utils/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-agent-sdk/platform/path-utils';
 
 // ── Image file detection ───────────────────────────────────────────────
 

@@ -7,15 +7,15 @@ import * as path from 'path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GitBlobTooLargeError, readGitBlob } from '../../src/git/exec';
 import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
-import { resolveWorkspaceExecutionContext } from '../../src/utils/workspace-execution';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 
 vi.mock('child_process', async importOriginal => ({
     ...await importOriginal<typeof import('child_process')>(),
     spawn: vi.fn(),
 }));
 vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
-vi.mock('../../src/utils/workspace-execution', async importOriginal => ({
-    ...await importOriginal<typeof import('../../src/utils/workspace-execution')>(),
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>(),
     resolveWorkspaceExecutionContext: vi.fn(),
     getWslExecutablePath: vi.fn(() => 'wsl.exe'),
 }));

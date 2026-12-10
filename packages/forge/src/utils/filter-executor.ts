@@ -19,7 +19,7 @@ import type {
     PromptItem
 } from '../ai/types';
 import { substituteTemplate } from './pipeline-template';
-import { getLogger, LogCategory } from '../logger';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow/logger';
 
 export interface FilterExecuteOptions {
     /** AI invoker function (required for ai/hybrid filters) */

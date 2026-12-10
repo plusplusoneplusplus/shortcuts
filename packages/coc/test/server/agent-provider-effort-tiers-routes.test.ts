@@ -11,13 +11,13 @@ import type { AgentProvidersRouteContext } from '../../src/server/agent-provider
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import type { Route } from '../../src/server/types';
 import type { CLIConfig } from '../../src/config';
-import type { ModelInfo } from '@plusplusoneplusplus/forge';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 
 // Mock modelMetadataStore from forge
 const mockGetAll = vi.fn<() => ModelInfo[]>().mockReturnValue([]);
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
     return {
         ...actual,
         modelMetadataStore: {

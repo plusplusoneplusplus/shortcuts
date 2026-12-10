@@ -8,6 +8,7 @@ import test from 'node:test';
 import {
     baselineObject,
     compare,
+    extractReexports,
     extractSpecifiers,
     isExported,
     scan,
@@ -28,6 +29,7 @@ function pkg(root, dir, json) {
 
 function fixture() {
     const root = mkdtempSync(join(tmpdir(), 'boundaries-'));
+    pkg(root, 'coccontainer', { name: '@plusplusoneplusplus/coccontainer' });
     pkg(root, 'core', { name: '@plusplusoneplusplus/core', exports: { '.': './dist/index.js', './util': './dist/util.js', './features/*': './dist/features/*.js' } });
     pkg(root, 'app', { name: '@plusplusoneplusplus/app' });
     pkg(root, 'coc', { name: '@plusplusoneplusplus/coc' });
@@ -60,6 +62,11 @@ test('extractSpecifiers finds every import form', () => {
         "// import z from 'not-me';",
     ].join('\n');
     assert.deepEqual(extractSpecifiers(src).sort(), ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h/package.json', 'i']);
+});
+
+test('extractReexports finds only export-from statements', () => {
+    const src = "import a from 'a';\nexport { b } from 'b';\nexport * from 'c';\nexport type { D } from 'd';\nexport const e = 1;";
+    assert.deepEqual(extractReexports(src), ['b', 'c', 'd']);
 });
 
 test('isExported honours exact keys, patterns and packages without exports', () => {
@@ -98,11 +105,15 @@ test('scan reports each kind of boundary violation', (t) => {
         "import { types } from '../../tasks/task-types';",
     ].join('\n'));
     write(root, 'packages/coc/src/server/spa/index.ts', "import { t } from '../tasks/task-types';\n");
+    write(root, 'packages/core/src/index.ts', "export { x } from './x';\nexport * from '@plusplusoneplusplus/core';\n");
+    write(root, 'packages/app/src/reexport.ts', "export { a } from '@plusplusoneplusplus/core';\n");
+    write(root, 'packages/coc/src/server/reexport.ts', "export type { Api } from '@plusplusoneplusplus/coc-client';\n");
     write(root, 'packages/app/dist/skip.js', "require('@plusplusoneplusplus/core/dist/x');\n");
     write(root, 'packages/sub/src/skip.ts', "import x from '../../core/src/x';\n");
 
     const keys = [...scan(root).keys()].sort();
     assert.deepEqual(keys, [
+        'cross-package-reexport packages/app/src/reexport.ts -> @plusplusoneplusplus/core',
         'dist-or-src packages/app/src/bad.ts -> @plusplusoneplusplus/core/dist/index',
         'dist-or-src packages/app/src/bad.ts -> @plusplusoneplusplus/core/src/b',
         'relative-cross-package packages/app/src/bad.ts -> ../../core/src/d',

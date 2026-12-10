@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { AIProcess, ISDKService, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { CLIConfig } from '../../config';
 import { createCLIAIInvoker } from '../../ai-invoker';
 import { CANVAS_COMPLETE_TIMEOUT_MS, createExtensionCompleteFn } from './completion';

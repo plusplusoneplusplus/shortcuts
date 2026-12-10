@@ -21,22 +21,28 @@ import * as path from 'path';
 import { reconcileRalphGoal } from '../ralph/grilling-state';
 import type {
     AIProcess,
-    Attachment,
     ConversationTurn,
     ProcessStore,
     QueuedTask,
-    StoredEffortTiersMap,
     TaskExecutionResult,
     TurnSource,
 } from '@plusplusoneplusplus/forge';
+import type {
+    Attachment,
+    StoredEffortTiersMap,
+} from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     getLogger,
-    isEffortTierKey,
     LogCategory,
-    mergeConsecutiveContentItems,
+} from '@plusplusoneplusplus/coc-workflow';
+import {
+    isEffortTierKey,
     mergeEffortTiersWithDefaults,
     modelMetadataStore,
     resolveModelForProvider,
+} from '@plusplusoneplusplus/coc-agent-sdk';
+import {
+    mergeConsecutiveContentItems,
     toQueueProcessId,
 } from '@plusplusoneplusplus/forge';
 import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';

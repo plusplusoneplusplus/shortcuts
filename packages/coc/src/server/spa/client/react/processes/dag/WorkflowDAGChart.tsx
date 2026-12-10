@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import type { PipelineConfig } from '@plusplusoneplusplus/forge';
+import type { PipelineConfig } from '@plusplusoneplusplus/coc-workflow';
 import type { DAGChartData } from './types';
 import { DAGNode } from './DAGNode';
 import { DAGEdge } from './DAGEdge';

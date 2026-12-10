@@ -30,8 +30,8 @@ const requestedProviders: string[] = [];
 // isRewindUnsupportedError guard (the endpoint imports both). The registry is
 // provider-aware so the tests can assert the route resolves the service from
 // `metadata.provider` rather than a hardcoded copilot key.
-vi.mock('@plusplusoneplusplus/forge', async () => {
-    const actual = await vi.importActual('@plusplusoneplusplus/forge');
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
+    const actual = await vi.importActual('@plusplusoneplusplus/coc-agent-sdk');
     return {
         ...actual as object,
         sdkServiceRegistry: {

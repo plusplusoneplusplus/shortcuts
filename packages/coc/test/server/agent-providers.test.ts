@@ -9,7 +9,7 @@ import {
 } from '../../src/server/agent-providers/agent-providers-routes';
 import { AgentProvidersQuotaCache } from '../../src/server/agent-providers/quota-cache';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
-import type { IAvailabilityResult } from '@plusplusoneplusplus/forge';
+import type { IAvailabilityResult } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 

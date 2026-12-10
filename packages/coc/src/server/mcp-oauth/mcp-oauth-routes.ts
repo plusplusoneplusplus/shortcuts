@@ -19,11 +19,13 @@ import type { PendingMcpOAuth, PendingMcpOAuthStatus } from './mcp-oauth-types';
 import {
     type ProcessStore,
     type ProcessOutputEvent,
+} from '@plusplusoneplusplus/forge';
+import {
     type ISDKService,
     type MCPServerConfig,
     loadDefaultMcpConfig,
     loadWorkspaceMcpConfig,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-agent-sdk';
 import { initiateMcpOAuth, type McpOauthSdkService } from './mcp-oauth-initiator';
 import { clearMcpServerAuth, readMcpServerAuthInfo } from './mcp-oauth-token-cache';
 import { AuthError } from '@plusplusoneplusplus/coc-native';

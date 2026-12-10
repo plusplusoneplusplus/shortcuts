@@ -1,7 +1,8 @@
 import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-connector/teams';
 import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
-import { getLogger, LogCategory, toQueueProcessId, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { toQueueProcessId, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { NativeTeamsError, TeamsIc3Session, type TeamsIc3Account, type TeamsIc3Cursor } from '@plusplusoneplusplus/coc-native';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { admitTeamsIc3OwnCommand } from './teams-ic3-own-command-admission';

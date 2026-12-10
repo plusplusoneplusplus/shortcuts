@@ -41,6 +41,14 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
     };
 });
+vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+    return {
+        ...actual,
+        sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
+        loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
+    };
+});
 
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import * as queueExecutorBridgeMod from '../../../src/server/queue/queue-executor-bridge';

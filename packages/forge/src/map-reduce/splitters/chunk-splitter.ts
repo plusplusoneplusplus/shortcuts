@@ -9,7 +9,7 @@ import {
     DEFAULT_CHUNK_OVERLAP_SIZE,
     DEFAULT_CHUNK_STRATEGY,
     DEFAULT_CHUNK_PRESERVE_BOUNDARIES
-} from '../../config/defaults';
+} from '@plusplusoneplusplus/coc-workflow/config/defaults';
 
 export interface ChunkInput {
     /** The content to split into chunks */

@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/forge';
+import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { ResolveCommentsExecutor } from '../../../src/server/executors/resolve-comments-executor';
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';

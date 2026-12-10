@@ -12,7 +12,7 @@
  */
 
 import * as path from 'path';
-import type { MCPServerConfig } from '@plusplusoneplusplus/forge';
+import type { MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { EffectiveMcpServer } from '../workspaces/workspace-mcp-resolver';
 import { listMcpTools, type McpTestRequest, type McpToolInfo } from './mcp-connection-tester';
 import { getTeamsOAuthCredential, TEAMS_NATIVE_MCP_NAME } from '../messaging/teams-native-auth';

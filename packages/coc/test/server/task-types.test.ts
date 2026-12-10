@@ -28,7 +28,7 @@ import {
     VALID_ENQUEUE_TYPES,
 } from '../../src/server/tasks/task-types';
 import type { RunWorkflowPayload } from '../../src/server/tasks/task-types';
-import type { MCPServerConfig } from '@plusplusoneplusplus/forge';
+import type { MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ============================================================================
 // isChatPayload

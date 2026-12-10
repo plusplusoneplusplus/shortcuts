@@ -13,7 +13,7 @@ import {
     validateGenerateConfig,
     InputGenerationError
 } from '../../src/utils/input-generator';
-import type { GenerateInputConfig } from '../../src/workflow';
+import type { GenerateInputConfig } from '@plusplusoneplusplus/coc-workflow/workflow';
 
 describe('Input Generator', () => {
     describe('buildGeneratePrompt', () => {

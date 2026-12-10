@@ -6,7 +6,8 @@
  * `AdminRouteOptions` definition without importing each other.
  */
 
-import type { ProcessStore, TaskQueueManager, SDKServiceRegistry } from '@plusplusoneplusplus/forge';
+import type { ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import type { SDKServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import type { CLIConfig, QueuePersistence } from '../storage/export-import-types';
 import type { ProcessWebSocketServer } from '../streaming/websocket';

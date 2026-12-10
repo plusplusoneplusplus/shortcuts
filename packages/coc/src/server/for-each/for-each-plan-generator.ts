@@ -1,4 +1,4 @@
-import type { ISDKService } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatProvider, ReasoningEffort } from '../tasks/task-types';
 import type { ForEachChildMode, ForEachItem } from './types';

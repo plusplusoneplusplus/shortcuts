@@ -8,8 +8,9 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { getLogger, LogCategory, loadDefaultMcpConfig } from '@plusplusoneplusplus/forge';
-import type { Logger } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
+import { loadDefaultMcpConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Logger } from '@plusplusoneplusplus/coc-workflow';
 import { AuthError, exchangeMicrosoftRefreshToken, MicrosoftOAuthRefreshError } from '@plusplusoneplusplus/coc-native';
 import { getMcpOauthCacheDir } from './mcp-oauth-token-cache';
 import { isTeamsMcpServer } from '../messaging/teams-native-auth';

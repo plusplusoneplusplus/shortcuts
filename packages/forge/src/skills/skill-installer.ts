@@ -1,8 +1,9 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import { DiscoveredSkill, InstallDetail, InstallResult, ParsedSource } from './types';
-import { ensureDirectoryExists, safeExists, safeReadDir, safeStats, safeCopyFile, safeWriteFile, execAsync, httpGetJson, httpDownload } from '../utils';
-import { getLogger, LogCategory } from '../logger';
+import { ensureDirectoryExists, safeExists, safeReadDir, safeStats, safeCopyFile, safeWriteFile, httpGetJson, httpDownload } from '../utils';
+import { execAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow/logger';
 import { parseGitHubApiResponse } from './github-api-utils';
 import { isGhCliAvailable } from './skill-scanner';
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
-import type { ISDKService } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerDecisionRoutes } from '../../../src/server/decisions/decision-routes';

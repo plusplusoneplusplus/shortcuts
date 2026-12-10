@@ -25,7 +25,7 @@ import {
     type ToolEvent,
     type ToolInvocation,
 } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getLogger, LogCategory } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-workflow';
 import { createMcpScriptTools, MCP_CALL_TOOL_NAME, type McpScriptScope } from './mcp-script-tools';
 
 export interface RunToolScriptToolDeps {

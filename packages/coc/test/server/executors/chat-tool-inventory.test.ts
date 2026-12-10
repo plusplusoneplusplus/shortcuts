@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AIProcess, QueuedTask, SendMessageOptions } from '@plusplusoneplusplus/forge';
+import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
+import type { SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
 import { initializeDatabase, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { unavailableToolInventory, createRuntimeToolInventory } from '@plusplusoneplusplus/coc-agent-sdk';

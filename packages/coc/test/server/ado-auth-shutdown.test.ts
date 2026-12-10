@@ -2,7 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { CopilotSDKService, disposeAdoTokenResolver } from '@plusplusoneplusplus/forge';
+import { CopilotSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { disposeAdoTokenResolver } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 
 vi.mock('@plusplusoneplusplus/forge', async importOriginal => ({

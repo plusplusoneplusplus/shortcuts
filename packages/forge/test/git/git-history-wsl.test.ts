@@ -2,13 +2,16 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import { loadGitHistory } from '../../src/git/git-history';
 import { GitLogService } from '../../src/git/git-log-service';
-import { execFileAsync } from '../../src/utils/exec-utils';
+import { execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 
-vi.mock('../../src/utils/workspace-execution', async (importOriginal) => ({
-    ...await importOriginal<typeof import('../../src/utils/workspace-execution')>(),
-    getWslExecutablePath: () => 'C:\\Windows\\System32\\wsl.exe',
-}));
-vi.mock('../../src/utils/exec-utils', () => ({ execFileAsync: vi.fn() }));
+vi.mock('@plusplusoneplusplus/coc-agent-sdk/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk/platform')>();
+    return {
+        ...actual,
+        getWslExecutablePath: () => 'C:\\Windows\\System32\\wsl.exe',
+        execFileAsync: vi.fn(),
+    };
+});
 vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
 
 const row = (hash: string, parents = '') =>

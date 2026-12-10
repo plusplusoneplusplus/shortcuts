@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ISDKService } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { COPILOT_DECISION_MODEL, CopilotDecisionBackend } from '../../../src/server/decisions/copilot-decision-backend';
 import { DecisionBackendError } from '../../../src/server/decisions/decision-backend';
 import { validateDecisionRequest } from '../../../src/server/decisions/decision-validation';

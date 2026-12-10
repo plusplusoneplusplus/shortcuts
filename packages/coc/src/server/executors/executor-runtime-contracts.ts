@@ -31,7 +31,7 @@
 
 import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
-import type { ISDKService } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatProvider } from '../tasks/task-types';
 import type { CronEventEmit, CronExecutor } from '../cron/cron-executor';
 import type { CronStore } from '../cron/cron-store';

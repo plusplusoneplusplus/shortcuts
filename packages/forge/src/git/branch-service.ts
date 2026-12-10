@@ -30,16 +30,12 @@ import type {
     NativeGitRepositoryStatus,
     NativeGitUpstreamConfig,
 } from '@plusplusoneplusplus/coc-native';
-import { execFileAsync } from '../utils/exec-utils';
-import { getLogger } from '../logger';
+import { execFileAsync } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import { getLogger } from '@plusplusoneplusplus/coc-workflow';
 import { createGitExecError, runGitViaWsl, translateWslArgs } from './exec';
 import { ensureGitSafeDirectoryAsync } from './safe-directory';
-import {
-    buildWslCommandArgs,
-    getWslExecutablePath,
-    resolveWorkspaceExecutionContext,
-} from '../utils/workspace-execution';
-import type { WslExecutionContext } from '../utils/workspace-execution';
+import { buildWslCommandArgs, getWslExecutablePath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
+import type { WslExecutionContext } from '@plusplusoneplusplus/coc-agent-sdk/platform';
 import {
     BranchStatus,
     GitRepositoryStatus,

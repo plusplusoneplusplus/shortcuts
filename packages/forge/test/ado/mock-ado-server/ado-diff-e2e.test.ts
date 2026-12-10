@@ -5,7 +5,7 @@ import type { GitPullRequestChange, GitPullRequestIteration } from 'azure-devops
 import { AdoPullRequestsAdapter } from '../../../src/ado/ado-pull-requests-adapter';
 import { AdoPullRequestsService, VersionControlChangeType } from '../../../src/ado/pull-requests-service';
 import { createPullRequestDiffProviderFromParams, parseFullDiffAsync } from '../../../src/diff';
-import { nullLogger, setLogger } from '../../../src/logger';
+import { nullLogger, setLogger } from '@plusplusoneplusplus/coc-workflow/logger';
 import { changesKey, fileKey, MockAdoServer } from './mock-ado-server';
 
 const PROJECT = 'mock-project';
