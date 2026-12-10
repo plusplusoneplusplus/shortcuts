@@ -2,11 +2,20 @@ import type { CopilotSession } from '@github/copilot-sdk';
 import { bareCocLlmToolName, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import { createRuntimeToolInventory, unavailableToolInventory, type RuntimeToolInventory } from './tool-inventory';
 
+/**
+ * How long to wait for the session's tool catalog. `initializeAndValidate` resolves only
+ * once every MCP server has connected or been given up on, and the Copilot runtime itself
+ * waits up to 60 s for that before the first model call. Waiting slightly longer than
+ * the runtime adds no latency to the turn, while a shorter cap reported the whole catalog
+ * as unavailable whenever an MCP server was slow to start (typically the first turns).
+ */
+export const COPILOT_TOOL_INVENTORY_TIMEOUT_MS = 65_000;
+
 /** Read the active session catalog, never the client-wide built-in catalog or MCP configuration. */
 export async function captureCopilotToolInventory(
     session: CopilotSession,
     signal?: AbortSignal,
-    timeoutMs = 5000,
+    timeoutMs = COPILOT_TOOL_INVENTORY_TIMEOUT_MS,
 ): Promise<RuntimeToolInventory> {
     const rpc = session.rpc?.tools;
     if (!rpc?.initializeAndValidate || !rpc?.getCurrentMetadata || signal?.aborted) return unavailableToolInventory('copilot');

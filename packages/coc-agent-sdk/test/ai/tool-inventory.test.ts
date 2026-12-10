@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CopilotSession } from '@github/copilot-sdk';
-import { captureCopilotToolInventory } from '../../src/copilot-tool-inventory';
+import { captureCopilotToolInventory, COPILOT_TOOL_INVENTORY_TIMEOUT_MS } from '../../src/copilot-tool-inventory';
 import { createRuntimeToolInventory, TOOL_INVENTORY_MAX_TOOLS, type ToolInventoryDescriptor } from '../../src/tool-inventory';
 
 const categories = (['builtin', 'coc', 'mcp'] as const).map(source => ({ source, status: 'complete' as const }));
@@ -113,6 +113,19 @@ describe('Copilot runtime discovery', () => {
             await vi.advanceTimersByTimeAsync(100);
             expect((await pending).tools).toEqual([]);
             expect(vi.getTimerCount()).toBe(0);
+        } finally { vi.useRealTimers(); }
+    });
+
+    it('waits out MCP startup as long as the runtime does before reporting unavailable', async () => {
+        vi.useFakeTimers();
+        try {
+            // A slow MCP server holds initializeAndValidate; Copilot itself waits up to 60 s.
+            const active = session([{ name: 'read', description: 'Read' }]);
+            active.rpc.tools.initializeAndValidate.mockReturnValue(new Promise(resolve => setTimeout(resolve, 59_000)));
+            const pending = captureCopilotToolInventory(active as unknown as CopilotSession);
+            await vi.advanceTimersByTimeAsync(59_000);
+            expect((await pending).tools.map(t => t.name)).toEqual(['read']);
+            expect(COPILOT_TOOL_INVENTORY_TIMEOUT_MS).toBeGreaterThan(60_000);
         } finally { vi.useRealTimers(); }
     });
 
