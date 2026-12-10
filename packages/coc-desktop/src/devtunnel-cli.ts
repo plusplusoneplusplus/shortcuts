@@ -36,7 +36,8 @@ export const DEVTUNNEL_EXE_POSIX = 'devtunnel';
 
 /**
  * The normalized DevTunnel failure taxonomy shared across AC-02/03/04. AC-02
- * produces the first five; AC-03 adds `url-timeout` and `unexpected-exit`.
+ * produces the first five; AC-03 adds `url-timeout` and `unexpected-exit`;
+ * the liveness probe adds `host-disconnected`.
  */
 export type DevTunnelErrorCategory =
     | 'cli-missing'
@@ -45,7 +46,8 @@ export type DevTunnelErrorCategory =
     | 'multiple-http-ports'
     | 'reconcile-failed'
     | 'url-timeout'
-    | 'unexpected-exit';
+    | 'unexpected-exit'
+    | 'host-disconnected';
 
 /** The captured result of one `devtunnel` invocation. */
 export interface DevTunnelCliResult {
@@ -260,6 +262,8 @@ export function defaultDevTunnelMessage(category: DevTunnelErrorCategory): strin
             return 'Timed out waiting for the tunnel public URL.';
         case 'unexpected-exit':
             return 'The dev tunnel host process exited unexpectedly.';
+        case 'host-disconnected':
+            return 'The dev tunnel host lost its connection to the Dev Tunnels service.';
     }
 }
 

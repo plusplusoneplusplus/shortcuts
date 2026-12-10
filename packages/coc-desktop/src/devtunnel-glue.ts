@@ -32,6 +32,7 @@ import {
     DevTunnelHostManager,
     DevTunnelHostState,
     parseDevTunnelCluster,
+    probeDevTunnelHostConnections,
 } from './devtunnel-host';
 import {
     ensureDevTunnelHttpBinding,
@@ -240,6 +241,7 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
                 ensureBinding: (o) => ensureDevTunnelHttpBinding(o),
                 resolveCliPath: () => resolveDevTunnelCliPath(),
                 spawn: defaultDevTunnelHostSpawner,
+                probeHostConnections: ({ cliPath, tunnelId }) => probeDevTunnelHostConnections(cliPath, tunnelId),
                 onStateChange: (state) => {
                     cacheCluster(state);
                     opts.rebuildMenu();
