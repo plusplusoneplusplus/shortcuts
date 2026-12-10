@@ -1569,6 +1569,41 @@ describe('FollowUpExecutor', () => {
         );
     });
 
+    it('records the per-turn reasoning effort on the conversation so a reopened composer restores it', async () => {
+        const proc = makeProcess({
+            id: 'proc-record-effort',
+            sdkSessionId: 'sess-record-effort',
+            metadata: { type: 'chat', provider: 'claude', model: 'claude-sonnet-4.6', reasoningEffort: 'low', afterEffortTier: 'low' },
+        });
+        await store.addProcess(proc);
+        sdkMocks.mockListModels.mockResolvedValue([
+            makeModelInfo('claude-sonnet-4.6', ['low', 'medium', 'high'], 'medium'),
+        ]);
+
+        const executor = makeExecutor(store);
+        await executor.executeFollowUp('proc-record-effort', 'msg', undefined, undefined, undefined, undefined, undefined, undefined, undefined, 'high');
+
+        const metadata = store.processes.get('proc-record-effort')?.metadata as any;
+        expect(metadata.reasoningEffort).toBe('high');
+        expect(metadata.afterEffortTier).toBe('low');
+    });
+
+    it('clears the recorded reasoning effort when the turn runs without one', async () => {
+        const proc = makeProcess({
+            id: 'proc-clear-effort',
+            sdkSessionId: 'sess-clear-effort',
+            metadata: { type: 'chat', provider: 'claude', model: 'haiku', reasoningEffort: 'high' },
+        });
+        await store.addProcess(proc);
+        sdkMocks.mockListModels.mockResolvedValue([makeModelInfo('haiku', [])]);
+
+        const executor = makeExecutor(store);
+        await executor.executeFollowUp('proc-clear-effort', 'msg');
+
+        const metadata = store.processes.get('proc-clear-effort')?.metadata as any;
+        expect(metadata.reasoningEffort).toBeUndefined();
+    });
+
     it('keeps model default reasoning effort when no per-turn effort is supplied', async () => {
         const proc = makeProcess({
             id: 'proc-claude-default-effort',

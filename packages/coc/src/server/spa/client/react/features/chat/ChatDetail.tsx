@@ -1212,14 +1212,18 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // Disable the effort picker when the model's capabilities explicitly report no reasoning support.
     const effortPickerDisabled = Boolean(chatEffectiveModelInfo && chatEffectiveModelInfo.capabilities?.supports.reasoningEffort === false);
 
-    // ── Effort initialisation from processDetails.config.reasoningEffort (§5.1) ──
-    // Fires once per task load when processDetails becomes available.
+    // ── Effort initialisation from the conversation's recorded effort (§5.1) ──
+    // Fires once per task load when processDetails becomes available. The
+    // process record keeps the latest turn's effort in `metadata.reasoningEffort`
+    // (follow-ups update it like `metadata.model`), so reopening a chat restores
+    // the effort the last turn ran with instead of resetting it.
     // `sessionModelInfo` is included so that if models load after processDetails,
     // the validation against supportedReasoningEfforts still runs.
     useEffect(() => {
         if (!processDetails || effortInitializedRef.current) return;
         effortInitializedRef.current = true;
-        const configEffort = (processDetails as any)?.config?.reasoningEffort as string | undefined;
+        const configEffort = ((processDetails as any)?.metadata?.reasoningEffort
+            ?? (processDetails as any)?.config?.reasoningEffort) as string | undefined;
         const supported = sessionModelInfo?.supportedReasoningEfforts;
         const capSupports = !sessionModelInfo || sessionModelInfo.capabilities?.supports.reasoningEffort !== false;
         const derived = deriveEffort(configEffort, supported, capSupports);

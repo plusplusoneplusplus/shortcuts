@@ -4343,6 +4343,27 @@ describe('ChatDetail — per-conversation after effort tier', () => {
 });
 
 
+// ── Follow-up effort restore (classic model + effort pill) ──
+//
+// Reopening a chat (switching away and back remounts ChatDetail) must restore
+// the effort the last turn ran with, recorded in `metadata.reasoningEffort`,
+// rather than resetting the pill to Auto.
+describe('ChatDetail — follow-up effort restore', () => {
+    it('restores the effort pill from the conversation metadata when the chat is reopened', async () => {
+        mockState.models = [{ id: 'model-x', name: 'Model X', tokenLimit: 1, enabled: true, supportedReasoningEfforts: ['low', 'medium', 'high'] }];
+        const task = makeTask({ status: 'completed', processId: 'proc-1' });
+        const proc = makeProcess({ metadata: { sessionId: 'sess-1', model: 'model-x', reasoningEffort: 'high' } });
+        setupStandardFetch(task, proc);
+
+        const first = render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+        await waitFor(() => expect(screen.getByTestId('effort-pill-selector').getAttribute('data-effort-value')).toBe('high'));
+        first.unmount();
+
+        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+        await waitFor(() => expect(screen.getByTestId('effort-pill-selector').getAttribute('data-effort-value')).toBe('high'));
+    });
+});
+
 // ============================================================================
 // Chat style — per-conversation follow-up selection
 // ============================================================================
