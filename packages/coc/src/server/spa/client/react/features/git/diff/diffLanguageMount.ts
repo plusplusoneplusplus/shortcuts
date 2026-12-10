@@ -17,7 +17,7 @@
  */
 
 import { explorerApi } from '../../repo-detail/explorer/explorerApi';
-import { getMonacoLanguage } from '../../../shared/file-viewer/monacoLanguage';
+import { getMonacoLanguage } from '@plusplusoneplusplus/monaco-kit';
 import type { LanguageDocumentView } from '../../language-servers/documentStore';
 import {
     registerLanguageProviders,

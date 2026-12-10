@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ContentSearchOverlayHost } from '../../../../src/server/spa/client/react/features/repo-detail/content-search/ContentSearchOverlayHost';
 import { resetContentSearchMemoryForTests } from '../../../../src/server/spa/client/react/features/repo-detail/content-search/contentSearchStateStore';
-import { focusedMonacoSelection, registerSelectionEditor } from '../../../../src/server/spa/client/react/shared/monaco/focusedSelection';
+import { focusedMonacoSelection, registerSelectionEditor } from '@plusplusoneplusplus/monaco-kit';
 
 const { searchContent, searchGroup } = vi.hoisted(() => ({
     searchContent: vi.fn(),

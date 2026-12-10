@@ -12,9 +12,9 @@ budget, feature flags, and coc-client integration.
   holds separately-loaded assets: Monaco workers, `pdf.worker.js`, and `canvas-vendor/`
   (`react.js`, `recharts.js`, `papaparse.js`, `tailwind.css`) — the library globals an
   extension canvas loads into its sandboxed iframe. Built by `scripts/build-client.mjs`;
-  `dist/` is gitignored. Monaco worker URLs come from
-  `explorer/monacoWorkerUrls.ts`; `test/server/monaco-worker-urls.test.ts` checks them
-  against the build's worker list and the router, because an unresolved asset URL
+  `dist/` is gitignored. Monaco worker entries and URLs come from
+  `@plusplusoneplusplus/monaco-kit/workers` (`MONACO_WORKERS`, `monacoWorkerUrl`);
+  `test/server/monaco-worker-urls.test.ts` checks them against the build and the router, because an unresolved asset URL
   silently returns the SPA page.
 
 ## Module layout
@@ -1101,7 +1101,7 @@ Ctrl/Cmd+O retain target-scoped ownership.
 
 Ctrl/Cmd+Shift+F opens the page-level tracked-content overlay from any desktop
 repo or repo-group sub-tab. The focused Git Monaco diff buffer seeds the query
-through `shared/monaco/focusedSelection`, which resolves the registered editor
+through monaco-kit's `focusedMonacoSelection`, which resolves the registered editor
 from DOM focus and reads its live model range only with Monaco text focus.
 Both diff sides register in `MonacoFileDiffViewer`, including right-panel hosts.
 Selected text stays literal and multiline: seeding disables regex, preserves
