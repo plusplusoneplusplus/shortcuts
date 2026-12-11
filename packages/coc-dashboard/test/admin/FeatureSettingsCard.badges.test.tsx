@@ -9,6 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import {
     TabFeatureSettingsCard,
+    describeFeatureDefault,
     resolveFeatureBadge,
 } from '../../src/react/admin/FeatureSettingsCard';
 import {
@@ -153,5 +154,43 @@ describe('FeatureSettingsCard badges', () => {
         for (const d of restartDefs) {
             expect(badgeLabelsForRow(d.ui!.testId), d.key).toContain('Restart');
         }
+    });
+});
+
+// ── default chip ──────────────────────────────────────────────────────────────
+
+describe('describeFeatureDefault', () => {
+    it('describes boolean defaults as on/off and selects by option label', () => {
+        expect(describeFeatureDefault(def('terminal.enabled'))).toBe(def('terminal.enabled').default === true ? 'on' : 'off');
+        const select = ADMIN_SETTING_DEFINITIONS.find(d => d.ui?.control?.type === 'select' && d.ui.control.options.some(o => o.value === d.default))!;
+        const options = (select.ui!.control as { options: readonly { value: string; label: string }[] }).options;
+        expect(describeFeatureDefault(select)).toBe(options.find(o => o.value === select.default)!.label);
+    });
+});
+
+describe('default chip', () => {
+    it('shows the built-in default only on rows whose value differs from it', () => {
+        const defs = featureCardDefs().filter(d => d.value.kind === 'boolean' && !d.ui?.dependsOn);
+        const [changed, unchanged] = defs;
+        const featureValues: Record<string, unknown> = {};
+        for (const d of featureCardDefs()) featureValues[d.key] = d.default;
+        featureValues[changed.key] = !changed.default;
+        render(
+            <TabFeatureSettingsCard
+                tab="features"
+                featureValues={featureValues as never}
+                setFeatureValues={vi.fn()}
+                dirty={false}
+                saving={false}
+                onSave={vi.fn()}
+                onCancel={vi.fn()}
+                sources={{}}
+                isDefaultValue={() => true}
+            />,
+        );
+        const rowOf = (testId: string) => screen.getByTestId(testId).closest('.ar-row')!;
+        expect(rowOf(changed.ui!.testId).querySelector('.ar-default-chip')?.textContent)
+            .toBe(`default: ${changed.default === true ? 'on' : 'off'}`);
+        expect(rowOf(unchanged.ui!.testId).querySelector('.ar-default-chip')).toBeNull();
     });
 });

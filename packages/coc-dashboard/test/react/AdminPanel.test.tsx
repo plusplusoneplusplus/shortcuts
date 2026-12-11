@@ -1533,7 +1533,7 @@ describe('AdminPanel', () => {
             expect((screen.getByTestId('toggle-teams-ai-answer-relay-enabled') as HTMLInputElement).checked).toBe(true);
             expect((screen.getByTestId('toggle-teams-message-reaction-enabled') as HTMLInputElement).checked).toBe(false);
             expect((screen.getByTestId('toggle-teams-ic3-own-commands-enabled') as HTMLInputElement).checked).toBe(false);
-            expect(card.textContent).toContain('Teams @coc <prompt> messages share one Ask conversation per Teams chat');
+            expect(card.textContent).toContain('Each Teams chat gets one Ask conversation');
             expect(screen.queryByTestId('select-teams-ic3-own-command-region')).toBeNull();
             expect(screen.getByLabelText('IC3 region')).toBeDefined();
             expect(screen.queryByTestId('select-teams-ic3-command-workspace')).toBeNull();

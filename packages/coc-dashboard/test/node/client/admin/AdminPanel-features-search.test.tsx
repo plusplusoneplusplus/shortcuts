@@ -359,7 +359,6 @@ describe('AdminPanel — Workspace Features search', () => {
                 expect(control.checked, def.key).toBe(def.default);
                 if (def.default === true) {
                     expect(control.closest('.ar-row')?.querySelector('.ar-badge'), def.key).toBeNull();
-                    expect(def.ui?.hint, def.key).toContain('Enabled by default.');
                 }
             }
             expect(screen.queryByTestId('toggle-sentinel-result-cards-enabled')).toBeNull();

@@ -279,7 +279,7 @@ Sidebar tabs are `.ar-nav-item` buttons grouped by user task: Configure (setting
 
 The `settings` section promotes `ai`, `chat`, `sentinel`, `appearance`, `editors`, `features`, `integrations`, `providers`, and `advanced` from `SETTINGS_SUBTABS` in `adminNavigation.ts`.
 
-**Placement rule.** Admin → Browser owns every browser-related control, including browser-specific UI toggles. Otherwise Appearance owns every UI-only control: presentation, layout, display, navigation and editor-UI preferences, plus feature toggles that only change interface behavior. Operational, auth, transport, security, AI-behavior and response-style settings stay on their domain tab, even when they surface in the UI; product module toggles (My Work, Terminal, PR tab, …) stay on Features. Notes and the panel Settings tab have no availability setting. Every control renders on exactly one page.
+**Placement rule.** Admin → Browser owns every browser-related control, including browser-specific UI toggles. Otherwise Appearance owns every UI-only control: presentation, layout, display, navigation and editor-UI preferences, plus feature toggles that only change interface behavior. Operational, auth, transport, security, AI-behavior and response-style settings stay on their domain tab, even when they surface in the UI; product module toggles (My Work, Terminal, PR tab, …) stay on Features. Notes and the panel Settings tab have no availability setting. Every control renders on exactly one page. A `ui.hint` says in plain words what the setting does and never states its default (a contract test rejects "enabled/disabled by default"); registry rows show a `default: on/off` chip (`describeFeatureDefault`) while the value differs from the default.
 
 ### Settings search
 
