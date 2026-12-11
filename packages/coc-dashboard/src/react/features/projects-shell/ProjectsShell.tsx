@@ -17,7 +17,6 @@ import { useRepos } from '../../contexts/ReposContext';
 import { isRemoteRepo } from '../../repos/repoGrouping';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { applyRuntimeConfigPatch } from '../../utils/config';
-import { useQuickSwitcherEnabled } from '../../hooks/feature-flags/useQuickSwitcherEnabled';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { ProjectSidebar } from './ProjectSidebar';
 import { NewProjectDialog } from './ProjectDialogs';
@@ -25,6 +24,7 @@ import { ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, useInbox } from './InboxView';
 import { ScheduledView } from './ScheduledView';
+import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats } from './useProjectChats';
 import {
@@ -63,7 +63,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { state } = useApp();
     const { repos, remoteGroupWorkspaces } = useRepos();
     const route = useShellRoute();
-    const quickSwitcher = useQuickSwitcherEnabled();
     const [newProjectOpen, setNewProjectOpen] = useState(false);
     const [switchError, setSwitchError] = useState<string | null>(null);
     const { isMobile } = useBreakpoint();
@@ -102,10 +101,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const inbox = useInbox();
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
 
-    const openSearch = useCallback(() => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
-    }, []);
-
     const classicLook = useCallback(async () => {
         setSwitchError(null);
         try {
@@ -120,6 +115,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         main = <InboxView items={inbox} projects={allProjects} />;
     } else if (route.kind === 'artifacts') {
         main = <ArtifactsView sources={localSources} />;
+    } else if (route.kind === 'search') {
+        main = <SearchView projects={allProjects} />;
     } else if (route.kind === 'scheduled') {
         main = <ScheduledView sources={localSources} />;
     } else if (route.kind === 'projects') {
@@ -146,13 +143,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             pinned={pinned}
             onTogglePin={togglePin}
             onNewProject={() => setNewProjectOpen(true)}
-            onOpenSearch={quickSwitcher ? openSearch : undefined}
             onOpenSettings={onAdminOpen}
             onClassicLook={classicLook}
             className={isMobile ? 'w-[min(320px,85vw)] shadow-xl' : undefined}
         />
     );
-    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : project?.name ?? 'CoC';
+    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : project?.name ?? 'CoC';
 
     return (
         <div className="flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]" data-testid="projects-shell">

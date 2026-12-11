@@ -147,6 +147,7 @@ describe('routes', () => {
         expect(parseShellRoute('#projects')).toEqual({ kind: 'projects' });
         expect(parseShellRoute('#artifacts')).toEqual({ kind: 'artifacts' });
         expect(parseShellRoute('#scheduled')).toEqual({ kind: 'scheduled' });
+        expect(parseShellRoute('#search')).toEqual({ kind: 'search' });
         expect(parseShellRoute(NEW_GLOBAL_CHAT_HASH)).toEqual({ kind: 'new-chat', selectionId: 'global-workspace-00' });
         expect(parseShellRoute('')).toEqual({ kind: 'home' });
         expect(parseShellRoute('#admin')).toEqual({ kind: 'home' });

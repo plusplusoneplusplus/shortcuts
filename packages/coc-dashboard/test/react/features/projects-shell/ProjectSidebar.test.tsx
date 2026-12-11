@@ -31,7 +31,6 @@ function renderSidebar(overrides: Partial<Parameters<typeof ProjectSidebar>[0]> 
         pinned: [] as string[],
         onTogglePin: vi.fn(),
         onNewProject: vi.fn(),
-        onOpenSearch: vi.fn(),
         onOpenSettings: vi.fn(),
         onClassicLook: vi.fn(),
         ...overrides,
@@ -75,19 +74,17 @@ describe('ProjectSidebar', () => {
 
     it('wires new project, search, settings and classic look', () => {
         const props = renderSidebar();
+        expect(screen.getByTestId('projects-search').getAttribute('href')).toBe('#search');
         fireEvent.click(screen.getByTestId('projects-new-project'));
-        fireEvent.click(screen.getByTestId('projects-search'));
         fireEvent.click(screen.getByTestId('projects-settings'));
         fireEvent.click(screen.getByTestId('projects-classic-look'));
         expect(props.onNewProject).toHaveBeenCalledOnce();
-        expect(props.onOpenSearch).toHaveBeenCalledOnce();
         expect(props.onOpenSettings).toHaveBeenCalledOnce();
         expect(props.onClassicLook).toHaveBeenCalledOnce();
     });
 
-    it('hides search without the switcher and offers a first project when there are none', () => {
-        renderSidebar({ onOpenSearch: undefined, recents: [], projectSections: [{ label: 'Local', remote: false, projects: [] }], repos: [] });
-        expect(screen.queryByTestId('projects-search')).toBeNull();
+    it('offers a first project when there are none', () => {
+        renderSidebar({ recents: [], projectSections: [{ label: 'Local', remote: false, projects: [] }], repos: [] });
         expect(screen.getByText('Create your first project')).toBeTruthy();
         expect(screen.getByText('No chats yet.')).toBeTruthy();
         expect(screen.queryByTestId('projects-repos-toggle')).toBeNull();

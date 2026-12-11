@@ -180,8 +180,9 @@ off by default) makes `App` render `features/projects-shell/ProjectsShell`
 instead of TopBar, Router and GlobalStatusDock; BottomNav and MobileScopeBar are
 hidden. It is laid out like the Claude app and is UI only:
 
-- Sidebar (`ProjectSidebar`): New chat, Search (only with `features.quickSwitcher`),
-  Projects (`#projects` card grid), Artifacts (`#artifacts`: every local
+- Sidebar (`ProjectSidebar`): New chat, Search (`#search`: chats whose title or
+  opening prompt match, from `processes.summaries`, then full-text
+  `processes.search` hits with snippets; one row per chat), Projects (`#projects` card grid), Artifacts (`#artifacts`: every local
   project's and global chat's artifacts, searchable, opened in `CanvasPanel`
   beside the list), Scheduled (`#scheduled`: the same sources' schedules, active
   first by next run, with Run now and Pause/Resume), Inbox; then Pinned (projects and global chats pinned from

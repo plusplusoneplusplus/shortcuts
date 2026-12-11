@@ -16,6 +16,7 @@ import {
     NEW_GLOBAL_CHAT_HASH,
     PROJECTS_HASH,
     SCHEDULED_HASH,
+    SEARCH_HASH,
     chatHash,
     pinKey,
     projectHash,
@@ -43,8 +44,6 @@ export interface ProjectSidebarProps {
     pinned: string[];
     onTogglePin: (key: string) => void;
     onNewProject: () => void;
-    /** Opens the Ctrl/Cmd+K switcher; omitted when that flag is off. */
-    onOpenSearch?: () => void;
     onOpenSettings: () => void;
     onClassicLook: () => void;
     /** Overrides the column width (the phone drawer passes its own). */
@@ -100,7 +99,7 @@ function readReposOpen(): boolean {
 
 export function ProjectSidebar({
     projectSections, repos, recents, route, activeSelectionId, inboxCount, pinned, onTogglePin,
-    onNewProject, onOpenSearch, onOpenSettings, onClassicLook, className,
+    onNewProject, onOpenSettings, onClassicLook, className,
 }: ProjectSidebarProps) {
     const [reposOpen, setReposOpen] = useState(readReposOpen);
     const [recentsOpen, setRecentsOpen] = useState(true);
@@ -127,12 +126,9 @@ export function ProjectSidebar({
                 <a href={NEW_GLOBAL_CHAT_HASH} data-testid="projects-new-chat" className={cn(ROW, newGlobal && ACTIVE)}>
                     <Icon name="new" /><span>New chat</span>
                 </a>
-                {onOpenSearch && (
-                    <button type="button" onClick={onOpenSearch} data-testid="projects-search" className={ROW}>
-                        <Icon name="search" /><span className="flex-1">Search</span>
-                        <kbd className="text-[11px] font-normal text-[#8a8a8a]">Ctrl K</kbd>
-                    </button>
-                )}
+                <a href={SEARCH_HASH} data-testid="projects-search" className={cn(ROW, route.kind === 'search' && ACTIVE)}>
+                    <Icon name="search" /><span>Search</span>
+                </a>
                 <a href={PROJECTS_HASH} data-testid="projects-all" className={cn(ROW, route.kind === 'projects' && ACTIVE)}>
                     <Icon name="projects" /><span>Projects</span>
                 </a>
