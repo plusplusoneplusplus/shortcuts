@@ -211,7 +211,11 @@ those suites depend on the config module.
 In a repo-group chat, `#` opens `RepoMentionMenu` (`useRepoMentions`, trigger
 `getRepoMentionContext`). `useRepoMentionEntries` lists the group's members, then
 the repos of every online remote CoC server from `ReposContext`, one "Remote ·
-<server>" section per server. Remote rows are offered only when the group is
+<server>" section per server. Remote rows are ranked: repos picked most recently
+first (localStorage `coc.repoMention.recent.v1`, keyed by remote clone key, recorded in
+`useRepoMentions.selectMember`; `hooks/repoMentionRecents.ts`), then repos sharing a
+normalized git remote URL with a group member, then repos with a member's name, then
+A to Z. Sections are ordered by their best row. Remote rows are offered only when the group is
 local, because a remote group's turn resolves handles on that remote. Outside a
 group chat, `#` is ordinary text.
 
