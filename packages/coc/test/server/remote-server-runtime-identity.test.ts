@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkRemoteServerHealth } from '../../src/server/servers/remote-server-health';
 import { RemoteServerRuntimeService } from '../../src/server/servers/remote-server-runtime-service';
 import { RemoteServerStore } from '../../src/server/servers/remote-server-store';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 vi.mock('../../src/server/servers/remote-server-health', () => ({
     checkRemoteServerHealth: vi.fn(), requestRemoteServerRestart: vi.fn(),
@@ -19,7 +20,7 @@ afterEach(() => {
 function setup(kind: 'ssh' | 'devtunnel' | 'url', onRuntimeObserved?: (serverId: string) => void) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-identity-'));
     dataDirs.push(dir);
-    const store = new RemoteServerStore(dir);
+    const store = new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase(), dir);
     const server = store.create(kind === 'ssh'
         ? { kind, label: 'Remote', host: 'remote', localPort: 51000 }
         : kind === 'devtunnel' ? { kind, label: 'Remote', tunnelId: 'tunnel' }

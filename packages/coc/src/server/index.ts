@@ -873,7 +873,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler);
     const { outputPruner, staleDetector } = cleanupInfra;
     const notesGitTimerManager = new NotesGitTimerManager();
-    const remoteServerStore = new RemoteServerStore(dataDir);
+    const remoteServerStore = new RemoteServerStore(store.getDatabase(), dataDir);
     const remoteServerConnector = new DevTunnelConnector();
     const remoteServerSshConnector = new SshConnector();
 

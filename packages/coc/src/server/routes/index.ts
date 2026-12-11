@@ -916,7 +916,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         prepareTaskForEnqueue: prepareEnqueueTask,
     });
     const remoteServerRuntime = registerRemoteServerRoutes(routes, {
-        store: opts.remoteServerStore ?? new RemoteServerStore(dataDir),
+        store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase(), dataDir),
         connector: opts.remoteServerConnector ?? new DevTunnelConnector(),
         sshConnector: opts.remoteServerSshConnector,
         getLocalBaseUrl: opts.getLocalBaseUrl,

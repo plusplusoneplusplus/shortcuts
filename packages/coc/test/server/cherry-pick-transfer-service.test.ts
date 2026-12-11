@@ -8,6 +8,7 @@ import { CherryPickTransferService, TransferHttpError } from '../../src/server/s
 import { DevTunnelConnector } from '../../src/server/servers/devtunnel-connector';
 import { RemoteServerRuntimeService } from '../../src/server/servers/remote-server-runtime-service';
 import { RemoteServerStore } from '../../src/server/servers/remote-server-store';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 interface StartedServer {
     server: http.Server;
@@ -98,7 +99,7 @@ describe('CherryPickTransferService', () => {
         getLocalBaseUrl?: () => string | undefined;
         clientFactory?: (baseUrl: string, timeoutMs: number) => any;
     }): { store: RemoteServerStore; service: CherryPickTransferService } {
-        const store = new RemoteServerStore(dataDir);
+        const store = new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase(), dataDir);
         const runtime = new RemoteServerRuntimeService({
             store,
             connector: new DevTunnelConnector(),

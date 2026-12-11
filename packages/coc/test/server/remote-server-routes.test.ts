@@ -10,6 +10,7 @@ import { DevTunnelConnector, type DevTunnelChildProcess } from '../../src/server
 import { SshConnector } from '../../src/server/servers/ssh-connector';
 import { registerRemoteServerRoutes } from '../../src/server/servers/remote-server-routes';
 import { RemoteServerStore } from '../../src/server/servers/remote-server-store';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server';
 
 class FakeChild extends EventEmitter implements DevTunnelChildProcess {
@@ -96,7 +97,7 @@ describe('remote server routes', () => {
         const routes: Route[] = [];
         let localBaseUrl: string | undefined;
         registerRemoteServerRoutes(routes, {
-            store: new RemoteServerStore(dataDir),
+            store: new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase(), dataDir),
             connector,
             sshConnector,
             getLocalBaseUrl: () => localBaseUrl,
@@ -522,7 +523,7 @@ describe('remote server routes', () => {
                 },
             });
             registerRemoteServerRoutes(routes, {
-                store: new RemoteServerStore(dataDir),
+                store: new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase(), dataDir),
                 connector: new DevTunnelConnector(),
                 getLocalBaseUrl: () => localBaseUrl,
                 requestTimeoutMs: 2_000,
@@ -828,6 +829,11 @@ describe('remote server routes', () => {
     });
 });
 
+/** A pre-SQLite `remote-servers.json`, which the server imports on startup. */
+function writeLegacyRegistry(dir: string, servers: unknown[]): void {
+    fs.writeFileSync(path.join(dir, 'remote-servers.json'), JSON.stringify(servers), 'utf8');
+}
+
 describe('createExecutionServer remote server lifecycle', () => {
     let dataDir: string;
 
@@ -841,8 +847,7 @@ describe('createExecutionServer remote server lifecycle', () => {
     });
 
     it('autoconnects configured DevTunnel entries and disposes connectors on close', async () => {
-        const store = new RemoteServerStore(dataDir);
-        store.create({ kind: 'devtunnel', label: 'VM', tunnelId: 'my-remote-coc' });
+        writeLegacyRegistry(dataDir, [{ id: 'vm', kind: 'devtunnel', label: 'VM', tunnelId: 'my-remote-coc' }]);
         const connectSpy = vi.spyOn(DevTunnelConnector.prototype, 'connectConfigured').mockResolvedValue([]);
         const disposeSpy = vi.spyOn(DevTunnelConnector.prototype, 'dispose').mockImplementation(() => {});
 
@@ -862,8 +867,7 @@ describe('createExecutionServer remote server lifecycle', () => {
     });
 
     it('autoconnects configured SSH entries and disposes SshConnector on close', async () => {
-        const store = new RemoteServerStore(dataDir);
-        store.create({ kind: 'ssh', label: 'My SSH Box', host: 'ubuntu-arm', localPort: 4000 });
+        writeLegacyRegistry(dataDir, [{ id: 'box', kind: 'ssh', label: 'My SSH Box', host: 'ubuntu-arm', localPort: 4000 }]);
         const connectSpy = vi.spyOn(SshConnector.prototype, 'connectConfigured').mockResolvedValue([]);
         const disposeSpy = vi.spyOn(SshConnector.prototype, 'dispose').mockImplementation(() => {});
 

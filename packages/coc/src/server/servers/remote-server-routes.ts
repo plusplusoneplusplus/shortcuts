@@ -251,8 +251,4 @@ export function registerRemoteServerRoutes(
     return runtime;
 }
 
-export function createRemoteServerStore(dataDir: string): RemoteServerStore {
-    return new RemoteServerStore(dataDir);
-}
-
 export type { RemoteServerCreateInput };

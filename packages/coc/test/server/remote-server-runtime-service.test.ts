@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DevTunnelConnector, type DevTunnelChildProcess } from '../../src/server/servers/devtunnel-connector';
 import { RemoteServerActionError, RemoteServerRuntimeService } from '../../src/server/servers/remote-server-runtime-service';
 import { RemoteServerStore } from '../../src/server/servers/remote-server-store';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { SshConnector } from '../../src/server/servers/ssh-connector';
 
 class FakeChild extends EventEmitter implements DevTunnelChildProcess {
@@ -96,7 +97,7 @@ describe('RemoteServerRuntimeService', () => {
         service: RemoteServerRuntimeService;
         connector: DevTunnelConnector;
     } {
-        const store = new RemoteServerStore(dataDir);
+        const store = new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase(), dataDir);
         const connector = options?.connector ?? new DevTunnelConnector();
         const service = new RemoteServerRuntimeService({
             store,

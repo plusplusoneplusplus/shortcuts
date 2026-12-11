@@ -1,19 +1,24 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { RemoteServerStore } from '../../src/server/servers/remote-server-store';
 
 describe('RemoteServerStore', () => {
     let dataDir: string;
+    let db: SqliteProcessStore;
     let store: RemoteServerStore;
+    const legacyFile = () => path.join(dataDir, 'remote-servers.json');
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-server-store-'));
-        store = new RemoteServerStore(dataDir);
+        db = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+        store = new RemoteServerStore(db.getDatabase(), dataDir);
     });
 
     afterEach(() => {
+        db.close();
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
@@ -72,16 +77,50 @@ describe('RemoteServerStore', () => {
         expect(() => store.create({ kind: 'ssh', label: 'Bad', host: 'myhost', localPort: 0 })).toThrow(/localPort/);
         expect(() => store.create({ kind: 'ssh', label: 'Bad', host: 'myhost', localPort: 65536 })).toThrow(/localPort/);
         expect(() => store.create({ kind: 'ssh', label: 'Bad', host: 'myhost', localPort: 1.5 })).toThrow(/localPort/);
-    });    it('persists the registry under the global data directory', () => {
+    });    it('persists entries in the database across store instances', () => {
         const created = store.create({ kind: 'url', label: 'A', url: 'http://a.example.com' });
-        const reloaded = new RemoteServerStore(dataDir);
-        expect(reloaded.list()[0]).toEqual(created);
-        expect(fs.existsSync(path.join(dataDir, 'remote-servers.json'))).toBe(true);
+        const ssh = store.create({ kind: 'ssh', label: 'Arm Box', host: 'ubuntu-arm', localPort: 4000 });
+        const reloaded = new RemoteServerStore(db.getDatabase(), dataDir);
+        expect(reloaded.list()).toEqual([created, ssh]);
+        expect(reloaded.get(ssh.id)).toEqual(ssh);
+        expect(fs.existsSync(legacyFile())).toBe(false);
     });
 
-    it('persists SSH entries across store reloads', () => {
-        const created = store.create({ kind: 'ssh', label: 'Arm Box', host: 'ubuntu-arm', localPort: 4000 });
-        const reloaded = new RemoteServerStore(dataDir);
-        expect(reloaded.list()[0]).toEqual(created);
+    it('lists entries oldest first', () => {
+        const now = vi.spyOn(Date, 'now');
+        now.mockReturnValue(2000);
+        const newer = store.create({ kind: 'url', label: 'Newer', url: 'http://b.example.com' });
+        now.mockReturnValue(1000);
+        const older = store.create({ kind: 'url', label: 'Older', url: 'http://a.example.com' });
+        now.mockRestore();
+        expect(store.list().map(s => s.id)).toEqual([older.id, newer.id]);
+    });
+
+    it('throws when updating an unknown entry and returns undefined when removing one', () => {
+        expect(() => store.update('missing', { label: 'X' })).toThrow(/not found/);
+        expect(store.remove('missing')).toBeUndefined();
+    });
+
+    it('imports a legacy remote-servers.json once, drops invalid entries, and deletes the file', () => {
+        fs.writeFileSync(legacyFile(), JSON.stringify([
+            { id: 'a', kind: 'url', label: 'A', url: 'http://a.example.com/', addedAt: 1, updatedAt: 2 },
+            { id: 'b', kind: 'ssh', label: 'B', host: 'box', localPort: 4000, addedAt: 3, updatedAt: 3 },
+            { id: 'bad-url', kind: 'url', label: 'Bad', url: 'ftp://nope' },
+            { id: 'unknown-kind', kind: 'carrier-pigeon', label: 'C' },
+            'not an object',
+        ]));
+        const fresh = new RemoteServerStore(db.getDatabase(), dataDir);
+        expect(fresh.list()).toEqual([
+            { id: 'a', kind: 'url', label: 'A', url: 'http://a.example.com', addedAt: 1, updatedAt: 2 },
+            { id: 'b', kind: 'ssh', label: 'B', host: 'box', localPort: 4000, addedAt: 3, updatedAt: 3 },
+        ]);
+        expect(fs.existsSync(legacyFile())).toBe(false);
+    });
+
+    it('leaves an unreadable legacy file in place', () => {
+        fs.writeFileSync(legacyFile(), '{ not json');
+        const fresh = new RemoteServerStore(db.getDatabase(), dataDir);
+        expect(fresh.list()).toEqual([]);
+        expect(fs.existsSync(legacyFile())).toBe(true);
     });
 });

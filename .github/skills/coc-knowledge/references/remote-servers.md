@@ -51,8 +51,9 @@ print "owned by a different account or in use elsewhere" and exit `2`.
 
 The Servers view is enabled by default through `servers.enabled` and supports two remote
 server kinds: **Direct URL** (a fixed `http(s)://` CoC server URL) and **DevTunnel ID** (a
-tunnel ID CoC connects to locally). Entries persist in the global registry
-`~/.coc/remote-servers.json`:
+tunnel ID CoC connects to locally). Entries persist machine-wide in the `remote-servers`
+collection of the SQLite `documents` table (`servers/remote-server-store.ts`), listed oldest
+first; a legacy `~/.coc/remote-servers.json` is imported once and deleted. Each record:
 
 ```json
 {
