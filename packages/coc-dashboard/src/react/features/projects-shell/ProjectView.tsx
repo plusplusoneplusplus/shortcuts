@@ -20,6 +20,8 @@ import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getRepoGroup, type RepoGroupMember } from '../../repos/repoGroupService';
 import { cn } from '../../ui';
+import { CanvasPanel } from '../canvas/CanvasPanel';
+import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
 import { AttachDialog } from './ProjectDialogs';
 import { ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
 import { detachFromProject } from './projectActions';
@@ -301,14 +303,19 @@ function ThreadGroups({ items, taskId, onOpen }: { items: ThreadItem[]; taskId: 
 function SidePanel({ scope, chats, taskId, choices, onClose }: { scope: ChatScope; chats: ShellChat[]; taskId: string | null; choices: ProjectChoice[]; onClose: () => void }) {
     const [tab, setTab] = useState<'threads' | 'context'>('threads');
     const [openId, setOpenId] = useState<string | null>(null);
-    useEffect(() => { setOpenId(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
+    const [openArtifact, setOpenArtifact] = useState<{ id: string; title: string } | null>(null);
+    useEffect(() => { setOpenId(null); setOpenArtifact(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
     const items = panelThreads(chats, scope, taskId);
     const open = openId ? items.find(i => i.id === openId) ?? null : null;
     const selection = scopeSelection(scope);
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
+    // Artifacts: every one in a local project, or the ones this global chat saved. Remote projects skip the strip.
+    const artifactWorkspace = baseUrl ? null : scope.kind === 'project' ? scope.project.workspaceId : taskId ? GLOBAL_WORKSPACE_ID : null;
+    const refreshKey = items.map(i => `${i.id}:${i.state}:${i.activityAt ?? ''}`).join('|');
+    const artifacts = useArtifacts(artifactWorkspace, scope.kind === 'global' ? taskId ?? undefined : undefined, refreshKey) ?? [];
 
     const tabButton = (id: 'threads' | 'context', label: string) => (
-        <button type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setOpenId(null); }} data-testid={`projects-panel-tab-${id}`}
+        <button type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setOpenId(null); setOpenArtifact(null); }} data-testid={`projects-panel-tab-${id}`}
             className={cn('rounded-md px-2.5 py-1 text-[12.5px]', tab === id ? 'bg-[#e4e4e4] font-semibold dark:bg-[#37373d]' : 'text-[#616161] hover:bg-[#ececec] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]')}>
             {label}
         </button>
@@ -316,7 +323,7 @@ function SidePanel({ scope, chats, taskId, choices, onClose }: { scope: ChatScop
 
     return (
         <aside aria-label="Threads and context" data-testid="projects-side-panel"
-            className={cn('hidden flex-none flex-col border-l border-[#e0e0e0] bg-[#fafafa] lg:flex dark:border-[#2b2b2b] dark:bg-[#1b1b1b]', open ? 'w-[min(560px,45vw)]' : 'w-[320px]')}>
+            className={cn('hidden flex-none flex-col border-l border-[#e0e0e0] bg-[#fafafa] lg:flex dark:border-[#2b2b2b] dark:bg-[#1b1b1b]', open || openArtifact ? 'w-[min(560px,45vw)]' : 'w-[320px]')}>
             <div className="flex h-11 flex-none items-center gap-1 border-b border-[#e0e0e0] px-2 dark:border-[#2b2b2b]" role="tablist">
                 {tabButton('threads', 'Threads')}
                 {tabButton('context', 'Context')}
@@ -337,7 +344,20 @@ function SidePanel({ scope, chats, taskId, choices, onClose }: { scope: ChatScop
                     </div>
                 </div>
             )}
-            {tab === 'threads' && !open && (
+            {tab === 'threads' && openArtifact && artifactWorkspace && (
+                <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-artifact">
+                    <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
+                        <button type="button" onClick={() => setOpenArtifact(null)} aria-label="Back to threads" data-testid="projects-panel-back"
+                            className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
+                        <span className="min-w-0 flex-1 truncate font-medium">{openArtifact.title}</span>
+                    </div>
+                    <div className="flex min-h-0 flex-1 flex-col">
+                        <CanvasPanel key={`${artifactWorkspace}|${openArtifact.id}`} workspaceId={artifactWorkspace} routingRef={null} canvasId={openArtifact.id} liveEvent={null} />
+                    </div>
+                </div>
+            )}
+            {tab === 'threads' && !open && !openArtifact && <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: a.id, title: a.title || 'Untitled' })} />}
+            {tab === 'threads' && !open && !openArtifact && (
                 items.length === 0
                     ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">
                         {scope.kind === 'global' ? 'This chat has not started any threads.' : 'No threads in this project yet.'}

@@ -191,8 +191,10 @@ hidden. It is laid out like the Claude app and is UI only:
   (`projectActions.ts`).
 - Main area (`ProjectView`): the open chat (`ChatDetail`), or a landing page with
   a project chip ("No project" or a project; changing it re-targets the draft),
-  recent project chats and `NewChatArea`. The right panel has Threads (search,
-  grouped by state; a thread opens inside the panel with "Open in main") and
+  recent project chats and `NewChatArea`. The right panel has Threads (an
+  Artifacts strip from `artifacts.list`: the whole local project, or the open
+  global chat's own; a card opens `CanvasPanel` in the panel. Then search and
+  state groups; a thread opens inside the panel with "Open in main") and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
   `processes.move`). For a global chat, Threads lists only the sessions it
   started (`parentProcessId`).
