@@ -20,10 +20,10 @@ import {
     normalizeMapReduceReduceInstructions,
     normalizeMapReduceReduceStep,
 } from './map-reduce-plan-validation';
-import type { FileRunStoreBaseOptions, ItemRunPolicy, RunArtifact } from '../shared/file-run-store-base';
-import { allItemsTerminal, FileRunStoreBase, findFailedItem, hasRunningItem } from '../shared/file-run-store-base';
+import type { RunStoreBaseOptions, ItemRunPolicy } from '../shared/run-store-base';
+import { allItemsTerminal, RunStoreBase, findFailedItem, hasRunningItem } from '../shared/run-store-base';
 
-export type FileMapReduceRunStoreOptions = FileRunStoreBaseOptions<MapReduceRun>;
+export type MapReduceRunStoreOptions = RunStoreBaseOptions<MapReduceRun>;
 
 function emptyStatusCounts(): Record<MapReduceItemStatus, number> {
     return Object.fromEntries(MAP_REDUCE_ITEM_STATUSES.map(status => [status, 0])) as Record<MapReduceItemStatus, number>;
@@ -80,20 +80,11 @@ const mapReduceItemPolicy: ItemRunPolicy<MapReduceRun, MapReduceItem> = {
             : undefined,
 };
 
-export class FileMapReduceRunStore extends FileRunStoreBase<MapReduceRun, MapReduceRunSummary, MapReduceItem> {
+export class MapReduceRunStore extends RunStoreBase<MapReduceRun, MapReduceRunSummary, MapReduceItem> {
     protected readonly runIdPrefix = 'map-reduce';
     protected readonly subsystemLabel = 'Map Reduce';
     protected readonly runsSubdir = 'map-reduce-runs';
     protected readonly policy = mapReduceItemPolicy;
-
-    protected artifacts(run: MapReduceRun): RunArtifact[] {
-        const { items, reduceStep, ...metadata } = run;
-        return [
-            { file: 'run.json', data: metadata },
-            { file: 'items.json', data: items },
-            { file: 'reduce-step.json', data: reduceStep },
-        ];
-    }
 
     protected summarize(run: MapReduceRun): MapReduceRunSummary {
         const counts = emptyStatusCounts();
@@ -156,16 +147,17 @@ export class FileMapReduceRunStore extends FileRunStoreBase<MapReduceRun, MapRed
         });
     }
 
-    async getRun(workspaceId: string, runId: string): Promise<MapReduceRun | undefined> {
-        const metadata = await this.readJSONIfExists<MapReduceRunMetadata>(this.runPath(workspaceId, runId));
+    /** Read a pre-SQLite run directory (`run.json` plus its item files). */
+    protected async readLegacyRun(workspaceId: string, runId: string): Promise<MapReduceRun | undefined> {
+        const metadata = await this.readJSONIfExists<MapReduceRunMetadata>(this.legacyArtifactPath(workspaceId, runId, 'run.json'));
         if (!metadata) {
             return undefined;
         }
         if (metadata.workspaceId !== workspaceId || metadata.runId !== runId) {
             throw new Error(`Map Reduce run metadata mismatch for ${runId}`);
         }
-        const rawItems = await this.readJSONIfExists<unknown>(this.artifactPath(workspaceId, runId, 'items.json'));
-        const rawReduceStep = await this.readJSONIfExists<unknown>(this.artifactPath(workspaceId, runId, 'reduce-step.json'));
+        const rawItems = await this.readJSONIfExists<unknown>(this.legacyArtifactPath(workspaceId, runId, 'items.json'));
+        const rawReduceStep = await this.readJSONIfExists<unknown>(this.legacyArtifactPath(workspaceId, runId, 'reduce-step.json'));
         const normalizedMetadata: MapReduceRunMetadata = {
             ...metadata,
             reduceInstructions: normalizeMapReduceReduceInstructions(metadata.reduceInstructions),

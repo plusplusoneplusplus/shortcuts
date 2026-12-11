@@ -1,6 +1,6 @@
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import type { FileForEachRunStore } from './for-each-run-store';
+import type { ForEachRunStore } from './for-each-run-store';
 import type { ClaimedForEachItem, ForEachItem, ForEachRun } from './types';
 import type { CancelRunChildTask, EnqueueRunChildTask } from '../shared/run-executor-base';
 import { buildChatChildTask, RunExecutorBase } from '../shared/run-executor-base';
@@ -9,7 +9,7 @@ export type EnqueueForEachChildTask = EnqueueRunChildTask;
 export type CancelForEachChildTask = CancelRunChildTask;
 
 export interface ForEachRunExecutorOptions {
-    store: FileForEachRunStore;
+    store: ForEachRunStore;
     enqueueChildTask: EnqueueForEachChildTask;
     cancelChildTask?: CancelForEachChildTask;
 }
@@ -78,7 +78,7 @@ function getForEachContext(task: QueuedTask): { workspaceId: string; runId: stri
 
 export class ForEachRunExecutor extends RunExecutorBase<ForEachRun> {
     protected readonly logLabel = 'ForEach';
-    private readonly store: FileForEachRunStore;
+    private readonly store: ForEachRunStore;
 
     constructor(options: ForEachRunExecutorOptions) {
         super({ enqueueChildTask: options.enqueueChildTask, cancelChildTask: options.cancelChildTask });

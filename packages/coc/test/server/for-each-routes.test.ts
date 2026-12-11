@@ -6,12 +6,13 @@ import * as path from 'path';
 import type { Route } from '../../src/server/types';
 import { createRouter } from '../../src/server/shared/router';
 import { registerForEachRoutes } from '../../src/server/routes/for-each-routes';
-import { FileForEachRunStore } from '../../src/server/for-each/for-each-run-store';
+import { ForEachRunStore } from '../../src/server/for-each/for-each-run-store';
 import { ForEachRunExecutor } from '../../src/server/for-each/for-each-run-executor';
 import type { ForEachItem } from '../../src/server/for-each/types';
 import type { GenerateForEachItemPlanFn } from '../../src/server/for-each/for-each-plan-generator';
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 const WORKSPACE_ID = 'ws-routes-test';
 const GENERATED_ITEMS: ForEachItem[] = [
@@ -24,7 +25,7 @@ const GENERATED_ITEMS: ForEachItem[] = [
 ];
 
 let tmpDir: string;
-let store: FileForEachRunStore;
+let store: ForEachRunStore;
 let server: http.Server;
 let baseUrl: string;
 let forEachEnabled = false;
@@ -91,7 +92,7 @@ describe('For Each routes', () => {
     beforeEach(async () => {
         forEachEnabled = false;
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-for-each-routes-'));
-        store = new FileForEachRunStore({ dataDir: tmpDir });
+        store = new ForEachRunStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         generateItemPlan = vi.fn(async () => GENERATED_ITEMS);
         resolveDefaultProvider = undefined;
         enqueuedTasks = [];

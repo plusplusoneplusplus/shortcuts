@@ -3,8 +3,9 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { getRepoDataPath } from '@plusplusoneplusplus/forge';
-import { FileForEachRunStore } from '../../src/server/for-each/for-each-run-store';
+import { ForEachRunStore } from '../../src/server/for-each/for-each-run-store';
 import type { ForEachItem } from '../../src/server/for-each/types';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 const WORKSPACE_ID = 'ws-store-test';
 
@@ -27,10 +28,10 @@ async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
     }
 }
 
-describe('FileForEachRunStore', () => {
+describe('ForEachRunStore', () => {
     it('persists draft runs under repo-scoped for-each-runs storage', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileForEachRunStore({ dataDir });
+            const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const run = await store.createDraftRun({
                 workspaceId: WORKSPACE_ID,
                 originalRequest: 'Split this request',
@@ -44,12 +45,11 @@ describe('FileForEachRunStore', () => {
                 items: [item()],
             });
 
-            const runDir = path.join(getRepoDataPath(dataDir, WORKSPACE_ID, 'for-each-runs'), run.runId);
-            await expect(fs.stat(path.join(runDir, 'run.json'))).resolves.toBeDefined();
-            await expect(fs.stat(path.join(runDir, 'items.json'))).resolves.toBeDefined();
+            // Runs live in the SQLite documents table, not in run directories.
+            await expect(fs.stat(getRepoDataPath(dataDir, WORKSPACE_ID, 'for-each-runs'))).rejects.toMatchObject({ code: 'ENOENT' });
             await expect(fs.stat(getRepoDataPath(dataDir, WORKSPACE_ID, 'ralph-sessions'))).rejects.toMatchObject({ code: 'ENOENT' });
 
-            const restartedStore = new FileForEachRunStore({ dataDir });
+            const restartedStore = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const loaded = await restartedStore.getRun(WORKSPACE_ID, run.runId);
             expect(loaded).toMatchObject({
                 runId: run.runId,
@@ -66,9 +66,9 @@ describe('FileForEachRunStore', () => {
         });
     });
 
-    it('persists exactly the run and items artifacts and round-trips them', async () => {
+    it('imports a legacy run directory once, deletes it, and leaves unreadable runs in place', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileForEachRunStore({ dataDir });
+            const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const run = await store.createDraftRun({
                 workspaceId: WORKSPACE_ID,
                 originalRequest: 'Split this request',
@@ -79,20 +79,26 @@ describe('FileForEachRunStore', () => {
                 ],
             });
 
-            // The base store's artifact loop must write exactly two files for
-            // For Each: run.json + items.json (no reduce-step.json like Map Reduce).
-            const runDir = path.join(getRepoDataPath(dataDir, WORKSPACE_ID, 'for-each-runs'), run.runId);
-            const files = (await fs.readdir(runDir)).sort();
-            expect(files).toEqual(['items.json', 'run.json']);
+            await withTempDir(async (legacyDir) => {
+                const runsDir = getRepoDataPath(legacyDir, WORKSPACE_ID, 'for-each-runs');
+                const { items, ...metadata } = run;
+                await fs.mkdir(path.join(runsDir, run.runId), { recursive: true });
+                await fs.writeFile(path.join(runsDir, run.runId, 'run.json'), JSON.stringify(metadata));
+                await fs.writeFile(path.join(runsDir, run.runId, 'items.json'), JSON.stringify(items));
+                await fs.mkdir(path.join(runsDir, 'for-each-mismatch'));
+                await fs.writeFile(path.join(runsDir, 'for-each-mismatch', 'run.json'), JSON.stringify(metadata));
 
-            const reloaded = await new FileForEachRunStore({ dataDir }).getRun(WORKSPACE_ID, run.runId);
-            expect(reloaded).toEqual(run);
+                const legacyStore = new ForEachRunStore({ dataDir: legacyDir, db: sharedTestDatabase(legacyDir) });
+                expect(await legacyStore.getRun(WORKSPACE_ID, run.runId)).toEqual(run);
+                expect((await legacyStore.listRuns(WORKSPACE_ID)).map(summary => summary.runId)).toEqual([run.runId]);
+                expect(await fs.readdir(runsDir)).toEqual(['for-each-mismatch']);
+            });
         });
     });
 
     it('updates reviewed draft item plans and approves without child links', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileForEachRunStore({ dataDir });
+            const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const run = await store.createDraftRun({
                 workspaceId: WORKSPACE_ID,
                 originalRequest: 'Split this request',
@@ -126,7 +132,7 @@ describe('FileForEachRunStore', () => {
 
     it('lists run summaries with item status counts', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileForEachRunStore({ dataDir });
+            const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             await store.createDraftRun({
                 workspaceId: WORKSPACE_ID,
                 originalRequest: 'Split this request',
@@ -144,7 +150,7 @@ describe('FileForEachRunStore', () => {
 
     it('rejects invalid item plans', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileForEachRunStore({ dataDir });
+            const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             await expect(store.createDraftRun({
                 workspaceId: WORKSPACE_ID,
                 originalRequest: 'Split this request',
@@ -156,7 +162,7 @@ describe('FileForEachRunStore', () => {
 
     it('claims sequential items, records child links, and stops on failure', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileForEachRunStore({ dataDir });
+            const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const run = await store.createDraftRun({
                 workspaceId: WORKSPACE_ID,
                 originalRequest: 'Split this request',
@@ -189,7 +195,7 @@ describe('FileForEachRunStore', () => {
 
     it('supports retry, skip, and cancellation state transitions', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileForEachRunStore({ dataDir });
+            const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const run = await store.createDraftRun({
                 workspaceId: WORKSPACE_ID,
                 originalRequest: 'Split this request',
@@ -232,7 +238,7 @@ describe('FileForEachRunStore', () => {
     // refactor (concurrency=1, no output capture, no reduce phase) is proven to
     // preserve current behavior.
     describe('item state-machine pins', () => {
-        async function approvedRun(store: FileForEachRunStore, items: ForEachItem[]): Promise<string> {
+        async function approvedRun(store: ForEachRunStore, items: ForEachItem[]): Promise<string> {
             const run = await store.createDraftRun({
                 workspaceId: WORKSPACE_ID,
                 originalRequest: 'Split this request',
@@ -245,7 +251,7 @@ describe('FileForEachRunStore', () => {
 
         it('claims exactly one item at a time in order (concurrency 1)', async () => {
             await withTempDir(async (dataDir) => {
-                const store = new FileForEachRunStore({ dataDir });
+                const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
                 const runId = await approvedRun(store, [
                     item({ id: 'item-1', title: 'First' }),
                     item({ id: 'item-2', title: 'Second' }),
@@ -267,7 +273,7 @@ describe('FileForEachRunStore', () => {
 
         it('marks the run failed unconditionally when an item fails, and stays blocked', async () => {
             await withTempDir(async (dataDir) => {
-                const store = new FileForEachRunStore({ dataDir });
+                const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
                 const runId = await approvedRun(store, [
                     item({ id: 'item-1', title: 'First' }),
                     item({ id: 'item-2', title: 'Second' }),
@@ -285,7 +291,7 @@ describe('FileForEachRunStore', () => {
 
         it('retries a failed item back to running', async () => {
             await withTempDir(async (dataDir) => {
-                const store = new FileForEachRunStore({ dataDir });
+                const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
                 const runId = await approvedRun(store, [item()]);
                 await store.claimNextRunnableItem(WORKSPACE_ID, runId);
                 await store.linkRunningItemChild(WORKSPACE_ID, runId, 'item-1', 'task-1', 'queue_task-1');
@@ -300,7 +306,7 @@ describe('FileForEachRunStore', () => {
 
         it('collects the running child task id when cancelled mid-flight', async () => {
             await withTempDir(async (dataDir) => {
-                const store = new FileForEachRunStore({ dataDir });
+                const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
                 const runId = await approvedRun(store, [
                     item({ id: 'item-1', title: 'First' }),
                     item({ id: 'item-2', title: 'Second' }),

@@ -4,7 +4,7 @@ import { parseBody, sendJSON } from '../core/api-handler';
 import { APIError, badRequest, conflict, handleAPIError, notFound } from '../errors';
 import type { ChatProvider, ReasoningEffort } from '../tasks/task-types';
 import { parseAiSelection } from '../shared/ai-selection';
-import type { FileMapReduceRunStore } from '../map-reduce/map-reduce-run-store';
+import type { MapReduceRunStore } from '../map-reduce/map-reduce-run-store';
 import type { MapReduceRunExecutor } from '../map-reduce/map-reduce-run-executor';
 import type { MapReduceChildMode, MapReduceItem } from '../map-reduce/types';
 import { MAP_REDUCE_CHILD_MODES } from '../map-reduce/types';
@@ -13,7 +13,7 @@ import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-clie
 
 export interface MapReduceRouteContext {
     routes: Route[];
-    store: FileMapReduceRunStore;
+    store: MapReduceRunStore;
     getMapReduceEnabled: () => boolean;
     generatePlan: GenerateMapReducePlanFn;
     executor: MapReduceRunExecutor;
