@@ -50,7 +50,7 @@ export function createCanvasExtensionCallbacks(options: ConversationCallbackOpti
             emitDeliveryEvents(options.store, owner.processId, result.events);
             options.log(`[canvas-extension ${extensionKey}] session.send workspace=${owner.workspaceId} `
                 + `process=${owner.processId} message=${messageId}`);
-            return { messageId };
+            return { messageId, turnIndex: result.turnIndex, content };
         },
         async ephemeralQuery(owner, extensionKey, question) {
             const process = await readOwner(owner);

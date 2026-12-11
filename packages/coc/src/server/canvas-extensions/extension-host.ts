@@ -17,6 +17,7 @@ import type { CanvasMcpServerList } from './mcp-server-list';
 import type { CanvasToolMetadataResult } from './tool-metadata';
 import type { CanvasToolRequest, CanvasToolResult } from './tools';
 import { sessionWorkspacePath } from './session-workspace';
+import { SessionEventBridge, type SessionEventSource } from './session-events';
 
 const bundledRequire = createRequire(__filename);
 const loggedUnknownMethods = new Set<string>();
@@ -29,7 +30,9 @@ export interface CanvasExtensionHostOptions {
     dataDir: string;
     log: (message: string) => void;
     /** Bound by the registry to this extension's owning conversation. */
-    send: (prompt: string) => Promise<{ messageId: string }>;
+    send: (prompt: string) => Promise<CanvasExtensionDelivery>;
+    /** The owning conversation's live output, forwarded to the extension as session events. */
+    events?: SessionEventSource;
     ephemeralQuery: (question: string) => Promise<{ answer: string }>;
     runScript?: (request: OwnerToolScriptRequest, tools: readonly string[], signal: AbortSignal) => Promise<OwnerToolScriptOutcome>;
     /** Bound by the registry to the owning workspace's MCP configuration. */
@@ -40,6 +43,14 @@ export interface CanvasExtensionHostOptions {
     timeoutMs?: number;
     /** Startup cancellation terminates a child that has not declared its canvases yet. */
     signal?: AbortSignal;
+}
+
+export interface CanvasExtensionDelivery {
+    messageId: string;
+    /** Appended user-turn index, or -1 when the message waits behind a running turn. */
+    turnIndex: number;
+    /** The user-turn text as stored in the conversation. */
+    content: string;
 }
 
 export interface CanvasInstanceRequest {
@@ -63,6 +74,7 @@ export class CanvasExtensionHost {
     private scriptTools?: string[];
     private readonly scripts = new Map<string, AbortController>();
     private stopPromise?: Promise<void>;
+    private readonly events?: SessionEventBridge;
     private rejectReady!: (error: Error) => void;
     private resolveReady!: (declarations: CanvasDeclaration[]) => void;
     private readonly ready = new Promise<CanvasDeclaration[]>((resolve, reject) => {
@@ -125,8 +137,17 @@ export class CanvasExtensionHost {
             this.fail(new Error('Canvas extension connection closed'));
             void this.dispose();
         });
-        this.connection.onRequest((method, params) => this.handleRequest(method, params));
+        this.connection.onRequest((method, params, token) => {
+            const controller = new AbortController();
+            token.onCancellationRequested(() => controller.abort(new Error('Request cancelled')));
+            return this.handleRequest(method, params, controller.signal);
+        });
         this.connection.listen();
+        if (options.events) {
+            this.events = new SessionEventBridge(options.events, event => {
+                if (!this.stopped) void this.connection.sendNotification('session.event', { sessionId: options.processId, event });
+            }, message => this.log(message));
+        }
     }
 
     get running(): boolean { return !this.stopped; }
@@ -152,6 +173,7 @@ export class CanvasExtensionHost {
     dispose(): Promise<void> {
         if (this.stopPromise) return this.stopPromise;
         this.fail(new Error('Canvas extension stopped'));
+        this.events?.dispose();
         this.stopPromise = (async () => {
             if (this.child.exitCode !== null || this.child.signalCode !== null) return;
             this.child.kill();
@@ -171,7 +193,7 @@ export class CanvasExtensionHost {
         }), method === 'canvas.action.invoke' ? 360_000 : undefined);
     }
 
-    private async handleRequest(method: string, raw: unknown): Promise<unknown> {
+    private async handleRequest(method: string, raw: unknown, signal?: AbortSignal): Promise<unknown> {
         if (method === 'connect' || method === 'ping') {
             // This internal module is read from the exact installed SDK, keeping its pin authoritative.
             const sdkDirectory = path.dirname(bundledRequire.resolve('@github/copilot-sdk'));
@@ -180,6 +202,7 @@ export class CanvasExtensionHost {
         }
         if (method.startsWith('coc.toolScripts.v1.')) return this.handleToolScript(method, raw);
         const supported = ['session.resume', 'session.log', 'session.send', 'session.ui.ephemeralQuery', 'session.mcp.list',
+            ...(this.events ? ['session.sendAndWait'] : []),
             'session.tools.getCurrentMetadata', 'session.tools.initializeAndValidate', 'session.tools.execute'];
         if (!supported.includes(method)) {
             const key = `${this.options.extension.extensionKey}\0${method}`;
@@ -233,7 +256,7 @@ export class CanvasExtensionHost {
                 name: params.name as string, arguments: params.arguments as Record<string, unknown>,
             }, signal), 300_000);
         }
-        const field = method === 'session.log' ? 'message' : method === 'session.send' ? 'prompt' : 'question';
+        const field = method === 'session.log' ? 'message' : method.startsWith('session.send') ? 'prompt' : 'question';
         if (typeof params[field] !== 'string') {
             throw new ResponseError(ErrorCodes.InvalidParams, `Expected ${field}`);
         }
@@ -241,7 +264,14 @@ export class CanvasExtensionHost {
             this.log(params.message as string);
             return { eventId: randomUUID() };
         }
-        if (method === 'session.send') return this.options.send(params.prompt as string);
+        if (method === 'session.send') {
+            const { messageId } = await this.options.send(params.prompt as string);
+            return { messageId };
+        }
+        if (method === 'session.sendAndWait') {
+            const delivery = this.options.send(params.prompt as string);
+            return this.events!.waitForReply(delivery, signal);
+        }
         return this.options.ephemeralQuery(params.question as string);
     }
 

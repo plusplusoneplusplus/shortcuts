@@ -6,7 +6,9 @@ import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import type { DiscoveredCanvasExtension } from './discovery';
 import type { OwnerScriptRunner } from '../executors/owner-script-runner';
 import { runOwnerToolScript } from '../canvas/owner-tool-script-service';
-import { CanvasExtensionHost, type CanvasInstanceRequest, type CanvasExtensionHostOptions } from './extension-host';
+import {
+    CanvasExtensionHost, type CanvasExtensionDelivery, type CanvasInstanceRequest, type CanvasExtensionHostOptions,
+} from './extension-host';
 import { listSessionWorkspaceOwners, sessionWorkspacePath } from './session-workspace';
 import type { CanvasMcpServerList } from './mcp-server-list';
 import type { CanvasToolMetadataResult } from './tool-metadata';
@@ -19,10 +21,10 @@ export interface CanvasExtensionOwner {
 
 export interface CanvasExtensionRegistryOptions {
     config: () => Pick<CLIConfig, 'canvasExtensions'>;
-    store: Pick<ProcessStore, 'getProcess'> & Partial<Pick<ProcessStore, 'getWorkspaces'>>;
+    store: Pick<ProcessStore, 'getProcess'> & Partial<Pick<ProcessStore, 'getWorkspaces' | 'onProcessOutput'>>;
     dataDir: string;
     log: (message: string) => void;
-    send?: (owner: CanvasExtensionOwner, extensionKey: string, prompt: string) => Promise<{ messageId: string }>;
+    send?: (owner: CanvasExtensionOwner, extensionKey: string, prompt: string) => Promise<CanvasExtensionDelivery>;
     ephemeralQuery?: (owner: CanvasExtensionOwner, extensionKey: string, question: string) => Promise<{ answer: string }>;
     getOwnerScriptRunner?: () => OwnerScriptRunner | undefined;
     listMcpServers?: (owner: CanvasExtensionOwner) => Promise<CanvasMcpServerList>;
@@ -339,6 +341,17 @@ export class CanvasExtensionHostRegistry {
             config: this.options.config(), extension: entry.extension, signal: entry.startup.signal,
             workspaceId: entry.owner.workspaceId, processId: entry.owner.processId,
             dataDir: this.options.dataDir, log: this.options.log,
+            ...(this.options.store.onProcessOutput ? { events: {
+                subscribe: listener => this.options.store.onProcessOutput!(entry.owner.processId, listener),
+                read: async () => {
+                    const process = await this.options.store.getProcess(entry.owner.processId, entry.owner.workspaceId);
+                    return process && {
+                        status: process.status,
+                        model: typeof process.metadata?.model === 'string' ? process.metadata.model : undefined,
+                        turns: process.conversationTurns ?? [],
+                    };
+                },
+            } } : {}),
             send: prompt => {
                 this.assertActive(entry);
                 if (!this.options.send) throw new Error('Canvas extension follow-up service is unavailable');
