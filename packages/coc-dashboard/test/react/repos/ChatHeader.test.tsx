@@ -49,20 +49,11 @@ vi.mock('../../../src/react/features/chat/ChatStatusPill', () => ({
     ),
 }));
 
-vi.mock('../../../src/react/ui/ReferencesDropdown', () => ({
-    deduplicateReferenceFiles: (_planPath: any, files: any) => files ?? [],
-    normalizeRefPath: (p: string) => p,
-    ReferencesDropdown: ({ planPath, files }: any) => {
+vi.mock('../../../src/react/features/chat/ChatArtifactsMenu', () => ({
+    ChatArtifactsMenu: ({ planPath, files }: any) => {
         const total = (planPath ? 1 : 0) + (files?.length ?? 0);
-        return total > 0 ? <span data-testid="references-dropdown">Refs ({total})</span> : null;
+        return total > 0 ? <span data-testid="chat-artifacts-menu-slot">Artifacts ({total})</span> : null;
     },
-    ReferenceList: ({ planPath, files }: any) => {
-        const total = (planPath ? 1 : 0) + (files?.length ?? 0);
-        return total > 0 ? <span data-testid="reference-list">RefList ({total})</span> : null;
-    },
-}));
-vi.mock('../../../src/react/ui/BottomSheet', () => ({
-    BottomSheet: ({ isOpen, children }: any) => isOpen ? <div data-testid="refs-bottomsheet">{children}</div> : null,
 }));
 
 vi.mock('../../../src/react/features/chat/conversation/ConversationMetadataPopover', () => ({
@@ -213,7 +204,7 @@ describe('ChatHeader', () => {
             expect(pill).toBeTruthy();
             expect(pill.getAttribute('data-icon-only')).toBe('false');
             expect(pill.textContent).toContain('5000ms');
-            expect(screen.getByTestId('references-dropdown')).toBeTruthy();
+            expect(screen.getByTestId('chat-artifacts-menu-slot')).toBeTruthy();
             expect(screen.getByTestId('copy-conversation-btn')).toBeTruthy();
             // HTML and PDF are now in the overflow menu at all tiers
             expect(screen.queryByTestId('copy-conversation-html-btn')).toBeNull();
@@ -274,9 +265,9 @@ describe('ChatHeader', () => {
     describe('medium tier (500-959px, includes 700–900px split/zoom panes)', () => {
         beforeEach(() => setTier('medium'));
 
-        it('hides inline references, resume CLI, context window', () => {
+        it('keeps the Artifacts control inline and hides resume CLI', () => {
             render(<ChatHeader {...defaultProps()} />);
-            expect(screen.queryByTestId('references-dropdown')).toBeNull();
+            expect(screen.getByTestId('chat-artifacts-menu-slot')).toHaveTextContent('Artifacts (2)');
             expect(screen.queryByTestId('resume-cli-btn')).toBeNull();
         });
 
@@ -329,7 +320,7 @@ describe('ChatHeader', () => {
 
         it('hides inline secondary items', () => {
             render(<ChatHeader {...defaultProps()} />);
-            expect(screen.queryByTestId('references-dropdown')).toBeNull();
+            expect(screen.getByTestId('chat-artifacts-menu-slot')).toBeTruthy();
             expect(screen.queryByTestId('resume-cli-btn')).toBeNull();
             expect(screen.queryByTestId('copy-conversation-html-btn')).toBeNull();
             expect(screen.queryByTestId('export-conversation-pdf-btn')).toBeNull();
@@ -428,9 +419,9 @@ describe('ChatHeader', () => {
             expect(screen.getByText('Chat')).toBeTruthy();
         });
 
-        it('hides references when no files and no plan', () => {
+        it('hides the Artifacts control when there are no artifacts, files or plan', () => {
             render(<ChatHeader {...defaultProps({ planPath: '', createdFiles: [] })} />);
-            expect(screen.queryByTestId('references-dropdown')).toBeNull();
+            expect(screen.queryByTestId('chat-artifacts-menu-slot')).toBeNull();
         });
 
         it('omits duration suffix in pill when task has no duration', () => {
@@ -470,12 +461,12 @@ describe('ChatHeader', () => {
     });
 
     describe('overflow menu content', () => {
-        it('includes references in overflow at medium tier', () => {
+        it('folds the secondary actions into overflow at medium tier', () => {
             setTier('medium');
             render(<ChatHeader {...defaultProps()} />);
             const menu = screen.getByTestId('overflow-menu');
             const count = parseInt(menu.getAttribute('data-count') ?? '0');
-            expect(count).toBeGreaterThanOrEqual(5); // html, pdf, refs, resume-cli, copy-resume-cli, duration, ctx-window
+            expect(count).toBeGreaterThanOrEqual(5); // html, pdf, resume-cli, copy-resume-cli, duration, ctx-window
         });
 
         it('includes resume CLI in overflow at medium tier on desktop', () => {
@@ -830,20 +821,18 @@ describe('ChatHeader', () => {
     });
 
     describe('700–900px split/zoom pane (medium tier)', () => {
-        it('folds References into the overflow menu (not inline) and keeps the view slot', () => {
+        it('keeps the Artifacts control inline (not in overflow) and keeps the view slot', () => {
             setTier('medium');
             mockContainerWidth.width = 800;
             render(<ChatHeader {...defaultProps({ viewToggle: <span data-testid="view-toggle-slot">VT</span> })} />);
 
-            // References is absent from the inline identity group at 700–900px…
+            // Artifacts + references sit in the identity group at every width…
             const identity = screen.getByTestId('chat-header-identity');
-            expect(identity.querySelector('[data-testid="references-dropdown"]')).toBeNull();
-            expect(screen.queryByTestId('references-dropdown')).toBeNull();
+            expect(identity.querySelector('[data-testid="chat-artifacts-menu-slot"]')).toBeTruthy();
 
-            // …but reachable through the overflow item.
+            // …so the overflow menu no longer carries a References item.
             const menu = screen.getByTestId('overflow-menu');
-            expect(menu.getAttribute('data-keys')?.split(',')).toContain('references');
-            expect(menu.getAttribute('data-labels')?.split('|')).toContain('References (2)');
+            expect(menu.getAttribute('data-keys')?.split(',')).not.toContain('references');
 
             // The agent navigation slot stays rendered in the action group.
             expect(screen.getByTestId('view-toggle-slot')).toBeTruthy();

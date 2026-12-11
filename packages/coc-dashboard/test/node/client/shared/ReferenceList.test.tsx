@@ -10,7 +10,7 @@ import {
     normalizeRefPath,
     deduplicateReferenceFiles,
     ReferenceList,
-} from '../../../../src/react/ui/ReferencesDropdown';
+} from '../../../../src/react/ui/ReferenceList';
 
 // ---------------------------------------------------------------------------
 // normalizeRefPath

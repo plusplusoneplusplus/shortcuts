@@ -35,9 +35,8 @@ vi.mock('../../../src/react/features/chat/hooks/useContainerWidth', () => ({
     useContainerWidth: () => 800,
 }));
 
-vi.mock('../../../src/react/ui/ReferencesDropdown', () => ({
-    ReferencesDropdown: () => null,
-    ReferenceList: () => null,
+vi.mock('../../../src/react/features/chat/ChatArtifactsMenu', () => ({
+    ChatArtifactsMenu: () => null,
 }));
 
 vi.mock('../../../src/react/ui/BottomSheet', () => ({

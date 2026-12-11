@@ -21,8 +21,6 @@ function props(overrides: Partial<BuildProps> = {}): BuildProps {
         resumeSessionId: 'sess-1',
         onLaunchInteractiveResume: vi.fn(),
         onCopyResumeCommand: vi.fn(),
-        planPath: '',
-        createdFiles: [],
         variant: 'inline',
         isPopOut: false,
         isMobile: false,

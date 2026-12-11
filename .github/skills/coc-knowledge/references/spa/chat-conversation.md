@@ -199,17 +199,20 @@ reading `payload.provider` via `useQueueChat`.
 ### ChatHeader
 
 `useContainerWidth` with a chat-header-specific `wideThreshold` of 960px (raised above the
-generic 700px so the wide tier fits inline `ReferencesDropdown` + full status pill beside
-the agent tree popover, copy, and `ChatHeaderOverflowMenu`). Below 960px References folds
-into overflow and the pill goes icon-only; below 500px actions wrap to a second row. The
-left identity group is `flex-1 min-w-0 overflow-hidden` with an always `min-w-0 truncate`
-title, so the title yields width first and never bleeds under the non-shrinking action
-group. The `ConversationMetadataPopover` trigger stays inline at every tier.
-`ChatArtifactsMenu` ("Artifacts (N)") sits after the bot badge at every tier once the
-chat has written an artifact; it is derived from the transcript (see Artifact cards).
+generic 700px so the wide tier fits the full status pill beside the agent tree popover,
+copy, and `ChatHeaderOverflowMenu`). Below 960px the pill goes icon-only; below 500px
+actions wrap to a second row. The left identity group is `flex-1 min-w-0 overflow-hidden`
+with an always `min-w-0 truncate` title, so the title yields width first and never bleeds
+under the non-shrinking action group. The `ConversationMetadataPopover` trigger stays
+inline at every tier.
+`ChatArtifactsMenu` (one "Artifacts" button, count = artifacts + references) sits after the
+bot badge at every tier and is hidden when the chat has neither. Its list (fixed portal
+popover via `computePopoverPlacement`, `BottomSheet` on mobile) has an Artifacts section
+(transcript-derived, see Artifact cards) and a References section (`ui/ReferenceList.tsx`:
+plan file + deduped pinned created files as `.file-path-link` rows under `data-ws-id`).
 
-`buildOverflowItems` emits grouped rows — conversation (Pin/Unpin, Show pad, References,
-same-context chat, Fork) → export (HTML, Select turns, PDF) → CLI (Resume, copy command)
+`buildOverflowItems` emits grouped rows — conversation (Pin/Unpin, Show pad, same-context
+chat, Fork) → export (HTML, Select turns, PDF) → CLI (Resume, copy command)
 → window (narrow-tier Float/Pop out) — with `ChatMenuIcons` SVG glyphs. Duration and
 model/context usage are `info` items rendered as a muted, non-actionable footer.
 `ChatHeaderOverflowMenu` is a `role="menu"` portal with separators between groups,
