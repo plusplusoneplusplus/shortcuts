@@ -1,6 +1,6 @@
 # unified-right-panel
 
-The workspace's only right panel. Work Items, Pull Requests, files, chat diffs, local HTML, and web tabs share one strip. Terminal, Settings, To-do, Canvas, Notes, Git, and Ralph are `coc://` pages, not tab kinds. A canvas is `coc://canvas/<id>`; a typed `canvas://<id>` parses to the same page and is stored in that canonical form. Notes is `coc://notes[/<path>]`. Git is `coc://git[/member/<id>][/<sha|branch-range|working-changes>[/<filePath>]]`. Ralph is `coc://ralph/<sessionId>`. Mounts at every breakpoint. Dock state is `../useWorkspaceDock` (`../AGENTS.md`).
+The workspace's only right panel. Work Items, Pull Requests, files, chat diffs, local HTML, and web tabs share one strip. Terminal, Settings, To-do, Automation, Canvas, Notes, Git, and Ralph are `coc://` pages, not tab kinds. A canvas is `coc://canvas/<id>`; a typed `canvas://<id>` parses to the same page and is stored in that canonical form. Notes is `coc://notes[/<path>]`. Git is `coc://git[/member/<id>][/<sha|branch-range|working-changes>[/<filePath>]]`. Ralph is `coc://ralph/<sessionId>`. Mounts at every breakpoint. Dock state is `../useWorkspaceDock` (`../AGENTS.md`).
 
 ## Identity
 
@@ -79,6 +79,13 @@ Ledger behavior, jobs, categories, dependencies, Refrains, Coda, and Overtures l
 - The tab never starts, retries, cancels, converts, or copies items. Manual items stay tracking-only.
 - Excursions are unstored pinned copies. They never write the ledger or send messages.
 - Message admission treats transport failure and the 30s deadline as uncertain. Retry of an uncertain attempt needs a separate confirmation. Confirmed admission alone clears the draft.
+
+## Automation
+
+- Every hosted chat publishes its owner, process and Sentinel bit into `chatAutomationChats` keyed by `(panel scope, chat id)`.
+- The panel layers one unstored `coc://automation` tab into that chat's view (`withChatAutomationTab`). It cannot be closed or moved, and it never decides whether the dock opens or collapses.
+- `useChatAutomation` reads the chat's crons, its non-bound `ci-failure` triggers and, in a Sentinel chat, its To-do rules from the owning server. It refreshes on that server's cron, trigger and ledger events plus a 30s poll. The label counts active and paused rows. Rows offer Pause/Resume and Delete; Sentinel rules also open their To-do item.
+- The header cron badge stays only for chats with no panel host.
 
 ## Tests
 

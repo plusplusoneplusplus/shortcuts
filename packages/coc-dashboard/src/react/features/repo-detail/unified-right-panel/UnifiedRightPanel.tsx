@@ -198,6 +198,9 @@ import {
     hasWorkspaceRouteForBaseUrl,
 } from '../../../repos/cloneRegistry';
 import { routingRefForPanelOwner } from './unifiedPanelOwnerRouting';
+import { useChatAutomationChat } from './chatAutomationChats';
+import { chatAutomationTabLabel, type ChatAutomationOwner } from './chatAutomationModel';
+import { ChatAutomationContext, useChatAutomation, type ChatAutomationView } from './useChatAutomation';
 import { createWorkingTreeFileContextPayload } from '../../chat/gitFileContext';
 import { ToastContainer, useToast } from '../../../ui/Toast';
 import { copyToClipboard } from '../../../utils/format';
@@ -270,10 +273,23 @@ export function UnifiedRightPanel({
     const foldedGroups = useUnifiedTabGroupState(workspaceId);
     const groupOrder = useUnifiedTabGroupOrder(workspaceId);
     const settingsOwner = useWorkspaceSettingsOwner();
+    // Every hosted chat shows its Automation tab: crons, CI auto-fix and
+    // Sentinel rules. The panel reads them so the tab label carries a count.
+    const automationChat = useChatAutomationChat(workspaceId, chatId);
+    const automationOwner = useMemo<ChatAutomationOwner | null>(() => automationChat === null ? null : {
+        ...automationChat,
+        ownerRoutingRef: routingRefForPanelOwner(routingRef, automationChat.ownerWorkspaceId),
+    }, [automationChat, routingRef]);
+    const chatAutomation = useChatAutomation(automationOwner);
+    const automationLabel = chatAutomationTabLabel(chatAutomation.summary);
+    const automationTab = useMemo(() => automationOwner === null ? null : { owner: automationOwner, label: automationLabel },
+        [automationOwner, automationLabel]);
     const {
-        state, tabs, activeId, active, pinnedId, open, openBeside, openPreview, previewToReplace, promote, activate, close, move,
+        state, tabs, activeId, active, pinnedId, automationId, open, openBeside, openPreview, previewToReplace, promote, activate, close, move,
         updateBrowser,
-    } = useUnifiedPanelTabs(workspaceId, chatId);
+    } = useUnifiedPanelTabs(workspaceId, chatId, automationTab);
+    // The Automation tab is always there, so it never decides whether the dock opens or collapses.
+    const userTabCount = automationId !== null && tabs.some(tab => tab.id === automationId) ? tabs.length - 1 : tabs.length;
     // With `features.chatScopedBrowserTabs` off, every page shows in every chat again.
     useEffect(() => {
         if (!chatScopedBrowserTabs) updateUnifiedPanelState(workspaceId, releaseBrowserChatOwners);
@@ -284,8 +300,8 @@ export function UnifiedRightPanel({
     // open until another selection (or a reload) asks us to reconcile again.
     // A chat joining a To-do excursion is such a boundary too: the chat records
     // its visit after this selection renders, and its pinned To-do starts active.
-    const hasVisibleTabsRef = useRef(tabs.length > 0);
-    hasVisibleTabsRef.current = tabs.length > 0;
+    const hasVisibleTabsRef = useRef(userTabCount > 0);
+    hasVisibleTabsRef.current = userTabCount > 0;
     useEffect(() => {
         setWorkspaceDockOpen(workspaceId, hasVisibleTabsRef.current);
     }, [workspaceId, chatId, pinnedId]);
@@ -987,10 +1003,10 @@ export function UnifiedRightPanel({
     useEffect(() => {
         if (!collapseCheckPending.current) return;
         collapseCheckPending.current = false;
-        if (shouldCollapseAfterClose({ visibleTabCount: tabs.length, navigatorVisible: modeColumnVisible })) {
+        if (shouldCollapseAfterClose({ visibleTabCount: userTabCount, navigatorVisible: modeColumnVisible })) {
             setWorkspaceDockOpen(workspaceId, false);
         }
-    }, [tabs, modeColumnVisible, workspaceId]);
+    }, [tabs, userTabCount, modeColumnVisible, workspaceId]);
 
     // "Reveal in Explorer" asks the tree to reveal a specific tab's file even when
     // the passive tracking above already points at it (and so would not re-fire).
@@ -1864,6 +1880,10 @@ export function UnifiedRightPanel({
         if (address.kind === 'ralph') {
             return { kind: 'ralph', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef, sessionId: address.sessionId };
         }
+        if (address.kind === 'automation') {
+            const pageChat = tab.browserChatId ?? chatId;
+            return pageChat ? { kind: 'automation', chatId: pageChat } : 'Open a chat to see its automation';
+        }
         if (address.kind === 'git') {
             return {
                 kind: 'git', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef,
@@ -1887,6 +1907,13 @@ export function UnifiedRightPanel({
         });
     }, [state.workspaceTabs]);
     const openCocPage = useCallback((address: CocAddress): string | void => {
+        if (address.kind === 'automation') {
+            // Every chat already shows its one Automation tab; focus it.
+            if (automationId === null) return 'Open a chat to see its automation';
+            setMenuOpen(false);
+            activate(automationId);
+            return;
+        }
         if (address.kind === 'notes') {
             setMenuOpen(false);
             open(panelNotesInput({ workspaceId, routingRef: routingRef ?? null, chatId }, address.notePath));
@@ -1932,7 +1959,12 @@ export function UnifiedRightPanel({
         if (page.kind !== 'terminal') return;
         const id = existing?.id ?? unifiedTabId(input);
         setCocOpenRequests(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
-    }, [workspaceId, routingRef, todoOwner, target, targetRoutingRef, targetLabel, chatId, resolveCocPage, tabs, open, activate]);
+    }, [workspaceId, routingRef, todoOwner, target, targetRoutingRef, targetLabel, chatId, resolveCocPage, tabs, open, activate, automationId]);
+    const automationView = useMemo<ChatAutomationView>(() => ({
+        chatId,
+        automation: chatAutomation,
+        ...(todoOwner ? { openTodoItem: (itemId: string) => { openCocPage({ kind: 'todo', itemId }); } } : {}),
+    }), [chatId, chatAutomation, todoOwner, openCocPage]);
 
     // The strip's repo picker. A switch closes the "+" menu: its search results
     // are scoped to the repo that was current when they were fetched, so keeping
@@ -1949,6 +1981,7 @@ export function UnifiedRightPanel({
     }, []);
 
     return (
+        <ChatAutomationContext.Provider value={automationView}>
         <div
             ref={panelRootRef}
             className={cn(
@@ -2007,6 +2040,7 @@ export function UnifiedRightPanel({
                     onMoveGroup={(group, beforeGroup) => moveTabGroup(workspaceId, group, beforeGroup)}
                     reorderScope={JSON.stringify([workspaceId, routingRef, chatId])}
                     pinnedId={pinnedId}
+                    fixedId={automationId}
                     onPromote={promote}
                     fileActionAvailability={tab => ({
                         ...unifiedPanelFileActionAvailability(tab, rootPathForTab(tab)),
@@ -2485,5 +2519,6 @@ export function UnifiedRightPanel({
                 )}
             </div>
         </div>
+        </ChatAutomationContext.Provider>
     );
 }

@@ -3,6 +3,8 @@ import { TerminalView, type TerminalSessionSummary } from '../../terminal/Termin
 import { WorkspaceSettingsSlot } from '../../repo-settings/WorkspaceSettingsHost';
 import { UnifiedCanvasTab } from './UnifiedCanvasTab';
 import { UnifiedTodoTab } from './UnifiedTodoTab';
+import { UnifiedAutomationTab } from './UnifiedAutomationTab';
+import { useChatAutomationView } from './useChatAutomation';
 import { UnifiedGitTab } from './UnifiedGitTab';
 import { RalphWorkflowPaneContainer } from '../../chat/RalphWorkflowPaneContainer';
 import { dispatchRalphIterationSelect } from '../../chat/ralphIterationSelect';
@@ -45,6 +47,8 @@ export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRe
         case 'todo':
             return <UnifiedTodoTab owner={page.owner} scopeWorkspaceId={page.scopeWorkspaceId} chatId={page.chatId}
                 selectItemRequest={selectItemRequest} reloadNonce={reloadNonce} onSelectionChange={onTodoSelectionChange} />;
+        case 'automation':
+            return <AutomationPage chatId={page.chatId} />;
         case 'notes':
             return <NotesView
                 workspaceId={page.ownerWorkspaceId}
@@ -88,4 +92,11 @@ export function UnifiedCocPage({ page, active, terminalOpenRequest, selectItemRe
                 reloadNonce={reloadNonce}
             />;
     }
+}
+
+/** The panel's automation for this page's chat; another chat's page shows nothing stale. */
+function AutomationPage({ chatId }: { chatId: string }) {
+    const view = useChatAutomationView();
+    if (view === null || view.chatId !== chatId) return null;
+    return <UnifiedAutomationTab automation={view.automation} onOpenTodoItem={view.openTodoItem} />;
 }

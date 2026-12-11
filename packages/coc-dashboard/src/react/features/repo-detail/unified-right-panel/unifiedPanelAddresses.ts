@@ -1,7 +1,7 @@
 /**
  * unifiedPanelAddresses — the `coc://` pages a web tab can show.
  *
- * To-do, Settings, Terminal, Canvas, Notes, Git and Ralph exist only as these pages; there is no
+ * To-do, Automation, Settings, Terminal, Canvas, Notes, Git and Ralph exist only as these pages; there is no
  * dedicated tab kind for them. An address names a page only, never an owner:
  * the panel resolves the owner from the tab and the selected chat, so text can
  * never route a repo group or remote clone to the wrong repo.
@@ -19,6 +19,7 @@ export type CocAddress =
     | { kind: 'settings' }
     | { kind: 'terminal' }
     | { kind: 'todo'; itemId?: string }
+    | { kind: 'automation' }
     | { kind: 'canvas'; canvasId: string }
     | { kind: 'notes'; notePath?: string }
     | { kind: 'git'; gitMemberId?: string; view?: PersistedGitView }
@@ -105,7 +106,7 @@ export function parseCocAddress(text: string): CocAddress | { error: string } {
     const parts = rest.replace(/\/+$/, '').split('/');
     const host = parts[0].toLowerCase();
     if (!host || parts.some(part => part === '')) return { error: COC_ADDRESS_INVALID };
-    if (host === 'settings' || host === 'terminal') {
+    if (host === 'settings' || host === 'terminal' || host === 'automation') {
         return parts.length === 1 ? { kind: host } : { error: COC_ADDRESS_INVALID };
     }
     if (host === 'todo') {
@@ -203,6 +204,7 @@ export function cocAddressLabel(address: CocAddress): string {
     if (address.kind === 'notes') return 'Notes';
     if (address.kind === 'git') return 'Git';
     if (address.kind === 'ralph') return 'Ralph';
+    if (address.kind === 'automation') return 'Automation';
     return 'To-do';
 }
 
@@ -215,6 +217,7 @@ export type CocPage =
     | { kind: 'settings'; ownerKey: string }
     | { kind: 'terminal'; ownerWorkspaceId: string; ownerRoutingRef?: string | null }
     | { kind: 'todo'; owner: SentinelTodoOwner; scopeWorkspaceId: string; chatId: string }
+    | { kind: 'automation'; chatId: string }
     | {
         kind: 'canvas';
         canvasId: string;

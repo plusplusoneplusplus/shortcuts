@@ -51,6 +51,7 @@ import {
     type UnifiedPanelState,
     type UnifiedPanelTab,
 } from './unifiedPanelTabsModel';
+import { chatAutomationTabId, withChatAutomationTab, type ChatAutomationOwner } from './chatAutomationModel';
 
 export interface UnifiedPanelTabsApi {
     /** The whole persisted layout, for callers that need the raw shape. */
@@ -66,6 +67,11 @@ export interface UnifiedPanelTabsApi {
      * To-do excursion path. Never stored; closing it ends the excursion.
      */
     pinnedId: string | null;
+    /**
+     * The chat's Automation tab, layered into every chat's view. Never stored;
+     * it cannot be closed or moved.
+     */
+    automationId: string | null;
 
     /** The section's replaceable preview tab, or null. See `previewTab`. */
     preview: UnifiedPanelTab | null;
@@ -110,17 +116,27 @@ export interface UnifiedPanelTabsApi {
  * (null when no chat is selected). Safe to call from several components at
  * once: they share one persisted session through the store.
  */
-export function useUnifiedPanelTabs(workspaceId: string, chatId: string | null): UnifiedPanelTabsApi {
+export function useUnifiedPanelTabs(
+    workspaceId: string,
+    chatId: string | null,
+    automation: { owner: ChatAutomationOwner; label: string } | null = null,
+): UnifiedPanelTabsApi {
     const [storedState, setState] = useUnifiedPanelState(workspaceId);
-    // Excursion tabs are transient; only the chat's own tabs persist.
+    // Excursion and Automation tabs are transient; only the chat's own tabs persist.
     const excursion = useSentinelTodoExcursion();
+    const automationOwner = automation?.owner ?? null;
+    const automationLabel = automation?.label;
     const state = useMemo(
-        () => withPinnedSentinelTodo(storedState, excursion, workspaceId, chatId),
-        [storedState, excursion, workspaceId, chatId],
+        () => withChatAutomationTab(
+            withPinnedSentinelTodo(storedState, excursion, workspaceId, chatId), automationOwner, chatId, automationLabel),
+        [storedState, excursion, workspaceId, chatId, automationOwner, automationLabel],
     );
     const pinnedId = pinnedSentinelTodoTabId(excursion, workspaceId, chatId);
     const latestPinned = useRef(pinnedId);
     latestPinned.current = pinnedId;
+    const automationId = chatAutomationTabId(automationOwner, chatId);
+    const latestAutomation = useRef(automationId);
+    latestAutomation.current = automationId;
 
     // The latest state and chat, readable from a stable callback without making
     // that callback depend on the render. Only the pure lookups need them; the
@@ -147,12 +163,13 @@ export function useUnifiedPanelTabs(workspaceId: string, chatId: string | null):
     }, [setState]);
 
     const activate = useCallback((id: string) => {
-        setState(prev => (id === latestPinned.current
+        setState(prev => (id === latestPinned.current || id === latestAutomation.current
             ? rememberActiveTab(prev, latestChat.current, id)
             : activateTab(prev, latestChat.current, id)));
     }, [setState]);
 
     const close = useCallback((id: string) => {
+        if (id === latestAutomation.current) return;
         if (id === latestPinned.current) endSentinelTodoExcursion();
         else setState(prev => closeTab(prev, id));
     }, [setState]);
@@ -160,6 +177,8 @@ export function useUnifiedPanelTabs(workspaceId: string, chatId: string | null):
     const move = useCallback((id: string, beforeId: string | null) => {
         const pinned = latestPinned.current;
         if (pinned !== null && (id === pinned || beforeId === pinned)) return;
+        const fixed = latestAutomation.current;
+        if (fixed !== null && (id === fixed || beforeId === fixed)) return;
         setState(prev => moveVisibleTab(prev, latestChat.current, id, beforeId));
     }, [setState]);
 
@@ -181,10 +200,10 @@ export function useUnifiedPanelTabs(workspaceId: string, chatId: string | null):
     const preview = useMemo(() => previewTab(state, chatId), [state, chatId]);
 
     return useMemo(() => ({
-        state, tabs, activeId, active, pinnedId, preview,
+        state, tabs, activeId, active, pinnedId, automationId, preview,
         open, openBeside, openPreview, promote, activate, close, move, updateBrowser,
         previewToReplace, find, visibleIds,
-    }), [state, tabs, activeId, active, pinnedId, preview,
+    }), [state, tabs, activeId, active, pinnedId, automationId, preview,
         open, openBeside, openPreview, promote, activate, close, move, updateBrowser,
         previewToReplace, find, visibleIds]);
 }

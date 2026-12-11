@@ -64,6 +64,7 @@ import { usePublishCurrentChatSend } from '../repo-detail/unified-right-panel/cu
 import { whisperDiffTabInput } from '../repo-detail/unified-right-panel/unifiedDiffSources';
 import { publishUnifiedChatChanges, withdrawUnifiedChatChanges } from '../repo-detail/unified-right-panel/unifiedChatChanges';
 import { publishSentinelTodoChat, withdrawSentinelTodoChat } from '../repo-detail/unified-right-panel/sentinelTodoChats';
+import { publishChatAutomationChat, withdrawChatAutomationChat } from '../repo-detail/unified-right-panel/chatAutomationChats';
 import { useSentinelResponseLinks } from './hooks/useSentinelResponseLinks';
 import { SentinelTodoOriginBar } from '../repo-detail/unified-right-panel/SentinelTodoOriginBar';
 import { buildChatChangesContext } from './conversation/tool-calls/chatChangesModel';
@@ -863,6 +864,18 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             : resolveCloneRoute(historyOwner).kind === 'local' ? null : historyOwner,
         processId,
     } : null, [sentinelTodoOwnerWorkspaceId, processId, historyOwner, scopedOwner]);
+    // Every hosted chat publishes its process so the panel can show its
+    // Automation tab (crons, CI auto-fix, Sentinel rules).
+    const automationOwnerWorkspaceId = processId
+        ? parseRemoteCloneKey(owningWorkspaceId ?? '')?.workspaceId
+            ?? owningWorkspaceId ?? workspaceId ?? unifiedPanelHost?.workspaceId ?? null
+        : null;
+    const automationSentinel = effectiveConversationMode === 'sentinel';
+    useEffect(() => {
+        if (chatChangesScopeId === null || automationOwnerWorkspaceId === null || !processId) return;
+        publishChatAutomationChat(chatChangesScopeId, taskId, { ownerWorkspaceId: automationOwnerWorkspaceId, processId, sentinel: automationSentinel });
+        return () => withdrawChatAutomationChat(chatChangesScopeId, taskId);
+    }, [chatChangesScopeId, taskId, automationOwnerWorkspaceId, processId, automationSentinel]);
     const chatTitle: string | undefined = (task?.customTitle as string | undefined) || title || task?.title || task?.displayName;
     useEffect(() => {
         if (chatChangesScopeId === null || sentinelTodoOwnerWorkspaceId === null || !processId) return;
@@ -2833,7 +2846,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     explorerOpen={explorerOpen}
                     onFork={headerMetadata.onFork}
                     forking={headerMetadata.forking}
-                    cronCount={cronsHook.manageableCount}
+                    // A hosted chat lists its crons in the panel's Automation tab instead.
+                    cronCount={unifiedPanelHost ? 0 : cronsHook.manageableCount}
                     hasActiveCrons={cronsHook.hasActiveCrons}
                     onToggleCronPanel={() => setCronPanelOpen(v => !v)}
                     onRenameTitle={processId ? () => setRenameOpen(true) : undefined}
@@ -2856,7 +2870,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         : undefined}
                 />
             )}
-            {cronPanelOpen && isCronEnabled() && (
+            {cronPanelOpen && isCronEnabled() && !unifiedPanelHost && (
                 <div className="relative">
                     <CronManagementPanel
                         crons={cronsHook.crons}
