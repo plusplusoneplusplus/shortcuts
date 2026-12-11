@@ -47,6 +47,35 @@ export interface SandboxRepo {
     baseRef?: string;
     /** Commit the worktree started from (set once prepared). */
     baseSha?: string;
+    /** Pull request opened from this repo's sandbox branch. */
+    pullRequest?: { url: string; id: number };
+}
+
+/** `POST /api/sandboxes/:id/pr`: open a pull request for each writable repo with commits. */
+export interface CreateSandboxPullRequestsRequest {
+    /** Defaults to the sandbox title. */
+    title?: string;
+    body?: string;
+    draft?: boolean;
+}
+
+/**
+ * One repo's result:
+ * - `created` / `existing`: `url` is the pull request.
+ * - `no-changes`: no commits on the sandbox branch.
+ * - `uncommitted`: the worktree has uncommitted changes; commit them first.
+ * - `failed`: pushing or opening the PR failed (`error`).
+ */
+export interface SandboxPullRequestResult {
+    name: string;
+    outcome: 'created' | 'existing' | 'no-changes' | 'uncommitted' | 'failed';
+    url?: string;
+    error?: string;
+}
+
+export interface SandboxPullRequestsResponse {
+    sandbox: SandboxInfo;
+    results: SandboxPullRequestResult[];
 }
 
 /** A sandbox chat, as listed by the host. */
@@ -132,6 +161,8 @@ export interface RemoteProjectChat {
     /** Remote server's URL as this server reaches it; set while online. */
     baseUrl?: string;
     branch?: string;
+    /** Pull requests opened from the sandbox, per repo. */
+    pullRequests?: Array<{ name: string; url: string }>;
     sandboxStatus?: SandboxStatus;
     chatStatus?: string;
 }

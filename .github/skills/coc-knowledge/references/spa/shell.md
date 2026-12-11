@@ -209,7 +209,10 @@ hidden. It is laid out like the Claude app and is UI only:
   `/api/repo-groups/:id/remote-chats`) and lists the remote chats with an
   "on <server>" badge. `#repos/<sel>/remote-chats/<linkId>` opens
   `RemoteChatPane`: progress notes until the sandbox is ready, then `ChatDetail`
-  read straight from the remote (`sourceBaseUrl` = the link's `baseUrl`).
+  read straight from the remote (`sourceBaseUrl` = the link's `baseUrl`). A
+  ready sandbox shows Create PRs (`POST /api/sandboxes/:id/pr` on the remote,
+  per-repo results, PR links) and Discard sandbox (remote `DELETE`, then
+  "Discard anyway" with `force` on uncommitted changes, then the link is forgotten).
 - Routes reuse `#repos/<selectionId>/…`: `/project` and `/chats` show the landing
   page, `/chats/<id>` a chat; `#inbox` and `#projects` are shell pages; any
   other hash opens a new global chat.

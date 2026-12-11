@@ -102,6 +102,7 @@ describe('TabFeatureSettingsCard', () => {
             'sandboxes.location': '/srv/sandboxes',
             'sandboxes.hostEnabled': true,
             'sandboxes.maxSandboxes': 4,
+            'sandboxes.idleDays': 7,
         });
     });
 

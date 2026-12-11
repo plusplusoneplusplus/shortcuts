@@ -24,7 +24,9 @@ import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { execGitAsync, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type {
+    CreateSandboxPullRequestsRequest,
     CreateSandboxRequest,
+    SandboxPullRequestResult,
     SandboxCapabilities,
     SandboxChat,
     SandboxInfo,
@@ -35,6 +37,7 @@ import { buildWorktreeBranch } from '../worktree/worktree-service';
 import { parseWorktreeExecutionRequest } from '../worktree/worktree-request';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './sandbox-url';
 import { resolveSandboxLocation } from './sandbox-location';
+import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
 
 /** Runs git with `-C cwd`. `network` marks clone/fetch, which get no timeout and no prompts. */
 export type SandboxGitRunner = (args: string[], cwd: string, opts?: { network?: boolean }) => Promise<string>;
@@ -47,6 +50,8 @@ export interface SandboxServiceOptions {
     /** `sandboxes.location` setting; empty means `<dataDir>/sandboxes`. Read for each new sandbox. */
     location?: () => string | undefined;
     git?: SandboxGitRunner;
+    /** Opens a pull request from a worktree's current branch (tests replace it). */
+    createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
     now?: () => string;
 }
 
@@ -199,7 +204,121 @@ export class SandboxService {
         return removed;
     }
 
+    /**
+     * Push each writable repo's sandbox branch and open a pull request for it,
+     * against the repo's base ref (or its default branch). Repos with no
+     * commits or with uncommitted changes are reported, not touched.
+     */
+    async createPullRequests(id: string, request: CreateSandboxPullRequestsRequest = {}): Promise<{ sandbox: SandboxInfo; results: SandboxPullRequestResult[] }> {
+        this.assertEnabled();
+        const record = this.records.get(RECORDS_KEY, id);
+        if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+        if (record.status !== 'ready') {throw new SandboxError(409, 'The sandbox is not ready');}
+        const title = typeof request.title === 'string' && request.title.trim() ? request.title.trim().slice(0, 200) : record.title;
+        const body = typeof request.body === 'string' ? request.body : undefined;
+        const createPr = this.options.createPr ?? ((input: CreatePullRequestInput) => createPullRequest(input));
+
+        const results: SandboxPullRequestResult[] = [];
+        const repos: SandboxRepo[] = [];
+        for (const repo of record.repos) {
+            if (repo.readOnly) { repos.push(repo); continue; }
+            const { result, pullRequest } = await this.openPullRequest(repo, { title, body, draft: request.draft === true }, createPr);
+            results.push(result);
+            repos.push(pullRequest ? { ...repo, pullRequest } : repo);
+        }
+        const updated: SandboxInfo = { ...record, repos, updatedAt: this.now() };
+        this.save(updated);
+        return { sandbox: await this.withChats(updated), results };
+    }
+
+    /**
+     * Remove sandboxes with no chat activity for `idleDays` days. Kept: those
+     * with a chat still running, uncommitted changes, or commits that are in no
+     * pull request. Returns the removed ids.
+     */
+    async sweepIdle(idleDays: number): Promise<string[]> {
+        if (!this.options.isEnabled() || !(idleDays > 0)) {return [];}
+        const cutoff = Date.parse(this.now()) - idleDays * 24 * 60 * 60 * 1000;
+        const removed: string[] = [];
+        for (const record of this.activeRecords()) {
+            if (this.pending.has(record.id) || record.status === 'preparing') {continue;}
+            if (await this.lastActivity(record) > cutoff) {continue;}
+            if (record.status === 'ready' && await this.hasUnsavedWork(record)) {continue;}
+            try {
+                await this.remove(record.id, { force: true });
+                removed.push(record.id);
+            } catch {
+                // A chat started meanwhile, or Git refused: try again next sweep.
+            }
+        }
+        return removed;
+    }
+
     // ------------------------------------------------------------------
+
+    private async openPullRequest(
+        repo: SandboxRepo,
+        options: { title: string; body?: string; draft: boolean },
+        createPr: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>,
+    ): Promise<{ result: SandboxPullRequestResult; pullRequest?: { url: string; id: number } }> {
+        try {
+            if (await this.isDirty(repo)) {return { result: { name: repo.name, outcome: 'uncommitted' } };}
+            if (!(await this.hasCommits(repo))) {return { result: { name: repo.name, outcome: 'no-changes' } };}
+            const pr = await createPr({
+                repoRoot: repo.path,
+                title: options.title,
+                ...(options.body ? { body: options.body } : {}),
+                ...(repo.baseRef ? { base: repo.baseRef } : {}),
+                draft: options.draft,
+            });
+            return {
+                result: { name: repo.name, outcome: pr.existing ? 'existing' : 'created', url: pr.url },
+                pullRequest: { url: pr.url, id: pr.id },
+            };
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            return { result: { name: repo.name, outcome: 'failed', error: message.slice(0, 2000) } };
+        }
+    }
+
+    private async isDirty(repo: SandboxRepo): Promise<boolean> {
+        return (await this.git(['status', '--porcelain'], repo.path)).trim().length > 0;
+    }
+
+    private async hasCommits(repo: SandboxRepo): Promise<boolean> {
+        if (!repo.baseSha) {return false;}
+        const count = (await this.git(['rev-list', '--count', `${repo.baseSha}..HEAD`], repo.path)).trim();
+        return Number(count) > 0;
+    }
+
+    /** Uncommitted changes, or commits with no pull request, in any writable repo. Unreadable worktrees count as work. */
+    private async hasUnsavedWork(record: SandboxInfo): Promise<boolean> {
+        for (const repo of record.repos) {
+            if (repo.readOnly || !fs.existsSync(repo.path)) {continue;}
+            try {
+                if (await this.isDirty(repo)) {return true;}
+                if (!repo.pullRequest && await this.hasCommits(repo)) {return true;}
+            } catch {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Latest of the record's own update and its chats' start/end times (ms). */
+    private async lastActivity(record: SandboxInfo): Promise<number> {
+        let latest = Date.parse(record.updatedAt) || 0;
+        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
+            .catch(() => []);
+        for (const proc of processes) {
+            if ((RUNNING_STATUSES as readonly string[]).includes(proc.status)) {return Number.POSITIVE_INFINITY;}
+            for (const time of [proc.startTime, proc.endTime]) {
+                const t = time ? new Date(time).getTime() : 0;
+                if (Number.isFinite(t) && t > latest) {latest = t;}
+            }
+        }
+        return latest;
+    }
 
     private assertEnabled(): void {
         if (!this.options.isEnabled()) {throw new SandboxError(403, 'This server does not host sandboxes (Admin > Sandboxes > Host sandboxes for other servers is off)');}

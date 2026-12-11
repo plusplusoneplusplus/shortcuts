@@ -5,6 +5,7 @@
  *   POST   /api/sandboxes                 202 + the `preparing` sandbox
  *   GET    /api/sandboxes?origin=<key>    sandboxes that still exist
  *   GET    /api/sandboxes/:id             one sandbox, with its chats
+ *   POST   /api/sandboxes/:id/pr          push + open a PR per writable repo
  *   DELETE /api/sandboxes/:id?force=true  remove worktrees, branch, folder
  *
  * Everything but capabilities answers 403 while `sandboxes.hostEnabled` is off.
@@ -12,7 +13,7 @@
  * `workspaceId` once its status is `ready`.
  */
 
-import type { CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
+import type { CreateSandboxPullRequestsRequest, CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
 import type { RemoteProjectChats } from './remote-project-chats';
 import { readJsonBody } from '../shared/router';
 import { sendJSON, sendError } from '../core/api-handler';
@@ -77,6 +78,24 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
             const sandbox = await service.get(match![1]);
             if (!sandbox || sandbox.status === 'removed') {return sendError(res, 404, 'Sandbox not found');}
             sendJSON(res, 200, { sandbox });
+        },
+    });
+
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)\/pr$/,
+        handler: async (req, res, match) => {
+            let body: CreateSandboxPullRequestsRequest;
+            try {
+                body = await readJsonBody<CreateSandboxPullRequestsRequest>(req, MAX_BODY_BYTES);
+            } catch {
+                return sendError(res, 400, 'Invalid JSON body');
+            }
+            try {
+                sendJSON(res, 200, await service.createPullRequests(match![1], body ?? {}));
+            } catch (error) {
+                fail(res, error);
+            }
         },
     });
 

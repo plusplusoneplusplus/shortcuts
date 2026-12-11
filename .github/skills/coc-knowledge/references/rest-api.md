@@ -156,13 +156,16 @@ A server hosts sandboxes for other CoC servers' projects when `sandboxes.hostEna
 | POST | `/api/sandboxes` | `{repos:[{url, baseRef?, readOnly?}], title?, origin?:{server, project?}}` → `202 {sandbox}` with status `preparing`; clone/fetch/worktrees run in the background to `ready` or `failed` (`error`). `400` bad URL/ref, `403` off, `429` at `maxSandboxes` |
 | GET | `/api/sandboxes?origin=<server>[:<project>]` | Sandboxes not removed, newest first, each with its `chats` |
 | GET | `/api/sandboxes/:id` | One sandbox with `chats` (`processId`, `title`, `status`) |
+| POST | `/api/sandboxes/:id/pr` | `{title?, body?, draft?}` → `{sandbox, results[]}`: per writable repo, push the sandbox branch and open a PR against its `baseRef` or default branch via `createPullRequest` with this server's `gh`/`az` login (`created`/`existing` with `url`, stored as `repos[].pullRequest`), or report `no-changes`, `uncommitted`, `failed` (`error`). `409` unless `ready` |
 | DELETE | `/api/sandboxes/:id?force=true` | Removes worktrees, branch, folder and workspace; `409` while preparing, while a chat runs, or (without `force`) with uncommitted changes |
+
+The hourly job `sandboxes:idle-sweep` removes sandboxes with no chat activity for `sandboxes.idleDays` days (default 7, 0 = never), keeping any with a running chat, uncommitted changes, or commits in no pull request.
 
 A local project (repo group) whose `runOn` names a registered remote server starts its chats in a sandbox on that server. Every member must have a `remoteUrl`. The local server asks the remote for a sandbox (`origin` = this server's identity and the group id), keeps a link (SQLite `documents` collection `remote-project-chats`, keyed by group), and once the sandbox is `ready` queues the first message on the remote through the guarded remote-chat admission (`startRemoteChat`). The background job `remote-project-chats:advance` polls preparing links every 3 s and gives up after 1 h. Link `state`: `preparing`, `started` (`processId`), `failed` (`error`), `uncertain` (the remote did not confirm admission).
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/repo-groups/:id/remote-chats` | Links newest first, merged with the remote's `GET /api/sandboxes?origin=`: `online`, `baseUrl` (the remote's URL, while online), `branch`, `sandboxStatus`, `chatStatus`; an offline remote returns the last known link with `online: false` |
+| GET | `/api/repo-groups/:id/remote-chats` | Links newest first, merged with the remote's `GET /api/sandboxes?origin=`: `online`, `baseUrl` (the remote's URL, while online), `branch`, `sandboxStatus`, `chatStatus`, `pullRequests` (`{name, url}` per repo); an offline remote returns the last known link with `online: false` |
 | POST | `/api/repo-groups/:id/remote-chats` | `{content, mode?, provider?, model?, title?}` → `202 {chat}` in `preparing`. `400` empty content, no `runOn`, or members without a URL; `404` unknown server; `409` offline server |
 | DELETE | `/api/repo-groups/:id/remote-chats/:chatId` | Forget the link; the remote sandbox is left as is |
 ## Git Worktrees
