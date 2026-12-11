@@ -12,14 +12,14 @@ import { DiffViewToggle, DiffEngineToggle, MarkdownDiffModeToggle, isMarkdownDif
 enableDiffEngineToggleForEachTest();
 
 describe('DiffViewToggle', () => {
-    it('shows only the current mode as one button', () => {
+    it('is one icon-only button showing the current layout', () => {
         render(<DiffViewToggle mode="unified" onChange={() => {}} />);
         const btn = screen.getByTestId('diff-view-toggle');
         expect(btn.tagName).toBe('BUTTON');
-        expect(btn.textContent).toBe('☰Unified');
+        expect(btn.textContent).toBe('');
+        expect(btn.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
         expect(btn.getAttribute('data-value')).toBe('unified');
         expect(screen.getAllByRole('button')).toHaveLength(1);
-        expect(screen.queryByText('Split')).toBeNull();
     });
 
     it('clicking switches to the other mode, both ways', () => {
@@ -28,28 +28,28 @@ describe('DiffViewToggle', () => {
         fireEvent.click(screen.getByTestId('diff-view-toggle'));
         expect(onChange).toHaveBeenLastCalledWith('split');
         rerender(<DiffViewToggle mode="split" onChange={onChange} />);
-        expect(screen.getByTestId('diff-view-toggle').textContent).toBe('⬜Split');
+        expect(screen.getByTestId('diff-view-toggle').getAttribute('data-value')).toBe('split');
         fireEvent.click(screen.getByTestId('diff-view-toggle'));
         expect(onChange).toHaveBeenLastCalledWith('unified');
     });
 
-    it('keeps an accessible name and tooltip naming the switch target when the label collapses', () => {
-        render(<DiffViewToggle mode="unified" onChange={() => {}} />);
-        const btn = screen.getByTestId('diff-view-toggle');
-        expect(btn.getAttribute('aria-label')).toBe('Unified view — switch to Split');
-        expect(btn.getAttribute('title')).toBe('Unified view — switch to Split');
-        expect(btn.className).toContain('whitespace-nowrap');
-        expect(screen.getByTestId('diff-view-toggle-label').className).toContain('[@container_(max-width:559px)]:hidden');
+    it('names the current layout and the switch target in its tooltip and accessible name', () => {
+        const { rerender } = render(<DiffViewToggle mode="unified" onChange={() => {}} />);
+        expect(screen.getByRole('button', { name: 'Unified view — switch to side-by-side view' }).getAttribute('title'))
+            .toBe('Unified view — switch to side-by-side view');
+        rerender(<DiffViewToggle mode="split" onChange={() => {}} />);
+        expect(screen.getByRole('button', { name: 'Side-by-side view — switch to unified view' })).toBeTruthy();
     });
 
-    it('quiet appearance uses a line icon for the current mode', () => {
-        const onChange = vi.fn();
-        render(<DiffViewToggle mode="split" onChange={onChange} appearance="quiet" />);
-        const btn = screen.getByRole('button', { name: 'Split view — switch to Unified' });
-        expect(btn.querySelector('svg path')?.getAttribute('d')).toBe('M8 2v12');
-        expect(btn.textContent).toBe('Split');
-        fireEvent.click(btn);
-        expect(onChange).toHaveBeenCalledWith('unified');
+    it('draws a split-pane icon with the accent state for side-by-side only', () => {
+        const { rerender } = render(<DiffViewToggle mode="split" onChange={() => {}} />);
+        const split = screen.getByTestId('diff-view-toggle');
+        expect(split.querySelector('svg path')?.getAttribute('d')).toBe('M8 2.5v11');
+        expect(split.className).toContain('bg-[#0078d4]/15');
+        rerender(<DiffViewToggle mode="unified" onChange={() => {}} />);
+        const unified = screen.getByTestId('diff-view-toggle');
+        expect(unified.querySelector('svg path')?.getAttribute('d')).toBe('M4.5 5.5h7M4.5 8h7M4.5 10.5h7');
+        expect(unified.className).not.toContain('bg-[#0078d4]/15');
     });
 });
 

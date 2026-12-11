@@ -157,7 +157,7 @@ describe('working-tree content search Classic coordinates', () => {
         expect(h.scroll).toHaveBeenCalledTimes(count);
         view.rerender(<WorkingTreeFileDiff {...props} contentSearchTarget={{ ...match }} />);
         expect(h.scroll).toHaveBeenCalledTimes(count + 1);
-        fireEvent.click(screen.getByRole('button', { name: 'Unified view — switch to Split' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Unified view — switch to side-by-side view' }));
         await screen.findByTestId('split-classic');
         expect(h.scroll).toHaveBeenCalledTimes(count + 2);
         expect(h.scroll).toHaveBeenLastCalledWith(2);
