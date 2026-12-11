@@ -35,7 +35,20 @@ export interface WSClient {
     close: () => void;
     workspaceId?: string;
     subscribedFiles?: Set<string>;
+    /**
+     * Workspaces whose File Explorer this connection watches. A connection that
+     * watches any is a dedicated Explorer socket and receives only
+     * `explorer-*` messages, never the general broadcast stream.
+     */
+    explorerWatches?: Set<string>;
     lastSeen: number;
+}
+
+/** Server side of Explorer live updates; see `repos/explorer-watcher.ts`. */
+export interface ExplorerWatchHandler {
+    acquire(workspaceId: string): Promise<boolean>;
+    release(workspaceId: string): void;
+    dispose(): void;
 }
 
 /** Lightweight comment projection for WebSocket messages. */
@@ -153,6 +166,8 @@ export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'schedule-triggered'; repoId: string; scheduleId: string; schedule?: unknown; run?: unknown }
     | { type: 'schedule-run-complete'; repoId: string; scheduleId: string; schedule?: unknown; run?: unknown }
     | { type: 'git-changed'; workspaceId: string; trigger: string; timestamp: number }
+    | { type: 'explorer-watch-status'; workspaceId: string; live: boolean }
+    | { type: 'explorer-changed'; workspaceId: string; dirs: string[]; rescan: boolean; timestamp: number }
     | { type: 'workspace-topology-changed'; workspaceId: string; action: 'added' | 'updated' | 'removed'; timestamp: number }
     | { type: 'server-topology-changed'; serverId: string; action: 'added' | 'updated' | 'removed' | 'connection'; timestamp: number }
     | { type: 'diff-comment-updated'; workspaceId: string; action: 'added' | 'updated' | 'deleted'; storageKey: string; comment?: any; commentId?: string }
@@ -186,7 +201,9 @@ export type ClientMessage = DashboardDiscoveryClientEvent
     | { type: 'ping' }
     | { type: 'subscribe'; workspaceId: string }
     | { type: 'subscribe-file'; filePath: string }
-    | { type: 'unsubscribe-file'; filePath: string };
+    | { type: 'unsubscribe-file'; filePath: string }
+    | { type: 'watch-explorer'; workspaceId: string }
+    | { type: 'unwatch-explorer'; workspaceId: string };
 
 // ============================================================================
 // ProcessWebSocketServer
@@ -206,6 +223,7 @@ export class ProcessWebSocketServer {
     private wss: WebSocketServer;
     private gitChangedListeners: Array<(workspaceId: string) => void> = [];
     private broadcastListeners: Array<(data: string) => void> = [];
+    private explorerWatcher?: ExplorerWatchHandler;
 
     constructor() {
         this.wss = new WebSocketServer({ noServer: true });
@@ -256,10 +274,8 @@ export class ProcessWebSocketServer {
                     }
                 },
                 close: () => {
-                    this.browserControl.disconnect(client);
-                    this.dashboardDiscovery.disconnect(client);
+                    this.disconnectClient(client);
                     try { ws.close(); } catch { /* ignore */ }
-                    this.clients.delete(client);
                 },
             };
 
@@ -285,15 +301,11 @@ export class ProcessWebSocketServer {
             });
 
             ws.on('close', (code: number, reason: Buffer) => {
-                this.browserControl.disconnect(client);
-                this.dashboardDiscovery.disconnect(client);
-                this.clients.delete(client);
+                this.disconnectClient(client);
                 getServerLogger().debug({ clientId, reason: reason.toString() }, 'WebSocket disconnected');
             });
             ws.on('error', (err: Error) => {
-                this.browserControl.disconnect(client);
-                this.dashboardDiscovery.disconnect(client);
-                this.clients.delete(client);
+                this.disconnectClient(client);
                 getServerLogger().warn({ clientId, err }, 'WebSocket error');
             });
         });
@@ -312,6 +324,7 @@ export class ProcessWebSocketServer {
         const eventWorkspaceId = this.getMessageWorkspaceId(message);
 
         for (const client of this.clients) {
+            if (client.explorerWatches) continue;
             // If client has no subscription, it receives everything
             if (!client.workspaceId) {
                 client.send(data);
@@ -364,6 +377,7 @@ export class ProcessWebSocketServer {
         };
         const data = JSON.stringify(message);
         for (const client of this.clients) {
+            if (client.explorerWatches) continue;
             if (!client.workspaceId || client.workspaceId === workspaceId) {
                 client.send(data);
             }
@@ -373,6 +387,24 @@ export class ProcessWebSocketServer {
         }
         for (const listener of this.broadcastListeners) {
             try { listener(data); } catch { /* non-fatal */ }
+        }
+    }
+
+    /**
+     * Enable Explorer live updates. Without a handler, `watch-explorer` is
+     * answered with `live: false` and the dashboard polls instead.
+     */
+    setExplorerWatcher(handler: ExplorerWatchHandler): void {
+        this.explorerWatcher = handler;
+    }
+
+    /** Send an Explorer change to the connections watching that workspace's Explorer. */
+    sendExplorerChanged(workspaceId: string, change: { dirs: string[]; rescan: boolean }): void {
+        const data = JSON.stringify({
+            type: 'explorer-changed', workspaceId, dirs: change.dirs, rescan: change.rescan, timestamp: Date.now(),
+        } satisfies ServerMessage);
+        for (const client of this.clients) {
+            if (client.explorerWatches?.has(workspaceId)) client.send(data);
         }
     }
 
@@ -407,6 +439,7 @@ export class ProcessWebSocketServer {
             client.close();
         }
         this.clients.clear();
+        this.explorerWatcher?.dispose();
         try { this.wss.close(); } catch { /* ignore double-close */ }
     }
 
@@ -471,6 +504,43 @@ export class ProcessWebSocketServer {
                 client.subscribedFiles?.delete(unsubPath);
                 break;
             }
+            case 'watch-explorer':
+                this.watchExplorer(client, message.workspaceId);
+                break;
+            case 'unwatch-explorer':
+                if (client.explorerWatches?.delete(message.workspaceId)) {
+                    this.explorerWatcher?.release(message.workspaceId);
+                }
+                break;
+        }
+    }
+
+    private watchExplorer(client: WSClient, workspaceId: string): void {
+        if (typeof workspaceId !== 'string' || !workspaceId) return;
+        client.explorerWatches ??= new Set();
+        if (client.explorerWatches.has(workspaceId)) return;
+        client.explorerWatches.add(workspaceId);
+        const status = (live: boolean) => {
+            if (client.explorerWatches?.has(workspaceId)) {
+                client.send(JSON.stringify({ type: 'explorer-watch-status', workspaceId, live } satisfies ServerMessage));
+            }
+        };
+        if (!this.explorerWatcher) {
+            status(false);
+            return;
+        }
+        this.explorerWatcher.acquire(workspaceId).then(status, () => status(false));
+    }
+
+    /** Idempotent: every disconnect path (close, error, server close) ends here. */
+    private disconnectClient(client: WSClient): void {
+        this.browserControl.disconnect(client);
+        this.dashboardDiscovery.disconnect(client);
+        this.clients.delete(client);
+        const watches = client.explorerWatches;
+        if (watches) {
+            client.explorerWatches = new Set();
+            for (const workspaceId of watches) this.explorerWatcher?.release(workspaceId);
         }
     }
 
