@@ -440,6 +440,8 @@ The fire route checks the token (SHA-256 hash, constant-time) before reading the
 
 Repo `events` are `{ event, actions?, filters? }` triggers (shape and validation in `coc-client` `repo-events.ts`): `pull_request`, `issues`, `release` and `workflow_run`, with GitHub's action names and `field`/`op`/`value` filters (`equals`, `contains`, `starts_with`, `one_of`, `not_one_of`, `matches`). `RepoEventPoller` (`server/schedule/repo-events/`) polls the workspace's github.com origin every 60 s with ETags, using the GitHub token from the providers config, and only for workspaces with an active schedule that has events. The first read records a baseline. Each (schedule, event) fires once (receipts in the `documents` table). Event fires cap at 20 an hour per schedule and share the API trigger's queue. While a run fired for a PR or issue is going, and 2 minutes after, more events on that item are skipped (loop guard). The event JSON goes in the untrusted payload block; the prompt also names the event, repo, number and URL.
 
+Repo automation files (`.github/schedules/*.yaml`) hold their timer and events in a GitHub Actions style `on:` block (`server/schedule/repo-schedule-on.ts`): `schedule: "<cron>"` plus one map per event kind with `types: [...]` (the actions) and filter fields, where a value is `equals`, a list is `one_of`, and `{ <op>: value }` names any other operator. A file with top-level `cron`/`events`, an unknown key or an invalid filter is skipped with a warning. A YAML map holds one entry per event kind, so PATCH or a move to the repo with two triggers of one kind → `400`.
+
 ## Tasks
 
 | Method | Path | Description |

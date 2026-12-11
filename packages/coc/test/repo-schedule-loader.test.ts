@@ -63,7 +63,8 @@ describe('loadRepoSchedules', () => {
     it('parses a basic schedule file', async () => {
         writeScheduleFile(scheduleDir, 'daily-cleanup.yaml', `
 name: Daily Cleanup
-cron: "0 0 * * *"
+on:
+  schedule: "0 0 * * *"
 target: .github/workflows/cleanup.yaml
 `);
         const result = await loadRepoSchedulesAsync(tmpDir);
@@ -83,7 +84,8 @@ target: .github/workflows/cleanup.yaml
     it('sets source: "repo" on all entries', async () => {
         writeScheduleFile(scheduleDir, 'sched.yaml', `
 name: My Schedule
-cron: "*/5 * * * *"
+on:
+  schedule: "*/5 * * * *"
 `);
         const result = await loadRepoSchedulesAsync(tmpDir);
         expect(result[0].source).toBe('repo');
@@ -92,7 +94,8 @@ cron: "*/5 * * * *"
     it('applies runtime status override', async () => {
         writeScheduleFile(scheduleDir, 'daily.yaml', `
 name: Daily
-cron: "0 9 * * *"
+on:
+  schedule: "0 9 * * *"
 `);
         const result = await loadRepoSchedulesAsync(tmpDir, { 'repo:daily': { status: 'active' } });
         expect(result[0].status).toBe('active');
@@ -101,7 +104,8 @@ cron: "0 9 * * *"
     it('YAML status is overridden by runtime override', async () => {
         writeScheduleFile(scheduleDir, 'daily.yaml', `
 name: Daily
-cron: "0 9 * * *"
+on:
+  schedule: "0 9 * * *"
 status: paused
 `);
         // override takes precedence
@@ -112,7 +116,8 @@ status: paused
     it('defaults to paused even when YAML has status: paused', async () => {
         writeScheduleFile(scheduleDir, 'daily.yaml', `
 name: Daily
-cron: "0 9 * * *"
+on:
+  schedule: "0 9 * * *"
 status: paused
 `);
         const result = await loadRepoSchedulesAsync(tmpDir);
@@ -122,7 +127,8 @@ status: paused
     it('parses all supported fields', async () => {
         writeScheduleFile(scheduleDir, 'full.yaml', `
 name: Full Schedule
-cron: "0 12 * * 1"
+on:
+  schedule: "0 12 * * 1"
 target: scripts/run.sh
 targetType: script
 onFailure: stop
@@ -150,7 +156,8 @@ params:
         for (const provider of ['copilot', 'codex', 'claude', 'opencode']) {
             writeScheduleFile(scheduleDir, `p-${provider}.yaml`, `
 name: Provider ${provider}
-cron: "0 9 * * *"
+on:
+  schedule: "0 9 * * *"
 provider: ${provider}
 `);
         }
@@ -160,20 +167,21 @@ provider: ${provider}
     });
 
     it('leaves provider undefined when absent (server default)', async () => {
-        writeScheduleFile(scheduleDir, 'no-provider.yaml', 'name: NoProvider\ncron: "0 9 * * *"');
+        writeScheduleFile(scheduleDir, 'no-provider.yaml', 'name: NoProvider\non:\n  schedule: "0 9 * * *"');
         const result = await loadRepoSchedulesAsync(tmpDir);
         expect(result[0].provider).toBeUndefined();
     });
 
     it('ignores an unrecognized provider value', async () => {
-        writeScheduleFile(scheduleDir, 'bad-provider.yaml', 'name: BadProvider\ncron: "0 9 * * *"\nprovider: bogus');
+        writeScheduleFile(scheduleDir, 'bad-provider.yaml', 'name: BadProvider\non:\n  schedule: "0 9 * * *"\nprovider: bogus');
         const result = await loadRepoSchedulesAsync(tmpDir);
         expect(result[0].provider).toBeUndefined();
     });
 
     it('skips files missing required name field', async () => {
         writeScheduleFile(scheduleDir, 'invalid.yaml', `
-cron: "0 0 * * *"
+on:
+  schedule: "0 0 * * *"
 `);
         const result = await loadRepoSchedulesAsync(tmpDir);
         expect(result).toHaveLength(0);
@@ -199,28 +207,28 @@ name: By Hand
     it('skips non-YAML files', async () => {
         writeScheduleFile(scheduleDir, 'readme.md', '# README');
         writeScheduleFile(scheduleDir, 'config.json', '{"name": "bad"}');
-        writeScheduleFile(scheduleDir, 'good.yaml', 'name: Good\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'good.yaml', 'name: Good\non:\n  schedule: "0 0 * * *"');
         const result = await loadRepoSchedulesAsync(tmpDir);
         expect(result).toHaveLength(1);
     });
 
     it('returns files in sorted order by filename', async () => {
-        writeScheduleFile(scheduleDir, 'z-last.yaml', 'name: Last\ncron: "0 0 * * *"');
-        writeScheduleFile(scheduleDir, 'a-first.yaml', 'name: First\ncron: "0 1 * * *"');
+        writeScheduleFile(scheduleDir, 'z-last.yaml', 'name: Last\non:\n  schedule: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'a-first.yaml', 'name: First\non:\n  schedule: "0 1 * * *"');
         const result = await loadRepoSchedulesAsync(tmpDir);
         expect(result[0].id).toBe('repo:a-first');
         expect(result[1].id).toBe('repo:z-last');
     });
 
     it('handles .yml extension', async () => {
-        writeScheduleFile(scheduleDir, 'myfile.yml', 'name: YML Schedule\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'myfile.yml', 'name: YML Schedule\non:\n  schedule: "0 0 * * *"');
         const result = await loadRepoSchedulesAsync(tmpDir);
         expect(result[0].id).toBe('repo:myfile');
     });
 
     it('skips invalid YAML gracefully', async () => {
         writeScheduleFile(scheduleDir, 'bad.yaml', ': invalid: yaml: [unclosed');
-        writeScheduleFile(scheduleDir, 'good.yaml', 'name: Good\ncron: "* * * * *"');
+        writeScheduleFile(scheduleDir, 'good.yaml', 'name: Good\non:\n  schedule: "* * * * *"');
         const result = await loadRepoSchedulesAsync(tmpDir);
         expect(result).toHaveLength(1);
         expect(result[0].name).toBe('Good');

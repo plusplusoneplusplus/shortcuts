@@ -321,19 +321,33 @@ describe('ScheduleManager API trigger on repo schedules', () => {
         expect(manager.getSchedule(REPO_ID, 'repo:deploy-check')?.api?.tokenHash).toBe(hashApiToken(token));
     });
 
-    it('reads, writes and validates events in the checked-in YAML', async () => {
+    it('reads, writes and validates the on: block in the checked-in YAML', async () => {
         const dir = path.join(rootPath, '.github', 'schedules');
         fs.writeFileSync(path.join(dir, 'review.yaml'),
-            'name: Review\ntarget: review.md\nevents:\n  - event: pull_request\n    actions: [opened]\n');
-        fs.writeFileSync(path.join(dir, 'broken.yaml'), 'name: Broken\ntarget: b.md\nevents:\n  - event: push\n');
+            'name: Review\ntarget: review.md\non:\n  schedule: "0 9 * * 1-5"\n  pull_request:\n    types: [opened]\n    base: main\n    labels: { not_one_of: [skip-review] }\n');
+        fs.writeFileSync(path.join(dir, 'broken.yaml'), 'name: Broken\ntarget: b.md\non:\n  push:\n');
+        fs.writeFileSync(path.join(dir, 'legacy.yaml'), 'name: Legacy\ntarget: l.md\ncron: "0 9 * * *"\n');
         await manager.reloadRepoSchedules(REPO_ID);
-        expect(manager.getSchedule(REPO_ID, 'repo:review')?.events).toEqual([{ event: 'pull_request', actions: ['opened'] }]);
+        const review = manager.getSchedule(REPO_ID, 'repo:review');
+        expect(review?.cron).toBe('0 9 * * 1-5');
+        expect(review?.events).toEqual([{ event: 'pull_request', actions: ['opened'], filters: [
+            { field: 'base', op: 'equals', value: 'main' },
+            { field: 'labels', op: 'not_one_of', value: ['skip-review'] },
+        ] }]);
         expect(manager.getSchedule(REPO_ID, 'repo:broken')).toBeUndefined();
+        expect(manager.getSchedule(REPO_ID, 'repo:legacy')).toBeUndefined();
 
-        await manager.updateSchedule(REPO_ID, 'repo:review', { events: [{ event: 'issues' }] });
-        expect(fs.readFileSync(path.join(dir, 'review.yaml'), 'utf-8')).toContain('events:\n  - event: issues');
+        await manager.updateSchedule(REPO_ID, 'repo:review', { cron: null, events: [{ event: 'issues', actions: ['opened'] }] });
+        const written = fs.readFileSync(path.join(dir, 'review.yaml'), 'utf-8');
+        expect(written).toContain('on:\n  issues:\n    types:\n      - opened\n');
+        expect(written).not.toContain('schedule:');
+        await manager.reloadRepoSchedules(REPO_ID);
+        expect(manager.getSchedule(REPO_ID, 'repo:review')?.events).toEqual([{ event: 'issues', actions: ['opened'] }]);
+
+        await expect(manager.updateSchedule(REPO_ID, 'repo:review', { events: [{ event: 'issues' }, { event: 'issues', actions: ['closed'] }] }))
+            .rejects.toThrow(/one on.issues entry/);
         const user = await manager.moveSchedule(REPO_ID, 'repo:review', 'user');
-        expect(user.events).toEqual([{ event: 'issues' }]);
+        expect(user.events).toEqual([{ event: 'issues', actions: ['opened'] }]);
     });
 
     it('carries the API trigger across a move to user and back', async () => {

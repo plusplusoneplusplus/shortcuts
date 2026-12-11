@@ -52,7 +52,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('getSchedules merges user and repo schedules', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
         const userSchedule = await manager.addSchedule(REPO_ID, {
@@ -75,7 +75,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('repo schedules have source: "repo"', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
         const schedules = manager.getSchedules(REPO_ID);
@@ -86,7 +86,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('normalizes legacy repo schedule mode: plan to ask at load time', async () => {
-        writeScheduleFile(scheduleDir, 'legacy-plan.yaml', 'name: Legacy Plan\ncron: "0 0 * * *"\nmode: plan');
+        writeScheduleFile(scheduleDir, 'legacy-plan.yaml', 'name: Legacy Plan\non:\n  schedule: "0 0 * * *"\nmode: plan');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
         const schedule = manager.getSchedule(REPO_ID, 'repo:legacy-plan');
@@ -95,7 +95,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('getSchedule finds repo schedule by ID', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
         const found = manager.getSchedule(REPO_ID, 'repo:daily');
@@ -104,7 +104,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('removeSchedule returns false for repo schedules', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
         const result = await manager.removeSchedule(REPO_ID, 'repo:daily');
@@ -115,7 +115,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('updateSchedule allows status change for repo schedule', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
         const updated = await manager.updateSchedule(REPO_ID, 'repo:daily', { status: 'active' });
@@ -124,7 +124,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('updateSchedule persists status override for repo schedules', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         const overrideStore = new RepoScheduleOverrideStore(dataDir);
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
@@ -135,7 +135,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('updateSchedule ignores non-status fields for repo schedules', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
         const original = manager.getSchedule(REPO_ID, 'repo:daily');
@@ -169,7 +169,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('registerWorkspacePath is idempotent', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
@@ -182,7 +182,7 @@ describe('ScheduleManager — repo schedules', () => {
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
         expect(manager.getSchedules(REPO_ID)).toHaveLength(0);
 
-        writeScheduleFile(scheduleDir, 'new.yaml', 'name: New\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'new.yaml', 'name: New\non:\n  schedule: "0 0 * * *"');
         await manager.reloadRepoSchedules(REPO_ID);
 
         const schedules = manager.getSchedules(REPO_ID);
@@ -191,7 +191,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('reloadRepoSchedules preserves previous schedules when directory scan fails', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
         expect(manager.getSchedule(REPO_ID, 'repo:daily')).toBeDefined();
 
@@ -222,7 +222,7 @@ describe('ScheduleManager — repo schedules', () => {
     it('startup eager registration: active-override repo schedule fires timer without HTTP request', async () => {
         vi.useFakeTimers();
         try {
-            writeScheduleFile(scheduleDir, 'every-min.yaml', 'name: Every Min\ncron: "* * * * *"');
+            writeScheduleFile(scheduleDir, 'every-min.yaml', 'name: Every Min\non:\n  schedule: "* * * * *"');
             const overrideStore = new RepoScheduleOverrideStore(dataDir);
             overrideStore.save(REPO_ID, { 'repo:every-min': { status: 'active' } });
 
@@ -244,7 +244,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('repo schedule defaults to paused when YAML has no status field', async () => {
-        writeScheduleFile(scheduleDir, 'nightly.yaml', 'name: Nightly\ncron: "0 2 * * *"');
+        writeScheduleFile(scheduleDir, 'nightly.yaml', 'name: Nightly\non:\n  schedule: "0 2 * * *"');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
         const schedule = manager.getSchedule(REPO_ID, 'repo:nightly');
@@ -253,7 +253,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('repo schedule defaults to paused even when YAML has status: active', async () => {
-        writeScheduleFile(scheduleDir, 'active.yaml', 'name: Active\ncron: "0 3 * * *"\nstatus: active');
+        writeScheduleFile(scheduleDir, 'active.yaml', 'name: Active\non:\n  schedule: "0 3 * * *"\nstatus: active');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
         const schedule = manager.getSchedule(REPO_ID, 'repo:active');
@@ -262,7 +262,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('override in repo-schedule-overrides.json activates a paused repo schedule', async () => {
-        writeScheduleFile(scheduleDir, 'deploy.yaml', 'name: Deploy\ncron: "0 4 * * *"');
+        writeScheduleFile(scheduleDir, 'deploy.yaml', 'name: Deploy\non:\n  schedule: "0 4 * * *"');
         const overrideStore = new RepoScheduleOverrideStore(dataDir);
         overrideStore.save(REPO_ID, { 'repo:deploy': { status: 'active' } });
 
@@ -274,7 +274,7 @@ describe('ScheduleManager — repo schedules', () => {
     });
 
     it('repo schedule override status is applied on reload', async () => {
-        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
         // Pause the schedule (saves override)
