@@ -20,6 +20,10 @@ import {
 } from '../../../src/server/language-servers/repository';
 import type { LanguageServerConfigChangedEvent } from '../../../src/server/language-servers/repository';
 import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
+import { TOOLCHAIN_PRESETS } from '../../../src/server/language-servers/presets';
+
+const TOOLCHAIN_IDS = TOOLCHAIN_PRESETS.map((preset) => preset.id);
+
 
 function definition(overrides: Partial<LanguageServerDefinition> = {}): LanguageServerDefinition {
     return {
@@ -184,10 +188,40 @@ describe('writing configuration', () => {
 });
 
 describe('resolving available definitions', () => {
-    const builtIns = ['typescript', 'rust', 'python', 'clangd', 'coc-symbols'];
+    const builtIns = ['typescript', 'rust', 'python', 'clangd', 'coc-symbols', ...TOOLCHAIN_IDS];
     it('offers all built-ins for an unconfigured workspace without creating a config', () => {
         expect(resolveLanguageServerDefinitions(dataDir, 'new').map(d => d.id)).toEqual(builtIns);
         expect(fs.existsSync(getLanguageServerConfigPath(dataDir, 'new'))).toBe(false);
+    });
+
+    it('leaves out the definitions a workspace turned off', () => {
+        expect(writeLanguageServerConfig(dataDir, 'off', { definitions: [], disabled: ['yaml', 'go'] }).ok).toBe(true);
+        const ids = resolveLanguageServerDefinitions(dataDir, 'off').map(d => d.id);
+        expect(ids).toEqual(builtIns.filter(id => id !== 'yaml' && id !== 'go'));
+        expect(readLanguageServerConfig(dataDir, 'off').disabled).toEqual(['yaml', 'go']);
+        // Another workspace is unaffected.
+        expect(resolveLanguageServerDefinitions(dataDir, 'other').map(d => d.id)).toEqual(builtIns);
+    });
+
+    it('drops duplicate disabled ids and omits an empty list on disk', () => {
+        expect(writeLanguageServerConfig(dataDir, 'dup', { definitions: [], disabled: ['go', 'go'] }).ok).toBe(true);
+        expect(readLanguageServerConfig(dataDir, 'dup').disabled).toEqual(['go']);
+        expect(writeLanguageServerConfig(dataDir, 'dup', { definitions: [], disabled: [] }).ok).toBe(true);
+        expect(JSON.parse(fs.readFileSync(getLanguageServerConfigPath(dataDir, 'dup'), 'utf8'))).toEqual({ definitions: [] });
+    });
+
+    it('rejects a disabled entry that is not an id', () => {
+        const result = writeLanguageServerConfig(dataDir, 'bad', { definitions: [], disabled: ['go', 'Not An Id'] });
+        expect(result).toEqual({ ok: false, errors: [{ field: 'disabled.1', message: expect.any(String) }] });
+    });
+
+    it('keeps valid disabled ids and warns about invalid ones in a hand-edited file', () => {
+        const filePath = getLanguageServerConfigPath(dataDir, 'hand');
+        fs.mkdirSync(path.dirname(filePath), { recursive: true });
+        fs.writeFileSync(filePath, JSON.stringify({ definitions: [], disabled: ['go', 7] }));
+        const read = readLanguageServerConfigWithStatus(dataDir, 'hand');
+        expect(read.value.disabled).toEqual(['go']);
+        expect(read.warnings).toEqual([expect.objectContaining({ kind: 'invalid-disabled' })]);
     });
 
     it('ignores stale flags while preserving custom settings and preset executable overrides', () => {

@@ -12,6 +12,10 @@ import {
     detectWorkspaceLanguages,
     detectableLanguageServerDefinitions,
 } from '../../../src/server/language-servers/detection';
+import { TOOLCHAIN_PRESETS } from '../../../src/server/language-servers/presets';
+
+const TOOLCHAIN_IDS = TOOLCHAIN_PRESETS.map((preset) => preset.id);
+
 
 let root: string;
 
@@ -32,7 +36,7 @@ function write(relative: string, contents = ''): void {
 describe('detectable presets', () => {
     it('considers every built-in preset', () => {
         const ids = detectableLanguageServerDefinitions().map((definition) => definition.id);
-        expect(ids).toEqual(['typescript', 'rust', 'python', 'clangd', 'coc-symbols']);
+        expect(ids).toEqual(['typescript', 'rust', 'python', 'clangd', 'coc-symbols', ...TOOLCHAIN_IDS]);
     });
 });
 
@@ -50,6 +54,13 @@ describe('detection by root marker', () => {
         ['compile_commands.json', 'clangd'],
         ['.clangd', 'clangd'],
         ['compile_flags.txt', 'clangd'],
+        ['go.mod', 'go'],
+        ['go.work', 'go'],
+        ['Gemfile', 'ruby'],
+        ['composer.json', 'php'],
+        ['Package.swift', 'swift'],
+        ['build.zig', 'zig'],
+        ['.luarc.json', 'lua'],
     ])('%s selects %s', (marker, expected) => {
         write(marker, '{}');
         expect(detectWorkspaceLanguages(root)).toEqual([expected]);
@@ -122,5 +133,25 @@ describe('multi-language and empty repositories', () => {
 
     it('detects nothing for a workspace root that does not exist', () => {
         expect(detectWorkspaceLanguages(path.join(root, 'missing'))).toEqual([]);
+    });
+});
+
+describe('detection of toolchain languages by file', () => {
+    it.each([
+        ['cmd/main.go', 'go'],
+        ['src/App.cs', 'csharp'],
+        ['src/main/java/App.java', 'java'],
+        ['app/src/Main.kt', 'kotlin'],
+        ['Sources/App.swift', 'swift'],
+        ['lib/app.rb', 'ruby'],
+        ['public/index.php', 'php'],
+        ['scripts/setup.sh', 'shell'],
+        ['config/app.yaml', 'yaml'],
+        ['init.lua', 'lua'],
+        ['infra/main.tf', 'terraform'],
+        ['src/main.zig', 'zig'],
+    ])('%s selects %s', (file, expected) => {
+        write(file);
+        expect(detectWorkspaceLanguages(root)).toEqual([expected]);
     });
 });

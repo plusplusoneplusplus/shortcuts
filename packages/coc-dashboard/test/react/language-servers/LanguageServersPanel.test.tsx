@@ -117,14 +117,36 @@ describe('LanguageServersPanel', () => {
         expect((await screen.findByTestId('language-servers-error')).textContent).toBe('host offline');
     });
 
-    it('offers configuration and diagnostics without enable controls, even for stale responses', async () => {
+    it('ignores stale enable flags: no master switch, every server on unless this workspace turned it off', async () => {
         await renderPanel(response({ enabled: false, effective: [{ ...def(), enabled: false }, def({ id: 'python', displayName: 'Python' })] }));
-        expect(screen.queryByRole('checkbox')).toBeNull();
         expect(screen.queryByTestId('language-support-toggle')).toBeNull();
         expect(screen.queryByTestId('language-server-enabled')).toBeNull();
+        const toggles = screen.getAllByTestId('language-server-toggle') as HTMLInputElement[];
+        expect(toggles.map(toggle => toggle.checked)).toEqual([true, true]);
         expect(screen.getAllByTestId('edit-server-btn')).toHaveLength(2);
         expect(screen.getAllByTestId('language-server-runtime-status')).toHaveLength(2);
         expect(update).not.toHaveBeenCalled();
+    });
+
+    it('shows a server this workspace turned off as Off', async () => {
+        await renderPanel(response({ effective: [def(), def({ id: 'go', displayName: 'Go' })], disabled: ['go'] }));
+        const toggles = screen.getAllByTestId('language-server-toggle') as HTMLInputElement[];
+        expect(toggles.map(toggle => toggle.checked)).toEqual([true, false]);
+        expect(screen.getAllByTestId('language-server-runtime-status')[1].textContent).toBe('Off');
+    });
+
+    it('turns a server off and back on for this workspace', async () => {
+        const effective = [def(), def({ id: 'go', displayName: 'Go' })];
+        await renderPanel(response({ effective }));
+        update.mockResolvedValueOnce(response({ effective, disabled: ['go'] }));
+        fireEvent.click(screen.getAllByTestId('language-server-toggle')[1]);
+        await waitFor(() => expect(update).toHaveBeenCalledWith(WS, { disabled: ['go'] }));
+        await waitFor(() => expect((screen.getAllByTestId('language-server-toggle')[1] as HTMLInputElement).checked).toBe(false));
+
+        update.mockResolvedValueOnce(response({ effective, disabled: [] }));
+        fireEvent.click(screen.getAllByTestId('language-server-toggle')[1]);
+        await waitFor(() => expect(update).toHaveBeenLastCalledWith(WS, { disabled: [] }));
+        await waitFor(() => expect((screen.getAllByTestId('language-server-toggle')[1] as HTMLInputElement).checked).toBe(true));
     });
 
     it('renders an empty state when no definitions are effective', async () => {
