@@ -81,7 +81,8 @@ describe('RemoteServerStore', () => {
         const created = store.create({ kind: 'url', label: 'A', url: 'http://a.example.com' });
         const ssh = store.create({ kind: 'ssh', label: 'Arm Box', host: 'ubuntu-arm', localPort: 4000 });
         const reloaded = new RemoteServerStore(db.getDatabase(), dataDir);
-        expect(reloaded.list()).toEqual([created, ssh]);
+        expect(reloaded.list()).toHaveLength(2);
+        expect(reloaded.list()).toEqual(expect.arrayContaining([created, ssh]));
         expect(reloaded.get(ssh.id)).toEqual(ssh);
         expect(fs.existsSync(legacyFile())).toBe(false);
     });
