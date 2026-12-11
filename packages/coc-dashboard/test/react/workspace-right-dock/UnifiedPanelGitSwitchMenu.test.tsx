@@ -16,7 +16,7 @@ import {
     EMPTY_UNIFIED_PANEL, openTab, visibleTabs, type UnifiedPanelTab,
 } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import { gitPageInput } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedBrowserTabs';
-import { cocPageKindOf, formatCocAddress } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelAddresses';
+import { cocPageKindOf, formatCocAddress, parseCocAddress } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelAddresses';
 import {
     gitTabSwitchSource,
     type UnifiedPanelGitSwitchSource,
@@ -191,7 +191,7 @@ describe('gitTabSwitchSource', () => {
         expect(gitTabSwitchSource(plain, members, 'repo-gone', vi.fn())?.selectedId).toBe('repo-a');
     });
 
-    it('a pick of another healthy member remembers it and points the Git page at it in place', () => {
+    it('a pick of another healthy member remembers it and points the Git page at its Branch changes in place', () => {
         const tab = openGroupGitPage('repo-a');
         const setPreferred = vi.fn();
         const gitSwitch = gitTabSwitchSource(tab, members, 'repo-a', setPreferred)!;
@@ -206,6 +206,18 @@ describe('gitTabSwitchSource', () => {
         expect(setPreferred).toHaveBeenCalledWith('repo-b');
         const page = readUnifiedPanelState(GROUP).workspaceTabs.find(isGitPage)!;
         expect(page.id).toBe(tab.id);
-        expect(page.browserUrl).toBe(formatCocAddress({ kind: 'git', gitMemberId: 'repo-b' }));
+        expect(page.browserUrl).toBe(formatCocAddress({ kind: 'git', gitMemberId: 'repo-b', view: { type: 'branch-range' } }));
+    });
+
+    it('lands on Branch changes even when the page showed a commit of the previous member', () => {
+        openUnifiedPanelTab(GROUP, gitPageInput(
+            { ownerWorkspaceId: GROUP, ownerRoutingRef: null, chatId: null },
+            { gitMemberId: 'repo-a', view: { type: 'commit', hash: 'abc1234' } },
+        ));
+        const tab = readUnifiedPanelState(GROUP).workspaceTabs.find(isGitPage)!;
+        gitTabSwitchSource(tab, members, 'repo-a', vi.fn())!.select('repo-b');
+
+        const page = readUnifiedPanelState(GROUP).workspaceTabs.find(isGitPage)!;
+        expect(parseCocAddress(page.browserUrl!)).toEqual({ kind: 'git', gitMemberId: 'repo-b', view: { type: 'branch-range' } });
     });
 });
