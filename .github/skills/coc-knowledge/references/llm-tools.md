@@ -643,7 +643,7 @@ stores a file from disk by absolute `sourcePath` (PNG/JPEG/GIF/WebP as `image`
 records with base64 content and `mimeType`, plus `.svg` and `.html`), at most
 10 MiB, read only from the OS temp dir, the chat's workspace and repo group roots,
 or its working directory; with `artifactId` + `expectedRevision` it replaces a record
-of the same kind (and image MIME type). Results carry `artifactId`; Excalidraw, HTML
+of the same kind (and image MIME type). Results carry `artifactId`, `title`, `kind` and `revision` (creates and updates alike); Excalidraw, HTML
 and image results carry an `artifact://<id>` embed. `read_artifact` returns image
 metadata (`mimeType`, `byteSize`) without the bytes. `write_artifact` refuses image
 records. Both artifact tools refuse Canvas records and point to

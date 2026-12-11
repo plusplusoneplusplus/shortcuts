@@ -163,8 +163,8 @@ describe('canvas LLM tools', () => {
                 expectedRevision: 1,
             }) as any;
 
-            expect(result.success).toBe(true);
-            expect(result.revision).toBe(2);
+            // Updates name the artifact so chat cards can label it.
+            expect(result).toMatchObject({ success: true, revision: 2, title: 'Doc', kind: 'markdown' });
             expect(store.getCanvas(WS, created.artifactId)?.content).toBe('alpha gamma');
             expect(emitProcessEvent).toHaveBeenCalledTimes(1);
         });
@@ -394,7 +394,7 @@ describe('canvas LLM tools', () => {
             const { saveFile, write } = buildTools();
             const first = await saveFile.handler({ sourcePath: writeFile('a.png', PNG) }) as any;
             const replaced = await saveFile.handler({ sourcePath: writeFile('b.png', PNG), artifactId: first.artifactId, expectedRevision: 1 }) as any;
-            expect(replaced).toMatchObject({ success: true, revision: 2 });
+            expect(replaced).toMatchObject({ success: true, revision: 2, kind: 'image', embed: `artifact://${first.artifactId}` });
             const stale = await saveFile.handler({ sourcePath: writeFile('c.png', PNG), artifactId: first.artifactId, expectedRevision: 1 }) as any;
             expect(stale).toMatchObject({ success: false, currentRevision: 2 });
             const wrongKind = await saveFile.handler({ sourcePath: writeFile('d.html', '<p/>'), artifactId: first.artifactId }) as any;
