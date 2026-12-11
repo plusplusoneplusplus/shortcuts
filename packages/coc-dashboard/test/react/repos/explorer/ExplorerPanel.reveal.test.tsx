@@ -43,7 +43,8 @@ const DEEP = 'a/b/c/deep.ts';
 
 /**
  * Depth-2 root listing: `a` and `a/b` arrive seeded, `a/b/c` does not — so
- * revealing `a/b/c/deep.ts` has exactly one level left to lazy-fetch.
+ * revealing `a/b/c/deep.ts` has exactly one level left to lazy-fetch. Each
+ * folder also holds a file, so no folder chain collapses into a compact row.
  */
 function rootEntries(): TreeEntry[] {
     return [
@@ -52,7 +53,8 @@ function rootEntries(): TreeEntry[] {
             type: 'dir',
             path: 'a',
             children: [
-                { name: 'b', type: 'dir', path: 'a/b', children: [{ name: 'c', type: 'dir', path: 'a/b/c' }] },
+                { name: 'b', type: 'dir', path: 'a/b', children: [{ name: 'c', type: 'dir', path: 'a/b/c' }, { name: 'b.md', type: 'file', path: 'a/b/b.md' }] },
+                { name: 'a.md', type: 'file', path: 'a/a.md' },
             ],
         },
         { name: 'top.ts', type: 'file', path: 'top.ts' },
@@ -61,8 +63,8 @@ function rootEntries(): TreeEntry[] {
 
 function treeResponse(path: string): { entries: TreeEntry[] } {
     if (path === '/') return { entries: rootEntries() };
-    if (path === 'a') return { entries: [{ name: 'b', type: 'dir', path: 'a/b' }] };
-    if (path === 'a/b') return { entries: [{ name: 'c', type: 'dir', path: 'a/b/c' }] };
+    if (path === 'a') return { entries: [{ name: 'b', type: 'dir', path: 'a/b' }, { name: 'a.md', type: 'file', path: 'a/a.md' }] };
+    if (path === 'a/b') return { entries: [{ name: 'c', type: 'dir', path: 'a/b/c' }, { name: 'b.md', type: 'file', path: 'a/b/b.md' }] };
     if (path === 'a/b/c') return { entries: [{ name: 'deep.ts', type: 'file', path: DEEP }] };
     return { entries: [] };
 }

@@ -23,6 +23,8 @@ export interface ExplorerLiveRefreshers {
     refreshAll: () => Promise<void>;
     /** Re-read these repo-relative directories (`''` = root) if they are loaded. */
     refreshDirs: (dirs: string[]) => Promise<void>;
+    /** Called whenever the working tree may have moved: a change, a Git operation, a refocus, a poll. */
+    onActivity?: () => void;
 }
 
 interface PendingChange {
@@ -63,6 +65,7 @@ export function useExplorerLiveUpdates(
             }
         };
         const schedule = (rescan: boolean, dirs: string[] = []) => {
+            refreshersRef.current.onActivity?.();
             pending ??= { rescan: false, dirs: new Set() };
             pending.rescan ||= rescan;
             for (const dir of dirs) pending.dirs.add(dir);
@@ -74,6 +77,8 @@ export function useExplorerLiveUpdates(
             if (event.kind === 'status') {
                 isLive = event.live;
                 setLive(event.live);
+            } else if (event.kind === 'git') {
+                refreshersRef.current.onActivity?.();
             } else {
                 schedule(event.rescan, event.dirs);
             }

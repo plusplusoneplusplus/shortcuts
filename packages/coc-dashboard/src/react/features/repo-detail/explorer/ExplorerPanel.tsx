@@ -31,6 +31,7 @@ import { ContextMenu, type ContextMenuItem } from '../../../tasks/comments/Conte
 import type { TreeEntry } from './types';
 import { explorerApi } from './explorerApi';
 import { useExplorerLiveUpdates } from './useExplorerLiveUpdates';
+import { useExplorerGitDecorations } from './explorerGitDecorations';
 import {
     useExplorerContentFilters,
     useExplorerExpandedPaths,
@@ -290,6 +291,33 @@ export function prunePaths(paths: Iterable<string>, removedRoots: string[]): Set
 
 /** Stable empty tab-id set — a fresh `Set` per render would loop consumers. */
 const NO_TAB_IDS: ReadonlySet<string> = new Set<string>();
+
+/** A 22px VS Code-style icon button for the Explorer's title bar; children are 16x16 SVG strokes. */
+function ToolbarButton({ onClick, title, disabled, busy, testId, children }: {
+    onClick: () => void;
+    title: string;
+    disabled?: boolean;
+    busy?: boolean;
+    testId: string;
+    children: React.ReactNode;
+}) {
+    return (
+        <button
+            type="button"
+            className="flex h-[22px] w-[22px] items-center justify-center rounded-[5px] text-[#424242] dark:text-[#c5c5c5] hover:bg-[#b8b8b8]/30 dark:hover:bg-[#5a5d5e]/50 disabled:opacity-40 disabled:hover:bg-transparent"
+            onClick={onClick}
+            title={title}
+            aria-label={title}
+            disabled={disabled}
+            aria-busy={busy}
+            data-testid={testId}
+        >
+            <svg aria-hidden="true" viewBox="0 0 16 16" className={`h-4 w-4${busy ? ' animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+                {children}
+            </svg>
+        </button>
+    );
+}
 
 export function explorerDeleteProtection(path: string): string | undefined {
     if (!path || /^[./\\]*$/.test(path)) return 'The workspace root cannot be deleted.';
@@ -1297,7 +1325,10 @@ export function ExplorerPanel({
         });
     }, [workspaceId, routingRef, expandedPaths]);
 
-    const handleRefresh = useCallback(() => { void refreshTree(false); }, [refreshTree]);
+    const handleRefresh = useCallback(() => {
+        void refreshTree(false);
+        setGitTick(tick => tick + 1);
+    }, [refreshTree]);
 
     /**
      * Live update for named directories: re-read only those already loaded and
@@ -1340,10 +1371,16 @@ export function ExplorerPanel({
     }, [workspaceId, routingRef, ownerKey]);
 
     const refreshAllQuietly = useCallback(() => refreshTree(true), [refreshTree]);
+    // Any sign that the working tree moved (a file change, a Git operation, a
+    // return to the window, a manual refresh) re-reads the Git decorations.
+    const [gitTick, setGitTick] = useState(0);
+    const bumpGit = useCallback(() => setGitTick(tick => tick + 1), []);
     const { live } = useExplorerLiveUpdates(workspaceId, routingRef, {
         refreshAll: refreshAllQuietly,
         refreshDirs,
+        onActivity: bumpGit,
     }, hasRootSnapshot);
+    const gitDecorations = useExplorerGitDecorations(workspaceId, routingRef, gitTick, hasRootSnapshot);
 
     useEffect(() => subscribeExplorerDeletion(event => {
         if (event.owner !== ownerKey) return;
@@ -1649,19 +1686,19 @@ export function ExplorerPanel({
                 {!navigatorMode && (
                     <style>{`@media (min-width: 1024px) { [data-testid="explorer-sidebar"] { width: ${sidebarWidth}px !important; } }`}</style>
                 )}
-                <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex items-center justify-between h-[35px] flex-shrink-0 pl-3 pr-2">
                     {!sidebarMode && (
-                        <div className="flex items-center gap-2" role="tablist" aria-label="Explorer view">
+                        <div className="flex items-center gap-3 h-full" role="tablist" aria-label="Explorer view">
                             {(['tree', 'search'] as const).map(target => (
                                 <button
                                     key={target}
                                     role="tab"
                                     aria-selected={view === target}
                                     onClick={() => setView(target)}
-                                    className={`text-xs bg-transparent border-none p-0 cursor-pointer transition-colors ${
+                                    className={`h-full text-[11px] uppercase tracking-[0.04em] bg-transparent border-0 border-b border-solid px-0 cursor-pointer transition-colors ${
                                         view === target
-                                            ? 'font-medium text-[#1e1e1e] dark:text-[#cccccc]'
-                                            : 'text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]'
+                                            ? 'font-semibold text-[#1e1e1e] dark:text-[#e7e7e7] border-[#1e1e1e] dark:border-[#e7e7e7]'
+                                            : 'text-[#717171] dark:text-[#9d9d9d] border-transparent hover:text-[#1e1e1e] dark:hover:text-[#e7e7e7]'
                                     }`}
                                     data-testid={`explorer-view-${target}`}
                                 >
@@ -1675,7 +1712,7 @@ export function ExplorerPanel({
                         same corner with ContentSearchToolbar instead — rendered
                         into this slot by ContentSearchPanel, which owns the
                         handlers. */}
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-0.5">
                         {view === 'search' && (
                             <div
                                 ref={setSearchToolbarSlot}
@@ -1685,42 +1722,39 @@ export function ExplorerPanel({
                         )}
                         {view === 'tree' && (
                             <>
-                                <button
-                                    className="text-xs text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] transition-colors disabled:opacity-50"
-                                    onClick={handleCollapseAll}
-                                    title="Collapse all"
-                                    disabled={expandedPaths.size === 0}
-                                    data-testid="explorer-collapse-all-btn"
-                                >
-                                    ⊟
-                                </button>
-                                <button
-                                    className="text-xs text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] transition-colors disabled:opacity-50"
-                                    onClick={handleRevealOpenFile}
-                                    title="Reveal open file"
-                                    disabled={!openFilePath}
-                                    data-testid="explorer-reveal-file-btn"
-                                >
-                                    ⊙
-                                </button>
-                                <button
-                                    className="text-xs text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] transition-colors disabled:opacity-50"
-                                    onClick={handleRefresh}
-                                    title="Refresh"
-                                    disabled={refreshing}
-                                    aria-busy={refreshing}
-                                    data-testid="explorer-refresh-btn"
-                                >
-                                    ↻
-                                </button>
                                 <span
-                                    className={`inline-block w-1.5 h-1.5 rounded-full ${live ? 'bg-[#89d185]' : 'bg-[#848484]/60'}`}
+                                    className={`inline-block w-1.5 h-1.5 mr-1.5 rounded-full ${live ? 'bg-[#388a34] dark:bg-[#89d185]' : 'bg-[#848484]/60'}`}
                                     title={live ? 'Live: the tree updates when files change' : 'Checking for file changes every few seconds'}
                                     aria-label={live ? 'Live updates on' : 'Live updates unavailable, polling'}
                                     role="status"
                                     data-testid="explorer-live-indicator"
                                     data-live={live ? 'true' : 'false'}
                                 />
+                                <ToolbarButton
+                                    onClick={handleRefresh}
+                                    title="Refresh Explorer"
+                                    disabled={refreshing}
+                                    busy={refreshing}
+                                    testId="explorer-refresh-btn"
+                                >
+                                    <path d="M13 8a5 5 0 1 1-1.46-3.54" /><path d="M12 1.8v3h-3" />
+                                </ToolbarButton>
+                                <ToolbarButton
+                                    onClick={handleRevealOpenFile}
+                                    title="Reveal open file"
+                                    disabled={!openFilePath}
+                                    testId="explorer-reveal-file-btn"
+                                >
+                                    <circle cx="8" cy="8" r="2.2" /><circle cx="8" cy="8" r="5.5" />
+                                </ToolbarButton>
+                                <ToolbarButton
+                                    onClick={handleCollapseAll}
+                                    title="Collapse folders"
+                                    disabled={expandedPaths.size === 0}
+                                    testId="explorer-collapse-all-btn"
+                                >
+                                    <rect x="4.5" y="4.5" width="9" height="9" rx="1" /><path d="M2.5 11.5v-8a1 1 0 0 1 1-1h8M7 9h4" />
+                                </ToolbarButton>
                             </>
                         )}
                     </div>
@@ -1789,6 +1823,8 @@ export function ExplorerPanel({
                             filterQuery={searchQuery}
                             hideUnfetchedDirs={hideUnfetchedDirs}
                             scrollRef={treeScrollRef}
+                            gitDecorations={gitDecorations}
+                            revealPath={revealTarget}
                         />
                     </>
                 )}
