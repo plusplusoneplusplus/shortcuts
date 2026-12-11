@@ -294,6 +294,8 @@ export interface UnifiedPanelTabStripProps {
     reorderScope?: string;
     /** Transient excursion tab, excluded from persisted moves. */
     pinnedId?: string | null;
+    /** The chat's Automation tab: always present, so it cannot be moved or closed. */
+    fixedId?: string | null;
     /**
      * Make a preview tab permanent (AC-04). Raised by a double click on the
      * tab, the strip's half of "double-click to keep open" that the preview
@@ -352,6 +354,7 @@ export function UnifiedPanelTabStrip({
     onMoveGroup,
     reorderScope,
     pinnedId,
+    fixedId = null,
     onPromote,
     fileActionAvailability,
     gitOpenSource,
@@ -468,9 +471,11 @@ export function UnifiedPanelTabStrip({
         if (originId) queueMicrotask(() => tabRefs.current.get(originId)?.focus());
     }, [contextMenu?.tabId]);
 
+    /** Whether a tab stays where it is: the excursion pin and the Automation tab. */
+    const immovable = (id: string) => id === pinnedId || id === fixedId;
     /** The movable tabs in `tab`'s strip group — its own section. */
     const sectionOf = (tab: UnifiedPanelTab) =>
-        tabs.filter(entry => entry.id !== pinnedId && stripGroupForTab(entry) === stripGroupForTab(tab));
+        tabs.filter(entry => !immovable(entry.id) && stripGroupForTab(entry) === stripGroupForTab(tab));
 
     const moveAndFocus = (id: string, beforeId: string | null, message: string) => {
         onMove(id, beforeId);
@@ -605,7 +610,7 @@ export function UnifiedPanelTabStrip({
 
     /** Alt+Arrow: shift the focused tab one place inside its section. */
     const shift = (tab: UnifiedPanelTab, step: -1 | 1) => {
-        if (tab.id === pinnedId) return;
+        if (immovable(tab.id)) return;
         const section = sectionOf(tab);
         const from = section.findIndex(entry => entry.id === tab.id);
         const to = from + step;
@@ -698,7 +703,7 @@ export function UnifiedPanelTabStrip({
                 onDragOver={event => {
                     if (!draggingId.current) return;
                     const targetId = (event.target as HTMLElement).closest<HTMLElement>('[data-tab-id]')?.dataset.tabId;
-                    if (!targetId || targetId === pinnedId || isGroupBoundaryMove(tabs, draggingId.current, targetId)) {
+                    if (!targetId || immovable(targetId) || isGroupBoundaryMove(tabs, draggingId.current, targetId)) {
                         setDropIndicator(null);
                         if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
                         return;
@@ -730,7 +735,7 @@ export function UnifiedPanelTabStrip({
                             id={`unified-panel-tab-${tab.id}`}
                             aria-selected={isActive}
                             tabIndex={isActive ? 0 : -1}
-                            draggable={tab.id !== pinnedId}
+                            draggable={!immovable(tab.id)}
                             title={unifiedTabTooltip(tab, hideBrowserRepoLabels)}
                             aria-describedby={pathTip?.tabId === tab.id ? pathTipId : undefined}
                             data-testid={`unified-panel-tab-${tab.id}`}
@@ -750,7 +755,7 @@ export function UnifiedPanelTabStrip({
                             onAuxClick={event => {
                                 if (event.button !== 1) return;
                                 event.preventDefault();
-                                if (Date.now() < suppressClickUntil.current || draggingId.current) return;
+                                if (Date.now() < suppressClickUntil.current || draggingId.current || tab.id === fixedId) return;
                                 onClose(tab.id);
                             }}
                             onContextMenu={event => {
@@ -766,7 +771,7 @@ export function UnifiedPanelTabStrip({
                             onFocus={event => showPathTip(event, tab)}
                             onBlur={() => setPathTip(current => (current?.tabId === tab.id ? null : current))}
                             onDragStart={event => {
-                                if (tab.id === pinnedId || (event.target as HTMLElement).closest('button')) {
+                                if (immovable(tab.id) || (event.target as HTMLElement).closest('button')) {
                                     event.preventDefault();
                                     return;
                                 }
@@ -782,7 +787,7 @@ export function UnifiedPanelTabStrip({
                             }}
                             onDragEnd={cancelDrag}
                             onDragOver={event => {
-                                if (!draggingId.current || tab.id === pinnedId || tab.id === draggingId.current
+                                if (!draggingId.current || immovable(tab.id) || tab.id === draggingId.current
                                     || isGroupBoundaryMove(tabs, draggingId.current, tab.id)) {
                                     setDropIndicator(null);
                                     return;
@@ -795,7 +800,7 @@ export function UnifiedPanelTabStrip({
                                 event.preventDefault();
                                 event.stopPropagation();
                                 const from = draggingId.current;
-                                if (from && tab.id !== pinnedId && from !== tab.id && !isGroupBoundaryMove(tabs, from, tab.id)) {
+                                if (from && !immovable(tab.id) && from !== tab.id && !isGroupBoundaryMove(tabs, from, tab.id)) {
                                     const position = getHorizontalDropPosition(event);
                                     const movable = sectionOf(tab);
                                     const index = movable.findIndex(entry => entry.id === tab.id);
@@ -873,7 +878,7 @@ export function UnifiedPanelTabStrip({
                                     ●
                                 </span>
                             )}
-                            <button
+                            {tab.id !== fixedId && <button
                                 type="button"
                                 aria-label={`Close ${tab.label}`}
                                 title={`Close ${tab.label}`}
@@ -892,7 +897,7 @@ export function UnifiedPanelTabStrip({
                                 )}
                             >
                                 ✕
-                            </button>
+                            </button>}
                             <span aria-hidden="true" className="unified-panel-tab-separator" />
                         </div>
                     );

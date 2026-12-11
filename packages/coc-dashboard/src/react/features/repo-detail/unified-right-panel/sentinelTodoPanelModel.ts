@@ -15,6 +15,7 @@ import type {
     SentinelTodoItem,
 } from '@plusplusoneplusplus/coc-client';
 import { browserOpenInput, isSameCocPageTab } from './unifiedBrowserTabs';
+import { isChatAutomationTabId } from './chatAutomationModel';
 import {
     activeTabId,
     visibleTabs,
@@ -168,7 +169,7 @@ export function isSentinelTodoChangeFor(message: unknown, owner: SentinelTodoOwn
 /**
  * The first tracking use opens the To-do tab only when it steals nothing: the
  * change is the ledger's first write (revision 1), the tab is not already
- * open, and the chat has no selected tab at all. A later update never
+ * open, and the chat has no selected tab other than its Automation tab. A later update never
  * reopens a tab the user closed.
  */
 export function shouldAutoOpenSentinelTodoTab(
@@ -179,7 +180,9 @@ export function shouldAutoOpenSentinelTodoTab(
 ): boolean {
     if (event.ledgerRevision !== 1) return false;
     if (visibleTabs(state, chatId, false).some(tab => isSameCocPageTab(tab, input))) return false;
-    return activeTabId(state, chatId) === null;
+    // The always-present Automation tab does not count as something to steal from.
+    const active = activeTabId(state, chatId);
+    return active === null || isChatAutomationTabId(active);
 }
 
 /** A save failure's message, with a conflict's current item when the server sent one. */
