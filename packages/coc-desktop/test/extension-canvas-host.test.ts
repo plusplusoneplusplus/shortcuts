@@ -210,16 +210,45 @@ describe('extension canvas guest boundary', () => {
         });
     });
 
-    it('denies permissions and downloads without browser-profile capabilities', async () => {
+    it('grants only the Copilot app page permissions, and only to live canvas guests', async () => {
         const h = await harness();
         const a = h.open();
-        const permission = vi.fn();
-        a.profile.setPermissionRequestHandler.mock.calls[0][0]({}, 'camera', permission);
-        expect(permission).toHaveBeenCalledWith(false);
-        expect(a.profile.setPermissionCheckHandler.mock.calls[0][0]()).toBe(false);
-        const event = { preventDefault: vi.fn() };
-        a.profile.emit('will-download', event);
-        expect(event.preventDefault).toHaveBeenCalledOnce();
+        const request = a.profile.setPermissionRequestHandler.mock.calls[0][0];
+        const check = a.profile.setPermissionCheckHandler.mock.calls[0][0];
+        const answer = (contents: unknown, permission: string) => {
+            const callback = vi.fn();
+            request(contents, permission, callback);
+            return callback.mock.calls[0][0];
+        };
+        for (const permission of ['clipboard-sanitized-write', 'fullscreen', 'pointerLock']) {
+            expect(answer(a.guest, permission)).toBe(true);
+            expect(check(a.guest, permission)).toBe(true);
+            expect(answer({ id: 9999 }, permission)).toBe(false);
+            expect(check(null, permission)).toBe(false);
+        }
+        for (const permission of ['camera', 'media', 'geolocation', 'notifications', 'clipboard-read']) {
+            expect(answer(a.guest, permission)).toBe(false);
+            expect(check(a.guest, permission)).toBe(false);
+        }
+        expect(check()).toBe(false);
+        a.guest.emit('destroyed');
+        expect(answer(a.guest, 'fullscreen')).toBe(false);
+    });
+
+    it('asks where to save a canvas download and blocks downloads from anything else', async () => {
+        const h = await harness();
+        const a = h.open();
+        const item = { setSaveDialogOptions: vi.fn() };
+        const allowed = { preventDefault: vi.fn() };
+        a.profile.emit('will-download', allowed, item, a.guest);
+        expect(allowed.preventDefault).not.toHaveBeenCalled();
+        expect(item.setSaveDialogOptions).toHaveBeenCalledExactlyOnceWith({ title: 'Save download from canvas' });
+        const blocked = { preventDefault: vi.fn() };
+        a.profile.emit('will-download', blocked, { setSaveDialogOptions: vi.fn() }, { id: 9999 });
+        expect(blocked.preventDefault).toHaveBeenCalledOnce();
+        const missing = { preventDefault: vi.fn() };
+        a.profile.emit('will-download', missing);
+        expect(missing.preventDefault).toHaveBeenCalledOnce();
     });
 
     it('keeps main-frame load and crash failures visible until a new navigation', async () => {
