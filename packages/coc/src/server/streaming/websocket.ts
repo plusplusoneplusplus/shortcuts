@@ -37,8 +37,8 @@ export interface WSClient {
     subscribedFiles?: Set<string>;
     /**
      * Workspaces whose File Explorer this connection watches. A connection that
-     * watches any is a dedicated Explorer socket and receives only
-     * `explorer-*` messages, never the general broadcast stream.
+     * watches any is a dedicated Explorer socket and receives only `explorer-*`
+     * messages and its workspaces' `git-changed`, never the general broadcast stream.
      */
     explorerWatches?: Set<string>;
     lastSeen: number;
@@ -377,7 +377,11 @@ export class ProcessWebSocketServer {
         };
         const data = JSON.stringify(message);
         for (const client of this.clients) {
-            if (client.explorerWatches) continue;
+            if (client.explorerWatches) {
+                // Explorer sockets re-read their Git decorations on it.
+                if (client.explorerWatches.has(workspaceId)) client.send(data);
+                continue;
+            }
             if (!client.workspaceId || client.workspaceId === workspaceId) {
                 client.send(data);
             }

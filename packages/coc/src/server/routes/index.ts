@@ -1656,13 +1656,21 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // worktree sets cloned from repo URLs (sandboxes.hostEnabled, default off).
     if (dataDir && store) {
         const sandboxesConfig = () => opts.runtimeConfigService?.config.sandboxes ?? opts.resolvedConfig?.sandboxes;
-        registerSandboxRoutes(routes, new SandboxService({
+        const sandboxService = new SandboxService({
             dataDir,
             store,
             isEnabled: () => sandboxesConfig()?.hostEnabled === true,
             maxSandboxes: () => sandboxesConfig()?.maxSandboxes ?? DEFAULT_CONFIG.sandboxes.maxSandboxes,
             location: () => sandboxesConfig()?.location,
-        }));
+        });
+        registerSandboxRoutes(routes, sandboxService);
+        const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;
+        opts.backgroundScheduler?.register({
+            id: 'sandboxes:idle-sweep',
+            when: { every: 60 * 60 * 1000 },
+            enabled: () => sandboxesConfig()?.hostEnabled === true && idleDays() > 0,
+            run: async () => { await sandboxService.sweepIdle(idleDays()); },
+        });
         // Local projects whose chats run in a sandbox on a remote server (group.json runOn).
         registerRemoteProjectChatRoutes(routes, new RemoteProjectChats({
             dataDir,

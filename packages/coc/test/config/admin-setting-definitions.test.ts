@@ -1138,6 +1138,7 @@ describe('feature toggle settings-tab placement', () => {
         'sandboxes.location': 'sandboxes',
         'sandboxes.hostEnabled': 'sandboxes',
         'sandboxes.maxSandboxes': 'sandboxes',
+        'sandboxes.idleDays': 'sandboxes',
         // Voice — its own Admin page
         'voice.enabled': 'voice',
         'voice.engine': 'voice',

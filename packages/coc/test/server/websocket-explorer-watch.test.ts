@@ -78,9 +78,19 @@ describe('WebSocket explorer watches', () => {
         message(a, { type: 'watch-explorer', workspaceId: 'ws' });
         (a.send as any).mockClear();
         server.broadcastProcessEvent({ type: 'tasks-changed', workspaceId: 'ws', timestamp: 1 });
-        server.broadcastGitChanged('ws', 'commit');
+        server.broadcastGitChanged('other', 'commit');
         expect(a.send).not.toHaveBeenCalled();
         expect(plain.send).toHaveBeenCalledTimes(2);
+    });
+
+    it('forwards git-changed for a watched workspace so decorations refresh', () => {
+        server.setExplorerWatcher(handler());
+        const a = client('a');
+        connect(a);
+        message(a, { type: 'watch-explorer', workspaceId: 'ws' });
+        (a.send as any).mockClear();
+        server.broadcastGitChanged('ws', 'commit');
+        expect(sent(a)).toEqual([expect.objectContaining({ type: 'git-changed', workspaceId: 'ws' })]);
     });
 
     it('releases on unwatch and on disconnect, once per watch', () => {
