@@ -1,7 +1,7 @@
-import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
-import { atomicWriteJsonUnique } from '../shared/fs-utils';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { DocumentCollection } from '../storage/document-collection';
 
 export type TeamsAttemptStage = 'started' | 'authenticating' | 'resolving' | 'starting-polling' | 'connected';
 export type TeamsAttemptResult = 'disconnected' | 'superseded' | 'failed' | 'interrupted';
@@ -35,7 +35,9 @@ export interface TeamsAttempt {
     degraded: boolean;
 }
 
-type StoredAttempt = Omit<TeamsAttempt, 'stage' | 'degraded'>;
+type AttemptRecord = Omit<TeamsAttempt, 'stage' | 'degraded'>;
+/** `seq` orders attempts (newest first) even when two start in the same millisecond. */
+type StoredAttempt = AttemptRecord & { seq: number };
 const STAGES: TeamsAttemptStage[] = ['started', 'authenticating', 'resolving', 'starting-polling', 'connected'];
 const RESULTS: TeamsAttemptResult[] = ['disconnected', 'superseded', 'failed', 'interrupted'];
 const CATEGORIES: TeamsFailureCategory[] = ['configuration', 'authentication', 'resolution', 'polling', 'unknown'];
@@ -50,6 +52,10 @@ const TOTAL_KEYS: string[] = ['poll-success', ...EVENTS];
 const MAX_EVENTS = 100;
 const MAX_COMPLETED = 200;
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const COLLECTION = 'teams-attempts';
+/** Attempt history belongs to the machine, not to a workspace. */
+const GLOBAL = '';
+const LEGACY_FILE = 'teams-attempts.json';
 
 function isTimestamp(value: unknown): value is string {
     return typeof value === 'string'
@@ -58,7 +64,7 @@ function isTimestamp(value: unknown): value is string {
         && new Date(value).toISOString() === value;
 }
 
-function readAttempt(value: unknown): StoredAttempt {
+function readAttempt(value: unknown): AttemptRecord {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Teams attempt history');
     const row = value as Record<string, unknown>;
     if (typeof row.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(row.id)
@@ -121,35 +127,38 @@ function readAttempt(value: unknown): StoredAttempt {
     };
 }
 
-/** Server-global, privacy-allowlisted history of normal Teams bridge connections. */
+/**
+ * Server-global, privacy-allowlisted history of normal Teams bridge connections.
+ * One record per attempt in the `teams-attempts` collection of the SQLite
+ * `documents` table, newest first in memory; each change writes only the
+ * attempt it touched. A legacy `teams-attempts.json` is imported once and deleted.
+ */
 export class TeamsAttemptStore {
-    private readonly filePath: string;
-    private attempts: StoredAttempt[] = [];
+    private readonly docs: DocumentCollection<StoredAttempt>;
+    private attempts: StoredAttempt[];
     private activeId: string | null = null;
 
-    constructor(dataDir: string, private readonly now: () => Date = () => new Date()) {
-        this.filePath = path.join(dataDir, 'teams-attempts.json');
-        let normalized = false;
-        if (fs.existsSync(this.filePath)) {
-            const parsed: unknown = JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
-            if (!Array.isArray(parsed)) throw new Error('Invalid Teams attempt history');
-            this.attempts = parsed.map(readAttempt);
-            normalized = JSON.stringify(parsed) !== JSON.stringify(this.attempts);
-        }
+    constructor(db: NativeDatabase, dataDir: string, private readonly now: () => Date = () => new Date()) {
+        this.docs = new DocumentCollection<StoredAttempt>(db, COLLECTION);
+        this.docs.importLegacyFile(GLOBAL, path.join(dataDir, LEGACY_FILE), raw => {
+            if (!Array.isArray(raw)) throw new Error('Invalid Teams attempt history');
+            // The legacy file lists attempts newest first.
+            return raw.map(readAttempt).map((a, i): [string, StoredAttempt] => [a.id, { ...a, seq: raw.length - i }]);
+        });
+        this.attempts = this.docs.list(GLOBAL).sort((a, b) => b.seq - a.seq);
         const interruptedAt = this.now().toISOString();
-        let recovered = false;
         for (const attempt of this.attempts) {
             if (!attempt.endedAt) {
                 attempt.endedAt = interruptedAt;
                 attempt.result = 'interrupted';
-                recovered = true;
+                this.save(attempt);
             }
         }
-        if (this.prune() || recovered || normalized) this.save();
+        this.prune();
     }
 
     list(): TeamsAttempt[] {
-        if (this.prune()) this.save();
+        this.prune();
         return this.attempts.map(a => ({
             id: a.id, startedAt: a.startedAt, phases: a.phases.map(p => ({ stage: p.stage, at: p.at })),
             stage: a.phases[a.phases.length - 1].stage,
@@ -169,11 +178,13 @@ export class TeamsAttemptStore {
         if (this.activeId) this.finish(this.activeId, 'superseded');
         const id = randomUUID();
         const at = this.now().toISOString();
-        this.attempts.unshift({ id, startedAt: at, phases: [{ stage: 'started', at }],
-            events: [], totals: {}, pollSuccessCount: 0, pollDegraded: false, sendDegraded: false });
+        const seq = (this.attempts[0]?.seq ?? 0) + 1;
+        const attempt: StoredAttempt = { id, seq, startedAt: at, phases: [{ stage: 'started', at }],
+            events: [], totals: {}, pollSuccessCount: 0, pollDegraded: false, sendDegraded: false };
+        this.attempts.unshift(attempt);
         this.activeId = id;
+        this.save(attempt);
         this.prune();
-        this.save();
         return id;
     }
 
@@ -181,7 +192,7 @@ export class TeamsAttemptStore {
         const attempt = this.getActive(id);
         if (!attempt) return;
         attempt.phases.push({ stage, at: this.now().toISOString() });
-        this.save();
+        this.save(attempt);
     }
 
     finish(id: string, result: TeamsAttemptResult, category?: TeamsFailureCategory): void {
@@ -191,8 +202,8 @@ export class TeamsAttemptStore {
         attempt.result = result;
         if (category) attempt.failureCategory = category;
         this.activeId = null;
+        this.save(attempt);
         this.prune();
-        this.save();
     }
 
     poll(id: string, outcome: 'success' | 'failure'): void {
@@ -207,7 +218,7 @@ export class TeamsAttemptStore {
             attempt.pollDegraded = true;
             this.append(attempt, 'poll-failed');
         }
-        this.save();
+        this.save(attempt);
     }
 
     send(id: string, outcome: 'accepted' | 'rejected'): void {
@@ -216,14 +227,14 @@ export class TeamsAttemptStore {
         attempt.sendDegraded = outcome === 'rejected';
         if (outcome === 'accepted') attempt.lastSendSuccessAt = this.now().toISOString();
         this.append(attempt, outcome === 'accepted' ? 'reply-accepted' : 'reply-rejected');
-        this.save();
+        this.save(attempt);
     }
 
     event(id: string, type: TeamsEventType, reason?: TeamsSkipReason): void {
         const attempt = this.getActive(id);
         if (!attempt || !EVENTS.includes(type)) return;
         this.append(attempt, type, type === 'inbound-skipped' && reason && SKIP_REASONS.includes(reason) ? reason : undefined);
-        this.save();
+        this.save(attempt);
     }
 
     private append(attempt: StoredAttempt, type: TeamsEventType, category?: TeamsSkipReason): void {
@@ -241,16 +252,22 @@ export class TeamsAttemptStore {
         return this.activeId === id ? this.attempts.find(a => a.id === id) : undefined;
     }
 
-    private prune(): boolean {
-        const previous = this.attempts.length;
+    /** Drop attempts past retention or beyond the completed cap, in memory and in the database. */
+    private prune(): void {
         const cutoff = this.now().getTime() - RETENTION_MS;
         let completed = 0;
-        this.attempts = this.attempts.filter(a =>
-            !a.endedAt || (Date.parse(a.endedAt) >= cutoff && ++completed <= MAX_COMPLETED));
-        return this.attempts.length !== previous;
+        const kept: StoredAttempt[] = [];
+        const dropped: string[] = [];
+        for (const a of this.attempts) {
+            if (!a.endedAt || (Date.parse(a.endedAt) >= cutoff && ++completed <= MAX_COMPLETED)) kept.push(a);
+            else dropped.push(a.id);
+        }
+        if (!dropped.length) return;
+        this.attempts = kept;
+        this.docs.transaction(() => { for (const id of dropped) this.docs.delete(GLOBAL, id); });
     }
 
-    private save(): void {
-        atomicWriteJsonUnique(this.filePath, this.attempts);
+    private save(attempt: StoredAttempt): void {
+        this.docs.put(GLOBAL, attempt.id, attempt);
     }
 }
