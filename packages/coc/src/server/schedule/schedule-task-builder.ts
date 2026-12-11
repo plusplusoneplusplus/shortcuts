@@ -51,12 +51,25 @@ export function resolveScheduleOutputFolder(repoId: string, schedule: ScheduleEn
 
 /**
  * The instruction prompt handed to the agent: output-folder preamble, the
- * instruction file, then any fire text wrapped as untrusted data.
+ * instruction file, the structured repo event (if one fired the run), then
+ * any fire text wrapped as untrusted data.
  */
 export function buildSchedulePrompt(repoId: string, schedule: ScheduleEntry, fire?: ScheduleFire): string {
     return `Output folder: ${resolveScheduleOutputFolder(repoId, schedule)}\n\n`
         + `Follow the instruction ${schedule.target}.`
+        + buildFireEventLine(fire)
         + buildFirePayloadBlock(fire);
+}
+
+/**
+ * The repo event's identifying fields, which CoC derived itself and the
+ * agent may rely on. Titles, bodies and branch names stay in the payload.
+ */
+function buildFireEventLine(fire: ScheduleFire | undefined): string {
+    const event = fire?.event;
+    if (!event) return '';
+    return `\n\nThis run was started by the repo event ${event.event}.${event.action} `
+        + `on ${event.repo} #${event.number} (${event.url}).`;
 }
 
 /** Queue descriptor for a plain (ask / autopilot) prompt schedule. */

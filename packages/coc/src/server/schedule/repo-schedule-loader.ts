@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ScheduleEntry, ScheduleStatus, ScheduleOnFailure } from './schedule-manager';
+import { parseRepoEventTriggers } from '@plusplusoneplusplus/coc-client';
 import type { TargetType, ChatMode } from '../tasks/task-types';
 import { normalizeChatMode, resolveChatProvider } from '../tasks/task-types';
 import type { RepoScheduleOverrides } from './repo-schedule-overrides';
@@ -65,6 +66,12 @@ export async function loadRepoSchedulesAsync(
             if (!parsed || typeof parsed !== 'object') continue;
             if (!parsed['name']) continue;
 
+            const events = parseRepoEventTriggers(parsed['events']);
+            if (!events.ok) {
+                getServerLogger().warn({ filePath, error: events.error }, '[RepoScheduleLoader] Skipping schedule with invalid events');
+                continue;
+            }
+
             const id = idFromScheduleFilename(file);
             const override = overrides[id];
             // Repo schedules always default to paused; only a local override can activate.
@@ -77,6 +84,7 @@ export async function loadRepoSchedulesAsync(
                 target: parsed['target'] ? String(parsed['target']) : '',
                 cron: parsed['cron'] ? String(parsed['cron']) : undefined,
                 api: override?.api,
+                ...(events.value.length > 0 ? { events: events.value } : {}),
                 params:
                     parsed['params'] && typeof parsed['params'] === 'object' && !Array.isArray(parsed['params'])
                         ? (parsed['params'] as Record<string, string>)

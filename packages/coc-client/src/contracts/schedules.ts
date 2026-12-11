@@ -1,10 +1,12 @@
+import type { RepoEventKind, RepoEventTrigger } from '../repo-events';
+
 export type ScheduleStatus = 'active' | 'paused' | 'stopped' | string;
 export type ScheduleOnFailure = 'notify' | 'stop' | string;
 export type ScheduleTargetType = 'prompt' | 'script';
 export type ScheduleMode = 'ask' | 'autopilot';
 export type ScheduleProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 export type ScheduleSource = 'user' | 'repo';
-export type ScheduleRunTrigger = 'cron' | 'api' | 'manual';
+export type ScheduleRunTrigger = 'cron' | 'api' | 'event' | 'manual';
 
 /** The API trigger, when on. The token itself is shown only when created. */
 export interface ScheduleApiTrigger {
@@ -21,6 +23,8 @@ export interface Schedule {
   cronDescription: string | null;
   /** API trigger; null when off. */
   api: ScheduleApiTrigger | null;
+  /** Repo-event triggers; empty when none. */
+  events: RepoEventTrigger[];
   params: Record<string, string>;
   onFailure: ScheduleOnFailure;
   status: ScheduleStatus;
@@ -79,6 +83,7 @@ export interface CreateScheduleRequest {
   target: string;
   /** Omit for a schedule that runs only on other triggers or by hand. */
   cron?: string;
+  events?: RepoEventTrigger[];
   params?: Record<string, string>;
   onFailure?: ScheduleOnFailure;
   status?: ScheduleStatus;
@@ -94,6 +99,8 @@ export interface UpdateScheduleRequest {
   target?: string;
   /** `null` removes the recurring trigger. */
   cron?: string | null;
+  /** `null` or `[]` removes every event trigger. */
+  events?: RepoEventTrigger[] | null;
   params?: Record<string, string>;
   onFailure?: ScheduleOnFailure;
   status?: ScheduleStatus;
@@ -122,6 +129,36 @@ export interface CreateScheduleApiTokenResponse {
   /** Shown once; only its hash is stored. */
   token: string;
   schedule: Schedule;
+}
+
+/** Why a repo event matched a schedule's event kind but started no run. */
+export type RepoEventSkipReason = 'filtered' | 'duplicate' | 'loop-guard' | 'cap' | 'queue-full';
+
+export interface RepoEventSkip {
+  at: string;
+  event: RepoEventKind;
+  action: string;
+  summary: string;
+  url: string;
+  reason: RepoEventSkipReason;
+}
+
+/** Where a workspace's repo events come from, and whether polling works. */
+export interface RepoEventSourceStatus {
+  /** `idle`: no active schedule here has event triggers, so nothing is polled. */
+  state: 'idle' | 'ok' | 'unavailable' | 'error';
+  /** `owner/repo` when resolved. */
+  repo?: string;
+  /** Why polling is unavailable or failing. */
+  reason?: string;
+  lastPolledAt?: string;
+}
+
+/** GET /schedules/:id/events */
+export interface ScheduleEventsResponse {
+  source: RepoEventSourceStatus;
+  /** Newest first, kept 7 days. */
+  skips: RepoEventSkip[];
 }
 
 export interface MoveScheduleRequest {

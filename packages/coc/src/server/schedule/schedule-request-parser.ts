@@ -9,7 +9,7 @@
  */
 
 import type { ScheduleEntry, ScheduleOnFailure, ScheduleStatus } from './schedule-manager-types';
-import { parseCron } from '@plusplusoneplusplus/coc-client';
+import { parseCron, parseRepoEventTriggers, type RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
 import type { ChatMode, ChatProvider, TargetType } from '../tasks/task-types';
 import { normalizeChatMode, resolveChatProvider } from '../tasks/task-types';
 
@@ -30,6 +30,8 @@ export type ScheduleUpdateInput = Partial<
 > & {
     /** `null` removes the recurring trigger. */
     cron?: string | null;
+    /** `null` removes every event trigger. */
+    events?: RepoEventTrigger[] | null;
 };
 
 /** Either a parsed value or the 400 message to return. */
@@ -101,6 +103,8 @@ export function validateScheduleInput(body: any): { valid: boolean; error?: stri
     }
     const cronError = validateOptionalCron(body.cron);
     if (cronError) return { valid: false, error: cronError };
+    const events = parseRepoEventTriggers(body.events);
+    if (!events.ok) return { valid: false, error: events.error };
     if (body.onFailure && !VALID_ON_FAILURE.has(body.onFailure)) {
         return { valid: false, error: `Invalid onFailure: ${body.onFailure}. Valid values: notify, stop` };
     }
@@ -123,6 +127,8 @@ export function validateScheduleInput(body: any): { valid: boolean; error?: stri
 export function parseScheduleCreateBody(body: any): ParseResult<ScheduleCreateInput> {
     const validation = validateScheduleInput(body);
     if (!validation.valid) return { ok: false, error: validation.error! };
+    const events = parseRepoEventTriggers(body.events);
+    if (!events.ok) return events;
 
     return {
         ok: true,
@@ -130,6 +136,7 @@ export function parseScheduleCreateBody(body: any): ParseResult<ScheduleCreateIn
             name: String(body.name).trim(),
             target: String(body.target).trim(),
             cron: optionalTrimmed(body.cron),
+            ...(events.value.length > 0 ? { events: events.value } : {}),
             params: body.params || {},
             onFailure: (body.onFailure as ScheduleOnFailure) || 'notify',
             status: (body.status as ScheduleStatus) || 'active',
@@ -153,6 +160,8 @@ export function parseScheduleUpdateBody(body: any): ParseResult<ScheduleUpdateIn
     if (cronError) return { ok: false, error: cronError };
     const sharedError = validateSharedFields(body);
     if (sharedError) return { ok: false, error: sharedError };
+    const events = parseRepoEventTriggers(body.events);
+    if (!events.ok) return events;
 
     // A blank/null provider is how the UI clears a pinned provider, so it is
     // accepted here even though an unknown non-empty provider is rejected.
@@ -166,6 +175,7 @@ export function parseScheduleUpdateBody(body: any): ParseResult<ScheduleUpdateIn
     if (body.target) updates.target = String(body.target).trim();
     if (body.cron === null || body.cron === '') updates.cron = null;
     else if (body.cron !== undefined) updates.cron = String(body.cron).trim();
+    if (body.events !== undefined) updates.events = events.value.length > 0 ? events.value : null;
     if (body.params !== undefined) updates.params = body.params;
     if (body.onFailure) updates.onFailure = body.onFailure as ScheduleOnFailure;
     if (body.status) updates.status = body.status as ScheduleStatus;

@@ -387,6 +387,46 @@ describe('Schedule Handler', () => {
     // Triggers beyond cron: none, API token, fire
     // ========================================================================
 
+    describe('Repo-event triggers', () => {
+        const events = [{ event: 'pull_request', actions: ['opened'], filters: [{ field: 'base', op: 'equals', value: 'main' }] }];
+
+        it('creates, updates and clears event triggers', async () => {
+            await startServer();
+            const created = await postJSON(schedulesUrl(), makeSchedule({ cron: undefined, events }));
+            expect(created.status).toBe(201);
+            const schedule = JSON.parse(created.body).schedule;
+            expect(schedule.events).toEqual(events);
+
+            const updated = await patchJSON(`${schedulesUrl()}/${schedule.id}`, { events: [{ event: 'release' }] });
+            expect(JSON.parse(updated.body).schedule.events).toEqual([{ event: 'release' }]);
+            const cleared = await patchJSON(`${schedulesUrl()}/${schedule.id}`, { events: null });
+            expect(JSON.parse(cleared.body).schedule.events).toEqual([]);
+        });
+
+        it('rejects invalid event triggers with 400', async () => {
+            await startServer();
+            const res = await postJSON(schedulesUrl(), makeSchedule({ events: [{ event: 'push' }] }));
+            expect(res.status).toBe(400);
+            expect(res.body).toContain('events[0].event must be one of');
+
+            const created = await postJSON(schedulesUrl(), makeSchedule());
+            const id = JSON.parse(created.body).schedule.id;
+            const patched = await patchJSON(`${schedulesUrl()}/${id}`, { events: [{ event: 'issues', actions: ['merged'] }] });
+            expect(patched.status).toBe(400);
+        });
+
+        it('reports the event source and skips, and 404 for an unknown schedule', async () => {
+            await startServer();
+            const created = await postJSON(schedulesUrl(), makeSchedule({ events }));
+            const id = JSON.parse(created.body).schedule.id;
+            const res = await request(`${schedulesUrl()}/${id}/events`);
+            expect(res.status).toBe(200);
+            expect(JSON.parse(res.body)).toEqual({ source: { state: 'idle' }, skips: [] });
+
+            expect((await request(`${schedulesUrl()}/nope/events`)).status).toBe(404);
+        });
+    });
+
     describe('Schedules without cron and the API trigger', () => {
         async function createWithToken(): Promise<{ id: string; token: string }> {
             const created = await postJSON(schedulesUrl(), makeSchedule({ cron: undefined }));

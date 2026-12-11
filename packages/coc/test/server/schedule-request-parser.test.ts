@@ -102,6 +102,21 @@ describe('parseScheduleCreateBody', () => {
     });
 });
 
+describe('parseScheduleCreateBody events', () => {
+    it('keeps valid events and omits an empty list', () => {
+        const result = parseScheduleCreateBody(validBody({ events: [{ event: 'release', actions: ['published'] }] }));
+        expect(result.ok && result.value.events).toEqual([{ event: 'release', actions: ['published'] }]);
+        const empty = parseScheduleCreateBody(validBody({ events: [] }));
+        expect(empty.ok && 'events' in empty.value).toBe(false);
+    });
+
+    it('rejects invalid events', () => {
+        expectError(parseScheduleCreateBody(validBody({ events: 'pull_request' })), 'events must be an array');
+        expect(validateScheduleInput(validBody({ events: [{ event: 'issues', actions: ['merged'] }] })))
+            .toEqual({ valid: false, error: 'events[0].actions must be a list of: opened, closed, reopened, labeled, unlabeled, assigned, edited' });
+    });
+});
+
 describe('parseScheduleUpdateBody', () => {
     it('produces an empty update for an empty body', () => {
         const result = parseScheduleUpdateBody({});
@@ -133,6 +148,14 @@ describe('parseScheduleUpdateBody', () => {
     it('maps a null or blank cron to null, which removes the recurring trigger', () => {
         expect(parseScheduleUpdateBody({ cron: null })).toEqual({ ok: true, value: { cron: null } });
         expect(parseScheduleUpdateBody({ cron: '' })).toEqual({ ok: true, value: { cron: null } });
+    });
+
+    it('parses events, and maps null or [] to null, which removes them', () => {
+        expect(parseScheduleUpdateBody({ events: [{ event: 'issues', actions: ['opened'] }] }))
+            .toEqual({ ok: true, value: { events: [{ event: 'issues', actions: ['opened'] }] } });
+        expect(parseScheduleUpdateBody({ events: null })).toEqual({ ok: true, value: { events: null } });
+        expect(parseScheduleUpdateBody({ events: [] })).toEqual({ ok: true, value: { events: null } });
+        expectError(parseScheduleUpdateBody({ events: [{ event: 'push' }] }), 'events[0].event must be one of: pull_request, issues, release, workflow_run');
     });
 
     it('preserves params set to an empty object', () => {

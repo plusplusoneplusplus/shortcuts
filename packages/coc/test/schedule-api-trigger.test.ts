@@ -199,6 +199,86 @@ describe('ScheduleManager API trigger', () => {
         expect(queue.ids()).toHaveLength(1);
     });
 
+    describe('repo-event fires', () => {
+        const PR_EVENTS = [{ event: 'pull_request' as const, actions: ['opened'] }];
+        const event = {
+            event: 'pull_request' as const, action: 'opened', repo: 'octo/app', number: 12,
+            url: 'https://github.com/octo/app/pull/12', occurredAt: 'x', dedupeKey: 'k',
+        };
+        const fireFor = (onSettled?: () => void) => ({
+            trigger: 'api' as const, // the manager tags it 'event' whatever the caller says
+            text: '{"title":"Fix login"}',
+            summary: 'PR #12 opened by alice: Fix login',
+            event,
+            onSettled,
+        });
+
+        it('starts a run tagged event that names the event outside the payload', async () => {
+            const schedule = await addSchedule({ events: PR_EVENTS });
+            const settled = vi.fn();
+            const result = await manager.fireEvent(REPO_ID, schedule.id, fireFor(settled));
+            expect(result.status === 'started' && result.run).toMatchObject({ trigger: 'event', summary: 'PR #12 opened by alice: Fix login' });
+
+            const prompt = queue.prompt(queue.ids()[0]);
+            expect(prompt).toContain('started by the repo event pull_request.opened on octo/app #12 (https://github.com/octo/app/pull/12).');
+            expect(prompt).toContain('<automation-fire-payload trigger="event">\n{"title":"Fix login"}');
+            expect(settled).not.toHaveBeenCalled();
+
+            queue.complete(queue.ids()[0]);
+            await until(() => settled.mock.calls.length === 1);
+        });
+
+        it('refuses an event fire for a schedule without event triggers, and an API fire for one without a token', async () => {
+            const plain = await addSchedule();
+            await expect(manager.fireEvent(REPO_ID, plain.id, fireFor())).rejects.toMatchObject({ code: 'not-found' });
+            const withEvents = await addSchedule({ events: PR_EVENTS });
+            await expect(manager.fire(REPO_ID, withEvents.id)).rejects.toMatchObject({ code: 'not-found' });
+        });
+
+        it('caps event fires at 20 an hour, separately from API fires', async () => {
+            const schedule = await addSchedule({ events: PR_EVENTS });
+            await manager.createApiToken(REPO_ID, schedule.id);
+            for (let i = 0; i < 20; i++) {
+                const result = await manager.fireEvent(REPO_ID, schedule.id, fireFor());
+                if (result.status === 'started') queue.complete(queue.ids().at(-1)!);
+                await until(() => !manager.isRunning(schedule.id, REPO_ID));
+            }
+            await expect(manager.fireEvent(REPO_ID, schedule.id, fireFor())).rejects.toMatchObject({ code: 'rate-limited' });
+            expect((await manager.fire(REPO_ID, schedule.id)).status).toBe('started');
+        });
+
+        it('settles queued event fires that are dropped when the events are removed', async () => {
+            const schedule = await addSchedule({ events: PR_EVENTS });
+            await manager.fireEvent(REPO_ID, schedule.id, fireFor());
+            const dropped = vi.fn();
+            expect(await manager.fireEvent(REPO_ID, schedule.id, fireFor(dropped))).toEqual({ status: 'queued', position: 1 });
+
+            await manager.updateSchedule(REPO_ID, schedule.id, { events: null });
+            expect(manager.getSchedule(REPO_ID, schedule.id)?.events).toBeUndefined();
+            queue.complete(queue.ids()[0]);
+            await until(() => dropped.mock.calls.length === 1);
+            expect(queue.ids()).toHaveLength(1);
+        });
+
+        it('settles waiting fires when the schedule is removed', async () => {
+            const schedule = await addSchedule({ events: PR_EVENTS });
+            await manager.fireEvent(REPO_ID, schedule.id, fireFor());
+            const dropped = vi.fn();
+            await manager.fireEvent(REPO_ID, schedule.id, fireFor(dropped));
+            await manager.removeSchedule(REPO_ID, schedule.id);
+            expect(dropped).toHaveBeenCalledTimes(1);
+        });
+
+        it('persists events and lists schedules across workspaces', async () => {
+            const schedule = await addSchedule({ events: PR_EVENTS });
+            const restarted = new ScheduleManager(new ScheduleYamlPersistence(dataDir));
+            await restarted.restore();
+            expect(restarted.getSchedule(REPO_ID, schedule.id)?.events).toEqual(PR_EVENTS);
+            expect(restarted.listAllSchedules()).toEqual([{ repoId: REPO_ID, schedule: expect.objectContaining({ id: schedule.id }) }]);
+            restarted.dispose();
+        });
+    });
+
     it('tags a Run now as manual and passes its text', async () => {
         const schedule = await addSchedule();
         const done = manager.triggerRun(REPO_ID, schedule.id, 'look at PR 12');
@@ -239,6 +319,21 @@ describe('ScheduleManager API trigger on repo schedules', () => {
 
         await manager.reloadRepoSchedules(REPO_ID);
         expect(manager.getSchedule(REPO_ID, 'repo:deploy-check')?.api?.tokenHash).toBe(hashApiToken(token));
+    });
+
+    it('reads, writes and validates events in the checked-in YAML', async () => {
+        const dir = path.join(rootPath, '.github', 'schedules');
+        fs.writeFileSync(path.join(dir, 'review.yaml'),
+            'name: Review\ntarget: review.md\nevents:\n  - event: pull_request\n    actions: [opened]\n');
+        fs.writeFileSync(path.join(dir, 'broken.yaml'), 'name: Broken\ntarget: b.md\nevents:\n  - event: push\n');
+        await manager.reloadRepoSchedules(REPO_ID);
+        expect(manager.getSchedule(REPO_ID, 'repo:review')?.events).toEqual([{ event: 'pull_request', actions: ['opened'] }]);
+        expect(manager.getSchedule(REPO_ID, 'repo:broken')).toBeUndefined();
+
+        await manager.updateSchedule(REPO_ID, 'repo:review', { events: [{ event: 'issues' }] });
+        expect(fs.readFileSync(path.join(dir, 'review.yaml'), 'utf-8')).toContain('events:\n  - event: issues');
+        const user = await manager.moveSchedule(REPO_ID, 'repo:review', 'user');
+        expect(user.events).toEqual([{ event: 'issues' }]);
     });
 
     it('carries the API trigger across a move to user and back', async () => {
