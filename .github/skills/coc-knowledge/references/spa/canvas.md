@@ -437,8 +437,10 @@ or opening the system browser. The SPA retires that guest and reopens the saved 
 through main's existing server endpoint, attaching a fresh guest to the server-confirmed
 source. One automatic handoff per mount is allowed; unchanged origins and failures show
 Retry. Guest targets never expand the exact-origin gate.
-External HTTP(S) links use the system browser; permissions, downloads and popup windows
-are denied. Owner reload/destruction, attachment expiry and host disposal revoke guests.
+External HTTP(S) links use the system browser and popup windows are denied. As in the
+Copilot app, live guests get clipboard writes, fullscreen and pointer lock
+(`isExtensionCanvasPermissionGranted`); every other permission, and every permission for
+non-guest contents, is denied. Guest downloads open a save dialog; others are cancelled. Owner reload/destruction, attachment expiry and host disposal revoke guests.
 
 Guest Ctrl+F/Cmd+F routes in main to the owning window's `find-bar-host.ts` bar,
 which searches the active WebContents with Chromium `findInPage`. Guests receive

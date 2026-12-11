@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyExtensionCanvasNavigation, extensionCanvasUrl } from '../src/extension-canvas-policy';
+import { classifyExtensionCanvasNavigation, extensionCanvasUrl, isExtensionCanvasPermissionGranted } from '../src/extension-canvas-policy';
 
 describe('extension canvas URL policy', () => {
     it('accepts only credential-free HTTP loopback instance URLs', () => {
@@ -35,6 +35,17 @@ describe('extension canvas URL policy', () => {
         expect(classifyExtensionCanvasNavigation('http://localhost:5173/assets/app.js', initial)).toBe('allow');
         for (const value of ['http://127.0.0.1:5173/', 'http://[::1]:5173/', 'http://localhost:5174/']) {
             expect(classifyExtensionCanvasNavigation(value, initial)).toBe('external');
+        }
+    });
+});
+
+describe('extension canvas page permissions', () => {
+    it('grants clipboard writes, fullscreen and pointer lock only', () => {
+        for (const permission of ['clipboard-sanitized-write', 'fullscreen', 'pointerLock']) {
+            expect(isExtensionCanvasPermissionGranted(permission)).toBe(true);
+        }
+        for (const permission of ['clipboard-read', 'camera', 'media', 'geolocation', 'notifications', 'midi', 'openExternal', '', undefined, null, 42]) {
+            expect(isExtensionCanvasPermissionGranted(permission)).toBe(false);
         }
     });
 });

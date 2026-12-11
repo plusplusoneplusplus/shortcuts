@@ -27,3 +27,14 @@ export function classifyExtensionCanvasNavigation(
     if (!initial || !url) return 'deny';
     return url.origin === new URL(initial).origin ? 'allow' : 'external';
 }
+
+/**
+ * Page permissions a canvas page gets, as in the Copilot app: writing to the clipboard,
+ * fullscreen and pointer lock (games, drawing tools). Camera, microphone, location,
+ * notifications, clipboard reads and everything else stay denied.
+ */
+const GRANTED_PAGE_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen', 'pointerLock']);
+
+export function isExtensionCanvasPermissionGranted(permission: unknown): boolean {
+    return typeof permission === 'string' && GRANTED_PAGE_PERMISSIONS.has(permission);
+}

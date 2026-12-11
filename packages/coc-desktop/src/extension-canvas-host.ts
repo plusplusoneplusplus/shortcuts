@@ -2,7 +2,7 @@ import { BrowserWindow, session, shell, webContents, type WebContents } from 'el
 import { createHash } from 'node:crypto';
 import { BrowserHostError } from './browser-host-contract';
 import { authorizeBrowserWebview, isBrowserEmbedder } from './browser-webview-guard';
-import { classifyExtensionCanvasNavigation, extensionCanvasUrl } from './extension-canvas-policy';
+import { classifyExtensionCanvasNavigation, extensionCanvasUrl, isExtensionCanvasPermissionGranted } from './extension-canvas-policy';
 import { attachFindBarGuest } from './find-bar-host';
 
 export interface ExtensionCanvasGuestState {
@@ -130,9 +130,17 @@ export class ExtensionCanvasHost {
         if (existing) return existing;
         const key = createHash('sha256').update(extensionKey).digest('hex');
         const profile = session.fromPartition(`coc-canvas-extension-${key}`);
-        profile.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-        profile.setPermissionCheckHandler(() => false);
-        profile.on('will-download', event => event.preventDefault());
+        // Only this host's live canvas guests get the page permissions the Copilot app grants.
+        const isGuest = (contents: WebContents | null | undefined) =>
+            !!contents && [...this.entries].some(entry => !entry.closed && entry.contents?.id === contents.id);
+        profile.setPermissionRequestHandler((contents, permission, callback) =>
+            callback(isGuest(contents) && isExtensionCanvasPermissionGranted(permission)));
+        profile.setPermissionCheckHandler((contents, permission) => isGuest(contents) && isExtensionCanvasPermissionGranted(permission));
+        // A canvas download asks where to save it, as in the Copilot app; nothing saves silently.
+        profile.on('will-download', (event, item, contents) => {
+            if (!isGuest(contents)) { event.preventDefault(); return; }
+            item.setSaveDialogOptions({ title: 'Save download from canvas' });
+        });
         // Enforce origin before network dispatch, including initial loads and every redirect.
         profile.webRequest.onBeforeRequest((details, callback) => {
             if (details.resourceType !== 'mainFrame') { callback({ cancel: false }); return; }
