@@ -1,13 +1,13 @@
 import type { SentinelTodoOwner } from '../sentinel-todos/sentinel-todo-store';
 import { nextCronTime } from '@plusplusoneplusplus/coc-client';
-import { ScheduleTimerRegistry } from '../schedule/schedule-timer-registry';
+import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { validateScrubCron } from './coda-model';
 import type { CodaRunService } from './coda-runs';
 import type { CodaStore } from './coda-store';
 
 /** Future-only, owner-scoped cron ticks. RunService owns overlap and unchanged skips. */
 export class ScrubberScheduler {
-    private readonly timers = new ScheduleTimerRegistry();
+    private static readonly PREFIX = 'coda:';
     private readonly generations = new Map<string, { validated: boolean }>();
     private disposed = false;
 
@@ -16,11 +16,13 @@ export class ScrubberScheduler {
         runs: Pick<CodaRunService, 'start'>;
         getEnabled: () => boolean;
         assertOwner: (owner: SentinelTodoOwner) => Promise<void>;
+        /** Shared background scheduler; each owner's next scrub is a `coda:<owner>` one-shot. */
+        scheduler: BackgroundScheduler;
         now?: () => Date;
     }) {}
 
     refreshAll(): void {
-        this.timers.clear();
+        this.deps.scheduler.cancelPrefix(ScrubberScheduler.PREFIX);
         this.generations.clear();
         if (this.disposed || !this.deps.getEnabled()) return;
         for (const owner of this.deps.scrubber.listEnabledOwners()) this.refresh(owner);
@@ -28,7 +30,7 @@ export class ScrubberScheduler {
 
     refresh(owner: SentinelTodoOwner): void {
         const key = JSON.stringify([owner.workspaceId, owner.processId]);
-        this.timers.cancel(key);
+        this.deps.scheduler.cancel(ScrubberScheduler.PREFIX + key);
         this.generations.delete(key);
         if (this.disposed || !this.deps.getEnabled()) return;
         const config = this.deps.scrubber.getConfig(owner);
@@ -42,7 +44,7 @@ export class ScrubberScheduler {
 
     dispose(): void {
         this.disposed = true;
-        this.timers.clear();
+        this.deps.scheduler.cancelPrefix(ScrubberScheduler.PREFIX);
         this.generations.clear();
     }
 
@@ -66,14 +68,14 @@ export class ScrubberScheduler {
         if (!config.enabled || config.paused) return;
         const next = nextCronTime(config.cron, this.now());
         if (!next) return;
-        this.timers.set(key, () => {
-            // Long delays are capped by the shared registry. Re-arm the same due date.
+        this.deps.scheduler.register({ id: ScrubberScheduler.PREFIX + key, when: { after: next.getTime() - this.now().getTime() }, overlap: 'allow', run: () => {
+            // A timer can fire a moment early. Re-arm the same due date.
             if (this.now().getTime() < next.getTime()) {
                 if (this.current(key, generation)) void this.arm(owner, key, generation);
                 return;
             }
             void this.tick(owner, key, generation);
-        }, next.getTime() - this.now().getTime());
+        } });
     }
 
     private async tick(owner: SentinelTodoOwner, key: string, generation: { validated: boolean }): Promise<void> {

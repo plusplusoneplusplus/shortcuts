@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SentinelRefrainStore } from '../../../src/server/sentinel-refrains/refrain-store';
 import { SentinelJobScheduler } from '../../../src/server/sentinel-refrains/job-scheduler';
 import { createTodoTestDatabase } from '../sentinel-todos/test-db';
+import { BackgroundScheduler } from '../../../src/server/schedule/background-scheduler';
 
 const owner = { workspaceId: 'ws-a', processId: 'queue_parent' };
 const other = { workspaceId: 'ws-b', processId: 'queue_other' };
@@ -29,7 +30,7 @@ beforeEach(() => {
     exists = true;
     tick.mockReset().mockResolvedValue({});
     assertOwner.mockReset().mockImplementation(async () => { if (!exists) throw new Error('Missing owner'); });
-    scheduler = new SentinelJobScheduler({ jobs, service: { assertOwner, tick }, getEnabled: () => enabled });
+    scheduler = new SentinelJobScheduler({ jobs, service: { assertOwner, tick }, getEnabled: () => enabled, scheduler: new BackgroundScheduler() });
 });
 afterEach(() => {
     scheduler.dispose();

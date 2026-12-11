@@ -10,6 +10,7 @@ import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { CodaStore } from '../sentinel-coda/coda-store';
 import { CodaEngine } from '../sentinel-coda/coda-engine';
 import { CodaRunService } from '../sentinel-coda/coda-runs';
+import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { ScrubberScheduler } from '../sentinel-coda/scrubber-scheduler';
 import { registerCodaRoutes } from '../sentinel-coda/coda-routes';
 import { CodaCommands } from '../sentinel-coda/coda-commands';
@@ -225,6 +226,8 @@ import { registerDreamArea } from './dream-wiring';
 
 export interface RegisterRoutesOptions {
     store: ProcessStore;
+    /** Server-wide owner for background timers (Sentinel Coda and Refrains schedules). */
+    backgroundScheduler: BackgroundScheduler;
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
     scheduleManager: ScheduleManager;
@@ -651,6 +654,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     codaRuns.attach(bridge.registry);
     // Recovery completes before the composition root starts restored queues or accepts requests.
     codaScheduler = new ScrubberScheduler({ scrubber, runs: codaRuns, getEnabled: getCodaEnabled,
+        scheduler: opts.backgroundScheduler,
         assertOwner: async owner => {
             if (!(await store.getWorkspaces()).some(workspace => workspace.id === owner.workspaceId)) {
                 throw new Error('Coda workspace not found');
@@ -676,7 +680,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     });
     refrainService.attach(bridge.registry);
-    const jobScheduler = new SentinelJobScheduler({ jobs: scheduledJobs, service: refrainService, getEnabled: getJobsEnabled });
+    const jobScheduler = new SentinelJobScheduler({
+        jobs: scheduledJobs, service: refrainService, getEnabled: getJobsEnabled, scheduler: opts.backgroundScheduler,
+    });
     const previousJobsRemoveWorkspace = store.removeWorkspace;
     const jobsRemoveWorkspace: ProcessStore['removeWorkspace'] = async id => {
         const removed = opts.canvasExtensionRuntime

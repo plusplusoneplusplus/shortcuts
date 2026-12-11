@@ -14,6 +14,7 @@ import { SentinelTodoService } from '../../../src/server/sentinel-todos/sentinel
 import { SentinelTodoStore } from '../../../src/server/sentinel-todos/sentinel-todo-store';
 import { createTodoTestDatabase } from '../sentinel-todos/test-db';
 import { resolveEffortTierConfig } from '../../../src/server/routes/queue-enqueue';
+import { BackgroundScheduler } from '../../../src/server/schedule/background-scheduler';
 
 const owner = { workspaceId: 'ws-a', processId: 'queue_parent' };
 const input = { name: 'Review', instructions: 'Check evidence', provider: 'copilot' as const, model: 'gpt' };
@@ -1009,6 +1010,7 @@ describe('SentinelRefrainService gated ticks', () => {
             vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
             ticks = [];
             scheduler = new SentinelJobScheduler({ jobs: jobStore, getEnabled: () => enabled, now: () => new Date(clock),
+                scheduler: new BackgroundScheduler(),
                 service: {
                     assertOwner: value => service.assertOwner(value),
                     tick: (...args) => { const tick = service.tick(...args); ticks.push(tick); return tick; },

@@ -186,12 +186,12 @@ When `cron.enabled = false`: cron REST routes are not registered, `scheduleWakeu
 
 ## Relationship to Schedules
 
-Crons are separate from the schedule subsystem. Cron and trigger ticks run on the server-wide `BackgroundScheduler` (job ids `cron:<id>` / `trigger:<id>`, armed through `PeriodicEntryScheduler`); `ScheduleManager`, wakeups, Coda and Refrains still use `ScheduleTimerRegistry` until they move over. Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and routes (`/crons` vs `/schedules`). Schedules are cron-expression recurring tasks that create new processes; crons are interval-based recurring follow-ups inside an existing conversation.
+Crons are separate from the schedule subsystem. Cron, trigger, Coda and Refrain ticks run on the server-wide `BackgroundScheduler` (job ids `cron:<id>`, `trigger:<id>`, `coda:<owner>`, `refrain:<owner,id>`); `ScheduleManager` and wakeups still use `ScheduleTimerRegistry` until they move over. Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and routes (`/crons` vs `/schedules`). Schedules are cron-expression recurring tasks that create new processes; crons are interval-based recurring follow-ups inside an existing conversation.
 
 ### Sentinel Coda schedules
 
-`sentinel-coda/scrubber-scheduler.ts` uses `ScheduleTimerRegistry` and cron-expression
-utilities for one timer per `(workspaceId, processId)`. Config is disabled by default,
+`sentinel-coda/scrubber-scheduler.ts` uses the shared `BackgroundScheduler` and cron-expression
+utilities for one `coda:` job per `(workspaceId, processId)`. Config is disabled by default,
 revision-checked in the ledger's native database and requires the Coda flag (`features.sentinelTodoScrubber`).
 Startup arms future ticks after interrupted-run recovery, without catch-up. Config/run
 changes refresh timers; live flag changes and owner removal invalidate pending checks.
@@ -201,12 +201,12 @@ for queued read-only execution and overlap/unchanged skip records.
 Scheduled admission rechecks live gates after snapshot reads. Three consecutive failed
 or timed-out runs pause config and disarm its timer; saving config resumes it. Owner
 validation failures disarm timers, and shutdown invalidates asynchronous checks and
-clears timers without changing persisted config. Distant cron dates re-arm at the shared
-timer registry's delay cap rather than firing early.
+clears timers without changing persisted config. Distant cron dates are armed in steps by the
+scheduler rather than firing early.
 
 ### Sentinel Refrain schedules
 
-`sentinel-refrains/job-scheduler.ts` reuses `ScheduleTimerRegistry`, `nextCronTime` and
+`sentinel-refrains/job-scheduler.ts` uses the shared `BackgroundScheduler`, `nextCronTime` and
 `validateScrubCron` for owner/refrain timers. Both live Sentinel/refrain gates must be on.
 Schedules use server local time and arm future dates without catch-up. Each tick
 re-arms independently of completion; an active refrain records a skipped overlap.

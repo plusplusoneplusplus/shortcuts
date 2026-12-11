@@ -1,24 +1,26 @@
 import { nextCronTime } from '@plusplusoneplusplus/coc-client';
-import { ScheduleTimerRegistry } from '../schedule/schedule-timer-registry';
+import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import type { SentinelTodoOwner } from '../sentinel-todos/sentinel-todo-store';
 import type { RefrainRecord, SentinelRefrainStore } from './refrain-store';
 import type { SentinelRefrainService } from './refrain-service';
 
 /** Future-only local-server cron dates. Each job re-arms at admission, not completion. */
 export class SentinelJobScheduler {
-    private readonly timers = new ScheduleTimerRegistry();
+    private static readonly PREFIX = 'refrain:';
     private generation = 0;
     private disposed = false;
     constructor(private readonly deps: {
         jobs: SentinelRefrainStore;
         service: Pick<SentinelRefrainService, 'assertOwner' | 'tick'>;
         getEnabled: () => boolean;
+        /** Shared background scheduler; each armed job is a `refrain:<owner,id>` one-shot. */
+        scheduler: BackgroundScheduler;
         now?: () => Date;
     }) {}
 
     refreshAll(): void {
         const generation = ++this.generation;
-        this.timers.clear();
+        this.deps.scheduler.cancelPrefix(SentinelJobScheduler.PREFIX);
         if (this.disposed || !this.deps.getEnabled()) return;
         for (const { owner, job } of this.deps.jobs.all()) {
             if (job.enabled && job.cron) void this.arm(owner, job.id, generation).catch(error =>
@@ -26,7 +28,7 @@ export class SentinelJobScheduler {
         }
     }
 
-    dispose(): void { this.disposed = true; this.generation++; this.timers.clear(); }
+    dispose(): void { this.disposed = true; this.generation++; this.deps.scheduler.cancelPrefix(SentinelJobScheduler.PREFIX); }
 
     private current(generation: number): boolean {
         return !this.disposed && generation === this.generation && this.deps.getEnabled();
@@ -41,7 +43,7 @@ export class SentinelJobScheduler {
         const next = due ?? nextCronTime(job.cron, now);
         if (!next) return;
         const key = JSON.stringify([owner.workspaceId, owner.processId, id]);
-        this.timers.set(key, () => {
+        this.deps.scheduler.register({ id: SentinelJobScheduler.PREFIX + key, when: { after: next.getTime() - now.getTime() }, overlap: 'allow', run: () => {
             if (!this.current(generation)) return;
             if ((this.deps.now?.() ?? new Date()).getTime() < next.getTime()) {
                 void this.arm(owner, id, generation, next);
@@ -51,7 +53,7 @@ export class SentinelJobScheduler {
             void this.arm(owner, id, generation);
             void this.deps.service.tick(owner, id, () => this.armed(owner, job)).catch(error =>
                 console.error('[sentinel-jobs] Scheduled job admission failed:', error));
-        }, next.getTime() - now.getTime());
+        } });
     }
 
     /**

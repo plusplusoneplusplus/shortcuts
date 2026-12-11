@@ -890,7 +890,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let localBaseUrl = formatLocalBaseUrl(host, port);
     const routes: Route[] = [];
     const { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, codaReady, sentinelRefrainsShutdown, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime } = registerAllRoutes(routes, {
-        store, bridge, queueFacade, scheduleManager,
+        store, bridge, queueFacade, scheduleManager, backgroundScheduler,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
         tokenTtlMs: options.tokenTtlMs,
