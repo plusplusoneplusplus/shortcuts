@@ -524,6 +524,9 @@ jobs:
 
   coc-coverage:
     runs-on: ubuntu-latest
+    # A stranded macOS coc-native leg is an ancestor of coc-test; without
+    # this guard the implicit success() would skip coverage and fail the gate.
+    if: ${{ !cancelled() && needs.coc-test.result == 'success' }}
     needs: [coc-test]
     steps:
       - uses: actions/checkout@v5
