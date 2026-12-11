@@ -14,6 +14,7 @@ import { TeamsMessagingManager, defaultTeamsChannelName } from '../../../src/ser
 import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-router';
 import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '../../../src/server/messaging/teams-answer-format';
 import { getRepoDataPath } from '../../../src/server/paths';
+import { ensureDocumentsTable } from '../../../src/server/storage/document-collection';
 import { McpClient, GraphClient, TeamsBot, TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
 import { McpOauthManager } from '../../../src/server/mcp-oauth/mcp-oauth-manager';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from '../../../src/server/messaging/teams-answer-relay';
@@ -85,16 +86,26 @@ vi.mock('@plusplusoneplusplus/coc-connector/teams', async importOriginal => ({
     }),
 }));
 
+/** Every stored Teams attempt record, as one JSON string. */
+function storedAttempts(db: SqliteProcessStore): string {
+    ensureDocumentsTable(db.getDatabase());
+    const rows = db.getDatabase().prepare(`SELECT json FROM documents WHERE collection = 'teams-attempts'`).all<{ json: string }>();
+    return JSON.stringify(rows.map(row => JSON.parse(row.json)));
+}
+
 describe('TeamsMessagingManager', () => {
     let tmpDir: string;
+    let db: SqliteProcessStore;
     let manager: TeamsMessagingManager;
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-msg-test-'));
+        db = new SqliteProcessStore({ dbPath: ':memory:' });
         manager = new TeamsMessagingManager(tmpDir);
     });
 
     afterEach(() => {
+        db.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
@@ -482,7 +493,7 @@ describe('TeamsMessagingManager', () => {
     it('records separate manual, reconnect and startup attempts only with observability enabled', async () => {
         const homeDir = path.join(tmpDir, 'home');
         const makeManager = () => new TeamsMessagingManager(tmpDir, {
-            homeDir, getObservabilityEnabled: () => true,
+            homeDir, getObservabilityEnabled: () => true, getDatabase: () => db.getDatabase(),
         });
 
         const first = makeManager();
@@ -506,12 +517,12 @@ describe('TeamsMessagingManager', () => {
         expect(new Set(startup.getAttemptHistory()?.map(a => a.id)).size).toBe(3);
         await startup.disconnect();
         expect(startup.getAttemptHistory()?.[0].result).toBe('disconnected');
-        expect(fs.readFileSync(path.join(tmpDir, 'teams-attempts.json'), 'utf8'))
+        expect(storedAttempts(db))
             .not.toMatch(/example\.test|team-id-resolved|channel-id-resolved|fake-mcp-token/);
     });
 
     it('tracks poll recovery, reply rejection and dispatch without leaking provider data', async () => {
-        const m2 = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home'), getObservabilityEnabled: () => true });
+        const m2 = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home'), getObservabilityEnabled: () => true, getDatabase: () => db.getDatabase() });
         m2.setMessageHandler(async (_msg, observe) => {
             observe('dispatch-queued');
             m2.recordEvent('reply-attempt');
@@ -543,12 +554,12 @@ describe('TeamsMessagingManager', () => {
             'poll-failed', 'inbound-skipped', 'inbound-observed', 'dispatch-queued',
             'reply-attempt', 'reply-rejected', 'reply-accepted',
         ]);
-        expect(fs.readFileSync(path.join(tmpDir, 'teams-attempts.json'), 'utf8'))
+        expect(storedAttempts(db))
             .not.toMatch(/private|example\.test|TestTeam|TestChannel/);
     });
 
     it('closes unexpected bot lifecycle failures but keeps ordinary poll failures active', async () => {
-        const m2 = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home'), getObservabilityEnabled: () => true });
+        const m2 = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home'), getObservabilityEnabled: () => true, getDatabase: () => db.getDatabase() });
         m2.setMessageHandler(async () => {});
         await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
@@ -579,12 +590,12 @@ describe('TeamsMessagingManager', () => {
         expect(m2.getAttemptHistory()?.[0].failureCategory).toBeUndefined();
         second.onStatusChange?.('connected');
         expect(m2.getStatus().status).toBe('disconnected');
-        expect(fs.readFileSync(path.join(tmpDir, 'teams-attempts.json'), 'utf8'))
+        expect(storedAttempts(db))
             .not.toMatch(/private|example\.test|TestTeam|TestChannel/);
     });
 
     it('ignores late poll and inbound callbacks from superseded bots and in-flight dispatch', async () => {
-        const m2 = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home'), getObservabilityEnabled: () => true });
+        const m2 = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home'), getObservabilityEnabled: () => true, getDatabase: () => db.getDatabase() });
         let release!: () => void;
         m2.setMessageHandler(async (_msg, observe) => {
             await new Promise<void>(resolve => { release = resolve; });
@@ -620,7 +631,7 @@ describe('TeamsMessagingManager', () => {
 
     it('records safe categories for early and authentication failures without storing their details', async () => {
         const homeDir = path.join(tmpDir, 'home');
-        const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getObservabilityEnabled: () => true });
+        const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getObservabilityEnabled: () => true, getDatabase: () => db.getDatabase() });
         m2.setMessageHandler(async () => {});
         await m2.updateConfig({ enabled: true });
         await expect(m2.connect()).rejects.toThrow('Configure the Teams messaging tenant');
@@ -635,25 +646,25 @@ describe('TeamsMessagingManager', () => {
             result: 'failed', failureCategory: 'authentication',
             phases: [{ stage: 'started' }, { stage: 'authenticating' }],
         });
-        expect(fs.readFileSync(path.join(tmpDir, 'teams-attempts.json'), 'utf8'))
+        expect(storedAttempts(db))
             .not.toMatch(/secret-token|private\/path|example\.test/);
     });
 
     it('does not create attempt history while the flag is off', async () => {
         const homeDir = path.join(tmpDir, 'home');
-        const m2 = new TeamsMessagingManager(tmpDir, { homeDir });
+        const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getDatabase: () => db.getDatabase() });
         m2.setMessageHandler(async () => {});
         await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
         await m2.connect();
         await m2.disconnect();
         expect(m2.getAttemptHistory()).toBeNull();
-        expect(fs.existsSync(path.join(tmpDir, 'teams-attempts.json'))).toBe(false);
+        expect(storedAttempts(db)).toBe('[]');
     });
 
     it('closes an OAuth-pending attempt on disable without reopening it after cancellation', async () => {
         const homeDir = path.join(tmpDir, 'home');
-        const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getObservabilityEnabled: () => true });
+        const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getObservabilityEnabled: () => true, getDatabase: () => db.getDatabase() });
         m2.setMessageHandler(async () => {});
         await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true });
@@ -669,7 +680,7 @@ describe('TeamsMessagingManager', () => {
 
     it('supersedes a pending connection without attaching its late result to the new attempt', async () => {
         const homeDir = path.join(tmpDir, 'home');
-        const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getObservabilityEnabled: () => true });
+        const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getObservabilityEnabled: () => true, getDatabase: () => db.getDatabase() });
         m2.setMessageHandler(async () => {});
         await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
@@ -688,7 +699,7 @@ describe('TeamsMessagingManager', () => {
 
     it('classifies resolution and bot startup failures without persisting provider details', async () => {
         const homeDir = path.join(tmpDir, 'home');
-        const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getObservabilityEnabled: () => true });
+        const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getObservabilityEnabled: () => true, getDatabase: () => db.getDatabase() });
         m2.setMessageHandler(async () => {});
         await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
@@ -702,13 +713,13 @@ describe('TeamsMessagingManager', () => {
         });
         await expect(m2.connect()).rejects.toThrow('private message');
         expect(m2.getAttemptHistory()?.[0]).toMatchObject({ result: 'failed', failureCategory: 'polling' });
-        expect(fs.readFileSync(path.join(tmpDir, 'teams-attempts.json'), 'utf8'))
+        expect(storedAttempts(db))
             .not.toMatch(/private|example\.test|team-id-resolved/);
     });
 
     it('reports connection failures and disconnects when disabled', async () => {
         const homeDir = path.join(tmpDir, 'home');
-        const m2 = new TeamsMessagingManager(tmpDir, { homeDir });
+        const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getDatabase: () => db.getDatabase() });
         m2.setMessageHandler(async () => {});
         await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true, teamName: 'TestTeam', channelName: 'TestChannel' });
@@ -743,7 +754,7 @@ describe('TeamsMessagingManager', () => {
 
     it('does not reconnect after disabling while OAuth is still pending', async () => {
         const homeDir = path.join(tmpDir, 'home');
-        const m2 = new TeamsMessagingManager(tmpDir, { homeDir });
+        const m2 = new TeamsMessagingManager(tmpDir, { homeDir, getDatabase: () => db.getDatabase() });
         m2.setMessageHandler(async () => {});
         await m2.updateConfig({ tenantId: '11111111-1111-4111-8111-111111111111' });
         await m2.updateConfig({ enabled: true });
@@ -1074,8 +1085,9 @@ describe('Teams messaging routes (integration)', () => {
         const { registerTeamsMessagingRoutes } = await import('../../../src/server/messaging/teams-messaging-handler');
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-reply-test-'));
         try {
+            const db = new SqliteProcessStore({ dbPath: ':memory:' });
             const manager = new TeamsMessagingManager(dir, {
-                homeDir: path.join(dir, 'home'), getObservabilityEnabled: () => true,
+                homeDir: path.join(dir, 'home'), getObservabilityEnabled: () => true, getDatabase: () => db.getDatabase(),
             });
             registerTeamsMessagingRoutes([], {
                 dataDir: dir, manager,
@@ -1094,7 +1106,7 @@ describe('Teams messaging routes (integration)', () => {
             expect(manager.getAttemptHistory()?.[0].events.map(e => e.type)).toEqual([
                 'dispatch-command', 'reply-attempt', 'reply-rejected',
             ]);
-            expect(fs.readFileSync(path.join(dir, 'teams-attempts.json'), 'utf8')).not.toMatch(/private|example\.test/);
+            expect(storedAttempts(db)).not.toMatch(/private|example\.test/);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

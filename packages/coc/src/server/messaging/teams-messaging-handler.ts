@@ -104,7 +104,10 @@ export function registerTeamsMessagingRoutes(
     routes: Route[],
     opts: TeamsMessagingRoutesOptions,
 ): TeamsMessagingManager {
-    const manager = opts.manager ?? new TeamsMessagingManager(opts.dataDir, { getObservabilityEnabled: opts.getObservabilityEnabled });
+    const manager = opts.manager ?? new TeamsMessagingManager(opts.dataDir, {
+        getObservabilityEnabled: opts.getObservabilityEnabled,
+        getDatabase: opts.store && (() => opts.store!.getDatabase()),
+    });
     const channelBindings = opts.store ? new TeamsChannelBindings(opts.dataDir, opts.store) : undefined;
     const identity = (): TeamsChannelIdentity | null => {
         const status = manager.getStatus();

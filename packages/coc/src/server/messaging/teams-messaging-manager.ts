@@ -14,6 +14,7 @@ import { TeamsBot, TeamsOperationError, isIc3DirectMessageRegion, validateAction
 import { disposeTeamsOAuthCredentials, disposeTeamsMessagingCredentials, getTeamsMessagingCredential, TEAMS_MESSAGING_AUTH } from './teams-native-auth';
 import type { TeamsOAuthFlow } from './teams-oauth-flow';
 import { GraphClient } from '@plusplusoneplusplus/coc-connector/teams';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { TeamsAttemptStore, type TeamsAttempt, type TeamsFailureCategory, type TeamsAttemptResult, type TeamsEventType, type TeamsSkipReason } from './teams-attempt-store';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from './teams-answer-relay';
 import { escapeTeamsHtml, formatTeamsOutbound, type TeamsOutboundSource } from './teams-outbound-format';
@@ -105,6 +106,7 @@ export class TeamsMessagingManager {
     private history: TeamsAttemptStore | null = null;
     private attemptId: string | null = null;
     private readonly getObservabilityEnabled: () => boolean;
+    private readonly getDatabase?: () => NativeDatabase;
     private answerRelay: TeamsAnswerRelay | null = null;
     private answerRelayReady?: () => Promise<void>;
     private answerRelayUnsubscribe: (() => void) | null = null;
@@ -182,9 +184,15 @@ export class TeamsMessagingManager {
     cancelOAuth(requestId: string): void { this.oauthFlow?.cancel(requestId); }
     isOAuthPending(requestId: string): boolean { return this.oauthFlow?.isPending(requestId) ?? false; }
 
-    constructor(private readonly dataDir: string, opts?: { homeDir?: string; getObservabilityEnabled?: () => boolean }) {
+    constructor(private readonly dataDir: string, opts?: {
+        homeDir?: string;
+        getObservabilityEnabled?: () => boolean;
+        /** Database for attempt history; without it, attempt history is unavailable. */
+        getDatabase?: () => NativeDatabase;
+    }) {
         this.configPath = path.join(dataDir, 'teams-messaging.json');
         this.getObservabilityEnabled = opts?.getObservabilityEnabled ?? (() => false);
+        this.getDatabase = opts?.getDatabase;
         this.config = this.loadConfig();
     }
 
@@ -193,8 +201,8 @@ export class TeamsMessagingManager {
     }
 
     private getAttemptStore(): TeamsAttemptStore | null {
-        if (!this.getObservabilityEnabled()) return null;
-        return this.history ??= new TeamsAttemptStore(this.dataDir);
+        if (!this.getObservabilityEnabled() || !this.getDatabase) return null;
+        return this.history ??= new TeamsAttemptStore(this.getDatabase(), this.dataDir);
     }
 
     setMessageHandler(handler: (msg: InboundTeamsMessage, observe: (type: TeamsEventType) => void) => Promise<void>): void {
