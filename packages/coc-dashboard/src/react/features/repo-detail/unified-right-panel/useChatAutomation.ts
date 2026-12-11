@@ -86,7 +86,8 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
             sentinel ? read(client.triggers.listSentinelTodo(ownerWorkspaceId, processId), null as Trigger[] | null, 'Sentinel rules')
                 : Promise.resolve([] as Trigger[]),
             // A usage-limit auto-retry lives on the chat's metadata (and needs wakeups).
-            isCronEnabled() ? client.processes.get(processId, { workspace: ownerWorkspaceId, exclude: 'conversation' }).catch(() => null)
+            isCronEnabled()
+                ? Promise.resolve().then(() => client.processes.get(processId, { workspace: ownerWorkspaceId, exclude: 'conversation' })).catch(() => null)
                 : Promise.resolve(null),
         ]);
         if (seq !== sequence.current) return;
