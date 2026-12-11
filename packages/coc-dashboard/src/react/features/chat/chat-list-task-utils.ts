@@ -2,8 +2,6 @@
  * Pure task helpers for the chat list: type and mode labels, scope and search matching, previews.
  */
 
-import { type ForEachRunGroup } from './for-each-run-grouping';
-import { type MapReduceRunGroup } from './map-reduce-run-grouping';
 import { isRalphTask } from '@plusplusoneplusplus/coc-client';
 
 // Re-exported so ChatListPane reads the server task rules through this one
@@ -11,7 +9,6 @@ import { isRalphTask } from '@plusplusoneplusplus/coc-client';
 export { isRalphTask };
 import { normalizeChatMode } from '../../repos/modeConfig';
 import { isChatTask } from './task-type-filter';
-import type { ForEachRunSummary, MapReduceRunSummary } from '@plusplusoneplusplus/coc-client';
 
 /** Primary task types surfaced as individual filter options. */
 export const TASK_TYPE_LABELS: Record<string, string> = {
@@ -25,7 +22,6 @@ export const CHAT_MODE_LABELS: Record<string, string> = {
     'ask': 'Ask',
     'autopilot': 'Autopilot',
     'ralph': 'Ralph',
-    'map-reduce': 'Map Reduce',
     'sentinel': 'Sentinel',
 };
 
@@ -165,90 +161,7 @@ export function getTaskPromptPreview(task: any): string {
     return text.length > 60 ? text.substring(0, 57) + '…' : text;
 }
 
-function getForEachGenerationContext(task: any): any | undefined {
-    const context = task?.forEach ?? task?.payload?.context?.forEach;
-    return context?.kind === 'generation' ? context : undefined;
-}
-
-export function getForEachGenerationPreview(task: any): string | undefined {
-    const context = getForEachGenerationContext(task);
-    if (!context) return undefined;
-    const status = context.status === 'approved' ? 'approved' : 'draft';
-    const itemCount = typeof context.latestItemCount === 'number' && Number.isFinite(context.latestItemCount) && context.latestItemCount > 0
-        ? Math.floor(context.latestItemCount)
-        : undefined;
-    if (itemCount !== undefined) {
-        return `${itemCount} proposed item${itemCount === 1 ? '' : 's'} - ${status}`;
-    }
-    if (context.lastPlanError) {
-        return `Plan needs review - ${status}`;
-    }
-    return `Proposed plan - ${status}`;
-}
-
-function getMapReduceGenerationContext(task: any): any | undefined {
-    const context = task?.mapReduce ?? task?.payload?.context?.mapReduce;
-    return context?.kind === 'generation' ? context : undefined;
-}
-
-export function getMapReduceGenerationPreview(task: any): string | undefined {
-    const context = getMapReduceGenerationContext(task);
-    if (!context) return undefined;
-    const status = context.status === 'approved' ? 'approved' : 'draft';
-    const itemCount = typeof context.latestItemCount === 'number' && Number.isFinite(context.latestItemCount) && context.latestItemCount > 0
-        ? Math.floor(context.latestItemCount)
-        : undefined;
-    const parallel = typeof context.latestPlan?.maxParallel === 'number' && Number.isFinite(context.latestPlan.maxParallel)
-        ? `, max ${Math.floor(context.latestPlan.maxParallel)} parallel`
-        : '';
-    if (itemCount !== undefined) {
-        return `${itemCount} proposed map item${itemCount === 1 ? '' : 's'}${parallel} - ${status}`;
-    }
-    if (context.lastPlanError) {
-        return `Map Reduce plan needs review - ${status}`;
-    }
-    return `Proposed Map Reduce plan - ${status}`;
-}
-
-export function forEachRunMatchesSearch(run: ForEachRunSummary, query: string): boolean {
-    if (!query) return true;
-    const q = query.toLowerCase();
-    return run.originalRequest.toLowerCase().includes(q)
-        || run.runId.toLowerCase().includes(q)
-        || run.status.toLowerCase().includes(q)
-        || run.childMode.toLowerCase().includes(q)
-        || (run.sharedInstructions?.toLowerCase().includes(q) ?? false);
-}
-
-export function mapReduceRunMatchesSearch(run: MapReduceRunSummary, query: string): boolean {
-    if (!query) return true;
-    const q = query.toLowerCase();
-    return run.originalRequest.toLowerCase().includes(q)
-        || run.runId.toLowerCase().includes(q)
-        || run.status.toLowerCase().includes(q)
-        || run.reduceStatus.toLowerCase().includes(q)
-        || run.childMode.toLowerCase().includes(q)
-        || run.reduceInstructions.toLowerCase().includes(q)
-        || (run.sharedInstructions?.toLowerCase().includes(q) ?? false);
-}
-
 export function taskIdentityMatches(task: any, ids: Set<string>): boolean {
     return ids.has(task.id) || (typeof task.processId === 'string' && ids.has(task.processId));
 }
 
-export function isRunningForEachRunGroup(group: ForEachRunGroup, runningIds?: Set<string>): boolean {
-    return group.run.status === 'running'
-        || group.children.some((child: any) => (
-            child.status === 'running'
-            || (runningIds ? taskIdentityMatches(child, runningIds) : false)
-        ));
-}
-
-export function isRunningMapReduceRunGroup(group: MapReduceRunGroup, runningIds?: Set<string>): boolean {
-    return group.run.status === 'running'
-        || group.run.status === 'reducing'
-        || group.children.some((child: any) => (
-            child.status === 'running'
-            || (runningIds ? taskIdentityMatches(child, runningIds) : false)
-        ));
-}

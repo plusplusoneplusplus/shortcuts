@@ -15,6 +15,7 @@ import {
     buildAskAiPrompt,
     buildCommentsMessage,
     canvasKind,
+    downloadBlobPartsFor,
     downloadFilenameFor,
     fenceCode,
     isSvgCodeCanvas,
@@ -114,6 +115,9 @@ describe('canvas-panel-model', () => {
             expect(downloadFilenameFor(makeCanvas())).toBe('doc.md');
             expect(downloadFilenameFor(makeCanvas({ type: 'kusto' }))).toBe('doc.json');
             expect(downloadFilenameFor(makeCanvas({ type: 'excalidraw' }))).toBe('doc.excalidraw');
+            expect(downloadFilenameFor(makeCanvas({ type: 'html' }))).toBe('doc.html');
+            expect(downloadFilenameFor(makeCanvas({ type: 'image', mimeType: 'image/jpeg' }))).toBe('doc.jpg');
+            expect(downloadFilenameFor(makeCanvas({ type: 'image', mimeType: 'image/webp' }))).toBe('doc.webp');
         });
 
         it('maps known code languages and falls back to the raw language, then txt', () => {
@@ -177,8 +181,33 @@ describe('canvas-panel-model', () => {
             expect(canvasKind(canvas, 'const a = 1;').isSvg).toBe(false);
         });
 
+        it('keeps images out of the pipeline and fences HTML source for the Source view', () => {
+            const image = makeCanvas({ type: 'image', mimeType: 'image/png', content: 'AA==' });
+            const imageKind = canvasKind(image, image.content);
+            expect(imageKind).toMatchObject({ isImage: true, isHtml: false, isCode: false });
+            expect(previewMarkdownFor(imageKind, image, image.content, false)).toBe('');
+            const page = makeCanvas({ type: 'html', content: '<p>hi</p>' });
+            const pageKind = canvasKind(page, page.content);
+            expect(pageKind).toMatchObject({ isHtml: true, isImage: false, isCode: false });
+            expect(previewMarkdownFor(pageKind, page, page.content, false)).toBe('````html\n<p>hi</p>\n````');
+        });
+
         it('reports every flag false for a missing canvas', () => {
-            expect(canvasKind(null, '')).toEqual({ isCode: false, isSvg: false, isExcalidraw: false, isKusto: false });
+            expect(canvasKind(null, '')).toEqual({ isCode: false, isSvg: false, isExcalidraw: false, isKusto: false, isHtml: false, isImage: false });
+        });
+    });
+
+    describe('downloadBlobPartsFor', () => {
+        it('decodes image bytes and labels them with the image MIME type', () => {
+            const { data, type } = downloadBlobPartsFor(makeCanvas({ type: 'image', mimeType: 'image/png', content: Buffer.from([137, 80, 78, 71]).toString('base64') }));
+            expect(type).toBe('image/png');
+            expect(Array.from(data as Uint8Array)).toEqual([137, 80, 78, 71]);
+        });
+
+        it('downloads text records as their content', () => {
+            expect(downloadBlobPartsFor(makeCanvas({ type: 'html', content: '<p/>' }))).toEqual({ data: '<p/>', type: 'text/html;charset=utf-8' });
+            expect(downloadBlobPartsFor(makeCanvas({ type: 'code', language: 'svg', content: '<svg/>' }))).toEqual({ data: '<svg/>', type: 'image/svg+xml' });
+            expect(downloadBlobPartsFor(makeCanvas())).toEqual({ data: '# Plan body', type: 'text/plain;charset=utf-8' });
         });
     });
 

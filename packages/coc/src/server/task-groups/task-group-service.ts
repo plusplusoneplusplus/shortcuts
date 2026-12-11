@@ -1,7 +1,7 @@
 /**
  * Server-side facade over the forge task-group registry — the canonical
  * record of parent/child task relationships shared by every hierarchical
- * feature (For Each, Map Reduce, Ralph, Dreams, future group types).
+ * feature (Ralph, Dreams, future group types).
  *
  * Feature orchestrators call this service at the same code points where they
  * update their own run/session stores; the registry stores the relationship

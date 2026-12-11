@@ -4,13 +4,23 @@ import type { BrowserHistorySuggestion, BrowserViewState, DesktopBrowserBridge, 
 import { escapeHtml } from '../../../utils/format';
 import { normalizeBrowserUrl } from './unifiedBrowserTabs';
 import { nativeViewAddressField } from './NativeViewTab';
+import type { AddressSuggestion } from './gitAddressSuggestions';
+
+/** A suggestion row: a history entry or a page's own local suggestion. */
+type SuggestionRow = Pick<BrowserHistorySuggestion, 'url' | 'title' | 'completion'> & Partial<AddressSuggestion>;
 
 /** Editing stays local; matching, ranking and persistence belong to main. */
-export function BrowserAddressBar({ inputRef, url, committedPage, history, enabled, ownerKey, invalid, onEdit, onOpen, onCopyError, showAddressMenu, onMenuError, leading }: {
+export function BrowserAddressBar({ inputRef, url, committedPage, history, localSuggest, enabled, ownerKey, invalid, onEdit, onOpen, onCopyError, showAddressMenu, onMenuError, leading }: {
     inputRef: RefObject<HTMLInputElement>;
     url?: string;
     committedPage?: BrowserViewState['committedPage'];
     history?: DesktopBrowserHistory;
+    /**
+     * The page's own suggestions (a `coc://git` page's repos, views and
+     * commits), in place of browser history. They list on focus, before any
+     * typing; an unedited address counts as an empty query.
+     */
+    localSuggest?: (query: string) => AddressSuggestion[];
     enabled: boolean;
     ownerKey: string;
     invalid: boolean;
@@ -27,7 +37,7 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, enabl
     const [search, setSearch] = useState(url ?? '');
     const typed = useRef(url ?? '');
     const [open, setOpen] = useState(false);
-    const [entries, setEntries] = useState<BrowserHistorySuggestion[]>([]);
+    const [entries, setEntries] = useState<SuggestionRow[]>([]);
     const [selected, setSelected] = useState(-1);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -45,8 +55,9 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, enabl
     currentEnabled.current = enabled;
     const previousScope = useRef({ ownerKey, enabled });
     const [position, setPosition] = useState({ top: 0, left: 0, width: 0, maxHeight: 0 });
-    const editing = open && enabled && Boolean(history) && previousScope.current.ownerKey === ownerKey;
-    const shown = editing && search.trim().length > 0 && address.trim().length > 0;
+    const suggestive = Boolean(history || localSuggest);
+    const editing = open && enabled && suggestive && previousScope.current.ownerKey === ownerKey;
+    const shown = editing && (Boolean(localSuggest) || (search.trim().length > 0 && address.trim().length > 0));
 
     const discardCompletion = () => {
         suppress.current = true;
@@ -106,7 +117,16 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, enabl
     }), [history]);
 
     useEffect(() => {
-        if (!shown || !history || composing.current) return;
+        if (!shown || !localSuggest || composing.current) return;
+        revision.current++;
+        setLoading(false);
+        setError(null);
+        setSelected(-1);
+        setEntries(localSuggest(edited.current ? search : ''));
+    }, [localSuggest, shown, search, refresh, ownerKey]);
+
+    useEffect(() => {
+        if (!shown || !history || localSuggest || composing.current) return;
         const request = ++revision.current;
         const owner = ownerKey;
         const isCurrent = () => request === revision.current && currentOwner.current === owner
@@ -142,7 +162,7 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, enabl
             setError('History unavailable. You can still enter a URL.');
         });
         return () => { revision.current++; };
-    }, [history, shown, search, refresh, ownerKey, inputRef]);
+    }, [history, localSuggest, shown, search, refresh, ownerKey, inputRef]);
 
     useLayoutEffect(() => {
         if (selection.current === null) return;
@@ -204,14 +224,14 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, enabl
                 ref={inputRef}
                 type="text"
                 value={address}
-                role={history ? 'combobox' : undefined}
-                aria-autocomplete={history ? 'both' : undefined}
-                aria-haspopup={history ? 'listbox' : undefined}
-                aria-expanded={history ? shown : undefined}
+                role={suggestive ? 'combobox' : undefined}
+                aria-autocomplete={suggestive ? (localSuggest ? 'list' : 'both') : undefined}
+                aria-haspopup={suggestive ? 'listbox' : undefined}
+                aria-expanded={suggestive ? shown : undefined}
                 aria-controls={shown ? id : undefined}
                 aria-activedescendant={shown && selected >= 0 ? `${id}-${selected}` : undefined}
                 onFocus={() => {
-                    if (!enabled || !history) return;
+                    if (!enabled || !suggestive) return;
                     suppress.current = true;
                     setOpen(true);
                     setRefresh(value => value + 1);
@@ -285,7 +305,7 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, enabl
                     setSearch(address);
                     revision.current++;
                     setRefresh(value => value + 1);
-                    if (enabled && history) setOpen(true);
+                    if (enabled && suggestive) setOpen(true);
                 }}
                 onKeyDown={event => {
                     if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) {
@@ -335,19 +355,24 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, enabl
         {shown && createPortal(
             <div data-native-view-overlay style={position}
                 className="fixed z-50 overflow-auto rounded border border-[#c8c8c8] bg-white text-xs text-[#1f1f1f] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]">
-                <div id={id} role="listbox" aria-label="Browser history suggestions" aria-busy={loading}>
-                    {entries.map((entry, index) => <div key={entry.url} id={`${id}-${index}`} role="option"
-                        aria-selected={selected === index}
-                        className={`cursor-pointer px-2 py-1 ${selected === index ? 'bg-[#e8e8e8] dark:bg-[#37373d]' : 'hover:bg-[#e8e8e8] dark:hover:bg-[#37373d]'}`}
-                        onMouseDown={event => event.preventDefault()}
-                        onClick={() => activate(entry.url)}>
-                        <div className="truncate">{entry.title || entry.url}</div>
-                        <div className="truncate text-[#616161] dark:text-[#9d9d9d]">{entry.url}</div>
+                <div id={id} role="listbox" aria-label={localSuggest ? 'Address suggestions' : 'Browser history suggestions'} aria-busy={loading}>
+                    {entries.map((entry, index) => <div key={entry.url}>
+                        {entry.group && entry.group !== entries[index - 1]?.group && <div role="presentation"
+                            className="px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#616161] dark:text-[#9d9d9d]"
+                            onMouseDown={event => event.preventDefault()}>{entry.group}</div>}
+                        <div id={`${id}-${index}`} role="option"
+                            aria-selected={selected === index}
+                            className={`cursor-pointer px-2 py-1 ${selected === index ? 'bg-[#e8e8e8] dark:bg-[#37373d]' : 'hover:bg-[#e8e8e8] dark:hover:bg-[#37373d]'}`}
+                            onMouseDown={event => event.preventDefault()}
+                            onClick={() => activate(entry.url)}>
+                            <div className="truncate">{entry.title || entry.url}</div>
+                            <div className="truncate text-[#616161] dark:text-[#9d9d9d]">{entry.detail ?? entry.url}</div>
+                        </div>
                     </div>)}
                 </div>
                 {loading && <div role="status" className="px-2 py-1">Loading history…</div>}
                 {error && <div role="status" className="px-2 py-1">{error}</div>}
-                {!loading && !error && entries.length === 0 && <div role="status" className="px-2 py-1">No history matches.</div>}
+                {!loading && !error && entries.length === 0 && <div role="status" className="px-2 py-1">{localSuggest ? 'No matches.' : 'No history matches.'}</div>}
             </div>, document.body)}
     </>;
 }

@@ -1,5 +1,5 @@
 /**
- * HTTP API routes for cron schedule management: CRUD, trigger, history.
+ * HTTP API routes for schedules: CRUD, run now, API-trigger fire and tokens, history.
  * Mirrors the queue-handler.ts pattern.
  */
 
@@ -9,8 +9,10 @@ import { sendJSON, sendError } from '../core/api-handler';
 import { parseBodyOrReject } from '../shared/handler-utils';
 import { getErrorMessage } from '../shared/fs-utils';
 import type { Route } from '../types';
-import { ScheduleManager, describeCron, nextCronTime } from './schedule-manager';
+import * as http from 'http';
+import { ScheduleManager, ScheduleFireError, describeCron, nextCronTime } from './schedule-manager';
 import type { ScheduleEntry } from './schedule-manager';
+import { MAX_FIRE_TEXT_BYTES, bearerToken, verifyApiToken } from './schedule-fire';
 import {
     normalizeScheduleMode,
     parseScheduleCreateBody,
@@ -54,14 +56,16 @@ function serializeSchedule(
     manager: ScheduleManager,
     repoId: string,
 ): Record<string, unknown> {
-    const next = entry.status === 'active' ? nextCronTime(entry.cron) : null;
+    const next = entry.status === 'active' && entry.cron ? nextCronTime(entry.cron) : null;
     return {
         id: entry.id,
         name: entry.name,
         target: entry.target,
         targetType: entry.targetType ?? 'prompt',
-        cron: entry.cron,
-        cronDescription: describeCron(entry.cron),
+        cron: entry.cron ?? null,
+        cronDescription: entry.cron ? describeCron(entry.cron) : null,
+        // Never the token hash: only whether the API trigger is on, and since when.
+        api: entry.api ? { createdAt: entry.api.createdAt } : null,
         params: entry.params,
         onFailure: entry.onFailure,
         status: entry.status,
@@ -74,6 +78,55 @@ function serializeSchedule(
         provider: entry.provider,
         source: entry.source ?? 'user',
     };
+}
+
+/** Map a refused fire to its HTTP status. */
+const FIRE_ERROR_STATUS: Record<ScheduleFireError['code'], number> = {
+    'not-found': 404,
+    inactive: 409,
+    'rate-limited': 429,
+    'queue-full': 429,
+};
+
+class BodyTooLargeError extends Error {}
+
+/** Read a JSON body of at most `maxBytes`, rejecting larger ones early. */
+function readBoundedJson(req: http.IncomingMessage, maxBytes: number): Promise<Record<string, unknown>> {
+    return new Promise((resolve, reject) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        req.on('data', (chunk: Buffer) => {
+            size += chunk.length;
+            if (size > maxBytes) {
+                // Keep draining so the 413 reaches the caller; stop buffering.
+                chunks.length = 0;
+                reject(new BodyTooLargeError());
+                return;
+            }
+            chunks.push(chunk);
+        });
+        req.on('end', () => {
+            if (size > maxBytes) return;
+            try {
+                const raw = Buffer.concat(chunks).toString('utf-8').trim();
+                const parsed = raw ? JSON.parse(raw) : {};
+                resolve(parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {});
+            } catch {
+                reject(new Error('Invalid JSON'));
+            }
+        });
+        req.on('error', reject);
+    });
+}
+
+/** Optional run-specific text: a string, or absent. */
+function parseFireText(body: Record<string, unknown>): { ok: true; text?: string } | { ok: false; error: string } {
+    if (body.text === undefined || body.text === null) return { ok: true };
+    if (typeof body.text !== 'string') return { ok: false, error: 'text must be a string' };
+    if (Buffer.byteLength(body.text, 'utf8') > MAX_FIRE_TEXT_BYTES) {
+        return { ok: false, error: `text is larger than ${MAX_FIRE_TEXT_BYTES} bytes` };
+    }
+    return { ok: true, text: body.text };
 }
 
 // ============================================================================
@@ -304,21 +357,116 @@ export function registerScheduleRoutes(
     });
 
     // ------------------------------------------------------------------
-    // POST /api/workspaces/:id/schedules/:scheduleId/run — Trigger
+    // POST /api/workspaces/:id/schedules/:scheduleId/run — Run now
+    // Body (optional): { text } — run-specific context, passed as untrusted data.
     // ------------------------------------------------------------------
     routes.push({
         method: 'POST',
         pattern: /^\/api\/workspaces\/([^/]+)\/schedules\/([^/]+)\/run$/,
-        handler: async (_req, res, match) => {
+        handler: async (req, res, match) => {
             const repoId = decodeURIComponent(match![1]);
             const scheduleId = decodeURIComponent(match![2]);
 
+            const body = await parseBodyOrReject(req, res);
+            if (body === null) return;
+            const text = parseFireText(body ?? {});
+            if (!text.ok) return sendError(res, 400, text.error);
+
             try {
-                const run = await manager.triggerRun(repoId, scheduleId);
+                const run = await manager.triggerRun(repoId, scheduleId, text.text);
                 process.stderr.write(`[Schedule] manual-run scheduleId=${scheduleId} repoId=${repoId}\n`);
                 sendJSON(res, 200, { run });
             } catch (err) {
                 return sendError(res, 404, getErrorMessage(err, 'Failed to trigger run'));
+            }
+        },
+    });
+
+    // ------------------------------------------------------------------
+    // POST /api/workspaces/:id/schedules/:scheduleId/fire — API trigger
+    // Header: Authorization: Bearer <token>. Body (optional): { text }.
+    // The token is checked before the body is read.
+    // ------------------------------------------------------------------
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/workspaces\/([^/]+)\/schedules\/([^/]+)\/fire$/,
+        handler: async (req, res, match) => {
+            const repoId = decodeURIComponent(match![1]);
+            const scheduleId = decodeURIComponent(match![2]);
+
+            await ensureWorkspaceLoaded(repoId);
+            const schedule = manager.getSchedule(repoId, scheduleId);
+            if (!verifyApiToken(schedule?.api, bearerToken(req.headers.authorization))) {
+                return sendError(res, 401, 'Invalid or missing API token');
+            }
+
+            let body: Record<string, unknown>;
+            try {
+                body = await readBoundedJson(req, MAX_FIRE_TEXT_BYTES + 1024);
+            } catch (err) {
+                if (err instanceof BodyTooLargeError) return sendError(res, 413, 'Request body too large');
+                return sendError(res, 400, 'Invalid JSON');
+            }
+            const text = parseFireText(body);
+            if (!text.ok) return sendError(res, 400, text.error);
+
+            try {
+                const result = await manager.fire(repoId, scheduleId, text.text);
+                if (result.status === 'queued') {
+                    return sendJSON(res, 202, { status: 'queued', position: result.position });
+                }
+                sendJSON(res, 202, {
+                    status: 'started',
+                    runId: result.run.id,
+                    processId: result.run.processId ?? null,
+                });
+            } catch (err) {
+                if (err instanceof ScheduleFireError) return sendError(res, FIRE_ERROR_STATUS[err.code], err.message);
+                return sendError(res, 500, getErrorMessage(err, 'Failed to fire schedule'));
+            }
+        },
+    });
+
+    // ------------------------------------------------------------------
+    // POST /api/workspaces/:id/schedules/:scheduleId/api-token — Turn on the
+    // API trigger or rotate its token. The token is returned only here, once.
+    // ------------------------------------------------------------------
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/workspaces\/([^/]+)\/schedules\/([^/]+)\/api-token$/,
+        handler: async (_req, res, match) => {
+            const repoId = decodeURIComponent(match![1]);
+            const scheduleId = decodeURIComponent(match![2]);
+
+            await ensureWorkspaceLoaded(repoId);
+            try {
+                const token = await manager.createApiToken(repoId, scheduleId);
+                const schedule = manager.getSchedule(repoId, scheduleId)!;
+                sendJSON(res, 201, { token, schedule: serializeSchedule(schedule, manager, repoId) });
+            } catch (err) {
+                return sendError(res, 404, getErrorMessage(err, 'Schedule not found'));
+            }
+        },
+    });
+
+    // ------------------------------------------------------------------
+    // DELETE /api/workspaces/:id/schedules/:scheduleId/api-token — Turn off
+    // the API trigger.
+    // ------------------------------------------------------------------
+    routes.push({
+        method: 'DELETE',
+        pattern: /^\/api\/workspaces\/([^/]+)\/schedules\/([^/]+)\/api-token$/,
+        handler: async (_req, res, match) => {
+            const repoId = decodeURIComponent(match![1]);
+            const scheduleId = decodeURIComponent(match![2]);
+
+            await ensureWorkspaceLoaded(repoId);
+            try {
+                await manager.deleteApiToken(repoId, scheduleId);
+                const schedule = manager.getSchedule(repoId, scheduleId)!;
+                sendJSON(res, 200, { schedule: serializeSchedule(schedule, manager, repoId) });
+            } catch (err) {
+                return sendError(res, 404, getErrorMessage(err, 'Schedule not found'));
             }
         },
     });

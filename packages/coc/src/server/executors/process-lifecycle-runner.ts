@@ -84,8 +84,6 @@ import {
     isRalphFinalCheckRepairTurn,
     normalizeChatMode,
     resolveChatProvider,
-    serializeForEachMetadata,
-    serializeMapReduceMetadata,
     serializeCommitChatMetadata,
     serializePullRequestChatMetadata,
     serializeRalphMetadata,
@@ -96,8 +94,6 @@ import { BaseExecutor } from './base-executor';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';
 import { getRefrainTaskContext } from '../sentinel-refrains/refrain-metadata';
 import type { LifecycleRuntime } from './executor-runtime-contracts';
-import { updateForEachGenerationMetadataFromAssistantTurn } from '../for-each/for-each-generation-metadata';
-import { updateMapReduceGenerationMetadataFromAssistantTurn } from '../map-reduce/map-reduce-generation-metadata';
 import { validateBotControlMetadata } from '../messaging/bot-control-metadata';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
@@ -865,8 +861,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 noteChatScope: isChatPayload(task.payload) && hasNoteChatContext(task.payload)
                     ? task.payload.context?.noteChat?.scope
                     : undefined,
-                forEach: serializeForEachMetadata(task.payload),
-                mapReduce: serializeMapReduceMetadata(task.payload),
                 ralph: serializeRalphMetadata(task.payload),
                 taskGroup: serializeTaskGroupMetadata(task.payload),
                 // Denormalized so the conversation keeps naming its own commit
@@ -1006,11 +1000,9 @@ export class ProcessLifecycleRunner extends BaseExecutor {
 
             try {
                 const tokenUsage = (result as any)?.tokenUsage;
-                let assistantTurnIndex = 0;
                 const appendResult = await this.appendFinalConversationTurn(
                     processId,
                     (turnIndex) => {
-                        assistantTurnIndex = turnIndex;
                         return {
                             role: 'assistant' as const,
                             content: responseText,
@@ -1070,16 +1062,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                     type: current.metadata?.type ?? task.type,
                                     model: effectiveModel,
                                 };
-                                const forEachMetadata = updateForEachGenerationMetadataFromAssistantTurn(
-                                    baseMetadata,
-                                    responseText,
-                                    assistantTurnIndex,
-                                ) ?? baseMetadata;
-                                const metadata = updateMapReduceGenerationMetadataFromAssistantTurn(
-                                    forEachMetadata,
-                                    responseText,
-                                    assistantTurnIndex,
-                                ) ?? forEachMetadata;
+                                const metadata = baseMetadata;
                                 const finalMetadata = updateDreamMetadataFromResult(metadata, result) ?? metadata;
                                 return {
                                     status: 'cancelled' as const,
@@ -1100,16 +1083,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                 type: current.metadata?.type ?? task.type,
                                 model: effectiveModel,
                             };
-                            const forEachMetadata = updateForEachGenerationMetadataFromAssistantTurn(
-                                baseMetadata,
-                                responseText,
-                                assistantTurnIndex,
-                            ) ?? baseMetadata;
-                            const metadata = updateMapReduceGenerationMetadataFromAssistantTurn(
-                                forEachMetadata,
-                                responseText,
-                                assistantTurnIndex,
-                            ) ?? forEachMetadata;
+                            const metadata = baseMetadata;
                             const finalMetadata = updateDreamMetadataFromResult(metadata, result) ?? metadata;
                             return {
                                 status: 'completed' as const,

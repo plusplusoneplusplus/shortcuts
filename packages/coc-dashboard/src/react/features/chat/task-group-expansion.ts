@@ -1,7 +1,7 @@
 /**
  * task-group-expansion — workspace-scoped expand/collapse state for
- * hierarchical task-group rows in the chat list (Ralph sessions, For Each
- * runs, Map Reduce runs, future group types).
+ * hierarchical task-group rows in the chat list (Ralph sessions, future
+ * group types).
  *
  * One state object keyed by group kind replaces per-feature useState
  * triplets. The pure helpers are unit-testable; `useTaskGroupExpansion`

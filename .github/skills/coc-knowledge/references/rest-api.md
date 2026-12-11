@@ -87,7 +87,7 @@ Execution routes (`/execute`, `/api/ralph-launch`, `/api/processes/:id/ralph-sta
 
 Canvas tools use `canvas.enabled` (default on); installed Copilot extension operations use the independent default-off `canvasExtensions.enabled` gate. Mutations emit `canvas-updated` on WebSocket and owning-process SSE. See [spa/canvas.md](spa/canvas.md).
 
-Artifacts are the static records (`markdown`, `code`, `excalidraw`), stored under `repos/<ws>/artifacts/<id>/`; Kusto and `copilot-extension` records stay Canvas records under `repos/<ws>/canvases/<id>/`. `CanvasStore` resolves an id in either root and moves a static record it still finds under `canvases/` into `artifacts/` on first read or listing, keeping id, versions and comments. The `/canvases` record routes below serve every record as `{ canvas }`. The same detail, save, versions and comments routes also exist under `/api/workspaces/:id/artifacts/:artifactId`, answer `{ artifact }` with a `kind` (`markdown`, `code`, `svg` for code with language `svg`, `excalidraw`) instead of `type`, and return `404 Artifact not found` for Canvas records. `GET /api/workspaces/:id/artifacts` lists artifact descriptors only (`?processId=` filter). The typed client is `client.artifacts`.
+Artifacts are the file-like records (`markdown`, `code`, `excalidraw`, `html`, `image`), stored under `repos/<ws>/artifacts/<id>/`; Kusto and `copilot-extension` records stay Canvas records under `repos/<ws>/canvases/<id>/`. `CanvasStore` resolves an id in either root and moves a static record it still finds under `canvases/` into `artifacts/` on first read or listing, keeping id, versions and comments. The `/canvases` record routes below serve every record as `{ canvas }`. The same detail, save, versions and comments routes also exist under `/api/workspaces/:id/artifacts/:artifactId`, answer `{ artifact }` with a `kind` (`markdown`, `code`, `svg` for code with language `svg`, `excalidraw`, `html`, `image`) instead of `type`, and return `404 Artifact not found` for Canvas records. Image records hold base64 `content` plus `mimeType` (PNG, JPEG, GIF, WebP), keep 10 versions instead of the usual cap, and only their title can change over PUT. `GET /api/workspaces/:id/artifacts/:artifactId/raw` serves the bytes with the record's content type, `nosniff` and `no-store` (`?download=1` adds an attachment filename); HTML and SVG get a `Content-Security-Policy` with `sandbox allow-scripts` and `default-src 'none'`, so the page runs in an opaque origin with no network. `GET /api/workspaces/:id/artifacts` lists artifact descriptors only (`?processId=` filter). The typed client is `client.artifacts`.
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -327,7 +327,7 @@ Every non-skipped run admits one child, including empty snapshots whose open ite
 
 ## Task Groups
 
-Generic parent/child task registry shared by For Each, Map Reduce, Ralph, and Dreams. Always registered (no feature flag).
+Generic parent/child task registry shared by Ralph and Dreams. Always registered (no feature flag).
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -342,7 +342,7 @@ Generic parent/child task registry shared by For Each, Map Reduce, Ralph, and Dr
 | GET | `/api/queue/models` | Resolved default-provider model IDs and Auto routing diagnostics when enabled |
 | GET | `/api/queue/:id` | Task or durable process-history reconstruction |
 | GET | `/api/queue/history` | Live + durable history; Dream records retain analyzer/critic process IDs |
-| POST | `/api/queue` | Enqueue with [Provider overrides](#provider-overrides); Ask/Autopilot or internal Ralph routing, not UI-only `for-each`. `chatStyle` persists; omitted uses server default, explicit `default` injects nothing. `config.prGate.autoMerge` starts a persisted PR chain |
+| POST | `/api/queue` | Enqueue with [Provider overrides](#provider-overrides); Ask/Autopilot or internal Ralph routing. `chatStyle` persists; omitted uses server default, explicit `default` injects nothing. `config.prGate.autoMerge` starts a persisted PR chain |
 | POST | `/api/workspaces/:id/queue/generate` | Enqueue a Generate Plan chat task with Ask semantics. Accepts `provider`, `model`, `reasoningEffort` through the shared chat validation path |
 | POST | `/api/queue/:id/retry` | Fresh-chat restart of failed/cancelled Ask/Autopilot, preserving images/workspace. Optional provider resets AI defaults/routing. `201` task; unsupported non-chat/orchestrated runs or non-failed source → `409` |
 | POST | `/api/queue/pause` | Pause queue processing globally or per repo (`workspace`/`repoId` query). Body: empty for indefinite, `{ durationHours }` (number in `(0, 24]`), or `{ until }` timestamp |
@@ -374,43 +374,6 @@ All launch/continue/resume bodies take [Provider overrides](#provider-overrides)
 | POST | `/api/workspaces/:wsId/ralph-sessions/:sessionId/input` | Submit index-aligned answers and enqueue next iteration; wrong phase/duplicate → `409` |
 | POST | `/api/workspaces/:wsId/ralph-sessions/:sessionId/stop` | Stop awaiting-input as `USER_STOPPED`; retain Submit PR |
 | POST | `/api/workspaces/:wsId/ralph-sessions/:sessionId/submit-pr` | Submit completed-session commits through Autopilot using workspace defaults; incomplete/in-flight/duplicate submit → `409` |
-
-## For Each Runs
-
-Workspace-scoped, `forEach.enabled` default off; `client.forEach`. Reviewed plans use non-AI create; approval and execution are separate. [Provider overrides](#provider-overrides) apply.
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/workspaces/:id/for-each-runs` | List runs with item status counts |
-| POST | `/api/workspaces/:id/for-each-runs` | Create reviewed draft from `originalRequest`, `childMode`, `items`; no AI |
-| POST | `/api/workspaces/:id/for-each-runs/generate` | AI-generate/persist draft from `prompt`, `childMode` |
-| GET | `/api/workspaces/:id/for-each-runs/:runId` | Read run with reviewed item plan/state |
-| PUT | `/api/workspaces/:id/for-each-runs/:runId/plan` | Replace the draft plan and optional shared instructions / child mode before approval |
-| POST | `/api/workspaces/:id/for-each-runs/:runId/approve` | Mark the draft approved; approval does not enqueue child chats |
-| POST | `/api/workspaces/:id/for-each-runs/:runId/start` | Start an approved run by enqueueing the next runnable item as a normal Ask/Autopilot child chat |
-| POST | `/api/workspaces/:id/for-each-runs/:runId/continue` | Explicitly resume pending work (no auto-resume on server startup) |
-| POST | `/api/workspaces/:id/for-each-runs/:runId/items/:itemId/retry` | Retry a failed item as a new child chat, overwriting that item's active child task/process link |
-| POST | `/api/workspaces/:id/for-each-runs/:runId/items/:itemId/skip` | Mark a failed/pending item skipped and continue with the next runnable item |
-| POST | `/api/workspaces/:id/for-each-runs/:runId/cancel` | Cancel remaining work, mark pending/running items skipped, cancel the active child task when available |
-
-## Map Reduce Runs
-
-Workspace-scoped, `mapReduce.enabled` default off; `client.mapReduce`. Map chats run up to `maxParallel`; reduce follows completed/skipped maps. [Provider overrides](#provider-overrides) apply.
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/workspaces/:id/map-reduce-runs` | List runs with map item status counts and reduce status |
-| POST | `/api/workspaces/:id/map-reduce-runs` | Create reviewed draft from request, child mode, reduce instructions and items; no AI |
-| POST | `/api/workspaces/:id/map-reduce-runs/generate` | AI-generate/persist map/reduce draft from prompt and child mode |
-| GET | `/api/workspaces/:id/map-reduce-runs/:runId` | Read run with reviewed map plan/state and reduce-step state |
-| PUT | `/api/workspaces/:id/map-reduce-runs/:runId/plan` | Replace the draft map plan and optional shared instructions, reduce instructions, `maxParallel`, or child mode before approval |
-| POST | `/api/workspaces/:id/map-reduce-runs/:runId/approve` | Mark the draft approved; approval does not enqueue child chats |
-| POST | `/api/workspaces/:id/map-reduce-runs/:runId/start` | Start an approved run by enqueueing up to `maxParallel` runnable map items as child chats |
-| POST | `/api/workspaces/:id/map-reduce-runs/:runId/continue` | Explicitly resume pending map work or the pending reduce step (no auto-resume on startup) |
-| POST | `/api/workspaces/:id/map-reduce-runs/:runId/items/:itemId/retry` | Retry a failed map item as a new child chat, overwriting its active child link |
-| POST | `/api/workspaces/:id/map-reduce-runs/:runId/items/:itemId/skip` | Mark a failed/pending map item skipped and continue with the next runnable item or the reduce step |
-| POST | `/api/workspaces/:id/map-reduce-runs/:runId/reduce/retry` | Retry a failed reduce step as a new child chat |
-| POST | `/api/workspaces/:id/map-reduce-runs/:runId/cancel` | Cancel remaining work, mark pending/running map items skipped, cancel a pending/running/failed reduce step and active child tasks |
 
 ## Native Copilot Sessions
 
@@ -455,15 +418,22 @@ Always registered; evaluates caller-supplied state without repository reads, ind
 
 ## Schedules
 
+A schedule is a saved prompt (or script) plus its triggers: an optional `cron`, an optional API trigger, and Run now. A schedule with neither runs only by hand. All paths are under `/api/workspaces/:id/schedules`.
+
 | Method | Path | Description |
 |--------|------|-------------|
-| GET/POST | `/api/schedules` | List / create schedule |
-| PUT/DELETE | `/api/schedules/:id` | Update / delete schedule |
-| POST | `/api/schedules/:id/run` | Trigger immediate run |
-| GET | `/api/schedules/:id/runs` | Run history |
-| POST | `/api/schedules/refine` | AI-refine prompt-routine instructions (`{ instructions, hint?, model? }` → `{ refined, raw }`) |
+| GET/POST | `` | List / create (`cron` optional) |
+| PATCH/DELETE | `/:scheduleId` | Update (`cron: null` removes it) / delete |
+| POST | `/:scheduleId/run` | Run now; optional `{ text }`. Resolves when the run ends |
+| POST/DELETE | `/:scheduleId/api-token` | Turn on or rotate the API trigger (`201 { token, schedule }`, token shown once) / turn it off |
+| POST | `/:scheduleId/fire` | API trigger: `Authorization: Bearer <token>`, optional `{ text }` (≤64 KiB) → `202 { status: 'started', runId, processId }` or `{ status: 'queued', position }` |
+| GET | `/:scheduleId/history` | Run history; each run has `trigger` (`cron`/`api`/`manual`) and an optional one-line `summary` |
+| POST | `/:scheduleId/move` | Move between user storage and the repo's `.github/schedules/` |
+| POST | `/refine` | AI-refine prompt-routine instructions (`{ instructions, hint?, model? }` → `{ refined, raw }`) |
 
 Prompt schedules use Ask/Autopilot (`plan` aliases Ask). Optional provider persists into queued runs; empty uses server default. Invalid provider → `400` on create, ignored in repo YAML.
+
+The fire route checks the token (SHA-256 hash, constant-time) before reading the body: bad or missing token → `401`, paused schedule → `409`, over 30 fires an hour or more than 3 fires waiting behind a running run → `429`, body too large → `413`. Only the hash is stored: in the user schedule's YAML, or for repo schedules in the machine-local `repo-schedule-overrides.json`, never in `.github/schedules/`. Fire and Run now `text` reaches the agent inside an `<automation-fire-payload>` block marked as untrusted data, so the instruction file must say what to do with it.
 
 ## Tasks
 

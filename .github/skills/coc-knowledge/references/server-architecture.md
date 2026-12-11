@@ -46,7 +46,7 @@ This table locates boundaries, not individual implementation classes.
 | `mcp/` | CoC's own loopback MCP endpoint at `/mcp` (chat tools); [MCP settings](mcp-settings.md#coc-as-an-mcp-server) |
 | `git/`, `worktree/`, `work-items/` | Git operations and origin-scoped work; [Git/PRs](spa/git-and-prs.md), [work items](spa/work-items.md) |
 | `memory/` | Memory integration; [memory system](memory-system.md) |
-| `ralph/`, `for-each/`, `map-reduce/`, `dreams/` | Iterative, sequential, parallel and background orchestration; [Ralph](ralph.md), [admin gates](admin-config.md) |
+| `ralph/`, `dreams/` | Iterative and background orchestration; [Ralph](ralph.md), [admin gates](admin-config.md) |
 | `decisions/` | Shared structured-decision service for routes and tools |
 | `canvas/`, `kusto/` | Canvas persistence and query execution; [canvas](spa/canvas.md) |
 | `streaming/` | Process SSE and dashboard WebSockets; [streaming](streaming-architecture.md) |
@@ -466,9 +466,7 @@ scope) and the PR Team roster (`pr-coworker-roster`) key records by PR storage i
 route handlers build these stores from the process store's database. The delegated-job ledger
 (`delegated-jobs`) keeps each parent workspace's whole ledger in one record so every read
 re-validates all rows; its legacy file is imported only when valid, otherwise reads fail closed.
-For Each and Map Reduce runs (`for-each-runs`, `map-reduce-runs`; `shared/run-store-base.ts`) store
-one record per run, keyed by workspace and run id; legacy run directories are imported on first
-access and deleted (unreadable ones stay). Dream cards and runs (`dreams`) keep each workspace's `cards` and `runs` lists as one record each. Chat pads (`chat-pads`) are one record per workspace and process id. CoC-created Git worktree records (`git-worktrees`) are keyed by workspace and worktree id; the
+Dream cards and runs (`dreams`) keep each workspace's `cards` and `runs` lists as one record each. Chat pads (`chat-pads`) are one record per workspace and process id. Work item records (`work-items`, keyed by origin scope and item id) and each scope's next work item number (`work-item-counters`) live there too; the listing is derived from the records, and plan versions stay Markdown files under `repos/<originId>/work-items/plans/<id>/`. A scope's legacy JSON, including that of same-origin workspace scopes, is imported on first access. CoC-created Git worktree records (`git-worktrees`) are keyed by workspace and worktree id; the
 checkouts themselves stay under `repos/<workspaceId>/git-worktrees/<id>/`.
 The remote delegation request and admission journals stay `0o600` JSON files because they hold
 proof secrets.

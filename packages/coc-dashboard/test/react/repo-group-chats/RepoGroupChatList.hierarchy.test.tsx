@@ -5,7 +5,7 @@ import { RepoGroupChatList } from '../../../src/react/repos/RepoGroupChatList';
 import { buildRepoGroupChatFeedModel } from '../../../src/react/repos/repoGroupChatFeed';
 
 const api = vi.hoisted(() => ({
-    client: vi.fn(), pins: vi.fn(), each: vi.fn(), reduce: vi.fn(), groups: vi.fn(), pin: vi.fn(),
+    client: vi.fn(), pins: vi.fn(), groups: vi.fn(), pin: vi.fn(),
 }));
 vi.mock('../../../src/react/api/cocClient', async original => ({
     ...await original<typeof import('../../../src/react/api/cocClient')>(),
@@ -29,21 +29,20 @@ function props(model: ReturnType<typeof feed>, baseUrl?: string) {
     return { feed: { model, status: 'ready' as const, loadingMore: false, loadMore: vi.fn() },
         serverLabel: 'Server', selectedKey: null, onSelect: vi.fn(), baseUrl };
 }
-function run(runId = 'same', extra = {}) {
-    return { runId, workspaceId: 'a', status: 'completed', originalRequest: 'Run request',
-        createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-10T00:00:00Z', itemCount: 2,
-        itemStatusCounts: { completed: 2 }, ...extra };
+const RALPH = { ralph: { sessionId: 'same', phase: 'complete' } };
+const CUSTOM = { taskGroup: { groupId: 'same', groupType: 'custom' } };
+function group(groupId = 'same', extra = {}) {
+    return { groupId, workspaceId: 'a', type: 'custom', status: 'completed', title: 'Group summary',
+        createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-10T00:00:00Z', childCount: 1, children: [], ...extra };
 }
 beforeEach(() => {
     vi.clearAllMocks();
     api.pins.mockResolvedValue({ pins: [] });
-    api.each.mockResolvedValue([]);
-    api.reduce.mockResolvedValue([]);
     api.groups.mockResolvedValue([]);
     api.pin.mockResolvedValue({ pin: null });
     api.client.mockReturnValue({
         processes: { listGroupPins: api.pins, pinGroup: api.pin },
-        forEach: { list: api.each }, mapReduce: { list: api.reduce }, taskGroups: { list: api.groups },
+        taskGroups: { list: api.groups },
     });
 });
 afterEach(cleanup);
@@ -76,80 +75,40 @@ describe('rendered owner-local native hierarchy', () => {
         expect(screen.getAllByTestId('repo-group-chat-row')).toHaveLength(7);
     });
 
-    it('uses native run summaries and owner pins, keeps individual pins separate and expands equal run ids independently', async () => {
-        api.each.mockImplementation(async owner => [run('same', { workspaceId: owner, generationProcessId: 'generation' })]);
-        api.reduce.mockResolvedValue([run('reduce', { reduceStatus: 'completed' })]);
-        api.pins.mockImplementation(async owner => ({ pins: owner === 'a'
-            ? [{ type: 'for-each-run', groupId: 'same', pinnedAt: '2026-10-11T00:00:00Z' }] : [] }));
-        const model = feed([
-            chat('generation', 'a'),
-            chat('each', 'a', { forEach: { runId: 'same' } }),
-            chat('individual', 'a', { forEach: { runId: 'same' }, pinnedAt: '2026-10-09T00:00:00Z' }),
-            chat('each', 'b', { forEach: { runId: 'same' } }),
-            chat('reduce', 'a', { mapReduce: { runId: 'reduce' } }),
-            chat('ralph', 'a', { ralph: { sessionId: 'r', phase: 'complete' } }),
-            chat('custom', 'b', { taskGroup: { groupId: 'custom', groupType: 'custom' } }),
-        ]);
-        render(<RepoGroupChatList {...props(model)} />);
-        await waitFor(() => expect(screen.getAllByTestId('for-each-run-status-summary')).toHaveLength(2));
-        const pinned = screen.getByRole('group', { name: 'Pinned' });
-        const parents = screen.getAllByTestId('for-each-run-row');
-        expect(within(pinned).getByTestId('for-each-run-row')).toBe(parents[0]);
-        expect(parents[0].getAttribute('data-pinned')).toBe('true');
-        expect(parents[1].getAttribute('data-pinned')).toBeNull();
-        expect(within(pinned).getByTestId('repo-group-chat-row').getAttribute('data-chat-key')).toBe('local|a|individual');
-        expect(screen.getAllByTestId('repo-group-chat-row')).toHaveLength(1);
-        expect(within(parents[0]).getByTestId('for-each-run-status-summary').textContent).toBe('2 completed');
-        fireEvent.click(within(parents[0]).getByTestId('for-each-run-chevron'));
-        expect(within(parents[0]).getAllByTestId('repo-group-chat-row').map(row => row.getAttribute('data-chat-key')))
-            .toEqual(['local|a|generation', 'local|a|each']);
-        expect(within(parents[1]).queryByTestId('repo-group-chat-row')).toBeNull();
-        fireEvent.click(within(parents[1]).getByTestId('for-each-run-chevron'));
-        fireEvent.click(screen.getByTestId('map-reduce-run-chevron'));
-        fireEvent.click(screen.getByTestId('ralph-session-chevron'));
-        fireEvent.click(screen.getByTestId('task-group-run-chevron'));
-        const rows = screen.getAllByTestId('repo-group-chat-row');
-        expect(rows).toHaveLength(7);
-        expect(new Set(rows.map(row => row.getAttribute('data-chat-key'))).size).toBe(7);
-    });
-
     it('routes parent pins and Open in owner to the concrete remote source, never child pins', async () => {
         const endpoint = 'https://remote.example';
-        api.each.mockResolvedValue([run()]);
-        api.pin.mockResolvedValue({ pin: { type: 'for-each-run', groupId: 'same', pinnedAt: '2026-10-11T00:00:00Z' } });
-        render(<RepoGroupChatList {...props(feed([chat('child', 'a', { forEach: { runId: 'same' } })], 'server-one'), endpoint)} />);
-        await waitFor(() => expect(screen.getByTestId('for-each-run-status-summary').textContent).toBe('2 completed'));
-        await act(async () => fireEvent.click(screen.getByTestId('for-each-run-pin')));
+        api.pin.mockResolvedValue({ pin: { type: 'ralph-session', groupId: 'same', pinnedAt: '2026-10-11T00:00:00Z' } });
+        render(<RepoGroupChatList {...props(feed([chat('child', 'a', RALPH)], 'server-one'), endpoint)} />);
+        await waitFor(() => expect(api.pins).toHaveBeenCalled());
+        await act(async () => fireEvent.click(screen.getByTestId('ralph-session-pin')));
         expect(api.client).toHaveBeenCalledWith(endpoint);
-        expect(api.pin).toHaveBeenCalledWith('a', 'for-each-run', 'same', true);
-        expect(screen.getByTestId('for-each-run-row').getAttribute('data-pinned')).toBe('true');
-        fireEvent.click(screen.getByTestId('for-each-run-more'));
-        expect(window.location.hash).toBe('#repos/remote%3Aserver-one%3Aa/chats/for-each/same');
-        fireEvent.click(screen.getByTestId('for-each-run-chevron'));
+        expect(api.pin).toHaveBeenCalledWith('a', 'ralph-session', 'same', true);
+        expect(screen.getByTestId('ralph-session-row').getAttribute('data-pinned')).toBe('true');
+        fireEvent.click(screen.getByTestId('ralph-session-more'));
+        expect(window.location.hash).toBe('#repos/remote%3Aserver-one%3Aa/chats/ralph/same');
+        fireEvent.click(screen.getByTestId('ralph-session-chevron'));
         expect(screen.getByTestId('repo-group-chat-row').className).not.toContain('border-l-amber-400');
     });
 
-    it('keeps active pinned run parents under Running and selects collapsed parents as their owner-local children', async () => {
-        api.each.mockResolvedValue([run('same', { status: 'running' })]);
-        api.pins.mockResolvedValue({ pins: [{ type: 'for-each-run', groupId: 'same', pinnedAt: '2026-10-11T00:00:00Z' }] });
+    it('keeps active pinned group parents under Running and selects collapsed parents as their owner-local children', async () => {
+        api.groups.mockResolvedValue([group('same', { status: 'running' })]);
+        api.pins.mockResolvedValue({ pins: [{ type: 'custom', groupId: 'same', pinnedAt: '2026-10-11T00:00:00Z' }] });
         render(<RepoGroupChatList {...props(feed([
-            chat('one', 'a', { forEach: { runId: 'same' } }),
-            chat('two', 'a', { forEach: { runId: 'same' } }),
+            chat('one', 'a', CUSTOM),
+            chat('two', 'a', CUSTOM),
         ]))} />);
-        await waitFor(() => expect(within(screen.getByRole('group', { name: 'Running' })).getByTestId('for-each-run-row')).toBeTruthy());
+        await waitFor(() => expect(within(screen.getByRole('group', { name: 'Running' })).getByTestId('task-group-run-row')).toBeTruthy());
         fireEvent.click(screen.getByText('Select chats'));
-        fireEvent.click(screen.getByTestId('for-each-run-body'));
+        fireEvent.click(screen.getByTestId('task-group-run-body'));
         expect(screen.getByText('2 selected')).toBeTruthy();
-        fireEvent.click(screen.getByTestId('for-each-run-chevron'));
+        fireEvent.click(screen.getByTestId('task-group-run-chevron'));
         expect(screen.getAllByTestId('repo-group-chat-row').every(row => row.getAttribute('aria-selected') === 'true')).toBe(true);
     });
 
     it.each([
         { type: 'ralph-session', prefix: 'ralph-session', context: { ralph: { sessionId: 'same', phase: 'complete' } } },
-        { type: 'map-reduce-run', prefix: 'map-reduce-run', context: { mapReduce: { runId: 'same' } } },
         { type: 'custom', prefix: 'task-group-run', context: { taskGroup: { groupId: 'same', groupType: 'custom' } } },
     ])('keeps $type group pins and parent controls independent across owners', async ({ type, prefix, context }) => {
-        api.reduce.mockResolvedValue([run('same', { reduceStatus: 'completed' })]);
         api.pins.mockImplementation(async owner => ({ pins: owner === 'a'
             ? [{ type, groupId: 'same', pinnedAt: '2026-10-11T00:00:00Z' }] : [] }));
         render(<RepoGroupChatList {...props(feed([chat('child', 'a', context), chat('child', 'b', context)]))} />);
@@ -163,33 +122,33 @@ describe('rendered owner-local native hierarchy', () => {
 
 describe('owner summary request lifecycle', () => {
     it('preserves expansion through pin-section moves and delayed native summaries without reverting newer pins', async () => {
-        let resolveEach!: (runs: any[]) => void;
-        api.each.mockImplementation(owner => owner === 'a' ? new Promise(resolve => { resolveEach = resolve; }) : Promise.resolve([]));
-        api.pin.mockResolvedValue({ pin: { type: 'for-each-run', groupId: 'same', pinnedAt: '2026-10-11T00:00:00Z' } });
-        render(<RepoGroupChatList {...props(feed([chat('child', 'a', { forEach: { runId: 'same' } })]))} />);
-        fireEvent.click(screen.getByTestId('for-each-run-chevron'));
+        let resolveGroups!: (groups: any[]) => void;
+        api.groups.mockImplementation(owner => owner === 'a' ? new Promise(resolve => { resolveGroups = resolve; }) : Promise.resolve([]));
+        api.pin.mockResolvedValue({ pin: { type: 'custom', groupId: 'same', pinnedAt: '2026-10-11T00:00:00Z' } });
+        render(<RepoGroupChatList {...props(feed([chat('child', 'a', CUSTOM)]))} />);
+        fireEvent.click(screen.getByTestId('task-group-run-chevron'));
         expect(screen.getByTestId('repo-group-chat-row')).toBeTruthy();
-        await act(async () => fireEvent.click(screen.getByTestId('for-each-run-pin')));
+        await act(async () => fireEvent.click(screen.getByTestId('task-group-run-pin')));
         expect(within(screen.getByRole('group', { name: 'Pinned' })).getByTestId('repo-group-chat-row')).toBeTruthy();
-        await act(async () => resolveEach([run()]));
-        expect(screen.getByTestId('for-each-run-status-summary').textContent).toBe('2 completed');
+        await act(async () => resolveGroups([group()]));
+        expect(screen.getByText('Group summary')).toBeTruthy();
         expect(within(screen.getByRole('group', { name: 'Pinned' })).getByTestId('repo-group-chat-row')).toBeTruthy();
-        expect(screen.getByTestId('for-each-run-chevron').getAttribute('aria-expanded')).toBe('true');
+        expect(screen.getByTestId('task-group-run-chevron').getAttribute('aria-expanded')).toBe('true');
     });
 
     it('rejects unavailable-owner responses immediately and disables parent pin actions with a retained endpoint', async () => {
-        let resolveEach!: (runs: any[]) => void;
-        api.each.mockImplementation(owner => owner === 'a' ? new Promise(resolve => { resolveEach = resolve; }) : Promise.resolve([]));
-        const model = feed([chat('child', 'a', { forEach: { runId: 'same' } })], 'remote-server');
+        let resolveGroups!: (groups: any[]) => void;
+        api.groups.mockImplementation(owner => owner === 'a' ? new Promise(resolve => { resolveGroups = resolve; }) : Promise.resolve([]));
+        const model = feed([chat('child', 'a', CUSTOM)], 'remote-server');
         const options = props(model, 'https://remote.example');
         const view = render(<RepoGroupChatList {...options} />);
-        expect(screen.getByTestId('for-each-run-pin')).toBeTruthy();
+        expect(screen.getByTestId('task-group-run-pin')).toBeTruthy();
         const offline = { ...model, sources: model.sources.map(source => ({ ...source, available: false })) };
         view.rerender(<RepoGroupChatList {...options} feed={{ ...options.feed, model: offline }} />);
-        expect(screen.queryByTestId('for-each-run-pin')).toBeNull();
-        await act(async () => resolveEach([run('same', { originalRequest: 'Late unavailable summary' })]));
+        expect(screen.queryByTestId('task-group-run-pin')).toBeNull();
+        await act(async () => resolveGroups([group('same', { title: 'Late unavailable summary' })]));
         expect(screen.queryByText('Late unavailable summary')).toBeNull();
-        expect(api.each).toHaveBeenCalledTimes(2);
+        expect(api.groups).toHaveBeenCalledTimes(2);
         expect(api.pin).not.toHaveBeenCalled();
     });
 
@@ -203,34 +162,34 @@ describe('owner summary request lifecycle', () => {
     });
 
     it('discards late responses after a server change even for colliding owner and run ids', async () => {
-        let resolveEach!: (runs: any[]) => void;
-        api.each.mockImplementation(owner => owner === 'a' ? new Promise(resolve => { resolveEach = resolve; }) : Promise.resolve([]));
-        const history = [chat('child', 'a', { forEach: { runId: 'same' } })];
+        let resolveGroups!: (groups: any[]) => void;
+        api.groups.mockImplementation(owner => owner === 'a' ? new Promise(resolve => { resolveGroups = resolve; }) : Promise.resolve([]));
+        const history = [chat('child', 'a', CUSTOM)];
         const options = props(feed(history, 'server-one'), 'https://one.example');
         const view = render(<RepoGroupChatList {...options} />);
-        api.each.mockResolvedValue([]);
+        api.groups.mockResolvedValue([]);
         view.rerender(<RepoGroupChatList {...props(feed(history, 'server-two'), 'https://two.example')} />);
-        await act(async () => resolveEach([run('same', { originalRequest: 'Wrong server summary' })]));
+        await act(async () => resolveGroups([group('same', { title: 'Wrong server summary' })]));
         expect(screen.queryByText('Wrong server summary')).toBeNull();
         expect(api.client).toHaveBeenCalledWith('https://two.example');
     });
 
     it('retains owner run summaries and pins during partial read failure and offline snapshots', async () => {
-        api.each.mockResolvedValue([run()]);
-        api.pins.mockResolvedValue({ pins: [{ type: 'for-each-run', groupId: 'same', pinnedAt: '2026-10-11T00:00:00Z' }] });
-        const model = feed([chat('child', 'a', { forEach: { runId: 'same' } })]);
+        api.groups.mockResolvedValue([group()]);
+        api.pins.mockResolvedValue({ pins: [{ type: 'custom', groupId: 'same', pinnedAt: '2026-10-11T00:00:00Z' }] });
+        const model = feed([chat('child', 'a', CUSTOM)]);
         const options = props(model);
         const view = render(<RepoGroupChatList {...options} />);
-        await waitFor(() => expect(screen.getByTestId('for-each-run-status-summary').textContent).toBe('2 completed'));
-        api.each.mockRejectedValue(new Error('Summary unavailable'));
+        await waitFor(() => expect(screen.getByText('Group summary')).toBeTruthy());
+        api.groups.mockRejectedValue(new Error('Summary unavailable'));
         api.pins.mockRejectedValue(new Error('Pins unavailable'));
         view.rerender(<RepoGroupChatList {...options} feed={{ ...options.feed, model: { ...model } }} />);
         await waitFor(() => expect(screen.getByText('Some owner run details could not be loaded.')).toBeTruthy());
-        expect(screen.getByTestId('for-each-run-row').getAttribute('data-pinned')).toBe('true');
-        expect(screen.getByTestId('for-each-run-status-summary').textContent).toBe('2 completed');
+        expect(screen.getByTestId('task-group-run-row').getAttribute('data-pinned')).toBe('true');
+        expect(screen.getByText('Group summary')).toBeTruthy();
         view.rerender(<RepoGroupChatList {...options} feed={{ ...options.feed,
             model: { ...model, sources: model.sources.map(source => ({ ...source, available: false })) } }} />);
-        expect(screen.getByTestId('for-each-run-row').getAttribute('data-pinned')).toBe('true');
-        expect(screen.queryByTestId('for-each-run-pin')).toBeNull();
+        expect(screen.getByTestId('task-group-run-row').getAttribute('data-pinned')).toBe('true');
+        expect(screen.queryByTestId('task-group-run-pin')).toBeNull();
     });
 });

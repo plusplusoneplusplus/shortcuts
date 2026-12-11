@@ -1,7 +1,7 @@
 /**
- * Persists runtime status overrides for repo-sourced schedules (from .github/schedules/).
- * Since repo schedules are git-managed, only the status (active/paused) can be overridden
- * at runtime without touching the checked-in YAML.
+ * Persists machine-local state for repo-sourced schedules (from .github/schedules/).
+ * Repo schedules are git-managed, so the status (active/paused) and the API
+ * trigger's token hash live here instead of in the checked-in YAML.
  *
  * Storage: ~/.coc/repos/<workspaceId>/repo-schedule-overrides.json
  */
@@ -9,14 +9,15 @@
 import * as fs from 'fs';
 import { atomicWriteJson } from '../shared/fs-utils';
 import { getRepoDataPath } from '../paths';
-import type { ScheduleStatus } from './schedule-manager';
+import type { ScheduleApiTrigger, ScheduleStatus } from './schedule-manager-types';
 
 // ============================================================================
 // Types
 // ============================================================================
 
 export interface RepoScheduleOverride {
-    status: ScheduleStatus;
+    status?: ScheduleStatus;
+    api?: ScheduleApiTrigger;
 }
 
 export interface RepoScheduleOverrides {
@@ -51,8 +52,28 @@ export class RepoScheduleOverrideStore {
     }
 
     setStatus(repoId: string, scheduleId: string, status: ScheduleStatus): void {
+        this.patch(repoId, scheduleId, { status });
+    }
+
+    /** Store or clear (`undefined`) the API trigger for a repo schedule. */
+    setApi(repoId: string, scheduleId: string, api: ScheduleApiTrigger | undefined): void {
+        this.patch(repoId, scheduleId, { api });
+    }
+
+    remove(repoId: string, scheduleId: string): void {
         const overrides = this.load(repoId);
-        overrides[scheduleId] = { status };
+        if (!(scheduleId in overrides)) return;
+        delete overrides[scheduleId];
+        this.save(repoId, overrides);
+    }
+
+    private patch(repoId: string, scheduleId: string, changes: RepoScheduleOverride): void {
+        const overrides = this.load(repoId);
+        const next: RepoScheduleOverride = { ...overrides[scheduleId], ...changes };
+        if (!next.api) delete next.api;
+        if (!next.status) delete next.status;
+        if (Object.keys(next).length === 0) delete overrides[scheduleId];
+        else overrides[scheduleId] = next;
         this.save(repoId, overrides);
     }
 }

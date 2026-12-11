@@ -10,9 +10,7 @@
  *
  *   0. default agent instructions (all providers)
  *   1. admin global system prompt
- *   2. For Each generation contract
- *   3. Map Reduce generation contract
- *   4. base repo instructions (shared `.github/coc/instructions.md`)
+ *   2. base repo instructions (shared `.github/coc/instructions.md`)
  *   5. source-location markdown-link guidance (provider-specific)
  *   6. Memory V2 context
  *   7. tool guidance
@@ -39,11 +37,7 @@
 
 import type { SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatProvider } from '../tasks/task-types';
-import {
-    buildForEachGenerationSystemMessage,
-    buildMapReduceGenerationSystemMessage,
-    buildSourceLocationMarkdownLinkSystemMessage,
-} from './prompt-builder';
+import { buildSourceLocationMarkdownLinkSystemMessage } from './prompt-builder';
 import { systemMessageBuilder } from './system-message-builder';
 import { SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-client';
 
@@ -60,10 +54,6 @@ export interface ChatTurnSystemMessageInput {
     globalSystemPrompt?: string;
     /** Terminal dispatcher identity, not a switchable mode or child-output hint. */
     sentinel?: boolean;
-    /** For Each generation context, or `null` when this turn is not a generation turn. */
-    forEachGeneration: Parameters<typeof buildForEachGenerationSystemMessage>[0];
-    /** Map Reduce generation context, or `null` when this turn is not a generation turn. */
-    mapReduceGeneration: Parameters<typeof buildMapReduceGenerationSystemMessage>[0];
     /** Aggregated tool-guidance prose from the turn's tool bundle. */
     toolGuidance: string;
     /**
@@ -133,8 +123,6 @@ export function buildChatTurnSystemMessage(
 ): Promise<SystemMessageConfig | undefined> {
     return systemMessageBuilder()
         .appendGlobalSystemPrompt(input.globalSystemPrompt)
-        .append(buildForEachGenerationSystemMessage(input.forEachGeneration)?.content)
-        .append(buildMapReduceGenerationSystemMessage(input.mapReduceGeneration)?.content)
         .withBaseRepoInstructions(input.workingDirectory)
         .append(buildSourceLocationMarkdownLinkSystemMessage(input.provider)?.content)
         .appendToolGuidance(input.toolGuidance)

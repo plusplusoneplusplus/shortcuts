@@ -6,6 +6,7 @@ import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { CanvasStore, isValidCanvasId } from './canvas-store';
 import type { CanvasEdit, CanvasCommentStatus, CanvasRecord } from './canvas-store';
 import { toArtifactDescriptor, toArtifactRecord } from '../artifacts/artifact-types';
+import { artifactRawResponse } from '../artifacts/artifact-raw';
 import { createCanvasUpdateNotifier } from './canvas-update-notifier';
 import { CanvasMutationService } from './canvas-mutation-service';
 import type { OwnerScriptRunner } from '../executors/owner-script-runner';
@@ -128,6 +129,24 @@ export function registerCanvasRoutes(
             } catch {
                 sendError(res, 500, 'Failed to list artifacts');
             }
+        },
+    });
+
+    // The artifact's content as a file: images decoded, HTML and SVG sandboxed.
+    // `?download=1` adds an attachment disposition.
+    routes.push({
+        method: 'GET',
+        pattern: scopePattern('artifacts', '/raw'),
+        handler: async (req, res, match) => {
+            const wsId = decodeURIComponent(match![1]);
+            const artifactId = decodeURIComponent(match![2]);
+            if (!isValidCanvasId(artifactId)) return sendError(res, 400, 'Invalid canvas ID');
+            const record = store.getCanvas(wsId, artifactId);
+            const download = new URL(req.url!, 'http://x').searchParams.get('download') === '1';
+            const raw = record ? artifactRawResponse(record, download) : null;
+            if (!raw) return sendError(res, 404, 'Artifact not found');
+            res.writeHead(200, raw.headers);
+            res.end(raw.body);
         },
     });
 

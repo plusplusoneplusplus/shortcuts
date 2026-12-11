@@ -3,7 +3,7 @@ import { getRepoDataPath } from '../paths';
 import { DocumentCollection } from '../storage/document-collection';
 
 /** Legacy pin type names. The pin store is open: any task-group type pins under its own type string. */
-export const GROUP_PIN_TYPES = ['ralph-session', 'for-each-run', 'map-reduce-run'] as const;
+export const GROUP_PIN_TYPES = ['ralph-session'] as const;
 
 export type GroupPinType = typeof GROUP_PIN_TYPES[number] | (string & {});
 

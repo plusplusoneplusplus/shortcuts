@@ -29,8 +29,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getApiBase: () => '',
     isRalphEnabled: () => false,
     isCronEnabled: () => cronsEnabledValue,
-    isForEachEnabled: () => false,
-    isMapReduceEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,
     // ChatListPane renders ScheduledSlideSchedules, whose flag hook imports both
     // of these from utils/config — a full-replacement mock must include them or

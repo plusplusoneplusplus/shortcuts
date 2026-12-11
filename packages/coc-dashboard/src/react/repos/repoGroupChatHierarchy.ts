@@ -1,7 +1,5 @@
-import type { ForEachRunSummary, MapReduceRunSummary, ProcessGroupPin, TaskGroupSummary } from '@plusplusoneplusplus/coc-client';
+import type { ProcessGroupPin, TaskGroupSummary } from '@plusplusoneplusplus/coc-client';
 import { getRalphSessionId, groupByRalphSession, type RalphSession } from '../features/chat/ralph-session-grouping';
-import { getForEachRunId, groupByForEachRun, type ForEachRunGroup } from '../features/chat/for-each-run-grouping';
-import { getMapReduceRunId, groupByMapReduceRun, type MapReduceRunGroup } from '../features/chat/map-reduce-run-grouping';
 import { getTaskGroupRef, getTaskTimestamp } from '../features/chat/task-group-grouping';
 import { groupBySpawnedTree, isSpawnedTreeEntry, collectSpawnedEntryTasks, type SpawnedTreeEntry } from '../features/chat/spawned-tree-grouping';
 import { getTaskGroupDescriptor } from '../features/chat/task-group-descriptors';
@@ -11,12 +9,10 @@ import { isUnseenGroupChat } from './repoGroupChatRowLabels';
 
 export interface RepoGroupChatOwnerHierarchy {
     pins: ProcessGroupPin[];
-    forEach: ForEachRunSummary[];
-    mapReduce: MapReduceRunSummary[];
     taskGroups: TaskGroupSummary[];
 }
 
-export type RepoGroupChatNativeEntry = RalphSession | ForEachRunGroup | MapReduceRunGroup | SpawnedTreeEntry;
+export type RepoGroupChatNativeEntry = RalphSession | SpawnedTreeEntry;
 
 export interface RepoGroupChatContainer {
     key: string;
@@ -65,8 +61,6 @@ export function groupRepoGroupChatRows(rows: RepoGroupChatRow[], searching = fal
             }
         };
         addNativeGroups(groupByRalphSession(remaining, unseen), 'ralph-session');
-        addNativeGroups(groupByForEachRun(remaining, ownerMetadata?.forEach ?? [], unseen), 'for-each-run');
-        addNativeGroups(groupByMapReduceRun(remaining, ownerMetadata?.mapReduce ?? [], unseen), 'map-reduce-run');
         const remainingItems = new Set(remaining);
         const groups = new Map<string, RepoGroupChatContainer>();
         const standalone: RepoGroupChatRow[] = [];
@@ -78,16 +72,14 @@ export function groupRepoGroupChatRows(rows: RepoGroupChatRow[], searching = fal
             if (!remainingItems.has(row.item)) continue;
             const ref = getTaskGroupRef(row.item);
             const ralph = getRalphSessionId(row.item);
-            const each = getForEachRunId(row.item);
-            const reduce = getMapReduceRunId(row.item);
             const folder = foldersEnabled && row.section === 'history' && !row.item.pinnedAt
                 ? row.item.folderId : undefined;
             const summary = ownerMetadata?.taskGroups.find(group => !group.hidden &&
                 (group.groupId === ref?.groupId || group.originProcessId === row.canonicalId ||
                     group.children.some(child => child.processId === row.canonicalId)));
-            const groupType = ralph ? 'ralph' : each ? 'for-each' : reduce ? 'map-reduce' : ref?.groupType ?? summary?.type;
+            const groupType = ralph ? 'ralph' : ref?.groupType ?? summary?.type;
             const descriptor = groupType ? getTaskGroupDescriptor(groupType) : undefined;
-            const id = descriptor?.groupable === false ? folder : ralph ?? each ?? reduce ?? ref?.groupId ?? summary?.groupId ?? folder;
+            const id = descriptor?.groupable === false ? folder : ralph ?? ref?.groupId ?? summary?.groupId ?? folder;
             const kind = id === folder && folder ? 'Folder' : descriptor?.label ?? groupType;
             if (!id) { standalone.push(row); continue; }
             const key = `${owner}|${kind === 'Folder' ? kind : descriptor?.entryKind ?? groupType}|${id}`;

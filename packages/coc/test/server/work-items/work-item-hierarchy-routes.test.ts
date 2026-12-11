@@ -18,15 +18,16 @@ import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemHierarchyRoutes } from '../../../src/server/routes/work-item-hierarchy-routes';
 import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
-import { createWorkItemStorageScopeResolver, FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { createWorkItemStorageScopeResolver, SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { WORK_ITEM_TYPES, WORK_ITEM_STATUSES } from '../../../src/server/work-items/types';
 import { clearWorkItemResponseCache } from '../../../src/server/work-items/work-item-response-cache';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'hierarchy-test-repo';
 const ORIGIN_ID = 'gh_plusplusoneplusplus_shortcuts';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let hierarchyEnabled = false;
 let workspaces: any[] = [];
 
@@ -105,8 +106,8 @@ beforeEach(async () => {
     clearWorkItemResponseCache();
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-hier-'));
     workspaces = [];
-    store = new FileWorkItemStore({
-        dataDir: tmpDir,
+    store = new SqliteWorkItemStore({
+        dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
         scopeResolver: createWorkItemStorageScopeResolver(processStore),
     });
     hierarchyEnabled = false;

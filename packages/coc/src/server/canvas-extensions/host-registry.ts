@@ -6,7 +6,10 @@ import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import type { DiscoveredCanvasExtension } from './discovery';
 import type { OwnerScriptRunner } from '../executors/owner-script-runner';
 import { runOwnerToolScript } from '../canvas/owner-tool-script-service';
-import { CanvasExtensionHost, type CanvasInstanceRequest, type CanvasExtensionHostOptions } from './extension-host';
+import {
+    CanvasExtensionHost, type CanvasExtensionDelivery, type CanvasInstanceRequest, type CanvasExtensionHostOptions,
+} from './extension-host';
+import type { RpcCanvas, RpcOpenCanvas } from './session-rpc';
 import { listSessionWorkspaceOwners, sessionWorkspacePath } from './session-workspace';
 import type { CanvasMcpServerList } from './mcp-server-list';
 import type { CanvasToolMetadataResult } from './tool-metadata';
@@ -19,16 +22,18 @@ export interface CanvasExtensionOwner {
 
 export interface CanvasExtensionRegistryOptions {
     config: () => Pick<CLIConfig, 'canvasExtensions'>;
-    store: Pick<ProcessStore, 'getProcess'> & Partial<Pick<ProcessStore, 'getWorkspaces'>>;
+    store: Pick<ProcessStore, 'getProcess'> & Partial<Pick<ProcessStore, 'getWorkspaces' | 'onProcessOutput'>>;
     dataDir: string;
     log: (message: string) => void;
-    send?: (owner: CanvasExtensionOwner, extensionKey: string, prompt: string) => Promise<{ messageId: string }>;
+    send?: (owner: CanvasExtensionOwner, extensionKey: string, prompt: string) => Promise<CanvasExtensionDelivery>;
     ephemeralQuery?: (owner: CanvasExtensionOwner, extensionKey: string, question: string) => Promise<{ answer: string }>;
     getOwnerScriptRunner?: () => OwnerScriptRunner | undefined;
     listMcpServers?: (owner: CanvasExtensionOwner) => Promise<CanvasMcpServerList>;
     /** Open persisted instances, read once when a conversation runtime is first used. */
     deleteGeneratedRecords?: (owner: CanvasExtensionOwner) => void;
     loadInstances?: (owner: CanvasExtensionOwner, extensionKey: string) => CanvasInstanceRequest[];
+    /** Installed and generated extensions the owner can use, for `session.extensions.list`. */
+    listExtensions?: (owner: CanvasExtensionOwner) => Promise<DiscoveredCanvasExtension[]>;
     /** Test seam; production always starts the stdio host. */
     startHost?: (options: CanvasExtensionHostOptions) => Promise<CanvasExtensionHost>;
 }
@@ -153,6 +158,37 @@ export class CanvasExtensionHostRegistry {
     }
 
     /** Called synchronously on store events, revoking queued and starting work immediately. */
+    /**
+     * Start the owner's extensions, as the Copilot CLI does for a session, and return the
+     * `joinSession` tools and commands they register. A runtime that fails to start is skipped.
+     */
+    async sessionRegistrations(owner: CanvasExtensionOwner, extensions: readonly DiscoveredCanvasExtension[], waitMs = 15_000) {
+        await this.assertOwner(owner);
+        // A slow extension keeps starting in the background; its tools join a later turn, as
+        // they join the CLI's session once loaded.
+        const started = await Promise.all(extensions.map(extension => {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const late = new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), waitMs); });
+            const registration = this.run(owner, extension, async host => ({
+                extension, tools: structuredClone(host.tools), commands: structuredClone(host.commands),
+            })).catch(error => {
+                this.options.log(`Canvas extension ${extension.extensionKey} did not start: ${error instanceof Error ? error.message : error}`);
+                return undefined;
+            });
+            return Promise.race([registration, late]).finally(() => clearTimeout(timer));
+        }));
+        return started.filter(item => item !== undefined);
+    }
+
+    callTool(owner: CanvasExtensionOwner, extension: DiscoveredCanvasExtension,
+        request: { name: string; arguments: Record<string, unknown>; toolCallId: string }, signal?: AbortSignal) {
+        return this.useHost(owner, extension, host => host.callTool(request, signal));
+    }
+
+    runCommand(owner: CanvasExtensionOwner, extension: DiscoveredCanvasExtension, name: string, args: string, signal?: AbortSignal) {
+        return this.useHost(owner, extension, host => host.runCommand(name, args, signal));
+    }
+
     stopConversation(owner: CanvasExtensionOwner, deleted = false): Promise<void> {
         const key = JSON.stringify([owner.workspaceId, owner.processId]);
         this.ownerEpochs.set(key, (this.ownerEpochs.get(key) ?? 0) + 1);
@@ -296,16 +332,33 @@ export class CanvasExtensionHostRegistry {
             this.assertActive(current);
             return value;
         });
-        current.tail = result.then(() => {}, () => {}).finally(() => {
-            current.pending--;
-            if (!current.retired && current.pending === 0 && current.instances.size === 0) {
-                current.timer = setTimeout(() => {
-                    void this.retire(current).catch(error => this.options.log(`Canvas idle cleanup failed: ${error}`));
-                }, this.idleTtlMs);
-                current.timer.unref?.();
-            }
-        });
+        current.tail = result.then(() => {}, () => {}).finally(() => this.release(current));
         return result;
+    }
+
+    private release(entry: Entry): void {
+        entry.pending--;
+        if (!entry.retired && entry.pending === 0 && entry.instances.size === 0) {
+            entry.timer = setTimeout(() => {
+                void this.retire(entry).catch(error => this.options.log(`Canvas idle cleanup failed: ${error}`));
+            }, this.idleTtlMs);
+            entry.timer.unref?.();
+        }
+    }
+
+    /** Use a started runtime outside the operation queue, so tool calls and commands run concurrently. */
+    private async useHost<T>(owner: CanvasExtensionOwner, extension: DiscoveredCanvasExtension,
+        action: (host: CanvasExtensionHost) => Promise<T>): Promise<T> {
+        const { host, entry } = await this.run(owner, extension, async (host, entry) => {
+            entry.pending++;
+            clearTimeout(entry.timer);
+            return { host, entry };
+        });
+        try {
+            return await action(host);
+        } finally {
+            this.release(entry);
+        }
     }
 
     private async ensureHost(entry: Entry): Promise<CanvasExtensionHost> {
@@ -339,6 +392,35 @@ export class CanvasExtensionHostRegistry {
             config: this.options.config(), extension: entry.extension, signal: entry.startup.signal,
             workspaceId: entry.owner.workspaceId, processId: entry.owner.processId,
             dataDir: this.options.dataDir, log: this.options.log,
+            ...(this.options.store.onProcessOutput ? { events: {
+                subscribe: listener => this.options.store.onProcessOutput!(entry.owner.processId, listener),
+                read: async () => {
+                    const process = await this.options.store.getProcess(entry.owner.processId, entry.owner.workspaceId);
+                    return process && {
+                        status: process.status,
+                        model: typeof process.metadata?.model === 'string' ? process.metadata.model : undefined,
+                        mode: typeof process.metadata?.mode === 'string' ? process.metadata.mode : undefined,
+                        title: process.customTitle ?? process.title,
+                        userNamed: Boolean(process.customTitle),
+                        startTime: process.startTime, modifiedTime: process.endTime ?? process.startTime,
+                        usage: process.cumulativeTokenUsage,
+                        turns: process.conversationTurns ?? [],
+                    };
+                },
+            } } : {}),
+            listCanvases: async () => this.ownerCanvases(entry.owner),
+            listExtensions: async () => {
+                this.assertActive(entry);
+                const extensions = await this.options.listExtensions?.(entry.owner) ?? [entry.extension];
+                return extensions.map(extension => {
+                    const running = this.entries.get(this.key(entry.owner, extension.extensionKey));
+                    return {
+                        id: extension.extensionKey, name: extension.name,
+                        source: extension.generatedId ? 'session' as const : extension.ownerWorkspaceId === 'global' ? 'user' as const : 'project' as const,
+                        status: running?.host?.running ? 'running' as const : 'dormant' as const,
+                    };
+                });
+            },
             send: prompt => {
                 this.assertActive(entry);
                 if (!this.options.send) throw new Error('Canvas extension follow-up service is unavailable');
@@ -431,6 +513,37 @@ export class CanvasExtensionHostRegistry {
             })());
         }
         return entry.tail.then(() => entry.host?.dispose());
+    }
+
+    private key(owner: CanvasExtensionOwner, extensionKey: string): string {
+        return JSON.stringify([owner.workspaceId, owner.processId, extensionKey]);
+    }
+
+    /** Declarations of the owner's running runtimes only: listing never starts an extension. */
+    private ownerCanvases(owner: CanvasExtensionOwner) {
+        const canvases: RpcCanvas[] = [];
+        const openCanvases: RpcOpenCanvas[] = [];
+        for (const entry of this.entries.values()) {
+            if (entry.retired || !entry.host?.running || entry.owner.workspaceId !== owner.workspaceId
+                || entry.owner.processId !== owner.processId) continue;
+            const extension = { extensionId: entry.extension.extensionKey, extensionName: entry.extension.name };
+            for (const declaration of entry.host.declarations) {
+                canvases.push({
+                    ...extension, canvasId: declaration.id, displayName: declaration.displayName,
+                    description: declaration.description,
+                    ...(declaration.inputSchema ? { inputSchema: declaration.inputSchema } : {}),
+                    actions: (declaration.actions ?? []).map(action => ({
+                        name: action.name, description: action.description ?? '',
+                        ...(action.inputSchema ? { inputSchema: action.inputSchema } : {}),
+                    })),
+                });
+            }
+            for (const instance of entry.instances.values()) {
+                openCanvases.push({ ...extension, instanceId: instance.instanceId, canvasId: instance.canvasId,
+                    ...(instance.input ? { input: instance.input } : {}) });
+            }
+        }
+        return { canvases, openCanvases };
     }
 
     private instance(entry: Entry, instanceId: string): CanvasInstanceRequest {

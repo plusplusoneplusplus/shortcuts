@@ -70,8 +70,6 @@ describe('Config', () => {
             expect(DEFAULT_CONFIG.scratchpad).toEqual({ enabled: true, layout: 'vertical' });
             expect(DEFAULT_CONFIG.workflows).toEqual({ enabled: false });
             expect(DEFAULT_CONFIG.pullRequests.autoClassifyTeam).toBe(false);
-            expect(DEFAULT_CONFIG.forEach).toEqual({ enabled: false });
-            expect(DEFAULT_CONFIG.mapReduce).toEqual({ enabled: false });
             expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true });
             expect(DEFAULT_CONFIG.sentinel).toEqual({ enabled: false });
             expect(DEFAULT_CONFIG.canvasExtensions).toEqual({ enabled: false, singletonPerSession: true });
@@ -1120,10 +1118,6 @@ timeout: 300
                 '  enabled: true',
                 '  finalCheck:',
                 '    maxGapFixLoops: 5',
-                'forEach:',
-                '  enabled: true',
-                'mapReduce:',
-                '  enabled: true',
                 'sentinel:',
                 '  enabled: true',
                 'voice:',
@@ -1476,10 +1470,6 @@ timeout: 300
                 '  enabled: true',
                 'ralph:',
                 '  enabled: true',
-                'forEach:',
-                '  enabled: false',
-                'mapReduce:',
-                '  enabled: true',
                 'sentinel:',
                 '  enabled: true',
                 'dangerousCommandGuard:',
@@ -1691,9 +1681,6 @@ timeout: 300
                     "toolScripting": true,
                     "toolScriptingMcp": true,
                   },
-                  "forEach": {
-                    "enabled": false,
-                  },
                   "freehand": {
                     "enabled": false,
                   },
@@ -1721,9 +1708,6 @@ timeout: 300
                         "level": "info",
                       },
                     },
-                  },
-                  "mapReduce": {
-                    "enabled": true,
                   },
                   "mcpConfig": "\${HOME}/mcp.json",
                   "mcpOauth": {
@@ -1966,7 +1950,6 @@ timeout: 300
                   "features.teamsReactionDelegation": "default",
                   "features.toolScripting": "default",
                   "features.toolScriptingMcp": "default",
-                  "forEach.enabled": "file",
                   "freehand.enabled": "default",
                   "groupSingleLineMessages": "file",
                   "idleTimeout": "file",
@@ -1976,7 +1959,6 @@ timeout: 300
                   "kusto.enabled": "default",
                   "languageServers.maxSessions": "default",
                   "languageServers.maxSessionsPerWorkspace": "default",
-                  "mapReduce.enabled": "file",
                   "mcpConfig": "file",
                   "mcpOauth.autoRefresh.enabled": "default",
                   "mcpOauth.enabled": "default",

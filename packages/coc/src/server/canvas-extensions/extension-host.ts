@@ -17,6 +17,8 @@ import type { CanvasMcpServerList } from './mcp-server-list';
 import type { CanvasToolMetadataResult } from './tool-metadata';
 import type { CanvasToolRequest, CanvasToolResult } from './tools';
 import { sessionWorkspacePath } from './session-workspace';
+import { SessionEventBridge, type SessionEventSource } from './session-events';
+import { SESSION_RPC_METHODS, type RpcCanvas, type RpcExtension, type RpcOpenCanvas, type SessionRpcContext } from './session-rpc';
 
 const bundledRequire = createRequire(__filename);
 const loggedUnknownMethods = new Set<string>();
@@ -29,7 +31,13 @@ export interface CanvasExtensionHostOptions {
     dataDir: string;
     log: (message: string) => void;
     /** Bound by the registry to this extension's owning conversation. */
-    send: (prompt: string) => Promise<{ messageId: string }>;
+    send: (prompt: string) => Promise<CanvasExtensionDelivery>;
+    /** The owning conversation's live output, forwarded to the extension as session events. */
+    events?: SessionEventSource;
+    /** Canvases and open instances of the owning conversation's running extension runtimes. */
+    listCanvases?: () => Promise<{ canvases: RpcCanvas[]; openCanvases: RpcOpenCanvas[] }>;
+    /** Extensions discovered for the owning conversation, with their runtime status. */
+    listExtensions?: () => Promise<RpcExtension[]>;
     ephemeralQuery: (question: string) => Promise<{ answer: string }>;
     runScript?: (request: OwnerToolScriptRequest, tools: readonly string[], signal: AbortSignal) => Promise<OwnerToolScriptOutcome>;
     /** Bound by the registry to the owning workspace's MCP configuration. */
@@ -40,6 +48,29 @@ export interface CanvasExtensionHostOptions {
     timeoutMs?: number;
     /** Startup cancellation terminates a child that has not declared its canvases yet. */
     signal?: AbortSignal;
+}
+
+export interface CanvasExtensionDelivery {
+    messageId: string;
+    /** Appended user-turn index, or -1 when the message waits behind a running turn. */
+    turnIndex: number;
+    /** The user-turn text as stored in the conversation. */
+    content: string;
+}
+
+/** A tool an extension registered through `joinSession({ tools })`. */
+export interface ExtensionToolDeclaration {
+    name: string;
+    description?: string;
+    parameters?: Record<string, unknown>;
+    skipPermission?: boolean;
+    overridesBuiltInTool?: boolean;
+}
+
+/** A slash command an extension registered through `joinSession({ commands })`. */
+export interface ExtensionCommandDeclaration {
+    name: string;
+    description: string;
 }
 
 export interface CanvasInstanceRequest {
@@ -63,6 +94,8 @@ export class CanvasExtensionHost {
     private scriptTools?: string[];
     private readonly scripts = new Map<string, AbortController>();
     private stopPromise?: Promise<void>;
+    private readonly events: SessionEventBridge;
+    private workspacePath?: string;
     private rejectReady!: (error: Error) => void;
     private resolveReady!: (declarations: CanvasDeclaration[]) => void;
     private readonly ready = new Promise<CanvasDeclaration[]>((resolve, reject) => {
@@ -70,6 +103,10 @@ export class CanvasExtensionHost {
         this.rejectReady = reject;
     });
     readonly declarations: CanvasDeclaration[] = [];
+    readonly tools: ExtensionToolDeclaration[] = [];
+    readonly commands: ExtensionCommandDeclaration[] = [];
+    private hooks = false;
+    private readonly pending = new Map<string, { resolve: (value: { result?: unknown; error?: string }) => void }>();
 
     static async start(options: CanvasExtensionHostOptions): Promise<CanvasExtensionHost> {
         if (!options.config.canvasExtensions?.enabled) throw new Error('Canvas extensions are disabled');
@@ -125,8 +162,16 @@ export class CanvasExtensionHost {
             this.fail(new Error('Canvas extension connection closed'));
             void this.dispose();
         });
-        this.connection.onRequest((method, params) => this.handleRequest(method, params));
+        this.connection.onRequest((method, params, token) => {
+            const controller = new AbortController();
+            token.onCancellationRequested(() => controller.abort(new Error('Request cancelled')));
+            return this.handleRequest(method, params, controller.signal);
+        });
         this.connection.listen();
+        // Without a conversation stream the bridge still carries tool and command requests.
+        this.events = new SessionEventBridge(options.events ?? { subscribe: () => () => {}, read: async () => undefined }, event => {
+            if (!this.stopped) void this.connection.sendNotification('session.event', { sessionId: options.processId, event });
+        }, message => this.log(message), (hookType, input) => this.runHook(hookType, input));
     }
 
     get running(): boolean { return !this.stopped; }
@@ -152,6 +197,9 @@ export class CanvasExtensionHost {
     dispose(): Promise<void> {
         if (this.stopPromise) return this.stopPromise;
         this.fail(new Error('Canvas extension stopped'));
+        this.events.dispose();
+        for (const waiter of this.pending.values()) waiter.resolve({ error: 'Canvas extension stopped' });
+        this.pending.clear();
         this.stopPromise = (async () => {
             if (this.child.exitCode !== null || this.child.signalCode !== null) return;
             this.child.kill();
@@ -171,7 +219,7 @@ export class CanvasExtensionHost {
         }), method === 'canvas.action.invoke' ? 360_000 : undefined);
     }
 
-    private async handleRequest(method: string, raw: unknown): Promise<unknown> {
+    private async handleRequest(method: string, raw: unknown, signal?: AbortSignal): Promise<unknown> {
         if (method === 'connect' || method === 'ping') {
             // This internal module is read from the exact installed SDK, keeping its pin authoritative.
             const sdkDirectory = path.dirname(bundledRequire.resolve('@github/copilot-sdk'));
@@ -180,6 +228,8 @@ export class CanvasExtensionHost {
         }
         if (method.startsWith('coc.toolScripts.v1.')) return this.handleToolScript(method, raw);
         const supported = ['session.resume', 'session.log', 'session.send', 'session.ui.ephemeralQuery', 'session.mcp.list',
+            ...(this.options.events ? ['session.sendAndWait', ...Object.keys(SESSION_RPC_METHODS)] : []),
+            'session.tools.handlePendingToolCall', 'session.commands.handlePendingCommand',
             'session.tools.getCurrentMetadata', 'session.tools.initializeAndValidate', 'session.tools.execute'];
         if (!supported.includes(method)) {
             const key = `${this.options.extension.extensionKey}\0${method}`;
@@ -207,12 +257,24 @@ export class CanvasExtensionHost {
                 const workspacePath = generatedId ? path.join(sessionRoot, 'generated', generatedId) : sessionRoot;
                 await fs.mkdir(workspacePath, { recursive: true });
                 await fs.access(workspacePath, fsConstants.W_OK);
+                this.captureRegistrations(params);
                 this.resolveReady(canvases);
+                this.workspacePath = workspacePath;
+                // The CLI runs sessionStart hooks once the session is up; the reply must go out first.
+                setImmediate(() => this.runHook('sessionStart', { source: 'new' }));
                 return { sessionId: this.options.processId, capabilities: {}, workspacePath };
             } catch (error) {
                 this.rejectReady(error instanceof Error ? error : new Error(String(error)));
                 throw error;
             }
+        }
+        if (this.options.events && Object.prototype.hasOwnProperty.call(SESSION_RPC_METHODS, method)) return SESSION_RPC_METHODS[method](this.rpcContext());
+        if (method === 'session.tools.handlePendingToolCall' || method === 'session.commands.handlePendingCommand') {
+            const waiter = typeof params.requestId === 'string' ? this.pending.get(params.requestId) : undefined;
+            if (!waiter) return { success: false };
+            this.pending.delete(params.requestId as string);
+            waiter.resolve({ result: params.result, ...(typeof params.error === 'string' ? { error: params.error } : {}) });
+            return { success: true };
         }
         if (method === 'session.mcp.list') {
             if (!this.options.listMcpServers) throw new Error('Canvas extension MCP server list is unavailable');
@@ -233,7 +295,7 @@ export class CanvasExtensionHost {
                 name: params.name as string, arguments: params.arguments as Record<string, unknown>,
             }, signal), 300_000);
         }
-        const field = method === 'session.log' ? 'message' : method === 'session.send' ? 'prompt' : 'question';
+        const field = method === 'session.log' ? 'message' : method.startsWith('session.send') ? 'prompt' : 'question';
         if (typeof params[field] !== 'string') {
             throw new ResponseError(ErrorCodes.InvalidParams, `Expected ${field}`);
         }
@@ -241,8 +303,110 @@ export class CanvasExtensionHost {
             this.log(params.message as string);
             return { eventId: randomUUID() };
         }
-        if (method === 'session.send') return this.options.send(params.prompt as string);
+        if (method === 'session.send') {
+            const { messageId } = await this.options.send(params.prompt as string);
+            return { messageId };
+        }
+        if (method === 'session.sendAndWait') {
+            const delivery = this.options.send(params.prompt as string);
+            return this.events.waitForReply(delivery, signal);
+        }
         return this.options.ephemeralQuery(params.question as string);
+    }
+
+    /**
+     * Run one of the extension's `joinSession` tools the way the CLI does: an
+     * `external_tool.requested` event, answered by `session.tools.handlePendingToolCall`.
+     */
+    async callTool(request: { name: string; arguments: Record<string, unknown>; toolCallId: string }, signal?: AbortSignal): Promise<unknown> {
+        if (!this.tools.some(tool => tool.name === request.name)) throw new Error(`Unknown extension tool: ${request.name}`);
+        const requestId = randomUUID();
+        const outcome = this.awaitPending(requestId, signal, 300_000);
+        this.events.publish('external_tool.requested', {
+            requestId, sessionId: this.options.processId, toolCallId: request.toolCallId, toolName: request.name,
+            arguments: request.arguments, workingDirectory: this.options.extension.cwd, hasHandler: true,
+        });
+        try {
+            const { result, error } = await outcome;
+            if (error !== undefined) throw new Error(error);
+            return result ?? '';
+        } finally {
+            this.events.publish('external_tool.completed', { requestId }, true);
+        }
+    }
+
+    /** Run one of the extension's slash commands: `command.execute`, answered by `handlePendingCommand`. */
+    async runCommand(name: string, args: string, signal?: AbortSignal): Promise<void> {
+        if (!this.commands.some(command => command.name === name)) throw new Error(`Unknown extension command: ${name}`);
+        const requestId = randomUUID();
+        const outcome = this.awaitPending(requestId, signal, 360_000);
+        this.events.publish('command.execute', {
+            requestId, command: `/${name}${args ? ` ${args}` : ''}`, commandName: name, args,
+        }, true);
+        try {
+            const { error } = await outcome;
+            if (error !== undefined) throw new Error(error);
+        } finally {
+            this.events.publish('command.completed', { requestId }, true);
+        }
+    }
+
+    private awaitPending(requestId: string, signal: AbortSignal | undefined, timeoutMs: number) {
+        if (this.stopped) return Promise.reject(new Error('Canvas extension is not running'));
+        return new Promise<{ result?: unknown; error?: string }>((resolve, reject) => {
+            const timer = setTimeout(() => finish(new Error('Canvas extension did not answer in time')), timeoutMs);
+            const abort = () => finish(signal?.reason instanceof Error ? signal.reason : new Error('Cancelled'));
+            const finish = (error?: Error, value?: { result?: unknown; error?: string }) => {
+                clearTimeout(timer);
+                signal?.removeEventListener('abort', abort);
+                this.pending.delete(requestId);
+                if (error) reject(error); else resolve(value!);
+            };
+            signal?.addEventListener('abort', abort, { once: true });
+            if (signal?.aborted) return abort();
+            this.pending.set(requestId, { resolve: value => finish(undefined, value) });
+        });
+    }
+
+    /** Hooks observe CoC's turn; their outputs cannot change CoC's prompt or tool decisions. */
+    private runHook(hookType: string, input: Record<string, unknown>): void {
+        if (!this.hooks || this.stopped) return;
+        void this.withDeadline(this.connection.sendRequest('hooks.invoke', {
+            sessionId: this.options.processId, hookType,
+            input: { sessionId: this.options.processId, timestamp: Date.now(), cwd: this.options.extension.cwd, ...input },
+        }), 30_000).catch(error => this.log(`Canvas extension ${hookType} hook failed: ${error}`));
+    }
+
+    private captureRegistrations(params: Record<string, unknown>): void {
+        const tools = Array.isArray(params.tools) ? params.tools : [];
+        this.tools.splice(0, this.tools.length, ...tools.filter((tool): tool is Record<string, unknown> => !!tool
+            && typeof tool === 'object' && typeof tool.name === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(tool.name)
+            && tool.hasHandler !== false)
+            .map(tool => ({
+                name: tool.name as string,
+                ...(typeof tool.description === 'string' ? { description: tool.description } : {}),
+                ...(tool.parameters && typeof tool.parameters === 'object' ? { parameters: tool.parameters as Record<string, unknown> } : {}),
+                ...(tool.skipPermission === true ? { skipPermission: true } : {}),
+                ...(tool.overridesBuiltInTool === true ? { overridesBuiltInTool: true } : {}),
+            })));
+        const commands = Array.isArray(params.commands) ? params.commands : [];
+        this.commands.splice(0, this.commands.length, ...commands.filter((command): command is Record<string, unknown> => !!command
+            && typeof command === 'object' && typeof command.name === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(command.name))
+            .map(command => ({ name: command.name as string, description: typeof command.description === 'string' ? command.description : '' })));
+        this.hooks = params.hooks === true;
+    }
+
+    private rpcContext(): SessionRpcContext {
+        const { options } = this;
+        return {
+            sessionId: options.processId,
+            workingDirectory: options.extension.cwd,
+            workspacePath: () => this.workspacePath,
+            read: () => options.events!.read(),
+            ...(options.listCanvases ? { listCanvases: options.listCanvases } : {}),
+            ...(options.listExtensions ? { listExtensions: options.listExtensions } : {}),
+            ...(options.listMcpServers ? { listMcpServers: options.listMcpServers } : {}),
+        };
     }
 
     private async toolRequest<T>(callback: (signal: AbortSignal) => Promise<T>, timeoutMs = 30_000): Promise<T> {

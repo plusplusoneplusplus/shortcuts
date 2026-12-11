@@ -6,7 +6,7 @@ read-only **source canvas** (`features/chat/source-canvas/`). Chat list and lens
 
 The AI canvas has **no chat-side column**. It lives in the unified right panel as a
 `coc://canvas/<canvasId>` page inside a web tab (`UnifiedCanvasTab`), or a
-`coc://artifact/<canvasId>` page for static records (markdown, code, SVG, Excalidraw) in the
+`coc://artifact/<canvasId>` page for artifact records (markdown, code, SVG, Excalidraw, HTML, image) in the
 strip's own Artifacts block, in the standalone pop-out window, or as an inline
 embed; the chat itself renders no rail, resize handle, or reserved width for it. An AI
 `canvas-updated` event activates that tab and reveals the panel for non-Kusto kinds.
@@ -17,12 +17,21 @@ With no panel hosting the chat, every kind only refreshes mounted views. The pan
 supplies `liveEvent` through its `useSyncExternalStore` relay. See
 `features/repo-detail/unified-right-panel/AGENTS.md`.
 
+Artifact cards: `scanTurnsForArtifacts` (`utils/conversationScan.ts`) reads successful
+`write_artifact`/`save_artifact_file` results (bridged `mcp__coc_llm_tools__` and
+`coc_llm_tools-` names included; results carry `artifactId`, `title`, `kind`, `revision`).
+`ConversationTurnBubble` shows `TurnArtifactCards` (`shared/ArtifactCard.tsx`) under the
+assistant turn that wrote them, skipping ids the turn text already embeds as
+`artifact://<id>`; the chat header's `ChatArtifactsMenu` lists each artifact once. Both open
+the `coc://artifact/<id>` tab through `canvasEmbedTabInput` only when the panel shows this
+chat (`useUnifiedPanelHostForChat`); otherwise the cards are informational. No API call.
+
 The initial and follow-up composers expose `/artifact` and `/canvas` while
 `canvas.enabled` is on. Each is a skill-backed prompt directive: the composer
 removes the token, selects the bundled skill of the same name, and sends the
 remaining request through the normal provider-neutral selected-skill path.
-`artifact` picks Markdown, code, Mermaid, SVG or Excalidraw and writes it with
-`write_artifact`; `canvas` builds interactive extension canvases with
+`artifact` picks Markdown, code, Mermaid, SVG, Excalidraw or HTML and writes it with
+`write_artifact` (files on disk, such as images, with `save_artifact_file`); `canvas` builds interactive extension canvases with
 `extension_canvas` and redirects static requests to artifacts. Neither adds a
 route, tool, or storage location. Comment and Ask AI prompts name a static record
 as an artifact (`artifactId`, `write_artifact`) and a Kusto record as a canvas
@@ -139,6 +148,20 @@ base64 raster `data:` URIs; internal paint references like `fill="url(#gradient)
 valid. **Any surface mounting the sanitized result must use a shadow root** so allowed SVG
 `<style>` rules cannot reach the surrounding document.
 
+### HTML and image artifacts
+
+`type: 'html'` records render in `HtmlArtifactView`: an iframe with
+`sandbox="allow-scripts"` (never `allow-same-origin`, so the page gets an opaque origin
+with no CoC cookies, API or parent DOM) and `srcdoc` from `withArtifactCsp`, which puts a
+CSP `<meta>` (`default-src 'none'`, inline scripts/styles, `data:`/`blob:` media) first
+inside `<head>` so the page has no network. A Source tab shows the highlighted source;
+Edit uses Monaco with language `html`. Inline embeds use the same sandboxed iframe.
+
+`type: 'image'` records hold base64 content plus `mimeType` (PNG, JPEG, GIF, WebP) and
+render in `ImageArtifactView` as a `data:` URL. They have no Edit mode, Copy content or
+Export as HTML; Download file writes the decoded bytes with the image extension. HTML
+also skips Export as HTML (Download file already gives the page).
+
 ### Copilot canvas extension discovery and runtime
 
 `server/canvas-extensions/discovery.ts` reads `.github/extensions/*/` under registered
@@ -193,6 +216,65 @@ Enabled servers start as `pending`; disabled servers remain `disabled`. Tool
 discovery records `connected` or `failed` per extension runtime. Failed discovery is
 logged and exposed with a safe error on the server row; other servers remain usable.
 No config, env, headers or Copilot `host` field is returned.
+
+### Session events and sendAndWait
+
+While an extension runtime is alive, `session-events.ts` (`SessionEventBridge`) follows the
+owning conversation's process output and sends Copilot `session.event` notifications in the
+CLI's order and envelope (`id`, `timestamp`, `parentId` chaining persisted events,
+`ephemeral`): `message-queued` becomes `user.message`; chunks become ephemeral
+`assistant.message_delta`; the first top-level tool start of a model call emits
+`assistant.message` with `toolRequests`, then `tool.execution_start`/`complete`; model
+output after settled tools starts a new `assistant.turn_start`; per-turn usage becomes
+ephemeral `assistant.usage`; `complete` emits the final `assistant.message`,
+`assistant.turn_end`, `session.error` for failed turns, then ephemeral `assistant.idle`
+and `session.idle` (`aborted` for cancelled turns). The bridge re-subscribes after each
+`complete`, because the process event bus releases a channel when a turn completes.
+`session.sendAndWait` registers a waiter before the enqueue-only send and resolves at the
+first settled turn that has an assistant turn after the delivered user turn (buffered
+messages match by stored content), returning `{ response, aborted?, completionEventId }`.
+`responseSchema` is not enforced. Only the first of parallel tool starts is listed in
+`toolRequests`.
+
+### joinSession tools, commands and hooks
+
+The host records the `tools` (with handlers), `commands` and `hooks` flag an extension sends in
+`session.resume`. When canvas extensions are on, building a turn context that includes the
+fixed canvas extension tools starts the conversation's extensions, as the CLI starts them
+with a session (`registry.sessionRegistrations`, waiting at most 15 s per extension; slower
+ones keep starting and join a later turn). `llm-tools/extension-session-tools.ts` turns their
+tools into that turn's LLM tools for every provider; a name another tool already uses is
+skipped and logged, never overridden. Calls follow the CLI protocol: the host publishes
+`external_tool.requested`, the extension answers `session.tools.handlePendingToolCall`, then
+`external_tool.completed`; turn cancellation aborts the call and the deadline is five minutes.
+Tool and command calls run outside the per-extension operation queue (`useHost`) while
+holding the runtime against idle expiry.
+
+A composer message that is exactly `/name args`, claimed by no meta-command or skill, goes to
+`POST /api/workspaces/:ws/canvas-extensions/commands/run`; the owning extension runs it
+(`command.execute` → `session.commands.handlePendingCommand` → `command.completed`) and the
+text never reaches the model. `{ handled: false }` (or a 404 from an older server) sends it
+as a normal message. Hooks are observational: the event bridge invokes `hooks.invoke` for
+`sessionStart` (after resume), `userPromptSubmitted`, `preToolUse`, `postToolUse`/
+`postToolUseFailure` and `agentStop`, but hook outputs cannot change CoC's prompt or tool
+decisions.
+
+`session-rpc.ts` (`SESSION_RPC_METHODS`) answers the read-only `session.*` methods public
+extensions call, from the conversation record and the registry: `model.getCurrent`/`list`
+(the conversation's model only), `metadata.snapshot`/`isProcessing`, `usage.getMetrics`
+(cumulative tokens; costs 0), `canvas.list`/`listOpen` (running runtimes of the owner only:
+listing never starts an extension), `extensions.list` (installed and generated, `running` or
+`dormant`), `mcp.listConfigured`, `mode.get` (`plan`, `autopilot`/`sentinel` → `autopilot`,
+otherwise `interactive`), `name.get`, `workspaces.getWorkspace`, and empty `skills.list`,
+`agent.list`, `agent.getCurrent` and `plan.read`. Results validate against the SDK's
+`api.schema.json`.
+
+`test/server/canvas-extensions/copilot-conformance.test.ts` compares CoC with a recording
+of the conformance probe (`test/fixtures/canvas-extensions/conformance-probe/`) under the
+pinned Copilot CLI (`copilot-cli-conformance.json`, re-recorded with
+`COC_CANVAS_COPILOT_RUNTIME=1 COC_COPILOT_CONFORMANCE_RECORD=1`), runs CoC's side through the
+production registry, validates events and RPC results against the SDK schemas, and keeps an explicit, shrinking
+`EXPECTED_GAPS` list.
 
 ### Extension tools
 
@@ -355,8 +437,10 @@ or opening the system browser. The SPA retires that guest and reopens the saved 
 through main's existing server endpoint, attaching a fresh guest to the server-confirmed
 source. One automatic handoff per mount is allowed; unchanged origins and failures show
 Retry. Guest targets never expand the exact-origin gate.
-External HTTP(S) links use the system browser; permissions, downloads and popup windows
-are denied. Owner reload/destruction, attachment expiry and host disposal revoke guests.
+External HTTP(S) links use the system browser and popup windows are denied. As in the
+Copilot app, live guests get clipboard writes, fullscreen and pointer lock
+(`isExtensionCanvasPermissionGranted`); every other permission, and every permission for
+non-guest contents, is denied. Guest downloads open a save dialog; others are cancelled. Owner reload/destruction, attachment expiry and host disposal revoke guests.
 
 Guest Ctrl+F/Cmd+F routes in main to the owning window's `find-bar-host.ts` bar,
 which searches the active WebContents with Chromium `findInPage`. Guests receive

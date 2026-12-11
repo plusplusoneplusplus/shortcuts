@@ -58,6 +58,7 @@ import { buildGitContextMenuItems } from './repoGitTab/gitContextMenuModel';
 import { RepoGitListPane } from './repoGitTab/RepoGitListPane';
 import { RepoGitDetailPane } from './repoGitTab/RepoGitDetailPane';
 import { useDirtyDetailGuard } from './repoGitTab/useDirtyDetailGuard';
+import { clearGitAddressData, setGitAddressData } from '../repo-detail/unified-right-panel/gitAddressSuggestions';
 import { RepoGitOverlays } from './repoGitTab/RepoGitOverlays';
 import type { GitContextMenuState, PersistedGitView, RightPanelView, SkillMenuContext } from './repoGitTab/types';
 import { viewIdentity } from './repoGitTab/selectionModel';
@@ -209,6 +210,21 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
     const data = useRepoGitData({ workspaceId, selection: dataSelectionBridge, onInitialLoad });
     // Keep a displayed tab current: re-run the same full refresh every 5 minutes.
     useGitAutoRefresh({ workspaceId, refreshAll: data.refreshAll, active });
+
+    // A panel-hosted detail feeds its `coc://git` page's address suggestions.
+    const branchRange = data.branchRangeData;
+    const addressData = useMemo(() => ({
+        commits: data.commits,
+        branchRange: branchRange
+            ? { commitCount: branchRange.commitCount, baseRef: branchRange.baseRef, branchName: branchRange.branchName }
+            : null,
+    }), [data.commits, branchRange]);
+    const publishesAddressData = !!onViewChange;
+    useEffect(() => {
+        if (!publishesAddressData) return;
+        setGitAddressData(workspaceId, addressData);
+        return () => clearGitAddressData(workspaceId, addressData);
+    }, [publishesAddressData, workspaceId, addressData]);
 
     const rawSelection = useRepoGitSelection({
         workspaceId,

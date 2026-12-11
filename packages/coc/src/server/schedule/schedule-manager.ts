@@ -27,10 +27,16 @@ import { parseCron, nextCronTime, slugifyName } from '@plusplusoneplusplus/coc-c
 import { BackgroundScheduler } from './background-scheduler';
 
 const SCHEDULE_JOB_PREFIX = 'schedule:';
-import { scheduleRuntimeKey } from './schedule-runtime-key';
+import { scheduleRuntimeKey, type ScheduleRuntimeKey } from './schedule-runtime-key';
 import { ScheduleRunHistory } from './schedule-run-history';
 import { RepoScheduleWatcher } from './repo-schedule-watcher';
 import { ScheduleExecutor } from './schedule-executor';
+import {
+    FireRateLimiter,
+    MAX_PENDING_FIRES,
+    createApiToken,
+    type ScheduleFire,
+} from './schedule-fire';
 import { normalizeChatMode } from '../tasks/task-types';
 import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 import type {
@@ -40,7 +46,21 @@ import type {
 } from './schedule-manager-types';
 
 type ScheduleMutableFields = Pick<ScheduleEntry, 'name' | 'target' | 'cron' | 'params' | 'onFailure' | 'status' | 'targetType' | 'outputFolder' | 'model' | 'mode' | 'provider'>;
-type ScheduleUpdates = Partial<ScheduleMutableFields>;
+/** `cron: null` removes the recurring trigger. */
+type ScheduleUpdates = Partial<Omit<ScheduleMutableFields, 'cron'>> & { cron?: string | null };
+
+/** Outcome of an API fire that was accepted. */
+export type ScheduleFireResult =
+    | { status: 'started'; run: ScheduleRunRecord }
+    | { status: 'queued'; position: number };
+
+/** Why a fire was refused; the REST layer maps each code to a status. */
+export class ScheduleFireError extends Error {
+    constructor(readonly code: 'not-found' | 'inactive' | 'rate-limited' | 'queue-full', message: string) {
+        super(message);
+        this.name = 'ScheduleFireError';
+    }
+}
 export interface RepoScheduleReloadResult {
     ok: boolean;
     loaded: number;
@@ -49,6 +69,14 @@ export interface RepoScheduleReloadResult {
 
 function normalizeScheduleMode(mode: unknown): ScheduleEntry['mode'] {
     return normalizeChatMode(mode);
+}
+
+/** Apply updates to an entry; `cron: null` deletes the recurring trigger. */
+function applyScheduleUpdates(entry: ScheduleEntry, updates: ScheduleUpdates): void {
+    const { cron, ...rest } = updates;
+    Object.assign(entry, rest);
+    if (cron === null) delete entry.cron;
+    else if (cron !== undefined) entry.cron = cron;
 }
 
 function normalizeScheduleUpdates(updates: ScheduleUpdates): ScheduleUpdates {
@@ -87,6 +115,9 @@ export class ScheduleManager extends EventEmitter {
     private readonly persistence: ScheduleYamlPersistence;
     private readonly overrideStore: RepoScheduleOverrideStore | null;
     private readonly repoReloadQueues = new Map<string, Promise<RepoScheduleReloadResult>>();
+    private readonly fireLimiter = new FireRateLimiter();
+    // Fires waiting for the schedule's current run to finish, oldest first.
+    private readonly pendingFires = new Map<ScheduleRuntimeKey, ScheduleFire[]>();
     private disposed = false;
 
     constructor(
@@ -170,7 +201,7 @@ export class ScheduleManager extends EventEmitter {
      * Create a new schedule.
      */
     async addSchedule(repoId: string, entry: Omit<ScheduleEntry, 'id' | 'createdAt'>): Promise<ScheduleEntry> {
-        parseCron(entry.cron);
+        if (entry.cron) parseCron(entry.cron);
 
         const schedule: ScheduleEntry = {
             ...entry,
@@ -204,7 +235,7 @@ export class ScheduleManager extends EventEmitter {
      * Used for server-managed schedules whose IDs must survive restart.
      */
     async setSchedule(repoId: string, entry: ScheduleEntry): Promise<ScheduleEntry> {
-        parseCron(entry.cron);
+        if (entry.cron) parseCron(entry.cron);
 
         const existing = this.schedules.get(repoId)?.get(entry.id);
         const schedule: ScheduleEntry = {
@@ -252,7 +283,8 @@ export class ScheduleManager extends EventEmitter {
             // Apply non-status field updates and write back to YAML
             const { status: _status, ...fieldUpdates } = normalizedUpdates;
             if (Object.keys(fieldUpdates).length > 0) {
-                Object.assign(repoSchedule, fieldUpdates);
+                if (fieldUpdates.cron) parseCron(fieldUpdates.cron);
+                applyScheduleUpdates(repoSchedule, fieldUpdates);
                 const rootPath = this.workspacePaths.get(repoId);
                 if (!rootPath) {
                     throw new Error(`No workspace path registered for repo ${repoId}`);
@@ -284,7 +316,7 @@ export class ScheduleManager extends EventEmitter {
             parseCron(normalizedUpdates.cron);
         }
 
-        Object.assign(schedule, normalizedUpdates);
+        applyScheduleUpdates(schedule, normalizedUpdates);
 
         // Reschedule timer if needed
         this.jobs.cancel(this.jobId(repoId, scheduleId));
@@ -316,6 +348,7 @@ export class ScheduleManager extends EventEmitter {
         if (!map || !map.has(scheduleId)) return false;
 
         this.jobs.cancel(this.jobId(repoId, scheduleId));
+        this.forgetFires(repoId, scheduleId);
         map.delete(scheduleId);
         this.history.delete(repoId, scheduleId);
 
@@ -375,6 +408,8 @@ export class ScheduleManager extends EventEmitter {
 
         // Unregister from in-memory map and cancel timer
         this.jobs.cancel(this.jobId(repoId, scheduleId));
+        this.forgetFires(repoId, scheduleId);
+        this.overrideStore?.remove(repoId, scheduleId);
         this.history.delete(repoId, scheduleId);
         await this.reloadRepoSchedules(repoId);
 
@@ -388,13 +423,58 @@ export class ScheduleManager extends EventEmitter {
     }
 
     /**
-     * Trigger a schedule run immediately.
+     * Run a schedule now, by hand, and resolve when the run finishes.
+     * `text` is optional run-specific context, passed as untrusted data.
      */
-    async triggerRun(repoId: string, scheduleId: string): Promise<ScheduleRunRecord> {
+    async triggerRun(repoId: string, scheduleId: string, text?: string): Promise<ScheduleRunRecord> {
         const schedule = this.getSchedule(repoId, scheduleId);
         if (!schedule) throw new Error('Schedule not found');
 
-        return this.executor.executeRun(repoId, schedule);
+        return this.executor.executeRun(repoId, schedule, { trigger: 'manual', text });
+    }
+
+    /**
+     * Fire a schedule from its API trigger. The caller has already checked
+     * the token. Starts a run, or queues the fire behind the running one.
+     */
+    async fire(repoId: string, scheduleId: string, text?: string): Promise<ScheduleFireResult> {
+        const schedule = this.getSchedule(repoId, scheduleId);
+        if (!schedule?.api) throw new ScheduleFireError('not-found', 'Schedule not found');
+        if (schedule.status !== 'active') {
+            throw new ScheduleFireError('inactive', `Schedule is ${schedule.status}`);
+        }
+        const key = scheduleRuntimeKey(repoId, scheduleId);
+        const pending = this.pendingFires.get(key) ?? [];
+        if (this.executor.isRunning(scheduleId, repoId) && pending.length >= MAX_PENDING_FIRES) {
+            throw new ScheduleFireError('queue-full', 'Too many fires are already waiting for this schedule');
+        }
+        if (!this.fireLimiter.tryAcquire(key)) {
+            throw new ScheduleFireError('rate-limited', 'Fire rate limit reached for this schedule; try again later');
+        }
+
+        const fire: ScheduleFire = { trigger: 'api', text };
+        if (this.executor.isRunning(scheduleId, repoId)) {
+            pending.push(fire);
+            this.pendingFires.set(key, pending);
+            if (pending.length === 1) this.drainFiresWhenIdle(repoId, scheduleId);
+            return { status: 'queued', position: pending.length };
+        }
+        return { status: 'started', run: await this.startFire(repoId, schedule, fire) };
+    }
+
+    /**
+     * Turn on the API trigger, or rotate its token. Returns the new token,
+     * which is never stored or shown again.
+     */
+    async createApiToken(repoId: string, scheduleId: string): Promise<string> {
+        const { token, api } = createApiToken();
+        await this.setApiTrigger(repoId, scheduleId, api);
+        return token;
+    }
+
+    /** Turn off the API trigger. */
+    async deleteApiToken(repoId: string, scheduleId: string): Promise<void> {
+        await this.setApiTrigger(repoId, scheduleId, undefined);
     }
 
     /**
@@ -427,6 +507,7 @@ export class ScheduleManager extends EventEmitter {
      */
     dispose(): void {
         this.disposed = true;
+        this.pendingFires.clear();
         this.jobs.cancelPrefix(SCHEDULE_JOB_PREFIX);
         this.watcher.dispose();
         this.removeAllListeners();
@@ -509,6 +590,8 @@ export class ScheduleManager extends EventEmitter {
         }
 
         await this.writeRepoScheduleYaml(rootPath, finalSlug, entry, repoId);
+        // The API token stays machine-local: it moves to the repo schedule's override.
+        if (entry.api) this.overrideStore?.setApi(repoId, `repo:${finalSlug}`, entry.api);
 
         // Remove from user schedules
         this.jobs.cancel(this.jobId(repoId, entry.id));
@@ -559,6 +642,8 @@ export class ScheduleManager extends EventEmitter {
             outputFolder: entry.outputFolder,
             model: entry.model,
             mode: entry.mode,
+            provider: entry.provider,
+            api: entry.api,
         });
 
         // Delete the YAML file from .github/schedules/
@@ -577,6 +662,7 @@ export class ScheduleManager extends EventEmitter {
 
         // Cancel timer for old repo schedule and reload
         this.jobs.cancel(this.jobId(repoId, entry.id));
+        this.overrideStore?.remove(repoId, entry.id);
         await this.reloadRepoSchedules(repoId);
 
         return newEntry;
@@ -587,7 +673,7 @@ export class ScheduleManager extends EventEmitter {
     // ========================================================================
 
     private scheduleNextRun(repoId: string, schedule: ScheduleEntry): void {
-        if (this.disposed) return;
+        if (this.disposed || !schedule.cron) return;
 
         const next = nextCronTime(schedule.cron);
         if (!next) return;
@@ -623,7 +709,7 @@ export class ScheduleManager extends EventEmitter {
                 return;
             }
 
-            this.executor.executeRun(repoId, current).finally(() => {
+            this.executor.executeRun(repoId, current, { trigger: 'cron' }).finally(() => {
                 // Schedule next run after completion (success or failure)
                 const latest = this.getSchedule(repoId, schedule.id);
                 if (latest && latest.status === 'active') {
@@ -631,6 +717,62 @@ export class ScheduleManager extends EventEmitter {
                 }
             });
         } });
+    }
+
+    private async startFire(repoId: string, schedule: ScheduleEntry, fire: ScheduleFire): Promise<ScheduleRunRecord> {
+        return (await this.executor.startRun(repoId, schedule, fire)).run;
+    }
+
+    /** Start the oldest waiting fire once the schedule's current run ends. */
+    private drainFiresWhenIdle(repoId: string, scheduleId: string): void {
+        void this.executor.whenIdle(scheduleId, repoId).then(async () => {
+            const key = scheduleRuntimeKey(repoId, scheduleId);
+            const pending = this.pendingFires.get(key);
+            if (!pending?.length || this.disposed) return;
+            const schedule = this.getSchedule(repoId, scheduleId);
+            if (!schedule?.api || schedule.status !== 'active') {
+                this.pendingFires.delete(key);
+                return;
+            }
+            if (!this.executor.isRunning(scheduleId, repoId)) {
+                const next = pending.shift()!;
+                if (pending.length === 0) this.pendingFires.delete(key);
+                try {
+                    await this.startFire(repoId, schedule, next);
+                } catch (err) {
+                    getServerLogger().warn({ err, repoId, scheduleId }, 'ScheduleManager: failed to start a queued fire');
+                    this.pendingFires.delete(key);
+                    return;
+                }
+            }
+            if (this.pendingFires.get(key)?.length) this.drainFiresWhenIdle(repoId, scheduleId);
+        });
+    }
+
+    private forgetFires(repoId: string, scheduleId: string): void {
+        const key = scheduleRuntimeKey(repoId, scheduleId);
+        this.pendingFires.delete(key);
+        this.fireLimiter.forget(key);
+    }
+
+    private async setApiTrigger(repoId: string, scheduleId: string, api: ScheduleEntry['api']): Promise<void> {
+        const repoSchedule = this.repoSchedules.get(repoId)?.get(scheduleId);
+        const schedule = repoSchedule ?? this.schedules.get(repoId)?.get(scheduleId);
+        if (!schedule) throw new Error('Schedule not found');
+
+        if (api) schedule.api = api;
+        else delete schedule.api;
+        if (!api) this.pendingFires.delete(scheduleRuntimeKey(repoId, scheduleId));
+
+        if (repoSchedule) this.overrideStore?.setApi(repoId, scheduleId, api);
+        else await this.persist(repoId);
+
+        this.emit('change', {
+            type: 'schedule-updated',
+            repoId,
+            scheduleId,
+            schedule,
+        } as ScheduleChangeEvent);
     }
 
     /** Job id per (repo, schedule): repo schedules share ids across workspaces. */

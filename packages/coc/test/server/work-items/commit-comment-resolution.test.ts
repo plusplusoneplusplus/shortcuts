@@ -12,12 +12,13 @@ import * as os from 'os';
 import * as path from 'path';
 import { DiffCommentsManager } from '../../../src/server/tasks/comments/diff-comments-manager';
 import type { DiffCommentContext, DiffComment } from '@plusplusoneplusplus/forge';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import {
     executeWorkItem,
     handleWorkItemTaskComplete,
 } from '../../../src/server/work-items/work-item-executor';
 import type { WorkItem, WorkItemExecution } from '../../../src/server/work-items/types';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 // ============================================================================
 // Helpers
@@ -143,10 +144,10 @@ describe('DiffCommentsManager.getCommentTotals — extended format', () => {
 // ============================================================================
 
 describe('executeWorkItem — autoReExecuted flag', () => {
-    let store: FileWorkItemStore;
+    let store: SqliteWorkItemStore;
 
     beforeEach(() => {
-        store = new FileWorkItemStore({ dataDir: tmpDir });
+        store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
     });
 
     it('records autoReExecuted on execution when option is set', async () => {
@@ -185,10 +186,10 @@ describe('executeWorkItem — autoReExecuted flag', () => {
 // ============================================================================
 
 describe('WorkItem type — autoResolveAndReExecute', () => {
-    let store: FileWorkItemStore;
+    let store: SqliteWorkItemStore;
 
     beforeEach(() => {
-        store = new FileWorkItemStore({ dataDir: tmpDir });
+        store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
     });
 
     it('stores and retrieves autoResolveAndReExecute flag', async () => {
@@ -228,10 +229,10 @@ describe('WorkItem type — autoResolveAndReExecute', () => {
 // ============================================================================
 
 describe('autoExecute triggers re-execution after comment resolution', () => {
-    let store: FileWorkItemStore;
+    let store: SqliteWorkItemStore;
 
     beforeEach(() => {
-        store = new FileWorkItemStore({ dataDir: tmpDir });
+        store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
     });
 
     it('stores and retrieves autoExecute flag', async () => {

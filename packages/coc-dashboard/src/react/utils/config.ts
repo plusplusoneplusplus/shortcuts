@@ -31,8 +31,6 @@ interface DashboardConfig {
     pullRequestsAutoClassifyTeamEnabled?: boolean;
     serversEnabled?: boolean;
     ralphEnabled?: boolean;
-    forEachEnabled?: boolean;
-    mapReduceEnabled?: boolean;
     sentinelEnabled?: boolean;
     dangerousCommandGuardEnabled?: boolean;
     vimNavigationEnabled?: boolean;
@@ -485,14 +483,6 @@ export function isRalphEnabled(): boolean {
 
 export function isRalphMultiAgentGrillEnabled(): boolean {
     return getConfig().ralphMultiAgentGrillEnabled === true;
-}
-
-export function isForEachEnabled(): boolean {
-    return getConfig().forEachEnabled === true;
-}
-
-export function isMapReduceEnabled(): boolean {
-    return getConfig().mapReduceEnabled === true;
 }
 
 export function isSentinelEnabled(): boolean {

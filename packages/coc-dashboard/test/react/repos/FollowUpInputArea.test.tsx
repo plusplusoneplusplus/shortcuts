@@ -12,7 +12,7 @@ import userEvent from '@testing-library/user-event';
 import React, { createRef } from 'react';
 
 // Hoist a call tracker so the mock factory can reference it before imports
-const { tracker, mockRefrains, refrainOrigins, mockBrowserEnabled, mockPatchMetadata, mockRalphEnabled, mockForEachEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig, mockGetSentinelTodos } = vi.hoisted(() => ({
+const { tracker, mockRefrains, refrainOrigins, mockBrowserEnabled, mockPatchMetadata, mockRalphEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig, mockGetSentinelTodos } = vi.hoisted(() => ({
     mockRefrains: vi.fn(), refrainOrigins: [] as string[],
     mockBrowserEnabled: { value: false },
     mockPatchMetadata: vi.fn(),
@@ -22,7 +22,6 @@ const { tracker, mockRefrains, refrainOrigins, mockBrowserEnabled, mockPatchMeta
         onChange: undefined as undefined | ((val: string, cursorPos: number) => void),
     },
     mockRalphEnabled: { value: false },
-    mockForEachEnabled: { value: false },
     mockSessionContextAttachmentsEnabled: { value: false },
     mockGetLlmToolsConfig: vi.fn(),
     mockGetSentinelTodos: vi.fn(),
@@ -57,7 +56,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => mockRalphEnabled.value,
-    isForEachEnabled: () => mockForEachEnabled.value,
     isSessionContextAttachmentsEnabled: () => mockSessionContextAttachmentsEnabled.value,
     getPrewarmDebounceMs: () => 500,
     getWarmClientTtlMs: () => 300000,
@@ -119,7 +117,6 @@ beforeEach(() => {
     tracker.domValue = '';
     tracker.onChange = undefined;
     mockRalphEnabled.value = false;
-    mockForEachEnabled.value = false;
     mockSessionContextAttachmentsEnabled.value = false;
     mockGetSentinelTodos.mockReset();
     mockRefrains.mockReset().mockResolvedValue({ jobs: [{ id: 'j1', instructions: 'Saved instructions.\nKeep formatting.' }] });

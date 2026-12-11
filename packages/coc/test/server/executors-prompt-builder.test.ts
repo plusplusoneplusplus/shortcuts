@@ -79,7 +79,6 @@ vi.mock('../../src/server/llm-tools/suggest-follow-ups-tool', () => ({
 }));
 
 import {
-    buildForEachGenerationSystemMessage,
     buildSourceLocationMarkdownLinkSystemMessage,
     SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE,
     appendAutoFolderBlock,
@@ -133,25 +132,6 @@ describe('buildSourceLocationMarkdownLinkSystemMessage', () => {
 
     it.each(['codex', undefined] as const)('omits source-location instructions for %s', (provider) => {
         expect(buildSourceLocationMarkdownLinkSystemMessage(provider)).toBeUndefined();
-    });
-});
-
-describe('buildForEachGenerationSystemMessage', () => {
-    it('describes a visible For Each generation chat with readable output and Advanced JSON', () => {
-        const result = buildForEachGenerationSystemMessage({
-            kind: 'generation',
-            workspaceId: 'ws-1',
-            generationId: 'for-each-gen-1',
-            childMode: 'ask',
-            originalRequest: 'Split this work into tasks',
-            status: 'draft',
-        });
-
-        expect(result?.mode).toBe('append');
-        expect(result?.content).toContain('visible CoC For Each item-plan generation chat');
-        expect(result?.content).toContain('Advanced JSON');
-        expect(result?.content).toContain('Child chat mode for proposed items: ask');
-        expect(result?.content).toContain('do not start child chats');
     });
 });
 

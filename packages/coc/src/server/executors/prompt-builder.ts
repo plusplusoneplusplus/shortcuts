@@ -52,7 +52,7 @@ import { createQueryPullRequestTool, type QueryPullRequestToolDeps } from '../ll
 import { ChatPadStore } from '../pad/pad-store';
 import { createPadSetTool } from '../llm-tools/pad-tools';
 import { tagBlock, tagGuidanceSuffix } from './prompt-tags';
-import type { ChatMode, ChatPayload, ChatProvider, DreamRunPayload, ForEachGenerationContext, MapReduceGenerationContext, PrClassificationPayload, RunScriptPayload } from '../tasks/task-types';
+import type { ChatMode, ChatPayload, ChatProvider, DreamRunPayload, PrClassificationPayload, RunScriptPayload } from '../tasks/task-types';
 import {
     hasCommitChatContext,
     hasPullRequestChatContext,
@@ -93,58 +93,6 @@ export function buildSourceLocationMarkdownLinkSystemMessage(
     return provider === 'copilot' || provider === 'claude'
         ? { mode: 'append' as const, content: SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE }
         : undefined;
-}
-
-export function buildForEachGenerationSystemMessage(
-    context: ForEachGenerationContext | null | undefined,
-): SystemMessageConfig | undefined {
-    if (!context) return undefined;
-    const content = `\
-You are running a visible CoC For Each item-plan generation chat.
-
-The user is iteratively designing a For Each parent run. Generate or refine a proposed item plan only; do not start child chats, enqueue tasks, approve runs, or execute the items.
-
-Generation metadata:
-- Workspace ID: ${context.workspaceId}
-- Generation ID: ${context.generationId}
-- Child chat mode for proposed items: ${context.childMode}
-- Current approval status: ${context.status}
-
-Response requirements:
-- Start with a concise human-readable summary of the proposed plan.
-- Include item count, child mode, shared instructions if any are implied, item titles, prompts, and dependencies.
-- Include an "Advanced JSON" section containing a single fenced json object with an "items" array.
-- Every item must have a stable filesystem-safe id, required title and prompt, valid dependsOn item ids, and status "pending".
-- If a follow-up asks for a refinement, return the complete latest proposed plan, not a patch.
-- If the request cannot be converted into a valid item plan, say so explicitly and do not invent child execution results.`;
-    return { mode: 'append' as const, content };
-}
-
-export function buildMapReduceGenerationSystemMessage(
-    context: MapReduceGenerationContext | null | undefined,
-): SystemMessageConfig | undefined {
-    if (!context) return undefined;
-    const content = `\
-You are running a visible CoC Map Reduce plan-generation chat.
-
-The user is iteratively designing a Map Reduce parent run. Generate or refine a proposed map plan and reduce instructions only; do not start child chats, enqueue tasks, approve runs, or execute the map or reduce steps.
-
-Generation metadata:
-- Workspace ID: ${context.workspaceId}
-- Generation ID: ${context.generationId}
-- Child chat mode for proposed map/reduce child chats: ${context.childMode}
-- Current approval status: ${context.status}
-
-Response requirements:
-- Start with a concise human-readable summary of the proposed map/reduce plan.
-- Include item count, child mode, max parallelism, shared instructions if any are implied, reduce instructions, map item titles, prompts, and dependencies.
-- Include an "Advanced JSON" section containing a single fenced json object with "maxParallel", "reduceInstructions", and an "items" array.
-- Every map item must have a stable filesystem-safe id, required title and prompt, valid dependsOn item ids, and status "pending".
-- maxParallel must be a positive integer; use 3 unless the user explicitly requests another concurrency cap.
-- reduceInstructions must explain how the reduce child chat should aggregate every completed map item output into one final result.
-- If a follow-up asks for a refinement, return the complete latest proposed plan, not a patch.
-- If the request cannot be converted into a valid Map Reduce plan, say so explicitly and do not invent child execution results.`;
-    return { mode: 'append' as const, content };
 }
 
 /**
@@ -668,12 +616,12 @@ export function buildCanvasToolsAddon(
         return { tools: [], suffix: '' };
     }
 
-    const { write, read, readCanvas } = createCanvasTools({ dataDir, workspaceId, processId, processStore: store });
+    const { write, read, readCanvas, saveFile } = createCanvasTools({ dataDir, workspaceId, processId, processStore: store });
 
     // No prose suffix — the tool descriptions carry their own guidance.
     const suffix = '';
 
-    return { tools: [write, read, readCanvas], suffix };
+    return { tools: [write, saveFile, read, readCanvas], suffix };
 }
 
 // ============================================================================

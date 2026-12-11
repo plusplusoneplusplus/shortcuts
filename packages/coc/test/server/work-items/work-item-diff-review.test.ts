@@ -6,10 +6,11 @@ import * as path from 'path';
 import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let server: http.Server;
 let baseUrl: string;
 
@@ -83,7 +84,7 @@ async function createAiDoneItem(planContent = '# Original plan'): Promise<string
 
 beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-diff-'));
-    store = new FileWorkItemStore({ dataDir: tmpDir });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
     server = makeServer();
     await startServer();
 });

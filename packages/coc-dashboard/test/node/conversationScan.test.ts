@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
     scanTurnsForCreatedFiles,
     scanTurnsForPlanCanvas,
+    scanTurnForArtifacts,
+    scanTurnsForArtifacts,
+    bareCocToolName,
     PINNED_EXTENSIONS,
 } from '../../src/react/utils/conversationScan';
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
@@ -996,5 +999,102 @@ describe('scanTurnsForPlanCanvas', () => {
             ),
         ];
         expect(scanTurnsForPlanCanvas(turns)?.canvasId).toBe('plan-ddd444');
+    });
+});
+
+// ============================================================================
+// scanTurnForArtifacts / scanTurnsForArtifacts
+// ============================================================================
+
+function artifactTurn(calls: Array<{ name: string; args?: Record<string, unknown>; result: unknown }>): ClientConversationTurn {
+    return {
+        role: 'assistant',
+        content: '',
+        timeline: calls.map((call, i) => ({
+            type: 'tool-complete' as const,
+            timestamp: '',
+            toolCall: {
+                id: `a${i}`, toolName: call.name, args: call.args ?? {}, status: 'completed' as const,
+                result: typeof call.result === 'string' ? call.result : JSON.stringify(call.result),
+            },
+        })),
+    };
+}
+
+describe('bareCocToolName', () => {
+    it('strips the MCP bridge prefixes providers add', () => {
+        expect(bareCocToolName('mcp__coc_llm_tools__write_artifact')).toBe('write_artifact');
+        expect(bareCocToolName('coc_llm_tools-save_artifact_file')).toBe('save_artifact_file');
+        expect(bareCocToolName('write_artifact')).toBe('write_artifact');
+    });
+});
+
+describe('scanTurnForArtifacts', () => {
+    it('collects successful writes from both writer tools, including bridged names', () => {
+        const turn = artifactTurn([
+            { name: 'write_artifact', args: { title: 'Plan', content: '#' }, result: { success: true, artifactId: 'plan-1', title: 'Plan', kind: 'markdown', revision: 1 } },
+            { name: 'mcp__coc_llm_tools__save_artifact_file', args: { sourcePath: '/tmp/a.png' }, result: { success: true, artifactId: 'shot-1', title: 'a.png', kind: 'image', revision: 1, embed: 'artifact://shot-1' } },
+            { name: 'coc_llm_tools-write_artifact', result: { success: true, artifactId: 'page-1', title: 'Page', kind: 'html', revision: 2 } },
+        ]);
+        expect(scanTurnForArtifacts(turn)).toEqual([
+            { artifactId: 'plan-1', title: 'Plan', kind: 'markdown', revision: 1 },
+            { artifactId: 'shot-1', title: 'a.png', kind: 'image', revision: 1 },
+            { artifactId: 'page-1', title: 'Page', kind: 'html', revision: 2 },
+        ]);
+    });
+
+    it('skips failures, unparseable results, other tools and Canvas reads', () => {
+        const turn = artifactTurn([
+            { name: 'write_artifact', result: { success: false, error: 'Revision conflict' } },
+            { name: 'write_artifact', result: 'not json' },
+            { name: 'read_artifact', result: { success: true, artifactId: 'x-1', title: 'X' } },
+            { name: 'kusto_query', result: { success: true, canvasId: 'q-1' } },
+        ]);
+        expect(scanTurnForArtifacts(turn)).toEqual([]);
+    });
+
+    it('falls back to args for title and kind, then to the id', () => {
+        const turn = artifactTurn([
+            { name: 'write_artifact', args: { title: 'Notes', kind: 'code' }, result: { success: true, artifactId: 'n-1', revision: 1 } },
+            { name: 'write_artifact', result: { success: true, artifactId: 'bare-1', revision: 3 } },
+        ]);
+        expect(scanTurnForArtifacts(turn)).toEqual([
+            { artifactId: 'n-1', title: 'Notes', kind: 'code', revision: 1 },
+            { artifactId: 'bare-1', title: 'bare-1', kind: '', revision: 3 },
+        ]);
+    });
+
+    it('reads historical turns that only have toolCalls', () => {
+        const turn: ClientConversationTurn = {
+            role: 'assistant', content: '', timeline: [],
+            toolCalls: [{ id: 't', toolName: 'write_artifact', args: {}, status: 'completed', result: JSON.stringify({ success: true, artifactId: 'h-1', title: 'Old', kind: 'markdown', revision: 1 }) }],
+        };
+        expect(scanTurnForArtifacts(turn).map(ref => ref.artifactId)).toEqual(['h-1']);
+    });
+});
+
+describe('scanTurnsForArtifacts', () => {
+    it('lists each artifact once in first-write order with its latest revision', () => {
+        const turns = [
+            artifactTurn([{ name: 'write_artifact', result: { success: true, artifactId: 'a-1', title: 'A', kind: 'markdown', revision: 1 } }]),
+            artifactTurn([{ name: 'write_artifact', result: { success: true, artifactId: 'b-1', title: 'B', kind: 'svg', revision: 1 } }]),
+            // An older-transcript update that names neither title nor kind keeps what the create said.
+            artifactTurn([{ name: 'write_artifact', result: { success: true, artifactId: 'a-1', revision: 4 } }]),
+        ];
+        expect(scanTurnsForArtifacts(turns)).toEqual([
+            { artifactId: 'a-1', title: 'A', kind: 'markdown', revision: 4 },
+            { artifactId: 'b-1', title: 'B', kind: 'svg', revision: 1 },
+        ]);
+    });
+
+    it('returns nothing for a chat without artifact writes', () => {
+        expect(scanTurnsForArtifacts([{ role: 'user', content: 'hi', timeline: [] }])).toEqual([]);
+    });
+});
+
+describe('scanTurnsForPlanCanvas with bridged tool names', () => {
+    it('detects a plan written through the MCP bridge', () => {
+        const turn = artifactTurn([{ name: 'mcp__coc_llm_tools__write_artifact', args: { purpose: 'plan', title: 'Rollout' }, result: { success: true, artifactId: 'rollout-1', revision: 1 } }]);
+        expect(scanTurnsForPlanCanvas([turn])).toEqual({ canvasId: 'rollout-1', title: 'Rollout' });
     });
 });

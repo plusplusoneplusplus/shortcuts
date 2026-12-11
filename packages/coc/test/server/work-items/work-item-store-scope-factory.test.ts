@@ -13,10 +13,11 @@ import * as os from 'os';
 import * as path from 'path';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import {
-    FileWorkItemStore,
+    SqliteWorkItemStore,
     createWorkItemStore,
 } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 // ============================================================================
 // Helpers
@@ -65,12 +66,12 @@ describe('createWorkItemStore factory', () => {
             ]);
 
             // Write an item directly under the canonical origin directory.
-            const canonicalStore = new FileWorkItemStore({ dataDir: tmpDir });
+            const canonicalStore = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             const item = makeWorkItem({ id: 'item-uuid-1', repoId: 'gh_o_r' });
             await canonicalStore.addWorkItem(item);
 
             // The factory-built store should resolve ws-x → gh_o_r and find the item.
-            const store = createWorkItemStore({ dataDir: tmpDir, processStore });
+            const store = createWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir), processStore });
 
             const byId = await store.getWorkItem(item.id, 'ws-x');
             expect(byId).toBeDefined();
@@ -82,7 +83,7 @@ describe('createWorkItemStore factory', () => {
                 { id: 'ws-abc', remoteUrl: 'https://github.com/myorg/myrepo.git', rootPath: '/tmp/abc' } as WorkspaceInfo,
             ]);
 
-            const canonicalStore = new FileWorkItemStore({ dataDir: tmpDir });
+            const canonicalStore = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             const item = makeWorkItem({ id: 'item-uuid-2', repoId: 'gh_myorg_myrepo' });
             await canonicalStore.addWorkItem(item);
 
@@ -93,7 +94,7 @@ describe('createWorkItemStore factory', () => {
             expect(itemNumber).toBeGreaterThan(0);
 
             // The scoped store should find the item under gh_myorg_myrepo when queried via ws-abc.
-            const store = createWorkItemStore({ dataDir: tmpDir, processStore });
+            const store = createWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir), processStore });
             const { items } = await store.listWorkItems({ repoId: 'ws-abc' });
             const found = items.find(i => i.workItemNumber === itemNumber);
             expect(found).toBeDefined();
@@ -103,7 +104,7 @@ describe('createWorkItemStore factory', () => {
 
     describe('without processStore (identity scope)', () => {
         it('reads from repos/<repoId>/work-items verbatim', async () => {
-            const identityStore = createWorkItemStore({ dataDir: tmpDir });
+            const identityStore = createWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             const item = makeWorkItem({ id: 'item-uuid-id', repoId: 'gh_direct' });
             await identityStore.addWorkItem(item);
 
@@ -113,7 +114,7 @@ describe('createWorkItemStore factory', () => {
         });
 
         it('does NOT cross workspace boundaries', async () => {
-            const identityStore = createWorkItemStore({ dataDir: tmpDir });
+            const identityStore = createWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             const item = makeWorkItem({ id: 'item-no-cross', repoId: 'gh_direct' });
             await identityStore.addWorkItem(item);
 

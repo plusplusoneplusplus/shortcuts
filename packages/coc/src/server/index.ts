@@ -8,6 +8,7 @@ import { CanvasStore } from './canvas/canvas-store';
 import { createCanvasUpdateNotifier } from './canvas/canvas-update-notifier';
 import { deleteGeneratedCanvasRecords, loadCanvasExtensionInstances } from './canvas-extensions/instance-records';
 import { createCanvasExtensionCallbacks } from './canvas-extensions/conversation-callbacks';
+import { resolveOwnerCanvasExtensions } from './canvas-extensions/generated-packages';
 import * as http from 'http';
 import * as path from 'path';
 import * as os from 'os';
@@ -491,6 +492,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         listMcpServers: owner => listCanvasMcpServers({ store, dataDir, workspaceId: owner.workspaceId }),
         deleteGeneratedRecords: owner => { deleteGeneratedCanvasRecords(extensionCanvasStore, owner); },
         loadInstances: (owner, key) => loadCanvasExtensionInstances(extensionCanvasStore, owner, key),
+        listExtensions: owner => resolveOwnerCanvasExtensions({ ...owner, dataDir, store, config: runtimeConfigService.config }),
         config: () => runtimeConfigService.config, store, dataDir,
         log: message => getServerLogger().warn(message),
         send: (...args) => canvasExtensionCallbacks.send(...args),

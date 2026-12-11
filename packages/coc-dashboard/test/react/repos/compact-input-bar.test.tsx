@@ -17,14 +17,13 @@ import React, { createRef } from 'react';
 
 // ── Hoisted mocks ──────────────────────────────────────────────────────────
 
-const { tracker, mockQueueDispatch, mockAppState, mockFetch, mockAppDispatch, mockRalphEnabled, mockForEachEnabled } = vi.hoisted(() => ({
+const { tracker, mockQueueDispatch, mockAppState, mockFetch, mockAppDispatch, mockRalphEnabled } = vi.hoisted(() => ({
     tracker: { calls: [] as Array<[string, number?]>, domValue: '' },
     mockQueueDispatch: vi.fn(),
     mockAppState: { workspaces: [{ id: 'ws-1', rootPath: '/repo' }], onboardingProgress: { hasUsedChat: true } } as Record<string, any>,
     mockFetch: vi.fn(),
     mockAppDispatch: vi.fn(),
     mockRalphEnabled: { value: false },
-    mockForEachEnabled: { value: false },
 }));
 
 vi.mock('../../../src/react/shared/RichTextInput', async () => {
@@ -63,8 +62,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),
     isRalphEnabled: () => mockRalphEnabled.value,
-    isForEachEnabled: () => mockForEachEnabled.value,
-    isMapReduceEnabled: () => false,
     isSentinelEnabled: () => false,
     isCronEnabled: () => false,
     isCanvasEnabled: () => false,
@@ -154,7 +151,6 @@ beforeEach(() => {
     tracker.calls = [];
     tracker.domValue = '';
     mockRalphEnabled.value = false;
-    mockForEachEnabled.value = false;
     globalThis.fetch = mockFetch;
     Element.prototype.scrollIntoView = vi.fn();
 });
@@ -312,26 +308,6 @@ describe('FollowUpInputArea — stacked input card layout', () => {
         expect(screen.getByTestId('mode-pill-ask')).toBeTruthy();
         expect(screen.getByTestId('mode-pill-autopilot')).toBeTruthy();
         expect(screen.queryByTestId('mode-pill-plan')).toBeNull();
-    });
-
-    it('does not expose For Each in follow-up composers unless explicitly allowed', () => {
-        mockForEachEnabled.value = true;
-
-        render(<FollowUpInputArea {...makeFollowUpProps({ selectedMode: 'ask' })} />);
-
-        expect(screen.queryByTestId('mode-pill-for-each')).toBeNull();
-    });
-
-    it('exposes For Each in follow-up composers only when explicitly allowed and feature-enabled', () => {
-        mockForEachEnabled.value = true;
-
-        render(<FollowUpInputArea {...makeFollowUpProps({
-            selectedMode: 'for-each',
-            allowedModes: ['ask', 'for-each'],
-        })} />);
-
-        expect(screen.getByTestId('mode-pill-for-each')).toBeTruthy();
-        expect(screen.getByTestId('mode-pill-for-each').getAttribute('aria-checked')).toBe('true');
     });
 
     it('renders the bottom toolbar with attach + slash trigger buttons', () => {

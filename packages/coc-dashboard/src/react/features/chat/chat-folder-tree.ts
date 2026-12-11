@@ -116,7 +116,7 @@ export function buildFolderMemberCounts(
  * `"<type>:<groupId>" -> folderId` map from
  * `GET /api/workspaces/:ws/group-folders`. Because it is derived rather than
  * stored, a child enqueued after the move — a new Ralph iteration, a later
- * for-each item, a freshly delegated chat — lands inside the folder with no
+ * spawned chat, a freshly delegated chat — lands inside the folder with no
  * extra write (AC-05).
  */
 export interface GroupFolderIndex {
@@ -166,8 +166,8 @@ export function buildGroupFolderIndex(
  * Resolve the folder a list entry belongs to, or `null`.
  *
  * Two kinds of entry are filable. An individual chat row reads its own
- * `folderId` (from `task_group_members`); a group row — for-each, map-reduce,
- * ralph session, spawned tree — resolves through the group-folder index, which
+ * `folderId` (from `task_group_members`); a group row — ralph session,
+ * spawned tree — resolves through the group-folder index, which
  * is keyed on the group rather than on its children (AC-02).
  *
  * A group never splits across folders: for a chat nested inside a filed group,

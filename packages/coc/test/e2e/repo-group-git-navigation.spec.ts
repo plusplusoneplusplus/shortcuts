@@ -8,6 +8,9 @@
  *
  *   coc://git/member/<memberId>[/<sha>[/<file>]]
  *
+ * The address box shows a member by its name when that name is unique in the
+ * group (`coc://git/member/<name>/…`), and a typed id still opens it.
+ *
  * Everything here goes through the real rendered commit row, RepoGitTab and
  * the right panel's Git page — nothing is stubbed — so the click, the address
  * it writes and the view it leaves behind are all exercised together.
@@ -38,6 +41,10 @@ async function dismissOnboarding(serverUrl: string): Promise<void> {
     });
 }
 
+/** The members' workspace names; the Git address box shows these, not the ids. */
+const NAME_A = 'group-git-nav-repo-a';
+const NAME_B = 'group-git-nav-repo-b';
+
 /**
  * Two real git repos with distinct histories, registered as workspaces and
  * bundled into one group. Workspace IDs must be unique across server fixtures:
@@ -53,8 +60,8 @@ async function seedGroupWithTwoRepos(serverUrl: string, tmpDir: string) {
     execFileSync('git', ['add', 'src/index.ts'], { cwd: repoB, stdio: 'ignore' });
     execFileSync('git', ['commit', '-m', MEMBER_B_SUBJECT], { cwd: repoB, stdio: 'ignore' });
     const memberBHash = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoB, encoding: 'utf8' }).trim();
-    await seedWorkspace(serverUrl, memberA, 'group-git-nav-repo-a', repoA);
-    await seedWorkspace(serverUrl, memberB, 'group-git-nav-repo-b', repoB);
+    await seedWorkspace(serverUrl, memberA, NAME_A, repoA);
+    await seedWorkspace(serverUrl, memberB, NAME_B, repoB);
     await dismissOnboarding(serverUrl);
 
     const res = await request(`${serverUrl}/api/repo-groups`, {
@@ -129,7 +136,7 @@ test.describe('Project Git navigation', () => {
             await expect(page.getByTestId('repo-group-view')).toHaveAttribute('data-workspace', groupId);
             await expect(hostedMember(page)).toHaveAttribute('data-member', memberB);
             // …and the Git page address carries the member AND the commit.
-            await expect(gitAddress(page)).toHaveValue(new RegExp(`^coc://git/member/${memberB}/${shortHash}`));
+            await expect(gitAddress(page)).toHaveValue(new RegExp(`^coc://git/member/${NAME_B}/${shortHash}`));
         } finally {
             safeRmSync(tmpDir);
         }
@@ -150,7 +157,7 @@ test.describe('Project Git navigation', () => {
             await expect(page.getByTestId('file-diff-header')).toBeVisible({ timeout: 20_000 });
             await expect(page.getByTestId('repo-group-view')).toHaveAttribute('data-workspace', groupId);
             await expect(gitAddress(page)).toHaveValue(
-                new RegExp(`^coc://git/member/${memberB}/${shortHash}[^/]*/[^/]+$`),
+                new RegExp(`^coc://git/member/${NAME_B}/${shortHash}[^/]*/[^/]+$`),
             );
         } finally {
             safeRmSync(tmpDir);
@@ -166,16 +173,16 @@ test.describe('Project Git navigation', () => {
             await pickMember(page, memberA);
             const hashA = await openNewestCommit(page);
             const fileAddressA = await gitAddress(page).inputValue();
-            expect(fileAddressA).toContain(`coc://git/member/${memberA}/${hashA}`);
+            expect(fileAddressA).toContain(`coc://git/member/${NAME_A}/${hashA}`);
 
             await pickMember(page, memberB);
             const hashB = await openNewestCommit(page);
 
             // Back through B's file, commit overview and history, then A's file.
             await pageNavButton(page, 'Back').click();
-            await expect(gitAddress(page)).toHaveValue(new RegExp(`^coc://git/member/${memberB}/${hashB}[0-9a-f]*$`));
+            await expect(gitAddress(page)).toHaveValue(new RegExp(`^coc://git/member/${NAME_B}/${hashB}[0-9a-f]*$`));
             await pageNavButton(page, 'Back').click();
-            await expect(gitAddress(page)).toHaveValue(`coc://git/member/${memberB}`);
+            await expect(gitAddress(page)).toHaveValue(`coc://git/member/${NAME_B}`);
             await pageNavButton(page, 'Back').click();
             await expect(gitAddress(page)).toHaveValue(fileAddressA);
             await expect(hostedMember(page)).toHaveAttribute('data-member', memberA, { timeout: 20_000 });
@@ -184,7 +191,7 @@ test.describe('Project Git navigation', () => {
             await expect(page.getByTestId('repo-group-view')).toHaveAttribute('data-workspace', groupId);
 
             await pageNavButton(page, 'Forward').click();
-            await expect(gitAddress(page)).toHaveValue(`coc://git/member/${memberB}`);
+            await expect(gitAddress(page)).toHaveValue(`coc://git/member/${NAME_B}`);
             await expect(hostedMember(page)).toHaveAttribute('data-member', memberB, { timeout: 20_000 });
         } finally {
             safeRmSync(tmpDir);
@@ -206,7 +213,7 @@ test.describe('Project Git navigation', () => {
             await expect(page.getByTestId('commit-detail')).toBeVisible({ timeout: 20_000 });
             await expect(page.getByTestId('commit-info-subject')).toHaveText(MEMBER_B_SUBJECT);
             await expect(page.getByTestId('unified-right-panel')).toHaveAttribute('data-open', 'true');
-            await expect(gitAddress(page)).toHaveValue(new RegExp(`^coc://git/member/${memberB}/${memberBHash}`));
+            await expect(gitAddress(page)).toHaveValue(new RegExp(`^coc://git/member/${NAME_B}/${memberBHash}`));
             await page.reload();
             await expect(page.getByTestId('commit-detail')).toBeVisible({ timeout: 20_000 });
             await expect(page.getByTestId('commit-info-subject')).toHaveText(MEMBER_B_SUBJECT);

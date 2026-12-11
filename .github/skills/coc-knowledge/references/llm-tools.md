@@ -69,7 +69,7 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `search-conversations-tool.ts` | `search_conversations` | FTS5 transcript search, recent metadata browsing, and workspace-scoped displayed-title lookup — see below. |
 | `send-to-conversation-tool.ts` | `send_to_conversation` | Create/post dispatch and explicit local cancellation — see below. |
 | `list-workspaces-tool.ts` | `list_workspaces` | Read-only local + remote repo/group discovery for `send_to_conversation` targets — see below. |
-| `canvas-tools.ts` | `write_artifact`, `read_artifact`, `read_canvas` | Static artifacts and canvas reads — see below. |
+| `canvas-tools.ts` | `write_artifact`, `save_artifact_file`, `read_artifact`, `read_canvas` | Artifacts and canvas reads — see below. |
 | `canvas-extension-tools.ts` | `extension_canvas`, `list_canvas_capabilities`, `manage_canvas`, `invoke_canvas_action` | Live-gated installed-extension factories; persistence and runtime contracts are in [Canvas](spa/canvas.md#copilot-canvas-extension-discovery-and-runtime). Executor capabilities bind the exact conversation and add a discovery-only system catalog. |
 | `kusto-tools.ts` | `kusto_query`, `execute_kusto_query`, `execute_kusto_command` | Kusto/KQL against Azure Data Explorer — see below. |
 | `browser-tools.ts` | `browser` | One validated 14-action desktop-browser tool with compact refs, deltas and saved screenshots with opt-in model viewing. |
@@ -633,13 +633,20 @@ terminal result returns as an ordinary delegated review; tracked posts still rej
 
 ### Canvas tools
 
-`write_artifact`, `read_artifact` and `read_canvas` use `canvas.enabled`
-independently of extensions. Artifacts are static records (see
-[REST API](rest-api.md#canvases-and-artifacts)): `kind` is `markdown` (default),
-`code` (+ `language`), `svg` (stored as code with language `svg`) or `excalidraw`,
-with revision-checked updates, comments and version snapshots through `CanvasStore`
-and its atomic writer queue. Results carry `artifactId`; Excalidraw results carry an
-`artifact://<id>` embed. Both artifact tools refuse Canvas records and point to
+`write_artifact`, `save_artifact_file`, `read_artifact` and `read_canvas` use
+`canvas.enabled` independently of extensions. Artifacts are file-like records (see
+[REST API](rest-api.md#canvases-and-artifacts)). `write_artifact` writes text: `kind`
+is `markdown` (default), `code` (+ `language`), `svg` (stored as code with language
+`svg`), `excalidraw` or `html`, with revision-checked updates, comments and version
+snapshots through `CanvasStore` and its atomic writer queue. `save_artifact_file`
+stores a file from disk by absolute `sourcePath` (PNG/JPEG/GIF/WebP as `image`
+records with base64 content and `mimeType`, plus `.svg` and `.html`), at most
+10 MiB, read only from the OS temp dir, the chat's workspace and repo group roots,
+or its working directory; with `artifactId` + `expectedRevision` it replaces a record
+of the same kind (and image MIME type). Results carry `artifactId`, `title`, `kind` and `revision` (creates and updates alike); Excalidraw, HTML
+and image results carry an `artifact://<id>` embed. `read_artifact` returns image
+metadata (`mimeType`, `byteSize`) without the bytes. `write_artifact` refuses image
+records. Both artifact tools refuse Canvas records and point to
 `kusto_query`, `extension_canvas`/`manage_canvas` or `read_canvas`. `read_canvas`
 reads Canvas records only: Kusto state, or owner-safe generated publication
 metadata and source/asset paths for extension records; it refuses artifacts.

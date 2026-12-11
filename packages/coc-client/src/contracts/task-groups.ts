@@ -1,8 +1,8 @@
 /**
  * Task Groups — generic parent/child task relationship registry.
  *
- * One summary shape covers every hierarchical feature (For Each runs,
- * Map Reduce runs, Ralph sessions, Dream runs, and future group types).
+ * One summary shape covers every hierarchical feature (Ralph sessions,
+ * Dream runs, and future group types).
  * Feature-specific summary fields ride in `extra`.
  */
 
@@ -10,14 +10,14 @@
 export type TaskGroupStatus = 'draft' | 'running' | 'completed' | 'failed' | 'cancelled';
 
 /** Known group types. The registry is open — future types are plain strings. */
-export type TaskGroupType = 'for-each' | 'map-reduce' | 'ralph' | 'dream' | (string & {});
+export type TaskGroupType = 'ralph' | 'dream' | (string & {});
 
 export interface TaskGroupChildLink {
   /** Child role within the group ('generation' | 'item' | 'reduce' | 'iteration' | 'grilling' | 'analyzer' | 'critic' | ...). */
   role: string;
   taskId?: string;
   processId?: string;
-  /** Stable per-item key (For Each/Map Reduce item ID, Ralph iteration index, ...). */
+  /** Stable per-item key (Ralph iteration index, ...). */
   itemKey?: string;
   /** Ordering hint within the group (e.g. iteration number). */
   memberIndex?: number;

@@ -188,11 +188,11 @@ describe('GroupPinStore', () => {
     it('restamps existing pins only and keeps state repo-scoped', () => {
         const pinStore = new GroupPinStore(db.getDatabase(), tmpDir);
         pinStore.setPin('ws1', 'ralph-session', 'r1', '2026-01-01T00:00:00.000Z');
-        pinStore.setPin('ws1', 'for-each-run', 'f1', '2026-01-02T00:00:00.000Z');
+        pinStore.setPin('ws1', 'custom-run-a', 'f1', '2026-01-02T00:00:00.000Z');
 
         const pins = pinStore.setPinOrder('ws1', [
             { type: 'ralph-session', groupId: 'r1', pinnedAt: '2026-02-01T00:00:00.001Z' },
-            { type: 'map-reduce-run', groupId: 'missing', pinnedAt: '2026-02-01T00:00:00.000Z' },
+            { type: 'custom-run-b', groupId: 'missing', pinnedAt: '2026-02-01T00:00:00.000Z' },
         ]);
 
         expect(pins.map(p => p.groupId)).toEqual(['r1', 'f1']);
@@ -216,7 +216,7 @@ describe('GroupPinStore', () => {
             version: 1, workspaceId: 'ws1', updatedAt: '2026-01-02T00:00:00.000Z',
             pins: [
                 { type: 'ralph-session', groupId: 'r1', pinnedAt: '2026-01-01T00:00:00.000Z' },
-                { type: 'for-each-run', groupId: 'f1', pinnedAt: '2026-01-02T00:00:00.000Z' },
+                { type: 'custom-run-a', groupId: 'f1', pinnedAt: '2026-01-02T00:00:00.000Z' },
             ],
         }));
 

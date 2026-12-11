@@ -186,7 +186,7 @@ describe('buildSpawnedTreeChatView', () => {
             chat('root'),
             chat('child', { parentProcessId: 'root' }),
         ];
-        // 'root' is already a for-each/map-reduce child → do not re-group its subtree.
+        // 'root' is already a member of another group → do not re-group its subtree.
         const view = buildSpawnedTreeChatView(items, { enabled: true, excludeIds: new Set(['root']) });
         expect(view.groups).toHaveLength(0);
         expect(view.hiddenIds.size).toBe(0);

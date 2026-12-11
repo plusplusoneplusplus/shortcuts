@@ -29,6 +29,7 @@ import type {
     ScheduleChangeEvent,
 } from './schedule-manager-types';
 import type { ScheduleRunHistory } from './schedule-run-history';
+import { summarizeFire, type ScheduleFire } from './schedule-fire';
 import {
     runtimeKeyMatchesSchedule,
     scheduleRuntimeKey,
@@ -90,12 +91,23 @@ export class ScheduleExecutor {
     }
 
     /**
-     * Execute one run of the schedule: build a task payload appropriate to
-     * the targetType, enqueue it, then keep the run active until the queued
-     * task reaches a terminal state. Errors during enqueue mark the run as
-     * failed immediately and may stop the schedule via `onFailureStop`.
+     * Execute one run of the schedule and resolve when the queued task reaches
+     * a terminal state. Errors during enqueue mark the run as failed and may
+     * stop the schedule via `onFailureStop`.
      */
-    executeRun(repoId: string, schedule: ScheduleEntry): Promise<ScheduleRunRecord> {
+    async executeRun(repoId: string, schedule: ScheduleEntry, fire: ScheduleFire): Promise<ScheduleRunRecord> {
+        return (await this.startRun(repoId, schedule, fire)).done;
+    }
+
+    /**
+     * Start one run: resolves once the task is enqueued (so the run carries
+     * its task and process ids), with `done` settling at the terminal state.
+     */
+    async startRun(
+        repoId: string,
+        schedule: ScheduleEntry,
+        fire: ScheduleFire,
+    ): Promise<{ run: ScheduleRunRecord; done: Promise<ScheduleRunRecord> }> {
         const runningKey = scheduleRuntimeKey(repoId, schedule.id);
         const run: ScheduleRunRecord = {
             id: 'run_' + crypto.randomBytes(6).toString('hex'),
@@ -103,6 +115,8 @@ export class ScheduleExecutor {
             repoId,
             startedAt: new Date().toISOString(),
             status: 'running',
+            trigger: fire.trigger,
+            summary: summarizeFire(fire),
         };
 
         this.runningSchedules.add(runningKey);
@@ -116,15 +130,14 @@ export class ScheduleExecutor {
             run,
         });
 
-        let resolveRun!: (value: ScheduleRunRecord) => void;
-        let rejectRun!: (reason?: unknown) => void;
-        const runPromise = new Promise<ScheduleRunRecord>((resolve, reject) => {
-            resolveRun = resolve;
-            rejectRun = reject;
+        let enqueueError: unknown;
+        const enqueued = this.enqueueTask(repoId, schedule, run, fire).catch((err: unknown) => {
+            enqueueError = err ?? new Error('Failed to enqueue schedule run');
         });
-        this.runningRunPromises.set(runningKey, runPromise);
-        void this.executeQueuedRun(repoId, schedule, run, runningKey).then(resolveRun, rejectRun);
-        return runPromise;
+        const done = enqueued.then(() => this.finishRun(repoId, schedule, run, runningKey, enqueueError));
+        this.runningRunPromises.set(runningKey, done);
+        await enqueued;
+        return { run: { ...run }, done };
     }
 
     whenIdle(scheduleId: string, repoId: string): Promise<void> {
@@ -142,6 +155,7 @@ export class ScheduleExecutor {
             startedAt: now,
             completedAt: now,
             status: 'missed',
+            trigger: 'cron',
             durationMs: 0,
             error: reason,
         };
@@ -157,15 +171,15 @@ export class ScheduleExecutor {
         return run;
     }
 
-    private async executeQueuedRun(
+    private async finishRun(
         repoId: string,
         schedule: ScheduleEntry,
         run: ScheduleRunRecord,
         runningKey: ScheduleRuntimeKey,
+        enqueueError: unknown,
     ): Promise<ScheduleRunRecord> {
         try {
-            await this.enqueueTask(repoId, schedule, run);
-
+            if (enqueueError !== undefined) throw enqueueError;
             if (!run.taskId) {
                 finaliseRun(run, 'completed');
             } else {
@@ -268,7 +282,12 @@ export class ScheduleExecutor {
      * is the side effect around it (default-model lookup, Ralph session
      * bootstrap, enqueue).
      */
-    private async enqueueTask(repoId: string, schedule: ScheduleEntry, run: ScheduleRunRecord): Promise<void> {
+    private async enqueueTask(
+        repoId: string,
+        schedule: ScheduleEntry,
+        run: ScheduleRunRecord,
+        fire: ScheduleFire,
+    ): Promise<void> {
         if (!this.queueManager) return;
 
         const kind = resolveScheduleExecutionKind(schedule);
@@ -278,6 +297,7 @@ export class ScheduleExecutor {
             repoId,
             schedule,
             run,
+            fire,
             defaultModel: kind === 'script' ? undefined : this.resolveModel(repoId, schedule),
         };
 
@@ -286,7 +306,7 @@ export class ScheduleExecutor {
             const maxIterations = this.dataDir
                 ? (readRepoPreferences(this.dataDir, repoId).maxRalphIterations ?? RALPH_DEFAULT_MAX_ITERATIONS)
                 : RALPH_DEFAULT_MAX_ITERATIONS;
-            const originalGoal = buildSchedulePrompt(repoId, schedule);
+            const originalGoal = buildSchedulePrompt(repoId, schedule, fire);
             if (this.dataDir) {
                 // Best-effort PR-submit baseline: schedules only know a checkout
                 // path when the schedule params carry one.

@@ -7,16 +7,17 @@ import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
 import { registerWorkItemChangesRoutes } from '../../../src/server/routes/work-item-changes-routes';
-import { createWorkItemStorageScopeResolver, FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { createWorkItemStorageScopeResolver, SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { clearWorkItemResponseCache } from '../../../src/server/work-items/work-item-response-cache';
 import {
     executeWorkItem,
     handleWorkItemTaskComplete,
 } from '../../../src/server/work-items/work-item-executor';
 import type { WorkItem, WorkItemChange } from '../../../src/server/work-items/types';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let routeServer: http.Server | undefined;
 let baseUrl: string;
 let routeWorkspaces: any[] = [];
@@ -58,7 +59,7 @@ beforeEach(async () => {
     clearWorkItemResponseCache();
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-changes-'));
     routeWorkspaces = [];
-    store = new FileWorkItemStore({ dataDir: tmpDir });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
 });
 
 afterEach(async () => {
@@ -116,10 +117,10 @@ async function request(method: string, urlPath: string, body?: unknown): Promise
 }
 
 // ============================================================================
-// FileWorkItemStore — change tracking methods
+// SqliteWorkItemStore — change tracking methods
 // ============================================================================
 
-describe('FileWorkItemStore.addChange', () => {
+describe('SqliteWorkItemStore.addChange', () => {
     it('adds a change entry to a work item', async () => {
         const item = makeWorkItem({ id: 'wi-chg-add' });
         await store.addWorkItem(item);
@@ -164,7 +165,7 @@ describe('FileWorkItemStore.addChange', () => {
     });
 });
 
-describe('FileWorkItemStore.updateChange', () => {
+describe('SqliteWorkItemStore.updateChange', () => {
     it('updates a change by id', async () => {
         const item = makeWorkItem({ id: 'wi-chg-upd' });
         await store.addWorkItem(item);
@@ -221,7 +222,7 @@ describe('FileWorkItemStore.updateChange', () => {
     });
 });
 
-describe('FileWorkItemStore.getChanges', () => {
+describe('SqliteWorkItemStore.getChanges', () => {
     it('returns all changes for a work item', async () => {
         const item = makeWorkItem({ id: 'wi-gc' });
         await store.addWorkItem(item);
@@ -272,8 +273,8 @@ describe('Work Item Changes Routes', () => {
                 remoteUrl: 'https://github.com/plusplusoneplusplus/other.git',
             },
         ];
-        store = new FileWorkItemStore({
-            dataDir: tmpDir,
+        store = new SqliteWorkItemStore({
+            dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
             scopeResolver: createWorkItemStorageScopeResolver(processStore),
         });
         await startRouteServer();

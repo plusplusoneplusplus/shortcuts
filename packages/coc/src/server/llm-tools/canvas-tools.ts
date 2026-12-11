@@ -1,17 +1,23 @@
 /**
  * Per-invocation tools for Artifacts (static documents: Markdown, code, SVG,
- * Excalidraw) and owner-safe Canvas metadata. `write_artifact` and
- * `read_artifact` work on static records only; `read_canvas` reads Canvas
- * records (Kusto, extension runtimes). Interactive content is published with
- * `extension_canvas`, Kusto results with `kusto_query`.
+ * Excalidraw, HTML, images) and owner-safe Canvas metadata. `write_artifact`,
+ * `save_artifact_file` and `read_artifact` work on static records only;
+ * `read_canvas` reads Canvas records (Kusto, extension runtimes). Interactive
+ * content is published with `extension_canvas`, Kusto results with `kusto_query`.
  */
+import * as os from 'os';
+import * as path from 'path';
 import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { CanvasStore, isArtifactCanvasType, type CanvasRecord, type CanvasEdit } from '../canvas/canvas-store';
+import {
+    CanvasStore, IMAGE_ARTIFACT_MIME_TYPES, isArtifactCanvasType, MAX_ARTIFACT_FILE_BYTES,
+    type CanvasRecord, type CanvasEdit,
+} from '../canvas/canvas-store';
 import { artifactKindOf, type ArtifactKind } from '../artifacts/artifact-types';
 import { normaliseExcalidrawScene } from '../canvas/excalidraw-scene';
 import { emitCanvasUpdated } from '../streaming/sse-handler';
-import { listGeneratedPackages } from '../canvas-extensions/generated-packages';
+import { listGeneratedPackages, readSource } from '../canvas-extensions/generated-packages';
+import { resolveRepoGroupReadRoots } from '../tasks/tasks-handler-utils';
 import { readCanvasExtensionInstance } from '../canvas-extensions/instance-records';
 
 export interface CanvasToolsDeps {
@@ -42,10 +48,20 @@ export interface ReadCanvasArgs {
     canvasId: string;
 }
 
-const ARTIFACT_KINDS: readonly ArtifactKind[] = ['markdown', 'code', 'svg', 'excalidraw'];
+/** Register a file the agent wrote (image or HTML; SVG too) as an artifact. */
+export interface SaveArtifactFileArgs {
+    sourcePath: string;
+    title?: string;
+    artifactId?: string;
+    expectedRevision?: number;
+}
+
+/** Kinds `write_artifact` writes as text. Images arrive only as files through `save_artifact_file`. */
+const WRITE_KINDS = ['markdown', 'code', 'svg', 'excalidraw', 'html'] as const;
+type WriteKind = typeof WRITE_KINDS[number];
 
 /** Stored canvas type and language for an artifact kind. */
-function storageFor(kind: ArtifactKind, language: string | undefined): { type: 'markdown' | 'code' | 'excalidraw'; language?: string } {
+function storageFor(kind: WriteKind, language: string | undefined): { type: 'markdown' | 'code' | 'excalidraw' | 'html'; language?: string } {
     if (kind === 'svg') return { type: 'code', language: 'svg' };
     if (kind === 'code') return { type: 'code', ...(language ? { language } : {}) };
     return { type: kind };
@@ -53,13 +69,30 @@ function storageFor(kind: ArtifactKind, language: string | undefined): { type: '
 
 /** Inline embed marker for kinds that render a preview in the transcript. */
 function embedFor(record: CanvasRecord): { embed?: string } {
-    return record.type === 'excalidraw' ? { embed: `artifact://${record.id}` } : {};
+    return record.type === 'excalidraw' || record.type === 'html' || record.type === 'image'
+        ? { embed: `artifact://${record.id}` }
+        : {};
+}
+
+/** What a file becomes, from its extension; null when it is not a supported artifact file. */
+function fileArtifactKind(sourcePath: string): { kind: 'image'; mimeType: string } | { kind: 'html' | 'svg' } | null {
+    const extension = path.extname(sourcePath).slice(1).toLowerCase();
+    if (extension === 'html' || extension === 'htm') return { kind: 'html' };
+    if (extension === 'svg') return { kind: 'svg' };
+    const mimeType = IMAGE_ARTIFACT_MIME_TYPES[extension];
+    return mimeType ? { kind: 'image', mimeType } : null;
+}
+
+/** The content a file stores as: images base64, text kinds as UTF-8. */
+function fileContent(bytes: Buffer, kind: 'image' | 'html' | 'svg'): string {
+    return kind === 'image' ? bytes.toString('base64') : bytes.toString('utf8');
 }
 
 export function createCanvasTools(deps: CanvasToolsDeps): {
     write: Tool<unknown>;
     read: Tool<unknown>;
     readCanvas: Tool<unknown>;
+    saveFile: Tool<unknown>;
 } {
     const store = deps.canvasStore ?? new CanvasStore(deps.dataDir);
 
@@ -75,11 +108,13 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
     const write = defineTool<WriteArtifactArgs>('write_artifact', {
         description:
             'Create or update an artifact: a static document beside the chat that the user reviews and iterates on '
-            + '(plan, report, notes, code, diagram, SVG image). Artifacts run no code; for a dashboard, widget or '
-            + 'anything interactive use extension_canvas, and for Kusto results use kusto_query. '
+            + '(plan, report, notes, code, diagram, SVG image, HTML page). For an image file or an HTML/SVG file you '
+            + 'already wrote, use save_artifact_file. For anything that needs the workspace, live data or a Node '
+            + 'runtime use extension_canvas, and for Kusto results use kusto_query. '
             + 'kind "markdown" (default) renders Mermaid blocks as diagrams and ```svg fenced blocks as inline images. '
             + 'kind "code" needs a language (e.g. "typescript"). kind "svg" is a standalone vector image with '
-            + 'Source/Rendered toggle, zoom, pan and export. kind "excalidraw" takes the scene JSON '
+            + 'Source/Rendered toggle, zoom, pan and export. kind "html" is a self-contained page that runs in a '
+            + 'sandbox with no network access (inline scripts, styles and images). kind "excalidraw" takes the scene JSON '
             + '({ elements, appState }) as content and returns an `embed` reference (artifact://<id>); put that marker '
             + 'in your chat reply to render the drawing inline; excalidraw updates must pass the full scene as content. '
             + 'Omit artifactId to create (needs title + content). To update, pass artifactId + expectedRevision and '
@@ -103,7 +138,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
                         required: ['oldText', 'newText'],
                     },
                 },
-                kind: { type: 'string', enum: [...ARTIFACT_KINDS], description: 'Create only. Default "markdown".' },
+                kind: { type: 'string', enum: [...WRITE_KINDS], description: 'Create only. Default "markdown".' },
                 language: { type: 'string', description: 'Create only, for kind "code" (e.g. "typescript").' },
                 purpose: {
                     type: 'string',
@@ -132,6 +167,9 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
                         success: false,
                         error: `${a.artifactId} is a canvas, not an artifact. Use kusto_query for Kusto results and extension_canvas or manage_canvas for extension canvases.`,
                     };
+                }
+                if (existing.type === 'image' && (a.content !== undefined || (a.edits && a.edits.length > 0))) {
+                    return { success: false, error: 'Image artifacts are replaced with save_artifact_file, not written as text.' };
                 }
                 // Excalidraw artifacts store a JSON scene — text edits are not
                 // meaningful, so reject them and normalize full-content rewrites.
@@ -177,6 +215,8 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
                     return {
                         success: true,
                         artifactId: result.canvas.id,
+                        title: result.canvas.title,
+                        kind: artifactKindOf(result.canvas),
                         revision: result.canvas.revision,
                         ...embedFor(result.canvas),
                     };
@@ -192,10 +232,15 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
             if (typeof a.content !== 'string') {
                 return { success: false, error: 'content is required to create an artifact' };
             }
-            if (a.kind !== undefined && !ARTIFACT_KINDS.includes(a.kind)) {
-                return { success: false, error: `kind must be one of: ${ARTIFACT_KINDS.join(', ')}` };
+            if (a.kind !== undefined && !(WRITE_KINDS as readonly string[]).includes(a.kind)) {
+                return {
+                    success: false,
+                    error: a.kind === 'image'
+                        ? 'Images are saved with save_artifact_file from a file you wrote.'
+                        : `kind must be one of: ${WRITE_KINDS.join(', ')}`,
+                };
             }
-            const kind = a.kind ?? 'markdown';
+            const kind = (a.kind ?? 'markdown') as WriteKind;
 
             // Excalidraw artifacts persist a validated, normalized scene JSON.
             let createContent = a.content;
@@ -267,7 +312,10 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
                 kind,
                 ...(kind === 'code' && artifact.language ? { language: artifact.language } : {}),
                 revision: artifact.revision,
-                content: artifact.content,
+                // An image's base64 bytes are no use to the model; describe it instead.
+                ...(kind === 'image'
+                    ? { mimeType: artifact.mimeType, byteSize: Buffer.byteLength(artifact.content, 'base64') }
+                    : { content: artifact.content }),
                 ...(kind === 'excalidraw' ? {
                     note: 'Excalidraw artifact: content is the scene JSON ({ elements, appState }). To change it, write_artifact with the full scene as content — targeted edits are not supported.',
                 } : {}),
@@ -320,5 +368,123 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
         },
     });
 
-    return { write: write as Tool<unknown>, read: read as Tool<unknown>, readCanvas: readCanvas as Tool<unknown> };
+    // ------------------------------------------------------------------
+    // save_artifact_file — register an image or HTML file as an artifact
+    // ------------------------------------------------------------------
+    /** Where a source file may come from: the workspace (or its repo group), the chat's working directory, the temp dir. */
+    const readRoots = async (): Promise<string[]> => {
+        const roots = [os.tmpdir()];
+        const processStore = deps.processStore;
+        if (!processStore) return roots;
+        const members = await resolveRepoGroupReadRoots(deps.dataDir, processStore, deps.workspaceId);
+        roots.push(...members.map(member => member.rootPath));
+        const workspace = (await processStore.getWorkspaces()).find(item => item.id === deps.workspaceId);
+        if (workspace) roots.push(workspace.rootPath);
+        const process = deps.processId ? await processStore.getProcess(deps.processId, deps.workspaceId) : undefined;
+        if (process?.workingDirectory) roots.push(process.workingDirectory);
+        return roots.map(root => path.resolve(root));
+    };
+
+    const saveFile = defineTool<SaveArtifactFileArgs>('save_artifact_file', {
+        description:
+            'Save a file you wrote as an artifact beside the chat: an image (PNG, JPEG, GIF, WebP), an HTML page or '
+            + 'an SVG. Pass its absolute sourcePath (inside the workspace, the chat\'s working directory or the temp '
+            + `directory; at most ${MAX_ARTIFACT_FILE_BYTES / (1024 * 1024)} MiB). HTML runs in a sandbox with no network `
+            + 'access, so inline its scripts, styles and images. Pass artifactId (and expectedRevision) to replace an '
+            + 'existing artifact of the same kind. Returns an `embed` reference (artifact://<id>); put it in your reply '
+            + 'to show the artifact inline. Use write_artifact for text you compose directly.',
+        parameters: {
+            type: 'object',
+            properties: {
+                sourcePath: { type: 'string', description: 'Absolute path of the file to save.' },
+                title: { type: 'string', description: 'Title. Defaults to the file name on create.' },
+                artifactId: { type: 'string', description: 'Existing artifact to replace. Omit to create.' },
+                expectedRevision: { type: 'number', description: 'Replace only: the revision you last saw.' },
+            },
+            required: ['sourcePath'],
+        },
+        handler: async (args) => {
+            const sourcePath = args?.sourcePath;
+            if (typeof sourcePath !== 'string' || !path.isAbsolute(sourcePath)) {
+                return { success: false, error: 'sourcePath must be an absolute path' };
+            }
+            const fileKind = fileArtifactKind(sourcePath);
+            if (!fileKind) {
+                return { success: false, error: 'Only .png, .jpg, .jpeg, .gif, .webp, .html, .htm and .svg files can be saved as artifacts' };
+            }
+            let bytes: Buffer;
+            try {
+                bytes = readSource(sourcePath, await readRoots(), MAX_ARTIFACT_FILE_BYTES);
+            } catch (err) {
+                return { success: false, error: err instanceof Error ? err.message : String(err) };
+            }
+            const content = fileContent(bytes, fileKind.kind);
+            const mimeType = fileKind.kind === 'image' ? fileKind.mimeType : undefined;
+
+            try {
+                if (args.artifactId) {
+                    const existing = store.getCanvas(deps.workspaceId, args.artifactId);
+                    if (!existing || !isArtifactCanvasType(existing.type)) {
+                        return { success: false, error: `Artifact not found: ${args.artifactId}` };
+                    }
+                    if (artifactKindOf(existing) !== fileKind.kind) {
+                        return { success: false, error: `${args.artifactId} is a ${artifactKindOf(existing)} artifact; save a matching file or create a new artifact` };
+                    }
+                    if (existing.type === 'image' && existing.mimeType !== mimeType) {
+                        return { success: false, error: `${args.artifactId} holds a ${existing.mimeType} image; create a new artifact for a ${mimeType} file` };
+                    }
+                    const result = store.updateCanvas(deps.workspaceId, args.artifactId, {
+                        content,
+                        expectedRevision: args.expectedRevision,
+                        ...(args.title ? { title: args.title } : {}),
+                        editor: 'ai',
+                    });
+                    if (!result.ok) {
+                        if (result.reason === 'revision-conflict') {
+                            return {
+                                success: false,
+                                error: `Revision conflict — the artifact is now at revision ${result.currentRevision}.`,
+                                currentRevision: result.currentRevision,
+                            };
+                        }
+                        return { success: false, error: result.reason === 'not-found' ? `Artifact not found: ${args.artifactId}` : result.error };
+                    }
+                    emitUpdate(result.canvas);
+                    return {
+                        success: true, artifactId: result.canvas.id, title: result.canvas.title,
+                        kind: artifactKindOf(result.canvas), revision: result.canvas.revision, ...embedFor(result.canvas),
+                    };
+                }
+
+                const artifact = store.createCanvas({
+                    workspaceId: deps.workspaceId,
+                    title: args.title?.trim() || path.basename(sourcePath),
+                    content,
+                    ...(fileKind.kind === 'svg' ? { type: 'code', language: 'svg' } : { type: fileKind.kind }),
+                    ...(mimeType ? { mimeType } : {}),
+                    processId: deps.processId,
+                    editor: 'ai',
+                });
+                emitUpdate(artifact);
+                return {
+                    success: true,
+                    artifactId: artifact.id,
+                    title: artifact.title,
+                    kind: artifactKindOf(artifact),
+                    revision: artifact.revision,
+                    ...embedFor(artifact),
+                    created: true,
+                };
+            } catch (err) {
+                return { success: false, error: err instanceof Error ? err.message : String(err) };
+            }
+        },
+    });
+
+    return {
+        write: write as Tool<unknown>,
+        read: read as Tool<unknown>,
+        readCanvas: readCanvas as Tool<unknown>,
+        saveFile: saveFile as Tool<unknown>,
+    };
 }

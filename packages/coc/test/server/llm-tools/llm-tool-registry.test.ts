@@ -246,7 +246,7 @@ describe('getEffectiveLlmToolRegistry', () => {
     it('returns registry minus feature-gated entries when all off', async () => {
         const { getEffectiveLlmToolRegistry } = await import('../../../src/server/llm-tools/llm-tool-registry');
         // Wakeup, three artifact and canvas-read tools, three installed-extension tools, three Kusto tools, System One, browser, run_tool_script, mcp_call, query_pull_request and pad_set are feature-gated.
-        expect(getEffectiveLlmToolRegistry({ cronEnabled: false, canvasEnabled: false, kustoEnabled: false, llmToolSystemOneEnabled: false })).toHaveLength(LLM_TOOL_REGISTRY.length - 17);
+        expect(getEffectiveLlmToolRegistry({ cronEnabled: false, canvasEnabled: false, kustoEnabled: false, llmToolSystemOneEnabled: false })).toHaveLength(LLM_TOOL_REGISTRY.length - 18);
     });
 
     it('hides browser by default and includes it only when its live flag is enabled', async () => {

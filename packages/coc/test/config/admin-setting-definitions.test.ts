@@ -398,7 +398,6 @@ describe('runtime feature flags', () => {
         expect(def!.runtime).toBe('live');
         expect(def!.runtimeFlag).toBe('llmToolSystemOneEnabled');
         expect(def!.ui?.hint).toContain('referenced content is also sent to Copilot');
-        expect(def!.ui?.hint).toContain('Enabled by default');
         expect(buildRuntimeFeatureFlags({}).llmToolSystemOneEnabled).toBe(true);
         expect(buildRuntimeFeatureFlags({ LLMToolSystemOne: { enabled: false } } as any).llmToolSystemOneEnabled).toBe(false);
         expect(buildRuntimeFeatureFlags({ LLMToolSystemOne: { enabled: true } } as any).llmToolSystemOneEnabled).toBe(true);
@@ -506,7 +505,6 @@ describe('Features card UI metadata', () => {
     it('exposes tool scripting as a live, default-on toggle', () => {
         const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.toolScripting')!;
         expect(def.default).toBe(true);
-        expect(def.ui?.hint).toContain('Enabled by default');
         expect(def.runtime).toBe('live');
         expect(def.ui).toMatchObject({ group: 'review', testId: 'toggle-tool-scripting-enabled' });
         expect(DEFAULT_CONFIG.features.toolScripting).toBe(true);
@@ -528,7 +526,6 @@ describe('Features card UI metadata', () => {
             dependsOn: 'features.toolScripting',
             testId: 'toggle-tool-scripting-mcp-enabled',
         });
-        expect(def.ui?.hint).toContain('Enabled by default');
         expect(DEFAULT_CONFIG.features.toolScriptingMcp).toBe(true);
         expect(readAdminSettingValue(def, {})).toBe(true);
         expect(readAdminSettingValue(def, { features: { toolScriptingMcp: false } })).toBe(false);
@@ -540,7 +537,6 @@ describe('Features card UI metadata', () => {
         expect(def.runtime).toBe('live');
         expect(def.runtimeFlag).toBe('queryPullRequestToolEnabled');
         expect(def.ui).toMatchObject({ group: 'review', badge: 'experimental', testId: 'toggle-query-pull-request-tool-enabled' });
-        expect(def.ui?.hint).toContain('Enabled by default');
         expect(DEFAULT_CONFIG.features.queryPullRequestTool).toBe(true);
         expect(buildRuntimeFeatures(DEFAULT_CONFIG).queryPullRequestToolEnabled).toBe(true);
         expect(buildRuntimeFeatureFlags({}).queryPullRequestToolEnabled).toBe(true);
@@ -611,6 +607,13 @@ describe('Features card UI metadata', () => {
             expect(def.ui!.hint.length, def.key).toBeGreaterThan(0);
             const prefix = def.ui!.control?.type === 'textarea' ? 'textarea-' : def.ui!.control ? 'select-' : 'toggle-';
             expect(def.ui!.testId.startsWith(prefix), `${def.key} testId should start with '${prefix}'`).toBe(true);
+        }
+    });
+
+    it('keeps hints short and leaves the default to the admin row chip', () => {
+        for (const def of uiDefs) {
+            expect(def.ui!.hint, def.key).not.toMatch(/\b(enabled|disabled|on|off|hidden) by default\b/i);
+            expect(def.ui!.hint.length, def.key).toBeLessThanOrEqual(400);
         }
     });
 
@@ -710,7 +713,6 @@ describe('Features card UI metadata', () => {
         expect(def!.ui?.group).toBe('aiModes');
         expect(def!.ui?.label).toBe('Chat style selector');
         expect(def!.ui?.badge, 'chat style selector stays experimental').toBe('experimental');
-        expect(def!.ui?.hint).toMatch(/enabled by default/i);
         expect(getFeatureCardSettings('aiModes').some(d => d.key === 'features.chatStyleSelector')).toBe(true);
         // Resolved config (all fields present) reads the on default; a legacy
         // partial config that lacks the key still reads off.
@@ -749,7 +751,6 @@ describe('Features card UI metadata', () => {
         expect(def!.ui).toMatchObject({ tab: 'appearance', group: 'uiChat' });
         expect(def!.ui!.label).toBe('Chat folders');
         expect(def!.ui!.badge).toBe('experimental');
-        expect(def!.ui!.hint).toMatch(/disabled by default/i);
         expect(getFeatureCardSettings('uiChat', 'appearance').some(d => d.key === 'features.chatFolders')).toBe(true);
         // Off in the resolved default config, off when absent from a partial
         // config, and on only when the config file opts in.
@@ -764,7 +765,6 @@ describe('Features card UI metadata', () => {
         expect(def.default).toBe(true);
         expect(def.runtime).toBe('live');
         expect(def.ui).toMatchObject({ tab: 'appearance', group: 'uiChat' });
-        expect(def.ui?.hint).toMatch(/enabled by default/i);
         expect(def.ui?.hint).toMatch(/presentation only/i);
         expect(DEFAULT_CONFIG.features.sentinelResultCards).toBe(true);
         expect(readAdminSettingValue(def, {})).toBe(true);
@@ -782,7 +782,6 @@ describe('Features card UI metadata', () => {
         expect(def.runtime).toBe('live');
         expect(def.ui?.tab).toBe('appearance');
         expect(def.ui?.testId).toBe('toggle-rail-manual-refresh-enabled');
-        expect(def.ui?.hint).toMatch(/enabled by default/i);
         expect(DEFAULT_CONFIG.features.railManualRefresh).toBe(true);
         expect(buildRuntimeFeatureFlags({}).railManualRefreshEnabled).toBe(true);
         expect(buildRuntimeFeatureFlags({ features: { railManualRefresh: true } }).railManualRefreshEnabled).toBe(true);
@@ -810,8 +809,6 @@ describe('Features card UI metadata', () => {
         expect(def!.runtime).toBe('live');
         expect(def!.runtimeFlag).toBe('adminMachineSwitchEnabled');
         expect(def!.ui!.badge).toBe('experimental');
-        expect(def!.ui!.hint).toMatch(/enabled by default/i);
-        expect(def!.ui!.hint).not.toMatch(/disabled by default/i);
         expect(DEFAULT_CONFIG.features.adminMachineSwitch).toBe(true);
         expect(buildRuntimeFeatures(DEFAULT_CONFIG).adminMachineSwitchEnabled).toBe(true);
         expect(buildRuntimeFeatureFlags({}).adminMachineSwitchEnabled).toBe(true);
@@ -829,7 +826,6 @@ describe('Features card UI metadata', () => {
         expect(def!.runtimeFlag).toBe('railStatusActionsEnabled');
         expect(def!.ui!.tab).toBe('appearance');
         expect(def!.ui!.badge).toBe('experimental');
-        expect(def!.ui!.hint).toMatch(/enabled by default/i);
         expect(def!.ui!.testId).toBe('toggle-rail-status-actions-enabled');
         expect(DEFAULT_CONFIG.features.railStatusActions).toBe(true);
         expect(buildRuntimeFeatureFlags({}).railStatusActionsEnabled).toBe(true);
@@ -858,8 +854,6 @@ describe('Features card UI metadata', () => {
         expect(def.runtime).toBe('live');
         expect(def.runtimeFlag).toBe(flag);
         expect(def.ui).toMatchObject({ tab: 'appearance', group, order, badge: 'experimental' });
-        expect(def.ui!.hint).toMatch(/enabled by default/i);
-        expect(def.ui!.hint).not.toMatch(/disabled by default/i);
         expect(DEFAULT_CONFIG.features[field]).toBe(true);
         expect(buildRuntimeFeatures(DEFAULT_CONFIG)[flag]).toBe(true);
         expect(buildRuntimeFeatureFlags({})[flag]).toBe(true);
@@ -899,7 +893,6 @@ describe('Features card UI metadata', () => {
         const def = getAdminSettingDefinition('features.fileHistory')!;
         expect(def.value).toEqual({ kind: 'boolean' });
         expect(def.default).toBe(false);
-        expect(def.ui?.hint).toContain('Disabled by default');
         expect(def.runtime).toBe('live');
         expect(def.runtimeFlag).toBe('fileHistoryEnabled');
         expect(def.ui).toMatchObject({
@@ -918,7 +911,6 @@ describe('Features card UI metadata', () => {
         const def = getAdminSettingDefinition('features.fileBlame')!;
         expect(def.value).toEqual({ kind: 'boolean' });
         expect(def.default).toBe(false);
-        expect(def.ui?.hint).toContain('Disabled by default');
         expect(def.runtime).toBe('live');
         expect(def.runtimeFlag).toBe('fileBlameEnabled');
         expect(def.ui).toMatchObject({
@@ -954,7 +946,6 @@ describe('Features card UI metadata', () => {
             tab: 'browser', group: 'browserPages', badge: 'experimental',
             testId: 'toggle-browser-tab-shortcuts-enabled',
         });
-        expect(def.ui?.hint).not.toMatch(/disabled by default/i);
         expect(DEFAULT_CONFIG.features.browserTabShortcuts).toBe(true);
         expect(buildRuntimeFeatureFlags({}).browserTabShortcutsEnabled).toBe(true);
         expect(buildRuntimeFeatures(DEFAULT_CONFIG).browserTabShortcutsEnabled).toBe(true);
@@ -973,7 +964,6 @@ describe('Features card UI metadata', () => {
             tab: 'browser', group: 'browserPages', badge: 'experimental',
             testId: 'toggle-chat-scoped-browser-tabs-enabled',
         });
-        expect(def.ui?.hint).toMatch(/disabled by default/i);
         expect(DEFAULT_CONFIG.features.chatScopedBrowserTabs).toBe(false);
         expect(buildRuntimeFeatureFlags({}).chatScopedBrowserTabsEnabled).toBe(false);
         expect(buildRuntimeFeatures(DEFAULT_CONFIG).chatScopedBrowserTabsEnabled).toBe(false);
@@ -992,7 +982,6 @@ describe('Features card UI metadata', () => {
             tab: 'browser', group: 'browserPages', badge: 'experimental',
             testId: 'toggle-browser-favorites-enabled',
         });
-        expect(def.ui?.hint).toMatch(/disabled by default/i);
         expect(DEFAULT_CONFIG.features.browserFavorites).toBe(false);
         expect(buildRuntimeFeatureFlags({}).browserFavoritesEnabled).toBe(false);
         expect(buildRuntimeFeatures(DEFAULT_CONFIG).browserFavoritesEnabled).toBe(false);
@@ -1012,7 +1001,6 @@ describe('Features card UI metadata', () => {
         expect(def!.runtimeFlag).toBe('repoGroupAggregatedChatsEnabled');
         expect(def!.ui).toMatchObject({ tab: 'appearance', group: 'uiChat' });
         expect(def!.ui!.badge).toBe('experimental');
-        expect(def!.ui!.hint).toMatch(/disabled by default/i);
         expect(getFeatureCardSettings('uiChat', 'appearance').some(d => d.key === 'features.repoGroupAggregatedChats')).toBe(true);
         expect(DEFAULT_CONFIG.features.repoGroupAggregatedChats).toBe(false);
         expect(buildRuntimeFeatures(DEFAULT_CONFIG).repoGroupAggregatedChatsEnabled).toBe(false);
@@ -1040,8 +1028,6 @@ describe('feature toggle settings-tab placement', () => {
         // AI & Execution
         'ralph.enabled': 'ai',
         'features.ralphMultiAgentGrill': 'ai',
-        'forEach.enabled': 'ai',
-        'mapReduce.enabled': 'ai',
         'dangerousCommandGuard.enabled': 'ai',
         'effortLevels.enabled': 'ai',
         'copilot.transformTransport': 'ai',

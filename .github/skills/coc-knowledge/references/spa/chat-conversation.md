@@ -205,6 +205,8 @@ into overflow and the pill goes icon-only; below 500px actions wrap to a second 
 left identity group is `flex-1 min-w-0 overflow-hidden` with an always `min-w-0 truncate`
 title, so the title yields width first and never bleeds under the non-shrinking action
 group. The `ConversationMetadataPopover` trigger stays inline at every tier.
+`ChatArtifactsMenu` ("Artifacts (N)") sits after the bot badge at every tier once the
+chat has written an artifact; it is derived from the transcript (see Artifact cards).
 
 `buildOverflowItems` emits grouped rows — conversation (Pin/Unpin, Show pad, References, scratchpad,
 same-context chat, Fork) → export (HTML, Select turns, PDF) → CLI (Resume, copy command)

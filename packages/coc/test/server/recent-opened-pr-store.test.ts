@@ -2,7 +2,7 @@
  * Tests for the "Recently opened" pull request store.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -62,6 +62,17 @@ describe('RecentOpenedPullRequestStore', () => {
         expect(entries).toHaveLength(MAX_RECENT_OPENED_PULL_REQUESTS);
         expect(entries[0].number).toBe(MAX_RECENT_OPENED_PULL_REQUESTS + 3);
         expect(storedCount()).toBe(MAX_RECENT_OPENED_PULL_REQUESTS);
+    });
+
+    it('keeps record order when the clock has not moved between records', () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date(at(5)));
+            for (const number of [8, 9, 10]) store.record('ws', 'repo', { number, title: `PR ${number}` }, undefined, ORIGIN);
+            expect(store.list('ws', 'repo', ORIGIN).map(entry => entry.number)).toEqual([10, 9, 8]);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('removes an entry and returns what is left', () => {

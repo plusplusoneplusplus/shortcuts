@@ -4,7 +4,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import {
     clearWorkItemResponseCache,
     getWorkItemResponseCacheEntry,
@@ -22,6 +22,7 @@ import {
 } from '../../../src/server/work-items/work-item-sync-github-provider';
 import type { WorkItem } from '../../../src/server/work-items/types';
 import { GhCliGitHubWorkItemIssueTransport } from '../../../src/server/work-items/work-item-sync-github-provider';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'github-poller-test-repo';
 const ORIGIN_ID = 'gh_plusplusoneplusplus_shortcuts';
@@ -114,7 +115,7 @@ function processStore(rootPath: string) {
     } as any;
 }
 
-async function importTree(store: FileWorkItemStore, issues: Map<number, GitHubWorkItemIssue>, rootNumber = 100) {
+async function importTree(store: SqliteWorkItemStore, issues: Map<number, GitHubWorkItemIssue>, rootNumber = 100) {
     return importGitHubEpicTreeAsWorkItems(
         { workspaceId: REPO_ID, workItemStore: store },
         configuredRepo(),
@@ -125,12 +126,12 @@ async function importTree(store: FileWorkItemStore, issues: Map<number, GitHubWo
 }
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 
 beforeEach(async () => {
     clearWorkItemResponseCache();
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'github-poller-test-'));
-    store = new FileWorkItemStore({ dataDir: tmpDir });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
 });
 
 afterEach(async () => {
@@ -138,9 +139,9 @@ afterEach(async () => {
     await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
-function createScopedStore(): FileWorkItemStore {
-    return new FileWorkItemStore({
-        dataDir: tmpDir,
+function createScopedStore(): SqliteWorkItemStore {
+    return new SqliteWorkItemStore({
+        dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
         scopeResolver: repoId => {
             if (repoId === REPO_ID || repoId === ORIGIN_ID) {
                 return { storageRepoId: ORIGIN_ID, legacyRepoIds: [REPO_ID] };

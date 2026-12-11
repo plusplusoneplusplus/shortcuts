@@ -113,7 +113,7 @@ sources, marks their rows and counts partial, and removes sources absent from
 fresh membership. Reconnect and topology events reconcile the list; topology
 invalidates pending responses immediately. Removed members retain the open
 conversation identity until navigation clears it.
-The aggregate list groups Ralph, For Each, Map Reduce, generic tagged groups,
+The aggregate list groups Ralph, generic tagged groups,
 spawn trees and enabled chat folders per owner. Cross-owner parent links remain
 delegation navigation, not nesting. Bulk actions keep owner-qualified selection,
 apply successful writes and retain failed rows for retry. Queue controls always

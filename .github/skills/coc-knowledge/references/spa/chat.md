@@ -83,24 +83,18 @@ on failure) and persists through `POST /commit-chat-bindings`.
 Hierarchy grouping is one shared engine with per-feature adapters:
 
 - `features/chat/task-group-grouping.ts` — generic matching and aggregation: the
-  `payload.context.taskGroup` tag reader, activity/end timestamp chains, seeded grouping.
+  `payload.context.taskGroup` tag reader, activity/end timestamp chains.
 - `features/chat/task-group-descriptors.ts` — per-type presentation and behavior (label,
   badge, accent, pin type, `matchesTask`, `groupable`; Dreams sets `groupable: false`).
 - `features/chat/TaskGroupRunRow.tsx` — shared parent-row chrome, with
-  `ForEachRunRow`/`MapReduceRunRow`/`RalphSessionRow` as thin wrappers; Ralph supplies its
+  `RalphSessionRow` as a thin wrapper; Ralph supplies its
   phase dot, badge, and session-context drag payload through the row's optional
   display/behavior hooks.
 
-`for-each-run-grouping.ts`, `map-reduce-run-grouping.ts`, and `ralph-session-grouping.ts`
-adapt the engine while also matching on feature contexts and `generationProcessId`, so
+`ralph-session-grouping.ts` adapts the engine while also matching on the Ralph context, so
 historical chats group without data migration.
 
-The wrapper-over-generic pattern extends past rows: `TaskGroupRunPane.tsx` is the shared
-run-detail pane (run metadata, start/continue, cancel-remaining, refresh, items table with
-per-item retry/skip and child links) and `TaskGroupPlanReviewCard.tsx` the shared
-plan-review card (transcript-vs-persisted scan merge, structured and raw-JSON item editors,
-validation, approve flow). Map Reduce adds its reduce step, max-parallel input, and
-reduce-instructions editor through config render slots. `task-group-expansion.ts` owns
+`task-group-expansion.ts` owns
 workspace-scoped expand/collapse state behind `useTaskGroupExpansion` (pure helpers;
 resets on workspace switch), and `task-group-copy-info.ts` holds the pure copy-run-info
 text builders.
@@ -146,8 +140,7 @@ row under the same deadline, cancel on scope change, and show the same alert + t
 
 ### ChatListPane
 
-Grouped expansion state is local to the mounted view; Ralph sessions, For Each runs, Map
-Reduce runs, and plan-file/history groups start collapsed on mount and on workspace switch.
+Grouped expansion state is local to the mounted view; Ralph sessions and plan-file/history groups start collapsed on mount and on workspace switch.
 
 Chat row titles resolve `customTitle`, AI `title`, `lastMessagePreview`, then prompt fallback.
 Queue list serializers project a queued chat's `payload.customTitle` into the top-level
@@ -157,7 +150,7 @@ This keeps one precedence order across queued, restored, running, and completed 
 Workspace-scoped group pins come from `client.processes.listGroupPins(workspaceId)` and
 render non-running group parents in the Pinned section, interleaved with individually
 pinned chats by pin time. A pinned parent leaves its recency bucket without mutating child
-`pinnedAt`/`archived`, while running For Each / Map Reduce parents stay in the Running
+`pinnedAt`/`archived`, while running group parents stay in the Running
 section. Parent pin actions call the workspace group-pin API, never child process state.
 
 `RepoGroupChatList` renders an active body search as one flat Search results section.
@@ -171,7 +164,7 @@ owner-qualified parent links. Without a query, the list uses Running, Queued, Pi
 and History sections and refresh retains only paginated history depth.
 
 `repoGroupChatHierarchy` retains native owner-local run entries and recursive spawned
-trees. `RepoGroupChatContainer` reuses the native Ralph, For Each, Map Reduce,
+trees. `RepoGroupChatContainer` reuses the native Ralph,
 task-group and spawned-tree rows with owner-qualified expansion keys.
 `useRepoGroupChatHierarchy` reads each available owner's run summaries/group pins
 through its concrete server client; stale responses cannot replace newer owner state
@@ -192,11 +185,6 @@ Multi-select ranges follow *rendered* rows: a collapsed group counts as one row 
 expands to its real child process IDs when selected; an expanded group ranges over visible
 children. Shift-click on a parent uses it as a range endpoint without opening the detail
 pane.
-
-For Each and Map Reduce groups are backed by `client.forEach.list(workspaceId)` /
-`client.mapReduce.list(workspaceId)` summaries and nest linked generation/child chats by
-`payload.context.forEach` / `payload.context.mapReduce`, persisted metadata, or
-`generationProcessId`, so children never duplicate as standalone rows.
 
 ### Queue controls and preview ownership
 
@@ -271,7 +259,7 @@ there, so the count badge always matches what expanding reveals; a folder that i
 everywhere still renders, dimmed at count 0. Archived members do not count towards
 "empty everywhere", so a folder whose chats have all been archived stays on screen at
 count 0 instead of being hidden. Only individual process rows are filable — a
-for-each / map-reduce / ralph / spawned-tree group entry never resolves to a folder. Pinned
+ralph / spawned-tree group entry never resolves to a folder. Pinned
 wins over filed: a pinned row renders in Pinned and is excluded from its folder's count.
 
 Members reuse the existing nested-row treatment (`isGroupChild`: indent guide, muted mode

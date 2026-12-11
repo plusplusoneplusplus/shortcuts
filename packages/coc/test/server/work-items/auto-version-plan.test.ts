@@ -2,12 +2,13 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { autoVersionPlanFromResolvedComments } from '../../../src/server/work-items/work-item-executor';
 import type { WorkItem } from '../../../src/server/work-items/types';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 
 function makeWorkItem(overrides: Partial<WorkItem> = {}): WorkItem {
     return {
@@ -25,7 +26,7 @@ function makeWorkItem(overrides: Partial<WorkItem> = {}): WorkItem {
 
 beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-auto-version-'));
-    store = new FileWorkItemStore({ dataDir: tmpDir });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
 });
 
 afterEach(async () => {

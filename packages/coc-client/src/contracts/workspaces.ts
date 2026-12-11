@@ -1,6 +1,4 @@
 import type { ChatProvider, ReasoningEffort } from './common';
-import type { ForEachChildMode, ForEachItem } from './for-each';
-import type { MapReduceProcessContext } from './map-reduce';
 import type { EffortTierKey } from './queue';
 import type { WorktreeMetadata } from './worktree';
 import type { BotControlPresentation } from './processes';
@@ -315,29 +313,6 @@ export interface ProcessHistoryItem {
     /** Confirmed goal spec, used to derive a concise chat-list title. */
     originalGoal?: string;
   };
-  forEach?: {
-    kind?: 'child' | 'generation';
-    workspaceId: string;
-    runId?: string;
-    itemId?: string;
-    generationId?: string;
-    childMode?: ForEachChildMode;
-    originalRequest?: string;
-    status?: 'draft' | 'approved';
-    latestItemCount?: number;
-    latestPlanTurnIndex?: number;
-    latestPlan?: {
-      turnIndex: number;
-      items: ForEachItem[];
-      childMode: ForEachChildMode;
-      sharedInstructions?: string;
-      rawJson?: string;
-      updatedAt?: string;
-    };
-    lastPlanError?: string;
-    lastPlanErrorTurnIndex?: number;
-  };
-  mapReduce?: MapReduceProcessContext;
 }
 
 export interface ProcessHistoryResponse {

@@ -8,8 +8,6 @@ function row(owner: string, id: string, item = {}): RepoGroupChatRow {
 describe('owner-local chat hierarchy', () => {
     it.each([
         { ralph: { sessionId: 'same' } },
-        { forEach: { runId: 'same' } },
-        { mapReduce: { runId: 'same' } },
         { taskGroup: { groupType: 'custom', groupId: 'same' } },
     ])('keeps colliding group ids in separate owner containers', context => {
         const rows = [row('a', '1', context), row('b', '2', context), row('a', '3', context)];

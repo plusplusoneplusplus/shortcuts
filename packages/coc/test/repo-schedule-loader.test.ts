@@ -179,12 +179,21 @@ cron: "0 0 * * *"
         expect(result).toHaveLength(0);
     });
 
-    it('skips files missing required cron field', async () => {
-        writeScheduleFile(scheduleDir, 'invalid.yaml', `
-name: Missing Cron
+    it('loads a schedule without a cron as one with no recurring trigger', async () => {
+        writeScheduleFile(scheduleDir, 'by-hand.yaml', `
+name: By Hand
 `);
         const result = await loadRepoSchedulesAsync(tmpDir);
-        expect(result).toHaveLength(0);
+        expect(result).toHaveLength(1);
+        expect(result[0].cron).toBeUndefined();
+    });
+
+    it('applies the machine-local API trigger from overrides', async () => {
+        writeScheduleFile(scheduleDir, 'deploy.yaml', 'name: Deploy\n');
+        const api = { tokenHash: 'ab'.repeat(32), createdAt: '2026-12-11T00:00:00.000Z' };
+        const result = await loadRepoSchedulesAsync(tmpDir, { 'repo:deploy': { api } });
+        expect(result[0].api).toEqual(api);
+        expect(result[0].status).toBe('paused');
     });
 
     it('skips non-YAML files', async () => {

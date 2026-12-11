@@ -4,14 +4,17 @@ import * as os from 'os';
 import * as path from 'path';
 import { getRepoDataPath, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import {
-    FileWorkItemStore,
+    SqliteWorkItemStore,
+    WORK_ITEMS_COLLECTION,
     createWorkItemStorageScopeResolver,
     type WorkItemStorageScope,
 } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem, WorkItemIndexEntry, WorkItemPlanVersion, WorkItemExecution } from '../../../src/server/work-items/types';
+import { sharedTestDatabase } from '../../helpers/test-database';
+import { DocumentCollection } from '../../../src/server/storage/document-collection';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 
 interface LegacyWorkItemSyncLink {
     provider: 'github' | 'azure-boards';
@@ -106,6 +109,10 @@ async function writeLegacyWorkItem(item: WorkItem & MaybeLegacySyncLinks): Promi
     await fs.writeFile(indexPath, JSON.stringify(nextIndex, null, 2), 'utf-8');
 }
 
+function storedItems(): DocumentCollection<WorkItem> {
+    return new DocumentCollection<WorkItem>(sharedTestDatabase(tmpDir), WORK_ITEMS_COLLECTION);
+}
+
 async function pathExists(targetPath: string): Promise<boolean> {
     try {
         await fs.access(targetPath);
@@ -117,14 +124,14 @@ async function pathExists(targetPath: string): Promise<boolean> {
 
 beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-test-'));
-    store = new FileWorkItemStore({ dataDir: tmpDir });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
 });
 
 afterEach(async () => {
     await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
-describe('FileWorkItemStore', () => {
+describe('SqliteWorkItemStore', () => {
     describe('addWorkItem / getWorkItem', () => {
         it('stores and retrieves a work item', async () => {
             const item = makeWorkItem({ id: 'wi-1' });
@@ -166,16 +173,16 @@ describe('FileWorkItemStore', () => {
         };
 
         it('stores same-origin clone work items under one canonical origin directory', async () => {
-            const scopedStore = new FileWorkItemStore({
-                dataDir: tmpDir,
+            const scopedStore = new SqliteWorkItemStore({
+                dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
                 scopeResolver: () => sameOriginScope,
             });
 
             const item = makeWorkItem({ id: 'origin-shared', repoId: 'clone-a' });
             await scopedStore.addWorkItem(item);
 
-            const originDir = getRepoDataPath(tmpDir, 'gh_owner_repo', 'work-items');
-            expect(await pathExists(path.join(originDir, 'origin-shared.json'))).toBe(true);
+            expect(storedItems().get('gh_owner_repo', 'origin-shared')?.id).toBe('origin-shared');
+            expect(storedItems().get('clone-a', 'origin-shared')).toBeUndefined();
             expect(await pathExists(getRepoDataPath(tmpDir, 'clone-a', 'work-items'))).toBe(false);
 
             const fromOtherClone = await scopedStore.getWorkItem('origin-shared', 'clone-b');
@@ -211,8 +218,8 @@ describe('FileWorkItemStore', () => {
                 'utf-8',
             );
 
-            const scopedStore = new FileWorkItemStore({
-                dataDir: tmpDir,
+            const scopedStore = new SqliteWorkItemStore({
+                dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
                 scopeResolver: () => sameOriginScope,
             });
 
@@ -221,7 +228,8 @@ describe('FileWorkItemStore', () => {
             expect(await pathExists(legacyDir)).toBe(false);
 
             const originDir = getRepoDataPath(tmpDir, 'gh_owner_repo', 'work-items');
-            expect(await pathExists(path.join(originDir, 'legacy-origin.json'))).toBe(true);
+            expect(storedItems().get('gh_owner_repo', 'legacy-origin')?.workItemNumber).toBe(7);
+            expect(await pathExists(path.join(originDir, 'plans', 'legacy-origin', 'v1.md'))).toBe(true);
 
             const versions = await scopedStore.getPlanVersions('legacy-origin');
             expect(versions).toHaveLength(1);
@@ -1162,23 +1170,47 @@ describe('FileWorkItemStore', () => {
         });
     });
 
-    describe('index repair', () => {
-        it('recovers orphaned item files not in index', async () => {
-            // Add an item normally so the directory exists
-            const item1 = makeWorkItem({ id: 'indexed-1', title: 'Indexed item' });
-            await store.addWorkItem(item1);
+    describe('legacy JSON import', () => {
+        it('imports once, deletes the JSON files, keeps plans, and numbers unnumbered items', async () => {
+            await writeLegacyWorkItem(makeWorkItem({ id: 'old-b', createdAt: '2026-01-02T00:00:00.000Z' }));
+            await writeLegacyWorkItem(makeWorkItem({ id: 'old-a', createdAt: '2026-01-01T00:00:00.000Z' }));
+            await writeLegacyWorkItem(makeWorkItem({ id: 'old-n', workItemNumber: 4, createdAt: '2026-01-03T00:00:00.000Z' }));
+            const wiDir = path.join(tmpDir, 'repos', 'test-repo', 'work-items');
+            await fs.mkdir(path.join(wiDir, 'plans', 'old-a'), { recursive: true });
+            await fs.writeFile(path.join(wiDir, 'plans', 'old-a', 'v1.md'), 'plan', 'utf-8');
 
-            // Manually write an orphan item file (not in index)
+            const result = await store.listWorkItems({ repoId: 'test-repo' });
+            expect(result.items.map(i => [i.id, i.workItemNumber])).toEqual([['old-a', 5], ['old-b', 6], ['old-n', 4]]);
+            expect((await fs.readdir(wiDir)).sort()).toEqual(['plans']);
+            expect((await store.getPlanVersions('old-a', 'test-repo')).map(v => v.content)).toEqual(['plan']);
+
+            const next = makeWorkItem({ id: 'new-1' });
+            await store.addWorkItem(next);
+            expect(next.workItemNumber).toBe(7);
+        });
+
+        it('keeps the stored record when a legacy file has the same id', async () => {
+            await store.addWorkItem(makeWorkItem({ id: 'dup', title: 'Stored' }));
+            await writeLegacyWorkItem(makeWorkItem({ id: 'dup', title: 'Legacy' }));
+
+            const fresh = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
+            expect((await fresh.getWorkItem('dup', 'test-repo'))?.title).toBe('Stored');
+            expect(await pathExists(path.join(tmpDir, 'repos', 'test-repo', 'work-items', 'dup.json'))).toBe(false);
+        });
+
+        it('finds legacy items in cross-repo lookups and listings', async () => {
+            await writeLegacyWorkItem(makeWorkItem({ id: 'elsewhere', repoId: 'other-repo' }));
+            expect((await store.getWorkItem('elsewhere'))?.repoId).toBe('other-repo');
+            expect((await store.listWorkItems()).items.map(i => i.id)).toEqual(['elsewhere']);
+        });
+
+        it('imports legacy item files that the legacy index left out', async () => {
+            await writeLegacyWorkItem(makeWorkItem({ id: 'indexed-1', title: 'Indexed item' }));
             const wiDir = path.join(tmpDir, 'repos', 'test-repo', 'work-items');
             const orphan = makeWorkItem({ id: 'orphan-1', title: 'Orphaned item' });
             await fs.writeFile(path.join(wiDir, 'orphan-1.json'), JSON.stringify(orphan), 'utf-8');
 
-            // Remove orphan from index by overwriting with just the first item
-            const index = JSON.parse(await fs.readFile(path.join(wiDir, 'index.json'), 'utf-8'));
-            await fs.writeFile(path.join(wiDir, 'index.json'), JSON.stringify(index), 'utf-8');
-
-            // New store instance to trigger repair
-            const freshStore = new FileWorkItemStore({ dataDir: tmpDir });
+            const freshStore = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             const result = await freshStore.listWorkItems({ repoId: 'test-repo' });
             expect(result.total).toBe(2);
             const ids = result.items.map(i => i.id).sort();
@@ -1197,7 +1229,7 @@ describe('FileWorkItemStore', () => {
             const indexEntry = { id: 'single-1', repoId: 'test-repo', title: 'Single object', status: 'created', createdAt: item.createdAt, updatedAt: item.updatedAt };
             await fs.writeFile(path.join(wiDir, 'index.json'), JSON.stringify(indexEntry), 'utf-8');
 
-            const freshStore = new FileWorkItemStore({ dataDir: tmpDir });
+            const freshStore = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             const result = await freshStore.listWorkItems({ repoId: 'test-repo' });
             expect(result.total).toBe(1);
             expect(result.items[0].id).toBe('single-1');
@@ -1215,7 +1247,7 @@ describe('FileWorkItemStore', () => {
             const indexEntry = { id: 'no-repo', repoId: '', title: 'No repo', status: 'created', createdAt: item.createdAt, updatedAt: item.updatedAt };
             await fs.writeFile(path.join(wiDir, 'index.json'), JSON.stringify([indexEntry]), 'utf-8');
 
-            const freshStore = new FileWorkItemStore({ dataDir: tmpDir });
+            const freshStore = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             const result = await freshStore.listWorkItems({ repoId: 'test-repo' });
             expect(result.total).toBe(1);
             expect(result.items[0].repoId).toBe('test-repo');
@@ -1234,7 +1266,7 @@ describe('FileWorkItemStore', () => {
             const indexEntry = { id: 'bom-item', repoId: 'test-repo', title: 'BOM item', status: 'created', createdAt: item.createdAt, updatedAt: item.updatedAt };
             await fs.writeFile(path.join(wiDir, 'index.json'), bom + JSON.stringify([indexEntry]), 'utf-8');
 
-            const freshStore = new FileWorkItemStore({ dataDir: tmpDir });
+            const freshStore = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             const result = await freshStore.listWorkItems({ repoId: 'test-repo' });
             expect(result.total).toBe(1);
             expect(result.items[0].id).toBe('bom-item');

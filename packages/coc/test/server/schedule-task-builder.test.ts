@@ -40,11 +40,12 @@ function makeRun(): ScheduleRunRecord {
         repoId: REPO_ID,
         startedAt: '2026-03-01T02:00:00Z',
         status: 'running',
+        trigger: 'cron',
     };
 }
 
 function ctx(schedule: ScheduleEntry, defaultModel?: string) {
-    return { repoId: REPO_ID, schedule, run: makeRun(), defaultModel };
+    return { repoId: REPO_ID, schedule, run: makeRun(), fire: { trigger: 'cron' as const }, defaultModel };
 }
 
 describe('resolveScheduleExecutionKind', () => {
@@ -83,6 +84,17 @@ describe('output folder and prompt', () => {
     it('prefixes the instruction with the output folder', () => {
         expect(buildSchedulePrompt(REPO_ID, makeSchedule()))
             .toBe(`Output folder: ~/.coc/repos/${REPO_ID}/tasks\n\nFollow the instruction nightly.md.`);
+    });
+
+    it('appends fire text after the instruction as an untrusted payload block', () => {
+        const prompt = buildSchedulePrompt(REPO_ID, makeSchedule(), { trigger: 'api', text: 'alert body' });
+        expect(prompt.startsWith(`Output folder: ~/.coc/repos/${REPO_ID}/tasks\n\nFollow the instruction nightly.md.\n\n`)).toBe(true);
+        expect(prompt).toContain('<automation-fire-payload trigger="api">\nalert body\n</automation-fire-payload>');
+    });
+
+    it('carries the payload into the chat task', () => {
+        const task = buildSchedulePromptTask({ ...ctx(makeSchedule()), fire: { trigger: 'api', text: 'alert body' } });
+        expect((task.payload as { prompt: string }).prompt).toContain('\nalert body\n');
     });
 });
 

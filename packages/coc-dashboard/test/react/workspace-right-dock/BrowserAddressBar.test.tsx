@@ -464,3 +464,52 @@ describe('desktop address history', () => {
         expect(props.onOpen).toHaveBeenCalledWith('pending');
     });
 });
+
+describe('local page suggestions', () => {
+    const rows = [
+        { group: 'Repositories', title: 'tiptap-kit', detail: 'repos/tiptap-kit', url: 'coc://git/member/tiptap-kit/branch-range' },
+        { group: 'Views', title: 'Branch changes', detail: '2 commits vs main', url: 'coc://git/branch-range' },
+        { group: 'Commits', title: 'Fix login', detail: 'a1b2c3d', url: 'coc://git/a1b2c3d4' },
+    ];
+    function setupLocal() {
+        const localSuggest = vi.fn((query: string) => rows.filter(row => !query || row.title.toLowerCase().includes(query.toLowerCase())));
+        const props = { inputRef: createRef<HTMLInputElement>(), url: 'coc://git/branch-range', localSuggest, enabled: true,
+            ownerKey: 'workspace-a:view-a', invalid: false, onEdit: vi.fn(), onOpen: vi.fn() };
+        render(<BrowserAddressBar {...props} />);
+        return { props, localSuggest, input: screen.getByLabelText('Address') as HTMLInputElement };
+    }
+
+    it('lists every suggestion under group headers on focus, without browser history', async () => {
+        const { input, localSuggest } = setupLocal();
+        await userEvent.click(input);
+        expect(localSuggest).toHaveBeenLastCalledWith('');
+        expect(screen.getByRole('listbox', { name: 'Address suggestions' })).toBeTruthy();
+        expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+            'tiptap-kitrepos/tiptap-kit', 'Branch changes2 commits vs main', 'Fix logina1b2c3d',
+        ]);
+        expect(screen.getByText('Repositories')).toBeTruthy();
+        expect(screen.getByText('Commits')).toBeTruthy();
+        expect(input).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('filters as you type and opens the highlighted row with Enter', async () => {
+        const { input, props } = setupLocal();
+        await userEvent.click(input);
+        await userEvent.clear(input);
+        await userEvent.type(input, 'login');
+        expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Fix logina1b2c3d']);
+        await userEvent.keyboard('{ArrowDown}{Enter}');
+        expect(props.onOpen).toHaveBeenCalledWith('coc://git/a1b2c3d4');
+    });
+
+    it('a click opens the row; no match says so', async () => {
+        const { input, props } = setupLocal();
+        await userEvent.click(input);
+        await userEvent.click(screen.getByText('tiptap-kit'));
+        expect(props.onOpen).toHaveBeenCalledWith('coc://git/member/tiptap-kit/branch-range');
+        await userEvent.click(input);
+        await userEvent.clear(input);
+        await userEvent.type(input, 'zzz');
+        expect(screen.getByText('No matches.')).toBeTruthy();
+    });
+});

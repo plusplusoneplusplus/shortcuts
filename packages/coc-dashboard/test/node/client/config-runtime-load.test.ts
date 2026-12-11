@@ -9,7 +9,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 describe('loadRuntimeConfig', () => {
     let loadRuntimeConfig: () => Promise<void>;
     let isRalphEnabled: () => boolean;
-    let isForEachEnabled: () => boolean;
     let isDreamsEnabled: () => boolean;
     let isKustoEnabled: () => boolean;
     let isCommitChatLensEnabled: () => boolean;
@@ -25,7 +24,6 @@ describe('loadRuntimeConfig', () => {
         const mod = await import('../../../src/react/utils/config');
         loadRuntimeConfig = mod.loadRuntimeConfig;
         isRalphEnabled = mod.isRalphEnabled;
-        isForEachEnabled = mod.isForEachEnabled;
         isDreamsEnabled = mod.isDreamsEnabled;
         isKustoEnabled = mod.isKustoEnabled;
         isCommitChatLensEnabled = mod.isCommitChatLensEnabled;
@@ -48,7 +46,6 @@ describe('loadRuntimeConfig', () => {
     it('updates feature flags from API response', async () => {
         (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', ralphEnabled: false };
         expect(isRalphEnabled()).toBe(false);
-        expect(isForEachEnabled()).toBe(false);
         expect(isDreamsEnabled()).toBe(false);
         expect(isKustoEnabled()).toBe(false);
         expect(isCommitChatLensEnabled()).toBe(false);
@@ -69,7 +66,6 @@ describe('loadRuntimeConfig', () => {
                     pullRequestsAutoClassifyTeamEnabled: true,
                     serversEnabled: false,
                     ralphEnabled: true,
-                    forEachEnabled: true,
                     vimNavigationEnabled: false,
                     cronEnabled: false,
                     dreamsEnabled: true,
@@ -86,7 +82,6 @@ describe('loadRuntimeConfig', () => {
 
         await loadRuntimeConfig();
         expect(isRalphEnabled()).toBe(true);
-        expect(isForEachEnabled()).toBe(true);
         expect(isDreamsEnabled()).toBe(true);
         expect(isKustoEnabled()).toBe(true);
         expect(isCommitChatLensEnabled()).toBe(true);
@@ -225,7 +220,6 @@ describe('loadRuntimeConfig', () => {
                     pullRequestsEnabled: false,
                     serversEnabled: false,
                     ralphEnabled: false,
-                    forEachEnabled: false,
                     vimNavigationEnabled: false,
                     cronEnabled: false,
                     excalidrawEnabled: false,
@@ -260,7 +254,6 @@ describe('loadRuntimeConfig', () => {
                     pullRequestsEnabled: false,
                     serversEnabled: false,
                     ralphEnabled: false,
-                    forEachEnabled: false,
                     vimNavigationEnabled: false,
                     cronEnabled: false,
                     excalidrawEnabled: false,
@@ -297,7 +290,6 @@ describe('loadRuntimeConfig', () => {
                     pullRequestsEnabled: false,
                     serversEnabled: false,
                     ralphEnabled: true,
-                    forEachEnabled: true,
                     vimNavigationEnabled: false,
                     cronEnabled: true,
                     excalidrawEnabled: false,
@@ -313,7 +305,6 @@ describe('loadRuntimeConfig', () => {
 
         expect(fetchSpy).toHaveBeenCalledWith('/api/agent/agent-123/config/runtime');
         expect(isRalphEnabled()).toBe(true);
-        expect(isForEachEnabled()).toBe(true);
     });
 
     it('does not reload config when setCurrentAgentId is called outside container mode', async () => {

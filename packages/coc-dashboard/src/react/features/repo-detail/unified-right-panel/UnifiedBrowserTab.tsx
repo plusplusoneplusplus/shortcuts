@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TerminalSessionSummary } from '../../terminal/TerminalView';
 import { BrowserCookieImportDialog } from './BrowserCookieImportDialog';
 import { BrowserToolbarMenu } from './BrowserToolbarMenu';
@@ -19,6 +19,8 @@ import { resolveTypedBrowserAddress } from './unifiedBrowserTabs';
 import { getBrowserSearchEngine } from '../../../utils/config';
 import { formatCocAddress, isCocAddressText, parseCocAddress, type CocAddress, type CocPage } from './unifiedPanelAddresses';
 import { UnifiedCocPage } from './UnifiedCocPage';
+import type { RepoGroupMember } from '../../../repos/repoGroupService';
+import { formatGitAddressForDisplay, gitAddressSuggestions, resolveGitAddressText, useGitAddressData } from './gitAddressSuggestions';
 import { NativeViewNavButtons, NativeViewTab, nativeViewToolbar, nativeViewToolbarButton as toolbarButton } from './NativeViewTab';
 import { prepareBrowserWebview, useBrowserWebviewError } from './browserWebviewLayerStore';
 import { setBrowserTabFavicon } from './browserTabFavicons';
@@ -79,6 +81,11 @@ export interface UnifiedBrowserTabProps {
     onDirtyChange?: (isDirty: boolean) => void;
     onRegisterSave?: (save: (() => Promise<boolean>) | null) => void;
     onCanvasTitle?: (title: string) => void;
+    /**
+     * The repo group's members when this tab is the group's own page; a
+     * `coc://git` page shows and accepts them by name and suggests them.
+     */
+    gitMembers?: readonly RepoGroupMember[];
 }
 
 /**
@@ -118,7 +125,7 @@ function cocEntry(text: string, resolve: (address: CocAddress) => CocPage | stri
  * The web app offers Open in system browser instead.
  */
 export function UnifiedBrowserTab({
-    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, favoritesEnabled, resolveCocPage, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, selectedChatId = null,
+    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, favoritesEnabled, resolveCocPage, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, selectedChatId = null, gitMembers,
 }: UnifiedBrowserTabProps) {
     const bridge = desktopBrowserBridge();
     // A tab opened (or reopened) at a `coc://` address resolves it once.
@@ -152,6 +159,17 @@ export function UnifiedBrowserTab({
     const [gitZoomState, setGitZoomState] = useState({ owner: gitZoomOwner, percent: 100 });
     const gitZoomPercent = gitZoomState.owner === gitZoomOwner ? gitZoomState.percent : 100;
     const isGitPage = cocPage?.page.kind === 'git';
+    // A Git page's address box: members by name, and suggestions of repos, views and commits.
+    const gitPage = cocPage?.page.kind === 'git' ? cocPage.page : null;
+    const gitDataWorkspaceId = gitPage ? gitPage.gitMemberId ?? (gitMembers ? undefined : gitPage.ownerWorkspaceId) : undefined;
+    const gitAddressData = useGitAddressData(gitDataWorkspaceId);
+    const gitCurrentMemberId = gitMembers ? gitPage?.gitMemberId : undefined;
+    const onGitPage = gitPage !== null;
+    const gitSuggest = useMemo(() => (onGitPage
+        ? (query: string) => gitAddressSuggestions(query, { members: gitMembers, currentMemberId: gitCurrentMemberId, data: gitAddressData })
+        : undefined), [onGitPage, gitMembers, gitCurrentMemberId, gitAddressData]);
+    const displayCocAddress = (address: CocAddress) => (address.kind === 'git'
+        ? formatGitAddressForDisplay(address, gitMembers) : formatCocAddress(address));
     // Ctrl/Cmd+L reaches the address from a `coc://` page, except in a terminal.
     // A DOM listener: the Settings form is a portal whose React events bubble elsewhere.
     const [cocPageNode, setCocPageNode] = useState<HTMLDivElement | null>(null);
@@ -354,10 +372,10 @@ export function UnifiedBrowserTab({
         if (!onTerminalPage) reportTerminalSessions([]);
     }, [onTerminalPage, reportTerminalSessions]);
 
-    const navigateAddress = (address: string) => {
+    const navigateAddress = (typed: string) => {
         // A `coc://` page shows in place of the web page and never reaches it.
-        if (isCocAddressText(address)) {
-            const entry = cocEntry(address, resolveCocPage);
+        if (isCocAddressText(typed)) {
+            const entry = cocEntry(resolveGitAddressText(typed, gitMembers), resolveCocPage);
             if (typeof entry === 'string') {
                 setError(entry);
                 return;
@@ -372,8 +390,9 @@ export function UnifiedBrowserTab({
             if (samePage && here.kind === 'coc') {
                 showEntry(entries.map((candidate, at) => at === index ? entry : candidate), index);
             } else showEntry([...entries.slice(0, index + 1), entry], index + 1);
-            return formatCocAddress(entry.address);
+            return displayCocAddress(entry.address);
         }
+        const address = typed;
         initialPending.current = false;
         const result = resolveTypedBrowserAddress(address, getBrowserSearchEngine());
         if (!result.ok) {
@@ -464,7 +483,8 @@ export function UnifiedBrowserTab({
             />
             <BrowserAddressBar
                 inputRef={addressRef}
-                url={cocPage ? formatCocAddress(cocPage.address) : url}
+                url={cocPage ? displayCocAddress(cocPage.address) : url}
+                localSuggest={gitSuggest}
                 committedPage={committedPage}
                 history={bridge?.history}
                 enabled={active && visible}

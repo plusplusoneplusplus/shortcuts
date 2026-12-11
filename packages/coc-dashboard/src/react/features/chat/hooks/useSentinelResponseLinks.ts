@@ -25,7 +25,7 @@ function chatTarget(href: string, source: ResponseLinkOrigin) {
     const member = parseRepoGroupChatDeepLink(href);
     if (member) return { href, selectionId: member.ownerSelectionId, workspaceId: member.ownerWorkspaceId, processId: member.processId };
     if (segments.length !== 4 || !['chats', 'activity', 'tasks'].includes(segments[2])
-        || !segments[3] || ['member', 'ralph', 'for-each', 'map-reduce'].includes(segments[3])) return null;
+        || !segments[3] || ['member', 'ralph'].includes(segments[3])) return null;
     const selectionId = decodeSegment(segments[1]);
     return { href, selectionId, workspaceId: parseRemoteCloneKey(selectionId)?.workspaceId ?? selectionId,
         processId: decodeSegment(segments[3]) };

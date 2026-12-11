@@ -369,7 +369,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
         INSERT INTO conversation_turns VALUES (1, 'one', 2, 'second'), (2, 'one', 0, 'first');
         INSERT INTO task_groups VALUES
           ('ws-a', 'older', 'chat-folder'), ('ws-a', 'newer', 'chat-folder'),
-          ('ws-a', 'other', 'for-each');
+          ('ws-a', 'other', 'ralph');
         INSERT INTO task_group_members VALUES
           (1, 'ws-a', 'older', 'one', '2026-01-01'),
           (2, 'ws-a', 'newer', 'one', '2026-01-01'),

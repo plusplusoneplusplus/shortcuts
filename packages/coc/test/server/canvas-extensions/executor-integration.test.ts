@@ -55,13 +55,26 @@ describe('canvas extensions in executor turn contexts', () => {
         await hosts.dispose(); vi.restoreAllMocks();
         fs.rmSync(root, { recursive: true, force: true });
     });
-    it('adds the fixed tools and discovery-only catalog independently of canvas.enabled', async () => {
+    it('adds the fixed tools and catalog independently of canvas.enabled, starting extensions as the CLI does', async () => {
         const ctx = await context();
         expect(extensionNames(ctx)).toEqual(names);
         expect(ctx.tools.some(tool => tool.name === 'write_canvas')).toBe(false);
         expect(ctx.toolGuidance).toContain('- workspace-1:counter: A counter with actions');
-        expect(startHost).not.toHaveBeenCalled();
-        expect(store.getWorkspaces).toHaveBeenCalledOnce();
+        // The conversation's extensions run for the turn, so their joinSession tools can join it.
+        expect(startHost).toHaveBeenCalledOnce();
+        await context();
+        expect(startHost).toHaveBeenCalledOnce();
+    });
+    it('offers tools an extension registers with joinSession to the turn', async () => {
+        const folder = path.join(root, 'repo', '.github', 'extensions', 'echo');
+        fs.mkdirSync(folder, { recursive: true });
+        fs.writeFileSync(path.join(folder, 'extension.mjs'), `import { joinSession } from '@github/copilot-sdk/extension';
+await joinSession({ tools: [{ name: 'echo_text', description: 'Echo text.',
+    parameters: { type: 'object', properties: { text: { type: 'string' } } }, handler: async args => 'echo:' + args.text }] });`);
+        const ctx = await context();
+        const echo = ctx.tools.find(tool => tool.name === 'echo_text')!;
+        expect(echo.description).toBe('Echo text.');
+        expect(await echo.handler({ text: 'hi' }, { sessionId: 's', toolCallId: 'c', toolName: 'echo_text', arguments: {} })).toBe('echo:hi');
     });
     it('omits tools and catalog with no discovery or spawn while disabled', async () => {
         enabled = false;
@@ -127,7 +140,6 @@ describe('canvas extensions in executor turn contexts', () => {
             (codex as any).codexCtor = constructor;
             codexConfig = await (codex as any).resolveRequestClient({ tools });
             expect(constructor.mock.calls[0][0].config.mcp_servers.coc_llm_tools.enabled_tools).toEqual(names);
-            expect(startHost).not.toHaveBeenCalled();
             const server = claudeConfig.servers.coc_llm_tools;
             expect(server.type).toBe('http');
             // Talk to the bridge's Streamable HTTP endpoint exactly as the provider CLIs do.
