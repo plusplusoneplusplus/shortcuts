@@ -38,9 +38,7 @@ import {
     validateReviewProgressInput,
 } from './review-progress-store';
 import {
-    listRecentOpenedPullRequests,
-    recordRecentOpenedPullRequest,
-    removeRecentOpenedPullRequest,
+    RecentOpenedPullRequestStore,
     validateRecentOpenedPullRequestInput,
 } from './recent-opened-pr-store';
 import {
@@ -514,7 +512,6 @@ export async function warmPullRequestWorkspaceCache(options: WarmPullRequestWork
     const repo = await svc.resolveRepo(options.repoId);
     const prStorageScope = await resolvePrStorageScopeForRoute(svc, options.store, options.repoId, options.workspaceId, repo);
     await refreshPullRequestListCache(options.dataDir, svc, options.repoId, options.workspaceId, prStorageScope.storageOriginId, 'open', 'mine');
-    listRecentOpenedPullRequests(options.dataDir, options.workspaceId, options.repoId, prStorageScope);
     listPullRequestCoworkerRoster(options.dataDir, options.workspaceId, options.repoId, prStorageScope);
     if (options.autoClassifyTeamEnabled === true && options.bridge && options.store) {
         const allOpen = await refreshPullRequestListCache(options.dataDir, svc, options.repoId, options.workspaceId, prStorageScope.storageOriginId, 'open', 'all');
@@ -1246,6 +1243,7 @@ export function registerPrRoutes(
 ): void {
     const svc = service ?? new RepoTreeService(dataDir, undefined, store);
     const reviewProgress = store ? new ReviewProgressStore(store.getDatabase(), dataDir) : undefined;
+    const recentOpened = store ? new RecentOpenedPullRequestStore(store.getDatabase(), dataDir) : undefined;
 
     async function sendPullRequestList(
         req: Parameters<Route['handler']>[0],
@@ -1590,7 +1588,8 @@ export function registerPrRoutes(
                 const originId = parseOriginId(match![1]);
                 if (!originId) return send400(res, 'originId must be a non-empty string');
                 const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, undefined, originId, store);
-                const entries = listRecentOpenedPullRequests(dataDir, workspaceId, repoId, storageScope);
+                if (!recentOpened) return send500(res, 'Recently opened pull requests are unavailable without a process store');
+                const entries = recentOpened.list(workspaceId, repoId, storageScope);
                 return sendJson(res, { entries });
             } catch (err) {
                 send500(res, err instanceof Error ? err.message : String(err));
@@ -1619,7 +1618,8 @@ export function registerPrRoutes(
                 }
 
                 const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, raw, originId, store);
-                const entries = recordRecentOpenedPullRequest(dataDir, workspaceId, repoId, validation.entry, undefined, storageScope);
+                if (!recentOpened) return send500(res, 'Recently opened pull requests are unavailable without a process store');
+                const entries = recentOpened.record(workspaceId, repoId, validation.entry, undefined, storageScope);
                 return sendJson(res, { entries });
             } catch (err) {
                 send500(res, err instanceof Error ? err.message : String(err));
@@ -1641,7 +1641,8 @@ export function registerPrRoutes(
                 }
 
                 const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, undefined, originId, store);
-                const entries = removeRecentOpenedPullRequest(dataDir, workspaceId, repoId, prNumber, storageScope);
+                if (!recentOpened) return send500(res, 'Recently opened pull requests are unavailable without a process store');
+                const entries = recentOpened.remove(workspaceId, repoId, prNumber, storageScope);
                 return sendJson(res, { entries });
             } catch (err) {
                 send500(res, err instanceof Error ? err.message : String(err));
