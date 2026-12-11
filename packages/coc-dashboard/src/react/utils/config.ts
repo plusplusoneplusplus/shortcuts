@@ -399,9 +399,9 @@ export function isProjectsShellEnabled(): boolean {
     return getConfig().projectsShellEnabled === true;
 }
 
-/** Ctrl/Cmd+K quick switcher (`features.quickSwitcher`); off unless the server turns it on. */
+/** Ctrl/Cmd+K quick switcher (`features.quickSwitcher`); on unless the server says off. */
 export function isQuickSwitcherEnabled(): boolean {
-    return getConfig().quickSwitcherEnabled === true;
+    return getConfig().quickSwitcherEnabled !== false;
 }
 
 /** Scheduler delay labels on the ALL/AP buttons (`features.schedulerDelayHint`); on unless the server says off. */
