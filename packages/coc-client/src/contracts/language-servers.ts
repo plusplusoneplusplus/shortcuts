@@ -42,6 +42,8 @@ export interface LanguageServerDefinition {
   requestTimeoutMs?: number;
   /** Stop an unreferenced process after this idle interval. */
   idleTimeoutMs?: number;
+  /** Whether Go To All starts this server. Defaults to true. */
+  workspaceSymbols?: boolean;
   /** True for definitions shipped with CoC. Built-ins can be overridden, not deleted. */
   builtIn?: boolean;
 }
@@ -94,6 +96,8 @@ export interface LanguageServerConfigResponse {
    * discovery and server processes. `~` expands to that host's home folder.
    */
   searchPaths: string[];
+  /** Definition ids this workspace turned off. */
+  disabled: string[];
   status: 'ok' | 'missing' | 'invalid';
   warnings: LanguageServerConfigWarning[];
   /** Live per-project-root sessions. Untested roots are intentionally absent. */
@@ -103,12 +107,14 @@ export interface LanguageServerConfigResponse {
 export interface LanguageServerConfigUpdate {
   definitions?: LanguageServerDefinition[];
   searchPaths?: string[];
+  disabled?: string[];
 }
 
 /** Stored configuration echoed back with a rejected write. */
 export interface LanguageServerStoredConfig {
   definitions: LanguageServerDefinition[];
   searchPaths?: string[];
+  disabled?: string[];
 }
 
 /** Body of a 400 from a language-server config write. */

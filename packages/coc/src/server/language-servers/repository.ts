@@ -21,13 +21,18 @@ export interface LanguageServerConfig {
      * and server processes. Omitted when the workspace adds none.
      */
     searchPaths?: string[];
+    /**
+     * Definition ids this workspace turned off. Every other definition stays
+     * available. Omitted when the workspace turns none off.
+     */
+    disabled?: string[];
 }
 
 export type LanguageServerConfigReadStatus = 'ok' | 'missing' | 'invalid';
 
 export interface LanguageServerConfigWarning {
     filePath: string;
-    kind: 'invalid-json' | 'invalid-shape' | 'invalid-definition' | 'invalid-search-path';
+    kind: 'invalid-json' | 'invalid-shape' | 'invalid-definition' | 'invalid-search-path' | 'invalid-disabled';
     message: string;
 }
 
@@ -122,8 +127,21 @@ export function readLanguageServerConfigWithStatus(
             }
         }
 
+        let disabled: string[] = [];
+        if (obj.disabled !== undefined) {
+            const result = validateDisabledIds(obj.disabled);
+            disabled = result.disabled;
+            for (const error of result.errors) {
+                warnings.push({
+                    filePath,
+                    kind: 'invalid-disabled',
+                    message: `disabled${error.field ? `.${error.field}` : ''}: ${error.message}`,
+                });
+            }
+        }
+
         return {
-            value: withSearchPaths({ definitions }, searchPaths),
+            value: withOptionalLists({ definitions }, searchPaths, disabled),
             status: 'ok',
             warnings,
         };
@@ -148,14 +166,16 @@ export function writeLanguageServerConfig(
 ): LanguageServerConfigWriteResult {
     const { definitions, errors: definitionErrors } = validateLanguageServerDefinitions(config.definitions ?? []);
     const { searchPaths, errors: searchPathErrors } = validateSearchPaths(config.searchPaths ?? []);
+    const { disabled, errors: disabledErrors } = validateDisabledIds(config.disabled ?? []);
     const errors = [
         ...definitionErrors.map((e) => ({ ...e, field: `definitions.${e.field}` })),
         ...searchPathErrors.map((e) => ({ ...e, field: e.field ? `searchPaths.${e.field}` : 'searchPaths' })),
+        ...disabledErrors.map((e) => ({ ...e, field: e.field ? `disabled.${e.field}` : 'disabled' })),
     ];
     if (errors.length > 0) {
         return { ok: false, errors };
     }
-    const validated = withSearchPaths({ definitions }, searchPaths);
+    const validated = withOptionalLists({ definitions }, searchPaths, disabled);
     const filePath = getLanguageServerConfigPath(dataDir, workspaceId);
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     const tmpPath = `${filePath}.tmp`;
@@ -167,7 +187,8 @@ export function writeLanguageServerConfig(
 
 /**
  * The definitions a workspace may actually start: presets layered with
- * workspace overrides. Built-ins are available even without a saved config.
+ * workspace overrides, minus the ones it turned off. Built-ins are available
+ * even without a saved config.
  */
 export function resolveLanguageServerDefinitions(
     dataDir: string,
@@ -180,11 +201,44 @@ export function resolveLanguageServerDefinitions(
 export function resolveLanguageServerDefinitionsFromConfig(
     config: LanguageServerConfig,
 ): LanguageServerDefinition[] {
-    return mergeWithBuiltIns(config.definitions);
+    const disabled = new Set(config.disabled ?? []);
+    return mergeWithBuiltIns(config.definitions).filter((definition) => !disabled.has(definition.id));
 }
 
-function withSearchPaths(config: LanguageServerConfig, searchPaths: string[]): LanguageServerConfig {
-    return searchPaths.length > 0 ? { ...config, searchPaths } : config;
+/**
+ * Validates a list of definition ids to turn off. Ids that name no
+ * definition are kept: a custom definition may be added back later, and an
+ * unknown id disables nothing.
+ */
+export function validateDisabledIds(raw: unknown): { disabled: string[]; errors: LanguageServerDefinitionError[] } {
+    if (!Array.isArray(raw)) {
+        return { disabled: [], errors: [{ field: '', message: 'Disabled servers must be a list of ids' }] };
+    }
+    const disabled: string[] = [];
+    const errors: LanguageServerDefinitionError[] = [];
+    raw.forEach((entry, index) => {
+        if (typeof entry !== 'string' || !DISABLED_ID_PATTERN.test(entry)) {
+            errors.push({ field: String(index), message: 'Must be a language server id' });
+        } else if (!disabled.includes(entry)) {
+            disabled.push(entry);
+        }
+    });
+    return { disabled, errors };
+}
+
+/** Same shape as a definition id (see `definition-schema.ts`). */
+const DISABLED_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
+
+function withOptionalLists(
+    config: LanguageServerConfig,
+    searchPaths: string[],
+    disabled: string[],
+): LanguageServerConfig {
+    return {
+        ...config,
+        ...(searchPaths.length > 0 ? { searchPaths } : {}),
+        ...(disabled.length > 0 ? { disabled } : {}),
+    };
 }
 
 function invalidRead(

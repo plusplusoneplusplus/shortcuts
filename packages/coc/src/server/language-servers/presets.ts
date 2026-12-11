@@ -144,9 +144,222 @@ export const COC_SYMBOLS_PRESET: LanguageServerDefinition = {
     builtIn: true,
 };
 
+/**
+ * Servers CoC does not bundle. Each one is found on the host (see
+ * `toolchain-adapter.ts`), starts on demand like every other preset, and
+ * reports itself as not installed — with an install command where one is
+ * known — when the host has no copy.
+ *
+ * JSON, CSS and HTML are deliberately absent: Monaco ships its own language
+ * workers for them, and a second provider would double every hover and
+ * diagnostic.
+ */
+export const GO_PRESET: LanguageServerDefinition = {
+    id: 'go',
+    displayName: 'Go',
+    languageIds: ['go'],
+    filePatterns: ['**/*.go'],
+    command: 'gopls',
+    args: [],
+    rootMarkers: ['go.work', 'go.mod'],
+    extensionLanguageIds: { '.go': 'go' },
+    priority: 100,
+    maxSessions: 2,
+    builtIn: true,
+};
+
+export const CSHARP_PRESET: LanguageServerDefinition = {
+    id: 'csharp',
+    displayName: 'C#',
+    languageIds: ['csharp'],
+    filePatterns: ['**/*.{cs,csx}'],
+    command: 'csharp-ls',
+    args: [],
+    // csharp-ls finds the solution itself, so it always starts at the
+    // workspace root rather than at the nearest project file.
+    rootMarkers: [],
+    extensionLanguageIds: { '.cs': 'csharp', '.csx': 'csharp' },
+    priority: 100,
+    sessionScope: 'workspace',
+    maxSessions: 1,
+    requestTimeoutMs: 120_000,
+    idleTimeoutMs: 30 * 60_000,
+    builtIn: true,
+};
+
+export const JAVA_PRESET: LanguageServerDefinition = {
+    id: 'java',
+    displayName: 'Java',
+    languageIds: ['java'],
+    filePatterns: ['**/*.java'],
+    command: 'jdtls',
+    args: [],
+    // One JVM per workspace: a multi-module build has a pom or Gradle file in
+    // every module, and a process per module would not fit any memory budget.
+    rootMarkers: [],
+    extensionLanguageIds: { '.java': 'java' },
+    priority: 100,
+    sessionScope: 'workspace',
+    maxSessions: 1,
+    requestTimeoutMs: 120_000,
+    idleTimeoutMs: 30 * 60_000,
+    builtIn: true,
+};
+
+export const KOTLIN_PRESET: LanguageServerDefinition = {
+    id: 'kotlin',
+    displayName: 'Kotlin',
+    languageIds: ['kotlin'],
+    filePatterns: ['**/*.{kt,kts}'],
+    command: 'kotlin-language-server',
+    args: [],
+    rootMarkers: [],
+    extensionLanguageIds: { '.kt': 'kotlin', '.kts': 'kotlin' },
+    priority: 100,
+    sessionScope: 'workspace',
+    maxSessions: 1,
+    requestTimeoutMs: 120_000,
+    idleTimeoutMs: 30 * 60_000,
+    builtIn: true,
+};
+
+export const SWIFT_PRESET: LanguageServerDefinition = {
+    id: 'swift',
+    displayName: 'Swift',
+    languageIds: ['swift'],
+    filePatterns: ['**/*.swift'],
+    command: 'sourcekit-lsp',
+    args: [],
+    rootMarkers: ['Package.swift'],
+    extensionLanguageIds: { '.swift': 'swift' },
+    priority: 100,
+    maxSessions: 2,
+    builtIn: true,
+};
+
+export const RUBY_PRESET: LanguageServerDefinition = {
+    id: 'ruby',
+    displayName: 'Ruby',
+    languageIds: ['ruby'],
+    filePatterns: ['**/*.{rb,rake,gemspec}'],
+    command: 'ruby-lsp',
+    args: [],
+    rootMarkers: ['Gemfile'],
+    extensionLanguageIds: { '.rb': 'ruby', '.rake': 'ruby', '.gemspec': 'ruby' },
+    priority: 100,
+    maxSessions: 2,
+    builtIn: true,
+};
+
+export const PHP_PRESET: LanguageServerDefinition = {
+    id: 'php',
+    displayName: 'PHP',
+    languageIds: ['php'],
+    filePatterns: ['**/*.php'],
+    command: 'intelephense',
+    args: ['--stdio'],
+    rootMarkers: ['composer.json'],
+    extensionLanguageIds: { '.php': 'php' },
+    priority: 100,
+    maxSessions: 2,
+    builtIn: true,
+};
+
+export const SHELL_PRESET: LanguageServerDefinition = {
+    id: 'shell',
+    displayName: 'Shell',
+    languageIds: ['shellscript'],
+    filePatterns: ['**/*.{sh,bash}'],
+    command: 'bash-language-server',
+    args: ['start'],
+    rootMarkers: [],
+    extensionLanguageIds: { '.sh': 'shellscript', '.bash': 'shellscript' },
+    priority: 100,
+    sessionScope: 'workspace',
+    maxSessions: 1,
+    builtIn: true,
+};
+
+export const YAML_PRESET: LanguageServerDefinition = {
+    id: 'yaml',
+    displayName: 'YAML',
+    languageIds: ['yaml'],
+    filePatterns: ['**/*.{yaml,yml}'],
+    command: 'yaml-language-server',
+    args: ['--stdio'],
+    rootMarkers: [],
+    extensionLanguageIds: { '.yaml': 'yaml', '.yml': 'yaml' },
+    priority: 100,
+    sessionScope: 'workspace',
+    maxSessions: 1,
+    // Nearly every repository has YAML, and the server has no symbols worth
+    // searching, so Go To All never starts it.
+    workspaceSymbols: false,
+    builtIn: true,
+};
+
+export const LUA_PRESET: LanguageServerDefinition = {
+    id: 'lua',
+    displayName: 'Lua',
+    languageIds: ['lua'],
+    filePatterns: ['**/*.lua'],
+    command: 'lua-language-server',
+    args: [],
+    rootMarkers: ['.luarc.json', '.luarc.jsonc'],
+    extensionLanguageIds: { '.lua': 'lua' },
+    priority: 100,
+    maxSessions: 2,
+    builtIn: true,
+};
+
+export const TERRAFORM_PRESET: LanguageServerDefinition = {
+    id: 'terraform',
+    displayName: 'Terraform',
+    languageIds: ['terraform', 'terraform-vars'],
+    filePatterns: ['**/*.{tf,tfvars}'],
+    command: 'terraform-ls',
+    args: ['serve'],
+    rootMarkers: [],
+    extensionLanguageIds: { '.tf': 'terraform', '.tfvars': 'terraform-vars' },
+    priority: 100,
+    sessionScope: 'workspace',
+    maxSessions: 1,
+    builtIn: true,
+};
+
+export const ZIG_PRESET: LanguageServerDefinition = {
+    id: 'zig',
+    displayName: 'Zig',
+    languageIds: ['zig'],
+    filePatterns: ['**/*.zig'],
+    command: 'zls',
+    args: [],
+    rootMarkers: ['build.zig'],
+    extensionLanguageIds: { '.zig': 'zig' },
+    priority: 100,
+    maxSessions: 2,
+    builtIn: true,
+};
+
+/** Presets whose server is found on the host rather than bundled. */
+export const TOOLCHAIN_PRESETS: readonly LanguageServerDefinition[] = [
+    GO_PRESET,
+    CSHARP_PRESET,
+    JAVA_PRESET,
+    KOTLIN_PRESET,
+    SWIFT_PRESET,
+    RUBY_PRESET,
+    PHP_PRESET,
+    SHELL_PRESET,
+    YAML_PRESET,
+    LUA_PRESET,
+    TERRAFORM_PRESET,
+    ZIG_PRESET,
+];
+
 /** Definitions shipped with CoC. Callers must not mutate the returned objects. */
 export function builtInLanguageServerDefinitions(): LanguageServerDefinition[] {
-    return [TYPESCRIPT_PRESET, RUST_PRESET, PYTHON_PRESET, CLANGD_PRESET, COC_SYMBOLS_PRESET];
+    return [TYPESCRIPT_PRESET, RUST_PRESET, PYTHON_PRESET, CLANGD_PRESET, COC_SYMBOLS_PRESET, ...TOOLCHAIN_PRESETS];
 }
 
 /**
