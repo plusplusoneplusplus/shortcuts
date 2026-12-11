@@ -186,7 +186,7 @@ When `cron.enabled = false`: cron REST routes are not registered, `scheduleWakeu
 
 ## Relationship to Schedules
 
-Crons are separate from the schedule subsystem. Crons, wakeups, triggers, schedules, Coda and Refrains all run on the server-wide `BackgroundScheduler` (job ids `cron:<id>`, `wakeup:<id>`, `trigger:<id>`, `schedule:<repoId,scheduleId>`, `coda:<owner>`, `refrain:<owner,id>`). Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and routes (`/crons` vs `/schedules`). Schedules are cron-expression recurring tasks that create new processes; crons are interval-based recurring follow-ups inside an existing conversation.
+Crons are separate from the schedule subsystem. Crons, wakeups, triggers, schedules, Coda and Refrains all run on the server-wide `BackgroundScheduler` (job ids `cron:<id>`, `wakeup:<id>`, `trigger:<id>`, `schedule:<repoId,scheduleId>`, `coda:<owner>`, `refrain:<owner,id>`). Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and routes (`/crons` vs `/schedules`). Schedules are saved prompts that create new processes when their cron, API trigger or Run now fires; crons are interval-based recurring follow-ups inside an existing conversation.
 
 ### Sentinel Coda schedules
 

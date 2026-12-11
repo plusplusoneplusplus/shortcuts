@@ -63,8 +63,7 @@ export async function loadRepoSchedulesAsync(
             const raw = await fs.promises.readFile(filePath, 'utf-8');
             const parsed = yaml.load(raw) as Record<string, unknown>;
             if (!parsed || typeof parsed !== 'object') continue;
-            // name and cron are required
-            if (!parsed['name'] || !parsed['cron']) continue;
+            if (!parsed['name']) continue;
 
             const id = idFromScheduleFilename(file);
             const override = overrides[id];
@@ -76,7 +75,8 @@ export async function loadRepoSchedulesAsync(
                 id,
                 name: String(parsed['name']),
                 target: parsed['target'] ? String(parsed['target']) : '',
-                cron: String(parsed['cron']),
+                cron: parsed['cron'] ? String(parsed['cron']) : undefined,
+                api: override?.api,
                 params:
                     parsed['params'] && typeof parsed['params'] === 'object' && !Array.isArray(parsed['params'])
                         ? (parsed['params'] as Record<string, string>)

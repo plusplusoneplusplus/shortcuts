@@ -220,8 +220,8 @@ export class ScheduleSnapshotRepository {
 
         const db = store.getDatabase();
         const stmt = db.prepare(`
-            INSERT OR REPLACE INTO schedule_runs (id, schedule_id, repo_id, started_at, completed_at, status, error, duration_ms, process_id, task_id)
-            VALUES (@id, @scheduleId, @repoId, @startedAt, @completedAt, @status, @error, @durationMs, @processId, @taskId)
+            INSERT OR REPLACE INTO schedule_runs (id, schedule_id, repo_id, started_at, completed_at, status, trigger, summary, error, duration_ms, process_id, task_id)
+            VALUES (@id, @scheduleId, @repoId, @startedAt, @completedAt, @status, @trigger, @summary, @error, @durationMs, @processId, @taskId)
         `);
         const batch = db.transaction(() => {
             for (const run of runs) {
@@ -234,6 +234,8 @@ export class ScheduleSnapshotRepository {
                     startedAt: typeof r.startedAt === 'string' ? r.startedAt : '',
                     completedAt: typeof r.completedAt === 'string' ? r.completedAt : null,
                     status: typeof r.status === 'string' ? r.status : 'completed',
+                    trigger: typeof r.trigger === 'string' ? r.trigger : 'cron',
+                    summary: typeof r.summary === 'string' ? r.summary : null,
                     error: typeof r.error === 'string' ? r.error : null,
                     durationMs: typeof r.durationMs === 'number' ? r.durationMs : null,
                     processId: typeof r.processId === 'string' ? r.processId : null,

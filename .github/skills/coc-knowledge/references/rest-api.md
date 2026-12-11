@@ -454,15 +454,22 @@ Always registered; evaluates caller-supplied state without repository reads, ind
 
 ## Schedules
 
+A schedule is a saved prompt (or script) plus its triggers: an optional `cron`, an optional API trigger, and Run now. A schedule with neither runs only by hand. All paths are under `/api/workspaces/:id/schedules`.
+
 | Method | Path | Description |
 |--------|------|-------------|
-| GET/POST | `/api/schedules` | List / create schedule |
-| PUT/DELETE | `/api/schedules/:id` | Update / delete schedule |
-| POST | `/api/schedules/:id/run` | Trigger immediate run |
-| GET | `/api/schedules/:id/runs` | Run history |
-| POST | `/api/schedules/refine` | AI-refine prompt-routine instructions (`{ instructions, hint?, model? }` → `{ refined, raw }`) |
+| GET/POST | `` | List / create (`cron` optional) |
+| PATCH/DELETE | `/:scheduleId` | Update (`cron: null` removes it) / delete |
+| POST | `/:scheduleId/run` | Run now; optional `{ text }`. Resolves when the run ends |
+| POST/DELETE | `/:scheduleId/api-token` | Turn on or rotate the API trigger (`201 { token, schedule }`, token shown once) / turn it off |
+| POST | `/:scheduleId/fire` | API trigger: `Authorization: Bearer <token>`, optional `{ text }` (≤64 KiB) → `202 { status: 'started', runId, processId }` or `{ status: 'queued', position }` |
+| GET | `/:scheduleId/history` | Run history; each run has `trigger` (`cron`/`api`/`manual`) and an optional one-line `summary` |
+| POST | `/:scheduleId/move` | Move between user storage and the repo's `.github/schedules/` |
+| POST | `/refine` | AI-refine prompt-routine instructions (`{ instructions, hint?, model? }` → `{ refined, raw }`) |
 
 Prompt schedules use Ask/Autopilot (`plan` aliases Ask). Optional provider persists into queued runs; empty uses server default. Invalid provider → `400` on create, ignored in repo YAML.
+
+The fire route checks the token (SHA-256 hash, constant-time) before reading the body: bad or missing token → `401`, paused schedule → `409`, over 30 fires an hour or more than 3 fires waiting behind a running run → `429`, body too large → `413`. Only the hash is stored: in the user schedule's YAML, or for repo schedules in the machine-local `repo-schedule-overrides.json`, never in `.github/schedules/`. Fire and Run now `text` reaches the agent inside an `<automation-fire-payload>` block marked as untrusted data, so the instruction file must say what to do with it.
 
 ## Tasks
 

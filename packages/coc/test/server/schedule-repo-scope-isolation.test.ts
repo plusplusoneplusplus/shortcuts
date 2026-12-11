@@ -180,6 +180,7 @@ describe('repo schedule runtime scope isolation', () => {
                 startedAt: '2026-03-01T09:00:00Z',
                 completedAt: '2026-03-01T09:01:00Z',
                 status: 'completed',
+                trigger: 'cron',
                 durationMs: 60_000,
             });
             persistence.save(REPO_A, [run('run_a', REPO_A)]);

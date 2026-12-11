@@ -114,7 +114,7 @@ export class ScheduleYamlPersistence {
 
                 if (!entry || typeof entry.id !== 'string' || !entry.id ||
                     typeof entry.name !== 'string' || !entry.name ||
-                    typeof entry.cron !== 'string' || !entry.cron) {
+                    (entry.cron !== undefined && (typeof entry.cron !== 'string' || !entry.cron))) {
                     getServerLogger().warn(
                         { filePath },
                         '[ScheduleYamlPersistence] Skipping schedule YAML with missing required fields',

@@ -6,37 +6,12 @@ export function normalizePromptScheduleMode(mode: unknown, fallback: PromptSched
     return fallback;
 }
 
-export interface Schedule {
-    id: string;
-    name: string;
-    target: string;
-    targetType?: 'prompt' | 'script';
-    cron: string;
-    cronDescription: string;
-    params: Record<string, string>;
-    onFailure: string;
-    status: string;
-    isRunning: boolean;
-    nextRun: string | null;
-    createdAt: string;
-    outputFolder?: string;
-    model?: string;
-    mode?: PromptScheduleMode;
-    /** 'user' = stored in schedules.json; 'repo' = loaded from .github/schedules/ */
-    source?: 'user' | 'repo';
-}
+import type { Schedule } from '@plusplusoneplusplus/coc-client';
 
-export interface RunRecord {
-    id: string;
-    scheduleId: string;
-    startedAt: string;
-    completedAt?: string;
-    status: string;
-    error?: string;
-    durationMs?: number;
-    processId?: string;
-    taskId?: string;
-    exitCode?: number;
-    stdout?: string;
-    stderr?: string;
+export type { Schedule, ScheduleRunRecord as RunRecord } from '@plusplusoneplusplus/coc-client';
+
+/** What starts the schedule, for list rows and headers. */
+export function describeScheduleTriggers(schedule: Pick<Schedule, 'cronDescription' | 'api'>): string {
+    const parts = [schedule.cronDescription, schedule.api ? 'API' : null].filter(Boolean);
+    return parts.length > 0 ? parts.join(' · ') : 'Run by hand';
 }

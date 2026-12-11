@@ -13,6 +13,7 @@ import { buildRalphIterationTask } from '../ralph/enqueue-iteration';
 import { normalizeChatMode } from '../tasks/task-types';
 import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import type { ScheduleEntry, ScheduleRunRecord } from './schedule-manager-types';
+import { buildFirePayloadBlock, type ScheduleFire } from './schedule-fire';
 
 /** The three payload shapes a schedule can execute as. */
 export type ScheduleExecutionKind = 'prompt' | 'ralph' | 'script';
@@ -22,6 +23,8 @@ export interface ScheduleTaskContext {
     repoId: string;
     schedule: ScheduleEntry;
     run: ScheduleRunRecord;
+    /** What started the run, with any untrusted text it carried. */
+    fire: ScheduleFire;
     /** Resolved default model when the schedule does not pin one. */
     defaultModel?: string;
 }
@@ -46,15 +49,19 @@ export function resolveScheduleOutputFolder(repoId: string, schedule: ScheduleEn
     return schedule.outputFolder || `~/.coc/repos/${repoId}/tasks`;
 }
 
-/** The instruction prompt handed to the agent, including its output-folder preamble. */
-export function buildSchedulePrompt(repoId: string, schedule: ScheduleEntry): string {
+/**
+ * The instruction prompt handed to the agent: output-folder preamble, the
+ * instruction file, then any fire text wrapped as untrusted data.
+ */
+export function buildSchedulePrompt(repoId: string, schedule: ScheduleEntry, fire?: ScheduleFire): string {
     return `Output folder: ${resolveScheduleOutputFolder(repoId, schedule)}\n\n`
-        + `Follow the instruction ${schedule.target}.`;
+        + `Follow the instruction ${schedule.target}.`
+        + buildFirePayloadBlock(fire);
 }
 
 /** Queue descriptor for a plain (ask / autopilot) prompt schedule. */
 export function buildSchedulePromptTask(ctx: ScheduleTaskContext): CreateTaskInput {
-    const { repoId, schedule } = ctx;
+    const { repoId, schedule, fire } = ctx;
     const mode = normalizeChatMode(schedule.mode) ?? 'autopilot';
     return {
         type: 'chat',
@@ -63,7 +70,7 @@ export function buildSchedulePromptTask(ctx: ScheduleTaskContext): CreateTaskInp
             kind: 'chat',
             mode,
             workspaceId: repoId,
-            prompt: buildSchedulePrompt(repoId, schedule),
+            prompt: buildSchedulePrompt(repoId, schedule, fire),
             provider: schedule.provider,
             context: {
                 files: [schedule.target],

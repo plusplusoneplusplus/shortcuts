@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { Button } from '../../ui';
 import { formatRelativeTime } from '../../utils/format';
-import { normalizePromptScheduleMode } from './scheduleTypes';
+import { describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
 import type { Schedule } from './scheduleTypes';
 
 interface NotesAutoCommitProps {
@@ -157,9 +157,9 @@ function ScheduleItem({
             <span
                 className="text-[10px] text-[#656d76] dark:text-[#848484] truncate"
                 style={{ gridArea: 'meta' }}
-                title={schedule.cronDescription}
+                title={describeScheduleTriggers(schedule)}
             >
-                {schedule.cronDescription}
+                {describeScheduleTriggers(schedule)}
             </span>
         </li>
     );
@@ -184,7 +184,7 @@ export function ScheduleListPanel({
         const q = filter.trim().toLowerCase();
         if (!q) return schedules;
         return schedules.filter((s) => {
-            const hay = `${s.name} ${s.target} ${s.cronDescription}`.toLowerCase();
+            const hay = `${s.name} ${s.target} ${describeScheduleTriggers(s)}`.toLowerCase();
             return hay.includes(q);
         });
     }, [schedules, filter]);

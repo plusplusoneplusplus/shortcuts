@@ -78,7 +78,6 @@ describe('parseScheduleCreateBody', () => {
     it.each([
         [{ name: '   ' }, 'Missing required field: name'],
         [{ target: '' }, 'Missing required field: target'],
-        [{ cron: '' }, 'Missing required field: cron'],
         [{ cron: 'not-a-cron' }, 'Invalid cron expression: not-a-cron'],
         [{ onFailure: 'explode' }, 'Invalid onFailure: explode. Valid values: notify, stop'],
         [{ status: 'sleeping' }, 'Invalid status: sleeping. Valid values: active, paused, stopped'],
@@ -87,6 +86,13 @@ describe('parseScheduleCreateBody', () => {
         [{ provider: 'gpt' }, 'Invalid provider: gpt. Valid values: copilot, codex, claude, opencode'],
     ])('rejects %j', (overrides, message) => {
         expectError(parseScheduleCreateBody(validBody(overrides)), message);
+    });
+
+    it('accepts a schedule with no cron, which then has no recurring trigger', () => {
+        for (const cron of [undefined, null, '']) {
+            const result = parseScheduleCreateBody(validBody({ cron }));
+            expect(result.ok && result.value.cron).toBeUndefined();
+        }
     });
 
     it('exposes the same checks through validateScheduleInput', () => {
@@ -122,6 +128,11 @@ describe('parseScheduleUpdateBody', () => {
     it('accepts an empty or null provider as a clear', () => {
         expect(parseScheduleUpdateBody({ provider: '' })).toEqual({ ok: true, value: { provider: undefined } });
         expect(parseScheduleUpdateBody({ provider: null })).toEqual({ ok: true, value: { provider: undefined } });
+    });
+
+    it('maps a null or blank cron to null, which removes the recurring trigger', () => {
+        expect(parseScheduleUpdateBody({ cron: null })).toEqual({ ok: true, value: { cron: null } });
+        expect(parseScheduleUpdateBody({ cron: '' })).toEqual({ ok: true, value: { cron: null } });
     });
 
     it('preserves params set to an empty object', () => {

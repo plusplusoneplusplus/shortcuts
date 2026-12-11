@@ -3,7 +3,7 @@ import { formatRelativeTime } from '../../utils/format';
 import { StatusBadge, failureLabel } from './ScheduleStatusBadge';
 import { RunHistoryList } from '../chat/RunHistoryList';
 import type { Schedule, RunRecord } from './scheduleTypes';
-import { normalizePromptScheduleMode } from './scheduleTypes';
+import { describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
 import { CreateScheduleForm } from './CreateScheduleForm';
 import { PromptScheduleForm } from './PromptScheduleForm';
 import { useState, useCallback, useMemo } from 'react';
@@ -189,7 +189,7 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                         initialValues={{
                             name: schedule.name,
                             target: schedule.target,
-                            cron: schedule.cron,
+                            cron: schedule.cron ?? undefined,
                             model: schedule.model,
                             provider: schedule.provider,
                             chatMode: normalizePromptScheduleMode(schedule.mode, 'ask'),
@@ -209,7 +209,7 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                             name: schedule.name,
                             target: schedule.target,
                             targetType: schedule.targetType,
-                            cron: schedule.cron,
+                            cron: schedule.cron ?? undefined,
                             params: { ...schedule.params },
                             onFailure: schedule.onFailure,
                             outputFolder: schedule.outputFolder,
@@ -280,7 +280,7 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                             </span>
                             <span>
                                 <span className="text-[#656d76] dark:text-[#848484]">Cadence</span>{' '}
-                                <b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{schedule.cronDescription}</b>
+                                <b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{describeScheduleTriggers(schedule)}</b>
                             </span>
                             <span>
                                 <span className="text-[#656d76] dark:text-[#848484]">Last run</span>{' '}
@@ -399,12 +399,12 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                                     {/* Schedule */}
                                     <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">Schedule</dt>
                                     <dd className="text-[#1f2328] dark:text-[#cccccc] min-w-0 m-0">
-                                        {schedule.cronDescription && (
-                                            <span className="block">{schedule.cronDescription}</span>
+                                        <span className="block">{describeScheduleTriggers(schedule)}</span>
+                                        {schedule.cron && (
+                                            <code className="text-[10px] font-mono text-[#1f2328] dark:text-[#cccccc] bg-[#eaeef2] dark:bg-[#252526] px-1.5 py-0.5 rounded inline-block mt-0.5">
+                                                {schedule.cron}
+                                            </code>
                                         )}
-                                        <code className="text-[10px] font-mono text-[#1f2328] dark:text-[#cccccc] bg-[#eaeef2] dark:bg-[#252526] px-1.5 py-0.5 rounded inline-block mt-0.5">
-                                            {schedule.cron}
-                                        </code>
                                     </dd>
 
                                     {/* Params */}

@@ -26,6 +26,7 @@ function createRun(overrides: Partial<ScheduleRunRecord> = {}): ScheduleRunRecor
         repoId: 'repo_abc',
         startedAt: '2026-03-01T09:00:00Z',
         status: 'completed',
+        trigger: 'cron',
         completedAt: '2026-03-01T09:01:00Z',
         durationMs: 60000,
         ...overrides,
@@ -261,6 +262,7 @@ describe('SqliteScheduleRunPersistence', () => {
                 repoId: 'repo_abc',
                 startedAt: '2026-03-01T09:00:00Z',
                 status: 'running',
+                trigger: 'api',
             };
             persistence.upsert(run);
 
@@ -271,6 +273,8 @@ describe('SqliteScheduleRunPersistence', () => {
             expect(loaded[0].durationMs).toBeUndefined();
             expect(loaded[0].processId).toBeUndefined();
             expect(loaded[0].taskId).toBeUndefined();
+            expect(loaded[0].summary).toBeUndefined();
+            expect(loaded[0].trigger).toBe('api');
         });
     });
 

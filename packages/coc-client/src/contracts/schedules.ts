@@ -4,14 +4,23 @@ export type ScheduleTargetType = 'prompt' | 'script';
 export type ScheduleMode = 'ask' | 'autopilot';
 export type ScheduleProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 export type ScheduleSource = 'user' | 'repo';
+export type ScheduleRunTrigger = 'cron' | 'api' | 'manual';
+
+/** The API trigger, when on. The token itself is shown only when created. */
+export interface ScheduleApiTrigger {
+  createdAt: string;
+}
 
 export interface Schedule {
   id: string;
   name: string;
   target: string;
   targetType?: ScheduleTargetType;
-  cron: string;
-  cronDescription: string;
+  /** Recurring trigger; null when the schedule has none. */
+  cron: string | null;
+  cronDescription: string | null;
+  /** API trigger; null when off. */
+  api: ScheduleApiTrigger | null;
   params: Record<string, string>;
   onFailure: ScheduleOnFailure;
   status: ScheduleStatus;
@@ -32,6 +41,10 @@ export interface ScheduleRunRecord {
   startedAt: string;
   completedAt?: string;
   status: 'running' | 'completed' | 'failed' | 'missed' | string;
+  /** What started the run. */
+  trigger: ScheduleRunTrigger;
+  /** One line describing the firing, such as the start of the API payload. */
+  summary?: string;
   error?: string;
   durationMs?: number;
   processId?: string;
@@ -64,7 +77,8 @@ export interface ScheduleHistoryResponse {
 export interface CreateScheduleRequest {
   name: string;
   target: string;
-  cron: string;
+  /** Omit for a schedule that runs only on other triggers or by hand. */
+  cron?: string;
   params?: Record<string, string>;
   onFailure?: ScheduleOnFailure;
   status?: ScheduleStatus;
@@ -78,7 +92,8 @@ export interface CreateScheduleRequest {
 export interface UpdateScheduleRequest {
   name?: string;
   target?: string;
-  cron?: string;
+  /** `null` removes the recurring trigger. */
+  cron?: string | null;
   params?: Record<string, string>;
   onFailure?: ScheduleOnFailure;
   status?: ScheduleStatus;
@@ -87,6 +102,26 @@ export interface UpdateScheduleRequest {
   model?: string;
   mode?: ScheduleMode;
   provider?: ScheduleProvider;
+}
+
+export interface RunScheduleRequest {
+  /** Optional run-specific context, passed to the agent as untrusted data. */
+  text?: string;
+}
+
+/** POST /schedules/:id/fire body. Sent with `Authorization: Bearer <token>`. */
+export interface FireScheduleRequest {
+  text?: string;
+}
+
+export type FireScheduleResponse =
+  | { status: 'started'; runId: string; processId: string | null }
+  | { status: 'queued'; position: number };
+
+export interface CreateScheduleApiTokenResponse {
+  /** Shown once; only its hash is stored. */
+  token: string;
+  schedule: Schedule;
 }
 
 export interface MoveScheduleRequest {

@@ -194,7 +194,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
                         initialValues={duplicateValues ? {
                             name: `Copy of ${duplicateValues.name}`,
                             target: duplicateValues.target,
-                            cron: duplicateValues.cron,
+                            cron: duplicateValues.cron ?? undefined,
                             model: duplicateValues.model,
                             provider: duplicateValues.provider,
                             chatMode: normalizePromptScheduleMode(duplicateValues.mode, 'ask'),
@@ -213,7 +213,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
                             name: `Copy of ${duplicateValues.name}`,
                             target: duplicateValues.target,
                             targetType: duplicateValues.targetType,
-                            cron: duplicateValues.cron,
+                            cron: duplicateValues.cron ?? undefined,
                             params: duplicateValues.params ? { ...duplicateValues.params } : undefined,
                             onFailure: duplicateValues.onFailure,
                             outputFolder: duplicateValues.outputFolder,
