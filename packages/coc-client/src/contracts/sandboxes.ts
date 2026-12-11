@@ -101,6 +101,8 @@ export interface SandboxInfo {
     updatedAt: string;
     /** Why preparing failed (status `failed`). */
     error?: string;
+    /** Checkout size in bytes, measured from Git while preparing. */
+    sizeBytes?: number;
     /** Chats in this sandbox; present on list and get responses. */
     chats?: SandboxChat[];
 }
@@ -112,6 +114,14 @@ export interface SandboxCapabilities {
     maxSandboxes: number;
     /** Sandboxes that exist now (not removed). */
     activeSandboxes: number;
+    /** Default per-repo maximum. */
+    maxPerRepo: number;
+    /** Folder sandboxes are made in (`sandboxes.location` resolved). */
+    location: string;
+    /** Free bytes on the disk holding `location`; absent when it can't be read. */
+    freeBytes?: number;
+    /** Free space a new sandbox must leave (`sandboxes.minFreeGb`). */
+    minFreeBytes: number;
 }
 
 export interface SandboxListResponse {

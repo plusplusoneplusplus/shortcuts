@@ -105,7 +105,9 @@ describe('repo sandbox host', () => {
 
     it('reports capabilities whether or not hosting is on', async () => {
         enabled = false;
-        expect((await request(baseUrl, '/api/sandboxes/capabilities')).json()).toEqual({ enabled: false, maxSandboxes: 10, activeSandboxes: 0 });
+        const caps = (await request(baseUrl, '/api/sandboxes/capabilities')).json();
+        expect(caps).toMatchObject({ enabled: false, maxSandboxes: 10, activeSandboxes: 0, maxPerRepo: 5, minFreeBytes: 0, location: path.join(dataDir, 'sandboxes') });
+        expect(caps.freeBytes).toBeGreaterThan(0);
         expect((await request(baseUrl, '/api/sandboxes', 'POST', { repos: [{ url: URL_APP }] })).status).toBe(403);
         expect((await request(baseUrl, '/api/sandboxes')).status).toBe(403);
     });

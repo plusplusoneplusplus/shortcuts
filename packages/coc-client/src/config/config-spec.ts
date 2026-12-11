@@ -404,6 +404,33 @@ export const CONFIG_SPEC = {
                 control: { type: 'number', min: 0 }, testId: 'input-sandboxes-idle-days',
             },
         }),
+        /** Maximum sandboxes per repo URL at once, unless `repoLimits` names that repo. Default: 5. */
+        maxPerRepo: setting({
+            value: { kind: 'number', integer: true, min: 1 }, default: 5, runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 32, label: 'Maximum sandboxes per repo', dependsOn: 'sandboxes.hostEnabled',
+                hint: 'How many hosted sandboxes may use the same repo URL at once. Per-repo limits below override it.',
+                control: { type: 'number', min: 1 }, testId: 'input-sandboxes-max-per-repo',
+            },
+        }),
+        /** Per-repo overrides, one `host/owner/repo = N` per line. */
+        repoLimits: setting({
+            value: { kind: 'string' }, default: '', runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 34, label: 'Per-repo limits', dependsOn: 'sandboxes.hostEnabled',
+                hint: 'One repo per line as host/owner/repo = N, for example github.com/acme/monorepo = 2. Lines that do not parse are ignored.',
+                control: { type: 'textarea' }, testId: 'textarea-sandboxes-repo-limits',
+            },
+        }),
+        /** Free space (GB) to keep on the sandbox location's disk. 0 = only require the checkout to fit. Default: 5. */
+        minFreeGb: setting({
+            value: { kind: 'number', min: 0 }, default: 5, runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 36, label: 'Keep free on disk (GB)', dependsOn: 'sandboxes.hostEnabled',
+                hint: 'Before making a sandbox, CoC measures each repo\'s checkout size from Git and checks the free space on the disk that holds the sandbox location. If the checkouts would leave less than this much free, the sandbox is refused with the size it needs, so big repos get fewer sandboxes as the disk fills.',
+                control: { type: 'number', min: 0 }, testId: 'input-sandboxes-min-free',
+            },
+        }),
     },
     /** Language-server process limits. Each live session is a real OS process. */
     languageServers: {

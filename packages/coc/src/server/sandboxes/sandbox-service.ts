@@ -47,6 +47,14 @@ export interface SandboxServiceOptions {
     store: ProcessStore;
     isEnabled: () => boolean;
     maxSandboxes: () => number;
+    /** Default maximum sandboxes per repo URL (`sandboxes.maxPerRepo`). */
+    maxPerRepo?: () => number;
+    /** Per-repo overrides text (`sandboxes.repoLimits`), one `host/owner/repo = N` per line. */
+    repoLimits?: () => string | undefined;
+    /** Free space to keep on the sandbox disk, in bytes (`sandboxes.minFreeGb`). */
+    minFreeBytes?: () => number;
+    /** Free bytes on the disk holding `dir` (tests replace it); undefined when unknown. */
+    freeBytes?: (dir: string) => Promise<number | undefined>;
     /** `sandboxes.location` setting; empty means `<dataDir>/sandboxes`. Read for each new sandbox. */
     location?: () => string | undefined;
     git?: SandboxGitRunner;
@@ -105,11 +113,22 @@ export class SandboxService {
         return resolveSandboxLocation(this.options.dataDir, this.options.location?.());
     }
 
-    capabilities(): SandboxCapabilities {
+    /** Whether hosting is on (`sandboxes.hostEnabled`). */
+    get enabled(): boolean {
+        return this.options.isEnabled();
+    }
+
+    async capabilities(): Promise<SandboxCapabilities> {
+        const location = this.sandboxesDir;
+        const freeBytes = await this.freeBytes(location);
         return {
             enabled: this.options.isEnabled(),
             maxSandboxes: this.options.maxSandboxes(),
             activeSandboxes: this.activeRecords().length,
+            maxPerRepo: this.maxPerRepo(),
+            location,
+            ...(freeBytes !== undefined ? { freeBytes } : {}),
+            minFreeBytes: this.minFreeBytes(),
         };
     }
 
@@ -120,6 +139,7 @@ export class SandboxService {
         if (this.activeRecords().length >= this.options.maxSandboxes()) {
             throw new SandboxError(429, `This server already has ${this.options.maxSandboxes()} sandboxes; discard one first`);
         }
+        this.assertRepoLimits(planned);
 
         const id = `sb${randomBytes(6).toString('hex')}`;
         const title = (typeof request.title === 'string' && request.title.trim()) ? request.title.trim().slice(0, 120) : planned[0].parsed.name;
@@ -346,20 +366,91 @@ export class SandboxService {
         });
     }
 
+    private reservedBytes = 0;
+
+    private maxPerRepo(): number {
+        return this.options.maxPerRepo?.() ?? 5;
+    }
+
+    private minFreeBytes(): number {
+        return Math.max(0, this.options.minFreeBytes?.() ?? 0);
+    }
+
+    private freeBytes(dir: string): Promise<number | undefined> {
+        return (this.options.freeBytes ?? diskFreeBytes)(dir).catch(() => undefined);
+    }
+
+    /** Refuse when any requested repo already has its maximum number of sandboxes. */
+    private assertRepoLimits(planned: PlannedRepo[]): void {
+        const overrides = parseRepoLimits(this.options.repoLimits?.() ?? '');
+        const counts = new Map<string, number>();
+        for (const record of this.activeRecords()) {
+            const keys = new Set(record.repos.map(repo => {
+                const parsed = parseSandboxRepoUrl(repo.url);
+                return parsed.ok ? repoKey(parsed.value) : '';
+            }));
+            for (const key of keys) {if (key) {counts.set(key, (counts.get(key) ?? 0) + 1);}}
+        }
+        for (const key of new Set(planned.map(repo => repoKey(repo.parsed)))) {
+            const limit = overrides.get(key) ?? this.maxPerRepo();
+            if ((counts.get(key) ?? 0) >= limit) {
+                throw new SandboxError(429, `${key} already has ${limit} sandboxes on this server (Admin > Sandboxes); discard one first`);
+            }
+        }
+    }
+
+    /** Bytes a checkout of `sha` takes: the sum of its file sizes, read from Git without touching disk. */
+    private async checkoutSize(clone: string, sha: string): Promise<number> {
+        const out = await this.git(['ls-tree', '-r', '-l', '--full-tree', sha], clone);
+        let total = 0;
+        for (const line of out.split('\n')) {
+            const size = Number(line.split(/\s+/)[3]);
+            if (Number.isFinite(size)) {total += size;}
+        }
+        return total;
+    }
+
+    /**
+     * Hold `bytes` for a checkout about to be written, or refuse when the disk
+     * holding the sandbox location would be left with less than the reserve.
+     * Concurrent preparations count each other's held bytes.
+     */
+    private async reserveSpace(location: string, bytes: number): Promise<void> {
+        const free = await this.freeBytes(location);
+        const reserve = this.minFreeBytes();
+        if (free !== undefined && free - this.reservedBytes - bytes < reserve) {
+            throw new Error(`Not enough disk space: the checkouts need ${formatGb(bytes)}, ${formatGb(Math.max(0, free - this.reservedBytes))} is free at ${location}, and ${formatGb(reserve)} must stay free (Admin > Sandboxes)`);
+        }
+        this.reservedBytes += bytes;
+    }
+
     private async prepare(sandbox: SandboxInfo, planned: PlannedRepo[]): Promise<void> {
         try {
             await fs.promises.mkdir(sandbox.rootPath, { recursive: true });
-            const repos: SandboxRepo[] = [];
-            for (const [index, repo] of planned.entries()) {
+            const resolved: Array<{ clone: string; baseSha: string }> = [];
+            let sizeBytes = 0;
+            for (const repo of planned) {
                 const clone = await this.ensureClone(path.dirname(sandbox.rootPath), repo.parsed);
                 const baseSha = await this.resolveBase(clone, repo.baseRef);
-                const target = sandbox.repos[index].path;
-                const args = repo.readOnly
-                    ? ['worktree', 'add', '--detach', target, baseSha]
-                    : ['worktree', 'add', '-b', sandbox.branch, target, baseSha];
-                await this.git(args, clone);
-                repos.push({ ...sandbox.repos[index], baseSha });
+                sizeBytes += await this.checkoutSize(clone, baseSha);
+                resolved.push({ clone, baseSha });
             }
+            await this.reserveSpace(path.dirname(sandbox.rootPath), sizeBytes);
+            const repos: SandboxRepo[] = [];
+            try {
+                for (const [index, repo] of planned.entries()) {
+                    const { clone, baseSha } = resolved[index];
+                    const target = sandbox.repos[index].path;
+                    const args = repo.readOnly
+                        ? ['worktree', 'add', '--detach', target, baseSha]
+                        : ['worktree', 'add', '-b', sandbox.branch, target, baseSha];
+                    await this.git(args, clone);
+                    repos.push({ ...sandbox.repos[index], baseSha });
+                }
+            } finally {
+                this.reservedBytes -= sizeBytes;
+            }
+            sandbox = { ...sandbox, sizeBytes };
             await this.options.store.registerWorkspace({
                 id: sandbox.workspaceId,
                 name: sandbox.title,
@@ -456,4 +547,43 @@ function sanitizeOrigin(origin: NonNullable<CreateSandboxRequest['origin']>): Sa
 function originKey(record: SandboxInfo): string | undefined {
     if (!record.origin) {return undefined;}
     return record.origin.project ? `${record.origin.server}:${record.origin.project}` : record.origin.server;
+}
+
+/** `host/owner/repo` for a parsed URL, lowercased: the key per-repo limits use. */
+export function repoKey(parsed: ParsedRepoUrl): string {
+    return [parsed.host, ...parsed.segments].join('/').toLowerCase();
+}
+
+/**
+ * Parse `sandboxes.repoLimits`: one `repo = N` per line, where repo is
+ * `host/owner/repo` or any URL the sandbox host accepts. Blank lines, `#`
+ * comments and lines that do not parse are ignored.
+ */
+export function parseRepoLimits(text: string): Map<string, number> {
+    const limits = new Map<string, number>();
+    for (const raw of text.split(/\r?\n/)) {
+        const line = raw.replace(/#.*$/, '').trim();
+        const match = /^(.+?)\s*=\s*(\d+)$/.exec(line);
+        if (!match) {continue;}
+        const target = match[1].trim();
+        const parsed = parseSandboxRepoUrl(/^[a-z][a-z0-9+.-]*:\/\/|^[^/@\s]+@[^:/\s]+:/i.test(target) ? target : `https://${target}`);
+        if (parsed.ok) {limits.set(repoKey(parsed.value), Number(match[2]));}
+    }
+    return limits;
+}
+
+/** Free bytes on the disk holding `dir` (its nearest existing ancestor). */
+async function diskFreeBytes(dir: string): Promise<number | undefined> {
+    let current = path.resolve(dir);
+    while (!fs.existsSync(current)) {
+        const parent = path.dirname(current);
+        if (parent === current) {return undefined;}
+        current = parent;
+    }
+    const stats = await fs.promises.statfs(current);
+    return Number(stats.bavail) * Number(stats.bsize);
+}
+
+function formatGb(bytes: number): string {
+    return `${(bytes / 1024 ** 3).toFixed(bytes < 1024 ** 3 ? 2 : 1)} GB`;
 }

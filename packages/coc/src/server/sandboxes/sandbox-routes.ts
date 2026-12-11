@@ -34,7 +34,7 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
     routes.push({
         method: 'GET',
         pattern: '/api/sandboxes/capabilities',
-        handler: async (_req, res) => sendJSON(res, 200, service.capabilities()),
+        handler: async (_req, res) => sendJSON(res, 200, await service.capabilities()),
     });
 
     routes.push({
@@ -60,7 +60,7 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
         method: 'GET',
         pattern: '/api/sandboxes',
         handler: async (req, res) => {
-            if (!service.capabilities().enabled) {return sendError(res, 403, 'This server does not host sandboxes');}
+            if (!service.enabled) {return sendError(res, 403, 'This server does not host sandboxes');}
             const origin = new URL(req.url ?? '/', 'http://localhost').searchParams.get('origin') ?? undefined;
             try {
                 sendJSON(res, 200, { sandboxes: await service.list(origin || undefined) });
@@ -74,7 +74,7 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
         method: 'GET',
         pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)$/,
         handler: async (_req, res, match) => {
-            if (!service.capabilities().enabled) {return sendError(res, 403, 'This server does not host sandboxes');}
+            if (!service.enabled) {return sendError(res, 403, 'This server does not host sandboxes');}
             const sandbox = await service.get(match![1]);
             if (!sandbox || sandbox.status === 'removed') {return sendError(res, 404, 'Sandbox not found');}
             sendJSON(res, 200, { sandbox });
