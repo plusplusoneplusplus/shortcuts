@@ -1375,21 +1375,16 @@ describe('AdminPanel', () => {
             ['explorer editor', 'toggle-explorer-editor-tabs-enabled'],
             ['composer word hint', 'toggle-composer-word-hint-enabled'],
             ['sentinel result cards', 'toggle-sentinel-result-cards-enabled'],
-        ])('Features search for "%s" links to the Appearance tab', async (query, testId) => {
+        ])('settings search for "%s" shows the Appearance toggle in place', async (query, testId) => {
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('features');
-            await waitFor(() => expect(screen.getByTestId('feature-search-input')).toBeDefined());
+            await waitFor(() => expect(screen.getByTestId('settings-subtab-ai')).toBeDefined());
             await act(async () => {
-                fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: query } });
+                fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: query } });
             });
-            const link = screen.getByTestId(`feature-search-link-${testId}`);
-            expect(link.textContent).toBe('in Appearance');
-            expect(link.getAttribute('href')).toBe('#admin/settings/appearance');
-            expect(screen.queryByTestId(testId)).toBeNull();
-            await act(async () => { fireEvent.click(link); });
-            await waitFor(() => expect(screen.getByTestId('settings-subtab-appearance').getAttribute('aria-selected')).toBe('true'));
-            await waitFor(() => expect(screen.getAllByTestId(testId)).toHaveLength(1));
+            const section = screen.getByTestId('admin-settings-search-section-appearance');
+            expect(section.querySelectorAll(`[data-testid="${testId}"]`)).toHaveLength(1);
+            expect(screen.getAllByTestId(testId)).toHaveLength(1);
         });
 
         // Regression: multi-card sections must save the feature card too.
@@ -1548,22 +1543,17 @@ describe('AdminPanel', () => {
             expect(screen.getAllByTestId('select-teams-routing-workspace')).toHaveLength(1);
         });
 
-        it('links Features search results for Teams settings to Connectors → Teams', async () => {
+        it('settings search shows Teams settings in place, without the connection card', async () => {
             mockFullConfig();
             mockTeamsStatus();
             await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('features');
+            await waitFor(() => expect(screen.getByTestId('settings-subtab-ai')).toBeDefined());
             await act(async () => {
-                fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'Teams message reaction' } });
+                fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: 'Teams message reaction' } });
             });
-            const link = screen.getByTestId('feature-search-link-toggle-teams-message-reaction-enabled');
-            expect(link.getAttribute('href')).toBe('#admin/messaging');
-            expect(link.textContent).toBe('in Teams');
-            expect(screen.queryByTestId('toggle-teams-message-reaction-enabled')).toBeNull();
-            await act(async () => { fireEvent.click(link); });
-            await waitFor(() => expect(screen.getByTestId('settings-tab-features-teams')).toBeDefined());
-            expect(window.location.hash).toBe('#admin/messaging');
-            expect(screen.getAllByTestId('toggle-teams-message-reaction-enabled')).toHaveLength(1);
+            const section = screen.getByTestId('admin-settings-search-section-teams');
+            expect(section.querySelectorAll('[data-testid="toggle-teams-message-reaction-enabled"]')).toHaveLength(1);
+            expect(screen.queryByTestId('teams-connection-card')).toBeNull();
         });
 
         it('saves only Teams feature keys from the Teams page, keeping other drafts pending', async () => {
@@ -1662,24 +1652,18 @@ describe('AdminPanel', () => {
             expect(screen.getByTestId('browser-section-nav')).toBeDefined();
         });
 
-        it('links Features search results for browser settings to Admin → Browser', async () => {
+        it('settings search shows Browser page settings in place', async () => {
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('features');
+            await waitFor(() => expect(screen.getByTestId('settings-subtab-ai')).toBeDefined());
             await act(async () => {
-                fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'Browser control' } });
+                fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: 'Browser control' } });
             });
-            const link = screen.getByTestId('feature-search-link-toggle-browser-control-enabled');
-            expect(link.getAttribute('href')).toBe('#admin/browser');
-            expect(link.textContent).toBe('in Browser');
-            expect(screen.queryByTestId('toggle-browser-control-enabled')).toBeNull();
+            const section = screen.getByTestId('admin-settings-search-section-browser');
+            expect(section.querySelectorAll('[data-testid="toggle-browser-control-enabled"]')).toHaveLength(1);
             await act(async () => {
-                fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'HTML page tabs' } });
+                fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: 'HTML page tabs' } });
             });
-            expect(screen.getByTestId('feature-search-link-toggle-html-page-tab-enabled').getAttribute('href')).toBe('#admin/browser');
-            await act(async () => { fireEvent.click(screen.getByTestId('feature-search-link-toggle-html-page-tab-enabled')); });
-            await waitFor(() => expect(screen.getByTestId('settings-tab-features-browser')).toBeDefined());
-            expect(window.location.hash).toBe('#admin/browser');
             expect(screen.getAllByTestId('toggle-html-page-tab-enabled')).toHaveLength(1);
         });
 

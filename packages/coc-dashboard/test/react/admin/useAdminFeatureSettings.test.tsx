@@ -46,7 +46,7 @@ function renderController(overrides: Partial<Parameters<typeof useAdminFeatureSe
     const addToast = vi.fn();
     const view = renderHook(
         (props: Parameters<typeof useAdminFeatureSettings>[0]) => useAdminFeatureSettings(props),
-        { initialProps: { addToast, searchActive: true, ...overrides } },
+        { initialProps: { addToast, ...overrides } },
     );
     return { view, addToast };
 }
@@ -269,14 +269,5 @@ describe('useAdminFeatureSettings', () => {
 
     it('keeps To-do layout unconditional and absent from Admin preferences', () => {
         expect(FEATURES_CARD_SETTINGS.some(setting => setting.key === 'features.sentinelTodoSplitLayout')).toBe(false);
-    });
-
-    it('clears the search string when the Features sub-tab is left', () => {
-        const addToast = vi.fn();
-        const { view } = renderController({ addToast, searchActive: true });
-        act(() => view.result.current.setFeatureSearch('loops'));
-        expect(view.result.current.featureSearch).toBe('loops');
-        act(() => view.rerender({ addToast, searchActive: false }));
-        expect(view.result.current.featureSearch).toBe('');
     });
 });

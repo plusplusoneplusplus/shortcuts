@@ -29,7 +29,8 @@ Rows render by `ui.order` within a group (`getFeatureCardSettings`), with spec o
 | `config.ts` | Derives `TOP_LEVEL_CONFIG_SOURCE_KEYS` from `TOP_LEVEL_ADMIN_SETTING_KEYS` + `FILE_ONLY_TOP_LEVEL_LEAVES`; `mergeTopLevelScalars` resolves every top-level scalar generically (`override ?? base`, always written so optional scalars keep their present-as-undefined shape) |
 | `server/config/runtime-config-handler.ts` | `buildRuntimeFeatures()` builds `RuntimeDashboardConfig.features` from all `runtimeFlag` definitions plus the hand-mapped non-admin `gitCommitLookupEnabled` |
 | `AdminPanel.tsx` | Renders registry sections on AI & Execution, Chat, Sentinel, Appearance ("Interface features"), Editors, Integrations, Features, the Connectors → Teams page (below the connection card, in container and normal mode) and the Admin → Browser page ("Browser features", below Desktop Preferences); one shared value map tracks edits, while section saves/cancels and Ctrl+S act only on that page's keys |
-| `admin/FeatureSettingsCard.tsx` | Presents the Features tab's own rows and cross-tab search links (`getFeatureSettingTabLink` targets `#admin/settings/<tab>`, or `#admin/messaging` for Teams), plus per-tab Features sections; `resolveFeatureBadge(def)` suppresses `'experimental'` when `def.default === true`, while `'restart'`/`'preview'` always render |
+| `admin/FeatureSettingsCard.tsx` | `TabFeatureSettingsCard` presents one tab's registry rows (the Features tab included) grouped by `FEATURE_CARD_GROUPS`; `resolveFeatureBadge(def)` suppresses `'experimental'` when `def.default === true`, while `'restart'`/`'preview'` always render |
+| `admin/adminSettingsSearch.tsx` | Sidebar settings search: see [Settings search](#settings-search) |
 | `test/config/admin-setting-definitions.test.ts` | Generic contract tests over every definition (DEFAULT_CONFIG consistency, schema accept/reject, validate/apply round-trip, merge override, source tracking, runtime-flag exposure, UI metadata) |
 | `test/config/config-spec.test.ts` | Spec-wide contracts: derived defaults, admin/file-only partition, generated schema for file-only leaves |
 
@@ -278,7 +279,11 @@ Sidebar tabs are `.ar-nav-item` buttons grouped by user task: Configure (setting
 
 The `settings` section promotes `ai`, `chat`, `sentinel`, `appearance`, `editors`, `features`, `integrations`, `providers`, and `advanced` from `SETTINGS_SUBTABS` in `adminNavigation.ts`.
 
-**Placement rule.** Admin → Browser owns every browser-related control, including browser-specific UI toggles. Otherwise Appearance owns every UI-only control: presentation, layout, display, navigation and editor-UI preferences, plus feature toggles that only change interface behavior. Operational, auth, transport, security, AI-behavior and response-style settings stay on their domain tab, even when they surface in the UI; product module toggles (My Work, Terminal, PR tab, …) stay on Features. Notes and the panel Settings tab have no availability setting. Every control renders on exactly one page; Features search links to it.
+**Placement rule.** Admin → Browser owns every browser-related control, including browser-specific UI toggles. Otherwise Appearance owns every UI-only control: presentation, layout, display, navigation and editor-UI preferences, plus feature toggles that only change interface behavior. Operational, auth, transport, security, AI-behavior and response-style settings stay on their domain tab, even when they surface in the UI; product module toggles (My Work, Terminal, PR tab, …) stay on Features. Notes and the panel Settings tab have no availability setting. Every control renders on exactly one page.
+
+### Settings search
+
+The Admin sidebar has a "Search settings" box (`/` focuses it; Esc clears it; a narrow layout shows it in the topbar). A non-blank query replaces the page with every Configure section, the Browser and Teams registry cards, and the Dreams card, each under a section label, inside `AdminSettingsSearchProvider`. Each `AdminRow` reads the terms from context and renders only when its name, hint, `keywords` (registry rows pass label, hint, group heading and config key) and section label contain every term; matches are highlighted. Results are the cards' real controls with their own Save/Cancel, and Ctrl+S saves every dirty card. CSS (`:has(.ar-row)`) hides cards, groups and sections left without a row. Clicking a sidebar item clears the search. A new setting rendered through `AdminRow` on one of those pages is searchable with no extra wiring; Providers, Advanced and the AI Provider page are not searched.
 
 Appearance has a section jump bar (`AppearanceSectionNav`, `APPEARANCE_SECTIONS` in `configSettingsCards.tsx`) and two cards with separate save flows:
 
@@ -308,7 +313,7 @@ Refrains also requires Sentinel Mode, and the `sentinel_jobs` tool keeps its sep
 opt-in. Default-on settings suppress the Experimental badge through the shared resolver.
 
 The presentation-only `sentinelResultCards` defaults on and lives on Appearance →
-Chat Interface. Features search links to Sentinel; registry groups organize mode,
+Chat Interface. Registry groups organize mode,
 To-do/PR outcomes and messaging. Saves, keyboard saves and cancels affect only the
 active tab. Admin uses the page-origin client and API prefix independently of the
 selected workspace. Owner checks, remote capability checks and execution authorization

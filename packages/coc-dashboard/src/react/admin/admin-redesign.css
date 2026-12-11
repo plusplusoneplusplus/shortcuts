@@ -642,29 +642,37 @@
   color: var(--ar-text-dim);
   padding: 8px 20px 2px;
 }
-.admin-redesign .ar-feature-search {
-  position: relative;
+.admin-redesign .ar-settings-search {
   display: flex;
   align-items: center;
-  padding: 10px 20px 8px;
+  gap: 8px;
+  margin: 4px 14px 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--ar-border-strong);
+  border-radius: var(--ar-radius);
+  background: var(--ar-bg-2);
 }
-.admin-redesign .ar-feature-search .ar-input {
-  padding-left: 30px;
-  padding-right: 30px;
+.admin-redesign .ar-settings-search:focus-within {
+  border-color: var(--ar-accent);
 }
-.admin-redesign .ar-feature-search-icon {
-  position: absolute;
-  left: 30px;
+.admin-redesign .ar-settings-search-icon {
   font-size: 12px;
   color: var(--ar-text-dim);
-  pointer-events: none;
 }
-.admin-redesign .ar-feature-search-clear {
-  position: absolute;
-  right: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.admin-redesign .ar-settings-search-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--ar-text);
+  font: inherit;
+  font-size: 13px;
+}
+.admin-redesign .ar-settings-search-input::placeholder {
+  color: var(--ar-text-dim);
+}
+.admin-redesign .ar-settings-search-clear {
   background: transparent;
   border: none;
   color: var(--ar-text-dim);
@@ -673,14 +681,60 @@
   line-height: 1;
   padding: 2px;
 }
-.admin-redesign .ar-feature-search-clear:hover {
+.admin-redesign .ar-settings-search-clear:hover {
   color: var(--ar-text);
 }
-.admin-redesign .ar-feature-empty {
-  padding: 20px;
+.admin-redesign .ar-settings-search-kbd {
+  font-family: var(--ar-font-mono);
+  font-size: 10px;
   color: var(--ar-text-dim);
-  font-size: 13px;
-  text-align: center;
+  border: 1px solid var(--ar-border-strong);
+  border-radius: 4px;
+  padding: 0 5px;
+}
+/* The topbar copy of the search box only shows when the sidebar is hidden. */
+.admin-redesign .ar-topbar .ar-settings-search {
+  display: none;
+}
+.admin-redesign .ar-search-head {
+  margin-bottom: 14px;
+}
+.admin-redesign .ar-search-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ar-text);
+}
+.admin-redesign .ar-search-section + .ar-search-section {
+  margin-top: 18px;
+}
+.admin-redesign .ar-search-section-label {
+  font-family: var(--ar-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--ar-text-mute);
+  margin: 0 2px 8px;
+}
+.admin-redesign .ar-search-mark {
+  background: var(--ar-accent-bg-strong);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+/* Rows filter themselves; hide whatever is left with no matching row. */
+.admin-redesign .ar-search-results .ar-search-section:not(:has(.ar-row)),
+.admin-redesign .ar-search-results .ar-card:not(:has(.ar-row)),
+.admin-redesign .ar-search-results .ar-feature-group:not(:has(.ar-row)) {
+  display: none;
+}
+/* Separate only the visible groups (hidden siblings still match "+"). */
+.admin-redesign .ar-search-results .ar-feature-group + .ar-feature-group {
+  border-top: none;
+  margin-top: 0;
+}
+.admin-redesign .ar-search-results .ar-feature-group:has(.ar-row) ~ .ar-feature-group:has(.ar-row) {
+  border-top: 1px solid var(--ar-border);
+  margin-top: 4px;
 }
 .admin-redesign .ar-card-foot {
   display: flex;
@@ -1223,6 +1277,11 @@
     display: block;
     width: 100%;
     margin-top: 8px;
+  }
+  .admin-redesign .ar-topbar .ar-settings-search {
+    display: flex;
+    width: 100%;
+    margin: 8px 0 0;
   }
   .admin-redesign .ar-page {
     padding: 20px 16px 80px;

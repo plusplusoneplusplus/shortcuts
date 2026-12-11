@@ -8,7 +8,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import {
-    FeatureSettingsCard,
+    TabFeatureSettingsCard,
     resolveFeatureBadge,
 } from '../../src/react/admin/FeatureSettingsCard';
 import {
@@ -31,7 +31,7 @@ function featureCardDefs(): AdminSettingDefinition[] {
     return FEATURE_CARD_GROUPS.flatMap(group => getFeatureCardSettings(group.id, 'features'));
 }
 
-function renderCard(search = '') {
+function renderCard() {
     // Every dependsOn parent on, so dependent rows are not filtered out.
     const featureValues: Record<string, unknown> = {};
     for (const d of featureCardDefs()) featureValues[d.key] = d.default;
@@ -39,18 +39,16 @@ function renderCard(search = '') {
         if (d.ui?.dependsOn) featureValues[d.ui.dependsOn] = true;
     }
     return render(
-        <FeatureSettingsCard
+        <TabFeatureSettingsCard
+            tab="features"
             featureValues={featureValues as never}
             setFeatureValues={vi.fn()}
-            featureSearch={search}
-            setFeatureSearch={vi.fn()}
             dirty={false}
             saving={false}
             onSave={vi.fn()}
             onCancel={vi.fn()}
             sources={{}}
             isDefaultValue={() => true}
-            onNavigateToTab={vi.fn()}
         />,
     );
 }

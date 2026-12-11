@@ -1,10 +1,11 @@
 /**
- * FeatureSettingsCard — the "Workspace Features" card.
+ * Registry-driven feature setting cards.
  *
- * Pure presentation over registry-driven feature values: a live search box
- * plus grouped toggle/select rows derived from `FEATURE_CARD_GROUPS`. All
- * state and the save/cancel behaviour live in `useAdminFeatureSettings`; this
- * component only renders and reports edits back up.
+ * Pure presentation over registry-driven feature values: grouped
+ * toggle/select rows derived from `FEATURE_CARD_GROUPS`, one card per settings
+ * tab. All state and the save/cancel behaviour live in
+ * `useAdminFeatureSettings`; these components only render and report edits
+ * back up. Rows are `AdminRow`s, so the admin settings search filters them.
  */
 import { useId } from 'react';
 import { SettingsCard } from './SettingsCard';
@@ -12,11 +13,9 @@ import { AdminRow, AdminToggle, SourceBadge } from './adminControls';
 import {
     FEATURE_CARD_GROUPS,
     getFeatureCardSettings,
-    getFeatureSettingTab,
 } from '@plusplusoneplusplus/coc-client';
 import type { AdminSettingDefinition, FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
-import { getFeatureSettingTabLink } from './adminNavigation';
-import { isContainerMode } from '../utils/config';
+import { highlightSettingsTerms, useAdminSettingsSearch } from './adminSettingsSearch';
 import type { FeatureValues } from './useAdminFeatureSettings';
 import { AdminWorkspaceSelect } from './AdminWorkspaceSelect';
 import { AdminSkillSelect } from './AdminSkillSelect';
@@ -44,6 +43,8 @@ export function resolveFeatureBadge(def: AdminSettingDefinition) {
 
 interface FeatureSettingRowProps {
     def: AdminSettingDefinition;
+    /** Heading of the row's group; searchable alongside the config key. */
+    groupHeading: string;
     featureValues: FeatureValues;
     setFeatureValues: React.Dispatch<React.SetStateAction<FeatureValues>>;
     sources: Record<string, string>;
@@ -51,8 +52,9 @@ interface FeatureSettingRowProps {
 }
 
 /** One registry-driven toggle/select row (label, badge, source badge, control). */
-function FeatureSettingRow({ def, featureValues, setFeatureValues, sources, isDefaultValue }: FeatureSettingRowProps) {
+function FeatureSettingRow({ def, groupHeading, featureValues, setFeatureValues, sources, isDefaultValue }: FeatureSettingRowProps) {
     const ui = def.ui!;
+    const { terms } = useAdminSettingsSearch();
     const badge = resolveFeatureBadge(def);
     const id = useId();
     const hintId = `${id}-hint`;
@@ -60,11 +62,16 @@ function FeatureSettingRow({ def, featureValues, setFeatureValues, sources, isDe
     const promptInvalid = def.key === 'teamsOutboundCompliance.prompt'
         && featureValues['features.teamsOutboundCompliance'] === true
         && !String(featureValues[def.key] ?? '').trim();
+    const label = highlightSettingsTerms(ui.label, terms);
     const name = badge
-        ? <>{ui.label} <span className={badge.className}>{badge.label}</span></>
-        : ui.label;
+        ? <>{label} <span className={badge.className}>{badge.label}</span></>
+        : label;
     return (
-        <AdminRow name={name} hint={<span id={hintId}>{ui.hint}</span>}>
+        <AdminRow
+            name={name}
+            hint={<span id={hintId}>{highlightSettingsTerms(ui.hint, terms)}</span>}
+            keywords={`${ui.label} ${ui.hint} ${groupHeading} ${def.key}`}
+        >
             <SourceBadge source={sources[def.key]} isDefault={isDefaultValue(def.key)} />
             {ui.control?.type === 'select' ? (
                 <select
@@ -125,128 +132,8 @@ function FeatureSettingRow({ def, featureValues, setFeatureValues, sources, isDe
     );
 }
 
-export interface FeatureSettingsCardProps {
-    featureValues: FeatureValues;
-    setFeatureValues: React.Dispatch<React.SetStateAction<FeatureValues>>;
-    featureSearch: string;
-    setFeatureSearch: React.Dispatch<React.SetStateAction<string>>;
-    dirty: boolean;
-    saving: boolean;
-    onSave: () => void;
-    onCancel: () => void;
-    sources: Record<string, string>;
-    isDefaultValue: (key: string) => boolean | undefined;
-    onNavigateToTab: (tab: Exclude<FeatureSettingTab, 'features'>) => void;
-}
-
-export function FeatureSettingsCard({
-    featureValues,
-    setFeatureValues,
-    featureSearch,
-    setFeatureSearch,
-    dirty,
-    saving,
-    onSave,
-    onCancel,
-    sources,
-    isDefaultValue,
-    onNavigateToTab,
-}: FeatureSettingsCardProps) {
-    // Case-insensitive substring match against label + hint. Whitespace-only
-    // query is treated as empty (full list).
-    const query = featureSearch.trim().toLowerCase();
-    const groups = FEATURE_CARD_GROUPS
-        .map(group => ({
-            group,
-            defs: getFeatureCardSettings(group.id).filter(def => {
-                const ui = def.ui!;
-                // dependsOn-hidden rows never appear, regardless of text match.
-                if (def.key === 'teamsIc3OwnCommands.workspaceId'
-                    || def.key === 'teamsReactionDelegation.workspaceId') return false;
-                if (ui.dependsOn && featureValues[ui.dependsOn] !== true) return false;
-                if (!query) return getFeatureSettingTab(def) === 'features';
-                return ui.label.toLowerCase().includes(query)
-                    || ui.hint.toLowerCase().includes(query);
-            }),
-        }))
-        .filter(entry => entry.defs.length > 0);
-
-    return (
-        <SettingsCard
-            title="Workspace Features"
-            description="Enable or disable optional dashboard features."
-            dirty={dirty}
-            saving={saving}
-            onSave={onSave}
-            onCancel={onCancel}
-            data-testid="settings-features"
-        >
-            <div className="ar-feature-search">
-                <span className="ar-feature-search-icon" aria-hidden="true">🔍</span>
-                <input
-                    type="text"
-                    className="ar-input ar-full"
-                    placeholder="Search features…"
-                    value={featureSearch}
-                    onChange={e => setFeatureSearch(e.target.value)}
-                    aria-label="Search features"
-                    data-testid="feature-search-input"
-                />
-                {featureSearch && (
-                    <button
-                        type="button"
-                        className="ar-feature-search-clear"
-                        onClick={() => setFeatureSearch('')}
-                        title="Clear search"
-                        aria-label="Clear search"
-                        data-testid="feature-search-clear"
-                    >
-                        ✕
-                    </button>
-                )}
-            </div>
-            {query && groups.length === 0 ? (
-                <div className="ar-feature-empty" data-testid="feature-search-empty">
-                    No features match.
-                </div>
-            ) : (
-                groups.map(({ group, defs }) => (
-                    <div className="ar-feature-group" data-testid={group.testId} key={group.id}>
-                        <div className="ar-feature-group-head">{group.heading}</div>
-                        {defs.map(def => {
-                            const tab = getFeatureSettingTab(def);
-                            if (tab === 'features') return (
-                                <FeatureSettingRow
-                                    key={def.key}
-                                    def={def}
-                                    featureValues={featureValues}
-                                    setFeatureValues={setFeatureValues}
-                                    sources={sources}
-                                    isDefaultValue={isDefaultValue}
-                                />
-                            );
-                            const link = getFeatureSettingTabLink(tab, isContainerMode());
-                            return (
-                                <AdminRow key={def.key} name={def.ui!.label} hint={def.ui!.hint}>
-                                    <a
-                                        href={link.href}
-                                        onClick={() => onNavigateToTab(tab)}
-                                        data-testid={`feature-search-link-${def.ui!.testId}`}
-                                    >
-                                        in {link.label}
-                                    </a>
-                                </AdminRow>
-                            );
-                        })}
-                    </div>
-                ))
-            )}
-        </SettingsCard>
-    );
-}
-
 export interface TabFeatureSettingsCardProps {
-    tab: Exclude<FeatureSettingTab, 'features'>;
+    tab: FeatureSettingTab;
     featureValues: FeatureValues;
     setFeatureValues: React.Dispatch<React.SetStateAction<FeatureValues>>;
     dirty: boolean;
@@ -257,10 +144,11 @@ export interface TabFeatureSettingsCardProps {
     isDefaultValue: (key: string) => boolean | undefined;
     title?: string;
     description?: string;
+    'data-testid'?: string;
 }
 
 /**
- * Registry-driven "Features" section for a non-Features settings tab. Lists
+ * Registry-driven "Features" section for a settings tab. Lists
  * only toggles placed on `tab`, with group headings shown when the tab spans
  * more than one `FEATURE_CARD_GROUPS` group. Each group carries the DOM id
  * `<tab>-group-<groupId>` for in-page navigation. Renders nothing when no
@@ -278,6 +166,7 @@ export function TabFeatureSettingsCard({
     isDefaultValue,
     title = 'Features',
     description = 'Optional features for this area.',
+    'data-testid': dataTestId = `settings-tab-features-${tab}`,
 }: TabFeatureSettingsCardProps) {
     const groups = FEATURE_CARD_GROUPS
         .map(group => ({
@@ -300,7 +189,7 @@ export function TabFeatureSettingsCard({
             saving={saving}
             onSave={onSave}
             onCancel={onCancel}
-            data-testid={`settings-tab-features-${tab}`}
+            data-testid={dataTestId}
         >
             {groups.map(({ group, defs }) => (
                 <div className="ar-feature-group" key={group.id} id={`${tab}-group-${group.id}`} data-testid={`${tab}-group-${group.id}`}>
@@ -309,6 +198,7 @@ export function TabFeatureSettingsCard({
                         <FeatureSettingRow
                             key={def.key}
                             def={def}
+                            groupHeading={group.heading}
                             featureValues={featureValues}
                             setFeatureValues={setFeatureValues}
                             sources={sources}

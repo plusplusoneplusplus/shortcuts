@@ -437,7 +437,7 @@ describe('Admin shell integration', () => {
         window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, patches);
         let features: ReturnType<typeof useAdminFeatureSettings> | undefined;
         function FeatureProbe() {
-            features = useAdminFeatureSettings({ addToast: () => undefined, searchActive: false });
+            features = useAdminFeatureSettings({ addToast: () => undefined });
             return <div data-testid="features-ready">{useAdminServer().isRemote ? 'remote' : 'local'}</div>;
         }
         render(<Shell><FeatureProbe /></Shell>);

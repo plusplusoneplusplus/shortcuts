@@ -100,10 +100,9 @@ only in a "Teams features" card below detailed configuration on Connectors → T
 Teams channel bridge (observability, answer relay, reaction), IC3 own commands, reaction
 delegation and outbound compliance. Follow-up rows (workspaces, dispatcher skill, compliance
 prompt) use `dependsOn` and appear only while their parent toggle is on; hidden values stay
-in the draft and save unchanged, and Features search links only the parent toggles. That card
+in the draft and save unchanged, and settings search lists only the visible rows. That card
 saves only its keys through `PUT /api/admin/config`, separately from the connection's
-`/api/messaging/teams/*` actions; Ctrl+S there saves only the card. Features search links
-them to `#admin/messaging`. The IC3 workspace picker lists local registrations from
+`/api/messaging/teams/*` actions; Ctrl+S there saves only the card. The IC3 workspace picker lists local registrations from
 the selected Admin server. Saving enabled IC3 settings starts the
 [Ask launcher](../admin-config.md#ic3-own-command-configuration).
 The connection card binds the current channel to a local
