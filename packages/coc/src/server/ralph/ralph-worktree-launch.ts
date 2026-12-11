@@ -89,7 +89,7 @@ export async function createRalphLaunchWorktree(
         return { ok: false, error: 'Workspace root is not available for worktree execution' };
     }
 
-    const service = new GitWorktreeService({ dataDir });
+    const service = new GitWorktreeService({ dataDir, db: input.store.getDatabase() });
     try {
         const created = await service.createWorktree({
             workspaceId,

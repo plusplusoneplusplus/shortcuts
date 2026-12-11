@@ -106,7 +106,7 @@ describe('Git worktree management routes (AC-06)', () => {
 
     /** Create a real worktree record + checkout for WS via the service. */
     async function seedWorktree(runId: string, extra?: { processId?: string; ralphSessionId?: string; slug?: string }) {
-        const svc = new GitWorktreeService({ dataDir });
+        const svc = new GitWorktreeService({ dataDir, db: store.getDatabase() });
         const { metadata } = await svc.createWorktree({
             workspaceId: WS,
             sourceRepoRoot: sourceRepo,
@@ -165,7 +165,7 @@ describe('Git worktree management routes (AC-06)', () => {
     it('scopes the list strictly to the requested workspace (no cross-workspace mixing)', async () => {
         // Seed a worktree for WS and, via the store directly, one for another ws.
         await seedWorktree('run-a');
-        const otherSvc = new GitWorktreeService({ dataDir });
+        const otherSvc = new GitWorktreeService({ dataDir, db: store.getDatabase() });
         // A second source repo for ws-2 so its worktree is a real record.
         const otherRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-routes-src2-'));
         initRepo(otherRepo);
@@ -205,7 +205,7 @@ describe('Git worktree management routes (AC-06)', () => {
         // Checkout removed, branch preserved, record marked cleaned.
         expect(fs.existsSync(wt.path)).toBe(false);
         expect(branchExists(sourceRepo, wt.branch)).toBe(true);
-        const record = await new GitWorktreeService({ dataDir }).getWorktree(WS, 'run-a');
+        const record = await new GitWorktreeService({ dataDir, db: store.getDatabase() }).getWorktree(WS, 'run-a');
         expect(record?.status).toBe('cleaned');
     });
 
@@ -238,7 +238,7 @@ describe('Git worktree management routes (AC-06)', () => {
         expect(res.body.toLowerCase()).toContain('running');
         // Non-destructive: checkout + record intact.
         expect(fs.existsSync(wt.path)).toBe(true);
-        const record = await new GitWorktreeService({ dataDir }).getWorktree(WS, 'run-a');
+        const record = await new GitWorktreeService({ dataDir, db: store.getDatabase() }).getWorktree(WS, 'run-a');
         expect(record?.status).toBe('active');
     });
 
@@ -264,7 +264,7 @@ describe('Git worktree management routes (AC-06)', () => {
 
         const res = await post(baseUrl, `/api/workspaces/${WS}/worktrees/ralph-sess-1/cleanup`);
         expect(res.status).toBe(409);
-        const record = await new GitWorktreeService({ dataDir }).getWorktree(WS, 'ralph-sess-1');
+        const record = await new GitWorktreeService({ dataDir, db: store.getDatabase() }).getWorktree(WS, 'ralph-sess-1');
         expect(record?.status).toBe('active');
     });
 
@@ -297,7 +297,7 @@ describe('Git worktree management routes (AC-06)', () => {
         // Git error surfaced; checkout + record + branch all intact.
         expect(fs.existsSync(wt.path)).toBe(true);
         expect(branchExists(sourceRepo, wt.branch)).toBe(true);
-        const record = await new GitWorktreeService({ dataDir }).getWorktree(WS, 'run-a');
+        const record = await new GitWorktreeService({ dataDir, db: store.getDatabase() }).getWorktree(WS, 'run-a');
         expect(record?.status).toBe('active');
     });
 

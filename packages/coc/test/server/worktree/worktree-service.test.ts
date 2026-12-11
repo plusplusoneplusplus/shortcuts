@@ -25,6 +25,7 @@ import {
     slugifyBranchComponent,
     type GitRunner,
 } from '../../../src/server/worktree/worktree-service';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const FIXED_NOW = '2026-07-08T12:00:00.000Z';
 
@@ -91,7 +92,7 @@ describe('GitWorktreeService', () => {
             gitCalls.push(args);
             return git(repoRoot, ...args);
         };
-        service = new GitWorktreeService({ dataDir, git: spyRunner, now: () => FIXED_NOW });
+        service = new GitWorktreeService({ dataDir, db: sharedTestDatabase(dataDir), git: spyRunner, now: () => FIXED_NOW });
     });
 
     afterEach(() => {
@@ -333,7 +334,7 @@ describe('GitWorktreeService', () => {
         // answers for WSL paths on win32, so a plain temp dir never touches the
         // user's global git config.
         it('creates and removes a worktree through forge execGitAsync', async () => {
-            const defaultService = new GitWorktreeService({ dataDir, now: () => FIXED_NOW });
+            const defaultService = new GitWorktreeService({ dataDir, db: sharedTestDatabase(dataDir), now: () => FIXED_NOW });
             const headSha = git(sourceRepo, 'rev-parse', '--verify', 'HEAD^{commit}');
 
             const { metadata } = await defaultService.createWorktree({
@@ -352,7 +353,7 @@ describe('GitWorktreeService', () => {
         });
 
         it('reports a non-Git folder rather than resolving a Promise as a SHA', async () => {
-            const defaultService = new GitWorktreeService({ dataDir, now: () => FIXED_NOW });
+            const defaultService = new GitWorktreeService({ dataDir, db: sharedTestDatabase(dataDir), now: () => FIXED_NOW });
             const notARepo = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-svc-plain-'));
             try {
                 await expect(defaultService.createWorktree({

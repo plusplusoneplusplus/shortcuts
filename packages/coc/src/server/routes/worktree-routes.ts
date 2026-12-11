@@ -110,11 +110,11 @@ export function registerWorktreeRoutes(routes: Route[], ctx: WorktreeRouteContex
             const workspaceId = match?.[1] ? decodeURIComponent(match[1]) : undefined;
             if (!workspaceId) return sendError(res, 400, 'Missing workspace ID');
 
-            if (!isEnabled() || !dataDir) {
+            if (!isEnabled() || !dataDir || !store) {
                 return sendJSON(res, 200, { worktrees: [] });
             }
 
-            const service = new GitWorktreeService({ dataDir });
+            const service = new GitWorktreeService({ dataDir, db: store.getDatabase() });
             const worktrees = await service.listWorktrees(workspaceId);
             sendJSON(res, 200, { worktrees });
         },
@@ -141,11 +141,11 @@ export function registerWorktreeRoutes(routes: Route[], ctx: WorktreeRouteContex
             if (!isEnabled()) {
                 return sendError(res, 400, 'Git worktree execution is not enabled');
             }
-            if (!dataDir) {
+            if (!dataDir || !store) {
                 return sendError(res, 400, 'Git worktree execution is not available on this server');
             }
 
-            const service = new GitWorktreeService({ dataDir });
+            const service = new GitWorktreeService({ dataDir, db: store.getDatabase() });
             const record = await service.getWorktree(workspaceId, id);
             if (!record) {
                 return sendError(res, 404, `Worktree "${id}" not found for workspace "${workspaceId}"`);
