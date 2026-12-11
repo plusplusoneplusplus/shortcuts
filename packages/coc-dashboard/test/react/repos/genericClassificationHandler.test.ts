@@ -57,7 +57,8 @@ function makeCapturingRes(): { res: ServerResponse; getData: () => any; statusCo
 
 describe('registerGenericClassificationRoutes', () => {
     let routes: Route[];
-    const mockStore = {} as any;
+    const mockDb = {} as any;
+    const mockStore = { getDatabase: () => mockDb } as any;
     const mockRepoTreeService = {
         resolveRepo: vi.fn(() => Promise.resolve({
             localPath: '/tmp/repo',
