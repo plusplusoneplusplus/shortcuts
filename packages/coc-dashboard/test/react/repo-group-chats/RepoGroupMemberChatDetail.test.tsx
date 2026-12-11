@@ -138,7 +138,7 @@ describe('member conversation owner boundary', () => {
         stubClient();
         const { rerender } = render(<RepoGroupMemberChatDetail selection={selection('group-ai')}
             serverLabel="This server" noLongerInGroup onBack={vi.fn()} />);
-        expect(screen.getByText('No longer in group')).toBeTruthy();
+        expect(screen.getByText('No longer in project')).toBeTruthy();
         expect(screen.getByTestId('detail-probe')).toBeTruthy();
         rerender(<RepoGroupMemberChatDetail selection={selection('group-ai')}
             serverLabel="This server" unavailable onBack={vi.fn()} />);

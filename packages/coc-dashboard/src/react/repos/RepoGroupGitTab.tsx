@@ -288,14 +288,14 @@ export function RepoGroupGitTab({
                     >
                         {repositorySelector}
                         <p className="mt-2">
-                            This link points at a repository that is no longer part of this group. Pick
+                            This link points at a repository that is no longer part of this project. Pick
                             one of its repositories to continue.
                         </p>
                     </div>
                 ) : (
                     <div className="text-xs text-[#848484] px-3 py-2" data-testid="repo-group-git-empty">
                         {repositorySelector}
-                        <p className="mt-2">This group has no usable member repo to show git history for.</p>
+                        <p className="mt-2">This project has no usable member repo to show git history for.</p>
                     </div>
                 )}
             </div>

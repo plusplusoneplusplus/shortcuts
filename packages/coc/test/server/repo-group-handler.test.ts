@@ -70,7 +70,7 @@ const patchJSON = sendJSONBody('PATCH');
 // Tests
 // ============================================================================
 
-describe('Repo Group Handler', () => {
+describe('Project Handler', () => {
     let dataDir: string;
     let store: SqliteProcessStore;
     let server: http.Server;
@@ -209,7 +209,7 @@ describe('Repo Group Handler', () => {
     // POST /api/repo-groups
     // ------------------------------------------------------------------
 
-    describe('POST /api/repo-groups', () => {
+    describe('POST /api/projects', () => {
         it('creates a group, registers the workspace, and resolves members', async () => {
             const { workspace, members } = await createGroup();
 
@@ -279,7 +279,7 @@ describe('Repo Group Handler', () => {
     // GET /api/repo-groups/:id
     // ------------------------------------------------------------------
 
-    describe('GET /api/repo-groups/:id', () => {
+    describe('GET /api/projects/:id', () => {
         it('returns the group with resolved members', async () => {
             const { workspace } = await createGroup();
             const res = await request(`${baseUrl}/api/repo-groups/${workspace.id}`);
@@ -293,7 +293,7 @@ describe('Repo Group Handler', () => {
             ]);
         });
 
-        describe('GET /api/repo-groups/:id/search', () => {
+        describe('GET /api/projects/:id/search', () => {
             function write(workspace: WorkspaceInfo, relativePath: string): void {
                 const target = path.join(workspace.rootPath, relativePath);
                 fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -543,7 +543,7 @@ describe('Repo Group Handler', () => {
     // PATCH /api/repo-groups/:id
     // ------------------------------------------------------------------
 
-    describe('PATCH /api/repo-groups/:id', () => {
+    describe('PATCH /api/projects/:id', () => {
         it('renames the group and keeps the registered workspace name in sync', async () => {
             const { workspace } = await createGroup();
             const res = await patchJSON(`${baseUrl}/api/repo-groups/${workspace.id}`, { name: 'Platform Core' });
@@ -704,7 +704,7 @@ describe('Repo Group Handler', () => {
                 descriptions: { [repoB.id]: 'not a member' },
             });
             expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('not a member of this repo group');
+            expect(JSON.parse(res.body).error).toContain('not a member of this project');
         });
 
         it('rejects a create-time description for a non-member with 400', async () => {
@@ -772,7 +772,7 @@ describe('Repo Group Handler', () => {
         });
     });
 
-    describe('DELETE /api/repo-groups/:id', () => {
+    describe('DELETE /api/projects/:id', () => {
         it('deregisters the workspace but leaves the group directory on disk', async () => {
             const { workspace } = await createGroup();
             const res = await request(`${baseUrl}/api/repo-groups/${workspace.id}`, { method: 'DELETE' });

@@ -161,14 +161,14 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
     if (members.length === 0) {
         return (
             <div className="text-xs text-[#848484] px-3 py-2" data-testid="repo-group-members-empty">
-                This group has no member repos yet. Add some from the group menu → Edit group.
+                This project has no member repos yet. Add some from the project menu → Edit project.
             </div>
         );
     }
 
     return (
         <div className="flex flex-col" data-testid="repo-group-member-list">
-            {sharing.access?.enabled && <p className="text-xs px-3 py-2">Saved access applies on the next turn; running turns continue. Revoke the writer first, then grant another group access.</p>}
+            {sharing.access?.enabled && <p className="text-xs px-3 py-2">Saved access applies on the next turn; running turns continue. Revoke the writer first, then grant another project access.</p>}
             {sharing.error && <p role="status" className="text-xs px-3 py-2">{sharing.error}</p>}
             {members.map(member => {
                 const memberId = member.workspaceId;

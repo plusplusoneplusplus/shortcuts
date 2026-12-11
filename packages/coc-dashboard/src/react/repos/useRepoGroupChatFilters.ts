@@ -18,7 +18,7 @@ function load(scope: string): RepoGroupChatFeedFilters {
             ...(filter.archived === 'only' || filter.archived === 'include' ? { archived: filter.archived } : {}),
         };
     } catch (error) {
-        console.warn('Could not restore group chat filters.', error);
+        console.warn('Could not restore project chat filters.', error);
         return {};
     }
 }
@@ -31,7 +31,7 @@ export function useRepoGroupChatFilters(scope: string): [RepoGroupChatFeedFilter
         try {
             localStorage.setItem(`coc.group-chat-filters:${scope}`, JSON.stringify(next));
         } catch (error) {
-            console.warn('Could not save group chat filters.', error);
+            console.warn('Could not save project chat filters.', error);
         }
     }, [scope]);
     return [filters, setFilters];

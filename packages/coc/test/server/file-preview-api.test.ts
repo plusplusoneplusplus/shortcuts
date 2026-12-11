@@ -580,7 +580,7 @@ describe('File Preview API', () => {
             );
 
             expect(res.status).toBe(403);
-            expect(JSON.parse(res.body).error).toContain('outside repo-group member workspaces');
+            expect(JSON.parse(res.body).error).toContain('outside project member workspaces');
         });
 
         it('rejects a path inside a member whose root is missing', async () => {

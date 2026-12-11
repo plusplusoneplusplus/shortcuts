@@ -76,8 +76,8 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
 
     const tool = defineTool<CreatePullRequestArgs>(CREATE_PULL_REQUEST_TOOL_NAME, {
         description:
-            'Create a pull request for this chat\'s repo or a selected group member (GitHub via `gh`, Azure DevOps via `az repos`; the provider '
-            + 'comes from the origin remote). Pass `repositoryWorkspaceId` as the exact member workspace ID for repo groups; '
+            'Create a pull request for this chat\'s repo or a selected project member (GitHub via `gh`, Azure DevOps via `az repos`; the provider '
+            + 'comes from the origin remote). Pass `repositoryWorkspaceId` as the exact member workspace ID for projects; '
             + 'multiple members require an explicit selection. Names and paths are not selectors. Use this ONLY when the user explicitly asks to create, open, or submit a '
             + 'PR — never on your own initiative. Do not run `gh pr create` / `az repos pr create` yourself; this tool '
             + 'is what links the PR to the chat. Two modes: pass `commits` (a SHA, a list of SHAs, or `A..B`) to '
@@ -88,7 +88,7 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
         parameters: {
             type: 'object',
             properties: {
-                repositoryWorkspaceId: { type: 'string', description: 'Exact registered repository workspace ID. In a repo group, select a writable member; required when the group has multiple members. In a single repo, omit or use this chat’s workspace ID.' },
+                repositoryWorkspaceId: { type: 'string', description: 'Exact registered repository workspace ID. In a project, select a writable member; required when the project has multiple members. In a single repo, omit or use this chat’s workspace ID.' },
                 title: { type: 'string', description: 'PR title.' },
                 body: { type: 'string', description: 'Markdown explaining what changed, why, and material validation/limitations; omit SHA manifests and internal automation bookkeeping unless requested (keep exact SHAs in tool arguments/job evidence).' },
                 base: { type: 'string', description: 'Target branch. Defaults to the repo\'s default branch.' },
@@ -126,7 +126,7 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
             let repoRoot = deps.workingDirectory || workspace?.rootPath;
             if (isRepoGroupWorkspaceId(deps.workspaceId)) {
                 try {
-                    if (!workspace) throw new Error('The current repo group is not registered.');
+                    if (!workspace) throw new Error('The current project is not registered.');
                     const members = await resolveRepoGroupMembers(
                         deps.dataDir ?? path.join(os.homedir(), '.coc'), deps.store, deps.workspaceId, { strict: true },
                     );
@@ -140,7 +140,7 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
                         .find(member => member.workspaceId === repositoryWorkspaceId);
                     const target = workspaces.find(ws => ws.id === repositoryWorkspaceId);
                     if (!member || member.readOnly || !target || target.virtual || isRepoGroupWorkspaceId(target.id)) {
-                        throw new Error('repositoryWorkspaceId must select an available, writable repository member of this group.');
+                        throw new Error('repositoryWorkspaceId must select an available, writable repository member of this project.');
                     }
                     // Group working directories are metadata, never Git execution roots.
                     repoRoot = member.rootPath;

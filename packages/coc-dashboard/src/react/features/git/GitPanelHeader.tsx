@@ -227,7 +227,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                             className="flex w-full items-center gap-2 px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#ccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors whitespace-nowrap disabled:opacity-50"
                                             onClick={() => handleAction(pullAll.onClick)}
                                             disabled={pullAll.running || pullAll.count === 0}
-                                            title="Pull --rebase every repo in this group (skips dirty repos)"
+                                            title="Pull --rebase every repo in this project (skips dirty repos)"
                                             data-testid="git-pull-all-btn"
                                             type="button"
                                         >

@@ -49,7 +49,7 @@ Its core packages are `coc` and `forge`, plus a shared client library (`coc-clie
 | Dashboard SPA · Git & PRs | [spa/git-and-prs.md](references/spa/git-and-prs.md) | Git tab controllers, branch range, cherry-pick, worktrees, classify-diff, composer PR chips, PR tab |
 | Dashboard SPA · Notes | [spa/notes.md](references/spa/notes.md) | Notes roots, editor toolbar, inline colors, find & replace, Notes Chat |
 | Dashboard SPA · Top Bar & Admin | [spa/top-bar-and-admin.md](references/spa/top-bar-and-admin.md) | Top bar cluster, admin overlay dialog, Skills Config, AI Provider page & quota |
-| Dashboard SPA · Remote shell | [spa/remote-shell.md](references/spa/remote-shell.md) | Shell headers, scope switcher, repo groups, remote workspace aggregation, sub-tab taxonomy |
+| Dashboard SPA · Remote shell | [spa/remote-shell.md](references/spa/remote-shell.md) | Shell headers, scope switcher, repo groups (shown as Projects), remote workspace aggregation, sub-tab taxonomy |
 | Dashboard SPA · Clone routing | [spa/clone-routing.md](references/spa/clone-routing.md) | `getCocClientFor`, the clone registry, and the per-feature wiring that keeps remote calls off the local server |
 | Dashboard SPA · Routes | [spa/routes.md](references/spa/routes.md) | Onboarding, My Work Today, Activity, Dreams, CLI Sessions, Memory |
 | Prompt Autocomplete | [prompt-autocomplete.md](references/prompt-autocomplete.md) | Inline ghost-text, AI/history modes, caching, REST API, privacy |

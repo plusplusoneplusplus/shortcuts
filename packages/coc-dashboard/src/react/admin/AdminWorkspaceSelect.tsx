@@ -34,18 +34,18 @@ export function AdminWorkspaceSelect({ value, onChange, label, includeRepoGroups
                 value={value} disabled={workspaces === null}
                 onChange={event => onChange(event.target.value)}>
                 <option value="">{workspaces === null ? 'Loading workspaces...'
-                    : includeRepoGroups ? 'Select a local workspace or repo group' : 'Select a local workspace'}</option>
+                    : includeRepoGroups ? 'Select a local workspace or project' : 'Select a local workspace'}</option>
                 {value && !workspaces?.some(workspace => workspace.id === value) && (
                     <option value={value}>{value} (unavailable)</option>
                 )}
                 {workspaces?.map(workspace => (
                     <option key={workspace.id} value={workspace.id}>
-                        {workspace.name}{workspace.virtual ? ' [Repo group]' : ''} ({workspace.id})
+                        {workspace.name}{workspace.virtual ? ' [Project]' : ''} ({workspace.id})
                     </option>
                 ))}
             </select>
-            {unavailable && <p className="ar-teams-error" role="alert">The saved workspace is not available on this machine. Select a registered local workspace{includeRepoGroups ? ' or repo group' : ''}.</p>}
-            {workspaces?.length === 0 && <p className="ar-hint">Register a local workspace{includeRepoGroups ? ' or repo group' : ''} on this machine first.</p>}
+            {unavailable && <p className="ar-teams-error" role="alert">The saved workspace is not available on this machine. Select a registered local workspace{includeRepoGroups ? ' or project' : ''}.</p>}
+            {workspaces?.length === 0 && <p className="ar-hint">Register a local workspace{includeRepoGroups ? ' or project' : ''} on this machine first.</p>}
             {error && <p className="ar-teams-error" role="alert">{error}</p>}
             <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm"
                 onClick={() => setRetry(current => current + 1)} aria-label={`Refresh ${label.toLowerCase()} list`}>

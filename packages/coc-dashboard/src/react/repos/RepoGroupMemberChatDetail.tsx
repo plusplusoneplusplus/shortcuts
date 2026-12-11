@@ -56,7 +56,7 @@ export function RepoGroupMemberChatDetail({ selection, row, serverLabel, groupBa
                     Open in repo
                 </a>
             </div>
-            {noLongerInGroup && <div role="status" className="px-3 text-xs text-amber-700">No longer in group</div>}
+            {noLongerInGroup && <div role="status" className="px-3 text-xs text-amber-700">No longer in project</div>}
             {stale && <div role="status" className="px-3 text-xs text-amber-700">Stale member: execution actions unavailable</div>}
             {unavailable ? (
                 <div role="status" className="p-3 text-sm text-amber-700 dark:text-amber-400">

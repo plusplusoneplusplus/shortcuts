@@ -26,7 +26,7 @@ const SOURCE_BADGES: Record<EffectiveSkillPathSource, { label: string; className
     'configured': { label: 'Configured', className: 'bg-[#8b5cf6]/15 text-[#8b5cf6]' },
     'auto-detected': { label: 'Auto-detected', className: 'bg-[#0ca678]/15 text-[#0ca678]' },
     'repo': { label: 'Repo', className: 'bg-[#d9822b]/15 text-[#d9822b]' },
-    'repo-group-member': { label: 'Group member', className: 'bg-[#d9822b]/15 text-[#d9822b]' },
+    'repo-group-member': { label: 'Project member', className: 'bg-[#d9822b]/15 text-[#d9822b]' },
     'repo-extra': { label: 'Repo', className: 'bg-[#d9822b]/15 text-[#d9822b]' },
     'bundled': { label: 'Bundled', className: 'bg-[#6b7280]/15 text-[#6b7280]' },
 };

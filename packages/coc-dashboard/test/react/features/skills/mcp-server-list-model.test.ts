@@ -137,7 +137,7 @@ describe('getSourcePillInfo', () => {
     });
 
     it('labels the group root config as group config in group mode', () => {
-        expect(getSourcePillInfo({ ...stdio, source: 'workspace' }, true)).toEqual({ label: 'group config', cls: 'muted' });
+        expect(getSourcePillInfo({ ...stdio, source: 'workspace' }, true)).toEqual({ label: 'project config', cls: 'muted' });
     });
 
     it('labels member servers with the member, shared count and conflicts', () => {
@@ -157,13 +157,13 @@ describe('describeServerSource', () => {
             member: { workspaceId: 'ws-a', name: 'repo-a' },
             sharedWith: [{ workspaceId: 'ws-b', name: 'repo-b' }],
             conflicts: [{ workspaceId: 'ws-c' }],
-        })).toBe('Defined in member repo repo-a. Same definition in repo-b. Different definition in ws-c is not used: the first member in group order wins.');
+        })).toBe('Defined in member repo repo-a. Same definition in repo-b. Different definition in ws-c is not used: the first member in project order wins.');
     });
 
     it('names global, repo and group sources', () => {
         expect(describeServerSource({ ...stdio, source: 'global' })).toBe('Defined in global config.');
         expect(describeServerSource({ ...stdio, source: 'workspace' })).toBe('Defined in repo config.');
-        expect(describeServerSource({ ...stdio, source: 'workspace' }, true)).toBe("Defined in the group's own config.");
+        expect(describeServerSource({ ...stdio, source: 'workspace' }, true)).toBe("Defined in the project's own config.");
     });
 });
 

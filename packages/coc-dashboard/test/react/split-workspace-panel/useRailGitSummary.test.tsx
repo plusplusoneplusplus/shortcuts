@@ -95,7 +95,7 @@ describe.each([undefined, 'https://owner.example'])('manual Git status on owner 
         const { client, fetch } = owner(baseUrl);
         fetch.mockResolvedValue(new Response(JSON.stringify({ results: { 'ws-one': info, 'ws-two': null } })));
         const { result } = renderHook(() => useGroupRailGit({ client, routingRef, members, enabled: false }));
-        await act(async () => { await expect(result.current.refresh(true)).rejects.toThrow('1 group member'); });
+        await act(async () => { await expect(result.current.refresh(true)).rejects.toThrow('1 project member'); });
         expect(result.current.input.members?.[0].info).toEqual(info);
         expect(result.current.input.members?.[1].info).toBeNull();
     });

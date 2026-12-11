@@ -105,7 +105,7 @@ export function ReposView() {
                 </main>
             ) : isRepoGroup && !remoteGroupAvailable ? (
                 <main className="flex-1 flex items-center justify-center text-sm text-[#848484]">
-                    {loading ? 'Loading repo group...' : 'This remote repo group is unavailable.'}
+                    {loading ? 'Loading project...' : 'This remote project is unavailable.'}
                 </main>
             ) : isRepoGroup ? (
                 // ── Repo group: chat + notes across the member repos ──

@@ -45,7 +45,7 @@ export type McpServerEntry = {
     member?: McpMemberRef;
     /** Other members whose identical definition was folded into this row. */
     sharedWith?: McpMemberRef[];
-    /** Members whose distinct same-name definition lost (first in group order wins). */
+    /** Members whose distinct same-name definition lost (first in project order wins). */
     conflicts?: McpMemberRef[];
 };
 
@@ -149,11 +149,11 @@ export function describeServerSource(server: McpServerEntry, groupMode = false):
             parts.push(`Same definition in ${server.sharedWith.map(memberLabel).join(', ')}.`);
         }
         if (server.conflicts?.length) {
-            parts.push(`Different definition in ${server.conflicts.map(memberLabel).join(', ')} is not used: the first member in group order wins.`);
+            parts.push(`Different definition in ${server.conflicts.map(memberLabel).join(', ')} is not used: the first member in project order wins.`);
         }
         return parts.join(' ');
     }
-    if (server.source === 'workspace') return groupMode ? "Defined in the group's own config." : 'Defined in repo config.';
+    if (server.source === 'workspace') return groupMode ? "Defined in the project's own config." : 'Defined in repo config.';
     if (server.source === 'global') return 'Defined in global config.';
     return 'Defined in repo config.';
 }
@@ -167,7 +167,7 @@ export function getSourcePillInfo(server: McpServerEntry, groupMode = false): { 
     }
     if (server.overriddenBy === 'workspace' || server.source === 'workspace') {
         if (server.overriddenBy === 'workspace') return { label: 'user override', cls: 'warn' };
-        return { label: groupMode ? 'group config' : 'repo config', cls: 'muted' };
+        return { label: groupMode ? 'project config' : 'repo config', cls: 'muted' };
     }
     if (server.source === 'global') return { label: 'global', cls: 'muted' };
     return { label: 'repo config', cls: 'muted' };
@@ -297,7 +297,7 @@ export interface McpServerListModelInput {
     discoveryState: DiscoveryState;
     toolsAllowList: EnabledMcpToolsMap;
     authFlow: Record<string, McpAuthFlowState>;
-    /** Repo-group page: label the group's own config and member sources. */
+    /** Repo-group page: label the project's own config and member sources. */
     groupMode?: boolean;
 }
 

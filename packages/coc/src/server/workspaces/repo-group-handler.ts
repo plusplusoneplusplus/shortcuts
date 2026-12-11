@@ -242,7 +242,7 @@ export function registerRepoGroupRoutes(
             try {
                 const groupId = new URL(req.url ?? '', 'http://localhost').searchParams.get('groupId') ?? undefined;
                 if (groupId && !readRepoGroup(dataDir, groupId)) {
-                    return handleAPIError(res, notFound('Repo group'));
+                    return handleAPIError(res, notFound('Project'));
                 }
                 const access = await withRepoGroupMutation(dataDir, () =>
                     getRepoGroupAccess(dataDir, store, deps.getExclusiveWriterEnabled?.() === true, groupId));
@@ -269,7 +269,7 @@ export function registerRepoGroupRoutes(
             try {
                 const id = decodeURIComponent(match![1]);
                 if (!readRepoGroup(dataDir, id)) {
-                    return handleAPIError(res, notFound('Repo group'));
+                    return handleAPIError(res, notFound('Project'));
                 }
                 const parsed = parseGroupSearchControls(
                     new URL(req.url ?? '', 'http://localhost').searchParams,
@@ -279,7 +279,7 @@ export function registerRepoGroupRoutes(
                     return handleAPIError(res, badRequest(parsed.error));
                 }
                 if (!deps.repoTreeService) {
-                    throw new Error('Repo-group search service is unavailable');
+                    throw new Error('Project search service is unavailable');
                 }
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
                 sendJSON(
@@ -310,10 +310,10 @@ export function registerRepoGroupRoutes(
             try {
                 const id = decodeURIComponent(match![1]);
                 if (!readRepoGroup(dataDir, id)) {
-                    return handleAPIError(res, notFound('Repo group'));
+                    return handleAPIError(res, notFound('Project'));
                 }
                 const safePullDeps = deps.safePullDeps;
-                if (!safePullDeps) throw new Error('Repo-group pull is unavailable');
+                if (!safePullDeps) throw new Error('Project pull is unavailable');
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
                 const results = await mapBounded(members, REPO_GROUP_PULL_ALL_CONCURRENCY,
                     async (member): Promise<RepoGroupPullAllResult> => {
@@ -341,7 +341,7 @@ export function registerRepoGroupRoutes(
             try {
                 const id = decodeURIComponent(match![1]);
                 if (!readRepoGroup(dataDir, id)) {
-                    return handleAPIError(res, notFound('Repo group'));
+                    return handleAPIError(res, notFound('Project'));
                 }
                 const query = parseRepoGroupChatFeedQuery(new URL(req.url ?? '', 'http://localhost').searchParams);
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
@@ -369,7 +369,7 @@ export function registerRepoGroupRoutes(
             try {
                 const id = decodeURIComponent(match![1]);
                 if (!readRepoGroup(dataDir, id)) {
-                    return handleAPIError(res, notFound('Repo group'));
+                    return handleAPIError(res, notFound('Project'));
                 }
                 const parsed = parseGroupContentSearchQuery(req);
                 if ('error' in parsed) {
@@ -377,7 +377,7 @@ export function registerRepoGroupRoutes(
                 }
                 const service = deps.repoTreeService;
                 if (!service) {
-                    throw new Error('Repo-group search service is unavailable');
+                    throw new Error('Project search service is unavailable');
                 }
                 // The client abandoning the request is how a superseded query
                 // stops costing work; there is nobody left to answer either.
@@ -459,7 +459,7 @@ export function registerRepoGroupRoutes(
                 const id = decodeURIComponent(match![1]);
                 const file = readRepoGroup(dataDir, id);
                 if (!file) {
-                    return handleAPIError(res, notFound('Repo group'));
+                    return handleAPIError(res, notFound('Project'));
                 }
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
                 sendJSON(res, 200, { id, name: file.name, members });
@@ -499,7 +499,7 @@ export function registerRepoGroupRoutes(
                     readOnly: body.readOnly,
                 }, { exclusiveWriter: deps.getExclusiveWriterEnabled?.() === true });
                 if (!updated) {
-                    return handleAPIError(res, notFound('Repo group'));
+                    return handleAPIError(res, notFound('Project'));
                 }
                 broadcast(id, 'updated');
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
@@ -521,7 +521,7 @@ export function registerRepoGroupRoutes(
                 const id = decodeURIComponent(match![1]);
                 const removed = await deleteRepoGroup(store, id);
                 if (!removed) {
-                    return handleAPIError(res, notFound('Repo group'));
+                    return handleAPIError(res, notFound('Project'));
                 }
                 broadcast(id, 'removed');
                 res.writeHead(204);

@@ -89,7 +89,7 @@ test.describe('Tracked content search overlay', () => {
                 }),
             });
             if (response.status !== 201) {
-                throw new Error(`Failed to create repo group: ${response.status} ${response.body}`);
+                throw new Error(`Failed to create project: ${response.status} ${response.body}`);
             }
             const groupId = JSON.parse(response.body).workspace.id as string;
 

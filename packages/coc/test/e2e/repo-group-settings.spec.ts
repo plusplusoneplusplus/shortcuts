@@ -70,7 +70,7 @@ async function seedGroup(serverUrl: string): Promise<string> {
         body: JSON.stringify({ name: GROUP_NAME, members: [MEMBER_ID] }),
     });
     if (res.status !== 201) {
-        throw new Error(`Failed to create repo group: ${res.status} ${res.body}`);
+        throw new Error(`Failed to create project: ${res.status} ${res.body}`);
     }
     return JSON.parse(res.body).workspace.id as string;
 }
@@ -121,7 +121,7 @@ function clickMcpToggle(page: Page, serverName: string) {
 // AC-01 — the sidebar shell
 // ---------------------------------------------------------------------------
 
-test.describe('Repo group Settings — sidebar (AC-01)', () => {
+test.describe('Project Settings — sidebar (AC-01)', () => {
     test('GS.1 renders the Group and Agent nav groups, and none of the repo-only sections', async ({ page, serverUrl }) => {
         const groupId = await seedGroup(serverUrl);
         await openGroupSettings(page, serverUrl, groupId);
@@ -207,7 +207,7 @@ test.describe('Repo group Settings — sidebar (AC-01)', () => {
 // AC-02 — MCP Servers
 // ---------------------------------------------------------------------------
 
-test.describe('Repo group Settings — MCP Servers (AC-02)', () => {
+test.describe('Project Settings — MCP Servers (AC-02)', () => {
     test('GS.6 disabling a server persists on the group and leaves the member repo alone', async ({ page, serverUrl }) => {
         const groupId = await seedGroup(serverUrl);
         await mockMcpConfigGet(page, groupId, TWO_SERVERS);
@@ -247,7 +247,7 @@ test.describe('Repo group Settings — MCP Servers (AC-02)', () => {
 // AC-03 — Agent Skills
 // ---------------------------------------------------------------------------
 
-test.describe('Repo group Settings — Agent Skills (AC-03)', () => {
+test.describe('Project Settings — Agent Skills (AC-03)', () => {
     test('GS.8 the skills panel is read-only for a group', async ({ page, serverUrl }) => {
         const groupId = await seedGroup(serverUrl);
         await openGroupSettings(page, serverUrl, groupId, 'skills');
@@ -263,7 +263,7 @@ test.describe('Repo group Settings — Agent Skills (AC-03)', () => {
 // AC-04 — LLM Tools
 // ---------------------------------------------------------------------------
 
-test.describe('Repo group Settings — LLM Tools (AC-04)', () => {
+test.describe('Project Settings — LLM Tools (AC-04)', () => {
     test('GS.9 disabling a tool persists for the group across a reload, and not for the member repo', async ({ page, serverUrl }) => {
         const groupId = await seedGroup(serverUrl);
 

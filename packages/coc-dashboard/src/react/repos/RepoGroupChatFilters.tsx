@@ -28,7 +28,7 @@ export function RepoGroupChatFilters({ filters, sources, onChange }: {
         </select>
     </div>;
     return <div className="border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-        <input type="search" aria-label="Search group conversations" placeholder="Search conversation text"
+        <input type="search" aria-label="Search project conversations" placeholder="Search conversation text"
             className="w-full px-2 py-1 text-xs bg-transparent"
             value={filters.q ?? ''} onChange={e => onChange({ ...filters, q: e.target.value })} />
         {isMobile || isTablet ? <details><summary className="px-2 text-xs">Filters</summary>{controls}</details> : controls}

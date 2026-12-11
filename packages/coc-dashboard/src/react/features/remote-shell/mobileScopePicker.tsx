@@ -89,7 +89,7 @@ export function useMobileScopePicker(model: Model) {
                     ))}
                 </>
             )}
-            <PickerSection label="Repo groups" />
+            <PickerSection label="Projects" />
             {model.groupRows.length > 0 ? model.groupRows.map(row => (
                 <PickerRow
                     key={row.id}
@@ -122,7 +122,7 @@ export function useMobileScopePicker(model: Model) {
                         </>
                     }
                 />
-            )) : <PickerEmpty>No repo groups</PickerEmpty>}
+            )) : <PickerEmpty>No projects</PickerEmpty>}
         </>
     );
 

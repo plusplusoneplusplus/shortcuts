@@ -240,7 +240,7 @@ export function createTeamsIc3OwnCommandsRuntime(options: Options) {
                 const workspace = workspaces.find(workspace => workspace.id === target.workspaceId
                     && (!workspace.virtual || isRepoGroupWorkspaceId(workspace.id)) && isAbsolute(workspace.rootPath));
                 if (!configuredRegion || !workspace) {
-                    throw new Error('Configure a local IC3 workspace or repo group and region.');
+                    throw new Error('Configure a local IC3 workspace or project and region.');
                 }
                 const region = configuredRegion;
                 const { rootPath: workingDirectory } = workspace;

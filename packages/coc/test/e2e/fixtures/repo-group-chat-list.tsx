@@ -39,7 +39,7 @@ function App() {
         <SplitWorkspacePanel workspaceId="group-demo"
             chatList={<List selected={selected} onSelect={setSelected} />}
             gitList={<div data-testid="member-git">Member Git</div>}
-            mobileChatBackLabel="Back to group chats" onMobileChatBack={() => setSelected(null)}
+            mobileChatBackLabel="Back to project chats" onMobileChatBack={() => setSelected(null)}
             detail={<div data-testid="conversation" style={{ padding: 12 }}>
                 {selected ? <><div data-testid="owner-header">{selected.ownerName} / {selected.ownerWorkspaceId}</div>
                     <div>{selected.item.title ?? selected.item.displayName}</div></> : 'Select a chat'}

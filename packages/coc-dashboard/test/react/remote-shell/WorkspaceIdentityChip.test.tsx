@@ -424,7 +424,7 @@ describe('WorkspaceIdentityChip group row — remote-server marker', () => {
     });
 });
 
-describe('WorkspaceIdentityChip repo groups (repo-group AC-01/AC-04)', () => {
+describe('WorkspaceIdentityChip projects (repo-group AC-01/AC-04)', () => {
     const groupWs = (id: string, name: string) => ({ id, name, rootPath: `/data/repos/${id}`, virtual: true });
 
     /** A repo group contributed by a remote CoC server (AC-02/AC-04). */
@@ -453,7 +453,7 @@ describe('WorkspaceIdentityChip repo groups (repo-group AC-01/AC-04)', () => {
         return screen.queryAllByRole('menuitem').find(el => el.textContent?.includes(label));
     }
 
-    it('renders a Repo groups section with a distinct icon for group workspaces only', () => {
+    it('renders a Projects section with a distinct icon for group workspaces only', () => {
         // Groups come from the FULL AppContext workspace list (they are virtual,
         // so ReposContext filters them out of `repos`); plain and other virtual
         // workspaces never render as group rows.
@@ -468,17 +468,17 @@ describe('WorkspaceIdentityChip repo groups (repo-group AC-01/AC-04)', () => {
         expect(rows).toHaveLength(1);
         expect(rows[0].textContent).toContain('Platform');
         expect(rows[0].getAttribute('data-remote-key')).toBe('group-platform');
-        expect(screen.getByTestId('remote-dropdown').textContent).toContain('Repo groups');
+        expect(screen.getByTestId('remote-dropdown').textContent).toContain('Projects');
         expect(rows[0].parentElement!.querySelector('[data-testid="repo-group-icon"]')).toBeTruthy();
     });
 
-    it('keeps the Repo groups section visible with an empty state when no groups exist', () => {
+    it('keeps the Projects section visible with an empty state when no groups exist', () => {
         mockWorkspaces = [{ id: 'a', name: 'shortcuts', rootPath: '/r/a' }];
         openPicker([repo('a', 'shortcuts', SHORTCUTS)], undefined);
 
         expect(screen.queryAllByTestId('repo-group-item')).toHaveLength(0);
-        expect(screen.getByTestId('remote-dropdown').textContent).toContain('Repo groups');
-        expect(screen.getByText('No repo groups')).toBeTruthy();
+        expect(screen.getByTestId('remote-dropdown').textContent).toContain('Projects');
+        expect(screen.getByText('No projects')).toBeTruthy();
     });
 
     it('filters group rows by the search query', () => {
@@ -510,7 +510,7 @@ describe('WorkspaceIdentityChip repo groups (repo-group AC-01/AC-04)', () => {
         expect(rows.find(r => r.getAttribute('data-remote-key') === 'group-tools')!.getAttribute('data-active')).toBe('false');
     });
 
-    it('opens the create dialog from the "New repo group…" footer action', () => {
+    it('opens the create dialog from the "New project…" footer action', () => {
         openPicker([repo('a', 'shortcuts', SHORTCUTS)], undefined);
 
         fireEvent.click(screen.getByTestId('remote-new-repo-group-option'));
@@ -524,7 +524,7 @@ describe('WorkspaceIdentityChip repo groups (repo-group AC-01/AC-04)', () => {
         openPicker([repo('a', 'shortcuts', SHORTCUTS)], undefined);
 
         fireEvent.click(groupRowMenuFor('Platform')!);
-        fireEvent.click(menuItem('Edit group')!);
+        fireEvent.click(menuItem('Edit project')!);
         expect(screen.getByTestId('repo-group-dialog').getAttribute('data-group-id')).toBe('group-platform');
     });
 
@@ -533,10 +533,10 @@ describe('WorkspaceIdentityChip repo groups (repo-group AC-01/AC-04)', () => {
         openPicker([repo('a', 'shortcuts', SHORTCUTS)], undefined);
 
         fireEvent.click(groupRowMenuFor('Platform')!);
-        fireEvent.click(menuItem('Delete group')!);
+        fireEvent.click(menuItem('Delete project')!);
 
         const dialog = screen.getByTestId('dialog-overlay');
-        expect(dialog.textContent).toContain('Delete repo group?');
+        expect(dialog.textContent).toContain('Delete project?');
         expect(dialog.textContent).toContain('Platform');
         expect(dialog.textContent).toContain('stays on disk');
         expect(mockDeleteRepoGroup).not.toHaveBeenCalled();
@@ -544,7 +544,7 @@ describe('WorkspaceIdentityChip repo groups (repo-group AC-01/AC-04)', () => {
         fireEvent.click(screen.getByTestId('repo-group-delete-confirm-btn'));
         await waitFor(() => expect(mockDeleteRepoGroup).toHaveBeenCalledWith('group-platform', undefined));
         await waitFor(() => expect(mockFetchRepos).toHaveBeenCalled());
-        await waitFor(() => expect(screen.getByText('Deleted group Platform')).toBeTruthy());
+        await waitFor(() => expect(screen.getByText('Deleted project Platform')).toBeTruthy());
         expect(screen.queryByTestId('repo-group-delete-confirm-btn')).toBeNull();
     });
 
@@ -554,10 +554,10 @@ describe('WorkspaceIdentityChip repo groups (repo-group AC-01/AC-04)', () => {
         openPicker([repo('a', 'shortcuts', SHORTCUTS)], undefined);
 
         fireEvent.click(groupRowMenuFor('Platform')!);
-        fireEvent.click(menuItem('Delete group')!);
+        fireEvent.click(menuItem('Delete project')!);
         fireEvent.click(screen.getByTestId('repo-group-delete-confirm-btn'));
 
-        await waitFor(() => expect(screen.getByText('Failed to delete group Platform')).toBeTruthy());
+        await waitFor(() => expect(screen.getByText('Failed to delete project Platform')).toBeTruthy());
         expect(screen.getByTestId('repo-group-delete-confirm-btn')).toBeTruthy();
     });
 
@@ -593,7 +593,7 @@ describe('WorkspaceIdentityChip repo groups (repo-group AC-01/AC-04)', () => {
         openPicker([repo('a', 'shortcuts', SHORTCUTS)], undefined);
 
         fireEvent.click(groupRowMenuFor('Devbox Services')!);
-        fireEvent.click(menuItem('Edit group')!);
+        fireEvent.click(menuItem('Edit project')!);
         const dialog = screen.getByTestId('repo-group-dialog');
         expect(dialog.getAttribute('data-group-id')).toBe('group-devbox-svc');
         expect(dialog.getAttribute('data-group-base-url')).toBe('http://127.0.0.1:4000');
@@ -602,7 +602,7 @@ describe('WorkspaceIdentityChip repo groups (repo-group AC-01/AC-04)', () => {
         cleanup();
         openPicker([repo('a', 'shortcuts', SHORTCUTS)], undefined);
         fireEvent.click(groupRowMenuFor('Devbox Services')!);
-        fireEvent.click(menuItem('Delete group')!);
+        fireEvent.click(menuItem('Delete project')!);
         fireEvent.click(screen.getByTestId('repo-group-delete-confirm-btn'));
         await waitFor(() => expect(mockDeleteRepoGroup)
             .toHaveBeenCalledWith('group-devbox-svc', 'http://127.0.0.1:4000'));
@@ -816,21 +816,21 @@ describe('WorkspaceIdentityChip picker layout', () => {
         const dropdown = screen.getByTestId('remote-dropdown');
         return Array.from(dropdown.querySelectorAll('div'))
             .map(el => (el.textContent ?? '').trim())
-            .filter(text => text === 'Repo groups' || text === 'Recent remotes' || text === 'Search results');
+            .filter(text => text === 'Projects' || text === 'Recent remotes' || text === 'Search results');
     }
 
-    it('renders the Repo groups section above the recent-remotes section', () => {
+    it('renders the Projects section above the recent-remotes section', () => {
         mockWorkspaces = [groupWs('group-platform', 'Platform')];
         openPicker([repo('a', 'shortcuts', SHORTCUTS)], undefined);
 
-        expect(sectionLabels()).toEqual(['Repo groups', 'Recent remotes']);
+        expect(sectionLabels()).toEqual(['Projects', 'Recent remotes']);
     });
 
     it('keeps the groups section first when the section is empty', () => {
         mockWorkspaces = [{ id: 'a', name: 'shortcuts', rootPath: '/r/a' }];
         openPicker([repo('a', 'shortcuts', SHORTCUTS)], undefined);
 
-        expect(sectionLabels()).toEqual(['Repo groups', 'Recent remotes']);
+        expect(sectionLabels()).toEqual(['Projects', 'Recent remotes']);
     });
 
     it('keeps the Search results label on the recent section while searching', () => {
@@ -838,7 +838,7 @@ describe('WorkspaceIdentityChip picker layout', () => {
         openPicker([repo('a', 'shortcuts', SHORTCUTS)], undefined);
 
         fireEvent.change(screen.getByTestId('remote-search-input'), { target: { value: 'short' } });
-        expect(sectionLabels()).toEqual(['Repo groups', 'Search results']);
+        expect(sectionLabels()).toEqual(['Projects', 'Search results']);
     });
 
     it('renders Show all beneath the remote rows, not in the add-repository footer', () => {
@@ -880,7 +880,7 @@ describe('WorkspaceIdentityChip picker layout', () => {
     it('labels the search input for remotes and groups', () => {
         openPicker([repo('a', 'shortcuts', SHORTCUTS)], undefined);
 
-        expect(screen.getByTestId('remote-search-input').getAttribute('placeholder')).toBe('Search remotes and groups');
+        expect(screen.getByTestId('remote-search-input').getAttribute('placeholder')).toBe('Search remotes and projects');
     });
 });
 

@@ -290,20 +290,20 @@ describe('RepoGroupView — aggregated chats', () => {
         expect(screen.getByTestId('stub-demo-viewing-owner').dataset.owner).toBeUndefined();
     });
 
-    it('mobile keyboard selection opens owner detail and Back to group chats retains list scroll', async () => {
+    it('mobile keyboard selection opens owner detail and Back to project chats retains list scroll', async () => {
         mockMobile = true;
         render(<RepoGroupView workspaceId={GROUP_ID} />);
         await waitFor(() => expect(screen.getAllByTestId('repo-group-chat-row')).toHaveLength(3));
-        const list = screen.getByRole('listbox', { name: 'Group chats' });
+        const list = screen.getByRole('listbox', { name: 'Project chats' });
         list.scrollTop = 123;
         const row = screen.getAllByTestId('repo-group-chat-row')[0];
         fireEvent.keyDown(row, { key: 'Enter' });
         await waitFor(() => expect(screen.getByTestId('split-workspace-panel').dataset.mobileDetail).toBe('true'));
         expect(screen.getByTestId('stub-member-chat-pane').dataset.owner).toBe('ws-a');
-        fireEvent.click(screen.getByRole('button', { name: 'Back to group chats' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Back to project chats' }));
         expect(screen.getByTestId('split-workspace-panel').dataset.mobileDetail).toBe('false');
         expect(location.hash).toBe('#repos/group-ai/chats');
-        expect(screen.getByRole('listbox', { name: 'Group chats' })).toBe(list);
+        expect(screen.getByRole('listbox', { name: 'Project chats' })).toBe(list);
         expect(list.scrollTop).toBe(123);
         expect(screen.queryByTestId('stub-member-chat-pane')).toBeNull();
         fireEvent.keyDown(row, { key: ' ' });
@@ -316,7 +316,7 @@ describe('RepoGroupView — aggregated chats', () => {
         render(<RepoGroupView workspaceId={GROUP_ID} />);
         await waitFor(() => expect(screen.getByTestId('split-workspace-panel').dataset.mobileDetail).toBe('true'));
         expect(screen.getByTestId('stub-member-chat-pane').dataset.owner).toBe('ws-b');
-        expect(screen.getByRole('button', { name: 'Back to group chats' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Back to project chats' })).toBeTruthy();
     });
 
     it('wires manual rail refresh to the remote group aggregate feed', async () => {

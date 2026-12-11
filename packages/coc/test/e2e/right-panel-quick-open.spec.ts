@@ -98,7 +98,7 @@ async function openGroupWithClosedPanel(
         }),
     });
     if (group.status !== 201) {
-        throw new Error(`Failed to create repo group: ${group.status} ${group.body}`);
+        throw new Error(`Failed to create project: ${group.status} ${group.body}`);
     }
     const groupId = JSON.parse(group.body).workspace.id as string;
     await request(`${serverUrl}/api/preferences`, {

@@ -170,7 +170,7 @@ export class AcpSDKService implements ISDKService {
         const name = this.spec.displayName;
         if (this.disposed) {return { success: false, error: `${name} provider has been disposed` };}
         if (options.readOnlyDirectories?.length) {
-            return { success: false, error: `${name} cannot enforce read-only Repo Group members. Switch to Copilot or Claude.` };
+            return { success: false, error: `${name} cannot enforce read-only Project members. Switch to Copilot or Claude.` };
         }
         if (options.signal?.aborted) {return { success: false, error: 'Request aborted', sessionId: options.sessionId };}
 

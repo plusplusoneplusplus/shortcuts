@@ -64,7 +64,7 @@ export async function discoverSentinelTargets(snapshot: TargetTopology, signal: 
                             current();
                             if (group?.id !== row.target.groupId || !Array.isArray(group.members)) throw unavailable();
                             row.name = group.name || row.name; row.members = group.members.length;
-                        } catch { current(); row.online = false; row.error = 'Group discovery failed. Retry.'; }
+                        } catch { current(); row.online = false; row.error = 'Project discovery failed. Retry.'; }
                     }
                 }
                 await verify();

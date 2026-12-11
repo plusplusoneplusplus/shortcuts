@@ -37,7 +37,7 @@ async function seedGroup(serverUrl: string): Promise<string> {
         body: JSON.stringify({ name: GROUP_NAME, members: [MEMBER_ID] }),
     });
     if (res.status !== 201) {
-        throw new Error(`Failed to create repo group: ${res.status} ${res.body}`);
+        throw new Error(`Failed to create project: ${res.status} ${res.body}`);
     }
     return JSON.parse(res.body).workspace.id as string;
 }
@@ -52,7 +52,7 @@ test.describe('Mobile scope shell (390×844)', () => {
         await expect(page.locator('[data-testid="scope-list-footer"]')).toBeVisible();
     });
 
-    test('shows the repo group in the list and opens it', async ({ page, serverUrl }) => {
+    test('shows the project in the list and opens it', async ({ page, serverUrl }) => {
         const groupId = await seedGroup(serverUrl);
         await page.goto(`${serverUrl}/#repos`);
 

@@ -16,13 +16,13 @@ import type { SettingsSection } from '../types/dashboard';
 export const REPO_GROUP_SETTINGS_NAV: SettingsNavGroup[] = [
     {
         id: 'group',
-        label: 'Group',
+        label: 'Project',
         items: [
             {
                 id: 'members',
                 label: 'Member repos',
                 title: 'Member repos',
-                description: 'Descriptions tell the model what each repo is for. Read-only repos stay searchable and previewable, but provider tools cannot modify them. Codex and OpenCode cannot run groups with read-only members.',
+                description: 'Descriptions tell the model what each repo is for. Read-only repos stay searchable and previewable, but provider tools cannot modify them. Codex and OpenCode cannot run projects with read-only members.',
             },
         ],
     },
@@ -30,8 +30,8 @@ export const REPO_GROUP_SETTINGS_NAV: SettingsNavGroup[] = [
         id: 'agent',
         label: 'Agent',
         items: [
-            { id: 'mcp',       label: 'MCP Servers',  title: 'MCP Servers',  description: 'Enable or disable Model Context Protocol servers for this group' },
-            { id: 'skills',    label: 'Agent Skills', title: 'Agent Skills', description: 'Skills available to chats in this group' },
+            { id: 'mcp',       label: 'MCP Servers',  title: 'MCP Servers',  description: 'Enable or disable Model Context Protocol servers for this project' },
+            { id: 'skills',    label: 'Agent Skills', title: 'Agent Skills', description: 'Skills available to chats in this project' },
             { id: 'llm-tools', label: 'LLM Tools',    title: 'LLM Tools',    description: 'Toggle individual tools available to the agent' },
         ],
     },

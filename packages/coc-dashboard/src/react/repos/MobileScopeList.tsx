@@ -298,7 +298,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                         value={query}
                         onChange={e => setQuery(e.target.value)}
                         placeholder="Search"
-                        aria-label="Search workspaces and groups"
+                        aria-label="Search workspaces and projects"
                         className="min-w-0 flex-1 bg-transparent outline-none text-[12px] text-[#1f2328] dark:text-[#cccccc] placeholder:text-[#848484]"
                     />
                 </div>

@@ -759,8 +759,8 @@ describe('sentinel dispatcher directive', () => {
         expect(dispatcherAt).toBeGreaterThan(readOnlyAt);
     });
 
-    it('defaults only repo-group Sentinels to the owning group without changing follow-up or provider guidance', () => {
-        const rule = '- For a repo-group Sentinel, delegate to that same group by default (omit `workspaceId` for new chats), unless the user specifies another target.';
+    it('defaults only project Sentinels to the owning group without changing follow-up or provider guidance', () => {
+        const rule = '- For a project Sentinel, delegate to that same project by default (omit `workspaceId` for new chats), unless the user specifies another target.';
         const directive = buildChatModeDirective({ mode: 'sentinel' })!;
         expect(directive.split(rule)).toHaveLength(2);
         expect(directive).toContain('Prefer a follow-up to an existing chat with relevant context for the same task and owner.');
@@ -774,7 +774,7 @@ describe('sentinel dispatcher directive', () => {
 
     it.each([undefined, 'ASK-ONLY'])('refreshes the owning-group default once for an older Sentinel (instructions: %s)', modeInstructions => {
         const current = buildChatModeDirective({ mode: 'sentinel', modeInstructions })!;
-        const previous = current.split('\n').filter(line => !line.startsWith('- For a repo-group Sentinel,')).join('\n');
+        const previous = current.split('\n').filter(line => !line.startsWith('- For a project Sentinel,')).join('\n');
         expect(previous).not.toBe(current);
         const check: ChatModeInjectionCheck = {
             mode: 'sentinel', previousMode: 'sentinel', canResumeSession: true,

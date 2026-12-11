@@ -187,7 +187,13 @@ remote clones, empty when local-only). The latter drives `RemoteServerBadge`
 (`remote-server-badge`) on groups holding at least one clone served by another CoC
 server; server names stay in the hover and accessible label, never in row text.
 
-## Repo groups
+## Repo groups (shown as Projects)
+
+Users see repo groups as **Projects**: every dashboard label, server error message,
+settings label, LLM tool description and the injected `repo_group_context` prompt block
+says "project". Code identifiers, REST paths (`/api/repo-groups`), test ids, config keys
+and storage keep the repo-group names. New user-facing text says "project" and does not
+assume a project has several repos.
 
 A repo group is a virtual workspace whose raw server-side id carries the `group-`
 prefix (`isRepoGroupWorkspaceId`, `repos/virtualWorkspaceIds.ts`). Dashboard
@@ -197,7 +203,7 @@ The raw id goes to the owning server's API; the server-qualified selection
 distinguishes groups with identical slugs across servers and survives forwarded
 port changes.
 
-**In the picker.** `useScopePickerModel` builds the "Repo groups" `PickerSection` (rows
+**In the picker.** `useScopePickerModel` builds the "Projects" `PickerSection` (rows
 `repo-group-item`, icon `repo-group-icon`) from the **full AppContext workspace list** —
 `repos` cannot be the source because `ReposContext` strips virtual workspaces. All three
 picker surfaces (desktop dropdown, mobile sheet, mobile scope list) render those rows
@@ -206,7 +212,7 @@ prefix only remote groups (`workspace.remote` set) with `server · `; local grou
 footer's `remote-new-repo-group-option` opens `repos/RepoGroupDialog.tsx`: name, Server
 dropdown, checkbox multi-select of that server's registered repos; free-form paths are
 never offered, and edit prefills from `GET /api/repo-groups/:id`, badging stale members.
-The row ⋮ menu (`repo-group-row-menu`) offers Edit and Delete
+The row ⋮ menu (`repo-group-row-menu`) offers Edit project and Delete project
 (`repo-group-delete-confirm-btn` → `DELETE /api/repo-groups/:id`), which deregisters
 only — the group's data dir stays on disk. Selecting a row goes through
 `useShellNavigation().selectClone`.
@@ -412,7 +418,7 @@ modules.
 
 **`repos/MobileScopeList.tsx`** replaces `ReposGrid` in `ReposView`'s mobile branch
 (`ReposGrid` stays the desktop hamburger popover's surface). One scroll container,
-sections Pinned → Scopes → Repo groups → Repositories, all from `useScopePickerModel`.
+sections Pinned → Scopes → Projects → Repositories, all from `useScopePickerModel`.
 Cluster ordering and expansion stay shared with the desktop grid: the same
 `gitGroupOrder` preference and the same `coc-git-group-expanded-state` key. A
 single-clone cluster navigates straight into the clone; a multi-clone cluster expands

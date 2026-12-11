@@ -306,7 +306,7 @@ describe('ContentSearchOverlay grouped results', () => {
         );
         // A removed member has no label left, so the workspace id stands in.
         expect(screen.getByTestId('content-search-overlay-failure-repo-e').textContent).toContain(
-            'repo-e is no longer part of this group.',
+            'repo-e is no longer part of this project.',
         );
     });
 

@@ -68,7 +68,7 @@ export async function markGroupUnreadRead({ groupId, baseUrl, serverKey, members
         signal.throwIfAborted();
         const page = await getRepoGroupChats(groupId, { limit: 200, cursor }, baseUrl, signal);
         signal.throwIfAborted();
-        if (page.groupId !== groupId || page.membershipKey !== membershipKey) throw new Error('Group membership changed. Try again.');
+        if (page.groupId !== groupId || page.membershipKey !== membershipKey) throw new Error('Project membership changed. Try again.');
         if (page.counts.partial || page.counts.unread === undefined || page.sources.some(source => !source.available || source.stale)) {
             throw new Error('Some repositories are unavailable. Unread conversations were not changed.');
         }

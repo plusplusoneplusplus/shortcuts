@@ -725,7 +725,7 @@ export const CONFIG_SPEC = {
             default: '', runtime: 'live',
             ui: {
                 tab: 'teams', group: 'teamsOwnCommands', order: 20, label: 'Command workspace', dependsOn: 'features.teamsIc3OwnCommands',
-                hint: 'Required. Teams commands run in this registered local workspace or repo group on the configured machine, not the dashboard selection.',
+                hint: 'Required. Teams commands run in this registered local workspace or project on the configured machine, not the dashboard selection.',
                 control: { type: 'workspace', includeRepoGroups: true }, testId: 'select-teams-ic3-command-workspace',
             },
         })),
@@ -756,7 +756,7 @@ export const CONFIG_SPEC = {
             default: '', runtime: 'live',
             ui: {
                 tab: 'teams', group: 'teamsReactionDelegation', order: 20, label: 'Execution workspace', dependsOn: 'features.teamsReactionDelegation',
-                hint: 'Required when enabled. Teams reaction jobs run in this registered local workspace or repo group on the configured machine, with its normal provider and model defaults.',
+                hint: 'Required when enabled. Teams reaction jobs run in this registered local workspace or project on the configured machine, with its normal provider and model defaults.',
                 control: { type: 'workspace', includeRepoGroups: true }, testId: 'select-teams-reaction-workspace',
             },
         })),
@@ -1167,7 +1167,7 @@ export const CONFIG_SPEC = {
             default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'pinnedScopesEnabled',
             ui: {
                 tab: 'appearance', group: 'uiGeneral', order: 66.5, label: 'Pinned scope segments', badge: 'experimental',
-                hint: 'Pin repos and repo groups from the workspace picker so they get their own persistent segments in the scope slide switcher, between My Work / My Life and the workspace chip. Requires the scope slide switcher. Enabled by default.',
+                hint: 'Pin repos and projects from the workspace picker so they get their own persistent segments in the scope slide switcher, between My Work / My Life and the workspace chip. Requires the scope slide switcher. Enabled by default.',
                 testId: 'toggle-pinned-scopes-enabled',
             },
         }),
@@ -1175,8 +1175,8 @@ export const CONFIG_SPEC = {
         repoGroupExclusiveWriter: bool({
             default: false, runtime: 'live', runtimeFlag: 'repoGroupExclusiveWriterEnabled',
             ui: {
-                group: 'dashboard', order: 67, label: 'Exclusive repo-group writer', badge: 'experimental',
-                hint: 'Shared repos default to read-only in additional groups. Revoke the existing group writer before granting another. Existing conflicts remain unchanged.',
+                group: 'dashboard', order: 67, label: 'Exclusive project writer', badge: 'experimental',
+                hint: 'Shared repos default to read-only in additional projects. Revoke the existing project writer before granting another. Existing conflicts remain unchanged.',
                 testId: 'toggle-repo-group-exclusive-writer-enabled',
             },
         }),
@@ -1184,8 +1184,8 @@ export const CONFIG_SPEC = {
         repoGroupAggregatedChats: bool({
             default: false, runtime: 'live', runtimeFlag: 'repoGroupAggregatedChatsEnabled',
             ui: {
-                tab: 'appearance', group: 'uiChat', order: 30, label: 'Repo-group aggregated chats', badge: 'experimental',
-                hint: "A repo group's Workspace chat list also shows every chat in its member repos, with a muted repo prefix. Chats keep their own repo, queue and server; nothing is moved. Disabled by default.",
+                tab: 'appearance', group: 'uiChat', order: 30, label: 'Aggregated project chats', badge: 'experimental',
+                hint: "A project's Workspace chat list also shows every chat in its member repos, with a muted repo prefix. Chats keep their own repo, queue and server; nothing is moved. Disabled by default.",
                 testId: 'toggle-repo-group-aggregated-chats-enabled',
             },
         }),

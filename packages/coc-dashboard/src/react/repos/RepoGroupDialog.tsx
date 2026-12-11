@@ -167,7 +167,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                 setStaleMembers(group.members.filter(m => m.stale));
             })
             .catch((err: unknown) => {
-                if (!cancelled) setError(getRepositoryApiErrorMessage(err, 'Failed to load repo group'));
+                if (!cancelled) setError(getRepositoryApiErrorMessage(err, 'Failed to load project'));
             })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
@@ -266,8 +266,8 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
             setConflicts(getRepoGroupWriterConflicts(err));
             sharing.refresh();
             setError(isMissingRouteError(err)
-                ? "This server doesn't support repo groups."
-                : getRepositoryApiErrorMessage(err, 'Failed to save repo group'));
+                ? "This server doesn't support projects."
+                : getRepositoryApiErrorMessage(err, 'Failed to save project'));
             setSaving(false);
         }
     }, [groupId, name, options, checked, descriptions, readOnly, selectedBaseUrl, onSaved, sharing.access, sharing.refresh]);
@@ -286,7 +286,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
             id="repo-group-dialog"
             open={open}
             onClose={onClose}
-            title={groupId ? 'Edit repo group' : 'New repo group'}
+            title={groupId ? 'Edit project' : 'New project'}
             footer={
                 <>
                     <Button variant="secondary" onClick={onClose}>Cancel</Button>
@@ -303,7 +303,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
             }
         >
             <div className="flex flex-col gap-2">
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="repo-group-name-input">Group name</label>
+                <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="repo-group-name-input">Project name</label>
                 <input
                     id="repo-group-name-input"
                     data-testid="repo-group-name-input"
@@ -319,7 +319,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                     data-testid="repo-group-server-select"
                     value={selectedServerId}
                     disabled={editing}
-                    title={editing ? "A group's server cannot be changed after it is created" : undefined}
+                    title={editing ? "A project's server cannot be changed after it is created" : undefined}
                     onChange={e => changeServer(e.target.value)}
                     className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4] disabled:opacity-60"
                 >
@@ -329,7 +329,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                 </select>
 
                 <div className="text-xs font-medium text-[#616161] dark:text-[#999]">Member repos</div>
-                {sharing.access?.enabled && <p className="text-xs">Shared additions start Read-only. To change writers, revoke access in the writer group first. Saved access applies on the next turn; running turns continue.</p>}
+                {sharing.access?.enabled && <p className="text-xs">Shared additions start Read-only. To change writers, revoke access in the writer project first. Saved access applies on the next turn; running turns continue.</p>}
                 {!sharing.access && !sharing.error && <p role="status" className="text-xs">Checking sharing with the owning server…</p>}
                 {sharing.error && <p role="status" className="text-xs">{sharing.error}</p>}
                 {loading ? (

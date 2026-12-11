@@ -123,7 +123,7 @@ export function useGroupRailGit({ client, routingRef, enabled, members }: OwnerO
 
     const read = useCallback(async (reportErrors = false) => {
         if (unresolved || members === undefined) {
-            if (reportErrors) throw new Error('Git status: the owning server or group members are unavailable.');
+            if (reportErrors) throw new Error('Git status: the owning server or project members are unavailable.');
             return;
         }
         if (!enabled && !reportErrors) return;
@@ -146,7 +146,7 @@ export function useGroupRailGit({ client, routingRef, enabled, members }: OwnerO
         }
         if (reportErrors) {
             if (batch.status === 'rejected') throw batch.reason;
-            if (failed.length) throw new Error(`Git status unavailable for ${failed.length} group member(s).`);
+            if (failed.length) throw new Error(`Git status unavailable for ${failed.length} project member(s).`);
         }
     }, [enabled, unresolved, members, idsKey, ownerKey, client, generation, setState]);
 

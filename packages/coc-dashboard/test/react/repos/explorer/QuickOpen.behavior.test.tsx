@@ -306,7 +306,7 @@ describe('QuickOpen — server-side search', () => {
         expect(searchSpy).not.toHaveBeenCalled();
     });
 
-    describe('QuickOpen — repo-group scope', () => {
+    describe('QuickOpen — project scope', () => {
         const scope = {
             kind: 'repo-group' as const,
             groupId: 'group-platform',
@@ -366,7 +366,7 @@ describe('QuickOpen — server-side search', () => {
             typeQuery('none');
             await flushDebounce();
             expect(screen.getByTestId('quick-open-no-results')).toHaveTextContent(
-                'No files found in this repo group.',
+                'No files found in this project.',
             );
 
             view.unmount();
@@ -400,7 +400,7 @@ describe('QuickOpen — server-side search', () => {
             typeQuery('idx');
             await flushDebounce();
             expect(screen.getByTestId('quick-open-error')).toHaveTextContent(
-                'Could not search this repo group.',
+                'Could not search this project.',
             );
 
             fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
