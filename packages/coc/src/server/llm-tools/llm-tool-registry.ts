@@ -116,7 +116,13 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
     {
         name: 'write_artifact',
         label: 'Write Artifact',
-        description: 'Creates or updates a static artifact (Markdown, code, SVG, Excalidraw) beside the chat.',
+        description: 'Creates or updates a static artifact (Markdown, code, SVG, Excalidraw, HTML) beside the chat.',
+        enabledByDefault: true,
+    },
+    {
+        name: 'save_artifact_file',
+        label: 'Save Artifact File',
+        description: 'Saves an image, HTML or SVG file the agent wrote as an artifact beside the chat.',
         enabledByDefault: true,
     },
     {
@@ -229,7 +235,7 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
 ] as const;
 
 /** Artifact and canvas-read tools (gated by `canvas.enabled`). */
-export const CANVAS_LLM_TOOL_NAMES = ['write_artifact', 'read_artifact', 'read_canvas'] as const;
+export const CANVAS_LLM_TOOL_NAMES = ['write_artifact', 'save_artifact_file', 'read_artifact', 'read_canvas'] as const;
 
 /** Installed-extension tools, independently gated by `canvasExtensions.enabled`. */
 export const CANVAS_EXTENSION_LLM_TOOL_NAMES = [

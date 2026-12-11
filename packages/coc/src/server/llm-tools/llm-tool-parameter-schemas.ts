@@ -178,6 +178,16 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         },
         required: [],
     },
+    save_artifact_file: {
+        type: 'object',
+        properties: {
+            sourcePath: { type: 'string' },
+            title: { type: 'string' },
+            artifactId: { type: 'string' },
+            expectedRevision: { type: 'number' },
+        },
+        required: ['sourcePath'],
+    },
     read_artifact: {
         type: 'object',
         properties: {

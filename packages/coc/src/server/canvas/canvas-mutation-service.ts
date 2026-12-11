@@ -74,7 +74,11 @@ export class CanvasMutationService {
 
     /** A revision-checked user save from the canvas panel. */
     saveCanvas(workspaceId: string, canvasId: string, input: CanvasSaveInput): CanvasSaveOutcome {
-        if (this.store.getCanvas(workspaceId, canvasId)?.type === 'copilot-extension') return { kind: 'invalid', error: 'Runtime canvas identity is read-only' };
+        const currentType = this.store.getCanvas(workspaceId, canvasId)?.type;
+        if (currentType === 'copilot-extension') return { kind: 'invalid', error: 'Runtime canvas identity is read-only' };
+        if (currentType === 'image' && (input.content !== undefined || input.edits !== undefined)) {
+            return { kind: 'invalid', error: 'Image content is read-only; only the title can change' };
+        }
         const result = this.store.updateCanvas(workspaceId, canvasId, {
             content: input.content,
             edits: input.edits,

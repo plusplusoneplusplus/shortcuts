@@ -57,7 +57,7 @@ export const BUNDLED_SKILLS_REGISTRY: readonly BundledSkill[] = [
     },
     {
         name: 'artifact',
-        description: 'Create or update a static artifact (document, code, diagram or SVG image) beside the chat. Use when the user selects /artifact or asks for a plan, report, notes, code file, diagram or image they can review.',
+        description: 'Create or update an artifact (document, code, diagram, SVG, HTML page or image) beside the chat. Use when the user selects /artifact or asks for a plan, report, notes, code file, diagram, web page or image they can review.',
         relativePath: 'artifact',
     },
     {

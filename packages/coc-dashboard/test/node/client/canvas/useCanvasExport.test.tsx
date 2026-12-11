@@ -114,6 +114,19 @@ describe('useCanvasExport', () => {
         expect(blob.type).toBe('image/svg+xml');
     });
 
+    it('downloads an image artifact as its decoded bytes and does not copy it as text', async () => {
+        const { result } = mount(makeCanvas({ type: 'image', mimeType: 'image/png', content: 'AAEC' }));
+
+        act(() => { result.current.download(); });
+        const [blob, filename] = downloadBlob.mock.calls[0];
+        expect(filename).toBe('doc.png');
+        expect(blob.type).toBe('image/png');
+        expect(blob.size).toBe(3);
+
+        await act(async () => { await result.current.copyContent(); });
+        expect(copyText).not.toHaveBeenCalled();
+    });
+
     it('reports a download failure without unmounting anything', () => {
         downloadBlob.mockImplementation(() => { throw new Error('blocked'); });
         const { result } = mount(makeCanvas());
@@ -163,6 +176,14 @@ describe('useCanvasExport', () => {
 
         expect(mocks.exportCanvasAsHtml).not.toHaveBeenCalled();
         expect(result.current.exportStatus).toBeNull();
+    });
+
+    it.each(['html', 'image'])('skips %s artifacts — Download file already gives the file', async type => {
+        const { result } = mount(makeCanvas({ type, mimeType: 'image/png', content: 'AA==' }));
+
+        await act(async () => { await result.current.exportHtml(); });
+
+        expect(mocks.exportCanvasAsHtml).not.toHaveBeenCalled();
     });
 
     it('surfaces the orchestrator error message on a failed export', async () => {

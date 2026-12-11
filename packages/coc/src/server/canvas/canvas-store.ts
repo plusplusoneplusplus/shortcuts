@@ -7,6 +7,8 @@ import { CanvasWriteQueue } from './canvas-write-queue';
 import { CanvasRecordRepository, compareNewestFirst } from './canvas-record-repository';
 import { CanvasCommentRepository } from './canvas-comment-repository';
 import {
+    CANVAS_TYPES,
+    IMAGE_ARTIFACT_MIME_TYPES,
     isArtifactCanvasType,
     isValidCanvasId,
     normalizeCanvasLanguage,
@@ -30,7 +32,10 @@ export {
     ARTIFACT_CANVAS_TYPES,
     isArtifactCanvasType,
     CANVAS_TYPES,
+    IMAGE_ARTIFACT_MIME_TYPES,
+    MAX_ARTIFACT_FILE_BYTES,
     MAX_CANVAS_VERSIONS,
+    MAX_IMAGE_VERSIONS,
     normalizeCanvasLanguage,
     isValidCanvasId,
     generateCanvasId,
@@ -134,16 +139,19 @@ export class CanvasStore {
         const id = input.id ?? generateCanvasId(input.title);
         if (!isValidCanvasId(id)) throw new Error('Invalid canvas ID');
         const now = new Date().toISOString();
-        const type: CanvasType = input.type === 'code' || input.type === 'excalidraw' || input.type === 'kusto' || input.type === 'copilot-extension'
-            ? input.type
-            : 'markdown';
+        const type: CanvasType = input.type && CANVAS_TYPES.includes(input.type) ? input.type : 'markdown';
         const language = type === 'code' ? normalizeCanvasLanguage(input.language) : undefined;
+        const mimeType = type === 'image' ? input.mimeType : undefined;
+        if (type === 'image' && !Object.values(IMAGE_ARTIFACT_MIME_TYPES).includes(mimeType ?? '')) {
+            throw new Error('Unsupported image type');
+        }
         const record: CanvasRecord = {
             id,
             workspaceId: input.workspaceId,
             title: input.title,
             type,
             ...(language ? { language } : {}),
+            ...(mimeType ? { mimeType } : {}),
             ...(input.purpose && typeof input.purpose === 'string' && input.purpose.trim()
                 ? { purpose: input.purpose.trim() }
                 : {}),

@@ -22,7 +22,7 @@ import { StagedCommit, cleanupStaleTemps, isCanvasTempName } from './canvas-atom
 import { reportCanvasCorruption, isAbsentError } from './canvas-diagnostics';
 import {
     isValidCanvasId, CANVAS_TYPES,
-    MAX_CANVAS_VERSIONS,
+    MAX_CANVAS_VERSIONS, MAX_IMAGE_VERSIONS,
     type CanvasDescriptor,
     type CanvasRecord,
     type CanvasVersion,
@@ -114,7 +114,8 @@ export class CanvasRecordRepository {
 
     /** Housekeeping that runs after a revision is visible: prune and sweep temps. */
     afterCommit(record: CanvasRecord): void {
-        this.pruneVersions(record.workspaceId, record.id, record.revision);
+        this.pruneVersions(record.workspaceId, record.id, record.revision,
+            record.type === 'image' ? MAX_IMAGE_VERSIONS : MAX_CANVAS_VERSIONS);
         cleanupStaleTemps(this.layout.canvasDir(record.workspaceId, record.id), {
             workspaceId: record.workspaceId,
             canvasId: record.id,
@@ -195,8 +196,8 @@ export class CanvasRecordRepository {
     }
 
     /** Drop snapshots older than the retention window (best-effort). */
-    private pruneVersions(workspaceId: string, canvasId: string, revision: number): void {
-        const cutoff = revision - MAX_CANVAS_VERSIONS;
+    private pruneVersions(workspaceId: string, canvasId: string, revision: number, keep: number): void {
+        const cutoff = revision - keep;
         if (cutoff < 1) return;
         const versionsDir = this.layout.versionsDir(workspaceId, canvasId);
         let entries: string[];

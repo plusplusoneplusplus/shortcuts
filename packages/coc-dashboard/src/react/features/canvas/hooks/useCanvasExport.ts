@@ -9,7 +9,7 @@
 
 import { useCallback, useState } from 'react';
 import type { Canvas, CocClient } from '@plusplusoneplusplus/coc-client';
-import { downloadFilenameFor, isSvgCodeCanvas, notesPathFor } from '../canvas-panel-model';
+import { downloadBlobPartsFor, downloadFilenameFor, notesPathFor } from '../canvas-panel-model';
 import { exportCanvasAsHtml } from '../html-export/exportCanvasAsHtml';
 import { createHtmlExportDeps } from '../html-export/htmlExportDeps';
 
@@ -71,7 +71,7 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
 
     const copyContent = useCallback(async () => {
         const current = canvasRef.current;
-        if (!current || current.type === 'copilot-extension') return;
+        if (!current || current.type === 'copilot-extension' || current.type === 'image') return;
         try {
             await copyText(current.content);
             flashExportStatus('Copied');
@@ -84,10 +84,8 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
         const current = canvasRef.current;
         if (!current || current.type === 'copilot-extension') return;
         try {
-            const blob = new Blob(
-                [current.content],
-                { type: isSvgCodeCanvas(current) ? 'image/svg+xml' : 'text/plain;charset=utf-8' },
-            );
+            const { data, type } = downloadBlobPartsFor(current);
+            const blob = new Blob([data], { type });
             downloadBlob(blob, downloadFilenameFor(current));
             flashExportStatus('Downloaded');
         } catch {
@@ -115,7 +113,10 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
         if (!current) return;
         // Kusto canvases are interactive (live query + table/chart) and
         // have no meaningful static-HTML snapshot — not HTML-exportable.
-        if (current.type === 'kusto' || current.type === 'copilot-extension') return;
+        // HTML pages are already HTML (Download file), and images have no
+        // document body to export.
+        if (current.type === 'kusto' || current.type === 'copilot-extension'
+            || current.type === 'html' || current.type === 'image') return;
         setExportOpen(false);
         try {
             const result = await exportCanvasAsHtml(
