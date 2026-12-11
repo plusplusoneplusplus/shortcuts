@@ -32,6 +32,7 @@ import { ScheduleRunHistory } from './schedule-run-history';
 import { RepoScheduleWatcher } from './repo-schedule-watcher';
 import { ScheduleExecutor } from './schedule-executor';
 import {
+    EVENT_FIRES_PER_HOUR,
     FireRateLimiter,
     MAX_PENDING_FIRES,
     createApiToken,
@@ -45,9 +46,12 @@ import type {
     ScheduleChangeEvent,
 } from './schedule-manager-types';
 
-type ScheduleMutableFields = Pick<ScheduleEntry, 'name' | 'target' | 'cron' | 'params' | 'onFailure' | 'status' | 'targetType' | 'outputFolder' | 'model' | 'mode' | 'provider'>;
-/** `cron: null` removes the recurring trigger. */
-type ScheduleUpdates = Partial<Omit<ScheduleMutableFields, 'cron'>> & { cron?: string | null };
+type ScheduleMutableFields = Pick<ScheduleEntry, 'name' | 'target' | 'cron' | 'events' | 'params' | 'onFailure' | 'status' | 'targetType' | 'outputFolder' | 'model' | 'mode' | 'provider'>;
+/** `cron: null` / `events: null` remove those triggers. */
+type ScheduleUpdates = Partial<Omit<ScheduleMutableFields, 'cron' | 'events'>> & {
+    cron?: string | null;
+    events?: ScheduleEntry['events'] | null;
+};
 
 /** Outcome of an API fire that was accepted. */
 export type ScheduleFireResult =
@@ -71,12 +75,21 @@ function normalizeScheduleMode(mode: unknown): ScheduleEntry['mode'] {
     return normalizeChatMode(mode);
 }
 
-/** Apply updates to an entry; `cron: null` deletes the recurring trigger. */
+/** Whether the schedule still has the trigger a fire came from. */
+function canFire(schedule: ScheduleEntry, fire: ScheduleFire): boolean {
+    if (fire.trigger === 'api') return !!schedule.api;
+    if (fire.trigger === 'event') return !!schedule.events?.length;
+    return true;
+}
+
+/** Apply updates to an entry; `cron: null` / `events: null` delete those triggers. */
 function applyScheduleUpdates(entry: ScheduleEntry, updates: ScheduleUpdates): void {
-    const { cron, ...rest } = updates;
+    const { cron, events, ...rest } = updates;
     Object.assign(entry, rest);
     if (cron === null) delete entry.cron;
     else if (cron !== undefined) entry.cron = cron;
+    if (events === null) delete entry.events;
+    else if (events !== undefined) entry.events = events;
 }
 
 function normalizeScheduleUpdates(updates: ScheduleUpdates): ScheduleUpdates {
@@ -116,6 +129,7 @@ export class ScheduleManager extends EventEmitter {
     private readonly overrideStore: RepoScheduleOverrideStore | null;
     private readonly repoReloadQueues = new Map<string, Promise<RepoScheduleReloadResult>>();
     private readonly fireLimiter = new FireRateLimiter();
+    private readonly eventLimiter = new FireRateLimiter(EVENT_FIRES_PER_HOUR);
     // Fires waiting for the schedule's current run to finish, oldest first.
     private readonly pendingFires = new Map<ScheduleRuntimeKey, ScheduleFire[]>();
     private disposed = false;
@@ -186,6 +200,17 @@ export class ScheduleManager extends EventEmitter {
         if (userMap) result.push(...userMap.values());
         const repoMap = this.repoSchedules.get(repoId);
         if (repoMap) result.push(...repoMap.values());
+        return result;
+    }
+
+    /** Every schedule in every workspace (user and repo-defined). */
+    listAllSchedules(): Array<{ repoId: string; schedule: ScheduleEntry }> {
+        const result: Array<{ repoId: string; schedule: ScheduleEntry }> = [];
+        for (const maps of [this.schedules, this.repoSchedules]) {
+            for (const [repoId, map] of maps) {
+                for (const schedule of map.values()) result.push({ repoId, schedule });
+            }
+        }
         return result;
     }
 
@@ -437,9 +462,26 @@ export class ScheduleManager extends EventEmitter {
      * Fire a schedule from its API trigger. The caller has already checked
      * the token. Starts a run, or queues the fire behind the running one.
      */
-    async fire(repoId: string, scheduleId: string, text?: string): Promise<ScheduleFireResult> {
+    fire(repoId: string, scheduleId: string, text?: string): Promise<ScheduleFireResult> {
+        return this.acceptFire(repoId, scheduleId, { trigger: 'api', text }, this.fireLimiter);
+    }
+
+    /**
+     * Fire a schedule for a repo event that matched one of its event
+     * triggers. Same queueing as API fires, with its own hourly cap.
+     */
+    fireEvent(repoId: string, scheduleId: string, fire: ScheduleFire): Promise<ScheduleFireResult> {
+        return this.acceptFire(repoId, scheduleId, { ...fire, trigger: 'event' }, this.eventLimiter);
+    }
+
+    private async acceptFire(
+        repoId: string,
+        scheduleId: string,
+        fire: ScheduleFire,
+        limiter: FireRateLimiter,
+    ): Promise<ScheduleFireResult> {
         const schedule = this.getSchedule(repoId, scheduleId);
-        if (!schedule?.api) throw new ScheduleFireError('not-found', 'Schedule not found');
+        if (!schedule || !canFire(schedule, fire)) throw new ScheduleFireError('not-found', 'Schedule not found');
         if (schedule.status !== 'active') {
             throw new ScheduleFireError('inactive', `Schedule is ${schedule.status}`);
         }
@@ -448,11 +490,10 @@ export class ScheduleManager extends EventEmitter {
         if (this.executor.isRunning(scheduleId, repoId) && pending.length >= MAX_PENDING_FIRES) {
             throw new ScheduleFireError('queue-full', 'Too many fires are already waiting for this schedule');
         }
-        if (!this.fireLimiter.tryAcquire(key)) {
+        if (!limiter.tryAcquire(key)) {
             throw new ScheduleFireError('rate-limited', 'Fire rate limit reached for this schedule; try again later');
         }
 
-        const fire: ScheduleFire = { trigger: 'api', text };
         if (this.executor.isRunning(scheduleId, repoId)) {
             pending.push(fire);
             this.pendingFires.set(key, pending);
@@ -507,7 +548,7 @@ export class ScheduleManager extends EventEmitter {
      */
     dispose(): void {
         this.disposed = true;
-        this.pendingFires.clear();
+        for (const key of [...this.pendingFires.keys()]) this.dropFires(key);
         this.jobs.cancelPrefix(SCHEDULE_JOB_PREFIX);
         this.watcher.dispose();
         this.removeAllListeners();
@@ -562,6 +603,7 @@ export class ScheduleManager extends EventEmitter {
         const yamlObj: Record<string, unknown> = {
             name: entry.name,
             cron: entry.cron,
+            events: entry.events,
             target: entry.target,
             params: entry.params,
             onFailure: entry.onFailure,
@@ -635,6 +677,7 @@ export class ScheduleManager extends EventEmitter {
             name: entry.name,
             target: entry.target,
             cron: entry.cron,
+            events: entry.events,
             params: { ...entry.params },
             onFailure: entry.onFailure,
             status: entry.status,
@@ -720,7 +763,15 @@ export class ScheduleManager extends EventEmitter {
     }
 
     private async startFire(repoId: string, schedule: ScheduleEntry, fire: ScheduleFire): Promise<ScheduleRunRecord> {
-        return (await this.executor.startRun(repoId, schedule, fire)).run;
+        let started: Awaited<ReturnType<ScheduleExecutor['startRun']>>;
+        try {
+            started = await this.executor.startRun(repoId, schedule, fire);
+        } catch (err) {
+            fire.onSettled?.();
+            throw err;
+        }
+        if (fire.onSettled) void started.done.then(fire.onSettled, fire.onSettled);
+        return started.run;
     }
 
     /** Start the oldest waiting fire once the schedule's current run ends. */
@@ -730,29 +781,41 @@ export class ScheduleManager extends EventEmitter {
             const pending = this.pendingFires.get(key);
             if (!pending?.length || this.disposed) return;
             const schedule = this.getSchedule(repoId, scheduleId);
-            if (!schedule?.api || schedule.status !== 'active') {
-                this.pendingFires.delete(key);
+            if (!schedule || schedule.status !== 'active') {
+                this.dropFires(key);
                 return;
             }
             if (!this.executor.isRunning(scheduleId, repoId)) {
                 const next = pending.shift()!;
                 if (pending.length === 0) this.pendingFires.delete(key);
-                try {
-                    await this.startFire(repoId, schedule, next);
-                } catch (err) {
-                    getServerLogger().warn({ err, repoId, scheduleId }, 'ScheduleManager: failed to start a queued fire');
-                    this.pendingFires.delete(key);
-                    return;
+                if (!canFire(schedule, next)) {
+                    next.onSettled?.();
+                } else {
+                    try {
+                        await this.startFire(repoId, schedule, next);
+                    } catch (err) {
+                        getServerLogger().warn({ err, repoId, scheduleId }, 'ScheduleManager: failed to start a queued fire');
+                        this.dropFires(key);
+                        return;
+                    }
                 }
             }
             if (this.pendingFires.get(key)?.length) this.drainFiresWhenIdle(repoId, scheduleId);
         });
     }
 
+    /** Discard a schedule's waiting fires, telling each one it will not run. */
+    private dropFires(key: ScheduleRuntimeKey): void {
+        const pending = this.pendingFires.get(key);
+        this.pendingFires.delete(key);
+        for (const fire of pending ?? []) fire.onSettled?.();
+    }
+
     private forgetFires(repoId: string, scheduleId: string): void {
         const key = scheduleRuntimeKey(repoId, scheduleId);
-        this.pendingFires.delete(key);
+        this.dropFires(key);
         this.fireLimiter.forget(key);
+        this.eventLimiter.forget(key);
     }
 
     private async setApiTrigger(repoId: string, scheduleId: string, api: ScheduleEntry['api']): Promise<void> {
@@ -762,7 +825,6 @@ export class ScheduleManager extends EventEmitter {
 
         if (api) schedule.api = api;
         else delete schedule.api;
-        if (!api) this.pendingFires.delete(scheduleRuntimeKey(repoId, scheduleId));
 
         if (repoSchedule) this.overrideStore?.setApi(repoId, scheduleId, api);
         else await this.persist(repoId);

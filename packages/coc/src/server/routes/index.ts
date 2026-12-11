@@ -28,6 +28,7 @@ import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { SqliteQueuePersistence } from '../queue/sqlite-queue-persistence';
 import type { ScheduleManager } from '../schedule/schedule-manager';
+import type { RepoEventPoller } from '../schedule/repo-events/repo-event-poller';
 import { registerApiRoutes } from '../core/api-handler';
 import { registerQueueRoutes } from '../queue/queue-handler';
 import { prepareTaskForEnqueue } from './queue-enqueue';
@@ -231,6 +232,8 @@ export interface RegisterRoutesOptions {
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
     scheduleManager: ScheduleManager;
+    /** Source status and skip log for schedules' repo-event triggers. */
+    repoEventPoller?: RepoEventPoller;
     notesGitTimerManager: NotesGitTimerManager;
     dataDir: string;
     configPath: string | undefined;
@@ -310,7 +313,7 @@ export interface RegisterRoutesOptions {
 
 export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; codaReady: Promise<number>; sentinelRefrainsShutdown: () => Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource } {
     const {
-        store, bridge, queueFacade, scheduleManager,
+        store, bridge, queueFacade, scheduleManager, repoEventPoller,
         notesGitTimerManager,
         dataDir, configPath, tokenTtlMs, globalWorkspaceRootPath,
         resolvedAiService, getWsServer, queuePersistence,
@@ -1130,7 +1133,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerScheduleRoutes(routes, scheduleManager, async (repoId) => {
         const workspaces = await store.getWorkspaces();
         return workspaces.find(w => w.id === repoId)?.rootPath;
-    }, resolvedAiService);
+    }, resolvedAiService, repoEventPoller);
 
     // Resolve a process (conversation) ID to its owning workspace. Backs the
     // automation route workspace-boundary checks (legacy cron compatibility and

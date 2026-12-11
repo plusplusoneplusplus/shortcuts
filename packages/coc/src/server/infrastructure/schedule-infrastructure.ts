@@ -1,7 +1,8 @@
 /**
  * Creates the schedule-related objects (ScheduleYamlPersistence,
- * SqliteScheduleRunPersistence, RepoScheduleOverrideStore, ScheduleManager)
- * used by the execution server and returns them as a plain object.
+ * SqliteScheduleRunPersistence, RepoScheduleOverrideStore, ScheduleManager,
+ * the repo-event poller) used by the execution server and returns them as a
+ * plain object.
  */
 
 import type { TaskQueueManager } from '@plusplusoneplusplus/forge';
@@ -10,7 +11,11 @@ import { ScheduleYamlPersistence } from '../schedule/schedule-yaml-persistence';
 import { SqliteScheduleRunPersistence } from '../schedule/sqlite-schedule-run-persistence';
 import { ScheduleManager } from '../schedule/schedule-manager';
 import { RepoScheduleOverrideStore } from '../schedule/repo-schedule-overrides';
-import type { BackgroundScheduler } from '../schedule/background-scheduler';
+import { BackgroundScheduler } from '../schedule/background-scheduler';
+import { RepoEventStore } from '../schedule/repo-events/repo-event-store';
+import { RepoEventPoller, type RepoResolution } from '../schedule/repo-events/repo-event-poller';
+import { parseGitHubRemoteUrl, readGitOriginRemote } from '../work-items/work-item-sync-github-repo';
+import { readProvidersConfig } from '../providers/providers-config';
 import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 
 // ============================================================================
@@ -20,6 +25,7 @@ import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 export interface ScheduleInfrastructure {
     scheduleManager: ScheduleManager;
     scheduleRunPersistence: SqliteScheduleRunPersistence;
+    repoEventPoller: RepoEventPoller;
     /** Close owned resources. Call on server shutdown. */
     dispose: () => void;
 }
@@ -50,19 +56,44 @@ export async function createScheduleInfrastructure(
     await schedulePersistence.migrateAllFromJson(); // non-destructive, idempotent
     const scheduleRunPersistence = new SqliteScheduleRunPersistence(db);
     const scheduleOverrideStore = new RepoScheduleOverrideStore(dataDir);
+    const jobs = scheduler ?? new BackgroundScheduler();
     const scheduleManager = new ScheduleManager(
         schedulePersistence,
         queueFacade,
         scheduleOverrideStore,
         dataDir,
         watchService,
-        scheduler,
+        jobs,
     );
     await scheduleManager.restore();
     scheduleManager.restoreRunHistory(scheduleRunPersistence);
 
-    // The process store owns the shared database; nothing to close here.
-    const dispose = (): void => {};
+    const repoEventStore = new RepoEventStore(db);
+    const repoEventPoller = new RepoEventPoller({
+        scheduler: jobs,
+        store: repoEventStore,
+        listSchedules: () => scheduleManager.listAllSchedules(),
+        fireEvent: (repoId, scheduleId, fire) => scheduleManager.fireEvent(repoId, scheduleId, fire),
+        resolveRepo: repoId => resolveGitHubRepo(scheduleManager.getWorkspacePath(repoId)),
+        getToken: async () => (await readProvidersConfig(dataDir)).providers.github?.token,
+    });
+    scheduleManager.on('change', event => {
+        if (event.type === 'schedule-removed') repoEventStore.removeSchedule(event.repoId, event.scheduleId);
+    });
+    repoEventPoller.start();
 
-    return { scheduleManager, scheduleRunPersistence, dispose };
+    // The process store owns the shared database; only the poll job needs stopping.
+    const dispose = (): void => repoEventPoller.stop();
+
+    return { scheduleManager, scheduleRunPersistence, repoEventPoller, dispose };
+}
+
+/** The GitHub repo behind a workspace's origin remote. */
+async function resolveGitHubRepo(rootPath: string | undefined): Promise<RepoResolution> {
+    if (!rootPath) return { ok: false, reason: 'Workspace folder is not known yet' };
+    const remote = await readGitOriginRemote(rootPath);
+    if (!remote) return { ok: false, reason: 'This repo has no origin remote' };
+    const parsed = parseGitHubRemoteUrl(remote);
+    if (!parsed) return { ok: false, reason: 'Repo events need a github.com origin remote' };
+    return { ok: true, ref: { owner: parsed.owner, repo: parsed.repo } };
 }

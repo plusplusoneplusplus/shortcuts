@@ -36,6 +36,7 @@ export function ensureDocumentsTable(db: NativeDatabase): void {
 export class DocumentCollection<T> {
     private readonly stmtGet: NativeStatement;
     private readonly stmtList: NativeStatement;
+    private readonly stmtListIds: NativeStatement;
     private readonly stmtPut: NativeStatement;
     private readonly stmtDelete: NativeStatement;
     private readonly stmtCount: NativeStatement;
@@ -48,6 +49,7 @@ export class DocumentCollection<T> {
         ensureDocumentsTable(db);
         this.stmtGet = db.prepare(`SELECT json FROM ${DOCUMENTS_TABLE} WHERE collection = ? AND workspace_id = ? AND id = ?`);
         this.stmtList = db.prepare(`SELECT json FROM ${DOCUMENTS_TABLE} WHERE collection = ? AND workspace_id = ? ORDER BY id`);
+        this.stmtListIds = db.prepare(`SELECT id FROM ${DOCUMENTS_TABLE} WHERE collection = ? AND workspace_id = ? ORDER BY id`);
         this.stmtPut = db.prepare(`
             INSERT INTO ${DOCUMENTS_TABLE} (collection, workspace_id, id, json, updated_at) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT (collection, workspace_id, id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at
@@ -70,6 +72,11 @@ export class DocumentCollection<T> {
     listWorkspaceIds(): string[] {
         return this.db.prepare(`SELECT DISTINCT workspace_id FROM ${DOCUMENTS_TABLE} WHERE collection = ? ORDER BY workspace_id`)
             .all<{ workspace_id: string }>(this.collection).map(row => row.workspace_id);
+    }
+
+    /** Every record id in the workspace, in order, without reading the records. */
+    listIds(workspaceId: string): string[] {
+        return this.stmtListIds.all<{ id: string }>(this.collection, workspaceId).map(row => row.id);
     }
 
     put(workspaceId: string, id: string, value: T): void {

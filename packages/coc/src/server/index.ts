@@ -639,7 +639,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // Non-fatal — startup must not be blocked by resume re-enqueue failures.
     }
 
-    const { scheduleManager, dispose: scheduleInfraDispose } = await createScheduleInfrastructure(dataDir, queueFacade, store, watchService, backgroundScheduler);
+    const { scheduleManager, repoEventPoller, dispose: scheduleInfraDispose } = await createScheduleInfrastructure(dataDir, queueFacade, store, watchService, backgroundScheduler);
 
     // Turn-performance metric store (TTFT/TPS rows in the shared processes.db).
     // Non-fatal: metrics must never block server startup.
@@ -890,7 +890,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let localBaseUrl = formatLocalBaseUrl(host, port);
     const routes: Route[] = [];
     const { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, codaReady, sentinelRefrainsShutdown, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime } = registerAllRoutes(routes, {
-        store, bridge, queueFacade, scheduleManager, backgroundScheduler,
+        store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
         tokenTtlMs: options.tokenTtlMs,
