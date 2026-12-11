@@ -191,15 +191,15 @@ export class RecentOpenedPullRequestStore {
         scope?: PullRequestStorageScopeInput,
     ): RecentOpenedPullRequestEntry[] {
         const s = this.scope(workspaceId, repoId, scope);
-        const next: RecentOpenedPullRequestEntry = {
-            workspaceId,
-            repoId,
-            number: entry.number,
-            title: entry.title,
-            ...(entry.webUrl ? { webUrl: entry.webUrl } : {}),
-            openedAt: options?.openedAt ?? new Date().toISOString(),
-        };
         return this.docs.transaction(() => {
+            const next: RecentOpenedPullRequestEntry = {
+                workspaceId,
+                repoId,
+                number: entry.number,
+                title: entry.title,
+                ...(entry.webUrl ? { webUrl: entry.webUrl } : {}),
+                openedAt: options?.openedAt ?? this.nextOpenedAt(s),
+            };
             this.docs.put(s.storageId, s.id(entry.number), next);
             return this.trim(s);
         });
@@ -209,6 +209,17 @@ export class RecentOpenedPullRequestStore {
         const s = this.scope(workspaceId, repoId, scope);
         this.docs.delete(s.storageId, s.id(number));
         return this.list(workspaceId, repoId, scope);
+    }
+
+    /**
+     * Now, or 1 ms after the scope's newest entry when the clock has not moved
+     * past it, so entries recorded within one millisecond keep their order.
+     */
+    private nextOpenedAt(s: Scope): string {
+        const now = Date.now();
+        const newest = this.entries(s)[0];
+        const newestMs = newest ? Date.parse(newest.openedAt) : NaN;
+        return new Date(Number.isFinite(newestMs) && newestMs >= now ? newestMs + 1 : now).toISOString();
     }
 
     /** Entries visible in a scope, newest first. */
