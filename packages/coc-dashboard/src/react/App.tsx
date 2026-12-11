@@ -47,6 +47,8 @@ import { buildNotificationEntry } from './utils/build-notification-entry';
 import { WelcomeTour } from './welcome/WelcomeTour';
 import { WhatsNewModal } from './whats-new/WhatsNewModal';
 import { QuickSwitcher } from './layout/quick-switcher/QuickSwitcher';
+import { ProjectsShell } from './features/projects-shell/ProjectsShell';
+import { useProjectsShellEnabled } from './hooks/feature-flags/useProjectsShellEnabled';
 import { SHOW_WELCOME_TUTORIAL } from './featureFlags';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { resolveWorkItemOriginId } from './features/work-items/workItemOriginScope';
@@ -417,6 +419,7 @@ function AppInner() {
         };
     }, [reviewDialog.minimized, reviewDialog.filePath, reviewFileName, handleRestoreReview, handleCloseReviewChip]);
     useMinimizedDialog(minimizedReviewEntry);
+    const projectsShell = useProjectsShellEnabled();
 
     return (
         <ToastProvider value={{ addToast, removeToast, toasts }}>
@@ -431,6 +434,11 @@ function AppInner() {
                     view. */}
                 <div className="flex flex-col h-full bg-white dark:bg-[#1e1e1e]">
                     <SecurityBanner />
+                    {projectsShell ? (
+                        <div className="flex-1 overflow-hidden min-h-0">
+                            <ProjectsShell onAdminOpen={handleAdminOpen} />
+                        </div>
+                    ) : (<>
                     <TopBar onAdminOpen={handleAdminOpen} />
                     <main className="flex-1 overflow-hidden min-h-0 pt-[var(--bottom-nav-height,0px)] md:pt-0">
                         <Router />
@@ -442,6 +450,7 @@ function AppInner() {
                         pane stays full height. Renders null in classic/mobile,
                         where TopBar keeps the top-right cluster. */}
                     <GlobalStatusDock onAdminOpen={handleAdminOpen} />
+                    </>)}
                 </div>
                 {adminDialog.open && (
                     <Suspense fallback={null}>
@@ -452,8 +461,8 @@ function AppInner() {
                 {/* Exactly one of these renders at a time on mobile: the scope
                     bar owns the repos tab, BottomNav owns every other tab. Both
                     publish their height as `--bottom-nav-height`. */}
-                <BottomNav />
-                <MobileScopeBar />
+                {!projectsShell && <BottomNav />}
+                {!projectsShell && <MobileScopeBar />}
                 <ToastContainer toasts={toasts} removeToast={removeToast} />
                 <BrowserControlSwitchBackNotices />
                 <FloatingBrowserNavigationPrompts />
