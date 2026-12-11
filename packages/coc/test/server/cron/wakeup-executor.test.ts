@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { ScheduleTimerRegistry } from '../../../src/server/schedule/schedule-timer-registry';
+import { BackgroundScheduler } from '../../../src/server/schedule/background-scheduler';
 import { WakeupStore } from '../../../src/server/cron/wakeup-store';
 import { WakeupExecutor, wakeupTimerKey } from '../../../src/server/cron/wakeup-executor';
 import type { WakeupExecuteFollowUp } from '../../../src/server/cron/wakeup-executor';
@@ -35,7 +35,7 @@ describe('WakeupExecutor', () => {
     let db: Database;
     let store: WakeupStore;
     let processStore: MockProcessStore;
-    let timerRegistry: ScheduleTimerRegistry;
+    let jobs: BackgroundScheduler;
     let executeFollowUp: ReturnType<typeof vi.fn>;
     let emit: ReturnType<typeof vi.fn>;
 
@@ -43,7 +43,7 @@ describe('WakeupExecutor', () => {
         return new WakeupExecutor({
             store,
             processStore,
-            timerRegistry,
+            scheduler: jobs,
             executeFollowUp: executeFollowUp as unknown as WakeupExecuteFollowUp,
             emit,
             now: () => BASE,
@@ -55,13 +55,13 @@ describe('WakeupExecutor', () => {
         db = new Database(':memory:');
         store = new WakeupStore(db);
         processStore = createMockProcessStore();
-        timerRegistry = new ScheduleTimerRegistry();
+        jobs = new BackgroundScheduler();
         executeFollowUp = vi.fn().mockResolvedValue(undefined);
         emit = vi.fn();
     });
 
     afterEach(() => {
-        timerRegistry.clear();
+        jobs.cancelPrefix('');
         try { db.close(); } catch { /* ok */ }
         vi.useRealTimers();
     });
@@ -72,7 +72,7 @@ describe('WakeupExecutor', () => {
             store.insert(w);
             makeExecutor().arm(w);
 
-            expect(timerRegistry.has(wakeupTimerKey('w1'))).toBe(true);
+            expect(jobs.has(wakeupTimerKey('w1'))).toBe(true);
             await vi.advanceTimersByTimeAsync(60_000);
 
             expect(executeFollowUp).toHaveBeenCalledTimes(1);
@@ -87,14 +87,14 @@ describe('WakeupExecutor', () => {
             expect(got.firedAt).toBe(new Date(BASE).toISOString());
             expect(emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'wakeup-fired' }));
             // One-shot: the timer is dropped after firing.
-            expect(timerRegistry.has(wakeupTimerKey('w1'))).toBe(false);
+            expect(jobs.has(wakeupTimerKey('w1'))).toBe(false);
         });
 
         it('does not arm a terminal wakeup', () => {
             const w = makeWakeup({ id: 'w1', status: 'fired', firedAt: 'x' });
             store.insert(w);
             makeExecutor().arm(w);
-            expect(timerRegistry.has(wakeupTimerKey('w1'))).toBe(false);
+            expect(jobs.has(wakeupTimerKey('w1'))).toBe(false);
         });
 
         it('does not re-fire a wakeup that became terminal after arming', async () => {
@@ -134,7 +134,7 @@ describe('WakeupExecutor', () => {
 
             // Fresh executor (as on restart) arms from the store.
             makeExecutor().armAll();
-            expect(timerRegistry.has(wakeupTimerKey('w1'))).toBe(true);
+            expect(jobs.has(wakeupTimerKey('w1'))).toBe(true);
 
             await vi.advanceTimersByTimeAsync(30_000);
             expect(executeFollowUp).toHaveBeenCalledTimes(1);
@@ -156,8 +156,8 @@ describe('WakeupExecutor', () => {
             store.insert(makeWakeup({ id: 'fired', status: 'fired', firedAt: 'x' }));
             store.insert(makeWakeup({ id: 'cancelled', status: 'cancelled' }));
             makeExecutor().armAll();
-            expect(timerRegistry.has(wakeupTimerKey('fired'))).toBe(false);
-            expect(timerRegistry.has(wakeupTimerKey('cancelled'))).toBe(false);
+            expect(jobs.has(wakeupTimerKey('fired'))).toBe(false);
+            expect(jobs.has(wakeupTimerKey('cancelled'))).toBe(false);
         });
     });
 
@@ -169,7 +169,7 @@ describe('WakeupExecutor', () => {
             exec.arm(w);
 
             expect(exec.cancel('w1')).toBe(true);
-            expect(timerRegistry.has(wakeupTimerKey('w1'))).toBe(false);
+            expect(jobs.has(wakeupTimerKey('w1'))).toBe(false);
             expect(store.getById('w1')!.status).toBe('cancelled');
             expect(emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'wakeup-cancelled' }));
 
@@ -183,10 +183,10 @@ describe('WakeupExecutor', () => {
             const w = makeWakeup({ id: 'w1' });
             store.insert(w);
             makeExecutor().arm(w);
-            expect(timerRegistry.has(wakeupTimerKey('w1'))).toBe(true);
+            expect(jobs.has(wakeupTimerKey('w1'))).toBe(true);
 
             // Simulate a server restart / shutdown clearing every timer.
-            timerRegistry.clear();
+            jobs.cancelPrefix('');
             await vi.advanceTimersByTimeAsync(60_000);
 
             // The in-memory timer is gone — the follow-up did not run...
@@ -207,10 +207,10 @@ describe('WakeupExecutor', () => {
             store.insert(w);
             const exec = makeExecutor();
             exec.arm(w);
-            expect(timerRegistry.has(wakeupTimerKey('w1'))).toBe(true);
+            expect(jobs.has(wakeupTimerKey('w1'))).toBe(true);
 
             exec.shutdownAll();
-            expect(timerRegistry.has(wakeupTimerKey('w1'))).toBe(false);
+            expect(jobs.has(wakeupTimerKey('w1'))).toBe(false);
             expect(store.getById('w1')!.status).toBe('pending');
         });
     });

@@ -1,8 +1,8 @@
 /**
  * Owns the one-shot lifecycle of durable wakeups:
- * - Arms a single timer per pending wakeup via `ScheduleTimerRegistry`, keyed
- *   `wakeup:<id>` so it survives per-turn executor teardown (the executor never
- *   touches this registry).
+ * - Arms a single one-shot job per pending wakeup on the shared
+ *   `BackgroundScheduler`, keyed `wakeup:<id>` so it survives per-turn executor
+ *   teardown (the executor never touches the scheduler).
  * - Re-arms all pending wakeups at startup; overdue ones fire immediately.
  * - On fire: resolves the follow-up mode and runs a wakeup-sourced follow-up
  *   turn, then marks the wakeup terminally `fired` or `failed` and persists a
@@ -16,7 +16,7 @@
 import type { ProcessStore, TurnSource } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { ChatMode } from '../tasks/task-types';
-import type { ScheduleTimerRegistry } from '../schedule/schedule-timer-registry';
+import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import type { WakeupStore } from './wakeup-store';
 import type { WakeupEntry, WakeupChangeEvent } from './wakeup-types';
@@ -25,10 +25,10 @@ import type { WakeupEntry, WakeupChangeEvent } from './wakeup-types';
 // Timer key
 // ============================================================================
 
-/** Timer-registry key prefix for one-shot scheduled wakeups. */
+/** Scheduler job-id prefix for one-shot scheduled wakeups. */
 export const WAKEUP_TIMER_KEY_PREFIX = 'wakeup:';
 
-/** The {@link ScheduleTimerRegistry} key under which a wakeup's timer is armed. */
+/** The scheduler job id under which a wakeup's timer is armed. */
 export function wakeupTimerKey(wakeupId: string): string {
     return `${WAKEUP_TIMER_KEY_PREFIX}${wakeupId}`;
 }
@@ -58,7 +58,8 @@ export type WakeupExecuteFollowUp = (
 export interface WakeupExecutorDeps {
     store: WakeupStore;
     processStore: ProcessStore;
-    timerRegistry: ScheduleTimerRegistry;
+    /** Shared background scheduler; each pending wakeup is a `wakeup:<id>` one-shot. */
+    scheduler: BackgroundScheduler;
     executeFollowUp: WakeupExecuteFollowUp;
     /** Optional emitter for broadcasting wakeup state changes. */
     emit?: WakeupEventEmit;
@@ -110,16 +111,18 @@ export class WakeupExecutor {
      */
     arm(wakeup: WakeupEntry): void {
         if (wakeup.status !== 'pending') return;
-        this.deps.timerRegistry.set(
-            wakeupTimerKey(wakeup.id),
-            () => { void this.fire(wakeup.id); },
-            this.delayFor(wakeup),
-        );
+        const id = wakeup.id;
+        this.deps.scheduler.register({
+            id: wakeupTimerKey(id),
+            when: { after: this.delayFor(wakeup) },
+            // Detached: the follow-up turn must not hold up scheduler shutdown.
+            run: () => { void this.fire(id); },
+        });
     }
 
     /** Cancel a wakeup's timer without mutating persisted state. */
     disarm(wakeupId: string): void {
-        this.deps.timerRegistry.cancel(wakeupTimerKey(wakeupId));
+        this.deps.scheduler.cancel(wakeupTimerKey(wakeupId));
     }
 
     /**

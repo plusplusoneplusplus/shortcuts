@@ -639,7 +639,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // Non-fatal — startup must not be blocked by resume re-enqueue failures.
     }
 
-    const { scheduleManager, dispose: scheduleInfraDispose } = await createScheduleInfrastructure(dataDir, queueFacade, store, watchService);
+    const { scheduleManager, dispose: scheduleInfraDispose } = await createScheduleInfrastructure(dataDir, queueFacade, store, watchService, backgroundScheduler);
 
     // Turn-performance metric store (TTFT/TPS rows in the shared processes.db).
     // Non-fatal: metrics must never block server startup.

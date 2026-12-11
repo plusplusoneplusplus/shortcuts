@@ -72,7 +72,7 @@ interface CronEntry {
 
 ### WakeupEntry (durable one-shot)
 
-Wakeups are the one-shot, durable counterpart to crons. They share the `processes.db` handle with crons (but arm through their own `ScheduleTimerRegistry`) but keep their own table, store, and executor, so no recurrence or failure-count policy leaks between the two.
+Wakeups are the one-shot, durable counterpart to crons. They share the `processes.db` handle and the `BackgroundScheduler` with crons but keep their own table, store, and executor, so no recurrence or failure-count policy leaks between the two.
 
 ```typescript
 interface WakeupEntry {
@@ -143,7 +143,7 @@ A single merged tool from `createCronTool()`, dispatched by a required `action`.
 Wakeups bypass the queue/tick-completion path; `WakeupExecutor` owns them end to end.
 
 1. `createEnqueueWakeup` inserts a `pending` entry, then calls `WakeupExecutor.arm()`.
-2. `arm()` registers a one-shot timer keyed `wakeup:<id>` in the cron infrastructure's `ScheduleTimerRegistry`, with delay `firesAt - now` clamped to `0` for overdue values. The key is not owned by the per-turn executor session, so a wakeup scheduled mid-turn survives turn-end teardown.
+2. `arm()` registers a one-shot timer keyed `wakeup:<id>` on the shared `BackgroundScheduler`, with delay `firesAt - now` clamped to `0` for overdue values. The key is not owned by the per-turn executor session, so a wakeup scheduled mid-turn survives turn-end teardown.
 3. On fire, `resolveFollowUpMode` runs and `executeFollowUp` is invoked directly (bridge) with `turnSource: { source: 'wakeup', wakeupId }`.
 4. Terminal marking: success → `markFired`; a thrown error → `markFailed` with the message persisted in `failure_reason`, plus a structured `logger.error`. Wakeups never recur.
 
@@ -186,7 +186,7 @@ When `cron.enabled = false`: cron REST routes are not registered, `scheduleWakeu
 
 ## Relationship to Schedules
 
-Crons are separate from the schedule subsystem. Cron, trigger, Coda and Refrain ticks run on the server-wide `BackgroundScheduler` (job ids `cron:<id>`, `trigger:<id>`, `coda:<owner>`, `refrain:<owner,id>`); `ScheduleManager` and wakeups still use `ScheduleTimerRegistry` until they move over. Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and routes (`/crons` vs `/schedules`). Schedules are cron-expression recurring tasks that create new processes; crons are interval-based recurring follow-ups inside an existing conversation.
+Crons are separate from the schedule subsystem. Crons, wakeups, triggers, schedules, Coda and Refrains all run on the server-wide `BackgroundScheduler` (job ids `cron:<id>`, `wakeup:<id>`, `trigger:<id>`, `schedule:<repoId,scheduleId>`, `coda:<owner>`, `refrain:<owner,id>`). Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and routes (`/crons` vs `/schedules`). Schedules are cron-expression recurring tasks that create new processes; crons are interval-based recurring follow-ups inside an existing conversation.
 
 ### Sentinel Coda schedules
 

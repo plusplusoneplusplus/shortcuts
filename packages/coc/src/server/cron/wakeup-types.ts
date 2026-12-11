@@ -4,7 +4,7 @@
  * (identified by `processId`) and it fires exactly once. Unlike crons, wakeups
  * do not recur — after they fire (or fail) they are terminal.
  *
- * Wakeups share the timer registry (`ScheduleTimerRegistry`) and the shared
+ * Wakeups share the background scheduler (`BackgroundScheduler`) and the shared
  * `processes.db` SQLite handle with crons, but keep their own table, store, and
  * executor so recurrence/failure-count policy never leaks between the two.
  */
