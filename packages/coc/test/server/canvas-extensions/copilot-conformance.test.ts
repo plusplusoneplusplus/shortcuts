@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import Ajv from 'ajv';
 import { CopilotClient, RuntimeConnection, approveAll } from '@github/copilot-sdk';
 import { createProcessEventBus, type ConversationTurn, type ProcessOutputEvent } from '@plusplusoneplusplus/forge';
-import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
+import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 import { discoverCanvasExtensions } from '../../../src/server/canvas-extensions/discovery';
 
 /*
@@ -40,11 +40,8 @@ const CORE_EVENTS = new Set([
 /** Probe records CoC does not produce yet. Remove an entry when the gap closes. */
 const EXPECTED_GAPS = {
     records: new Set(['hook', 'tool', 'command']),
-    rpc: new Set([
-        'mcp.list', 'tools.getCurrentMetadata', 'model.list', 'model.getCurrent', 'metadata.snapshot', 'metadata.isProcessing', 'usage.getMetrics',
-        'canvas.list', 'canvas.listOpen', 'skills.list', 'extensions.list', 'mcp.listConfigured',
-        'agent.getCurrent', 'agent.list', 'mode.get', 'name.get', 'plan.read', 'workspaces.getWorkspace',
-    ]),
+    // The registry answers tools.getCurrentMetadata only with the owner's tool runtime, absent here.
+    rpc: new Set(['tools.getCurrentMetadata']),
 };
 
 function readRecords(file: string): ProbeRecord[] {
@@ -129,7 +126,7 @@ describe.runIf(recording)('Copilot CLI reference recording', () => {
 describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI', () => {
     let golden: { cli: string; records: ProbeRecord[] };
     let coc: ProbeRecord[];
-    let host: CanvasExtensionHost | undefined;
+    let registry: CanvasExtensionHostRegistry | undefined;
     let root: string;
 
     beforeAll(async () => {
@@ -166,31 +163,40 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
             bus.emitProcessComplete('conversation', 'completed', '1ms');
             return user;
         };
-        host = await CanvasExtensionHost.start({
-            config: { canvasExtensions: { enabled: true } }, extension: extension!, workspaceId: 'ws',
-            processId: 'conversation', dataDir: path.join(root, 'data'), log: () => {}, timeoutMs: 20_000,
-            ephemeralQuery: async () => ({ answer: '' }),
-            events: {
-                subscribe: listener => bus.onProcessOutput('conversation', listener),
-                read: async () => ({ status, model: 'fixture-model', turns }),
+        // The production registry runs the host, bound to the conversation like a live CoC chat.
+        const process = () => ({
+            id: 'conversation', status, archived: false, startTime: new Date(0), title: 'Conformance',
+            metadata: { workspaceId: 'ws', model: 'fixture-model', mode: 'ask' }, conversationTurns: turns,
+        });
+        registry = new CanvasExtensionHostRegistry({
+            config: () => ({ canvasExtensions: { enabled: true } }), dataDir: path.join(root, 'data'), log: () => {},
+            store: {
+                getProcess: async () => process() as never,
+                getWorkspaces: async () => [{ id: 'ws', name: 'repo', rootPath: made.repo }] as never,
+                onProcessOutput: (id, listener) => bus.onProcessOutput(id, listener),
             },
-            send: async prompt => {
+            listMcpServers: async () => ({ servers: [] }),
+            listExtensions: async () => [extension!],
+            ephemeralQuery: async () => ({ answer: '' }),
+            send: async (_owner, _key, prompt) => {
                 const pending = turns.length;
                 setTimeout(() => void runTurn(prompt), 10);
                 return { messageId: 'message-2', turnIndex: pending, content: prompt };
             },
         });
+        const owner = { workspaceId: 'ws', processId: 'conversation' };
+        await registry.declarations(owner, extension!);
         await vi.waitFor(() => expect(readRecords(made.records).some(record => record.kind === 'joined')).toBe(true), { timeout: 20_000 });
         await runTurn('Call probe_tool with text one', { name: 'probe_tool', parameters: { text: 'one' }, result: 'probe:one' });
-        await host.open({ canvasId: 'probe', instanceId: 'i1' });
-        await host.invoke({ canvasId: 'probe', instanceId: 'i1', actionName: 'rpc_probe' });
-        await host.invoke({ canvasId: 'probe', instanceId: 'i1', actionName: 'send_and_wait', input: { prompt: 'ping' } });
-        await host.dispose();
+        await registry.open(owner, extension!, { canvasId: 'probe', instanceId: 'i1' });
+        await registry.invoke(owner, extension!, { instanceId: 'i1', actionName: 'rpc_probe' });
+        await registry.invoke(owner, extension!, { instanceId: 'i1', actionName: 'send_and_wait', input: { prompt: 'ping' } });
+        await registry.dispose();
         coc = readRecords(made.records);
     }, 60_000);
 
     afterAll(async () => {
-        await host?.dispose();
+        await registry?.dispose();
         if (root) fs.rmSync(root, { recursive: true, force: true });
     });
 
@@ -229,17 +235,21 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
         expect(open(coc)).toEqual(open(golden.records));
     });
 
-    it('answers the read-only session.rpc methods, except the known gaps', () => {
+    it('answers the read-only session.rpc methods like the Copilot CLI, except the known gaps', () => {
         const calls = (records: ProbeRecord[]) => new Map(records.filter(record => record.kind === 'rpc').map(record => [record.method as string, record]));
-        const cli = calls(golden.records);
         const ours = calls(coc);
-        for (const [method, expected] of cli) {
+        for (const [method, expected] of calls(golden.records)) {
             const actual = ours.get(method);
             if (EXPECTED_GAPS.rpc.has(method)) {
                 expect(actual?.ok, `${method} now works: remove it from EXPECTED_GAPS`).toBe(false);
                 continue;
             }
-            expect(actual, method).toEqual(expected);
+            expect(actual?.ok, `${method}: ${JSON.stringify(actual)}`).toBe(true);
+            // CoC may leave out optional fields the CLI fills (CoC never returns the MCP host state).
+            const fields = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value) : [];
+            const extra = fields(actual!.result).filter(key => !fields(expected.result).includes(key));
+            expect(extra, method).toEqual([]);
+            if (typeof expected.result === 'string') expect(actual!.result, method).toBe(expected.result);
         }
     });
 
@@ -258,7 +268,7 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
 
 describe('CoC session events match the Copilot SDK schema', () => {
     it('validates every event CoC emits for a tool turn, a failed turn and a cancelled turn', async () => {
-        const schema = findSessionEventSchema();
+        const schema = readSdkSchema('session-events.schema.json');
         const validate = new Ajv({ allErrors: true, unknownFormats: 'ignore' }).compile(schema);
         const { SessionEventBridge } = await import('../../../src/server/canvas-extensions/session-events');
         const bus = createProcessEventBus();
@@ -288,14 +298,14 @@ describe('CoC session events match the Copilot SDK schema', () => {
     });
 });
 
-/** The session event schema ships with the platform runtime package of the pinned SDK. */
-function findSessionEventSchema(): object {
+/** The SDK's JSON schemas ship with the platform runtime package of the pinned SDK. */
+function readSdkSchema(name: string): object {
     const scope = path.dirname(sdkRoot());
-    for (const name of fs.readdirSync(scope).filter(entry => entry.startsWith('copilot-sdk-'))) {
-        const file = path.join(scope, name, 'schemas', 'session-events.schema.json');
+    for (const entry of fs.readdirSync(scope).filter(item => item.startsWith('copilot-sdk-'))) {
+        const file = path.join(scope, entry, 'schemas', name);
         if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
     }
-    throw new Error('session-events.schema.json not found beside @github/copilot-sdk');
+    throw new Error(`${name} not found beside @github/copilot-sdk`);
 }
 
 /** The pinned Copilot CLI runtime binary from the SDK's platform package. */
@@ -313,3 +323,52 @@ function sdkRoot(): string {
     while (path.basename(sdk) !== 'copilot-sdk') sdk = path.dirname(sdk);
     return sdk;
 }
+
+describe('CoC session.rpc results match the Copilot SDK API schema', () => {
+    it('validates every method CoC answers, with populated and empty conversations', async () => {
+        const { SESSION_RPC_METHODS } = await import('../../../src/server/canvas-extensions/session-rpc');
+        const api = readSdkSchema('api.schema.json') as { definitions: object; session: object };
+        const results = new Map<string, object>();
+        const collect = (node: unknown) => {
+            if (!node || typeof node !== 'object') return;
+            const entry = node as { rpcMethod?: string; result?: object };
+            if (entry.rpcMethod && entry.result) results.set(entry.rpcMethod, entry.result);
+            else Object.values(node).forEach(collect);
+        };
+        collect(api.session);
+        const ajv = new Ajv({ allErrors: true, unknownFormats: 'ignore' });
+        const turns = [
+            { role: 'user', content: 'hi', turnIndex: 0, timestamp: new Date(), timeline: [] },
+            { role: 'assistant', content: 'yo', turnIndex: 1, timestamp: new Date(), timeline: [],
+                tokenUsage: { inputTokens: 4, outputTokens: 2, cacheReadTokens: 1, cacheWriteTokens: 0, totalTokens: 6, turnCount: 1 } },
+        ] as ConversationTurn[];
+        const contexts = [{
+            sessionId: 'conversation', workingDirectory: path.resolve('repo'), workspacePath: () => path.resolve('state'),
+            read: async () => ({ status: 'running' as const, model: 'model-a', mode: 'autopilot', title: 'Fix it', userNamed: true,
+                startTime: new Date(0), modifiedTime: new Date(1000), turns,
+                usage: { inputTokens: 4, outputTokens: 2, cacheReadTokens: 1, cacheWriteTokens: 0, totalTokens: 6, turnCount: 1 } }),
+            listCanvases: async () => ({
+                canvases: [{ extensionId: 'ws:probe', extensionName: 'probe', canvasId: 'probe', displayName: 'Probe',
+                    description: 'Probe canvas.', actions: [{ name: 'go', description: 'Go.', inputSchema: { type: 'object' } }] }],
+                openCanvases: [{ extensionId: 'ws:probe', extensionName: 'probe', canvasId: 'probe', instanceId: 'i1', input: { a: 1 } }],
+            }),
+            listExtensions: async () => [{ id: 'ws:probe', name: 'probe', source: 'project' as const, status: 'running' as const }],
+            listMcpServers: async () => ({ servers: [
+                { name: 'docs', status: 'pending' as const, source: 'workspace' as const },
+                { name: 'off', status: 'disabled' as const, source: 'user' as const },
+                { name: 'bad', status: 'failed' as const, source: 'user' as const, error: 'Tool discovery failed' },
+            ] }),
+        }, {
+            sessionId: 'conversation', workingDirectory: path.resolve('repo'), workspacePath: () => undefined,
+            read: async () => undefined,
+        }];
+        for (const context of contexts) {
+            for (const [method, handler] of Object.entries(SESSION_RPC_METHODS)) {
+                expect(results.has(method), method).toBe(true);
+                const validate = ajv.compile({ definitions: api.definitions, ...results.get(method) });
+                const result = await handler(context);
+                expect(validate(result), `${method}: ${JSON.stringify(validate.errors?.slice(0, 3))}`).toBe(true);
+            }
+        }
+    });
+});
