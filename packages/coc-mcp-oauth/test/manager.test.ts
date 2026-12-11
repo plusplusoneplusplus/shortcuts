@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { McpOauthManager, DEFAULT_MCP_OAUTH_TTL_MS } from '../../../src/server/mcp-oauth/mcp-oauth-manager';
+import { McpOauthManager, DEFAULT_MCP_OAUTH_TTL_MS } from '../src/manager';
 
 describe('McpOauthManager', () => {
     it('uses requestId as stable id when supplied', () => {

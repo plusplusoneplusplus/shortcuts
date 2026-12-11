@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createMcpOauthInfrastructure } from '../../../src/server/mcp-oauth/mcp-oauth-infrastructure';
+import { setHomeDirectoryOverride } from '@plusplusoneplusplus/coc-agent-sdk';
+import { createMcpOauthInfrastructure, nativeTeamsMcpServerUrls } from '../../../src/server/mcp-oauth/mcp-oauth-infrastructure';
 
 describe('createMcpOauthInfrastructure', () => {
     it('returns a manager and a working dispose hook', () => {
@@ -73,5 +74,34 @@ describe('createMcpOauthInfrastructure', () => {
             expect(result.dedup.groups).toBe(0);
         });
     });
-});
 
+    describe('nativeTeamsMcpServerUrls', () => {
+        let tmpHome: string;
+
+        beforeEach(() => {
+            tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-infra-teams-'));
+            setHomeDirectoryOverride(tmpHome);
+        });
+
+        afterEach(() => {
+            setHomeDirectoryOverride(null);
+            fs.rmSync(tmpHome, { recursive: true, force: true });
+        });
+
+        it('lists only the configured Microsoft Teams HTTP server', () => {
+            fs.mkdirSync(path.join(tmpHome, '.copilot'), { recursive: true });
+            fs.writeFileSync(path.join(tmpHome, '.copilot', 'mcp-config.json'), JSON.stringify({
+                mcpServers: {
+                    'Microsoft Teams': { type: 'http', url: 'https://teams.example.com/mcp' },
+                    Other: { type: 'http', url: 'https://other.example.com/mcp' },
+                    Local: { type: 'stdio', command: 'node' },
+                },
+            }));
+            expect(nativeTeamsMcpServerUrls()).toEqual(['https://teams.example.com/mcp']);
+        });
+
+        it('is empty without an MCP config', () => {
+            expect(nativeTeamsMcpServerUrls()).toEqual([]);
+        });
+    });
+});

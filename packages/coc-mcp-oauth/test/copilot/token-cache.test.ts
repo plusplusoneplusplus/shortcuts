@@ -15,7 +15,7 @@ import {
     readMcpServerAccessToken,
     clearMcpServerAuth,
     getMcpOauthCacheDir,
-} from '../../../src/server/mcp-oauth/mcp-oauth-token-cache';
+} from '../../src/copilot/token-cache';
 
 const TEST_SERVER_URL = 'https://mcp.example.com/v1';
 const OTHER_SERVER_URL = 'https://mcp.other.com/v1';

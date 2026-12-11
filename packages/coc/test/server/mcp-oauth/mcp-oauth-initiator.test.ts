@@ -12,13 +12,14 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { McpOauthManager } from '../../../src/server/mcp-oauth/mcp-oauth-manager';
+import { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
 import { initiateMcpOAuth } from '../../../src/server/mcp-oauth/mcp-oauth-initiator';
 
 // Mock the token cache so scheduleSessionRelease can be tested without
 // touching the filesystem.
 const mockReadMcpServerAuthInfo = vi.hoisted(() => vi.fn());
-vi.mock('../../../src/server/mcp-oauth/mcp-oauth-token-cache', () => ({
+vi.mock('@plusplusoneplusplus/coc-mcp-oauth', async original => ({
+    ...await original<typeof import('@plusplusoneplusplus/coc-mcp-oauth')>(),
     readMcpServerAuthInfo: mockReadMcpServerAuthInfo,
 }));
 

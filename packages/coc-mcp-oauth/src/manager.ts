@@ -15,7 +15,7 @@ import type {
     PendingMcpOAuth,
     PendingMcpOAuthStatus,
     RegisterMcpOAuthInput,
-} from './mcp-oauth-types';
+} from './types';
 
 /** Default TTL for a pending PKCE flow (10 minutes). */
 export const DEFAULT_MCP_OAUTH_TTL_MS = 10 * 60 * 1000;
