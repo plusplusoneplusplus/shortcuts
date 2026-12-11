@@ -3,17 +3,15 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    DELEGATED_JOBS_FILE, MAX_RESULT_SUMMARY, DelegatedJobStore,
+    DELEGATED_JOBS_COLLECTION, DELEGATED_JOBS_FILE, MAX_RESULT_SUMMARY, DelegatedJobStore,
     type DelegatedJobRegistration, type DelegatedJobResult,
 } from '../../../src/server/delegation/delegated-job-store';
 import { getRepoDataPath } from '../../../src/server/paths';
+import { DocumentCollection } from '../../../src/server/storage/document-collection';
 import { createDelegatedJobsDomain } from '../../../src/server/storage/snapshot/delegated-jobs-domain';
+import { createDocumentsDomain } from '../../../src/server/storage/snapshot/documents-domain';
 import type { StorageSnapshotContext } from '../../../src/server/storage/snapshot/types';
-
-vi.mock('node:fs', async importOriginal => {
-    const actual = await importOriginal<typeof import('node:fs')>();
-    return { ...actual, renameSync: vi.fn(actual.renameSync) };
-});
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const registration: DelegatedJobRegistration = {
     id: 'delegation-1',
@@ -29,8 +27,18 @@ const result: DelegatedJobResult = {
 describe('DelegatedJobStore', () => {
     let dataDir: string;
     let store: DelegatedJobStore;
-    const restart = () => new DelegatedJobStore(dataDir);
+    const restart = () => new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
     const rows = () => restart().list('parent-repo');
+    const legacyFile = () => getRepoDataPath(dataDir, 'parent-repo', DELEGATED_JOBS_FILE);
+    const writeLegacy = (raw: string) => {
+        fs.mkdirSync(path.dirname(legacyFile()), { recursive: true });
+        fs.writeFileSync(legacyFile(), raw);
+    };
+    const ledgerSql = `collection = '${DELEGATED_JOBS_COLLECTION}' AND workspace_id = 'parent-repo' AND id = 'ledger'`;
+    const storedJson = () => sharedTestDatabase(dataDir)
+        .prepare(`SELECT json FROM documents WHERE ${ledgerSql}`).get<{ json: string }>()?.json;
+    const setStoredJson = (raw: string) => sharedTestDatabase(dataDir)
+        .prepare(`UPDATE documents SET json = ? WHERE ${ledgerSql}`).run(raw);
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'delegated-jobs-'));
@@ -44,7 +52,8 @@ describe('DelegatedJobStore', () => {
     it('persists cross-workspace parent/child identity in the parent workspace only', () => {
         store.register(registration);
         expect(rows()[0]).toMatchObject(registration);
-        expect(fs.existsSync(getRepoDataPath(dataDir, 'parent-repo', DELEGATED_JOBS_FILE))).toBe(true);
+        expect(JSON.parse(storedJson()!)).toHaveLength(1);
+        expect(fs.existsSync(legacyFile())).toBe(false);
         expect(store.list('child-repo')).toEqual([]);
         const snapshot = store.list('parent-repo');
         snapshot[0].parent.processId = 'other-chat';
@@ -143,17 +152,16 @@ describe('DelegatedJobStore', () => {
         expect(rows()).toHaveLength(1);
     });
 
-    it('rejects foreign origin registrations and restored ledgers without changing disk', () => {
+    it('rejects foreign origin registrations and restored ledgers without changing them', () => {
         const job = remoteJob(store.serverIdentity);
         expect(() => store.register({ ...job, remote: { ...job.remote!, originServerIdentity: 'foreign-origin' } }))
             .toThrow('another originating server');
         expect(rows()).toEqual([]);
         const persisted = store.register(job);
-        const file = getRepoDataPath(dataDir, 'parent-repo', DELEGATED_JOBS_FILE);
         const raw = JSON.stringify([{ ...persisted, remote: { ...persisted.remote!, originServerIdentity: 'foreign-origin' } }]);
-        fs.writeFileSync(file, raw);
+        setStoredJson(raw);
         expect(() => restart().list('parent-repo')).toThrow('another originating server');
-        expect(fs.readFileSync(file, 'utf8')).toBe(raw);
+        expect(storedJson()).toBe(raw);
     });
 
     it('rejects malformed remote identities and callback routing fields', () => {
@@ -188,37 +196,64 @@ describe('DelegatedJobStore', () => {
         expect(() => restart().updateDelivery('parent-repo', registration.id, 'failed', { state: 'pending' })).toThrow('Invalid');
     });
 
-    it('does not advance state on failed atomic writes and allows a clean retry', () => {
+    it('does not advance state on failed writes and allows a clean retry', () => {
         store.register(registration);
-        const rename = vi.mocked(fs.renameSync).mockImplementationOnce(() => { throw new Error('disk failure'); });
+        const put = vi.spyOn(DocumentCollection.prototype, 'put').mockImplementationOnce(() => { throw new Error('disk failure'); });
         expect(() => store.recordResult('parent-repo', registration.id, result)).toThrow('disk failure');
-        rename.mockClear();
+        put.mockRestore();
         expect(rows()[0].terminal).toBeUndefined();
-        expect(fs.readdirSync(path.dirname(getRepoDataPath(dataDir, 'parent-repo', DELEGATED_JOBS_FILE)))).toEqual([DELEGATED_JOBS_FILE]);
         expect(store.recordResult('parent-repo', registration.id, result)).toBe(true);
     });
 
     it('rejects corrupt, duplicate, or mis-scoped stored rows without overwriting them', () => {
         const job = store.register(registration);
-        const file = getRepoDataPath(dataDir, 'parent-repo', DELEGATED_JOBS_FILE);
         for (const raw of ['invalid JSON', JSON.stringify([job, job]), JSON.stringify([{ ...job, parent: { ...job.parent, workspaceId: 'wrong' } }])]) {
-            fs.writeFileSync(file, raw);
+            setStoredJson(raw);
             expect(() => restart().register(registration)).toThrow();
-            expect(fs.readFileSync(file, 'utf8')).toBe(raw);
+            expect(storedJson()).toBe(raw);
         }
     });
 
-    it('registers operational receipts for wipe without exporting or importing them', async () => {
+    it('imports a valid legacy JSON ledger once and deletes the file', () => {
+        const job = restart().register(registration);
+        sharedTestDatabase(dataDir).prepare(`DELETE FROM documents WHERE ${ledgerSql}`).run();
+        writeLegacy(JSON.stringify([job]));
+        expect(rows()).toEqual([job]);
+        expect(fs.existsSync(legacyFile())).toBe(false);
+        expect(JSON.parse(storedJson()!)).toEqual([job]);
+    });
+
+    it('keeps the stored ledger over a leftover legacy file', () => {
+        const job = store.register(registration);
+        writeLegacy(JSON.stringify([{ ...job, title: 'Stale copy' }]));
+        expect(rows()).toEqual([job]);
+        expect(fs.existsSync(legacyFile())).toBe(false);
+    });
+
+    it('fails closed on an unreadable legacy ledger and leaves it in place', () => {
+        const job = restart().register(registration);
+        sharedTestDatabase(dataDir).prepare(`DELETE FROM documents WHERE ${ledgerSql}`).run();
+        for (const raw of ['invalid JSON', JSON.stringify([job, job]), JSON.stringify([{ ...job, parent: { ...job.parent, workspaceId: 'wrong' } }])]) {
+            writeLegacy(raw);
+            expect(() => restart().register(registration)).toThrow();
+            expect(fs.readFileSync(legacyFile(), 'utf8')).toBe(raw);
+            expect(storedJson()).toBeUndefined();
+        }
+    });
+
+    it('keeps operational receipts machine-local and clears them with the documents table', async () => {
         store.register(registration);
         const domain = createDelegatedJobsDomain();
-        const context = { dataDir } as StorageSnapshotContext;
+        const context = { dataDir, store: { getDatabase: () => sharedTestDatabase(dataDir) } } as unknown as StorageSnapshotContext;
         expect(await domain.collect(context)).toEqual({ data: {}, metadata: {}, warnings: [] });
+        writeLegacy('[]');
         const wipe = await domain.planWipe({ ...context });
-        expect(wipe.plan).toEqual([getRepoDataPath(dataDir, 'parent-repo', DELEGATED_JOBS_FILE)]);
-        expect(rows()).toHaveLength(1);
+        expect(wipe.plan).toEqual([legacyFile()]);
         const errors = { errors: [] as string[] };
         await domain.executeWipe({ ...context }, wipe.plan, errors);
+        await createDocumentsDomain().executeWipe({ ...context }, undefined, errors);
         expect(errors.errors).toEqual([]);
+        expect(fs.existsSync(legacyFile())).toBe(false);
         expect(rows()).toEqual([]);
     });
 });

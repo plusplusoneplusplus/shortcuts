@@ -157,7 +157,7 @@ export function createQueueInfrastructure(
                 .flatMap(row => [
                     row.executionId,
                     ...(row.kind === 'follow-up' ? [`pending-${row.targetProcessId}-${row.executionId}`] : []),
-                ]), ...new DelegatedJobStore(dataDir).list(workspaceId).flatMap(job => {
+                ]), ...new DelegatedJobStore(db, dataDir).list(workspaceId).flatMap(job => {
                     if (!job.remote || !job.terminal || !['pending', 'queued'].includes(job.terminal.delivery.state)) return [];
                     return [delegatedReviewReceipt(job)];
                 })]);

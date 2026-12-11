@@ -20,6 +20,8 @@ import { REMOTE_DELEGATION_LAUNCH_PATH, REMOTE_DELEGATION_RECEIPT_PATH,
 import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
 import { RalphGrillingStore } from '../../../src/server/ralph/grilling-state';
 import { createRouter, type Route } from '../../../src/server/shared/router';
+import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const workspaceId = 'destination-repo';
 const launch: RemoteDelegationIntent = { version: 1, kind: 'launch', workspaceId,
@@ -102,7 +104,7 @@ describe('sender-only destination launch HTTP admission', () => {
         directory = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-launch-'));
         fs.mkdirSync(destinationDir()); fs.mkdirSync(repo());
         ralphEnabled = true;
-        requests = new RemoteDelegationRequestStore(originDir());
+        requests = new RemoteDelegationRequestStore(originDir(), new DelegatedJobStore(sharedTestDatabase(originDir()), originDir()));
         // The destination has no registration for, or route to, any origin.
         openDestination();
         await store.registerWorkspace({ id: workspaceId, rootPath: repo(), name: 'Destination' });
@@ -180,7 +182,7 @@ describe('sender-only destination launch HTTP admission', () => {
                 .toMatchObject({ workspaceId, sessionId, phase: 'executing', currentIteration: 0 });
         }
         closeDestination(); openDestination();
-        requests = new RemoteDelegationRequestStore(originDir());
+        requests = new RemoteDelegationRequestStore(originDir(), new DelegatedJobStore(sharedTestDatabase(originDir()), originDir()));
         expect((await reconcile(claim)).body.admission).toEqual(response.body.admission);
         expect((await admit(claim, intent)).body.admission).toEqual(response.body.admission);
         expect(queues()).toHaveLength(1);
@@ -407,7 +409,7 @@ describe('sender-only destination launch HTTP admission', () => {
         const requestId = randomUUID();
         const first = reserve(launch, requests, requestId);
         const otherDir = path.join(directory, 'other-origin');
-        const other = new RemoteDelegationRequestStore(otherDir);
+        const other = new RemoteDelegationRequestStore(otherDir, new DelegatedJobStore(sharedTestDatabase(otherDir), otherDir));
         const second = reserve(launch, other, requestId);
         await admit(first); await admit(second);
         expect(row(first).executionId).not.toBe(row(second).executionId);

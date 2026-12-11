@@ -20,6 +20,7 @@ import { TeamsUserStateStore } from '../../../src/server/messaging/teams-user-st
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { createSentinelDelegationEnqueue } from '../../../src/server/delegation/sentinel-delegation-enqueue';
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const GLOBAL = 'global-workspace-00';
 const workspaces = [{ id: 'ws-a', name: 'Alpha' }, { id: GLOBAL, name: 'Global' }];
@@ -52,7 +53,7 @@ beforeEach(() => {
     const store = { getProcess: vi.fn(getProcess), getWorkspaces: vi.fn(async () => workspaces) };
     notices = new MessagingJobNotices({ dataDir: dir, store: store as never, queue });
     enqueueJob = vi.fn(async (input: CreateTaskInput) => queue.enqueue(input));
-    jobs = new DelegatedJobStore(dir);
+    jobs = new DelegatedJobStore(sharedTestDatabase(dir), dir);
     const admit = createSentinelDelegationEnqueue({ store, jobs,
         hasTask: id => !!queue.getTask(id), getTask: id => queue.getTask(id) });
     handOff = createMessagingHandOff({ store, queue,
@@ -94,7 +95,7 @@ describe('createMessagingHandOff', () => {
     it.each(['whatsapp', 'teams'] as const)('durably registers an ordinary %s handoff before queue execution', async connector => {
         const origin = { connector, chatKey: 'original-chat', threadId: 'original-thread' };
         queue.on('taskAdded', task => {
-            expect(new DelegatedJobStore(dir).list('ws-a')).toEqual([expect.objectContaining({
+            expect(new DelegatedJobStore(sharedTestDatabase(dir), dir).list('ws-a')).toEqual([expect.objectContaining({
                 parent: { workspaceId: 'ws-a', processId: 'sentinel-a' },
                 child: { workspaceId: 'ws-a', processId: toQueueProcessId(task.id) },
             })]);

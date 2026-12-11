@@ -11,6 +11,7 @@ import { launchRalphSession } from '../../../src/server/ralph/ralph-launch-servi
 import { DelegatedJobStore, grillingResultJob } from '../../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
 import { createSentinelDelegationEnqueue } from '../../../src/server/delegation/sentinel-delegation-enqueue';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 describe('native Ralph grilling admission and recovery', () => {
     let dataDir: string;
@@ -174,7 +175,7 @@ describe('native Ralph grilling admission and recovery', () => {
 
     it('recovers a different local execution owner with the original session receipt, excluding remote callbacks', async () => {
         await admit();
-        const jobs = new DelegatedJobStore(dataDir);
+        const jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
         const relationship = { id: 'queue_interview', title: 'Native interview', parent: { workspaceId: 'ws-parent', processId: 'queue_parent' },
             child: { workspaceId, processId: 'queue_interview', sessionId } };
         jobs.register(relationship);
@@ -198,7 +199,7 @@ describe('native Ralph grilling admission and recovery', () => {
             `#chat-references/${jobs.serverIdentity}/${execution.workspaceId}/${execution.processId}`,
             sessions.getProgressPath(execution.workspaceId, execution.sessionId),
         ]);
-        const remoteJobs = new DelegatedJobStore(path.join(dataDir, 'remote-ledger-test'));
+        const remoteJobs = new DelegatedJobStore(sharedTestDatabase(path.join(dataDir, 'remote-ledger-test')), path.join(dataDir, 'remote-ledger-test'));
         remoteJobs.register(relationship);
         state.start.execution!.remote = true; await grilling.write(state);
         results.dispose();
@@ -210,7 +211,7 @@ describe('native Ralph grilling admission and recovery', () => {
     it('records spec-ready separately from execution terminal and replays only registered receipts', async () => {
         await admit();
         await store.addProcess(createProcessFixture({ id: 'queue_parent', metadata: { workspaceId: 'ws-parent', mode: 'sentinel' } }));
-        const jobs = new DelegatedJobStore(dataDir);
+        const jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
         const register = createSentinelDelegationEnqueue({ jobs, store, hasTask: id => !!queue.getTask(id) });
         await register(task, async input => queue.enqueue(input));
         const callback = vi.fn();

@@ -11,6 +11,8 @@ import {
     REMOTE_DELEGATION_REQUESTS_FILE, RemoteDelegationRequestStore,
 } from '../../../src/server/delegation/remote-delegation-request-store';
 import { getRepoDataPath } from '../../../src/server/paths';
+import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const workspaceId = 'origin-repo';
 const destination = { serverId: 'destination-alias', serverIdentity: 'destination-owner', workspaceId: 'destination-repo' };
@@ -29,7 +31,7 @@ const claim: RemoteDelegationClaim = {
 describe('origin per-request receipt secret', () => {
     let dataDir: string;
     const file = () => getRepoDataPath(dataDir, workspaceId, REMOTE_DELEGATION_REQUESTS_FILE);
-    const restart = () => new RemoteDelegationRequestStore(dataDir);
+    const restart = () => new RemoteDelegationRequestStore(dataDir, new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir));
     beforeEach(() => { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-delegation-auth-')); });
     afterEach(() => { fs.rmSync(dataDir, { recursive: true, force: true }); });
 

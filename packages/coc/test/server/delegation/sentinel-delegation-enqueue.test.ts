@@ -8,6 +8,7 @@ import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-
 import { createSentinelDelegationEnqueue } from '../../../src/server/delegation/sentinel-delegation-enqueue';
 import { createSendToConversationTool } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import { launchRalphSession } from '../../../src/server/ralph/ralph-launch-service';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const parentId = 'queue_parent';
 const parentWorkspace = 'ws-parent';
@@ -23,7 +24,7 @@ describe('Sentinel delegation admission', () => {
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sentinel-delegation-'));
-        jobs = new DelegatedJobStore(dataDir);
+        jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
         queue = new TaskQueueManager();
         store = createMockProcessStore();
         await store.addProcess({
@@ -81,7 +82,7 @@ describe('Sentinel delegation admission', () => {
 
     it.each(['ask', 'autopilot', 'ralph'] as const)('persists %s tool delegation before taskAdded, across workspaces', async mode => {
         queue.on('taskAdded', (task) => {
-            const rows = new DelegatedJobStore(dataDir).list(parentWorkspace);
+            const rows = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(parentWorkspace);
             expect(rows).toHaveLength(1);
             expect(rows[0]).toMatchObject({
                 id: toQueueProcessId(task.id), title: 'Fix search',
@@ -99,7 +100,7 @@ describe('Sentinel delegation admission', () => {
         });
         const result = await tool.handler({ content: 'Fix search', mode, workspaceId: childWorkspace, title: 'Fix search' });
         if ('error' in result) throw new Error(result.error);
-        const job = new DelegatedJobStore(dataDir).list(parentWorkspace)[0];
+        const job = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(parentWorkspace)[0];
         expect(job.id).toBe(result.processId);
         expect(job.child.sessionId).toBe(mode === 'ralph' ? result.sessionId : undefined);
         expect(job.terminal).toBeUndefined();
@@ -113,7 +114,7 @@ describe('Sentinel delegation admission', () => {
             },
         };
         queue.on('taskAdded', task => {
-            expect(new DelegatedJobStore(dataDir).list(parentWorkspace)[0].messagingOrigin).toEqual(origin);
+            expect(new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(parentWorkspace)[0].messagingOrigin).toEqual(origin);
             expect(task.payload.context.messagingOrigin).toEqual({
                 connector: origin.connector, chatKey: origin.chatKey, threadId: origin.threadId,
             });
@@ -128,7 +129,7 @@ describe('Sentinel delegation admission', () => {
         });
         const result = await tool.handler({ content: 'Complete helper', workspaceId: childWorkspace, mode });
         if ('error' in result) throw new Error(result.error);
-        expect(new DelegatedJobStore(dataDir).list(parentWorkspace)[0].messagingOrigin).toEqual(origin);
+        expect(new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(parentWorkspace)[0].messagingOrigin).toEqual(origin);
         expect((await store.getProcess(parentId))?.metadata).not.toHaveProperty('messagingOrigin');
     });
 
@@ -136,7 +137,7 @@ describe('Sentinel delegation admission', () => {
         const origin = { connector, chatKey: 'original-chat', ...(connector === 'teams' ? { threadId: 'original-thread' } : {}) };
         const trackMessagingJob = vi.fn();
         queue.on('taskAdded', task => {
-            const job = new DelegatedJobStore(dataDir).list(parentWorkspace)[0];
+            const job = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(parentWorkspace)[0];
             expect(job).toMatchObject({
                 parent: { workspaceId: parentWorkspace, processId: parentId },
                 child: { workspaceId: childWorkspace, processId: toQueueProcessId(task.id), sessionId: task.payload.context.ralph.sessionId },
@@ -166,7 +167,7 @@ describe('Sentinel delegation admission', () => {
         const origin = { connector, chatKey: 'original-chat', threadId: 'original-thread' };
         task.payload.context = { spawnedFromProcessId: parentId, messagingOrigin: origin };
         await admit(task, enqueue);
-        expect(new DelegatedJobStore(dataDir).list(parentWorkspace)[0].messagingOrigin).toEqual(origin);
+        expect(new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(parentWorkspace)[0].messagingOrigin).toEqual(origin);
         task.payload.context = { spawnedFromProcessId: parentId, messagingOrigin: { ...origin, chatKey: 'new-chat' } };
         await expect(admit(task, enqueue)).rejects.toThrow('another parent or child');
         expect(enqueue).toHaveBeenCalledOnce();
@@ -188,7 +189,7 @@ describe('Sentinel delegation admission', () => {
         const task = input();
         task.payload.context = { spawnedFromProcessId: toQueueProcessId(id) };
         queue.on('taskAdded', child => {
-            expect(new DelegatedJobStore(dataDir).list(parentWorkspace)[0]).toMatchObject({
+            expect(new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(parentWorkspace)[0]).toMatchObject({
                 parent: { workspaceId: parentWorkspace, processId: toQueueProcessId(id) },
                 child: { workspaceId: childWorkspace, processId: toQueueProcessId(child.id) },
             });
@@ -248,7 +249,7 @@ describe('Sentinel delegation admission', () => {
     it('atomically settles rejected admission so recovery cannot review it', async () => {
         queue.once('change', () => { throw new Error('persistence failure'); });
         await expect(admit(input(), enqueue)).rejects.toThrow('persistence failure');
-        const job = new DelegatedJobStore(dataDir).list(parentWorkspace)[0];
+        const job = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(parentWorkspace)[0];
         expect(queue.getTask(job.child.processId.slice('queue_'.length))).toBeUndefined();
         expect(job.terminal).toMatchObject({ result: { outcome: 'failed' }, delivery: { state: 'failed' } });
     });
@@ -256,7 +257,7 @@ describe('Sentinel delegation admission', () => {
     it('retains tracking after admitted taskAdded observer failure', async () => {
         queue.on('taskAdded', () => { throw new Error('observer failure'); });
         await expect(admit(input(), enqueue)).rejects.toThrow('observer failure');
-        const job = new DelegatedJobStore(dataDir).list(parentWorkspace)[0];
+        const job = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(parentWorkspace)[0];
         expect(queue.getTask(job.child.processId.slice('queue_'.length))).toBeDefined();
         expect(job.terminal).toBeUndefined();
     });

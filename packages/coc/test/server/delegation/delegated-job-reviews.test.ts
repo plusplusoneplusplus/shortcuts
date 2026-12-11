@@ -13,6 +13,7 @@ import { DelegatedJobResults } from '../../../src/server/delegation/delegated-jo
 import { DelegatedJobReviews, delegatedReviewReceipt } from '../../../src/server/delegation/delegated-job-reviews';
 import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
 import { parseSentinelResult } from '../../../../coc-dashboard/src/react/features/chat/conversation/sentinelResult';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const parentWorkspace = 'ws-parent';
 const childWorkspace = 'ws-child';
@@ -52,7 +53,7 @@ describe('delegated success/failure review scheduling', () => {
         await store.addProcess({ id: parentId, type: 'chat', status: 'completed', startTime: new Date(),
             promptPreview: 'Dispatch', workingDirectory: parentRoot,
             metadata: { workspaceId: parentWorkspace, mode: 'sentinel', provider: 'copilot' } });
-        jobs = new DelegatedJobStore(directory);
+        jobs = new DelegatedJobStore(sharedTestDatabase(directory), directory);
         jobs.register({ id: childId, title: 'Fix child search',
             parent: { workspaceId: parentWorkspace, processId: parentId },
             child: { workspaceId: childWorkspace, processId: childId } });
@@ -97,7 +98,7 @@ describe('delegated success/failure review scheduling', () => {
         vi.restoreAllMocks();
     });
 
-    function row() { return new DelegatedJobStore(directory).list(parentWorkspace)[0]; }
+    function row() { return new DelegatedJobStore(sharedTestDatabase(directory), directory).list(parentWorkspace)[0]; }
     function receipt() { return delegatedReviewReceipt(row()); }
     function record(outcome: 'completed' | 'failed' | 'cancelled' = 'completed') {
         jobs.recordResult(parentWorkspace, childId, { terminalEventId: 'child-terminal', outcome,
@@ -108,7 +109,7 @@ describe('delegated success/failure review scheduling', () => {
     async function restart() {
         recorder.dispose(); reviews.dispose(); store.close();
         store = new SqliteProcessStore({ dbPath: path.join(directory, 'processes.db') });
-        jobs = new DelegatedJobStore(directory);
+        jobs = new DelegatedJobStore(sharedTestDatabase(directory), directory);
         wire();
         await recorder.restore();
     }
@@ -654,7 +655,7 @@ describe('delegated success/failure review scheduling', () => {
 
     it('serializes notice appends across independent coordinators', async () => {
         const job = record('cancelled');
-        const second = new DelegatedJobReviews({ jobs: new DelegatedJobStore(directory), store,
+        const second = new DelegatedJobReviews({ jobs: new DelegatedJobStore(sharedTestDatabase(directory), directory), store,
             delivery: new ProcessMessageDeliveryService({ store, bridge }), queue });
         try { await Promise.all([reviews.schedule(job), second.schedule(job)]); }
         finally { second.dispose(); }

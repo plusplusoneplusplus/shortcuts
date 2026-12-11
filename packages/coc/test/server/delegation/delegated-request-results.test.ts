@@ -14,6 +14,7 @@ import { DelegatedJobResults } from '../../../src/server/delegation/delegated-jo
 import { createSendToConversationTool } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import { createSendMessageCapability } from '../../../src/server/processes/send-message-capability';
 import { pendingMessageTask } from '../../../src/server/processes/queued-pending-message';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const parentWorkspace = 'ws-parent';
 const childWorkspace = 'ws-child';
@@ -34,7 +35,7 @@ describe('Sentinel post-mode per-request results', () => {
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'delegated-requests-'));
-        jobs = new DelegatedJobStore(dataDir);
+        jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
         queue = new TaskQueueManager();
         store = createMockProcessStore();
         store.getWorkspaces = vi.fn().mockResolvedValue([{ id: parentWorkspace }, { id: childWorkspace }]);
@@ -80,7 +81,7 @@ describe('Sentinel post-mode per-request results', () => {
     }
 
     function rows() {
-        return new DelegatedJobStore(dataDir).list(parentWorkspace);
+        return new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(parentWorkspace);
     }
 
     it('reserves a request job, runs it as its own task and records that task result', async () => {

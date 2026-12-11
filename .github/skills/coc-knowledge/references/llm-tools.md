@@ -504,16 +504,17 @@ Remote targets and dashboard turns record nothing.
 
 ### Delegated result persistence
 
-`server/delegation/delegated-job-store.ts` provides `DelegatedJobStore`, a server-owned
-ledger at `getRepoDataPath(dataDir, parentWorkspaceId, 'delegated-jobs.json')`. Rows
+`server/delegation/delegated-job-store.ts` provides `DelegatedJobStore(db, dataDir)`, a
+server-owned ledger stored as one record per parent workspace in the SQLite `documents`
+table (collection `delegated-jobs`; a legacy `delegated-jobs.json` is imported on first read). Rows
 capture immutable parent/child workspace and process identities, optional remote server
 and Ralph session IDs, a title, and the connector origin supplied by admission context. Explicit registration limits tracking to new
 relationships. The first terminal result wins across event replay; outcome is
 `completed | failed | cancelled | capped`, with bounded summary/reason and artifact links.
 
 Terminal delivery moves conditionally from `pending` to `queued` (receipt ID) to
-`delivered`, or to a diagnosable `failed` state. Settled rows cannot reopen. Atomic writes
-and fresh reads keep disk failure from advancing state. Rejected queue admissions atomically
+`delivered`, or to a diagnosable `failed` state. Settled rows cannot reopen. Whole-ledger writes
+and fresh reads keep a failed write from advancing state. Rejected queue admissions atomically
 record their terminal result with delivery already `failed`, preventing restart reviews.
 The snapshot registry clears these machine-local receipts on wipe and excludes them
 from export/import to prevent portable backups from replaying delivery.

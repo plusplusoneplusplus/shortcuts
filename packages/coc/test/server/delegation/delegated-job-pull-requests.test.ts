@@ -3,16 +3,13 @@ import { randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    DELEGATED_JOBS_FILE, DelegatedJobStore, type DelegatedJobRegistration,
+    DELEGATED_JOBS_COLLECTION, DelegatedJobStore, type DelegatedJobRegistration,
 } from '../../../src/server/delegation/delegated-job-store';
-import { getRepoDataPath } from '../../../src/server/paths';
+import { DocumentCollection } from '../../../src/server/storage/document-collection';
 import { createDelegatedJobsDomain } from '../../../src/server/storage/snapshot/delegated-jobs-domain';
+import { createDocumentsDomain } from '../../../src/server/storage/snapshot/documents-domain';
 import type { StorageSnapshotContext } from '../../../src/server/storage/snapshot/types';
-
-vi.mock('node:fs', async importOriginal => {
-    const actual = await importOriginal<typeof import('node:fs')>();
-    return { ...actual, renameSync: vi.fn(actual.renameSync) };
-});
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const registration: DelegatedJobRegistration = {
     id: 'delegation-1',
@@ -25,9 +22,11 @@ const prUrl = 'https://github.com/example/project/pull/42';
 describe('Delegated job pull request receipts', () => {
     let dataDir: string;
     let store: DelegatedJobStore;
-    const restart = () => new DelegatedJobStore(dataDir);
+    const restart = () => new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
     const job = () => restart().list(registration.parent.workspaceId)[0];
-    const file = () => getRepoDataPath(dataDir, registration.parent.workspaceId, DELEGATED_JOBS_FILE);
+    const ledger = () => new DocumentCollection<unknown>(sharedTestDatabase(dataDir), DELEGATED_JOBS_COLLECTION);
+    const stored = () => JSON.stringify(ledger().get(registration.parent.workspaceId, 'ledger'));
+    const setStored = (raw: string) => ledger().put(registration.parent.workspaceId, 'ledger', JSON.parse(raw));
     const record = (url = prUrl, itemId = 'todo-1') =>
         store.recordPullRequest(registration.parent.workspaceId, registration.id, itemId, url);
 
@@ -53,7 +52,7 @@ describe('Delegated job pull request receipts', () => {
         expect(Number.isNaN(Date.parse(receipt.recordedAt))).toBe(false);
         expect(job()).toMatchObject({ ...registration, pullRequests: [receipt] });
         expect(store.list('child-repo')).toEqual([]);
-        expect(fs.existsSync(file())).toBe(true);
+        expect(ledger().list('child-repo')).toEqual([]);
         receipt.pr.number = 99;
         const snapshot = job();
         snapshot.pullRequests![0].itemId = 'other-item';
@@ -95,9 +94,9 @@ describe('Delegated job pull request receipts', () => {
     });
 
     it('atomically commits an exact submission and its requested watch intent together', () => {
-        vi.mocked(fs.renameSync).mockClear();
+        const put = vi.spyOn(DocumentCollection.prototype, 'put');
         const receipt = store.recordPullRequest('owner-repo', registration.id, 'todo-1', prUrl, true);
-        expect(fs.renameSync).toHaveBeenCalledTimes(1);
+        expect(put).toHaveBeenCalledTimes(1);
         expect(receipt.outcomeWatchRequestedAt).toBeTruthy();
         expect(job().pullRequests).toEqual([receipt]);
         expect(restart().recordPullRequest('owner-repo', registration.id, 'todo-1', prUrl, true)).toEqual(receipt);
@@ -139,10 +138,10 @@ describe('Delegated job pull request receipts', () => {
     });
 
     it('rejects unregistered jobs and wrong workspace identities without creating data', () => {
-        const before = fs.readFileSync(file(), 'utf8');
+        const before = stored();
         expect(() => store.recordPullRequest('owner-repo', 'missing', 'todo-1', prUrl)).toThrow('not registered');
         expect(() => store.recordPullRequest('child-repo', registration.id, 'todo-1', prUrl)).toThrow('not registered');
-        expect(fs.readFileSync(file(), 'utf8')).toBe(before);
+        expect(stored()).toBe(before);
         expect(store.list('child-repo')).toEqual([]);
     });
 
@@ -162,11 +161,10 @@ describe('Delegated job pull request receipts', () => {
         expect(job().pullRequests).toBeUndefined();
     });
 
-    it('does not advance PR registration on a failed atomic write and permits retry', () => {
-        vi.mocked(fs.renameSync).mockImplementationOnce(() => { throw new Error('disk failure'); });
+    it('does not advance PR registration on a failed write and permits retry', () => {
+        vi.spyOn(DocumentCollection.prototype, 'put').mockImplementationOnce(() => { throw new Error('disk failure'); });
         expect(() => record()).toThrow('disk failure');
         expect(job().pullRequests).toBeUndefined();
-        expect(fs.readdirSync(path.dirname(file()))).toEqual([DELEGATED_JOBS_FILE]);
         expect(record()).toEqual(job().pullRequests![0]);
     });
 
@@ -182,10 +180,10 @@ describe('Delegated job pull request receipts', () => {
         ];
         for (const pullRequests of invalid) {
             const raw = JSON.stringify([{ ...original, pullRequests }]);
-            fs.writeFileSync(file(), raw);
+            setStored(raw);
             expect(() => restart().list('owner-repo')).toThrow();
             expect(() => record()).toThrow();
-            expect(fs.readFileSync(file(), 'utf8')).toBe(raw);
+            expect(stored()).toBe(raw);
         }
     });
 
@@ -203,7 +201,7 @@ describe('Delegated job pull request receipts', () => {
     it('rejects a receipt reused by another job in the same owner workspace', () => {
         const receipt = record();
         const original = job();
-        fs.writeFileSync(file(), JSON.stringify([
+        setStored(JSON.stringify([
             original, { ...original, id: 'delegation-2', pullRequests: [receipt] },
         ]));
         expect(() => restart().list('owner-repo')).toThrow('Duplicate delegated pull request receipt');
@@ -218,15 +216,14 @@ describe('Delegated job pull request receipts', () => {
         });
     });
 
-    it('keeps submission receipts machine-local and covered by the existing wipe domain', async () => {
+    it('keeps submission receipts machine-local and covered by the documents wipe domain', async () => {
         record();
         const domain = createDelegatedJobsDomain();
-        const context = { dataDir } as StorageSnapshotContext;
+        const context = { dataDir, store: { getDatabase: () => sharedTestDatabase(dataDir) } } as unknown as StorageSnapshotContext;
         expect(await domain.collect(context)).toEqual({ data: {}, metadata: {}, warnings: [] });
-        const wipe = await domain.planWipe({ ...context });
-        expect(wipe.plan).toEqual([file()]);
+        expect((await domain.planWipe({ ...context })).plan).toEqual([]);
         const result = { errors: [] as string[] };
-        await domain.executeWipe({ ...context }, wipe.plan, result);
+        await createDocumentsDomain().executeWipe({ ...context }, undefined, result);
         expect(result.errors).toEqual([]);
         expect(restart().list('owner-repo')).toEqual([]);
     });

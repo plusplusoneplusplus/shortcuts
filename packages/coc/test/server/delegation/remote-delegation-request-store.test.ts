@@ -3,14 +3,16 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DelegatedJobStore, DELEGATED_JOBS_FILE } from '../../../src/server/delegation/delegated-job-store';
+import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import {
     RemoteDelegationNotStartedError, RemoteDelegationRequestStore, REMOTE_DELEGATION_REQUESTS_FILE,
     type RemoteDelegationRequest, type RemoteDelegationReservation,
 } from '../../../src/server/delegation/remote-delegation-request-store';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { createDelegatedJobsDomain } from '../../../src/server/storage/snapshot/delegated-jobs-domain';
+import { createDocumentsDomain } from '../../../src/server/storage/snapshot/documents-domain';
 import type { StorageSnapshotContext } from '../../../src/server/storage/snapshot/types';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 vi.mock('node:fs', async importOriginal => {
     const actual = await importOriginal<typeof import('node:fs')>();
@@ -37,11 +39,11 @@ describe('RemoteDelegationRequestStore', () => {
     let requests: RemoteDelegationRequestStore;
     const workspaceId = reservation.parent.workspaceId;
     const file = () => getRepoDataPath(dataDir, workspaceId, REMOTE_DELEGATION_REQUESTS_FILE);
-    const restart = () => new RemoteDelegationRequestStore(dataDir);
+    const restart = () => new RemoteDelegationRequestStore(dataDir, new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir));
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-delegation-requests-'));
-        jobs = new DelegatedJobStore(dataDir);
+        jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
         requests = new RemoteDelegationRequestStore(dataDir, jobs);
     });
     afterEach(() => {
@@ -296,15 +298,16 @@ describe('RemoteDelegationRequestStore', () => {
         const request = requests.reserve(reservation);
         requests.beginDispatch(workspaceId, request.requestId);
         requests.accept(workspaceId, receiptFor(request));
+        expect(jobs.list(workspaceId)).toHaveLength(1);
         const domain = createDelegatedJobsDomain();
-        const context = { dataDir, store: {} } as StorageSnapshotContext;
+        const context = { dataDir, store: { getDatabase: () => sharedTestDatabase(dataDir) } } as unknown as StorageSnapshotContext;
         expect((await domain.collect(context)).data).toEqual({});
         const plan = await domain.planWipe({ ...context });
-        expect(plan.plan).toEqual([
-            getRepoDataPath(dataDir, workspaceId, DELEGATED_JOBS_FILE), file(),
-        ]);
+        expect(plan.plan).toEqual([file()]);
         const result = { errors: [] as string[] };
         await domain.executeWipe({ ...context }, plan.plan, result);
+        // The delegated-job ledger lives in the documents table, which its own domain clears.
+        await createDocumentsDomain().executeWipe({ ...context }, undefined, result);
         expect(result.errors).toEqual([]);
         expect(restart().list(workspaceId)).toEqual([]);
         expect(jobs.list(workspaceId)).toEqual([]);

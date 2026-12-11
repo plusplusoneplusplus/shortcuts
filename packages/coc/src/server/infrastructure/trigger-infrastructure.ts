@@ -134,7 +134,7 @@ export async function createTriggerInfrastructure(
 
     const todos = new SentinelTodoStore(db);
     const owners = new SentinelTodoService({
-        todos, store, jobs: new DelegatedJobStore(dataDir), getTask: id => queueFacade.getTask(id),
+        todos, store, jobs: new DelegatedJobStore(store.getDatabase(), dataDir), getTask: id => queueFacade.getTask(id),
     });
     const sentinelOvertureFirer: SentinelOvertureFirer = new SentinelOvertureFirer({
         triggers: triggerStore, todos, processes: store,
@@ -167,7 +167,7 @@ export async function createTriggerInfrastructure(
         dateTimeEnabled: options.getDateTimeEnabled,
     });
     const sentinelPrOutcomes: SentinelPrOutcomeService = new SentinelPrOutcomeService({
-        jobs: new DelegatedJobStore(dataDir), dataDir, processes: store, owners,
+        jobs: new DelegatedJobStore(store.getDatabase(), dataDir), dataDir, processes: store, owners,
         triggers: triggerStore, manager: triggerManager, firer: sentinelOvertureFirer,
         controls: new SentinelPrOutcomeControls(db),
         enabled: options.getPrOutcomeEnabled ?? (() => false),

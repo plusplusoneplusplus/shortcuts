@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getRepoDataPath } from '../paths';
 import { atomicWriteJsonUnique } from '../shared/fs-utils';
-import { DelegatedJobStore, type DelegatedJob } from './delegated-job-store';
+import type { DelegatedJob, DelegatedJobStore } from './delegated-job-store';
 
 export const REMOTE_DELEGATION_REQUESTS_FILE = 'remote-delegation-requests.json';
 const id = z.string().min(1).max(512).refine(value => !!value.trim());
@@ -81,7 +81,7 @@ export class RemoteDelegationNotStartedError extends Error {
  * The origin exposes no endpoint for this journal: only it calls the destination.
  */
 export class RemoteDelegationRequestStore {
-    constructor(private readonly dataDir: string, private readonly jobs = new DelegatedJobStore(dataDir)) {}
+    constructor(private readonly dataDir: string, private readonly jobs: DelegatedJobStore) {}
 
     list(workspaceId: string): RemoteDelegationRequest[] {
         let raw: string;
