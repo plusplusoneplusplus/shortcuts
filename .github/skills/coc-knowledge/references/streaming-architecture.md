@@ -192,6 +192,21 @@ The bot-presentation observer uses those owner-scoped events without adding sock
 or joining remote ownership through the page-origin process index; see
 [spa/chat-conversation.md](spa/chat-conversation.md).
 
+### Explorer live-update sockets
+
+The File Explorer opens its own `/ws` socket per (owning server, workspace)
+(`explorer/explorerLiveSync.ts`, clone-routed, shared by every mounted Explorer
+for that workspace) and sends `watch-explorer`. Such a socket is Explorer-only:
+`broadcastProcessEvent` and `broadcastGitChanged` skip it. The server answers
+`explorer-watch-status { live }` and pushes `explorer-changed { dirs, rescan }`
+to the sockets watching that workspace only (`sendExplorerChanged`).
+`repos/explorer-watcher.ts` reference-counts watches per workspace and holds one
+recursive, gitignore-aware `NativeWatchService` subscription (ignoring
+`node_modules`) while any socket watches; the last unwatch or disconnect ends it.
+Changed paths become their parent directories (`''` = root); directory
+create/delete/rename arrive as `rescan`. Without the native watcher the status is
+`live: false` and the dashboard polls.
+
 ### Targeted dashboard discovery
 
 `ProcessWebSocketServer.dashboardDiscovery` owns `DashboardDiscoveryRelay`.
