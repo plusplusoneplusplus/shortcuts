@@ -3,6 +3,9 @@
  *
  *   GET  /api/voice/status      — is dictation enabled, and is the engine ready?
  *   POST /api/voice/transcribe  — body: audio/wav; response: { text }
+ *   GET  /api/voice/models      — whisper.cpp model catalog with download state
+ *   POST /api/voice/models/download — body: { model }; starts a background download
+ *   DELETE /api/voice/models/:model — removes a downloaded model file
  *
  * Transcription runs on this machine only (whisper.cpp, or Foundry Local on
  * localhost). The dashboard always sends audio to the server that serves it,
@@ -11,10 +14,16 @@
 
 import type * as http from 'http';
 import type { Route } from '../types';
-import { sendError, sendJson } from '../shared/router';
+import { readJsonBody, sendError, sendJson } from '../shared/router';
 import { getServerLogger } from '../logging/server-logger';
 import {
+    deleteWhisperModel,
     ensureWhisperModel,
+    startWhisperModelDownload,
+    whisperDownloadError,
+    whisperDownloadProgress,
+    WHISPER_MODEL_INFO,
+    type WhisperDownloadProgress,
     findWhisperBinary,
     isWhisperModel,
     runWhisper,
@@ -42,6 +51,7 @@ export interface VoiceRouteDeps {
     getConfig: () => VoiceConfig | undefined;
     /** Test seams. */
     transcribe?: (wav: Buffer, config: VoiceConfig) => Promise<string>;
+    fetchImpl?: typeof fetch;
 }
 
 export interface VoiceStatus {
@@ -50,6 +60,8 @@ export interface VoiceStatus {
     ready: boolean;
     /** whisper.cpp: the model is on disk (otherwise the first clip downloads it). */
     modelDownloaded?: boolean;
+    /** whisper.cpp: the selected model is downloading right now. */
+    download?: WhisperDownloadProgress;
     model?: string;
     /** Why the engine is not ready, with how to fix it. */
     problem?: string;
@@ -84,11 +96,12 @@ export async function getVoiceStatus(dataDir: string, config: VoiceConfig): Prom
         ready: !!binary,
         model,
         modelDownloaded: fs.existsSync(whisperModelPath(dataDir, model)),
+        ...(whisperDownloadProgress(dataDir, model) ? { download: whisperDownloadProgress(dataDir, model) } : {}),
         ...(!binary ? { problem: WHISPER_INSTALL_HINT } : {}),
     };
 }
 
-async function defaultTranscribe(dataDir: string, wav: Buffer, config: VoiceConfig): Promise<string> {
+async function defaultTranscribe(dataDir: string, wav: Buffer, config: VoiceConfig, fetchImpl?: typeof fetch): Promise<string> {
     if ((config.engine ?? 'whisper-cpp') === 'foundry-local') {
         const endpoint = await discoverFoundryEndpoint();
         if (!endpoint) throw new VoiceUserError('Foundry Local is not running on this machine. Start it with: foundry service start');
@@ -97,8 +110,59 @@ async function defaultTranscribe(dataDir: string, wav: Buffer, config: VoiceConf
     const binary = findWhisperBinary(config.whisperPath);
     if (!binary) throw new VoiceUserError(WHISPER_INSTALL_HINT);
     const model = modelOf(config);
-    const modelPath = await ensureWhisperModel(dataDir, model);
+    const modelPath = await ensureWhisperModel(dataDir, model, fetchImpl);
     return runWhisper({ binary, modelPath, language: whisperLanguage(model, config.language), wav });
+}
+
+export interface VoiceModelEntry {
+    id: WhisperModel;
+    sizeMB: number;
+    englishOnly: boolean;
+    note: string;
+    recommended: boolean;
+    downloaded: boolean;
+    /** Bytes on disk when downloaded. */
+    sizeBytes?: number;
+    download?: WhisperDownloadProgress;
+    /** Why the last download failed. */
+    error?: string;
+}
+
+export interface VoiceModelsResponse {
+    /** The model voice.model points at (base.en when unset). */
+    selected: WhisperModel;
+    engine: 'whisper-cpp' | 'foundry-local';
+    /** Path of the whisper.cpp CLI when found. */
+    binary?: string;
+    /** Install hint when the CLI is missing. */
+    problem?: string;
+    models: VoiceModelEntry[];
+}
+
+export function listVoiceModels(dataDir: string, config: VoiceConfig): VoiceModelsResponse {
+    const binary = findWhisperBinary(config.whisperPath);
+    return {
+        selected: modelOf(config),
+        engine: config.engine ?? 'whisper-cpp',
+        ...(binary ? { binary } : { problem: WHISPER_INSTALL_HINT }),
+        models: WHISPER_MODEL_INFO.map(info => {
+            let sizeBytes: number | undefined;
+            try { sizeBytes = fs.statSync(whisperModelPath(dataDir, info.id)).size; } catch { /* not downloaded */ }
+            const download = whisperDownloadProgress(dataDir, info.id);
+            const error = whisperDownloadError(dataDir, info.id);
+            return {
+                id: info.id,
+                sizeMB: info.sizeMB,
+                englishOnly: info.englishOnly,
+                note: info.note,
+                recommended: info.recommended === true,
+                downloaded: sizeBytes !== undefined,
+                ...(sizeBytes !== undefined ? { sizeBytes } : {}),
+                ...(download ? { download } : {}),
+                ...(error ? { error } : {}),
+            };
+        }),
+    };
 }
 
 /** True for a RIFF/WAVE header. */
@@ -133,6 +197,42 @@ export function registerVoiceRoutes(routes: Route[], deps: VoiceRouteDeps): void
     });
 
     routes.push({
+        method: 'GET',
+        pattern: '/api/voice/models',
+        handler: async (_req, res) => {
+            sendJson(res, listVoiceModels(deps.dataDir, config()));
+        },
+    });
+
+    routes.push({
+        method: 'POST',
+        pattern: '/api/voice/models/download',
+        handler: async (req, res) => {
+            let model: unknown;
+            try {
+                model = (await readJsonBody<{ model?: unknown }>(req, 4096))?.model;
+            } catch {
+                sendError(res, 400, 'Expected a JSON body');
+                return;
+            }
+            if (!isWhisperModel(model)) { sendError(res, 400, 'Unknown model'); return; }
+            startWhisperModelDownload(deps.dataDir, model, deps.fetchImpl);
+            sendJson(res, listVoiceModels(deps.dataDir, config()), 202);
+        },
+    });
+
+    routes.push({
+        method: 'DELETE',
+        pattern: /^\/api\/voice\/models\/([^/]+)$/,
+        handler: async (_req, res, match) => {
+            const model = decodeURIComponent(match?.[1] ?? '');
+            if (!isWhisperModel(model)) { sendError(res, 400, 'Unknown model'); return; }
+            if (!deleteWhisperModel(deps.dataDir, model)) { sendError(res, 409, 'The model is downloading'); return; }
+            sendJson(res, listVoiceModels(deps.dataDir, config()));
+        },
+    });
+
+    routes.push({
         method: 'POST',
         pattern: '/api/voice/transcribe',
         handler: async (req, res) => {
@@ -148,7 +248,7 @@ export function registerVoiceRoutes(routes: Route[], deps: VoiceRouteDeps): void
             try {
                 const text = deps.transcribe
                     ? await deps.transcribe(wav, cfg)
-                    : await defaultTranscribe(deps.dataDir, wav, cfg);
+                    : await defaultTranscribe(deps.dataDir, wav, cfg, deps.fetchImpl);
                 sendJson(res, { text });
             } catch (err) {
                 const message = err instanceof Error ? err.message : String(err);

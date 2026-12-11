@@ -1,11 +1,16 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import {
     cleanWhisperOutput,
+    deleteWhisperModel,
     ensureWhisperModel,
     findWhisperBinary,
+    whisperDownloadError,
+    whisperDownloadProgress,
+    WHISPER_MODEL_INFO,
+    WHISPER_MODELS,
     runWhisper,
     whisperLanguage,
     whisperModelPath,
@@ -53,7 +58,49 @@ describe('cleanWhisperOutput', () => {
     });
 });
 
+describe('whisper model catalog', () => {
+    it('describes every downloadable model, including the large ones', () => {
+        expect(WHISPER_MODEL_INFO.map(m => m.id).sort()).toEqual([...WHISPER_MODELS].sort());
+        expect(WHISPER_MODELS).toContain('large-v3-turbo');
+        expect(WHISPER_MODELS).toContain('large-v3');
+        expect(WHISPER_MODEL_INFO.filter(m => m.recommended).map(m => m.id)).toEqual(['large-v3-turbo']);
+    });
+});
+
 describe('ensureWhisperModel', () => {
+    it('reports progress while downloading, then clears it', async () => {
+        const dataDir = tmp();
+        let release!: () => void;
+        const gate = new Promise<void>(r => { release = r; });
+        const fakeFetch = (async () => {
+            const stream = new ReadableStream<Uint8Array>({
+                async start(controller) {
+                    controller.enqueue(new Uint8Array(4));
+                    await gate;
+                    controller.enqueue(new Uint8Array(6));
+                    controller.close();
+                },
+            });
+            return new Response(stream, { headers: { 'content-length': '10' } });
+        }) as unknown as typeof fetch;
+        const done = ensureWhisperModel(dataDir, 'base', fakeFetch);
+        await vi.waitFor(() => expect(whisperDownloadProgress(dataDir, 'base')).toEqual({ receivedBytes: 4, totalBytes: 10 }));
+        release();
+        await done;
+        expect(whisperDownloadProgress(dataDir, 'base')).toBeUndefined();
+        expect(fs.statSync(whisperModelPath(dataDir, 'base')).size).toBe(10);
+        expect(deleteWhisperModel(dataDir, 'base')).toBe(true);
+        expect(fs.existsSync(whisperModelPath(dataDir, 'base'))).toBe(false);
+    });
+
+    it('records the error of a failed download', async () => {
+        const dataDir = tmp();
+        const fakeFetch = (async () => new Response('nope', { status: 404 })) as unknown as typeof fetch;
+        await expect(ensureWhisperModel(dataDir, 'small', fakeFetch)).rejects.toThrow(/HTTP 404/);
+        expect(whisperDownloadError(dataDir, 'small')).toMatch(/HTTP 404/);
+        expect(whisperDownloadProgress(dataDir, 'small')).toBeUndefined();
+    });
+
     it('downloads once, shares concurrent downloads and writes to the model path', async () => {
         const dataDir = tmp();
         let calls = 0;

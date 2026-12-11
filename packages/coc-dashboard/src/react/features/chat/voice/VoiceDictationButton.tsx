@@ -19,7 +19,7 @@ export interface VoiceDictationButtonProps {
 
 export function VoiceDictationButton({ onTranscript, disabled, testIdPrefix, className }: VoiceDictationButtonProps) {
     const enabled = useVoiceDictationEnabled();
-    const { state, error, toggle } = useVoiceDictation(onTranscript);
+    const { state, error, downloadPercent, toggle } = useVoiceDictation(onTranscript);
     const toastCtx = useContext(ToastContext);
     useEffect(() => {
         if (error) toastCtx?.addToast?.(error, 'error');
@@ -27,14 +27,17 @@ export function VoiceDictationButton({ onTranscript, disabled, testIdPrefix, cla
     if (!enabled) return null;
     const recording = state === 'recording';
     const transcribing = state === 'transcribing';
-    const label = recording ? 'Stop dictation' : transcribing ? 'Transcribing…' : 'Dictate';
+    const downloading = transcribing && downloadPercent !== null;
+    const label = recording ? 'Stop dictation'
+        : downloading ? `Downloading speech model ${downloadPercent}%…`
+        : transcribing ? 'Transcribing…' : 'Dictate';
     return (
         <button
             type="button"
             disabled={(disabled && !recording) || transcribing}
             onClick={toggle}
             className={cn(
-                'ctool shrink-0 inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors',
+                'ctool shrink-0 inline-flex items-center justify-center gap-1 h-[22px] min-w-[22px] rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors',
                 recording
                     ? 'text-white bg-[#d13438] hover:bg-[#b52b2f] animate-pulse'
                     : 'text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
@@ -55,6 +58,9 @@ export function VoiceDictationButton({ onTranscript, disabled, testIdPrefix, cla
                     <rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" stroke="currentColor" strokeWidth="1.3" />
                     <path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
                 </svg>
+            )}
+            {downloading && (
+                <span className="text-[10px] tabular-nums pr-1" data-testid={`${testIdPrefix}-voice-download`}>{downloadPercent}%</span>
             )}
             {error && !recording && !transcribing && (
                 <span className="sr-only" role="alert" data-testid={`${testIdPrefix}-voice-error`}>{error}</span>

@@ -1051,9 +1051,6 @@ describe('feature toggle settings-tab placement', () => {
         'features.sentinelDesktopMirror': 'sentinel',
         // Appearance — every UI-only preference and feature toggle
         'features.composerWordHint': 'appearance',
-        'voice.enabled': 'appearance',
-        'voice.engine': 'appearance',
-        'voice.model': 'appearance',
         'features.chatFolders': 'appearance',
         'features.repoGroupAggregatedChats': 'appearance',
         'features.sentinelResultCards': 'appearance',
@@ -1136,6 +1133,9 @@ describe('feature toggle settings-tab placement', () => {
         'features.toolScriptingMcp': 'features',
         'features.queryPullRequestTool': 'features',
         'features.sensitiveInput': 'browser',
+        // Voice — its own Admin page
+        'voice.enabled': 'voice',
+        'voice.engine': 'voice',
         'features.focusedDiff': 'features',
         'features.nativeCliSessions': 'features',
         'features.adminMachineSwitch': 'features',
@@ -1197,14 +1197,18 @@ describe('feature toggle settings-tab placement', () => {
             'features.sentinelResultCards',
             'features.commitChatLens',
             'features.commitChatLensDormantMode',
-            'voice.enabled',
-            'voice.engine',
-            'voice.model',
         ]);
         expect(FEATURE_CARD_GROUPS.filter(g => ['uiGeneral', 'uiChat', 'editorFiles'].includes(g.id)).map(g => g.heading))
             .toEqual(['Layout & Navigation', 'Chat Interface', 'Editors & Files']);
         // Dependent rows stay on the same tab as their parent toggle.
         expect(getFeatureSettingTab(getAdminSettingDefinition('features.commitChatLensDormantMode')!)).toBe('appearance');
+    });
+
+    // Voice dictation has its own Admin → Voice page; the model is picked by
+    // that page's download list, not a registry select.
+    it('puts the voice toggles on the Voice page', () => {
+        expect(uiDefs.filter(d => getFeatureSettingTab(d) === 'voice').map(d => d.key)).toEqual(['voice.enabled', 'voice.engine']);
+        expect(getAdminSettingDefinition('voice.model')?.ui).toBeUndefined();
     });
 
     // Teams-only feature settings live on Connectors → Teams; moving them must
