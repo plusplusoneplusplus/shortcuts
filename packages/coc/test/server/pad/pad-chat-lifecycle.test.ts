@@ -44,7 +44,7 @@ describe('Chat Pad chat lifecycle', () => {
     it('deletes the pad when its chat is deleted and keeps other pads', async () => {
         await addChat('chat-gone');
         await addChat('chat-kept');
-        const pads = new ChatPadStore(tmpDir);
+        const pads = new ChatPadStore(store.getDatabase(), tmpDir);
         pads.setValue(wsId, 'chat-gone', 'Request ID', 'req-1', 'ai');
         pads.setValue(wsId, 'chat-kept', 'Region', 'westus', 'ai');
 
@@ -63,7 +63,7 @@ describe('Chat Pad chat lifecycle', () => {
 
     it('keeps the pad when the chat is archived (updated)', async () => {
         await addChat('chat-archived');
-        const pads = new ChatPadStore(tmpDir);
+        const pads = new ChatPadStore(store.getDatabase(), tmpDir);
         pads.setValue(wsId, 'chat-archived', 'Incident', 'INC-9', 'ai');
 
         await store.updateProcess('chat-archived', { metadata: { type: 'chat', workspaceId: wsId, mode: 'ask', archived: true } } as any);

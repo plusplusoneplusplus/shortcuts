@@ -12,6 +12,7 @@ import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-bui
 import { CONFIG_FILE_NAME } from '../../../src/config';
 import { handleProcessStream } from '../../../src/server/streaming/sse-handler';
 import { parseSSEFrames } from '../../helpers/sse-test-utils';
+import { createTestDatabase } from '../../helpers/test-database';
 import { createMockProcessStore, createProcessFixture } from '../helpers/mock-process-store';
 
 const WS = 'ws-pad';
@@ -24,13 +25,13 @@ describe('pad_set tool', () => {
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pad-tools-'));
-        padStore = new ChatPadStore(dataDir);
+        padStore = new ChatPadStore(createTestDatabase(), dataDir);
         emitProcessEvent = vi.fn();
     });
     afterEach(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
     const call = (key: string, value: string) => createPadSetTool({
-        dataDir, workspaceId: WS, processId: PID, padStore,
+        workspaceId: WS, processId: PID, padStore,
         processStore: { emitProcessEvent } as unknown as ProcessStore,
     }).tool.handler!({ key, value }, {} as never) as Promise<any>;
     const lastEvent = () => emitProcessEvent.mock.calls.at(-1)!;
@@ -82,7 +83,7 @@ describe('pad_set registry and gating', () => {
     afterEach(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
     const build = (overrides: Record<string, unknown> = {}) => buildChatToolBundle({
-        dataDir, store: { emitProcessEvent: vi.fn() } as never, workspaceId: WS, processId: PID,
+        dataDir, store: { emitProcessEvent: vi.fn(), getDatabase: createTestDatabase } as never, workspaceId: WS, processId: PID,
         followUpSuggestions: { enabled: false, count: 0 }, ...overrides,
     }).tools.map(t => t.name);
 

@@ -5,11 +5,10 @@ import { ChatPadStore, PadValidationError, MAX_PAD_KEY_LENGTH, MAX_PAD_VALUE_LEN
 import { emitPadUpdated } from '../streaming/sse-handler';
 
 export interface PadToolsDeps {
-    dataDir: string;
     workspaceId: string;
     processId: string;
     processStore?: ProcessStore;
-    padStore?: ChatPadStore;
+    padStore: ChatPadStore;
 }
 
 export interface PadSetArgs {
@@ -18,7 +17,7 @@ export interface PadSetArgs {
 }
 
 export function createPadSetTool(deps: PadToolsDeps): { tool: Tool<any> } {
-    const store = deps.padStore ?? new ChatPadStore(deps.dataDir);
+    const store = deps.padStore;
 
     const tool = defineTool<PadSetArgs>('pad_set', {
         description:

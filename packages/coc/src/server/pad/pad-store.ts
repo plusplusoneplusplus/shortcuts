@@ -1,7 +1,10 @@
 /**
  * Chat Pad store — one small key → value sticky note per chat process.
  *
- * Layout: `<dataDir>/repos/<workspaceId>/chat-pads/<encoded processId>.json`.
+ * One record per (workspace, process) in the `chat-pads` collection of the
+ * SQLite `documents` table. A legacy
+ * `<dataDir>/repos/<workspaceId>/chat-pads/<encoded processId>.json` file is
+ * imported on first read and deleted.
  *
  * Writes are synchronous read-modify-write, so within one server process they
  * cannot interleave. Every successful write bumps `revision`; user saves carry
@@ -11,9 +14,11 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
-import { writeFileAtomic } from '../canvas/canvas-atomic-write';
+import { DocumentCollection } from '../storage/document-collection';
 
+/** Legacy per-workspace pad directory, and the documents collection name. */
 export const CHAT_PADS_DIR_NAME = 'chat-pads';
 export const MAX_PAD_KEY_LENGTH = 64;
 export const MAX_PAD_VALUE_LENGTH = 2000;
@@ -100,38 +105,52 @@ function newRowId(): string {
     return crypto.randomBytes(6).toString('hex');
 }
 
-export class ChatPadStore {
-    constructor(private readonly dataDir: string) {}
+function normalizePad(parsed: Partial<ChatPad> | undefined): ChatPad {
+    if (!parsed || typeof parsed !== 'object') return emptyPad();
+    return {
+        rows: Array.isArray(parsed.rows) ? parsed.rows : [],
+        note: typeof parsed.note === 'string' ? parsed.note : '',
+        revision: typeof parsed.revision === 'number' ? parsed.revision : 0,
+    };
+}
 
-    private padPath(workspaceId: string, processId: string): string {
+export class ChatPadStore {
+    private readonly docs: DocumentCollection<ChatPad>;
+
+    constructor(db: NativeDatabase, private readonly dataDir: string) {
+        this.docs = new DocumentCollection(db, CHAT_PADS_DIR_NAME);
+    }
+
+    private legacyPadPath(workspaceId: string, processId: string): string {
         const name = encodeURIComponent(processId);
         if (!name || name === '.' || name === '..') throw new PadValidationError('invalid process id');
         return path.join(getRepoDataPath(this.dataDir, workspaceId, CHAT_PADS_DIR_NAME), `${name}.json`);
     }
 
     getPad(workspaceId: string, processId: string): ChatPad {
-        let raw: string;
+        const stored = this.docs.get(workspaceId, processId);
+        if (stored) return normalizePad(stored);
+        let legacy: string;
         try {
-            raw = fs.readFileSync(this.padPath(workspaceId, processId), 'utf8');
+            legacy = this.legacyPadPath(workspaceId, processId);
         } catch {
             return emptyPad();
         }
+        let parsed: Partial<ChatPad> | undefined;
         try {
-            const parsed = JSON.parse(raw) as Partial<ChatPad>;
-            return {
-                rows: Array.isArray(parsed.rows) ? parsed.rows : [],
-                note: typeof parsed.note === 'string' ? parsed.note : '',
-                revision: typeof parsed.revision === 'number' ? parsed.revision : 0,
-            };
+            parsed = JSON.parse(fs.readFileSync(legacy, 'utf8')) as Partial<ChatPad>;
         } catch {
             return emptyPad();
         }
+        const pad = normalizePad(parsed);
+        this.docs.put(workspaceId, processId, pad);
+        fs.rmSync(legacy, { force: true });
+        return pad;
     }
 
     private write(workspaceId: string, processId: string, pad: ChatPad): void {
-        const file = this.padPath(workspaceId, processId);
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        writeFileAtomic(file, JSON.stringify(pad, null, 2));
+        this.legacyPadPath(workspaceId, processId);
+        this.docs.put(workspaceId, processId, pad);
     }
 
     /**
@@ -206,8 +225,9 @@ export class ChatPadStore {
 
     /** Remove a chat's pad. Missing pads are fine. */
     deletePad(workspaceId: string, processId: string): void {
+        this.docs.delete(workspaceId, processId);
         try {
-            fs.rmSync(this.padPath(workspaceId, processId), { force: true });
+            fs.rmSync(this.legacyPadPath(workspaceId, processId), { force: true });
         } catch {
             /* invalid id or already gone */
         }

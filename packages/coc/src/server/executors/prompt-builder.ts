@@ -49,6 +49,7 @@ import { createSuggestFollowUpsTool, SENTINEL_NEXT_STEPS_GUIDANCE } from '../llm
 import { createTavilyWebSearchTool } from '../llm-tools/tavily-web-search-tool';
 import { createCreatePullRequestTool, type CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { createQueryPullRequestTool, type QueryPullRequestToolDeps } from '../llm-tools/query-pull-request-tool';
+import { ChatPadStore } from '../pad/pad-store';
 import { createPadSetTool } from '../llm-tools/pad-tools';
 import { tagBlock, tagGuidanceSuffix } from './prompt-tags';
 import type { ChatMode, ChatPayload, ChatProvider, DreamRunPayload, ForEachGenerationContext, MapReduceGenerationContext, PrClassificationPayload, RunScriptPayload } from '../tasks/task-types';
@@ -775,7 +776,7 @@ export function buildPadToolsAddon(
     processId: string | undefined,
     opts?: { enabled?: boolean },
 ): { tools: Tool<any>[]; suffix: string } {
-    if (!dataDir || !workspaceId || !processId) {
+    if (!dataDir || !store || !workspaceId || !processId) {
         return { tools: [], suffix: '' };
     }
 
@@ -785,7 +786,8 @@ export function buildPadToolsAddon(
         return { tools: [], suffix: '' };
     }
 
-    const { tool } = createPadSetTool({ dataDir, workspaceId, processId, processStore: store });
+    const padStore = new ChatPadStore(store.getDatabase(), dataDir);
+    const { tool } = createPadSetTool({ padStore, workspaceId, processId, processStore: store });
     // No prose suffix — the tool description carries its own guidance.
     return { tools: [tool], suffix: '' };
 }

@@ -1050,7 +1050,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     });
 
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
-    const chatPadStore = new ChatPadStore(dataDir);
+    const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     wsServer = createWebSocketInfrastructure(
         server, store, bridge, registry, scheduleManager,
         terminalInfra?.terminalWsServer,
