@@ -46,6 +46,26 @@ describe('diffRepoItems: pull requests', () => {
         expect(Object.keys(result.snapshot).sort()).toEqual(['1', '2']);
     });
 
+    it('dates changes on undated items (Azure DevOps) by when they are first seen', () => {
+        const undated = (over: Partial<RepoItem> = {}): RepoItem => ({ ...pr(1), updatedAt: undefined, ...over });
+        const first = diffRepoItems({ kind: 'pull_request', repo: 'o/r', previous: {}, page: [undated()], newSince: T0, nowMs: NOW });
+        expect(first.events[0]).toMatchObject({ action: 'opened', occurredAt: T0 });
+        expect(first.snapshot['1'].updatedAt).toBe(T0);
+
+        const same = diffRepoItems({ kind: 'pull_request', repo: 'o/r', previous: first.snapshot, page: [undated()], newSince: T0, nowMs: NOW + 1000 });
+        expect(same.events).toEqual([]);
+        expect(same.snapshot['1'].updatedAt).toBe(T0);
+
+        const later = NOW + 60_000;
+        const changed = diffRepoItems({ kind: 'pull_request', repo: 'o/r', previous: first.snapshot, page: [undated({ title: 'New' })], newSince: T0, nowMs: later });
+        expect(changed.events).toMatchObject([{ action: 'edited', occurredAt: new Date(later).toISOString() }]);
+        expect(changed.snapshot['1'].updatedAt).toBe(new Date(later).toISOString());
+
+        // A second edit gets its own dedupe key.
+        const again = diffRepoItems({ kind: 'pull_request', repo: 'o/r', previous: changed.snapshot, page: [undated({ title: 'Newer' })], newSince: T0, nowMs: later + 60_000 });
+        expect(again.events[0].dedupeKey).not.toBe(changed.events[0].dedupeKey);
+    });
+
     it('reports nothing for an unchanged PR', () => {
         expect(diff('pull_request', [pr(1)], [pr(1)]).events).toEqual([]);
     });

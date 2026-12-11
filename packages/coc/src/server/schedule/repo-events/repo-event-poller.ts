@@ -36,11 +36,18 @@ import type { ScheduleFire } from '../schedule-fire';
 import type { ScheduleEntry } from '../schedule-manager-types';
 import { ScheduleFireError, type ScheduleFireResult } from '../schedule-manager';
 import { diffRepoItems, SNAPSHOT_RETENTION_MS } from './repo-event-diff';
+import { fetchGitHubRepoItems } from './github-repo-event-source';
+import { fetchAdoPullRequests } from './ado-repo-event-source';
 import {
-    fetchGitHubRepoItems,
+    REPO_SOURCE_KINDS,
+    REPO_SOURCE_LABELS,
     RepoEventRateLimitError,
-    type GitHubRepoRef,
-} from './github-repo-event-source';
+    repoSourceName,
+    type ListOptions,
+    type ListPageResult,
+    type RepoSource,
+    type RepoSourceProvider,
+} from './repo-event-source';
 import type { RepoEventStore } from './repo-event-store';
 
 export const REPO_EVENT_JOB_ID = 'repo-events:poll';
@@ -52,8 +59,20 @@ export const LOOP_GUARD_COOLDOWN_MS = 2 * 60_000;
 const PRUNE_EVERY_MS = 60 * 60_000;
 
 export type RepoResolution =
-    | { ok: true; ref: GitHubRepoRef }
+    | { ok: true; source: RepoSource }
     | { ok: false; reason: string };
+
+/** Read one list page from the workspace's provider. */
+function fetchRepoItems(source: RepoSource, kind: RepoEventKind, options: ListOptions): Promise<ListPageResult> {
+    return source.provider === 'github'
+        ? fetchGitHubRepoItems(source, kind, options)
+        : fetchAdoPullRequests(source, options);
+}
+
+const SIGN_IN_HINTS: Record<RepoSourceProvider, string> = {
+    github: 'GitHub is not signed in on this server (Admin > Providers)',
+    ado: 'Azure DevOps is not signed in on this server (run az login)',
+};
 
 export interface RepoEventPollerDeps {
     scheduler: BackgroundScheduler;
@@ -62,7 +81,8 @@ export interface RepoEventPollerDeps {
     listSchedules: () => Array<{ repoId: string; schedule: ScheduleEntry }>;
     fireEvent: (repoId: string, scheduleId: string, fire: ScheduleFire) => Promise<ScheduleFireResult>;
     resolveRepo: (repoId: string) => Promise<RepoResolution>;
-    getToken: () => Promise<string | undefined>;
+    /** The provider's token, or undefined when it is not signed in. */
+    getToken: (provider: RepoSourceProvider) => Promise<string | undefined>;
     fetch?: typeof fetch;
     intervalMs?: number;
     now?: () => number;
@@ -160,18 +180,28 @@ export class RepoEventPoller {
             this.statuses.set(repoId, { state: 'unavailable', reason: resolved.reason });
             return;
         }
-        const repo = `${resolved.ref.owner}/${resolved.ref.repo}`;
-        const token = await this.deps.getToken();
+        const { source } = resolved;
+        const repo = repoSourceName(source);
+        const label = REPO_SOURCE_LABELS[source.provider];
+        const watched = new Set<RepoEventKind>(schedules.flatMap(s => s.events!.map(t => t.event)));
+        const kinds = REPO_SOURCE_KINDS[source.provider].filter(kind => watched.has(kind));
+        if (kinds.length === 0) {
+            this.statuses.set(repoId, {
+                state: 'unavailable', repo,
+                reason: `${label} repos support ${REPO_SOURCE_KINDS[source.provider].map(k => k.replace('_', ' ')).join(', ')} events only`,
+            });
+            return;
+        }
+        const token = await this.deps.getToken(source.provider);
         if (!token) {
-            this.statuses.set(repoId, { state: 'unavailable', repo, reason: 'GitHub is not signed in on this server (Admin > Providers)' });
+            this.statuses.set(repoId, { state: 'unavailable', repo, reason: SIGN_IN_HINTS[source.provider] });
             return;
         }
 
-        const kinds = new Set<RepoEventKind>(schedules.flatMap(s => s.events!.map(t => t.event)));
-        this.deps.store.retainCursors(repoId, new Set([...kinds].map(kind => `${repo}:${kind}`)));
+        this.deps.store.retainCursors(repoId, new Set(kinds.map(kind => `${repo}:${kind}`)));
         for (const kind of kinds) {
             try {
-                const events = await this.pollList(repoId, resolved.ref, repo, kind, token);
+                const events = await this.pollList(repoId, source, repo, kind, token);
                 for (const event of events) {
                     for (const schedule of schedules) await this.deliver(repoId, schedule, event);
                 }
@@ -179,7 +209,7 @@ export class RepoEventPoller {
                 if (err instanceof RepoEventRateLimitError) {
                     this.retryAt.set(repoId, err.retryAt);
                     this.statuses.set(repoId, {
-                        state: 'error', repo, reason: `GitHub rate limit reached; retrying after ${new Date(err.retryAt).toISOString()}`,
+                        state: 'error', repo, reason: `${err.message}; retrying after ${new Date(err.retryAt).toISOString()}`,
                     });
                     return;
                 }
@@ -193,7 +223,7 @@ export class RepoEventPoller {
     /** Read one list and return its new events, oldest first. */
     private async pollList(
         repoId: string,
-        ref: GitHubRepoRef,
+        source: RepoSource,
         repo: string,
         kind: RepoEventKind,
         token: string,
@@ -204,7 +234,7 @@ export class RepoEventPoller {
         const cursor = this.deps.store.getCursor(repoId, key);
         const stale = !cursor || now - Date.parse(cursor.lastPolledAt) > REBASELINE_AFTER_MS;
 
-        const page = await fetchGitHubRepoItems(ref, kind, {
+        const page = await fetchRepoItems(source, kind, {
             token,
             etag: stale ? undefined : cursor.etag,
             fetch: this.deps.fetch,

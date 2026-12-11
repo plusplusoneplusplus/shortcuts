@@ -1,9 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-    fetchGitHubRepoItems,
-    RepoEventRateLimitError,
-    RepoEventSourceError,
-} from '../../../src/server/schedule/repo-events/github-repo-event-source';
+import { fetchGitHubRepoItems } from '../../../src/server/schedule/repo-events/github-repo-event-source';
+import { RepoEventRateLimitError, RepoEventSourceError } from '../../../src/server/schedule/repo-events/repo-event-source';
 
 const REF = { owner: 'octo', repo: 'app' };
 
