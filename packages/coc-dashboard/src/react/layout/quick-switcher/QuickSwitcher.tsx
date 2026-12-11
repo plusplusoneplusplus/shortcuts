@@ -3,7 +3,7 @@
  * chat on this server, or a dashboard page. Items the user opened recently
  * (anywhere in the dashboard, see quickSwitcherRecents) are listed first.
  *
- * Gated by the live `features.quickSwitcher` flag (off by default). The
+ * Gated by the live `features.quickSwitcher` flag (on by default). The
  * shortcut is ignored while focus is in an input, textarea, contenteditable,
  * Monaco or a terminal, because those editors bind Ctrl/Cmd+K themselves.
  */

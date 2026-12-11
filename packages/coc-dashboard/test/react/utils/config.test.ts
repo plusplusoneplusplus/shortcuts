@@ -216,8 +216,10 @@ describe('isComposerWordHintEnabled', () => {
 });
 
 describe('isQuickSwitcherEnabled', () => {
-    it('is off unless explicitly enabled', () => {
+    it('is on unless explicitly disabled', () => {
         (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
+        expect(isQuickSwitcherEnabled()).toBe(true);
+        applyRuntimeConfigPatch({ quickSwitcherEnabled: false });
         expect(isQuickSwitcherEnabled()).toBe(false);
         applyRuntimeConfigPatch({ quickSwitcherEnabled: true });
         expect(isQuickSwitcherEnabled()).toBe(true);

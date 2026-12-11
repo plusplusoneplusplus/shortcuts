@@ -1270,9 +1270,9 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-scheduler-delay-hint-enabled',
             },
         }),
-        /** Ctrl/Cmd+K quick switcher over workspaces, recent chats and dashboard pages. Off by default. */
+        /** Ctrl/Cmd+K quick switcher over workspaces, recent chats and dashboard pages. On by default. */
         quickSwitcher: bool({
-            default: false, runtime: 'live', runtimeFlag: 'quickSwitcherEnabled',
+            default: true, runtime: 'live', runtimeFlag: 'quickSwitcherEnabled',
             ui: {
                 tab: 'appearance', group: 'uiGeneral', order: 77, label: 'Quick switcher (Ctrl/Cmd+K)', badge: 'experimental',
                 hint: 'Ctrl+K (Cmd+K on macOS) opens a search box that jumps to any workspace, a recent chat on this server, or a dashboard page. It ignores the key while you type in an editor or input.',

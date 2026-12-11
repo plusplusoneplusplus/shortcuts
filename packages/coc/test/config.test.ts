@@ -1660,7 +1660,7 @@ timeout: 300
                     "projectsShell": false,
                     "queryPullRequestTool": true,
                     "quickAskSidenotes": true,
-                    "quickSwitcher": false,
+                    "quickSwitcher": true,
                     "railManualRefresh": true,
                     "railStatusActions": true,
                     "ralphMultiAgentGrill": false,
