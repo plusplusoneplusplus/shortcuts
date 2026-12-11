@@ -215,10 +215,9 @@ describe('Notes Batch Resolve Handler', () => {
     // ========================================================================
     // 4b. The enqueued task carries the full resolve payload
     //
-    // The scratchpad's "Resolve all with AI" used to hand-roll a chat follow-up
-    // that dropped the document, the thread IDs and the `resolve_comment` tool.
-    // It now goes through this endpoint, so the enqueued task is what the model
-    // actually sees.
+    // "Resolve all with AI" goes through this endpoint, so the enqueued task is
+    // what the model actually sees: the document, the thread IDs and the
+    // `resolve_comment` tool.
     // ========================================================================
     it('enqueues a task carrying the server-built prompt, resolve context and tool', async () => {
         const srv = await startServer();

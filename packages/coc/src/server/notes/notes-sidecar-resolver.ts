@@ -8,7 +8,7 @@
  * - Notes inside the managed workspace data dir (`~/.coc/repos/<wsId>/`) or
  *   inside `~/.copilot` keep a co-located sidecar next to the note.
  * - Every other note — repo-folder roots, and default-root notes opened by
- *   absolute path from inside the workspace git repo (chat scratchpad files) —
+ *   absolute path from inside the workspace git repo (files a chat created) —
  *   gets its sidecar under `~/.coc/repos/<wsId>/notes-comments/<bucket>/`, so
  *   the workspace repo stays clean.
  *
@@ -29,7 +29,7 @@ const SIDECAR_DIR_NAME = 'notes-comments';
 
 /**
  * Bucket key for notes that live in the workspace git repo but are opened
- * through the default root (chat scratchpad / transcript files).
+ * through the default root (files a chat created / transcript files).
  *
  * `validateNotesRootPath` rejects `'.'` as a configurable root, so this bucket
  * can never collide with a repo-folder root bucket.
@@ -114,7 +114,7 @@ export async function resolveNoteSidecarPath(
         return resolveManagedSidecar(wsDataDir, root.rootId, safeNotePath.relativePath, suffix);
     }
 
-    // Default root: absolute paths are used as-is (scratchpad / session-state
+    // Default root: absolute paths are used as-is (chat-created / session-state
     // files), relative paths resolve under the managed notes root.
     const noteAbsolutePath = path.isAbsolute(notePath)
         ? path.resolve(notePath)

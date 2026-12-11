@@ -163,7 +163,7 @@ describe('generateDashboardHtml', () => {
     });
 
     it('escapes < in embedded feature values to prevent script injection', () => {
-        const html = generateDashboardHtml({ features: { scratchpadLayout: '</script><script>alert(1)' } });
+        const html = generateDashboardHtml({ features: { defaultChatStyle: '</script><script>alert(1)' } });
         expect(html).not.toContain('</script><script>alert(1)');
         expect(html).toContain('\\u003c/script>\\u003cscript>alert(1)');
     });

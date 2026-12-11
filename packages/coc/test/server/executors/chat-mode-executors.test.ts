@@ -1651,7 +1651,7 @@ describe('ChatExecutor ralph grilling phase', () => {
         const userPrompt = call.prompt ?? '';
 
         // The goal-file directive must live in the user message, pointing at the
-        // repo's notes/Plans root with a *.goal.md filename so the Notes/scratchpad
+        // repo's notes/Plans root with a *.goal.md filename so the Notes
         // UI can open and edit it — and must NOT write into the repo working tree.
         expect(userPrompt).toContain('repos/ws-id/notes/Plans');
         expect(userPrompt).toContain('.goal.md');

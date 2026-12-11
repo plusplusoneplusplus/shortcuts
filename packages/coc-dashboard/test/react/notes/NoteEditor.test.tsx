@@ -1593,7 +1593,7 @@ describe('NoteEditor', () => {
             await waitFor(() => expect(screen.queryByTestId('note-editor-error')).toBeNull());
         });
 
-        it('does not re-fetch content when onNotFound identity changes between renders (regression: scratchpad blink loop)', async () => {
+        it('does not re-fetch content when onNotFound identity changes between renders (regression: blink loop)', async () => {
             mockLoadContent.mockResolvedValue({ content: '# Hello', path: 'page.md' });
 
             // First render with one onNotFound function
@@ -1607,7 +1607,7 @@ describe('NoteEditor', () => {
             // Re-render multiple times with a NEW onNotFound function each time —
             // simulates the parent re-rendering on every tick (e.g. WebSocket events).
             // Before the fix, this re-fired the load effect each render, causing a
-            // visible blink/refresh loop in the scratchpad note editor.
+            // visible blink/refresh loop in the note editor.
             for (let i = 0; i < 5; i++) {
                 await act(async () => {
                     rerender(

@@ -5,12 +5,10 @@
 
 import { useState, useEffect } from 'react';
 import {
-    getScratchpadLayout,
     isDreamsEnabled,
     isMyLifeEnabled,
     isMyWorkEnabled,
     isPullRequestsEnabled,
-    isScratchpadEnabled,
     isShowPlanDepTab,
     isTerminalEnabled,
     isVimNavigationEnabled,
@@ -27,8 +25,6 @@ interface DisplaySettings {
     terminalEnabled: boolean;
     myWorkEnabled: boolean;
     myLifeEnabled: boolean;
-    scratchpadEnabled: boolean;
-    scratchpadLayout: 'horizontal' | 'vertical';
     workflowsEnabled: boolean;
     pullRequestsEnabled: boolean;
     dreamsEnabled: boolean;
@@ -45,8 +41,6 @@ const DEFAULT_SETTINGS: DisplaySettings = {
     terminalEnabled: true,
     myWorkEnabled: false,
     myLifeEnabled: false,
-    scratchpadEnabled: false,
-    scratchpadLayout: 'vertical',
     workflowsEnabled: false,
     pullRequestsEnabled: false,
     dreamsEnabled: false,
@@ -61,8 +55,6 @@ function getInitialSettings(): DisplaySettings {
         terminalEnabled: isTerminalEnabled(),
         myWorkEnabled: isMyWorkEnabled(),
         myLifeEnabled: isMyLifeEnabled(),
-        scratchpadEnabled: isScratchpadEnabled(),
-        scratchpadLayout: getScratchpadLayout(),
         workflowsEnabled: isWorkflowsEnabled(),
         pullRequestsEnabled: isPullRequestsEnabled(),
         dreamsEnabled: isDreamsEnabled(),
@@ -87,8 +79,6 @@ async function fetchDisplaySettings(): Promise<DisplaySettings> {
             terminalEnabled: resolved?.terminal?.enabled ?? true,
             myWorkEnabled: resolved?.myWork?.enabled ?? false,
             myLifeEnabled: resolved?.myLife?.enabled ?? false,
-            scratchpadEnabled: resolved?.scratchpad?.enabled ?? false,
-            scratchpadLayout: (resolved?.scratchpad?.layout === 'horizontal' ? 'horizontal' : 'vertical') as 'horizontal' | 'vertical',
             workflowsEnabled: resolved?.workflows?.enabled ?? false,
             pullRequestsEnabled: resolved?.pullRequests?.enabled ?? false,
             dreamsEnabled: resolved?.dreams?.enabled ?? false,

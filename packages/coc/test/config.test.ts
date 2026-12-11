@@ -68,7 +68,6 @@ describe('Config', () => {
                 usageLimitAutoRetry: true,
             });
             expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
-            expect(DEFAULT_CONFIG.scratchpad).toEqual({ enabled: true, layout: 'vertical' });
             expect(DEFAULT_CONFIG.workflows).toEqual({ enabled: false });
             expect(DEFAULT_CONFIG.pullRequests.autoClassifyTeam).toBe(false);
             expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true });
@@ -503,7 +502,6 @@ timeout: 300
                 terminal: { enabled: false },
                 myWork: { enabled: false },
                 myLife: { enabled: false },
-                scratchpad: { enabled: false, layout: 'vertical' },
                 workflows: { enabled: false },
                 pullRequests: { enabled: false },
                 servers: { enabled: false },
@@ -589,32 +587,6 @@ timeout: 300
         it('should override terminal.enabled=false from file', () => {
             const result = mergeConfig(DEFAULT_CONFIG, { terminal: { enabled: false } });
             expect(result.terminal.enabled).toBe(false);
-        });
-
-        it('should preserve scratchpad.enabled default when not overridden', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { model: 'x' });
-            expect(result.scratchpad.enabled).toBe(true);
-        });
-
-        it('should override scratchpad.enabled from file', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { scratchpad: { enabled: true } });
-            expect(result.scratchpad.enabled).toBe(true);
-        });
-
-        it('should preserve scratchpad.layout default when not overridden', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { model: 'x' });
-            expect(result.scratchpad.layout).toBe('vertical');
-        });
-
-        it('should override scratchpad.layout from file', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { scratchpad: { layout: 'vertical' } });
-            expect(result.scratchpad.layout).toBe('vertical');
-        });
-
-        it('should merge scratchpad fields independently', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { scratchpad: { enabled: true } });
-            expect(result.scratchpad.enabled).toBe(true);
-            expect(result.scratchpad.layout).toBe('vertical');
         });
 
         it('should preserve workflows.enabled default when not overridden', () => {
@@ -1102,9 +1074,6 @@ timeout: 300
                 '  todayView: true',
                 'myLife:',
                 '  enabled: true',
-                'scratchpad:',
-                '  enabled: true',
-                '  layout: vertical',
                 'workflows:',
                 '  enabled: true',
                 'pullRequests:',
@@ -1464,9 +1433,6 @@ timeout: 300
                 '  todayView: true',
                 'myLife:',
                 '  enabled: true',
-                'scratchpad:',
-                '  enabled: true',
-                '  layout: horizontal',
                 'workflows:',
                 '  enabled: true',
                 'pullRequests:',
@@ -1783,10 +1749,6 @@ timeout: 300
                     "location": "",
                     "maxSandboxes": 10,
                   },
-                  "scratchpad": {
-                    "enabled": true,
-                    "layout": "horizontal",
-                  },
                   "sentinel": {
                     "enabled": true,
                   },
@@ -1998,8 +1960,6 @@ timeout: 300
                   "sandboxes.idleDays": "default",
                   "sandboxes.location": "default",
                   "sandboxes.maxSandboxes": "default",
-                  "scratchpad.enabled": "file",
-                  "scratchpad.layout": "file",
                   "sentinel.enabled": "file",
                   "serve.dataDir": "file",
                   "serve.host": "file",

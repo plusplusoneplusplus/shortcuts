@@ -654,13 +654,13 @@ describe('Notes Comments Handler', () => {
     });
 
     // ========================================================================
-    // 16b. Absolute paths inside the workspace repo (chat scratchpad files)
+    // 16b. Absolute paths inside the workspace repo (files a chat created)
     // ========================================================================
     it('absolute path inside the workspace repo stores the sidecar in the managed area', async () => {
         const srv = await startServer();
         await registerWorkspace(srv, workspaceDir);
 
-        // A file the chat created inside the user's git repo, opened by the scratchpad.
+        // A file the chat created inside the user's git repo, opened as a note.
         const repoFileDir = path.join(workspaceDir, 'docs');
         fs.mkdirSync(repoFileDir, { recursive: true });
         const absNotePath = path.join(repoFileDir, 'design.md');

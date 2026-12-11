@@ -5,7 +5,7 @@
 //!
 //! The two routes share their path resolution, and it is not the same rule as
 //! the rest of the Notes API: the **default** managed root accepts absolute
-//! paths (the scratchpad and session-state files the SPA edits live outside the
+//! paths (chat-created and session-state files the SPA edits live outside the
 //! notes tree) and checks them against an allow-list of prefixes the caller
 //! computes — workspace data dir, `~/.copilot`, the workspace root. A
 //! **selected** root has no such escape hatch and goes through

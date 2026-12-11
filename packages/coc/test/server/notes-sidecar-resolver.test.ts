@@ -71,7 +71,7 @@ describe('resolveNoteSidecarPath', () => {
         expect(result).toBe(absNotePath + COMMENTS);
     });
 
-    // ── Workspace repo files (chat scratchpad) ──────────────────────────────
+    // ── Workspace repo files (chat-created) ─────────────────────────────────
 
     it('stores sidecars for workspace repo files in the managed area, not in the repo', async () => {
         const absNotePath = path.join(workspaceDir, 'docs', 'design.md');

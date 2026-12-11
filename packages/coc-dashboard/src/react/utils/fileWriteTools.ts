@@ -1,8 +1,6 @@
 /**
- * Unified set of tool names that write or create files.
- * Shared between conversationScan.ts (References panel) and
- * scratchpadUtils.ts (Scratchpad auto-open) so both surfaces
- * recognise the same tools.
+ * Tool names that write or create files, used by conversationScan.ts to
+ * collect the files a conversation created (References panel).
  */
 export const FILE_WRITE_TOOLS = new Set([
     // Generic create / write

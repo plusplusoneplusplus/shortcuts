@@ -25,7 +25,7 @@ import { loadNativeNotesFs, toNotesFsError } from '@plusplusoneplusplus/coc-nati
 /**
  * Directories an absolute content path may live under on the default root.
  *
- * Only the default root has the absolute-path escape hatch (scratchpad and
+ * Only the default root has the absolute-path escape hatch (chat-created and
  * session-state files); the native core applies the containment check.
  */
 export function contentAllowedPrefixes(dataDir: string, workspaceId: string, wsRootPath?: string): string[] {

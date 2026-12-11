@@ -711,9 +711,8 @@ describe('useComments', () => {
 
     // ── resolveWithAI ──────────────────────────────────────────────────────
     //
-    // Both the notes view and the in-chat scratchpad enqueue through the server
-    // endpoint. The scratchpad used to hand-roll a chat follow-up instead, which
-    // dropped the document, the thread IDs and the `resolve_comment` tool.
+    // Enqueues through the server endpoint so the task carries the document,
+    // the thread IDs and the `resolve_comment` tool.
 
     describe('resolveWithAI', () => {
         it('enqueues via notesApi.batchResolve and returns the task id', async () => {

@@ -115,13 +115,11 @@ vi.mock('../../../src/react/utils/config', () => ({
     isRailStatusActionsEnabled: () => false,
     isMyWorkEnabled: () => false,
     isMyLifeEnabled: () => false,
-    isScratchpadEnabled: () => false,
     isWorkflowsEnabled: () => false,
     isPullRequestsEnabled: () => false,
     isNativeCliSessionsEnabled: () => false,
 
     isSchedulesInScheduledSlideEnabled: () => false,
-    getScratchpadLayout: () => 'horizontal',
     isFeatureEnabled: () => false,
     isFileHistoryEnabled: () => false,
     isFileBlameEnabled: () => false,

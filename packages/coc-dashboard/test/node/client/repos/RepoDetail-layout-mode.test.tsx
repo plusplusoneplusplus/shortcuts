@@ -147,14 +147,12 @@ vi.mock('../../../../src/react/utils/config', async (importOriginal) => ({
     isSessionContextAttachmentsEnabled: () => false,
     isMyWorkEnabled: () => false,
     isMyLifeEnabled: () => false,
-    isScratchpadEnabled: () => false,
     isWorkflowsEnabled: () => false,
     isPullRequestsEnabled: () => false,
     isNativeCliSessionsEnabled: () => false,
     isRailStatusActionsEnabled: () => false,
 
     isSchedulesInScheduledSlideEnabled: () => false,
-    getScratchpadLayout: () => 'horizontal',
     isFeatureEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
