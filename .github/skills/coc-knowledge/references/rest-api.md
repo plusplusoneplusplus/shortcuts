@@ -176,6 +176,8 @@ Disabled-by-default `features.gitWorktreeExecution`. The target server creates i
 | POST | `/api/processes/:id/note` | Retarget Notes chat; normalized relative path must remain in workspace notes root and bound section (`400` otherwise). See [spa/notes.md](spa/notes.md) |
 | POST | `/api/processes/:id/ask-user-response` | Resolve batch with answered, skipped or needs-context-deferred answers |
 | POST | `/api/processes/:id/cancel` | Cancel running process |
+| POST | `/api/processes/:id/usage-limit-retry/now` | Fire the chat's pending usage-limit auto-retry now (`404` when none). See [cron.md](cron.md#wakeup-execution-flow) |
+| DELETE | `/api/processes/:id/usage-limit-retry` | Cancel the pending usage-limit auto-retry and clear `metadata.usageLimitRetry` (`404` when none) |
 | POST | `/api/processes/:id/promote-to-ralph` | Promote a completed ask-mode chat to a Ralph session ([ralph.md](ralph.md)) |
 | PATCH | `/api/processes/:id/pin` | Pin/unpin process |
 | PATCH | `/api/processes/:id/archive` | Archive/unarchive |

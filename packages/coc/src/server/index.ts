@@ -911,6 +911,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getLocalBaseUrl: () => localBaseUrl,
         cronStore: cronInfra?.cronStore,
         cronExecutor: cronInfra?.cronExecutor,
+        usageLimitRetryWakeups: cronInfra ? {
+            enqueue: createEnqueueWakeup({ store: cronInfra.wakeupStore, executor: cronInfra.wakeupExecutor }),
+            cancel: (wakeupId) => cronInfra!.wakeupExecutor.cancel(wakeupId),
+        } : undefined,
         triggerStore: triggerInfra?.triggerStore,
         triggerManager: triggerInfra?.triggerManager,
         triggerEmit: triggerInfra?.emit,
