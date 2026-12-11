@@ -46,7 +46,7 @@ export function QueueFollowUpButton(props: QueueFollowUpButtonProps) {
             className={cn(
                 'shrink-0 inline-flex items-center gap-1 rounded-md text-[11px] font-medium -tracking-[0.005em] cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 disabled:opacity-50 disabled:cursor-not-allowed',
                 iconOnly
-                    ? 'h-[24px] w-[26px] justify-center px-0'
+                    ? 'h-[24px] w-[26px] [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 justify-center px-0'
                     : mobileTapTarget ? 'h-8 w-8 justify-center px-0 sm:w-auto sm:pl-2.5 sm:pr-2 lg:h-[24px] lg:pl-2 lg:pr-1.5' : 'h-[24px] pl-2 pr-1.5',
                 steering
                     ? 'bg-[#e8912d] text-white hover:bg-[#c97a25] border border-transparent'

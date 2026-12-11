@@ -29,9 +29,11 @@ export interface ProjectSidebarProps {
     onOpenSearch?: () => void;
     onOpenSettings: () => void;
     onClassicLook: () => void;
+    /** Overrides the column width (the phone drawer passes its own). */
+    className?: string;
 }
 
-const ROW = 'flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]';
+const ROW = 'flex w-full items-center gap-2 rounded-md px-2 py-1 [@media(pointer:coarse)]:py-2 text-left text-[13px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]';
 const ACTIVE = 'bg-[#e0e0e0] dark:bg-[#37373d] font-semibold';
 
 function activeTaskId(route: ShellRoute): string | null {
@@ -48,11 +50,11 @@ function ProjectGlyph({ kind }: { kind: ShellProject['kind'] }) {
     );
 }
 
-export function ProjectSidebar({ sections, route, activeProject, chats, inboxCount, onNewProject, onOpenSearch, onOpenSettings, onClassicLook }: ProjectSidebarProps) {
+export function ProjectSidebar({ sections, route, activeProject, chats, inboxCount, onNewProject, onOpenSearch, onOpenSettings, onClassicLook, className }: ProjectSidebarProps) {
     const taskId = activeTaskId(route);
     return (
         <nav aria-label="Projects" data-testid="projects-sidebar"
-            className="flex h-full w-[272px] flex-none flex-col border-r border-[#e0e0e0] bg-[#f7f7f7] dark:border-[#2b2b2b] dark:bg-[#181818]">
+            className={cn('flex h-full flex-none flex-col border-r border-[#e0e0e0] bg-[#f7f7f7] dark:border-[#2b2b2b] dark:bg-[#181818]', className ?? 'w-[272px]')}>
             <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-3">
                 <span className="text-[15px] font-bold text-[#1e1e1e] dark:text-[#e0e0e0]">CoC</span>
                 {onOpenSearch && <button type="button" onClick={onOpenSearch} data-testid="projects-search"

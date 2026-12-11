@@ -31,7 +31,7 @@ import {
  *   - Disabled state preserves the existing 40% opacity contract used across the SPA
  */
 const ICON_BTN_CLASS =
-    'inline-flex items-center justify-center w-[26px] h-[26px] rounded text-[#848484] '
+    'inline-flex items-center justify-center w-[26px] h-[26px] [@media(pointer:coarse)]:w-9 [@media(pointer:coarse)]:h-9 rounded text-[#848484] '
     + 'hover:text-[#1e1e1e] dark:hover:text-[#cccccc] '
     + 'hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] '
     + 'disabled:opacity-40 disabled:cursor-not-allowed '

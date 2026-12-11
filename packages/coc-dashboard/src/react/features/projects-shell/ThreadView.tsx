@@ -19,7 +19,7 @@ export function NewThreadView({ project }: { project: ShellProject }) {
                     <div className="text-[12px] text-[#616161] dark:text-[#a0a0a0]"><a href={projectHash(project.selectionId)} className="text-[#0078d4] no-underline hover:underline">{project.name}</a></div>
                     <h1 className="m-0 text-[17px] font-semibold">New thread</h1>
                 </div>
-                <div className="min-h-0 flex-1">
+                <div className="flex min-h-0 flex-1 flex-col">
                     <NewChatArea workspaceId={project.workspaceId} sourceSelectionId={project.selectionId} />
                 </div>
             </div>
@@ -44,7 +44,7 @@ export function ThreadView({ project, chats, taskId }: { project: ShellProject; 
                             <span>{sub.title}</span>
                         </div>
                     )}
-                    <div className="min-h-0 flex-1">
+                    <div className="flex min-h-0 flex-1 flex-col">
                         <ChatDetail
                             key={`${project.selectionId}|${taskId}`}
                             taskId={taskId}

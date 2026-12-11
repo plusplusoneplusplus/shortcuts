@@ -59,7 +59,7 @@ export function ProjectHome({ project, chats }: { project: ShellProject; chats: 
 
     return (
         <div className="h-full overflow-y-auto" data-testid="projects-home">
-            <div className="mx-auto flex max-w-[980px] flex-col gap-5 px-7 py-6">
+            <div className="mx-auto flex max-w-[980px] flex-col gap-5 px-4 py-4 md:px-7 md:py-6">
                 <header className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <div className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{project.serverLabel ? `On ${project.serverLabel} · ` : ''}{kindLabel}</div>
@@ -71,7 +71,7 @@ export function ProjectHome({ project, chats }: { project: ShellProject; chats: 
                     </a>
                 </header>
 
-                <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(300px,1fr))]">
+                <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))]">
                     <section className="flex flex-col gap-2 rounded-xl border border-[#e0e0e0] p-4 dark:border-[#3c3c3c]" aria-labelledby="projects-threads-heading">
                         <h2 id="projects-threads-heading" className="m-0 text-[14px] font-semibold">Threads</h2>
                         <p className="m-0 text-[12px] text-[#616161] dark:text-[#a0a0a0]">Each thread is a Copilot or Claude session in this project.</p>

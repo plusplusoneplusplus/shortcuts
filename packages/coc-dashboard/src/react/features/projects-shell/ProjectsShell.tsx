@@ -15,6 +15,7 @@ import { isRemoteRepo } from '../../repos/repoGrouping';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { applyRuntimeConfigPatch } from '../../utils/config';
 import { useQuickSwitcherEnabled } from '../../hooks/feature-flags/useQuickSwitcherEnabled';
+import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { ProjectSidebar } from './ProjectSidebar';
 import { ProjectHome } from './ProjectHome';
 import { NewProjectDialog } from './ProjectDialogs';
@@ -24,6 +25,7 @@ import { useProjectChats } from './useProjectChats';
 import {
     buildProjectSections,
     findProject,
+    newChatHash,
     parseShellRoute,
     projectHash,
     type ShellRoute,
@@ -58,6 +60,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const quickSwitcher = useQuickSwitcherEnabled();
     const [newProjectOpen, setNewProjectOpen] = useState(false);
     const [switchError, setSwitchError] = useState<string | null>(null);
+    const { isMobile } = useBreakpoint();
+    const [drawerOpen, setDrawerOpen] = useState(false);
+
+    // On phones the sidebar is a drawer; any navigation closes it.
+    useEffect(() => { setDrawerOpen(false); }, [route]);
+    useEffect(() => { if (!isMobile) setDrawerOpen(false); }, [isMobile]);
 
     const remoteWorkspaces = useMemo(
         () => [...repos.filter(isRemoteRepo).map(r => r.workspace), ...remoteGroupWorkspaces],
@@ -110,20 +118,50 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         main = <ProjectHome project={project} chats={chats} />;
     }
 
+    const sidebar = (
+        <ProjectSidebar
+            sections={sections}
+            route={route}
+            activeProject={route.kind === 'inbox' ? null : project}
+            chats={chats}
+            inboxCount={inboxCount}
+            onNewProject={() => setNewProjectOpen(true)}
+            onOpenSearch={quickSwitcher ? openSearch : undefined}
+            onOpenSettings={onAdminOpen}
+            onClassicLook={classicLook}
+            className={isMobile ? 'w-[min(320px,85vw)] shadow-xl' : undefined}
+        />
+    );
+    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : project?.name ?? 'CoC';
+
     return (
         <div className="flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]" data-testid="projects-shell">
-            <ProjectSidebar
-                sections={sections}
-                route={route}
-                activeProject={route.kind === 'inbox' ? null : project}
-                chats={chats}
-                inboxCount={inboxCount}
-                onNewProject={() => setNewProjectOpen(true)}
-                onOpenSearch={quickSwitcher ? openSearch : undefined}
-                onOpenSettings={onAdminOpen}
-                onClassicLook={classicLook}
-            />
+            {!isMobile && sidebar}
+            {isMobile && drawerOpen && (
+                <div className="fixed inset-0 z-[1000] flex" data-testid="projects-sidebar-drawer">
+                    {sidebar}
+                    <button type="button" aria-label="Close projects menu" data-testid="projects-sidebar-backdrop"
+                        onClick={() => setDrawerOpen(false)} className="min-w-0 flex-1 bg-black/30" />
+                </div>
+            )}
             <main className="flex min-w-0 flex-1 flex-col">
+                {isMobile && (
+                    <div className="flex h-11 flex-none items-center gap-1 border-b border-[#e0e0e0] px-1 dark:border-[#2b2b2b]" data-testid="projects-mobile-bar">
+                        <button type="button" aria-label="Open projects menu" aria-expanded={drawerOpen} data-testid="projects-menu-btn"
+                            onClick={() => setDrawerOpen(true)}
+                            className="flex h-10 w-10 flex-none items-center justify-center rounded-md text-[18px] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]">
+                            <span aria-hidden="true">☰</span>
+                            {inboxCount > 0 && <span className="sr-only">{inboxCount} in inbox</span>}
+                        </button>
+                        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{mobileTitle}</span>
+                        {project && route.kind !== 'inbox' && (
+                            <a href={newChatHash(project.selectionId)} data-testid="projects-mobile-new-thread"
+                                className="flex h-9 flex-none items-center rounded-lg px-3 text-[13px] font-semibold text-[#0078d4] no-underline hover:bg-[#e8e8e8] dark:text-[#3794ff] dark:hover:bg-[#2a2d2e]">
+                                + New
+                            </a>
+                        )}
+                    </div>
+                )}
                 {switchError && <div role="alert" className="border-b border-[#fecaca] bg-[#fef2f2] px-4 py-2 text-[12px] text-[#b91c1c]">{switchError}</div>}
                 <div className="min-h-0 flex-1">{main}</div>
             </main>

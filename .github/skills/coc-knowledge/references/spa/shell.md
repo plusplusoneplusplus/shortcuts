@@ -194,6 +194,9 @@ hidden. It is UI only and reuses existing storage:
   plus a "Threads started by" panel). `#inbox` lists needs-you, recent failed
   and working threads across local projects.
 - "Back to classic look" in the sidebar footer turns the flag off.
+- Phones (`useBreakpoint().isMobile`): the sidebar becomes a drawer behind a
+  ☰ button in a slim top bar (`projects-mobile-bar`, with "+ New"); any route
+  change or a backdrop tap closes it.
 
 ## Pop-out windows
 
