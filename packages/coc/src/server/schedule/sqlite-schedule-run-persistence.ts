@@ -40,14 +40,16 @@ export class SqliteScheduleRunPersistence {
         this.maxRuns = maxRuns;
 
         this.stmtUpsert = db.prepare(`
-            INSERT INTO schedule_runs (id, schedule_id, repo_id, started_at, completed_at, status, error, duration_ms, process_id, task_id)
-            VALUES (@id, @scheduleId, @repoId, @startedAt, @completedAt, @status, @error, @durationMs, @processId, @taskId)
+            INSERT INTO schedule_runs (id, schedule_id, repo_id, started_at, completed_at, status, trigger, summary, error, duration_ms, process_id, task_id)
+            VALUES (@id, @scheduleId, @repoId, @startedAt, @completedAt, @status, @trigger, @summary, @error, @durationMs, @processId, @taskId)
             ON CONFLICT(id) DO UPDATE SET
                 schedule_id  = excluded.schedule_id,
                 repo_id      = excluded.repo_id,
                 started_at   = excluded.started_at,
                 completed_at = excluded.completed_at,
                 status       = excluded.status,
+                trigger      = excluded.trigger,
+                summary      = excluded.summary,
                 error        = excluded.error,
                 duration_ms  = excluded.duration_ms,
                 process_id   = excluded.process_id,
@@ -94,6 +96,8 @@ export class SqliteScheduleRunPersistence {
             startedAt: run.startedAt,
             completedAt: run.completedAt ?? null,
             status: run.status,
+            trigger: run.trigger,
+            summary: run.summary ?? null,
             error: run.error ?? null,
             durationMs: run.durationMs ?? null,
             processId: run.processId ?? null,
@@ -117,6 +121,8 @@ export class SqliteScheduleRunPersistence {
                     startedAt: run.startedAt,
                     completedAt: run.completedAt ?? null,
                     status: run.status,
+                    trigger: run.trigger,
+                    summary: run.summary ?? null,
                     error: run.error ?? null,
                     durationMs: run.durationMs ?? null,
                     processId: run.processId ?? null,
@@ -228,6 +234,8 @@ interface ScheduleRunRow {
     started_at: string;
     completed_at: string | null;
     status: string;
+    trigger: string;
+    summary: string | null;
     error: string | null;
     duration_ms: number | null;
     process_id: string | null;
@@ -241,7 +249,9 @@ function rowToRecord(row: ScheduleRunRow): ScheduleRunRecord {
         repoId: row.repo_id,
         startedAt: row.started_at,
         status: row.status as ScheduleRunRecord['status'],
+        trigger: row.trigger as ScheduleRunRecord['trigger'],
     };
+    if (row.summary !== null) record.summary = row.summary;
     if (row.completed_at !== null) record.completedAt = row.completed_at;
     if (row.error !== null) record.error = row.error;
     if (row.duration_ms !== null) record.durationMs = row.duration_ms;

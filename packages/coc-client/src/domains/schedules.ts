@@ -1,10 +1,12 @@
 import type {
+  CreateScheduleApiTokenResponse,
   CreateScheduleRequest,
   DeleteScheduleResponse,
   ListSchedulesResponse,
   MoveScheduleRequest,
   RefineScheduleInstructionsRequest,
   RefineScheduleInstructionsResponse,
+  RunScheduleRequest,
   RunScheduleResponse,
   Schedule,
   ScheduleHistoryResponse,
@@ -91,10 +93,30 @@ export class SchedulesClient {
     });
   }
 
-  run(workspaceId: string, scheduleId: string): Promise<RunScheduleResponse> {
+  run(workspaceId: string, scheduleId: string, request: RunScheduleRequest = {}): Promise<RunScheduleResponse> {
     return this.transport.request<RunScheduleResponse>(schedulePath(workspaceId, scheduleId, '/run'), {
       method: 'POST',
+      body: { ...request },
     });
+  }
+
+  /** Turn on the API trigger, or rotate its token. The token is returned only here. */
+  createApiToken(workspaceId: string, scheduleId: string): Promise<CreateScheduleApiTokenResponse> {
+    return this.transport.request<CreateScheduleApiTokenResponse>(schedulePath(workspaceId, scheduleId, '/api-token'), {
+      method: 'POST',
+    });
+  }
+
+  /** Turn off the API trigger. */
+  deleteApiToken(workspaceId: string, scheduleId: string): Promise<ScheduleMutationResponse> {
+    return this.transport.request<ScheduleMutationResponse>(schedulePath(workspaceId, scheduleId, '/api-token'), {
+      method: 'DELETE',
+    });
+  }
+
+  /** Path of the fire endpoint, relative to the server's `/api` root. */
+  firePath(workspaceId: string, scheduleId: string): string {
+    return schedulePath(workspaceId, scheduleId, '/fire');
   }
 
   async history(workspaceId: string, scheduleId: string): Promise<ScheduleHistoryResponse['history']> {

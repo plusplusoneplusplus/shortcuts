@@ -214,12 +214,16 @@ export function initializeDatabase(db: NativeDatabase): void {
                 started_at    TEXT NOT NULL,
                 completed_at  TEXT,
                 status        TEXT NOT NULL,
+                trigger       TEXT NOT NULL DEFAULT 'cron',
+                summary       TEXT,
                 error         TEXT,
                 duration_ms   INTEGER,
                 process_id    TEXT,
                 task_id       TEXT
             )
         `);
+        ensureColumn(db, 'schedule_runs', 'trigger', "TEXT NOT NULL DEFAULT 'cron'");
+        ensureColumn(db, 'schedule_runs', 'summary', 'TEXT');
 
         // ── crons ────────────────────────────────────────────────────
         db.exec(`

@@ -20,7 +20,7 @@ import { useApp } from '../../contexts/AppContext';
 import { useSchedulesInScheduledSlideEnabled } from '../../hooks/feature-flags/useSchedulesInScheduledSlideEnabled';
 import { Button } from '../../ui';
 import { formatRelativeTime } from '../../utils/format';
-import { normalizePromptScheduleMode } from './scheduleTypes';
+import { describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
 import type { Schedule } from './scheduleTypes';
 
 interface ScheduledSlideSchedulesProps {
@@ -140,9 +140,9 @@ function ScheduledSlideRow({
             <span
                 className="text-[10px] text-[#656d76] dark:text-[#848484] truncate"
                 style={{ gridArea: 'meta' }}
-                title={schedule.cronDescription}
+                title={describeScheduleTriggers(schedule)}
             >
-                {schedule.cronDescription}
+                {describeScheduleTriggers(schedule)}
             </span>
         </li>
     );

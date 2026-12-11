@@ -24,10 +24,13 @@ export type ScheduleCreateInput = Omit<ScheduleEntry, 'id' | 'createdAt'>;
 export type ScheduleUpdateInput = Partial<
     Pick<
         ScheduleEntry,
-        'name' | 'target' | 'cron' | 'params' | 'onFailure' | 'status'
+        'name' | 'target' | 'params' | 'onFailure' | 'status'
         | 'targetType' | 'outputFolder' | 'model' | 'mode' | 'provider'
     >
->;
+> & {
+    /** `null` removes the recurring trigger. */
+    cron?: string | null;
+};
 
 /** Either a parsed value or the 400 message to return. */
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -54,6 +57,18 @@ function optionalTrimmed(value: unknown): string | undefined {
     if (!value) return undefined;
     const trimmed = String(value).trim();
     return trimmed || undefined;
+}
+
+/** A cron is optional (blank or null means none) but must parse when given. */
+function validateOptionalCron(cron: unknown): string | undefined {
+    if (cron === undefined || cron === null || cron === '') return undefined;
+    if (typeof cron !== 'string' || !cron.trim()) return `Invalid cron expression: ${cron}`;
+    try {
+        parseCron(cron);
+    } catch {
+        return `Invalid cron expression: ${cron}`;
+    }
+    return undefined;
 }
 
 /** Validate the enum-ish fields shared by create and update. */
@@ -84,14 +99,8 @@ export function validateScheduleInput(body: any): { valid: boolean; error?: stri
     if (!body.target || typeof body.target !== 'string' || !body.target.trim()) {
         return { valid: false, error: 'Missing required field: target' };
     }
-    if (!body.cron || typeof body.cron !== 'string' || !body.cron.trim()) {
-        return { valid: false, error: 'Missing required field: cron' };
-    }
-    try {
-        parseCron(body.cron);
-    } catch {
-        return { valid: false, error: `Invalid cron expression: ${body.cron}` };
-    }
+    const cronError = validateOptionalCron(body.cron);
+    if (cronError) return { valid: false, error: cronError };
     if (body.onFailure && !VALID_ON_FAILURE.has(body.onFailure)) {
         return { valid: false, error: `Invalid onFailure: ${body.onFailure}. Valid values: notify, stop` };
     }
@@ -120,7 +129,7 @@ export function parseScheduleCreateBody(body: any): ParseResult<ScheduleCreateIn
         value: {
             name: String(body.name).trim(),
             target: String(body.target).trim(),
-            cron: String(body.cron).trim(),
+            cron: optionalTrimmed(body.cron),
             params: body.params || {},
             onFailure: (body.onFailure as ScheduleOnFailure) || 'notify',
             status: (body.status as ScheduleStatus) || 'active',
@@ -140,13 +149,8 @@ export function parseScheduleCreateBody(body: any): ParseResult<ScheduleCreateIn
  * field never clears an existing value.
  */
 export function parseScheduleUpdateBody(body: any): ParseResult<ScheduleUpdateInput> {
-    if (body.cron) {
-        try {
-            parseCron(body.cron);
-        } catch {
-            return { ok: false, error: `Invalid cron expression: ${body.cron}` };
-        }
-    }
+    const cronError = validateOptionalCron(body.cron);
+    if (cronError) return { ok: false, error: cronError };
     const sharedError = validateSharedFields(body);
     if (sharedError) return { ok: false, error: sharedError };
 
@@ -160,7 +164,8 @@ export function parseScheduleUpdateBody(body: any): ParseResult<ScheduleUpdateIn
     const updates: ScheduleUpdateInput = {};
     if (body.name) updates.name = String(body.name).trim();
     if (body.target) updates.target = String(body.target).trim();
-    if (body.cron) updates.cron = String(body.cron).trim();
+    if (body.cron === null || body.cron === '') updates.cron = null;
+    else if (body.cron !== undefined) updates.cron = String(body.cron).trim();
     if (body.params !== undefined) updates.params = body.params;
     if (body.onFailure) updates.onFailure = body.onFailure as ScheduleOnFailure;
     if (body.status) updates.status = body.status as ScheduleStatus;

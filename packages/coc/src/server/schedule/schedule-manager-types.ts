@@ -9,11 +9,30 @@ import type { TargetType, ChatMode, ChatProvider } from '../tasks/task-types';
 export type ScheduleStatus = 'active' | 'paused' | 'stopped';
 export type ScheduleOnFailure = 'notify' | 'stop';
 
+/** How a run was started. */
+export type ScheduleRunTrigger = 'cron' | 'api' | 'manual';
+
+/**
+ * The API trigger: a per-schedule bearer token that may POST to the fire
+ * endpoint. Only the SHA-256 hash is stored; the token itself is shown once.
+ */
+export interface ScheduleApiTrigger {
+    tokenHash: string;
+    createdAt: string;
+}
+
+/**
+ * A saved prompt (or script) and the triggers that start it. A schedule with
+ * neither `cron` nor `api` runs only when started by hand.
+ */
 export interface ScheduleEntry {
     id: string;
     name: string;
     target: string;
-    cron: string;
+    /** Recurring trigger. Absent when the schedule runs only on other triggers. */
+    cron?: string;
+    /** API trigger. Absent when the schedule cannot be fired over HTTP. */
+    api?: ScheduleApiTrigger;
     params: Record<string, string>;
     onFailure: ScheduleOnFailure;
     status: ScheduleStatus;
@@ -34,6 +53,10 @@ export interface ScheduleRunRecord {
     startedAt: string;
     completedAt?: string;
     status: 'running' | 'completed' | 'failed' | 'missed';
+    /** What started the run. */
+    trigger: ScheduleRunTrigger;
+    /** One line describing the firing event, e.g. the start of the API payload. */
+    summary?: string;
     error?: string;
     durationMs?: number;
     processId?: string;
