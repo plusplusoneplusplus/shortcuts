@@ -62,6 +62,7 @@ vi.mock('../../src/ai-invoker', () => ({
 import {
     invokeOneShotAI,
     ONE_SHOT_AI_TIMEOUT_MS,
+    ONE_SHOT_DEFAULT_MODEL,
 } from '../../src/server/core/one-shot-ai';
 
 const attachment = { type: 'file' as const, path: '/tmp/region-0.png', displayName: 'region-0.png' };
@@ -127,7 +128,19 @@ describe('invokeOneShotAI', () => {
             await invokeOneShotAI('prompt');
 
             expect(capturedTransformOptions.timeoutMs).toBe(ONE_SHOT_AI_TIMEOUT_MS);
-            expect(capturedTransformOptions.model).toBeUndefined();
+            expect(capturedTransformOptions.model).toBe(ONE_SHOT_DEFAULT_MODEL);
+        });
+
+        it('uses the default one-shot model when the model is blank', async () => {
+            await invokeOneShotAI('prompt', { model: '  ' });
+
+            expect(capturedTransformOptions.model).toBe(ONE_SHOT_DEFAULT_MODEL);
+        });
+
+        it('leaves the invoker model unset when none is given on the attachment path', async () => {
+            await invokeOneShotAI('prompt', { attachments: [attachment] });
+
+            expect(capturedFactoryOptions.model).toBeUndefined();
         });
 
         it('disables MCP config loading on the invoker path', async () => {
@@ -220,5 +233,42 @@ describe('direct one-shot provider errors', () => {
         mockRegistryThrows = false;
         mockTransformResult = { success: false, text: '', error: 'Rate limited', errorCode: 'DIRECT_RATE_LIMITED', requestId: 'req-1' };
         expect(await invokeOneShotAI('prompt', { model: 'gpt-5.4-mini' })).toEqual({ success: false, error: 'Rate limited', unavailable: false, errorCode: 'DIRECT_RATE_LIMITED', requestId: 'req-1' });
+    });
+});
+
+describe('direct transport model fallback', () => {
+    beforeEach(() => {
+        mockRegistryThrows = false;
+        transformCalls = 0;
+    });
+
+    it('retries once on the default model when the requested model has no direct binding', async () => {
+        const models: string[] = [];
+        const original = mockService.transform;
+        mockService.transform = async (input: string, options: any) => {
+            models.push(options.model);
+            return options.model === ONE_SHOT_DEFAULT_MODEL
+                ? { success: true, text: 'fallback ok' }
+                : { success: false, text: '', error: 'Select an explicit supported Copilot model/protocol binding.', errorCode: 'DIRECT_UNSUPPORTED_MODEL' };
+        };
+        try {
+            expect(await invokeOneShotAI('prompt', { model: 'claude-sonnet-4.6' })).toEqual({ success: true, response: 'fallback ok' });
+            expect(models).toEqual(['claude-sonnet-4.6', ONE_SHOT_DEFAULT_MODEL]);
+        } finally {
+            mockService.transform = original;
+        }
+    });
+
+    it('does not retry when the default model itself is unsupported', async () => {
+        mockTransformResult = { success: false, text: '', error: 'unsupported', errorCode: 'DIRECT_UNSUPPORTED_MODEL' };
+        const result = await invokeOneShotAI('prompt');
+        expect(transformCalls).toBe(1);
+        expect(result).toMatchObject({ success: false, errorCode: 'DIRECT_UNSUPPORTED_MODEL' });
+    });
+
+    it('does not retry other provider failures', async () => {
+        mockTransformResult = { success: false, text: '', error: 'Rate limited', errorCode: 'DIRECT_RATE_LIMITED' };
+        await invokeOneShotAI('prompt', { model: 'gpt-4.1' });
+        expect(transformCalls).toBe(1);
     });
 });
