@@ -1,6 +1,13 @@
 import { buildApiUrl, CocApiError, CocClient, CocNetworkError, type CocRequestOptions, type QueryPrimitive } from '@plusplusoneplusplus/coc-client';
 import { getApiBase } from '../utils/config';
 
+/**
+ * A repo switch issues ~30 reads at once while a browser sends at most six
+ * per server. Reads default to low priority; the chat list and the open
+ * conversation ask for `'high'` so they are sent first.
+ */
+const SPA_READ_PRIORITY = 'low' as const;
+
 let cachedClient: CocClient | undefined;
 let cachedKey = '';
 let cachedFetch: typeof fetch | undefined;
@@ -17,6 +24,9 @@ export function toLegacyFetchInit(init?: RequestInit): RequestInit {
     }
     if (init.signal !== undefined) {
         next.signal = init.signal;
+    }
+    if (init.priority) {
+        next.priority = init.priority;
     }
     if (init.headers instanceof Headers) {
         const headers: Record<string, string> = {};
@@ -48,6 +58,8 @@ export function getSpaCocClient(): CocClient {
             apiBasePath,
             wsPath,
             fetch: spaFetch(),
+            defaultReadPriority: SPA_READ_PRIORITY,
+            shareSameTaskReads: true,
         });
         cachedKey = key;
         cachedFetch = fetch;
@@ -89,6 +101,8 @@ export function getCocClientFor(baseUrl?: string): CocClient {
         baseUrl: key,
         wsPath,
         fetch: spaFetch(),
+        defaultReadPriority: SPA_READ_PRIORITY,
+        shareSameTaskReads: true,
     });
     remoteClientCache.set(key, { client, fetchRef: fetch });
     return client;

@@ -1,5 +1,5 @@
 import { createApiError, CocNetworkError } from './errors';
-import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
+import type { CocClientOptions, CocRequestOptions, CocRequestPriority, NormalizedCocClientOptions } from './types';
 import { buildApiUrl, normalizeApiBasePath, normalizeBaseUrl } from './url';
 
 export function normalizeOptions(options: CocClientOptions = {}): NormalizedCocClientOptions {
@@ -16,6 +16,8 @@ export function normalizeOptions(options: CocClientOptions = {}): NormalizedCocC
     fetch: fetchImpl.bind(globalThis),
     defaultHeaders: options.defaultHeaders,
     timeoutMs: options.timeoutMs,
+    defaultReadPriority: options.defaultReadPriority,
+    shareSameTaskReads: options.shareSameTaskReads,
     WebSocket: options.WebSocket ?? (globalThis as { WebSocket?: typeof WebSocket }).WebSocket,
     EventSource: options.EventSource ?? (globalThis as { EventSource?: typeof EventSource }).EventSource,
     wsPath: options.wsPath ?? '/ws',
@@ -65,7 +67,21 @@ function composeSignal(signal: AbortSignal | undefined, timeoutMs: number | unde
   };
 }
 
+const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
+
+type SharedRead =
+  | { status: number; statusText: string; headers: [string, string][]; body: string }
+  | { passthrough: Response };
+
 export class HttpTransport {
+  /**
+   * Identical plain GETs issued in the same task (for example, by several
+   * components mounting in one render) share one network read. Entries are
+   * dropped once that synchronous run ends (a microtask), so a read issued later — after a
+   * mutation or a change notification — always goes to the server.
+   */
+  private readonly sameTaskReads = new Map<string, Promise<SharedRead>>();
+
   constructor(private readonly options: NormalizedCocClientOptions) {}
 
   async request<T = unknown>(path: string, requestOptions: CocRequestOptions = {}): Promise<T> {
@@ -93,6 +109,36 @@ export class HttpTransport {
   }
 
   private async fetch(path: string, requestOptions: CocRequestOptions): Promise<Response> {
+    const method = requestOptions.method ?? (requestOptions.body !== undefined || requestOptions.rawBody !== undefined ? 'POST' : 'GET');
+    if (!this.options.shareSameTaskReads || method !== 'GET' || requestOptions.signal || requestOptions.body !== undefined || requestOptions.rawBody !== undefined) {
+      return this.send(path, requestOptions);
+    }
+    const url = buildApiUrl(this.options.baseUrl, this.options.apiBasePath, path, requestOptions.query);
+    const headers = mergeHeaders(this.options.defaultHeaders, requestOptions.headers);
+    const key = JSON.stringify([url, [...headers], requestOptions.timeoutMs ?? null, requestOptions.priority ?? null]);
+    let shared = this.sameTaskReads.get(key);
+    const joined = !!shared;
+    if (!shared) {
+      shared = this.send(path, requestOptions).then(async (response): Promise<SharedRead> => {
+        // Non-standard fetch implementations (test doubles) are passed through as-is.
+        if (typeof Response === 'undefined' || !(response instanceof Response)) return { passthrough: response };
+        return {
+          status: response.status,
+          statusText: response.statusText,
+          headers: [...response.headers],
+          body: NULL_BODY_STATUSES.has(response.status) ? '' : await response.text(),
+        };
+      });
+      this.sameTaskReads.set(key, shared);
+      queueMicrotask(() => this.sameTaskReads.delete(key));
+    }
+    const read = await shared;
+    if ('passthrough' in read) return joined ? this.send(path, requestOptions) : read.passthrough;
+    // Each caller parses its own copy, so no caller can mutate another's data.
+    return new Response(NULL_BODY_STATUSES.has(read.status) ? null : read.body, { status: read.status, statusText: read.statusText, headers: read.headers });
+  }
+
+  private async send(path: string, requestOptions: CocRequestOptions): Promise<Response> {
     const url = buildApiUrl(this.options.baseUrl, this.options.apiBasePath, path, requestOptions.query);
     const headers = mergeHeaders(this.options.defaultHeaders, requestOptions.headers);
     const method = requestOptions.method ?? (requestOptions.body !== undefined || requestOptions.rawBody !== undefined ? 'POST' : 'GET');
@@ -109,7 +155,10 @@ export class HttpTransport {
     const signalState = composeSignal(requestOptions.signal, timeoutMs);
     let response: Response;
     try {
-      response = await this.options.fetch(url, { method, headers, body, signal: signalState.signal });
+      const priority = requestOptions.priority ?? (method === 'GET' ? this.options.defaultReadPriority : undefined);
+      const init: RequestInit & { priority?: CocRequestPriority } = { method, headers, body, signal: signalState.signal };
+      if (priority) init.priority = priority;
+      response = await this.options.fetch(url, init);
     } catch (cause) {
       if (signalState.timedOut()) {
         throw new CocNetworkError(`CoC API request timed out after ${timeoutMs}ms`, { url, code: 'TIMEOUT', cause });

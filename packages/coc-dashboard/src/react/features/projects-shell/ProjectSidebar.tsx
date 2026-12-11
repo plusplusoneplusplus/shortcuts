@@ -1,6 +1,6 @@
 /**
  * ProjectSidebar — the Projects shell's left column, laid out like the Claude
- * app: New, Search, Projects, Artifacts and Inbox at the top, then Pinned
+ * app: New, Search, Projects, Artifacts, Scheduled and Inbox at the top, then Pinned
  * projects and chats, the projects (repo groups) per server, then Recents (global chats, which belong to no project),
  * and a collapsed Repos section that keeps single repos and their chats
  * reachable.
@@ -15,6 +15,8 @@ import {
     INBOX_HASH,
     NEW_GLOBAL_CHAT_HASH,
     PROJECTS_HASH,
+    SCHEDULED_HASH,
+    SEARCH_HASH,
     chatHash,
     pinKey,
     projectHash,
@@ -42,8 +44,6 @@ export interface ProjectSidebarProps {
     pinned: string[];
     onTogglePin: (key: string) => void;
     onNewProject: () => void;
-    /** Opens the Ctrl/Cmd+K switcher; omitted when that flag is off. */
-    onOpenSearch?: () => void;
     onOpenSettings: () => void;
     onClassicLook: () => void;
     /** Overrides the column width (the phone drawer passes its own). */
@@ -54,12 +54,13 @@ const ROW = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 [@media(poi
 const ACTIVE = 'bg-[#e4e4e4] dark:bg-[#37373d] font-semibold';
 const HEADING = 'flex w-full items-center gap-1 px-2 pb-1 pt-3 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]';
 
-function Icon({ name }: { name: 'new' | 'search' | 'projects' | 'artifacts' | 'inbox' | 'group' | 'repo' | 'chat' }) {
+function Icon({ name }: { name: 'new' | 'search' | 'projects' | 'artifacts' | 'scheduled' | 'inbox' | 'group' | 'repo' | 'chat' }) {
     const paths: Record<typeof name, JSX.Element> = {
         new: <path d="M8 3v10M3 8h10" />,
         search: <><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></>,
         projects: <><rect x="2" y="3" width="12" height="3" rx="1" /><rect x="2.5" y="6" width="11" height="7" rx="1" /></>,
         artifacts: <><path d="M4 2h5.5L12 4.5V14H4z" /><path d="M9.5 2v2.5H12M6 8h4M6 10.5h4" /></>,
+        scheduled: <><circle cx="8" cy="8" r="5.75" /><path d="M8 4.75V8l2.25 1.5" /></>,
         chat: <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />,
         inbox: <><path d="M2 9.5 3.8 3.5h8.4L14 9.5V13H2z" /><path d="M2 9.5h3.5l1 1.5h3l1-1.5H14" /></>,
         group: <><rect x="1.5" y="3" width="13" height="10" rx="1.5" /><path d="M1.5 6h13" /></>,
@@ -98,7 +99,7 @@ function readReposOpen(): boolean {
 
 export function ProjectSidebar({
     projectSections, repos, recents, route, activeSelectionId, inboxCount, pinned, onTogglePin,
-    onNewProject, onOpenSearch, onOpenSettings, onClassicLook, className,
+    onNewProject, onOpenSettings, onClassicLook, className,
 }: ProjectSidebarProps) {
     const [reposOpen, setReposOpen] = useState(readReposOpen);
     const [recentsOpen, setRecentsOpen] = useState(true);
@@ -125,17 +126,17 @@ export function ProjectSidebar({
                 <a href={NEW_GLOBAL_CHAT_HASH} data-testid="projects-new-chat" className={cn(ROW, newGlobal && ACTIVE)}>
                     <Icon name="new" /><span>New chat</span>
                 </a>
-                {onOpenSearch && (
-                    <button type="button" onClick={onOpenSearch} data-testid="projects-search" className={ROW}>
-                        <Icon name="search" /><span className="flex-1">Search</span>
-                        <kbd className="text-[11px] font-normal text-[#8a8a8a]">Ctrl K</kbd>
-                    </button>
-                )}
+                <a href={SEARCH_HASH} data-testid="projects-search" className={cn(ROW, route.kind === 'search' && ACTIVE)}>
+                    <Icon name="search" /><span>Search</span>
+                </a>
                 <a href={PROJECTS_HASH} data-testid="projects-all" className={cn(ROW, route.kind === 'projects' && ACTIVE)}>
                     <Icon name="projects" /><span>Projects</span>
                 </a>
                 <a href={ARTIFACTS_HASH} data-testid="projects-artifacts" className={cn(ROW, route.kind === 'artifacts' && ACTIVE)}>
                     <Icon name="artifacts" /><span>Artifacts</span>
+                </a>
+                <a href={SCHEDULED_HASH} data-testid="projects-scheduled" className={cn(ROW, route.kind === 'scheduled' && ACTIVE)}>
+                    <Icon name="scheduled" /><span>Scheduled</span>
                 </a>
                 <a href={INBOX_HASH} data-testid="projects-inbox" className={cn(ROW, route.kind === 'inbox' && ACTIVE)}>
                     <Icon name="inbox" /><span className="flex-1">Inbox</span>

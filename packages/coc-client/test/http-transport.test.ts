@@ -433,3 +433,81 @@ describe('HTTP transport timeout and abort composition', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe('HTTP transport same-task read sharing', () => {
+  it('shares identical GETs issued together and gives each caller its own copy', async () => {
+    const fetch = vi.fn(async () => jsonResponse({ items: [1] }));
+    const transport = createTransport({ baseUrl: 'http://coc.test', fetch, shareSameTaskReads: true });
+    const [a, b] = await Promise.all([
+      transport.request<{ items: number[] }>('/workspaces/ws/crons'),
+      transport.request<{ items: number[] }>('/workspaces/ws/crons'),
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(a).toEqual({ items: [1] });
+    expect(b).toEqual(a);
+    expect(b).not.toBe(a);
+  });
+
+  it('sends a fresh read once the issuing run has ended', async () => {
+    const fetch = vi.fn(async () => jsonResponse({ ok: true }));
+    const transport = createTransport({ baseUrl: 'http://coc.test', fetch, shareSameTaskReads: true });
+    const first = transport.request('/agent-providers');
+    await Promise.resolve();
+    const second = transport.request('/agent-providers');
+    await Promise.all([first, second]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('never shares mutations, reads with a caller signal, or different queries', async () => {
+    const fetch = vi.fn(async () => jsonResponse({ ok: true }));
+    const transport = createTransport({ baseUrl: 'http://coc.test', fetch, shareSameTaskReads: true });
+    const signal = new AbortController().signal;
+    await Promise.all([
+      transport.request('/x', { method: 'POST' }),
+      transport.request('/x', { method: 'POST' }),
+      transport.request('/y', { signal }),
+      transport.request('/y', { signal }),
+      transport.request('/z', { query: { a: '1' } }),
+      transport.request('/z', { query: { a: '2' } }),
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(6);
+  });
+
+  it('passes a shared failure to every caller and keeps null-body statuses', async () => {
+    const failing = vi.fn(async () => jsonResponse({ error: 'nope' }, { status: 500 }));
+    const transport = createTransport({ baseUrl: 'http://coc.test', fetch: failing, shareSameTaskReads: true });
+    const results = await Promise.allSettled([transport.request('/boom'), transport.request('/boom')]);
+    expect(failing).toHaveBeenCalledTimes(1);
+    expect(results.map(r => r.status)).toEqual(['rejected', 'rejected']);
+    expect((results[1] as PromiseRejectedResult).reason).toBeInstanceOf(CocApiError);
+
+    const empty = vi.fn(async () => new Response(null, { status: 204 }));
+    const emptyTransport = createTransport({ baseUrl: 'http://coc.test', fetch: empty, shareSameTaskReads: true });
+    await expect(Promise.all([emptyTransport.request('/none'), emptyTransport.request('/none')])).resolves.toEqual([undefined, undefined]);
+    expect(empty).toHaveBeenCalledTimes(1);
+  });
+
+  it('is off unless the client opts in', async () => {
+    const fetch = vi.fn(async () => jsonResponse({ items: [] }));
+    const transport = createTransport({ baseUrl: 'http://coc.test', fetch });
+    await Promise.all([transport.request('/workspaces/ws/crons'), transport.request('/workspaces/ws/crons')]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('HTTP transport read priority', () => {
+  it('applies the client read priority to GETs only, and lets a request override it', async () => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse({}));
+    const transport = createTransport({ baseUrl: 'http://coc.test', fetch, defaultReadPriority: 'low' });
+    await transport.request('/a');
+    await transport.request('/b', { priority: 'high' });
+    await transport.request('/c', { method: 'POST', body: {} });
+    expect(fetch.mock.calls.map(([, init]) => (init as RequestInit & { priority?: string }).priority)).toEqual(['low', 'high', undefined]);
+  });
+
+  it('sends no priority when none is configured', async () => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse({}));
+    await createTransport({ baseUrl: 'http://coc.test', fetch }).request('/a');
+    expect(fetch.mock.calls[0][1]).not.toHaveProperty('priority');
+  });
+});
