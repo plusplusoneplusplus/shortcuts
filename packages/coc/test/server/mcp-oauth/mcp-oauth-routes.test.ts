@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { McpOauthManager } from '../../../src/server/mcp-oauth/mcp-oauth-manager';
+import { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
 import { registerMcpOauthRoutes } from '../../../src/server/mcp-oauth/mcp-oauth-routes';
 import type { Route } from '../../../src/server/types';
 

@@ -41,6 +41,7 @@ COPY packages/coc-desktop/package.json     packages/coc-desktop/
 COPY packages/devtunnel/package.json       packages/devtunnel/
 COPY packages/coccontainer/package.json    packages/coccontainer/
 COPY packages/coc-connector/package.json   packages/coc-connector/
+COPY packages/coc-mcp-oauth/package.json   packages/coc-mcp-oauth/
 COPY packages/coc-native/package.json      packages/coc-native/
 COPY packages/tiptap-kit/package.json      packages/tiptap-kit/
 COPY packages/tiptap-react/package.json    packages/tiptap-react/
@@ -85,6 +86,7 @@ COPY packages/coc-desktop/package.json     packages/coc-desktop/
 COPY packages/devtunnel/package.json       packages/devtunnel/
 COPY packages/coccontainer/package.json    packages/coccontainer/
 COPY packages/coc-connector/package.json   packages/coc-connector/
+COPY packages/coc-mcp-oauth/package.json   packages/coc-mcp-oauth/
 COPY packages/coc-native/package.json      packages/coc-native/
 COPY packages/tiptap-kit/package.json      packages/tiptap-kit/
 COPY packages/tiptap-react/package.json    packages/tiptap-react/

@@ -16,7 +16,7 @@ import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '../../../src/se
 import { getRepoDataPath } from '../../../src/server/paths';
 import { ensureDocumentsTable } from '../../../src/server/storage/document-collection';
 import { McpClient, GraphClient, TeamsBot, TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
-import { McpOauthManager } from '../../../src/server/mcp-oauth/mcp-oauth-manager';
+import { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from '../../../src/server/messaging/teams-answer-relay';
 import { getTeamsOAuthCredential, getTeamsMessagingCredential } from '../../../src/server/messaging/teams-native-auth';
 

@@ -85,7 +85,7 @@ Ledger behavior, jobs, categories, dependencies, Refrains, Coda, and Overtures l
 
 - Every hosted chat publishes its owner, process and Sentinel bit into `chatAutomationChats` keyed by `(panel scope, chat id)`.
 - The panel layers one unstored `coc://automation` tab into that chat's view (`withChatAutomationTab`). It cannot be closed or moved, and it never decides whether the dock opens or collapses.
-- `useChatAutomation` reads the chat's crons, its non-bound `ci-failure` triggers and, in a Sentinel chat, its To-do rules from the owning server. It refreshes on that server's cron, trigger and ledger events plus a 30s poll. The label counts active and paused rows. Rows offer Pause/Resume and Delete; Sentinel rules also open their To-do item.
+- `useChatAutomation` reads the chat's crons, its non-bound `ci-failure` triggers, its pending usage-limit auto-retry (`metadata.usageLimitRetry` from a conversation-free process read, only while crons are enabled) and, in a Sentinel chat, its To-do rules from the owning server. It refreshes on that server's cron, wakeup, trigger and ledger events plus a 30s poll. The label counts active and paused rows. Rows offer Pause/Resume and Delete; the auto-retry row offers Retry now and Delete (cancel) instead of Pause; Sentinel rules also open their To-do item.
 - The header cron badge stays only for chats with no panel host.
 
 ## Tests

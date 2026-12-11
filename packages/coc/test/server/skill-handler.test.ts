@@ -360,8 +360,8 @@ describe('registerSkillRoutes', () => {
         expect(skill.version).toBe('1.2.0');
         expect(skill.variables).toEqual(['input', 'context']);
         expect(skill.output).toEqual(['result', 'summary']);
-        expect(skill.promptBody).toContain('# Test Skill');
-        expect(skill.promptBody).toContain('Do the thing.');
+        // The list carries frontmatter only; the body comes from the detail route.
+        expect(skill).not.toHaveProperty('promptBody');
         expect(skill.references).toEqual(['ref1.prompt.md', 'ref2.prompt.md']);
         expect(skill.scripts).toEqual(['helper.py']);
     });
@@ -380,7 +380,20 @@ describe('registerSkillRoutes', () => {
         expect(skill.name).toBe('bare-skill');
         expect(skill.references).toEqual([]);
         expect(skill.scripts).toEqual([]);
-        expect(skill.promptBody).toContain('Bare Skill');
+        expect(skill).not.toHaveProperty('promptBody');
+
+        const detail = await dispatchRoute(routes, 'GET', `/api/workspaces/${workspaceId}/skills/bare-skill`);
+        expect(detail.body.skill.promptBody).toContain('Bare Skill');
+    });
+
+    it('GET /api/workspaces/:id/skills leaves the body out of cached lists too', async () => {
+        const skillDir = path.join(workspaceDir, '.github', 'skills', 'cached-skill');
+        fs.mkdirSync(skillDir, { recursive: true });
+        fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '---\ndescription: Cached\n---\n# Body text');
+        await dispatchRoute(routes, 'GET', `/api/workspaces/${workspaceId}/skills`);
+        const { body } = await dispatchRoute(routes, 'GET', `/api/workspaces/${workspaceId}/skills`);
+        expect(body.skills[0]).toMatchObject({ name: 'cached-skill', description: 'Cached' });
+        expect(body.skills[0]).not.toHaveProperty('promptBody');
     });
 
     // -----------------------------------------------------------------------

@@ -152,6 +152,9 @@ describe('registerGlobalSkillRoutes', () => {
             expect(body.skills[0].name).toBe('my-global-skill');
             expect(body.skills[0].description).toBe('A test skill');
             expect(body.skills[0].version).toBe('1.0');
+            expect(body.skills[0]).not.toHaveProperty('promptBody');
+            const detail = await dispatchRoute(routes, 'GET', '/api/skills/my-global-skill');
+            expect(detail.body.skill.promptBody).toContain('Hello');
         });
 
         it('sorts skills by usage when preferences exist', async () => {
@@ -640,6 +643,10 @@ describe('registerGlobalSkillRoutes', () => {
             expect(body.repo[0].name).toBe('repo-skill');
             expect(body.repo[0].source).toBe('repo');
             expect(body.merged).toHaveLength(2);
+            // Names and frontmatter only: the `/` menu does not need SKILL.md bodies.
+            for (const skill of [...body.global, ...body.repo, ...body.merged]) {
+                expect(skill).not.toHaveProperty('promptBody');
+            }
         });
 
         it('repo skill overrides global skill with same name', async () => {

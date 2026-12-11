@@ -275,6 +275,15 @@ function buildSkillFromDir(skillDir: string, skillName: string): SkillInfo {
     return skill;
 }
 
+/**
+ * List responses carry each skill's frontmatter, name and file lists only.
+ * The SKILL.md body is fetched on demand from the detail route, so a chat pane
+ * listing skills for its `/` menu does not download every skill's full text.
+ */
+export function toSkillSummaries<T extends { promptBody?: string }>(skills: T[]): Omit<T, 'promptBody'>[] {
+    return skills.map(({ promptBody: _body, ...summary }) => summary);
+}
+
 export function listInstalledSkills(installPath: string): SkillInfo[] {
     if (!fs.existsSync(installPath)) {
         return [];
@@ -592,7 +601,7 @@ export function registerSkillRoutes(
             if (cached) {
                 // Cache hit: serve immediately, trigger async background refresh if stale
                 const skills = await filterVisibleSkillsForWorkspace(cached.skills, ws, dataDir);
-                sendJSON(res, 200, { skills });
+                sendJSON(res, 200, { skills: toSkillSummaries(skills) });
                 const stale = Date.now() - cached.lastUpdated > SKILL_CACHE_TTL_MS;
                 if (stale && !cached.refreshing) {
                     cached.refreshing = true;
@@ -607,7 +616,7 @@ export function registerSkillRoutes(
             const rawSkills = await loadSkillsForWorkspace(ws, dataDir, store, folderOptions);
             skillCache.set(wsId, { skills: rawSkills, refreshing: false, lastUpdated: Date.now() });
             const skills = await filterVisibleSkillsForWorkspace(rawSkills, ws, dataDir);
-            sendJSON(res, 200, { skills });
+            sendJSON(res, 200, { skills: toSkillSummaries(skills) });
         },
     });
 

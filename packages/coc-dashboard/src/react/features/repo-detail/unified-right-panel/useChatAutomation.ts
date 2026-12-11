@@ -7,7 +7,8 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { CocClient, CronEntry, Trigger } from '@plusplusoneplusplus/coc-client';
+import type { CocClient, CronEntry, Trigger, UsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
+import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { isCronEnabled } from '../../../utils/config';
 import {
@@ -45,7 +46,8 @@ function errorMessage(error: unknown, fallback: string): string {
 export function isChatAutomationEvent(message: unknown, owner: Pick<ChatAutomationOwner, 'ownerWorkspaceId' | 'processId'>): boolean {
     const event = message as { type?: unknown; workspaceId?: unknown; processId?: unknown; cron?: { processId?: unknown }; trigger?: { processId?: unknown } } | null;
     if (typeof event?.type !== 'string') return false;
-    if (!event.type.startsWith('cron') && !event.type.startsWith('trigger') && event.type !== 'sentinel-todos-changed') return false;
+    if (!event.type.startsWith('cron') && !event.type.startsWith('trigger') && !event.type.startsWith('wakeup')
+        && event.type !== 'sentinel-todos-changed') return false;
     if (typeof event.workspaceId === 'string' && event.workspaceId !== owner.ownerWorkspaceId) return false;
     const processId = event.processId ?? event.cron?.processId ?? event.trigger?.processId;
     return typeof processId !== 'string' || processId === owner.processId;
@@ -67,6 +69,7 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
     const [crons, setCrons] = useState<CronEntry[]>([]);
     const [triggers, setTriggers] = useState<Trigger[]>([]);
     const [sentinelRules, setSentinelRules] = useState<Trigger[]>([]);
+    const [usageLimitRetry, setUsageLimitRetry] = useState<UsageLimitRetryState | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const sequence = useRef(0);
@@ -77,17 +80,22 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
         const failures: string[] = [];
         const read = <T,>(promise: Promise<T>, fallback: T, label: string): Promise<T> =>
             promise.catch(failure => { failures.push(errorMessage(failure, `Could not read ${label}.`)); return fallback; });
-        const [nextCrons, nextTriggers, nextRules] = await Promise.all([
+        const [nextCrons, nextTriggers, nextRules, nextProcess] = await Promise.all([
             isCronEnabled() ? read(client.crons.list(ownerWorkspaceId), null as CronEntry[] | null, 'schedules') : Promise.resolve([] as CronEntry[]),
             read(client.triggers.list(ownerWorkspaceId), null as Trigger[] | null, 'PR watches'),
             sentinel ? read(client.triggers.listSentinelTodo(ownerWorkspaceId, processId), null as Trigger[] | null, 'Sentinel rules')
                 : Promise.resolve([] as Trigger[]),
+            // A usage-limit auto-retry lives on the chat's metadata (and needs wakeups).
+            isCronEnabled()
+                ? Promise.resolve().then(() => client.processes.get(processId, { workspace: ownerWorkspaceId, exclude: 'conversation' })).catch(() => null)
+                : Promise.resolve(null),
         ]);
         if (seq !== sequence.current) return;
         // A failed source keeps its last good rows rather than looking empty.
         if (nextCrons) setCrons(nextCrons);
         if (nextTriggers) setTriggers(nextTriggers);
         if (nextRules) setSentinelRules(nextRules);
+        if (nextProcess) setUsageLimitRetry(readUsageLimitRetryState(nextProcess.process?.metadata as Record<string, unknown> | undefined) ?? null);
         setError(failures.length > 0 ? failures[0] : null);
         setLoading(false);
     }, [client, ownerWorkspaceId, processId, sentinel]);
@@ -97,6 +105,7 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
         setCrons([]);
         setTriggers([]);
         setSentinelRules([]);
+        setUsageLimitRetry(null);
         setError(null);
         if (client === null || ownerWorkspaceId === null || processId === null) {
             setLoading(false);
@@ -113,8 +122,8 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
         return () => { sequence.current++; connection.close(); clearInterval(timer); };
     }, [client, load, ownerWorkspaceId, processId]);
 
-    const groups = useMemo(() => owner === null ? [] : buildChatAutomation({ owner, crons, triggers, sentinelRules }),
-        [owner, crons, triggers, sentinelRules]);
+    const groups = useMemo(() => owner === null ? [] : buildChatAutomation({ owner, crons, triggers, sentinelRules, usageLimitRetry }),
+        [owner, crons, triggers, sentinelRules, usageLimitRetry]);
     const summary = useMemo(() => groups.length === 0 ? EMPTY_SUMMARY : summarizeChatAutomation(groups), [groups]);
 
     const act = useCallback(async (item: ChatAutomationItem, action: 'pause' | 'resume' | 'remove') => {
@@ -144,6 +153,12 @@ async function runAction(
     item: ChatAutomationItem,
     action: 'pause' | 'resume' | 'remove',
 ): Promise<void> {
+    if (item.source === 'usage-limit-retry') {
+        // "Resume" on a waiting retry means retry now; it has no pause.
+        if (action === 'remove') await client.processes.cancelUsageLimitRetry(processId);
+        else if (action === 'resume') await client.processes.retryUsageLimitNow(processId);
+        return;
+    }
     if (item.source === 'cron') {
         const id = item.cron.id;
         if (action === 'pause') await client.crons.pause(workspaceId, id);

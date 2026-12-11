@@ -109,13 +109,15 @@ describe('useWorkspaceSkillsController', () => {
         expect(result.current.detailLoading).toBe(false);
     });
 
-    it('routes managed-global detail correctly and uses listed detail for read-only sources', async () => {
+    it('routes managed-global detail correctly and loads every other source body on demand', async () => {
         const client = createClient();
         client.skills.listWorkspace.mockResolvedValue([
             { name: 'global', source: 'global' },
-            { name: 'shared', source: 'linked-repo', promptBody: 'Shared body' },
+            { name: 'shared', source: 'linked-repo' },
+            { name: 'folder', source: 'extra-folder' },
         ]);
         client.skills.detailGlobal.mockResolvedValue({ skill: { name: 'global', source: 'global', promptBody: 'Global body' } });
+        client.skills.detailWorkspace.mockImplementation(async (_ws: string, name: string) => ({ skill: { name, promptBody: `${name} body` } }));
         const { result } = renderHook(() => useWorkspaceSkillsController({
             workspaceId: 'ws-a',
             resolveClient: () => client as any,
@@ -127,9 +129,13 @@ describe('useWorkspaceSkillsController', () => {
         expect(client.skills.detailWorkspace).not.toHaveBeenCalled();
         expect(result.current.skillDetail?.promptBody).toBe('Global body');
 
+        // Lists carry no SKILL.md bodies, so read-only sources load theirs too.
         await act(async () => { await result.current.expandSkill('shared'); });
-        expect(client.skills.detailWorkspace).not.toHaveBeenCalled();
-        expect(result.current.skillDetail?.promptBody).toBe('Shared body');
+        expect(client.skills.detailWorkspace).toHaveBeenLastCalledWith('ws-a', 'shared');
+        expect(result.current.skillDetail?.promptBody).toBe('shared body');
+        await act(async () => { await result.current.expandSkill('folder'); });
+        expect(client.skills.detailWorkspace).toHaveBeenLastCalledWith('ws-a', 'folder');
+        expect(result.current.skillDetail?.promptBody).toBe('folder body');
     });
 
     it('rolls an optimistic toggle back and reports the mutation error', async () => {
