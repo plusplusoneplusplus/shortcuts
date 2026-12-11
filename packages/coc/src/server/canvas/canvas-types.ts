@@ -13,6 +13,17 @@ export type CanvasType = 'markdown' | 'code' | 'excalidraw' | 'kusto' | 'copilot
 
 export const CANVAS_TYPES: readonly CanvasType[] = ['markdown', 'code', 'excalidraw', 'kusto', 'copilot-extension'];
 
+/**
+ * Static types: their content renders the same every time and runs no code,
+ * so they are Artifacts and are stored under `artifacts/`. The rest (Kusto,
+ * extension runtimes) stay Canvas records under `canvases/`.
+ */
+export const ARTIFACT_CANVAS_TYPES: readonly CanvasType[] = ['markdown', 'code', 'excalidraw'];
+
+export function isArtifactCanvasType(type: unknown): boolean {
+    return ARTIFACT_CANVAS_TYPES.includes(type as CanvasType);
+}
+
 export interface CanvasDescriptor {
     id: string;
     workspaceId: string;

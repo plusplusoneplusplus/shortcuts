@@ -25,7 +25,8 @@ export type CanvasArtifactRole =
     | 'comments'
     | 'retirement'
     | 'listing'
-    | 'temp-cleanup';
+    | 'temp-cleanup'
+    | 'artifact-move';
 
 export interface CanvasCorruptionReport {
     workspaceId: string;

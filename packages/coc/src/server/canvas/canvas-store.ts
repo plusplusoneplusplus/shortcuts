@@ -2,11 +2,12 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import { reportCanvasCorruption, isAbsentError } from './canvas-diagnostics';
 import { removeManagedPath, assertManagedPath } from '../canvas-extensions/generated-packages';
-import { CanvasLayout } from './canvas-layout';
+import { CanvasLayout, ARTIFACTS_DIR_NAME } from './canvas-layout';
 import { CanvasWriteQueue } from './canvas-write-queue';
-import { CanvasRecordRepository } from './canvas-record-repository';
+import { CanvasRecordRepository, compareNewestFirst } from './canvas-record-repository';
 import { CanvasCommentRepository } from './canvas-comment-repository';
 import {
+    isArtifactCanvasType,
     isValidCanvasId,
     normalizeCanvasLanguage,
     generateCanvasId,
@@ -26,6 +27,8 @@ import {
 } from './canvas-types';
 
 export {
+    ARTIFACT_CANVAS_TYPES,
+    isArtifactCanvasType,
     CANVAS_TYPES,
     MAX_CANVAS_VERSIONS,
     normalizeCanvasLanguage,
@@ -52,6 +55,25 @@ export { hasEncodedPathEscape, isSafeCanvasFilePath } from './canvas-file-sandbo
 // Store
 // ============================================================================
 
+/** One storage root and the repositories that read and write it. */
+interface Shelf {
+    layout: CanvasLayout;
+    records: CanvasRecordRepository;
+    comments: CanvasCommentRepository;
+}
+
+function createShelf(layout: CanvasLayout): Shelf {
+    return { layout, records: new CanvasRecordRepository(layout), comments: new CanvasCommentRepository(layout) };
+}
+
+/**
+ * Every canvas record, wherever it is stored. Static types (see
+ * `ARTIFACT_CANVAS_TYPES`) are Artifacts and live under `artifacts/`; Kusto and
+ * extension records stay under `canvases/`. Callers address a record by id
+ * alone: the store finds its root, and moves a static record it still finds
+ * under `canvases/` (written before the split) into `artifacts/` the first
+ * time it sees it, keeping its id, versions and comments.
+ */
 export class CanvasStore {
     /**
      * Monotonic counter assigned to each create/update as `CanvasDescriptor.seq`.
@@ -63,20 +85,49 @@ export class CanvasStore {
      */
     private seqCounter = 0;
 
-    private readonly layout: CanvasLayout;
+    private readonly runtime: Shelf;
+    private readonly artifacts: Shelf;
     private readonly queue: CanvasWriteQueue;
-    private readonly records: CanvasRecordRepository;
-    private readonly comments: CanvasCommentRepository;
 
     constructor(dataDir: string) {
-        this.layout = new CanvasLayout(dataDir);
-        this.queue = new CanvasWriteQueue(workspaceId => this.layout.locksDir(workspaceId));
-        this.records = new CanvasRecordRepository(this.layout);
-        this.comments = new CanvasCommentRepository(this.layout);
+        this.runtime = createShelf(new CanvasLayout(dataDir));
+        this.artifacts = createShelf(new CanvasLayout(dataDir, ARTIFACTS_DIR_NAME));
+        this.queue = new CanvasWriteQueue(workspaceId => this.runtime.layout.locksDir(workspaceId));
     }
 
     private nextSeq(): number {
         return ++this.seqCounter;
+    }
+
+    /** The root an existing record lives in; `canvases/` when neither holds it. */
+    private shelfOf(workspaceId: string, canvasId: string): Shelf {
+        this.moveLegacyArtifact(workspaceId, canvasId);
+        return isValidCanvasId(canvasId) && fs.existsSync(this.artifacts.layout.descriptorPath(workspaceId, canvasId))
+            ? this.artifacts
+            : this.runtime;
+    }
+
+    /**
+     * Move a static record written under `canvases/` before the split into
+     * `artifacts/`. Idempotent and best-effort: a failed or blocked move leaves
+     * the record readable where it is and is retried on the next access.
+     */
+    private moveLegacyArtifact(workspaceId: string, canvasId: string): void {
+        if (!isValidCanvasId(canvasId)) return;
+        const legacyDescriptor = this.runtime.layout.descriptorPath(workspaceId, canvasId);
+        if (!fs.existsSync(legacyDescriptor)) return;
+        this.queue.runExclusive(workspaceId, canvasId, () => {
+            try {
+                const type = JSON.parse(fs.readFileSync(legacyDescriptor, 'utf8'))?.type;
+                if (!isArtifactCanvasType(type)) return;
+                const target = this.artifacts.layout.canvasDir(workspaceId, canvasId);
+                if (fs.existsSync(target)) throw new Error('An artifact with this id already exists');
+                fs.mkdirSync(this.artifacts.layout.workspaceRoot(workspaceId), { recursive: true });
+                fs.renameSync(this.runtime.layout.canvasDir(workspaceId, canvasId), target);
+            } catch (error) {
+                reportCanvasCorruption({ workspaceId, canvasId, role: 'artifact-move', error });
+            }
+        });
     }
 
     createCanvas(input: CreateCanvasInput): CanvasRecord {
@@ -105,8 +156,9 @@ export class CanvasStore {
             content: input.content,
         };
         this.queue.runExclusive(record.workspaceId, record.id, () => {
-            if (this.records.readDescriptor(record.workspaceId, record.id)) throw new Error('Canvas already exists');
-            this.records.commit(record);
+            if (this.runtime.records.readDescriptor(record.workspaceId, record.id)
+                || this.artifacts.records.readDescriptor(record.workspaceId, record.id)) throw new Error('Canvas already exists');
+            (isArtifactCanvasType(type) ? this.artifacts : this.runtime).records.commit(record);
         });
         return record;
     }
@@ -116,10 +168,11 @@ export class CanvasStore {
         if (!isValidCanvasId(canvasId)) return;
         this.queue.runExclusive(workspaceId, canvasId, () => {
             try {
-                assertManagedPath(this.layout.dataDir, this.layout.descriptorPath(workspaceId, canvasId));
-                const descriptor = JSON.parse(fs.readFileSync(this.layout.descriptorPath(workspaceId, canvasId), 'utf8'));
+                const { layout } = this.runtime;
+                assertManagedPath(layout.dataDir, layout.descriptorPath(workspaceId, canvasId));
+                const descriptor = JSON.parse(fs.readFileSync(layout.descriptorPath(workspaceId, canvasId), 'utf8'));
                 if (descriptor?.type === 'extension') {
-                    removeManagedPath(this.layout.dataDir, this.layout.canvasDir(workspaceId, canvasId));
+                    removeManagedPath(layout.dataDir, layout.canvasDir(workspaceId, canvasId));
                 }
             } catch (error) {
                 if (!isAbsentError(error)) reportCanvasCorruption({ workspaceId, canvasId, role: 'retirement', error });
@@ -129,22 +182,34 @@ export class CanvasStore {
 
     getCanvas(workspaceId: string, canvasId: string): CanvasRecord | null {
         this.retireUnsupportedCanvas(workspaceId, canvasId);
-        return this.records.readRecord(workspaceId, canvasId);
+        return this.shelfOf(workspaceId, canvasId).records.readRecord(workspaceId, canvasId);
     }
 
-    /** List canvas descriptors (no content), newest first. */
+    /** List canvas and artifact descriptors (no content), newest first. */
     listCanvases(workspaceId: string, filter?: { processId?: string }): CanvasDescriptor[] {
         try {
-            for (const id of fs.readdirSync(this.layout.workspaceRoot(workspaceId))) this.retireUnsupportedCanvas(workspaceId, id);
+            for (const id of fs.readdirSync(this.runtime.layout.workspaceRoot(workspaceId))) {
+                this.retireUnsupportedCanvas(workspaceId, id);
+                this.moveLegacyArtifact(workspaceId, id);
+            }
         } catch (error) { if (!isAbsentError(error)) reportCanvasCorruption({ workspaceId, role: 'listing', error }); }
-        return this.records.listDescriptors(workspaceId, filter);
+        return [
+            ...this.runtime.records.listDescriptors(workspaceId, filter),
+            ...this.artifacts.records.listDescriptors(workspaceId, filter),
+        ].sort(compareNewestFirst);
+    }
+
+    /** List artifact descriptors only (static types), newest first. */
+    listArtifacts(workspaceId: string, filter?: { processId?: string }): CanvasDescriptor[] {
+        return this.listCanvases(workspaceId, filter).filter(descriptor => isArtifactCanvasType(descriptor.type));
     }
 
     /** Internal lifecycle removal, including all versions, comments and files. */
     deleteCanvas(workspaceId: string, canvasId: string): void {
         if (!isValidCanvasId(canvasId)) throw new Error('Invalid canvas ID');
+        const { layout } = this.shelfOf(workspaceId, canvasId);
         this.queue.runExclusive(workspaceId, canvasId, () => {
-            removeManagedPath(this.layout.dataDir, this.layout.canvasDir(workspaceId, canvasId));
+            removeManagedPath(layout.dataDir, layout.canvasDir(workspaceId, canvasId));
         });
     }
 
@@ -159,8 +224,9 @@ export class CanvasStore {
      */
     updateCanvas(workspaceId: string, canvasId: string, input: UpdateCanvasInput): CanvasUpdateResult {
         if (!isValidCanvasId(canvasId)) return { ok: false, reason: 'not-found' };
+        const { records } = this.shelfOf(workspaceId, canvasId);
         return this.queue.runExclusive(workspaceId, canvasId, (): CanvasUpdateResult => {
-            const existing = this.records.readRecord(workspaceId, canvasId);
+            const existing = records.readRecord(workspaceId, canvasId);
             if (!existing) {
                 return { ok: false, reason: 'not-found' };
             }
@@ -199,7 +265,7 @@ export class CanvasStore {
                 seq: this.nextSeq(),
                 lastEditor: input.editor,
             };
-            this.records.commit(updated);
+            records.commit(updated);
             return { ok: true, canvas: updated };
         });
     }
@@ -211,13 +277,13 @@ export class CanvasStore {
     /** List version snapshot metadata (no content), newest first. */
     listVersions(workspaceId: string, canvasId: string): CanvasVersionMeta[] {
         if (this.getCanvas(workspaceId, canvasId)?.type === 'copilot-extension') return [];
-        return this.records.listVersions(workspaceId, canvasId);
+        return this.shelfOf(workspaceId, canvasId).records.listVersions(workspaceId, canvasId);
     }
 
     /** Read one full version snapshot, or null when it does not exist. */
     getVersion(workspaceId: string, canvasId: string, revision: number): CanvasVersion | null {
         if (this.getCanvas(workspaceId, canvasId)?.type === 'copilot-extension') return null;
-        return this.records.getVersion(workspaceId, canvasId, revision);
+        return this.shelfOf(workspaceId, canvasId).records.getVersion(workspaceId, canvasId, revision);
     }
 
     // ------------------------------------------------------------------
@@ -227,14 +293,15 @@ export class CanvasStore {
     // ------------------------------------------------------------------
 
     listComments(workspaceId: string, canvasId: string, filter?: { status?: CanvasCommentStatus }): CanvasComment[] {
-        const comments = this.comments.read(workspaceId, canvasId);
+        const comments = this.shelfOf(workspaceId, canvasId).comments.read(workspaceId, canvasId);
         return filter?.status ? comments.filter(c => c.status === filter.status) : comments;
     }
 
     addComment(workspaceId: string, canvasId: string, input: { anchorText: string; body: string }): CanvasComment | null {
         if (!isValidCanvasId(canvasId)) return null;
+        const shelf = this.shelfOf(workspaceId, canvasId);
         return this.queue.runExclusive(workspaceId, canvasId, () => {
-            if (!this.records.readDescriptor(workspaceId, canvasId)) return null;
+            if (!shelf.records.readDescriptor(workspaceId, canvasId)) return null;
             const now = new Date().toISOString();
             const comment: CanvasComment = {
                 id: crypto.randomBytes(6).toString('hex'),
@@ -244,7 +311,7 @@ export class CanvasStore {
                 createdAt: now,
                 updatedAt: now,
             };
-            return this.comments.mutate(workspaceId, canvasId, existing => ({
+            return shelf.comments.mutate(workspaceId, canvasId, existing => ({
                 comments: [...existing, comment],
                 result: comment,
             }));
@@ -253,8 +320,9 @@ export class CanvasStore {
 
     setCommentStatus(workspaceId: string, canvasId: string, commentId: string, status: CanvasCommentStatus): CanvasComment | null {
         if (!isValidCanvasId(canvasId)) return null;
+        const { comments: repository } = this.shelfOf(workspaceId, canvasId);
         return this.queue.runExclusive(workspaceId, canvasId, () =>
-            this.comments.mutate<CanvasComment | null>(workspaceId, canvasId, existing => {
+            repository.mutate<CanvasComment | null>(workspaceId, canvasId, existing => {
                 const index = existing.findIndex(c => c.id === commentId);
                 if (index === -1) return { comments: null, result: null };
                 const updated: CanvasComment = { ...existing[index], status, updatedAt: new Date().toISOString() };
@@ -267,8 +335,9 @@ export class CanvasStore {
 
     deleteComment(workspaceId: string, canvasId: string, commentId: string): boolean {
         if (!isValidCanvasId(canvasId)) return false;
+        const { comments: repository } = this.shelfOf(workspaceId, canvasId);
         return this.queue.runExclusive(workspaceId, canvasId, () =>
-            this.comments.mutate<boolean>(workspaceId, canvasId, existing => {
+            repository.mutate<boolean>(workspaceId, canvasId, existing => {
                 const remaining = existing.filter(c => c.id !== commentId);
                 if (remaining.length === existing.length) return { comments: null, result: false };
                 return { comments: remaining, result: true };
