@@ -83,6 +83,7 @@ describe('MCP Config API endpoints', () => {
 
     const WORKSPACE_ID = 'ws-1';
     const createClient = vi.fn();
+    let ctx: Parameters<typeof registerApiWorkspaceRoutes>[0];
 
     beforeAll(async () => {
         mockStore = createMockProcessStore({
@@ -96,7 +97,8 @@ describe('MCP Config API endpoints', () => {
         });
 
         const routes: Route[] = [];
-        registerApiWorkspaceRoutes({ routes, store: mockStore, createCopilotMcpClient: createClient });
+        ctx = { routes, store: mockStore, createCopilotMcpClient: createClient };
+        registerApiWorkspaceRoutes(ctx);
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -110,6 +112,7 @@ describe('MCP Config API endpoints', () => {
     beforeEach(() => {
         mockLoadDefaultMcpConfig.mockReset();
         createClient.mockReset();
+        readAuth.mockReset();
         readAuth.mockImplementation((_: unknown, type: string) => ({
             status: ['http', 'sse'].includes(type) ? 'unknown' : 'not-required',
         }));
@@ -516,6 +519,47 @@ describe('MCP Config API endpoints', () => {
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/mcp-config`);
             const data = res.json();
             expect(data.availableServers[0]).toMatchObject({ status: 'unknown', authStatus: 'unknown' });
+        });
+
+        it('reads a non-Copilot provider\'s token store by server name and headers', async () => {
+            const headers = { 'X-Repo': 'one' };
+            mockLoadDefaultMcpConfig.mockReturnValue({
+                configPath: '~/.copilot/mcp-config.json',
+                fileExists: true,
+                mcpServers: { myapi: { type: 'http', url: 'https://api.example/mcp', headers } },
+            });
+            (mockStore.getWorkspaces as any).mockResolvedValue([
+                { id: WORKSPACE_ID, name: 'My Project', rootPath: '/projects/my', enabledMcpServers: null },
+            ]);
+            const getAuthInfo = vi.fn().mockReturnValue({ status: 'authenticated', expiresAt: 123 });
+            const saved = { createCopilotMcpClient: ctx.createCopilotMcpClient, mcpTokenStore: ctx.mcpTokenStore };
+            ctx.createCopilotMcpClient = undefined;
+            ctx.mcpTokenStore = { provider: 'claude', location: 'file', getAuthInfo, getAccessToken: vi.fn(), clear: vi.fn() } as any;
+            try {
+                const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/mcp-config`);
+                expect(res.json().availableServers[0]).toMatchObject({ authStatus: 'authenticated' });
+                expect(getAuthInfo).toHaveBeenCalledWith('https://api.example/mcp', 'http', { name: 'myapi', headers });
+                expect(readAuth).not.toHaveBeenCalled();
+            } finally {
+                Object.assign(ctx, saved);
+            }
+        });
+
+        it('reports unknown auth for a non-Copilot provider without a token store', async () => {
+            mockLoadDefaultMcpConfig.mockReturnValue({
+                configPath: '~/.copilot/mcp-config.json',
+                fileExists: true,
+                mcpServers: { myapi: { type: 'http', url: 'https://api.example/mcp' } },
+            });
+            readAuth.mockReturnValue({ status: 'authenticated' });
+            const saved = ctx.createCopilotMcpClient;
+            ctx.createCopilotMcpClient = undefined;
+            try {
+                const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/mcp-config`);
+                expect(res.json().availableServers[0]).toMatchObject({ authStatus: 'unknown' });
+            } finally {
+                ctx.createCopilotMcpClient = saved;
+            }
         });
 
         it('includes status:off for server that is disabled in enabledMcpServers', async () => {

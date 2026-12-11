@@ -170,7 +170,7 @@ import { registerSentinelOvertureRoutes } from '../triggers/sentinel-overture-ro
 import type { SentinelOvertureService } from '../triggers/sentinel-overture-service';
 import type { TriggerStore } from '../triggers/trigger-store';
 import type { TriggerManager, TriggerEventEmit } from '../triggers/trigger-manager';
-import { registerMcpOauthRoutes } from '../mcp-oauth';
+import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, registerMcpOauthRoutes } from '../mcp-oauth';
 import type { McpOauthManager } from '../mcp-oauth';
 import { registerAgentProvidersRoutes } from '../agent-providers/agent-providers-routes';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
@@ -887,7 +887,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             if (!availability.available) throw new Error('Copilot SDK unavailable');
             return resolvedAiService.createClient(cwd);
         } : undefined;
-    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, getSentinelMirror, opts.toolInventoryStore, createCopilotMcpClient);
+    // Claude Code and Codex sign in to MCP servers themselves; read their stores for status.
+    const mcpTokenStore = resolvedAiService instanceof ClaudeSDKService ? createClaudeMcpOAuthStore()
+        : resolvedAiService instanceof CodexSDKService ? createCodexMcpOAuthStore()
+        : undefined;
+    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, getSentinelMirror, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore);
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
     registerRepoRoutes(routes, dataDir, repoTreeService, undefined, () =>

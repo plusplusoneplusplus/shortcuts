@@ -4,6 +4,7 @@
  * so that shared dependencies (store, bridge, WS server) are injected rather than imported.
  */
 
+import type { McpOAuthTokenStore } from '@plusplusoneplusplus/coc-mcp-oauth';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { GitOpsStore } from '@plusplusoneplusplus/forge';
@@ -29,6 +30,11 @@ export interface ApiRouteContext {
     db?: NativeDatabase;
     toolInventoryStore?: Pick<ConversationToolInventoryStore, 'getForProcess'>;
     createCopilotMcpClient?: CreateMcpProbeClient;
+    /**
+     * MCP OAuth token store of the installation's default provider when it is
+     * Claude Code or Codex; the MCP panel reads sign-in status from it.
+     */
+    mcpTokenStore?: McpOAuthTokenStore;
     /**
      * Whether the cron/recurring follow-up subsystem is enabled.
      * Remains startup-captured because cron infrastructure (executor, timers)

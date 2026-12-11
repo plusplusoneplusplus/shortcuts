@@ -28,7 +28,7 @@ export interface McpServerAuthInfo {
     hasRefreshToken?: boolean;
 }
 
-/** Agent runtimes whose MCP OAuth token caches CoC can inspect. */
+/** Agent runtimes whose MCP OAuth token stores CoC can inspect. */
 export type McpOAuthProvider = 'copilot' | 'claude' | 'codex';
 
 /** Counters reported by one maintenance pass over a provider's token cache. */
@@ -54,6 +54,17 @@ export interface MaintenancePassResult {
  * server's credentials to force a fresh sign-in, and optionally keeps the
  * cache healthy (dedup, early refresh). Stores never start a sign-in.
  */
+/**
+ * How the agent runtime identifies an MCP server besides its URL. Claude Code
+ * and Codex key keychain entries by server name and a hash of
+ * `{ type, url, headers }`, so a keychain lookup needs these; file lookups
+ * fall back to matching the stored server URL.
+ */
+export interface McpServerRef {
+    name?: string;
+    headers?: Record<string, string>;
+}
+
 export interface McpOAuthTokenStore {
     readonly provider: McpOAuthProvider;
     /** Where the runtime keeps its tokens (a directory, a file or a keychain service). */
@@ -62,11 +73,11 @@ export interface McpOAuthTokenStore {
      * Auth status for one MCP server. `transport` short-circuits stdio
      * servers to `not-required`; pass `undefined` to force a lookup.
      */
-    getAuthInfo(serverUrl: string | undefined, transport?: string): McpServerAuthInfo;
+    getAuthInfo(serverUrl: string | undefined, transport?: string, server?: McpServerRef): McpServerAuthInfo;
     /** A still-valid access token for the server, never refreshed here. */
-    getAccessToken(serverUrl: string): string | undefined;
+    getAccessToken(serverUrl: string, server?: McpServerRef): string | undefined;
     /** Delete the server's cached credentials. Returns true when anything was removed. */
-    clear(serverUrl: string): boolean;
+    clear(serverUrl: string, server?: McpServerRef): boolean;
     /** Deduplicate entries and refresh tokens near expiry, when the runtime's cache supports it. */
     maintain?(options?: { skipServerUrls?: Iterable<string | undefined> }): Promise<MaintenancePassResult>;
 }
