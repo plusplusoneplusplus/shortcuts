@@ -68,7 +68,7 @@ export function registerGroupFolderRoutes(
 
             const now = new Date().toISOString();
             if (folderId.value === null) {
-                groupFolders.clearFolder(ws.id, type, groupId, now);
+                groupFolders.clearFolder(ws.id, type, groupId);
                 sendJSON(res, 200, { type, groupId, folderId: null });
                 return;
             }

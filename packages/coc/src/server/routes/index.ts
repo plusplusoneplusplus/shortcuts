@@ -1093,7 +1093,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerPinArchiveRoutes(routes, store as any, () => getLiveFeatureFlags().botManagedConversationsEnabled === true);
     registerPinOrderRoutes(routes, store, dataDir);
     const chatFolderStore = taskGroupService.getChatFolderStore();
-    const groupFolderStore = new GroupFolderStore(dataDir);
+    const groupFolderStore = new GroupFolderStore(store.getDatabase(), dataDir);
     registerChatFolderRoutes(routes, store, chatFolderStore, groupFolderStore);
     registerGroupFolderRoutes(routes, store, chatFolderStore, groupFolderStore);
     registerTurnActionRoutes(routes, store as any, getWsServer);
