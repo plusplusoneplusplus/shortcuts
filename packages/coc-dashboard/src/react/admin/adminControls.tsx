@@ -8,6 +8,7 @@
  */
 
 import type { ReactNode } from 'react';
+import { highlightSettingsTerms, matchesSettingsTerms, nodeText, useAdminSettingsSearch } from './adminSettingsSearch';
 
 export function SourceBadge({ source, isDefault }: { source?: string; isDefault?: boolean }) {
     const s = source || 'default';
@@ -27,15 +28,23 @@ export function SourceBadge({ source, isDefault }: { source?: string; isDefault?
 export interface AdminRowProps {
     name: ReactNode;
     hint?: ReactNode;
+    /** Extra search text (config key, group heading, synonyms). Never rendered. */
+    keywords?: string;
     children: ReactNode;
     'data-testid'?: string;
 }
-export function AdminRow({ name, hint, children, 'data-testid': dataTestId }: AdminRowProps) {
+export function AdminRow({ name, hint, keywords, children, 'data-testid': dataTestId }: AdminRowProps) {
+    // In settings search mode a row hides itself unless it matches every term.
+    const { terms, sectionText } = useAdminSettingsSearch();
+    if (terms.length > 0
+        && !matchesSettingsTerms([nodeText(name), nodeText(hint), keywords ?? '', sectionText].join(' '), terms)) {
+        return null;
+    }
     return (
         <div className="ar-row" data-testid={dataTestId}>
             <div className="ar-label-block">
-                <div className="ar-name">{name}</div>
-                {hint && <div className="ar-hint">{hint}</div>}
+                <div className="ar-name">{highlightSettingsTerms(name, terms)}</div>
+                {hint && <div className="ar-hint">{highlightSettingsTerms(hint, terms)}</div>}
             </div>
             <div className="ar-control">{children}</div>
         </div>

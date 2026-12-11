@@ -42,7 +42,7 @@ const SECTION_TABS: SectionTab[] = ['ai', 'chat', 'sentinel', 'appearance', 'edi
 let controller: AdminFeatureSettings;
 
 function Harness({ tabs }: { tabs: SectionTab[] }) {
-    controller = useAdminFeatureSettings({ addToast: vi.fn(), searchActive: false });
+    controller = useAdminFeatureSettings({ addToast: vi.fn() });
     return (
         <>
             {tabs.map(tab => (

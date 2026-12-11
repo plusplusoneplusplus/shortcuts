@@ -1,10 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * Integration tests for the live search/filter input on the AdminPanel
- * "Workspace Features" card. Covers: filtering rows by label+hint, hiding
- * groups that become empty, the zero-match empty-state, the clear button,
- * and the guarantee that the query never leaks into the save payload.
+ * Integration tests for the AdminPanel settings search (sidebar box) and the
+ * registry-driven feature cards it searches. Covers: matching rows from every
+ * section editable in place, term/key/section matching, the empty state,
+ * clearing, keyboard entry, saving from results, and the guarantee that the
+ * query never leaks into the save payload.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
@@ -118,15 +119,8 @@ import { getCocClientFor } from '../../../../src/react/api/cocClient';
 import { resolveFeatureBadge } from '../../../../src/react/admin/FeatureSettingsCard';
 import {
     ADMIN_SETTING_DEFINITIONS,
-    FEATURE_CARD_GROUPS,
-    getFeatureCardSettings,
     getFeatureSettingTab,
 } from '@plusplusoneplusplus/coc-client';
-
-/** Config keys that legitimately appear in the Features save payload. */
-const FEATURE_KEYS = new Set(
-    ADMIN_SETTING_DEFINITIONS.filter(def => def.ui !== undefined && getFeatureSettingTab(def) === 'features').map(def => def.key),
-);
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -166,16 +160,22 @@ function defaultFetchImpl(url: string, opts?: any) {
     return Promise.resolve({ ok: true, json: async () => ({}) });
 }
 
-/**
- * Feature groups where no row's label or hint contains `query`, i.e. the
- * groups the search filter must hide entirely.
- */
-function groupsWithoutMatch(query: string) {
-    const needle = query.toLowerCase();
-    return FEATURE_CARD_GROUPS.filter(group => !getFeatureCardSettings(group.id).some(def => {
-        const ui = def.ui!;
-        return ui.label.toLowerCase().includes(needle) || ui.hint.toLowerCase().includes(needle);
-    }));
+async function search(query: string): Promise<void> {
+    const input = await screen.findByTestId('admin-settings-search-input');
+    // Wait for the config so result rows render (not the loading card).
+    await screen.findByTestId('settings-subtab-ai');
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull());
+    fireEvent.change(input, { target: { value: query } });
+}
+
+function results() {
+    return within(screen.getByTestId('admin-settings-search-results'));
+}
+
+function putPayloads(): Record<string, unknown>[] {
+    return mockFetch.mock.calls
+        .filter(([url, opts]: [string, any]) => opts?.method === 'PUT' && url.includes('/admin/config'))
+        .map(([, opts]: [string, any]) => JSON.parse(opts.body));
 }
 
 async function gotoTeamsPage(): Promise<void> {
@@ -200,13 +200,11 @@ describe('AdminPanel — Workspace Features search', () => {
         cleanup();
     });
 
-    it('renders the search input at the top of the Features card', async () => {
+    it('lists only Features-tab rows on the Features card', async () => {
         render(<AdminPanel />);
         await gotoFeaturesSubTab();
-        await waitFor(() => {
-            expect(screen.getByTestId('feature-search-input')).toBeTruthy();
-            expect(screen.getByTestId('toggle-terminal-enabled')).toBeTruthy();
-        });
+        await waitFor(() => expect(screen.getByTestId('toggle-terminal-enabled')).toBeTruthy());
+        expect(screen.getByTestId('settings-features')).toBeTruthy();
         expect(screen.queryByTestId('toggle-vim-navigation-enabled')).toBeNull();
     });
 
@@ -332,121 +330,6 @@ describe('AdminPanel — Workspace Features search', () => {
         });
     });
 
-    it('(a) filters visible feature rows by label+hint and (b) hides empty groups', async () => {
-        render(<AdminPanel />);
-        await gotoFeaturesSubTab();
-        await waitFor(() => expect(screen.getByTestId('toggle-terminal-enabled')).toBeTruthy());
-
-        // Sanity: My Work (dashboard group) is visible before filtering.
-        expect(screen.getByTestId('toggle-mywork-enabled')).toBeTruthy();
-
-        fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'terminal' } });
-
-        // Only the Terminal row (devTools group) survives the filter.
-        expect(screen.getByTestId('toggle-terminal-enabled')).toBeTruthy();
-        expect(screen.queryByTestId('toggle-mywork-enabled')).toBeNull();
-        // Its group heading is kept; groups with no matches are hidden entirely.
-        expect(screen.getByTestId('feature-group-dev-tools')).toBeTruthy();
-        // Which groups have no match is read off the live catalog rather than
-        // hard-coded: adding a feature whose label or hint happens to mention
-        // "terminal" must not make this assertion fail spuriously.
-        const emptyGroups = groupsWithoutMatch('terminal');
-        expect(emptyGroups.length).toBeGreaterThan(0);
-        for (const group of emptyGroups) {
-            expect(screen.queryByTestId(group.testId)).toBeNull();
-        }
-    });
-
-    it('finds Vim navigation across tabs and links to Appearance without showing a duplicate toggle', async () => {
-        render(<AdminPanel />);
-        await gotoFeaturesSubTab();
-        fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'vim' } });
-        const link = screen.getByRole('link', { name: 'in Appearance' });
-        expect(link.getAttribute('href')).toBe('#admin/settings/appearance');
-        expect(screen.queryByTestId('toggle-vim-navigation-enabled')).toBeNull();
-        fireEvent.click(link);
-        expect(window.location.hash).toBe('#admin/settings/appearance');
-        expect(screen.getByTestId('settings-tab-features-appearance')).toBeTruthy();
-    });
-
-    it('links every Teams-only setting to Connectors → Teams and keeps shared rows on Integrations', async () => {
-        render(<AdminPanel />);
-        await gotoFeaturesSubTab();
-        fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'Teams' } });
-        const defs = ADMIN_SETTING_DEFINITIONS.filter(def => def.ui && getFeatureSettingTab(def) === 'teams');
-        expect(defs.map(def => def.key).sort()).toEqual([
-            'features.teamsBridgeObservability', 'features.teamsAiAnswerRelay', 'features.teamsMessageReaction',
-            'features.teamsOutboundCompliance', 'teamsOutboundCompliance.prompt',
-            'teamsRouting.workspaceId',
-            'features.teamsIc3OwnCommands', 'teamsIc3OwnCommands.workspaceId',
-            'features.teamsReactionDelegation', 'teamsReactionDelegation.workspaceId',
-            'teamsReactionDelegation.dispatcherSkill',
-        ].sort());
-        // Follow-up settings appear only after their parent is on; search links the parent toggle.
-        for (const def of defs) {
-            if (def.ui!.dependsOn) {
-                expect(defs.find(parent => parent.key === def.ui!.dependsOn), def.key).toBeDefined();
-                continue;
-            }
-            fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: def.ui!.label } });
-            expect(screen.queryByTestId(def.ui!.testId)).toBeNull();
-            const link = screen.getByTestId(`feature-search-link-${def.ui!.testId}`);
-            expect(link.getAttribute('href')).toBe('#admin/messaging');
-            expect(link.textContent).toBe('in Teams');
-        }
-        fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'Teams' } });
-        const shared = screen.getByTestId('feature-search-link-toggle-bot-managed-conversations-enabled');
-        expect(shared.getAttribute('href')).toBe('#admin/settings/integrations');
-
-        fireEvent.click(screen.getByTestId('feature-search-link-toggle-teams-ai-answer-relay-enabled'));
-        await screen.findByTestId('settings-tab-features-teams');
-        expect(window.location.hash).toBe('#admin/messaging');
-        expect(screen.getByTestId('teams-connection-card')).toBeTruthy();
-        for (const def of defs.filter(def => !def.ui!.dependsOn)) expect(screen.getAllByTestId(def.ui!.testId)).toHaveLength(1);
-        expect(screen.queryByTestId('feature-search-input')).toBeNull();
-        expect(mockFetch.mock.calls.some(([, opts]) => opts?.method === 'PUT')).toBe(false);
-    });
-
-    it('discovers every Sentinel setting as a link to its single owning tab', async () => {
-        // Sentinel Mode on, so dependsOn-gated rows (To-do jobs) are discoverable too.
-        mockFetch.mockImplementation((url: string, opts?: any) => url.includes('/admin/config') && opts?.method !== 'PUT'
-            ? Promise.resolve(mockConfigResponse({ sentinel: { enabled: true } }))
-            : defaultFetchImpl(url, opts));
-        render(<AdminPanel />);
-        await gotoFeaturesSubTab();
-        const defs = ADMIN_SETTING_DEFINITIONS.filter(def => getFeatureSettingTab(def) === 'sentinel');
-        // Presentation-only result cards live on Appearance, not Sentinel.
-        expect(defs).toHaveLength(11);
-        expect(defs.some(def => def.key === 'features.sentinelResultCards')).toBe(false);
-        expect(defs.some(def => def.key === 'features.sentinelTargetAutocomplete')).toBe(false);
-        expect(defs.some(def => def.key === 'features.sentinelRemoteResults')).toBe(true);
-        expect(defs.some(def => def.key === 'features.sentinelTodoJobs')).toBe(true);
-        for (const def of defs) {
-            expect(screen.queryByText(def.ui!.label)).toBeNull();
-        }
-        fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'Sentinel' } });
-        for (const def of defs) {
-            expect(screen.queryByTestId(def.ui!.testId)).toBeNull();
-            const link = screen.getByTestId(`feature-search-link-${def.ui!.testId}`);
-            expect(link.getAttribute('href')).toBe('#admin/settings/sentinel');
-            expect(link.textContent).toBe('in Sentinel');
-        }
-        fireEvent.click(screen.getByTestId('feature-search-link-toggle-sentinel-todo-external-references-enabled'));
-        expect(window.location.hash).toBe('#admin/settings/sentinel');
-        expect(screen.getByRole('tab', { name: /Sentinel/ }).getAttribute('aria-selected')).toBe('true');
-        for (const def of defs) {
-            expect(screen.getAllByTestId(def.ui!.testId)).toHaveLength(1);
-        }
-        expect(screen.getByText('Mode & Results')).toBeTruthy();
-        expect(screen.getByText('To-do & PR Outcomes')).toBeTruthy();
-        for (const tab of ['ai', 'chat', 'integrations']) {
-            fireEvent.click(screen.getByTestId(`settings-subtab-${tab}`));
-            for (const def of defs) expect(screen.queryByTestId(def.ui!.testId)).toBeNull();
-        }
-        expect(screen.getByTestId('toggle-kusto-enabled')).toBeTruthy();
-        expect(mockFetch.mock.calls.some(([, opts]) => opts?.method === 'PUT')).toBe(false);
-    });
-
     it('opens Sentinel with the standard keyboard-focusable settings tab', async () => {
         const user = userEvent.setup();
         render(<AdminPanel />);
@@ -555,86 +438,147 @@ describe('AdminPanel — Workspace Features search', () => {
         expect((screen.getByTestId('toggle-vim-navigation-enabled') as HTMLInputElement).checked).toBe(true);
     });
 
-    it('is case-insensitive and matches against hint text', async () => {
-        render(<AdminPanel />);
-        await gotoFeaturesSubTab();
-        await waitFor(() => expect(screen.getByTestId('toggle-terminal-enabled')).toBeTruthy());
+});
 
-        // "shell access" appears only in the Terminal hint, in mixed case.
-        fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'SHELL ACCESS' } });
-
-        expect(screen.getByTestId('toggle-terminal-enabled')).toBeTruthy();
-        expect(screen.queryByTestId('toggle-mywork-enabled')).toBeNull();
+describe('AdminPanel — settings search', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockFetch.mockImplementation(defaultFetchImpl);
     });
 
-    it('(c) renders the empty-state when nothing matches', async () => {
-        render(<AdminPanel />);
-        await gotoFeaturesSubTab();
-        await waitFor(() => expect(screen.getByTestId('toggle-terminal-enabled')).toBeTruthy());
-
-        fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'zzzznomatch' } });
-
-        expect(screen.getByTestId('feature-search-empty')).toBeTruthy();
-        expect(screen.queryByTestId('toggle-terminal-enabled')).toBeNull();
-        expect(screen.queryByTestId('feature-group-dev-tools')).toBeNull();
-        expect(screen.queryByTestId('feature-group-dashboard')).toBeNull();
+    afterEach(() => {
+        cleanup();
     });
 
-    it('treats whitespace-only queries as empty (full list shown)', async () => {
+    it('shows a matching setting from another section as its real, editable control and saves it', async () => {
         render(<AdminPanel />);
-        await gotoFeaturesSubTab();
-        await waitFor(() => expect(screen.getByTestId('toggle-terminal-enabled')).toBeTruthy());
+        await search('vim');
 
-        fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: '   ' } });
+        // Results replace the page: no settings sub-tab bar, breadcrumb says Search.
+        expect(screen.queryByTestId('settings-subtab-ai')).toBeNull();
+        expect(screen.getByText('Search settings')).toBeTruthy();
+        const section = within(screen.getByTestId('admin-settings-search-section-appearance'));
+        const toggle = section.getByTestId('toggle-vim-navigation-enabled') as HTMLInputElement;
+        expect(screen.getAllByTestId('toggle-vim-navigation-enabled')).toHaveLength(1);
+        // No "lives on another page" links anywhere.
+        expect(screen.queryAllByRole('link')).toHaveLength(0);
+        expect(screen.getByText('Configure › Appearance')).toBeTruthy();
 
-        expect(screen.queryByTestId('feature-search-empty')).toBeNull();
-        expect(screen.getByTestId('toggle-terminal-enabled')).toBeTruthy();
-        expect(screen.getByTestId('toggle-mywork-enabled')).toBeTruthy();
-    });
-
-    it('clear button restores the full grouped list', async () => {
-        render(<AdminPanel />);
-        await gotoFeaturesSubTab();
-        await waitFor(() => expect(screen.getByTestId('toggle-terminal-enabled')).toBeTruthy());
-
-        fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'terminal' } });
-        expect(screen.queryByTestId('toggle-mywork-enabled')).toBeNull();
-
-        fireEvent.click(screen.getByTestId('feature-search-clear'));
-
-        expect(screen.getByTestId('toggle-mywork-enabled')).toBeTruthy();
-        expect(screen.getByTestId('feature-group-dashboard')).toBeTruthy();
-        expect((screen.getByTestId('feature-search-input') as HTMLInputElement).value).toBe('');
-    });
-
-    it('(d) never includes the search query in the admin.updateConfig payload', async () => {
-        render(<AdminPanel />);
-        await gotoFeaturesSubTab();
-        await waitFor(() => expect(screen.getByTestId('toggle-terminal-enabled')).toBeTruthy());
-
-        // Type a query, then make a real toggle change so Save is enabled.
-        fireEvent.change(screen.getByTestId('feature-search-input'), { target: { value: 'terminal' } });
-        const toggle = screen.getByTestId('toggle-terminal-enabled') as HTMLInputElement;
         fireEvent.click(toggle);
+        expect(toggle.checked).toBe(true);
+        fireEvent.click(within(screen.getByTestId('settings-tab-features-appearance')).getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(putPayloads()).toHaveLength(1));
+        expect(putPayloads()[0]['vimNavigation.enabled']).toBe(true);
+        expect(putPayloads()[0]).not.toHaveProperty('settingsQuery');
+    });
 
-        const featuresSave = screen.getAllByText('Save').find(btn => btn.closest('[data-testid="settings-features"]'));
-        expect(featuresSave).toBeTruthy();
-        fireEvent.click(featuresSave!);
+    it('finds Teams and Browser page settings without leaving the search', async () => {
+        render(<AdminPanel />);
+        await search('answer relay');
+        expect(within(screen.getByTestId('admin-settings-search-section-teams')).getByTestId('toggle-teams-ai-answer-relay-enabled')).toBeTruthy();
+        expect(screen.queryByTestId('teams-connection-card')).toBeNull();
 
-        await waitFor(() => {
-            const putCalls = mockFetch.mock.calls.filter(
-                ([url, opts]: [string, any]) => opts?.method === 'PUT' && url.includes('/admin/config'),
-            );
-            expect(putCalls.length).toBeGreaterThan(0);
-            const body = JSON.parse(putCalls[0][1].body);
-            // The toggle change is present…
-            expect(body['terminal.enabled']).toBe(false);
-            // …but no UI-search state leaked in: there is no `featureSearch`
-            // key, and every payload key is a known feature-definition key.
-            expect(Object.keys(body)).not.toContain('featureSearch');
-            for (const key of Object.keys(body)) {
-                expect(FEATURE_KEYS.has(key)).toBe(true);
-            }
-        });
+        const browserDef = ADMIN_SETTING_DEFINITIONS.find(def => def.ui && getFeatureSettingTab(def) === 'browser' && !def.ui.dependsOn)!;
+        fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: browserDef.ui!.label } });
+        expect(within(screen.getByTestId('admin-settings-search-section-browser')).getByTestId(browserDef.ui!.testId)).toBeTruthy();
+    });
+
+    it('lists every Sentinel setting once when searching the section name', async () => {
+        mockFetch.mockImplementation((url: string, opts?: any) => url.includes('/admin/config') && opts?.method !== 'PUT'
+            ? Promise.resolve(mockConfigResponse({ sentinel: { enabled: true } }))
+            : defaultFetchImpl(url, opts));
+        render(<AdminPanel />);
+        await search('sentinel');
+        for (const def of ADMIN_SETTING_DEFINITIONS.filter(d => d.ui && getFeatureSettingTab(d) === 'sentinel')) {
+            expect(screen.getAllByTestId(def.ui!.testId), def.key).toHaveLength(1);
+        }
+    });
+
+    it('covers settings outside the registry cards (AI & Execution, Dreams)', async () => {
+        render(<AdminPanel />);
+        await search('parallel');
+        expect(results().getByRole('spinbutton', { name: '' }).id).toBe('admin-config-parallel');
+
+        fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: 'idle check interval' } });
+        expect(await screen.findByTestId('dreams-idle-check-interval-minutes')).toBeTruthy();
+    });
+
+    it('matches every term case-insensitively against label, hint and config key', async () => {
+        render(<AdminPanel />);
+        await search('SHELL ACCESS');
+        expect(results().getByTestId('toggle-terminal-enabled')).toBeTruthy();
+        expect(results().queryByTestId('toggle-mywork-enabled')).toBeNull();
+
+        fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: 'terminal.enabled' } });
+        expect(results().getByTestId('toggle-terminal-enabled')).toBeTruthy();
+
+        fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: 'terminal zzzz' } });
+        expect(results().queryByTestId('toggle-terminal-enabled')).toBeNull();
+    });
+
+    it('highlights matched text and reports the match count', async () => {
+        render(<AdminPanel />);
+        await search('vim');
+        const marks = Array.from(screen.getByTestId('admin-settings-search-results').querySelectorAll('mark.ar-search-mark'));
+        expect(marks.length).toBeGreaterThan(0);
+        expect(marks.every(mark => mark.textContent!.toLowerCase() === 'vim')).toBe(true);
+        const rows = screen.getByTestId('admin-settings-search-results').querySelectorAll('.ar-row').length;
+        await waitFor(() => expect(screen.getByTestId('admin-settings-search-summary').textContent)
+            .toBe(`${rows} ${rows === 1 ? 'setting matches' : 'settings match'} “vim”`));
+    });
+
+    it('shows the empty state when nothing matches', async () => {
+        render(<AdminPanel />);
+        await search('zzzznomatch');
+        expect(screen.getByTestId('admin-settings-search-summary').textContent).toBe('No settings match “zzzznomatch”');
+        expect(screen.getByTestId('admin-settings-search-results').querySelectorAll('.ar-row')).toHaveLength(0);
+    });
+
+    it('treats a whitespace-only query as no search', async () => {
+        render(<AdminPanel />);
+        await search('   ');
+        expect(screen.queryByTestId('admin-settings-search-results')).toBeNull();
+        expect(screen.getByTestId('settings-subtab-ai')).toBeTruthy();
+    });
+
+    it('clears with the clear button, Escape, or a sidebar navigation click', async () => {
+        render(<AdminPanel />);
+        await search('terminal');
+        fireEvent.click(screen.getByTestId('admin-settings-search-clear'));
+        expect(screen.queryByTestId('admin-settings-search-results')).toBeNull();
+
+        const input = screen.getByTestId('admin-settings-search-input') as HTMLInputElement;
+        fireEvent.change(input, { target: { value: 'terminal' } });
+        fireEvent.keyDown(input, { key: 'Escape' });
+        expect(input.value).toBe('');
+        expect(screen.queryByTestId('admin-settings-search-results')).toBeNull();
+
+        fireEvent.change(input, { target: { value: 'terminal' } });
+        fireEvent.click(screen.getByTestId('admin-tab-messaging'));
+        expect(input.value).toBe('');
+        expect(await screen.findByTestId('settings-tab-features-teams')).toBeTruthy();
+    });
+
+    it('focuses the search box when / is pressed outside a text field', async () => {
+        render(<AdminPanel />);
+        const input = await screen.findByTestId('admin-settings-search-input');
+        fireEvent.keyDown(document.body, { key: '/' });
+        expect(document.activeElement).toBe(input);
+    });
+
+    it('saves edits across sections with Ctrl+S from the results', async () => {
+        render(<AdminPanel />);
+        await search('terminal');
+        fireEvent.click(results().getByTestId('toggle-terminal-enabled'));
+        fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: 'vim' } });
+        fireEvent.click(results().getByTestId('toggle-vim-navigation-enabled'));
+        fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+        await waitFor(() => expect(putPayloads()).toHaveLength(2));
+        const merged = Object.assign({}, ...putPayloads());
+        expect(merged['terminal.enabled']).toBe(false);
+        expect(merged['vimNavigation.enabled']).toBe(true);
+        for (const payload of putPayloads()) {
+            for (const key of Object.keys(payload)) expect(ADMIN_SETTING_DEFINITIONS.some(def => def.key === key), key).toBe(true);
+        }
     });
 });

@@ -1,0 +1,87 @@
+/**
+ * Admin settings search — the filter behind the sidebar "Search settings" box.
+ *
+ * Search mode renders every settings section at once inside
+ * `AdminSettingsSearchProvider`; each `AdminRow` reads the query from context
+ * and hides itself when its name, hint, keywords and section label don't
+ * contain every search term. Matching rows stay the real, editable controls of
+ * their card, so saving works exactly as on the section's own page. Cards,
+ * groups and sections left without a visible row are hidden by CSS
+ * (`.ar-search-results … :not(:has(.ar-row))`).
+ */
+import { createContext, isValidElement, useContext, useMemo, type ReactNode } from 'react';
+
+interface SettingsSearchState {
+    /** Lower-cased search terms; empty when search is off. */
+    terms: readonly string[];
+    /** Label of the enclosing search section (e.g. "Configure › Chat"). */
+    sectionText: string;
+}
+
+const SettingsSearchContext = createContext<SettingsSearchState>({ terms: [], sectionText: '' });
+
+export function useAdminSettingsSearch(): SettingsSearchState {
+    return useContext(SettingsSearchContext);
+}
+
+/** Split a raw query into lower-cased, whitespace-separated terms. */
+export function parseSettingsQuery(query: string): string[] {
+    return query.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+/** Plain text of a React node (strings, numbers, arrays and element children). */
+export function nodeText(node: ReactNode): string {
+    if (node === null || node === undefined || typeof node === 'boolean') return '';
+    if (typeof node === 'string' || typeof node === 'number') return String(node);
+    if (Array.isArray(node)) return node.map(nodeText).join(' ');
+    if (isValidElement(node)) return nodeText((node.props as { children?: ReactNode }).children);
+    return '';
+}
+
+/** True when `text` contains every term (case-insensitive). No terms matches everything. */
+export function matchesSettingsTerms(text: string, terms: readonly string[]): boolean {
+    if (terms.length === 0) return true;
+    const haystack = text.toLowerCase();
+    return terms.every(term => haystack.includes(term));
+}
+
+function escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Wrap search-term matches in a plain-string node with <mark>; other nodes pass through. */
+export function highlightSettingsTerms(node: ReactNode, terms: readonly string[]): ReactNode {
+    if (typeof node !== 'string' || terms.length === 0) return node;
+    const pattern = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi');
+    const parts = node.split(pattern);
+    if (parts.length === 1) return node;
+    return parts.map((part, index) => (index % 2 === 1
+        ? <mark key={index} className="ar-search-mark">{part}</mark>
+        : part));
+}
+
+export function AdminSettingsSearchProvider({ query, children }: { query: string; children: ReactNode }) {
+    const value = useMemo(() => ({ terms: parseSettingsQuery(query), sectionText: '' }), [query]);
+    return <SettingsSearchContext.Provider value={value}>{children}</SettingsSearchContext.Provider>;
+}
+
+/**
+ * One labelled block of search results (e.g. "Configure › Chat"). The label is
+ * also searchable, so "appearance" lists every row in the Appearance section.
+ */
+export function AdminSearchSection({ label, children, 'data-testid': dataTestId }: {
+    label: string;
+    children: ReactNode;
+    'data-testid'?: string;
+}) {
+    const parent = useAdminSettingsSearch();
+    const value = useMemo(() => ({ terms: parent.terms, sectionText: label }), [parent.terms, label]);
+    return (
+        <SettingsSearchContext.Provider value={value}>
+            <div className="ar-search-section" data-testid={dataTestId}>
+                <div className="ar-search-section-label">{label}</div>
+                {children}
+            </div>
+        </SettingsSearchContext.Provider>
+    );
+}

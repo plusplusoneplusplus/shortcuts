@@ -3,13 +3,13 @@
  * Features" card.
  *
  * Owns the current + last-saved feature values (keyed by flat config key, e.g.
- * 'cron.enabled'), the live search string, per-card saving/dirty state, the
+ * 'cron.enabled'), per-card saving/dirty state, the
  * runtime-config patch on save. Rows, dirty
  * state, and the save payload all derive from the admin setting registry —
  * adding a setting there with `ui` metadata surfaces it with no per-setting
  * code here.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { invalidateDisplaySettings } from '../hooks/preferences/useDisplaySettings';
 import { applyRuntimeConfigPatch } from '../utils/config';
@@ -80,15 +80,11 @@ export function getTabFeatureSettings(tab: FeatureSettingTab): readonly AdminSet
 
 export interface UseAdminFeatureSettingsOptions {
     addToast: (message: string, type: 'success' | 'error') => void;
-    /** True while the Features sub-tab is the visible section (drives the search reset). */
-    searchActive: boolean;
 }
 
 export interface AdminFeatureSettings {
     featureValues: FeatureValues;
     setFeatureValues: React.Dispatch<React.SetStateAction<FeatureValues>>;
-    featureSearch: string;
-    setFeatureSearch: React.Dispatch<React.SetStateAction<string>>;
     featuresSaving: boolean;
     featuresDirty: boolean;
     handleSaveFeatures: () => Promise<void>;
@@ -106,20 +102,11 @@ export interface AdminFeatureSettings {
 }
 
 export function useAdminFeatureSettings(options: UseAdminFeatureSettingsOptions): AdminFeatureSettings {
-    const { addToast, searchActive } = options;
+    const { addToast } = options;
     const adminServer = useAdminServer();
     const [featureValues, setFeatureValues] = useState<FeatureValues>(() => readFeatureValues(undefined));
     const [featuresSnapshot, setFeaturesSnapshot] = useState<FeatureValues>(() => readFeatureValues(undefined));
-    // Live search/filter for the Workspace Features card. Local UI state only —
-    // never persisted, never part of the save payload, and not counted toward
-    // dirty state. Reset whenever the Features sub-tab is left so it does not
-    // linger when the user switches away and back (or navigates away).
-    const [featureSearch, setFeatureSearch] = useState('');
     const [featuresSaving, setFeaturesSaving] = useState(false);
-
-    useEffect(() => {
-        if (!searchActive) setFeatureSearch('');
-    }, [searchActive]);
 
     const hydrate = useCallback((resolved: unknown) => {
         const loaded = readFeatureValues(resolved);
@@ -190,8 +177,6 @@ export function useAdminFeatureSettings(options: UseAdminFeatureSettingsOptions)
     return {
         featureValues,
         setFeatureValues,
-        featureSearch,
-        setFeatureSearch,
         featuresSaving,
         featuresDirty,
         handleSaveFeatures,

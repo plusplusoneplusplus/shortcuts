@@ -7,7 +7,7 @@
  */
 
 import { readEffortTierSettingsTarget } from './openConfiguration';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { useApp } from '../contexts/AppContext';
 import { SHOW_WELCOME_TUTORIAL } from '../featureFlags';
@@ -28,6 +28,7 @@ import { BrowserSectionNav, DesktopBrowserPreferences } from './DesktopBrowserPr
 import { DesktopExecutablePaths } from './DesktopExecutablePaths';
 import { BrowserApprovedSites } from './BrowserApprovedSites';
 import { AdminRow, AdminToggle, SourceBadge } from './adminControls';
+import { AdminSearchSection, AdminSettingsSearchProvider, parseSettingsQuery } from './adminSettingsSearch';
 
 import { isContainerMode } from '../utils/config';
 import { AdminMachineSelector, useAdminDirtyGuard, useAdminLocalBadge, useAdminServer } from './adminTarget';
@@ -40,13 +41,15 @@ import {
     TOOL_TAB_GROUP_LABELS,
     buildAdminNavGroups,
     deriveActiveNav,
+    getAdminTabLabel,
+    getSettingsSubTabMeta,
     parseSettingsSubTabFromHash,
     type AdminNavItem,
     type SettingsSubTab,
 } from './adminNavigation';
 import { useAdminFeatureSettings } from './useAdminFeatureSettings';
 import { useAdminChatStyleSettings } from './useAdminChatStyleSettings';
-import { FeatureSettingsCard, TabFeatureSettingsCard } from './FeatureSettingsCard';
+import { TabFeatureSettingsCard } from './FeatureSettingsCard';
 import { TeamsIc3StatusCard } from './TeamsIc3StatusCard';
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 
@@ -90,6 +93,15 @@ const UsageStatsView = lazy(() => import('../features/stats/UsageStatsView').the
 const ServersView = lazy(() => import('../features/servers/ServersView').then(m => ({ default: m.ServersView })));
 const ProviderModelsSection = lazy(() => import('../features/models/ProviderModelsSection').then(m => ({ default: m.ProviderModelsSection })));
 const DreamsView = lazy(() => import('../features/dreams/DreamsView').then(m => ({ default: m.DreamsView })));
+const DreamsSettingsCard = lazy(() => import('../features/dreams/DreamsView').then(m => ({ default: m.DreamsSettingsCard })));
+
+/** Settings sections the admin settings search lists, in page order (read-only Advanced and per-item Providers excluded). */
+const SEARCHABLE_SETTINGS_SUBTABS: readonly SettingsSubTab[] = ['ai', 'chat', 'sentinel', 'appearance', 'editors', 'features', 'integrations'];
+
+function isTextEntryTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
 
 interface Stats {
     processCount: number | null;
@@ -119,6 +131,33 @@ export function AdminPanel() {
     const activeDashboardTab = state.activeTab;
     const activeToolItem = TOOL_NAV_LOOKUP.get(activeDashboardTab) ?? null;
     const isToolEmbedded = activeToolItem !== null;
+    // Sidebar settings search. A non-blank query replaces the page with every
+    // matching setting, each editable in place (see adminSettingsSearch).
+    const [settingsQuery, setSettingsQuery] = useState('');
+    const searching = parseSettingsQuery(settingsQuery).length > 0;
+    const searchInputRef = useRef<HTMLInputElement>(null);
+    const searchResultsRef = useRef<HTMLDivElement>(null);
+    const [searchMatchCount, setSearchMatchCount] = useState(0);
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || isTextEntryTarget(event.target)) return;
+            event.preventDefault();
+            searchInputRef.current?.focus();
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, []);
+    // Count visible result rows, including ones that appear later (lazy cards,
+    // rows revealed by a dependsOn toggle).
+    useEffect(() => {
+        const root = searchResultsRef.current;
+        if (!searching || !root) return;
+        const update = () => setSearchMatchCount(root.querySelectorAll('.ar-row').length);
+        update();
+        const observer = new MutationObserver(update);
+        observer.observe(root, { childList: true, subtree: true });
+        return () => observer.disconnect();
+    }, [searching]);
     const handleTabChange = useCallback((tab: AdminSubTab) => {
         dispatch({ type: 'SET_ADMIN_SUB_TAB', tab });
         // Admin rows always land on the admin shell — make sure the dashboard
@@ -174,10 +213,7 @@ export function AdminPanel() {
     // Server name
     // Workspace Features card — registry-driven values, live search, dirty
     // state, and runtime-config patching all live in the controller hook.
-    const features = useAdminFeatureSettings({
-        addToast,
-        searchActive: settingsSubTab === 'features',
-    });
+    const features = useAdminFeatureSettings({ addToast });
     // The Chat Style card inside the Chat tab is gated on the composer style
     // selector: with the flag off there is no style to configure.
     // `features.chatStyleSelector` reads as off until the config lands, which
@@ -247,8 +283,11 @@ export function AdminPanel() {
         integrations: [featureTarget('integrations')],
         providers: [],
     };
-    const saveShortcutTargets: AdminSaveShortcutTarget[] | null =
-        activeTab === 'settings' && !isToolEmbedded && settingsSubTab !== 'advanced'
+    const dreamsTarget: AdminSaveShortcutTarget = { dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, onSave: dreams.handleSaveDreams };
+    const saveShortcutTargets: AdminSaveShortcutTarget[] | null = searching
+        // Search results span every section, so Ctrl/Cmd+S saves them all.
+        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('teams'), dreamsTarget]
+        : activeTab === 'settings' && !isToolEmbedded && settingsSubTab !== 'advanced'
             ? settingsSaveTargets[settingsSubTab]
             : activeTab === 'server' && !isToolEmbedded
                 ? [{ dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
@@ -260,7 +299,7 @@ export function AdminPanel() {
                     : activeTab === 'browser' && !isToolEmbedded
                         ? [featureTarget('browser')]
                         : activeToolItem?.tab === 'dreams-admin'
-                            ? [{ dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, onSave: dreams.handleSaveDreams }]
+                            ? [dreamsTarget]
                             : null;
     useAdminSaveShortcut(saveShortcutTargets !== null, saveShortcutTargets ?? []);
 
@@ -383,13 +422,14 @@ export function AdminPanel() {
         return current === def;
     }, [config?.defaults, resolved, defaults]);
 
-    // Registry toggles placed on a non-Features tab render in their own
-    // section card below that tab's existing card(s).
-    const renderTabFeatures = (tab: Exclude<FeatureSettingTab, 'features'>, title?: string, description?: string) => (
+    // Registry toggles placed on a settings tab render in their own section
+    // card below that tab's existing card(s).
+    const renderTabFeatures = (tab: FeatureSettingTab, title?: string, description?: string, testId?: string) => (
         <TabFeatureSettingsCard
             tab={tab}
             title={title}
             description={description}
+            data-testid={testId}
             featureValues={features.featureValues}
             setFeatureValues={features.setFeatureValues}
             dirty={features.isTabDirty(tab)}
@@ -399,6 +439,253 @@ export function AdminPanel() {
             sources={sources}
             isDefaultValue={isDefaultValue}
         />
+    );
+    const renderBrowserFeatures = () => renderTabFeatures(
+        'browser',
+        'Browser features',
+        'AI browser control and in-app page behavior. Saved to this server\'s config, separately from the desktop preferences.',
+    );
+    const renderTeamsFeatures = () => renderTabFeatures(
+        'teams',
+        'Teams features',
+        'Optional Teams behavior. Turning a feature on shows its extra settings. Saved separately from the connection.',
+    );
+
+    // One Configure → Settings section's cards. Settings search renders every
+    // section through this at once and lets each row filter itself.
+    const renderSettingsSection = (sub: SettingsSubTab) => (
+        <>
+            {/* ── AI & Execution ── */}
+            {sub === 'ai' && (
+                <>
+                    <AiExecutionCard
+                        configForm={configFormCtl.configForm}
+                        setConfigForm={configFormCtl.setConfigForm}
+                        dirty={configFormCtl.aiExecDirty}
+                        saving={configFormCtl.aiExecSaving}
+                        onSave={configFormCtl.handleSaveAiExec}
+                        onCancel={configFormCtl.handleCancelAiExec}
+                        sources={sources}
+                        isDefaultValue={isDefaultValue}
+                    />
+                    {renderTabFeatures('ai')}
+                </>
+            )}
+
+            {/* ── Chat Experience ── */}
+            {sub === 'chat' && (
+                <>
+                    <ChatExperienceCard
+                        chatFollowUpEnabled={configFormCtl.chatFollowUpEnabled}
+                        setChatFollowUpEnabled={configFormCtl.setChatFollowUpEnabled}
+                        chatFollowUpCount={configFormCtl.chatFollowUpCount}
+                        setChatFollowUpCount={configFormCtl.setChatFollowUpCount}
+                        chatAskUserEnabled={configFormCtl.chatAskUserEnabled}
+                        setChatAskUserEnabled={configFormCtl.setChatAskUserEnabled}
+                        dirty={configFormCtl.chatDirty}
+                        saving={configFormCtl.chatSaving}
+                        onSave={configFormCtl.handleSaveChat}
+                        onCancel={configFormCtl.handleCancelChat}
+                        sources={sources}
+                        isDefaultValue={isDefaultValue}
+                    />
+                    {chatStyleSelectorEnabled && (
+                        <ChatStyleSettingsCard
+                            defaultChatStyle={chatStyle.defaultChatStyle}
+                            setDefaultChatStyle={chatStyle.setDefaultChatStyle}
+                            selectorEnabled={chatStyleSelectorEnabled}
+                            prompts={chatStyle.prompts}
+                            setPrompt={chatStyle.setPrompt}
+                            resetPrompt={chatStyle.resetPrompt}
+                            isPromptCustomized={chatStyle.isPromptCustomized}
+                            dirty={chatStyle.dirty}
+                            saving={chatStyle.saving}
+                            onSave={chatStyle.handleSave}
+                            onCancel={chatStyle.handleCancel}
+                            sources={sources}
+                            isDefaultValue={isDefaultValue}
+                        />
+                    )}
+                    {renderTabFeatures('chat')}
+                </>
+            )}
+
+            {sub === 'sentinel' && (
+                <>
+                    {!searching && <p className="ar-page-desc">
+                        Sentinel is your work coordinator. It tracks tasks, delegates work to the right workspace, and reports results safely.
+                    </p>}
+                    {renderTabFeatures('sentinel')}
+                </>
+            )}
+
+            {/* ── Appearance & Navigation ── every UI preference and
+                UI-only feature toggle, grouped; the two cards keep their
+                own Save/Cancel and Ctrl+S saves both. */}
+            {sub === 'appearance' && (
+                <>
+                    {!searching && <AppearanceSectionNav />}
+                    <AppearanceCard
+                        theme={prefsCtl.theme}
+                        setTheme={prefsCtl.setTheme}
+
+                        reposSidebarCollapsed={prefsCtl.reposSidebarCollapsed}
+                        setReposSidebarCollapsed={prefsCtl.setReposSidebarCollapsed}
+                        htmlEmbedEnabled={prefsCtl.htmlEmbedEnabled}
+                        setHtmlEmbedEnabled={prefsCtl.setHtmlEmbedEnabled}
+                        promptAutocompleteEnabled={prefsCtl.promptAutocompleteEnabled}
+                        setPromptAutocompleteEnabled={prefsCtl.setPromptAutocompleteEnabled}
+                        promptAutocompleteAiEnabled={prefsCtl.promptAutocompleteAiEnabled}
+                        setPromptAutocompleteAiEnabled={prefsCtl.setPromptAutocompleteAiEnabled}
+                        taskCardDensity={prefsCtl.taskCardDensity}
+                        setTaskCardDensity={prefsCtl.setTaskCardDensity}
+                        historyGrouping={prefsCtl.historyGrouping}
+                        setHistoryGrouping={prefsCtl.setHistoryGrouping}
+                        showReportIntent={prefsCtl.showReportIntent}
+                        setShowReportIntent={prefsCtl.setShowReportIntent}
+                        toolCompactness={prefsCtl.toolCompactness}
+                        setToolCompactness={prefsCtl.setToolCompactness}
+                        dirty={prefsCtl.appearanceDirty}
+                        saving={prefsCtl.appearanceSaving}
+                        onSave={prefsCtl.handleSaveAppearance}
+                        onCancel={prefsCtl.handleCancelAppearance}
+                        sources={sources}
+                        isDefaultValue={isDefaultValue}
+                    />
+                    {renderTabFeatures(
+                        'appearance',
+                        'Interface features',
+                        'Optional layout, chat, and editor interface behavior.',
+                    )}
+                </>
+            )}
+
+            {/* ── Editors ── */}
+            {sub === 'editors' && renderTabFeatures('editors')}
+
+            {/* ── Workspace Features ── */}
+            {sub === 'features' && (
+                renderTabFeatures(
+                    'features',
+                    'Workspace Features',
+                    'Enable or disable optional dashboard features.',
+                    'settings-features',
+                )
+            )}
+
+            {/* ── Link Handlers (Integrations) ── */}
+            {sub === 'integrations' && (
+                <>
+                    <SettingsCard
+                        title="Link handlers"
+                        badge={localBadge}
+                        description="Open specific URLs in desktop apps instead of a browser tab. Requires the desktop app to be installed."
+                        data-testid="settings-link-handlers"
+                    >
+                        {getLinkHandlersMeta().map(meta => (
+                            <AdminRow key={meta.name} name={meta.label} hint={meta.description}>
+                                <AdminToggle
+                                    checked={linkHandlersConfig[meta.name] === true}
+                                    onChange={checked => setHandlerEnabled(meta.name, checked)}
+                                    data-testid={`toggle-link-handler-${meta.name}`}
+                                />
+                            </AdminRow>
+                        ))}
+                    </SettingsCard>
+                    {renderTabFeatures('integrations')}
+                </>
+            )}
+
+            {/* ── Providers (credentials) ── */}
+            {sub === 'providers' && (
+                <section className="ar-card" data-testid="settings-providers">
+                    <div style={{ padding: 4 }}>
+                        <ProviderTokensSection
+                            onError={msg => addToast(msg, 'error')}
+                            onSuccess={msg => addToast(msg, 'success')}
+                        />
+                    </div>
+                </section>
+            )}
+
+            {/* ── Advanced & Recovery ── */}
+            {sub === 'advanced' && (
+                <SettingsCard
+                    title="Advanced & Recovery"
+                    badge="Advanced"
+                    description="Read-only diagnostics and recovery actions."
+                    data-testid="settings-advanced"
+                >
+                    <AdminRow name="Approve Permissions" hint={<>Resolved value from your environment.</>}>
+                        <span className="ar-mono ar-muted" style={{ fontSize: 12.5 }}>{String(resolved.approvePermissions ?? '—')}</span>
+                        <SourceBadge source={sources['approvePermissions']} isDefault={isDefaultValue('approvePermissions')} />
+                    </AdminRow>
+                    <AdminRow name="MCP Config" hint="Path to the MCP servers config loaded at startup.">
+                        <span className="ar-mono ar-muted" style={{ fontSize: 12.5 }}>{String(resolved.mcpConfig ?? '—')}</span>
+                        <SourceBadge source={sources['mcpConfig']} isDefault={isDefaultValue('mcpConfig')} />
+                    </AdminRow>
+                    <AdminRow name="Persist" hint="Whether sessions are persisted to disk.">
+                        <span className="ar-mono ar-muted" style={{ fontSize: 12.5 }}>{String(resolved.persist ?? '—')}</span>
+                        <SourceBadge source={sources['persist']} isDefault={isDefaultValue('persist')} />
+                    </AdminRow>
+                    {SHOW_WELCOME_TUTORIAL && (
+                        <AdminRow
+                            name={localBadge === 'This desktop' ? 'Welcome Tour (this desktop)' : 'Welcome Tour'}
+                            hint="Re-show the welcome modal and reset onboarding progress."
+                        >
+                            <button
+                                type="button"
+                                className="ar-btn ar-btn-secondary ar-btn-sm"
+                                onClick={handleRelaunchWelcome}
+                                disabled={relaunchingWelcome}
+                                data-testid="relaunch-welcome-btn"
+                            >
+                                {relaunchingWelcome && <Spinner size="sm" />}
+                                Relaunch Welcome Tour
+                            </button>
+                        </AdminRow>
+                    )}
+                </SettingsCard>
+            )}
+        </>
+    );
+
+    // Rendered in the sidebar, and in the topbar when the narrow layout hides the sidebar.
+    const renderSearchBox = (placement: 'sidebar' | 'topbar') => (
+        <div className="ar-settings-search" role="search">
+            <span className="ar-settings-search-icon" aria-hidden="true">🔍</span>
+            <input
+                ref={placement === 'sidebar' ? searchInputRef : undefined}
+                type="text"
+                className="ar-settings-search-input"
+                placeholder="Search settings"
+                value={settingsQuery}
+                onChange={e => setSettingsQuery(e.target.value)}
+                onKeyDown={e => {
+                    // Esc clears the query; on an empty box it falls through (e.g. closes the dialog).
+                    if (e.key !== 'Escape' || !settingsQuery) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setSettingsQuery('');
+                }}
+                aria-label="Search settings"
+                data-testid={placement === 'sidebar' ? 'admin-settings-search-input' : 'admin-settings-search-input-mobile'}
+            />
+            {settingsQuery ? (
+                <button
+                    type="button"
+                    className="ar-settings-search-clear"
+                    onClick={() => setSettingsQuery('')}
+                    title="Clear search"
+                    aria-label="Clear search"
+                    data-testid={placement === 'sidebar' ? 'admin-settings-search-clear' : undefined}
+                >
+                    ✕
+                </button>
+            ) : (
+                <kbd className="ar-settings-search-kbd" title="Press / to search">/</kbd>
+            )}
+        </div>
     );
 
     const handleToolNavClick = useCallback((tab: DashboardTab) => {
@@ -411,6 +698,7 @@ export function AdminPanel() {
     const navGroups = buildAdminNavGroups({ isContainer: isContainerMode(), serversEnabled: adminServer.serversEnabled });
 
     const handleNavItemClick = useCallback((item: AdminNavItem) => {
+        setSettingsQuery('');
         switch (item.action.kind) {
             case 'settings':
                 handleSettingsSubTabChange(item.action.subTab);
@@ -456,12 +744,14 @@ export function AdminPanel() {
                         </div>
                     </div>
 
+                    {renderSearchBox('sidebar')}
+
                     <div className="ar-sidebar-nav">
                         {navGroups.map(group => (
                             <nav key={group.label} className="ar-nav-group" aria-label={group.label}>
                                 <div className="ar-nav-group-label">{group.label}</div>
                                 {group.items.map(item => {
-                                    const isActive = activeNavKey === item.key;
+                                    const isActive = !searching && activeNavKey === item.key;
                                     const isTool = item.action.kind === 'tool';
                                     return (
                                         <button
@@ -512,7 +802,9 @@ export function AdminPanel() {
                 <main className={`ar-main${isToolEmbedded ? ' ar-main--embed' : ''}`}>
                     <header className="ar-topbar">
                         <nav className="ar-breadcrumb" aria-label="Breadcrumb">
-                            {isToolEmbedded && activeToolItem ? (
+                            {searching ? (
+                                <span className="ar-crumb-now">Search settings</span>
+                            ) : isToolEmbedded && activeToolItem ? (
                                 <>
                                     <span className="ar-crumb">{activeBreadcrumbGroup}</span>
                                     <span className="ar-crumb-sep">/</span>
@@ -541,9 +833,60 @@ export function AdminPanel() {
                             ))}
                         </select>
                         <AdminMachineSelector />
+                        {renderSearchBox('topbar')}
                     </header>
 
-                    {isToolEmbedded && activeToolItem ? (
+                    {searching ? (
+                        <div className="ar-page ar-search-results" ref={searchResultsRef} data-testid="admin-settings-search-results">
+                            <header className="ar-search-head">
+                                <h2 className="ar-search-title" data-testid="admin-settings-search-summary">
+                                    {searchMatchCount === 0
+                                        ? `No settings match “${settingsQuery.trim()}”`
+                                        : `${searchMatchCount} ${searchMatchCount === 1 ? 'setting matches' : 'settings match'} “${settingsQuery.trim()}”`}
+                                </h2>
+                            </header>
+                            {configLoading ? (
+                                <section className="ar-card">
+                                    <div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>
+                                </section>
+                            ) : configError ? (
+                                <section className="ar-card">
+                                    <div className="ar-section" style={{ color: 'var(--ar-danger)' }}>{configError}</div>
+                                </section>
+                            ) : (
+                                <AdminSettingsSearchProvider query={settingsQuery}>
+                                    {SEARCHABLE_SETTINGS_SUBTABS.map(sub => (
+                                        <AdminSearchSection
+                                            key={sub}
+                                            label={`Configure › ${getSettingsSubTabMeta(sub).label}`}
+                                            data-testid={`admin-settings-search-section-${sub}`}
+                                        >
+                                            {renderSettingsSection(sub)}
+                                        </AdminSearchSection>
+                                    ))}
+                                    <AdminSearchSection label={getAdminTabLabel('browser', isContainerMode())} data-testid="admin-settings-search-section-browser">
+                                        <DesktopBrowserPreferences />
+                                        {renderBrowserFeatures()}
+                                    </AdminSearchSection>
+                                    <AdminSearchSection label={getAdminTabLabel('messaging', isContainerMode())} data-testid="admin-settings-search-section-teams">
+                                        {renderTeamsFeatures()}
+                                    </AdminSearchSection>
+                                    <AdminSearchSection label="Dreams" data-testid="admin-settings-search-section-dreams">
+                                        <Suspense fallback={null}>
+                                            <DreamsSettingsCard
+                                                config={dreams.dreamsForm}
+                                                onConfigChange={patch => dreams.setDreamsForm(prev => ({ ...prev, ...patch }))}
+                                                configDirty={dreams.dreamsDirty}
+                                                configSaving={dreams.dreamsSaving}
+                                                onSaveConfig={dreams.handleSaveDreams}
+                                                onCancelConfig={dreams.handleCancelDreams}
+                                            />
+                                        </Suspense>
+                                    </AdminSearchSection>
+                                </AdminSettingsSearchProvider>
+                            )}
+                        </div>
+                    ) : isToolEmbedded && activeToolItem ? (
                         <div className="ar-tool-embed" data-testid={`admin-tool-embed-${activeToolItem.tab}`}>
                             <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>
                                 {activeToolItem.tab === 'skills' && <SkillsView />}
@@ -609,205 +952,7 @@ export function AdminPanel() {
                                         </section>
                                     ) : (
                                         <>
-                                            {/* ── AI & Execution ── */}
-                                            {settingsSubTab === 'ai' && (
-                                                <>
-                                                    <AiExecutionCard
-                                                        configForm={configFormCtl.configForm}
-                                                        setConfigForm={configFormCtl.setConfigForm}
-                                                        dirty={configFormCtl.aiExecDirty}
-                                                        saving={configFormCtl.aiExecSaving}
-                                                        onSave={configFormCtl.handleSaveAiExec}
-                                                        onCancel={configFormCtl.handleCancelAiExec}
-                                                        sources={sources}
-                                                        isDefaultValue={isDefaultValue}
-                                                    />
-                                                    {renderTabFeatures('ai')}
-                                                </>
-                                            )}
-
-                                            {/* ── Chat Experience ── */}
-                                            {settingsSubTab === 'chat' && (
-                                                <>
-                                                    <ChatExperienceCard
-                                                        chatFollowUpEnabled={configFormCtl.chatFollowUpEnabled}
-                                                        setChatFollowUpEnabled={configFormCtl.setChatFollowUpEnabled}
-                                                        chatFollowUpCount={configFormCtl.chatFollowUpCount}
-                                                        setChatFollowUpCount={configFormCtl.setChatFollowUpCount}
-                                                        chatAskUserEnabled={configFormCtl.chatAskUserEnabled}
-                                                        setChatAskUserEnabled={configFormCtl.setChatAskUserEnabled}
-                                                        dirty={configFormCtl.chatDirty}
-                                                        saving={configFormCtl.chatSaving}
-                                                        onSave={configFormCtl.handleSaveChat}
-                                                        onCancel={configFormCtl.handleCancelChat}
-                                                        sources={sources}
-                                                        isDefaultValue={isDefaultValue}
-                                                    />
-                                                    {chatStyleSelectorEnabled && (
-                                                        <ChatStyleSettingsCard
-                                                            defaultChatStyle={chatStyle.defaultChatStyle}
-                                                            setDefaultChatStyle={chatStyle.setDefaultChatStyle}
-                                                            selectorEnabled={chatStyleSelectorEnabled}
-                                                            prompts={chatStyle.prompts}
-                                                            setPrompt={chatStyle.setPrompt}
-                                                            resetPrompt={chatStyle.resetPrompt}
-                                                            isPromptCustomized={chatStyle.isPromptCustomized}
-                                                            dirty={chatStyle.dirty}
-                                                            saving={chatStyle.saving}
-                                                            onSave={chatStyle.handleSave}
-                                                            onCancel={chatStyle.handleCancel}
-                                                            sources={sources}
-                                                            isDefaultValue={isDefaultValue}
-                                                        />
-                                                    )}
-                                                    {renderTabFeatures('chat')}
-                                                </>
-                                            )}
-
-                                            {settingsSubTab === 'sentinel' && (
-                                                <>
-                                                    <p className="ar-page-desc">
-                                                        Sentinel is your work coordinator. It tracks tasks, delegates work to the right workspace, and reports results safely.
-                                                    </p>
-                                                    {renderTabFeatures('sentinel')}
-                                                </>
-                                            )}
-
-                                            {/* ── Appearance & Navigation ── every UI preference and
-                                                UI-only feature toggle, grouped; the two cards keep their
-                                                own Save/Cancel and Ctrl+S saves both. */}
-                                            {settingsSubTab === 'appearance' && (
-                                                <>
-                                                    <AppearanceSectionNav />
-                                                    <AppearanceCard
-                                                        theme={prefsCtl.theme}
-                                                        setTheme={prefsCtl.setTheme}
-
-                                                        reposSidebarCollapsed={prefsCtl.reposSidebarCollapsed}
-                                                        setReposSidebarCollapsed={prefsCtl.setReposSidebarCollapsed}
-                                                        htmlEmbedEnabled={prefsCtl.htmlEmbedEnabled}
-                                                        setHtmlEmbedEnabled={prefsCtl.setHtmlEmbedEnabled}
-                                                        promptAutocompleteEnabled={prefsCtl.promptAutocompleteEnabled}
-                                                        setPromptAutocompleteEnabled={prefsCtl.setPromptAutocompleteEnabled}
-                                                        promptAutocompleteAiEnabled={prefsCtl.promptAutocompleteAiEnabled}
-                                                        setPromptAutocompleteAiEnabled={prefsCtl.setPromptAutocompleteAiEnabled}
-                                                        taskCardDensity={prefsCtl.taskCardDensity}
-                                                        setTaskCardDensity={prefsCtl.setTaskCardDensity}
-                                                        historyGrouping={prefsCtl.historyGrouping}
-                                                        setHistoryGrouping={prefsCtl.setHistoryGrouping}
-                                                        showReportIntent={prefsCtl.showReportIntent}
-                                                        setShowReportIntent={prefsCtl.setShowReportIntent}
-                                                        toolCompactness={prefsCtl.toolCompactness}
-                                                        setToolCompactness={prefsCtl.setToolCompactness}
-                                                        dirty={prefsCtl.appearanceDirty}
-                                                        saving={prefsCtl.appearanceSaving}
-                                                        onSave={prefsCtl.handleSaveAppearance}
-                                                        onCancel={prefsCtl.handleCancelAppearance}
-                                                        sources={sources}
-                                                        isDefaultValue={isDefaultValue}
-                                                    />
-                                                    {renderTabFeatures(
-                                                        'appearance',
-                                                        'Interface features',
-                                                        'Optional layout, chat, and editor interface behavior.',
-                                                    )}
-                                                </>
-                                            )}
-
-                                            {/* ── Editors ── */}
-                                            {settingsSubTab === 'editors' && renderTabFeatures('editors')}
-
-                                            {/* ── Workspace Features ── */}
-                                            {settingsSubTab === 'features' && (
-                                                <FeatureSettingsCard
-                                                    featureValues={features.featureValues}
-                                                    setFeatureValues={features.setFeatureValues}
-                                                    featureSearch={features.featureSearch}
-                                                    setFeatureSearch={features.setFeatureSearch}
-                                                    dirty={features.isTabDirty('features')}
-                                                    saving={features.savingTab === 'features'}
-                                                    onSave={() => { void features.handleSaveTab('features'); }}
-                                                    onCancel={() => features.handleCancelTab('features')}
-                                                    onNavigateToTab={tab => (tab === 'teams' ? handleTabChange('messaging') : tab === 'browser' ? handleTabChange('browser') : handleSettingsSubTabChange(tab))}
-                                                    sources={sources}
-                                                    isDefaultValue={isDefaultValue}
-                                                />
-                                            )}
-
-                                            {/* ── Link Handlers (Integrations) ── */}
-                                            {settingsSubTab === 'integrations' && (
-                                                <>
-                                                    <SettingsCard
-                                                        title="Link handlers"
-                                                        badge={localBadge}
-                                                        description="Open specific URLs in desktop apps instead of a browser tab. Requires the desktop app to be installed."
-                                                        data-testid="settings-link-handlers"
-                                                    >
-                                                        {getLinkHandlersMeta().map(meta => (
-                                                            <AdminRow key={meta.name} name={meta.label} hint={meta.description}>
-                                                                <AdminToggle
-                                                                    checked={linkHandlersConfig[meta.name] === true}
-                                                                    onChange={checked => setHandlerEnabled(meta.name, checked)}
-                                                                    data-testid={`toggle-link-handler-${meta.name}`}
-                                                                />
-                                                            </AdminRow>
-                                                        ))}
-                                                    </SettingsCard>
-                                                    {renderTabFeatures('integrations')}
-                                                </>
-                                            )}
-
-                                            {/* ── Providers (credentials) ── */}
-                                            {settingsSubTab === 'providers' && (
-                                                <section className="ar-card" data-testid="settings-providers">
-                                                    <div style={{ padding: 4 }}>
-                                                        <ProviderTokensSection
-                                                            onError={msg => addToast(msg, 'error')}
-                                                            onSuccess={msg => addToast(msg, 'success')}
-                                                        />
-                                                    </div>
-                                                </section>
-                                            )}
-
-                                            {/* ── Advanced & Recovery ── */}
-                                            {settingsSubTab === 'advanced' && (
-                                                <SettingsCard
-                                                    title="Advanced & Recovery"
-                                                    badge="Advanced"
-                                                    description="Read-only diagnostics and recovery actions."
-                                                    data-testid="settings-advanced"
-                                                >
-                                                    <AdminRow name="Approve Permissions" hint={<>Resolved value from your environment.</>}>
-                                                        <span className="ar-mono ar-muted" style={{ fontSize: 12.5 }}>{String(resolved.approvePermissions ?? '—')}</span>
-                                                        <SourceBadge source={sources['approvePermissions']} isDefault={isDefaultValue('approvePermissions')} />
-                                                    </AdminRow>
-                                                    <AdminRow name="MCP Config" hint="Path to the MCP servers config loaded at startup.">
-                                                        <span className="ar-mono ar-muted" style={{ fontSize: 12.5 }}>{String(resolved.mcpConfig ?? '—')}</span>
-                                                        <SourceBadge source={sources['mcpConfig']} isDefault={isDefaultValue('mcpConfig')} />
-                                                    </AdminRow>
-                                                    <AdminRow name="Persist" hint="Whether sessions are persisted to disk.">
-                                                        <span className="ar-mono ar-muted" style={{ fontSize: 12.5 }}>{String(resolved.persist ?? '—')}</span>
-                                                        <SourceBadge source={sources['persist']} isDefault={isDefaultValue('persist')} />
-                                                    </AdminRow>
-                                                    {SHOW_WELCOME_TUTORIAL && (
-                                                        <AdminRow
-                                                            name={localBadge === 'This desktop' ? 'Welcome Tour (this desktop)' : 'Welcome Tour'}
-                                                            hint="Re-show the welcome modal and reset onboarding progress."
-                                                        >
-                                                            <button
-                                                                type="button"
-                                                                className="ar-btn ar-btn-secondary ar-btn-sm"
-                                                                onClick={handleRelaunchWelcome}
-                                                                disabled={relaunchingWelcome}
-                                                                data-testid="relaunch-welcome-btn"
-                                                            >
-                                                                {relaunchingWelcome && <Spinner size="sm" />}
-                                                                Relaunch Welcome Tour
-                                                            </button>
-                                                        </AdminRow>
-                                                    )}
-                                                </SettingsCard>
-                                            )}
+                                            {renderSettingsSection(settingsSubTab)}
                                         </>
                                     )}
                                 </div>
@@ -821,11 +966,7 @@ export function AdminPanel() {
                                     <BrowserSectionNav />
                                     <DesktopBrowserPreferences />
                                     {/* Hidden until the admin config loads so edits are never overwritten by hydration. */}
-                                    {!configLoading && !configError && renderTabFeatures(
-                                        'browser',
-                                        'Browser features',
-                                        'AI browser control and in-app page behavior. Saved to this server\'s config, separately from the desktop preferences.',
-                                    )}
+                                    {!configLoading && !configError && renderBrowserFeatures()}
                                     <BrowserApprovedSites />
                                 </>
                             )}
@@ -927,11 +1068,7 @@ export function AdminPanel() {
                                 </Suspense>
                             )}
                             {/* Hidden until the admin config loads so edits are never overwritten by hydration. */}
-                            {activeTab === 'messaging' && !configLoading && !configError && renderTabFeatures(
-                                'teams',
-                                'Teams features',
-                                'Optional Teams behavior. Turning a feature on shows its extra settings. Saved separately from the connection.',
-                            )}
+                            {activeTab === 'messaging' && !configLoading && !configError && renderTeamsFeatures()}
                             {activeTab === 'whatsapp' && !isContainerMode() && (
                                 <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>
                                     <WhatsAppConnectionCard />
