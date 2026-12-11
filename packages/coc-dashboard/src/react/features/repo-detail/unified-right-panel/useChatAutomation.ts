@@ -129,7 +129,7 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
     const act = useCallback(async (item: ChatAutomationItem, action: 'pause' | 'resume' | 'remove') => {
         if (client === null || ownerWorkspaceId === null || processId === null) return;
         try {
-            await runAction(client, ownerWorkspaceId, processId, item, action);
+            await runAutomationAction(client, ownerWorkspaceId, item, action, processId);
             setError(null);
         } catch (failure) {
             setError(errorMessage(failure, 'Could not update this automation.'));
@@ -146,14 +146,19 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
     }), [groups, summary, loading, error, unavailable, load, act]);
 }
 
-async function runAction(
+/**
+ * Pause, resume or remove one row. Trigger rows carry their own chat; a
+ * usage-limit retry needs the chat's `processId`.
+ */
+export async function runAutomationAction(
     client: CocClient,
     workspaceId: string,
-    processId: string,
     item: ChatAutomationItem,
     action: 'pause' | 'resume' | 'remove',
+    processId?: string,
 ): Promise<void> {
     if (item.source === 'usage-limit-retry') {
+        if (!processId) throw new Error('A usage-limit retry needs its chat.');
         // "Resume" on a waiting retry means retry now; it has no pause.
         if (action === 'remove') await client.processes.cancelUsageLimitRetry(processId);
         else if (action === 'resume') await client.processes.retryUsageLimitNow(processId);
@@ -168,9 +173,10 @@ async function runAction(
     }
     const trigger = item.trigger;
     if (trigger.binding) {
-        if (action === 'pause') await client.triggers.pauseSentinelTodo(workspaceId, processId, trigger.id, trigger.revision);
-        else if (action === 'resume') await client.triggers.resumeSentinelTodo(workspaceId, processId, trigger.id, trigger.revision);
-        else await client.triggers.removeSentinelTodo(workspaceId, processId, trigger.id, trigger.revision);
+        const owner = trigger.processId;
+        if (action === 'pause') await client.triggers.pauseSentinelTodo(workspaceId, owner, trigger.id, trigger.revision);
+        else if (action === 'resume') await client.triggers.resumeSentinelTodo(workspaceId, owner, trigger.id, trigger.revision);
+        else await client.triggers.removeSentinelTodo(workspaceId, owner, trigger.id, trigger.revision);
         return;
     }
     if (action === 'pause') await client.triggers.pause(workspaceId, trigger.id);

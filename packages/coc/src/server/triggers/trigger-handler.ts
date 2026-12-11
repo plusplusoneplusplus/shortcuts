@@ -21,6 +21,7 @@ import type {
     TriggerChangeEvent,
 } from './trigger-types';
 import { DEFAULT_CI_POLL_INTERVAL_MS, isTriggerExpired } from './trigger-types';
+import { isDeliveredSentinelOverture } from '@plusplusoneplusplus/coc-client';
 import { createTrigger, CreateTriggerError, type CreateTriggerContext } from './create-trigger-service';
 export { validateCreateTriggerBody, buildTriggerFromCreateRequest, type CreateTriggerValidation } from './create-trigger-service';
 
@@ -146,9 +147,12 @@ export function registerTriggerRoutes(routes: Route[], ctx: TriggerRouteContext)
     routes.push({
         method: 'GET',
         pattern: /^\/api\/workspaces\/([^/]+)\/triggers$/,
-        handler: async (_req: http.IncomingMessage, res: http.ServerResponse, match) => {
+        handler: async (req: http.IncomingMessage, res: http.ServerResponse, match) => {
             const workspaceId = decodeURIComponent(match![1]);
-            const triggers = store.getByWorkspace(workspaceId).filter(trigger => !trigger.binding);
+            // `?include=sentinel` adds every chat's listed Sentinel rules, for the repo-wide watchers view.
+            const includeSentinel = new URL(req.url ?? '', 'http://localhost').searchParams.get('include') === 'sentinel';
+            const triggers = store.getByWorkspace(workspaceId).filter(trigger => !trigger.binding
+                || (includeSentinel && !trigger.binding.delegatedPr && !trigger.binding.removedAt && !isDeliveredSentinelOverture(trigger)));
             sendJSON(res, 200, { triggers: triggers.map(serializeTrigger) });
         },
     });

@@ -9,6 +9,7 @@ import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { useApp } from '../../contexts/AppContext';
 import { useNotesAutoCommit } from '../notes/hooks/useNotesAutoCommit';
+import { SystemWatchersSection } from './SystemWatchersSection';
 import { ScheduleListPanel } from './ScheduleListPanel';
 import { ScheduleDetail } from './ScheduleDetail';
 import { CreateScheduleForm } from './CreateScheduleForm';
@@ -173,6 +174,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
             loading={loading}
             onMove={handleMove}
             onRefresh={fetchSchedules}
+            footer={<SystemWatchersSection workspaceId={workspaceId} />}
             notesAutoCommit={{
                 available: notesAC.autoCommitEnabled || notesGitInitialized,
                 enabled: notesAC.autoCommitEnabled,

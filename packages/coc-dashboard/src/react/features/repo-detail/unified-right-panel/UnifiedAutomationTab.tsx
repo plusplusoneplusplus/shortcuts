@@ -111,10 +111,15 @@ function resumeNeedsTodo(item: ChatAutomationItem): boolean {
         && Date.parse(item.trigger.event.firesAt) <= Date.now();
 }
 
-function AutomationRow({ item, automation, onOpenTodoItem }: {
+/** Row actions; the chat tab and the repo's system watchers both provide them. */
+export type AutomationRowActions = Pick<ChatAutomationState, 'pause' | 'resume' | 'remove'>;
+
+export function AutomationRow({ item, automation, onOpenTodoItem, chatHref }: {
     item: ChatAutomationItem;
-    automation: ChatAutomationState;
+    automation: AutomationRowActions;
     onOpenTodoItem?: (itemId: string) => void;
+    /** Link to the chat the row wakes, shown in repo-wide lists. */
+    chatHref?: string;
 }) {
     const [busy, setBusy] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -140,6 +145,9 @@ function AutomationRow({ item, automation, onOpenTodoItem }: {
                 {note && <div className="mt-0.5 text-[10px] text-[#8a5a00] dark:text-[#fbbf24] break-words">{note}</div>}
             </div>
             <div className="flex flex-shrink-0 items-center gap-1">
+                {chatHref && (
+                    <a className="text-[11px] px-1.5 text-[#0b5d9b] dark:text-[#6cb6ff] hover:underline" href={chatHref} data-testid={`automation-chat-${item.id}`}>Chat</a>
+                )}
                 {todoItemId && onOpenTodoItem && (
                     <Button size="sm" variant="ghost" onClick={() => onOpenTodoItem(todoItemId)} data-testid={`automation-open-${item.id}`}>Open</Button>
                 )}

@@ -104,20 +104,45 @@ export function buildChatAutomation(input: {
         items.push({ source: 'usage-limit-retry', id: `usage-limit-retry:${retry.wakeupId}`, group: 'schedules', status: 'active', retry });
     }
     const seen = new Set<string>();
-    for (const trigger of input.triggers) {
-        if (trigger.processId !== owner.processId || trigger.workspaceId !== owner.ownerWorkspaceId) continue;
-        if (trigger.binding || trigger.event.monitor !== 'ci-failure' || seen.has(trigger.id)) continue;
+    for (const trigger of [...input.triggers, ...input.sentinelRules]) {
+        if (trigger.processId !== owner.processId || trigger.workspaceId !== owner.ownerWorkspaceId || seen.has(trigger.id)) continue;
+        const item = triggerAutomationItem(trigger);
+        if (!item) continue;
         seen.add(trigger.id);
-        const status = triggerStatus(trigger);
-        items.push({ source: 'trigger', id: `trigger:${trigger.id}`, group: status === 'finished' ? 'finished' : 'pr-watches', status, trigger });
+        items.push(item);
     }
-    for (const trigger of input.sentinelRules) {
-        if (trigger.processId !== owner.processId || trigger.workspaceId !== owner.ownerWorkspaceId) continue;
-        if (!isListedSentinelRule(trigger) || seen.has(trigger.id)) continue;
+    return groupAutomationItems(items);
+}
+
+/**
+ * A trigger's row, or null when it is not listed: CI auto-fix monitors (not
+ * bound to a chat's To-do) and Sentinel rules. Anything that can no longer run
+ * moves to Finished.
+ */
+export function triggerAutomationItem(trigger: Trigger): ChatAutomationItem | null {
+    const group: ChatAutomationGroup | null = trigger.binding
+        ? (isListedSentinelRule(trigger) ? 'sentinel-rules' : null)
+        : (trigger.event.monitor === 'ci-failure' ? 'pr-watches' : null);
+    if (group === null) return null;
+    const status = triggerStatus(trigger);
+    return { source: 'trigger', id: `trigger:${trigger.id}`, group: status === 'finished' ? 'finished' : group, status, trigger };
+}
+
+/** A repo's system watchers: every chat's CI auto-fix monitors and Sentinel rules, grouped. */
+export function buildWorkspaceWatchers(triggers: readonly Trigger[]): { group: ChatAutomationGroup; items: ChatAutomationItem[] }[] {
+    const seen = new Set<string>();
+    const items: ChatAutomationItem[] = [];
+    for (const trigger of triggers) {
+        if (seen.has(trigger.id)) continue;
+        const item = triggerAutomationItem(trigger);
+        if (!item) continue;
         seen.add(trigger.id);
-        const status = triggerStatus(trigger);
-        items.push({ source: 'trigger', id: `trigger:${trigger.id}`, group: status === 'finished' ? 'finished' : 'sentinel-rules', status, trigger });
+        items.push(item);
     }
+    return groupAutomationItems(items);
+}
+
+function groupAutomationItems(items: ChatAutomationItem[]): { group: ChatAutomationGroup; items: ChatAutomationItem[] }[] {
     return GROUP_ORDER
         .map(group => ({
             group,
