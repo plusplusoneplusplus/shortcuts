@@ -25,6 +25,7 @@ import {
     readPending,
     writePending,
     clearPending,
+    type ClassificationStorage,
 } from './classification-store';
 import { resolveChatProvider, type ChatProvider, type ReasoningEffort } from '../tasks/task-types';
 import { TaskDefs } from '@plusplusoneplusplus/coc-client';
@@ -123,6 +124,7 @@ export type EnqueueGenericClassificationResult =
 export function registerGenericClassificationRoutes(routes: Route[], opts: GenericClassificationRouteOptions): void {
     const { dataDir, store, bridge } = opts;
     const svc = opts.repoTreeService ?? new RepoTreeService(dataDir, undefined, store);
+    const storage: ClassificationStorage = { dataDir, db: store.getDatabase() };
 
     // -- POST: Trigger origin-scoped PR classification -------------------------
 
@@ -263,7 +265,7 @@ export function registerGenericClassificationRoutes(routes: Route[], opts: Gener
                 }
 
                 const storageScope = await resolvePullRequestOriginStorageScope({ originId, processStore: store });
-                const cached = readClassificationGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+                const cached = readClassificationGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
                 if (cached) {
                     return sendJson(res, {
                         status: 'ready',
@@ -273,7 +275,7 @@ export function registerGenericClassificationRoutes(routes: Route[], opts: Gener
                     });
                 }
 
-                const pending = readPendingGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+                const pending = readPendingGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
                 if (pending) {
                     if (isTaskAlive(pending.processId, bridge)) {
                         return sendJson(res, {
@@ -281,7 +283,7 @@ export function registerGenericClassificationRoutes(routes: Route[], opts: Gener
                             processId: pending.processId,
                         });
                     }
-                    clearPendingGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+                    clearPendingGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
                 }
 
                 sendJson(res, { status: 'none' });
@@ -333,12 +335,12 @@ export function registerGenericClassificationRoutes(routes: Route[], opts: Gener
                 const storageScope = await resolvePullRequestOriginStorageScope({ originId, processStore: store });
                 const statuses: Record<string, 'none' | 'ready' | 'running'> = {};
                 for (const identifier of identifiers) {
-                    const cached = readClassificationGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+                    const cached = readClassificationGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
                     if (cached) {
                         statuses[identifier] = 'ready';
                         continue;
                     }
-                    const pending = readPendingGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+                    const pending = readPendingGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
                     if (pending && isTaskAlive(pending.processId, bridge)) {
                         statuses[identifier] = 'running';
                     } else {
@@ -392,12 +394,12 @@ export function registerGenericClassificationRoutes(routes: Route[], opts: Gener
                 const storageScope = await resolveClassificationStorageScope(svc, store, repoId, workspaceId);
                 const statuses: Record<string, 'none' | 'ready' | 'running'> = {};
                 for (const identifier of identifiers) {
-                    const cached = readClassificationGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+                    const cached = readClassificationGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
                     if (cached) {
                         statuses[identifier] = 'ready';
                         continue;
                     }
-                    const pending = readPendingGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+                    const pending = readPendingGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
                     if (pending && isTaskAlive(pending.processId, bridge)) {
                         statuses[identifier] = 'running';
                     } else {
@@ -437,7 +439,7 @@ export function registerGenericClassificationRoutes(routes: Route[], opts: Gener
                 }
 
                 const storageScope = await resolveClassificationStorageScope(svc, store, repoId, workspaceId);
-                const cached = readClassificationGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+                const cached = readClassificationGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
                 if (cached) {
                     return sendJson(res, {
                         status: 'ready',
@@ -447,7 +449,7 @@ export function registerGenericClassificationRoutes(routes: Route[], opts: Gener
                     });
                 }
 
-                const pending = readPendingGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+                const pending = readPendingGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
                 if (pending) {
                     if (isTaskAlive(pending.processId, bridge)) {
                         return sendJson(res, {
@@ -456,7 +458,7 @@ export function registerGenericClassificationRoutes(routes: Route[], opts: Gener
                         });
                     }
                     // Stale marker: task is gone or terminal — clear it and report idle
-                    clearPendingGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+                    clearPendingGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
                 }
 
                 sendJson(res, { status: 'none' });
@@ -480,11 +482,12 @@ export async function enqueueGenericClassification(
     } = options;
     const workspaceId = options.workspaceId || repoId;
     const svc = options.repoTreeService ?? new RepoTreeService(dataDir, undefined, store);
+    const storage: ClassificationStorage = { dataDir, db: store.getDatabase() };
     const repo = await svc.resolveRepo(repoId);
     const storageScope = options.storageScope
         ?? await resolveClassificationStorageScope(svc, store, repoId, workspaceId, repo);
 
-    const cached = readClassificationGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+    const cached = readClassificationGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
     if (cached) {
         return {
             status: 'ready',
@@ -494,7 +497,7 @@ export async function enqueueGenericClassification(
         };
     }
 
-    const pending = readPendingGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+    const pending = readPendingGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
     if (pending) {
         if (isTaskAlive(pending.processId, bridge)) {
             return {
@@ -502,7 +505,7 @@ export async function enqueueGenericClassification(
                 processId: pending.processId,
             };
         }
-        clearPendingGeneric(dataDir, workspaceId, repoId, type, identifier, storageScope);
+        clearPendingGeneric(storage, workspaceId, repoId, type, identifier, storageScope);
     }
 
     if (!repo) {
@@ -546,7 +549,7 @@ export async function enqueueGenericClassification(
     const taskId = queueManager.enqueue(taskSpec);
 
     try {
-        writePendingGeneric(dataDir, workspaceId, repoId, type, identifier, String(taskId), storageScope);
+        writePendingGeneric(storage, workspaceId, repoId, type, identifier, String(taskId), storageScope);
     } catch {
         /* best-effort */
     }
@@ -559,7 +562,7 @@ export async function enqueueGenericClassification(
 // ============================================================================
 
 function readClassificationGeneric(
-    dataDir: string,
+    storage: ClassificationStorage,
     workspaceId: string,
     repoId: string,
     type: ClassificationType,
@@ -570,11 +573,11 @@ function readClassificationGeneric(
     // For PRs: identifier = "prId:headSha"
     // For generic: we use (repoId, type_identifier_prefix, identifier_suffix) 
     const { prId, headSha } = splitIdentifier(type, identifier, repoId);
-    return readClassification(dataDir, workspaceId, repoId, prId, headSha, storageScope);
+    return readClassification(storage, workspaceId, repoId, prId, headSha, storageScope);
 }
 
 function readPendingGeneric(
-    dataDir: string,
+    storage: ClassificationStorage,
     workspaceId: string,
     repoId: string,
     type: ClassificationType,
@@ -582,11 +585,11 @@ function readPendingGeneric(
     storageScope?: PullRequestStorageScopeInput,
 ) {
     const { prId, headSha } = splitIdentifier(type, identifier, repoId);
-    return readPending(dataDir, workspaceId, repoId, prId, headSha, storageScope);
+    return readPending(storage, workspaceId, repoId, prId, headSha, storageScope);
 }
 
 function writePendingGeneric(
-    dataDir: string,
+    storage: ClassificationStorage,
     workspaceId: string,
     repoId: string,
     type: ClassificationType,
@@ -595,11 +598,11 @@ function writePendingGeneric(
     storageScope?: PullRequestStorageScopeInput,
 ) {
     const { prId, headSha } = splitIdentifier(type, identifier, repoId);
-    writePending(dataDir, workspaceId, repoId, prId, headSha, processId, { storageScope });
+    writePending(storage, workspaceId, repoId, prId, headSha, processId, { storageScope });
 }
 
 function clearPendingGeneric(
-    dataDir: string,
+    storage: ClassificationStorage,
     workspaceId: string,
     repoId: string,
     type: ClassificationType,
@@ -607,7 +610,7 @@ function clearPendingGeneric(
     storageScope?: PullRequestStorageScopeInput,
 ) {
     const { prId, headSha } = splitIdentifier(type, identifier, repoId);
-    clearPending(dataDir, workspaceId, repoId, prId, headSha, storageScope);
+    clearPending(storage, workspaceId, repoId, prId, headSha, storageScope);
 }
 
 async function resolveClassificationStorageScope(

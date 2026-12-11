@@ -1,5 +1,5 @@
 /**
- * Tests for the file-based classification store.
+ * Tests for the SQLite classification store.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -7,21 +7,31 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import {
-    classificationPaths,
+    legacyClassificationPaths,
     readClassification,
     writeClassification,
     writePending,
     readPending,
     clearPending,
-    pruneStaleClassifications,
     pruneAllStaleClassifications,
     validateClassificationResult,
+    CLASSIFICATIONS_COLLECTION,
+    CLASSIFICATION_PENDING_COLLECTION,
+    type ClassificationStorage,
 } from '../../src/server/repos/classification-store';
+import { createTestDatabase } from '../helpers/test-database';
 import type { DiffClassificationResult } from '@plusplusoneplusplus/coc-client';
 
-function makeTempDir(): string {
-    return fs.mkdtempSync(path.join(os.tmpdir(), 'classification-store-test-'));
+function makeStorage(): ClassificationStorage {
+    return { dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'classification-store-test-')), db: createTestDatabase() };
 }
+
+function writeLegacyFile(filePath: string, data: unknown): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, typeof data === 'string' ? data : JSON.stringify(data), 'utf-8');
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const validResult: DiffClassificationResult = {
     classifications: [
@@ -37,16 +47,16 @@ const validResult: DiffClassificationResult = {
     ],
 };
 
-describe('classificationPaths', () => {
+describe('legacyClassificationPaths', () => {
     it('places files under <dataDir>/repos/<workspaceId>/classifications', () => {
-        const paths = classificationPaths('/data', 'ws1', 'repo', '42', 'abcdef');
+        const paths = legacyClassificationPaths('/data', 'ws1', 'repo', '42', 'abcdef');
         expect(paths.dir).toBe(path.join('/data', 'repos', 'ws1', 'classifications'));
         expect(paths.resultPath.endsWith('repo_42_abcdef.json')).toBe(true);
         expect(paths.pendingPath.endsWith('repo_42_abcdef.json.pending')).toBe(true);
     });
 
     it('places origin-scoped files under <dataDir>/repos/<originId>/classifications', () => {
-        const paths = classificationPaths('/data', 'ws1', 'repo', '42', 'abcdef', {
+        const paths = legacyClassificationPaths('/data', 'ws1', 'repo', '42', 'abcdef', {
             storageOriginId: 'gh_org_repo',
         });
         expect(paths.dir).toBe(path.join('/data', 'repos', 'gh_org_repo', 'classifications'));
@@ -55,7 +65,7 @@ describe('classificationPaths', () => {
     });
 
     it('sanitizes filesystem-unsafe characters in key parts', () => {
-        const paths = classificationPaths('/data', 'ws1', 'org/repo', '42', 'sha:bad');
+        const paths = legacyClassificationPaths('/data', 'ws1', 'org/repo', '42', 'sha:bad');
         const filename = path.basename(paths.resultPath);
         // The sanitized filename must not contain the original unsafe chars
         expect(filename).not.toContain('/');
@@ -65,122 +75,117 @@ describe('classificationPaths', () => {
 });
 
 describe('writeClassification / readClassification', () => {
-    let dataDir: string;
-    beforeEach(() => { dataDir = makeTempDir(); });
+    let storage: ClassificationStorage;
+    beforeEach(() => { storage = makeStorage(); });
 
-    it('persists and re-reads a valid result', () => {
-        const record = writeClassification(dataDir, 'ws', 'repo', '1', 'sha', validResult, { processId: 'p1' });
-        expect(record.result.classifications).toHaveLength(2);
-
-        const read = readClassification(dataDir, 'ws', 'repo', '1', 'sha');
-        expect(read).toBeDefined();
-        expect(read?.result).toEqual(validResult);
+    it('persists and re-reads a valid result without writing files', () => {
+        const record = writeClassification(storage, 'ws', 'repo', '1', 'sha', validResult, { processId: 'p1' });
+        expect(record.processId).toBe('p1');
+        expect(record.headSha).toBe('sha');
+        const read = readClassification(storage, 'ws', 'repo', '1', 'sha');
+        expect(read?.result.classifications).toHaveLength(2);
         expect(read?.processId).toBe('p1');
-        expect(typeof read?.createdAt).toBe('string');
+        expect(fs.existsSync(path.join(storage.dataDir, 'repos'))).toBe(false);
     });
 
-    it('returns undefined when the file is missing', () => {
-        expect(readClassification(dataDir, 'ws', 'repo', '1', 'sha')).toBeUndefined();
+    it('returns undefined when nothing is stored', () => {
+        expect(readClassification(storage, 'ws', 'repo', '1', 'sha')).toBeUndefined();
     });
 
-    it('returns undefined when the file is corrupt', () => {
-        const { resultPath, dir } = classificationPaths(dataDir, 'ws', 'repo', '1', 'sha');
-        fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(resultPath, 'not json', 'utf-8');
-        expect(readClassification(dataDir, 'ws', 'repo', '1', 'sha')).toBeUndefined();
-    });
-
-    it('rejects invalid input and never writes the file', () => {
-        const bad = { classifications: [{ file: 'a', hunkIndex: 0, category: 'oops', intensity: 'high', reason: 'x' }] } as unknown as DiffClassificationResult;
-        expect(() => writeClassification(dataDir, 'ws', 'repo', '1', 'sha', bad))
-            .toThrow(/category/);
-        const { resultPath } = classificationPaths(dataDir, 'ws', 'repo', '1', 'sha');
+    it('ignores a corrupt legacy file and removes it', () => {
+        const { resultPath } = legacyClassificationPaths(storage.dataDir, 'ws', 'repo', '1', 'sha');
+        writeLegacyFile(resultPath, 'not json');
+        expect(readClassification(storage, 'ws', 'repo', '1', 'sha')).toBeUndefined();
         expect(fs.existsSync(resultPath)).toBe(false);
     });
 
-    it('removes the pending marker on successful write', () => {
-        writePending(dataDir, 'ws', 'repo', '1', 'sha', 'task-1');
-        const { pendingPath } = classificationPaths(dataDir, 'ws', 'repo', '1', 'sha');
-        expect(fs.existsSync(pendingPath)).toBe(true);
+    it('rejects invalid input and never stores it', () => {
+        const bad = { classifications: [{ file: 'a.ts', hunkIndex: 0, category: 'nope', intensity: 'high', reason: 'x' }] };
+        expect(() => writeClassification(storage, 'ws', 'repo', '1', 'sha', bad as any)).toThrow();
+        expect(readClassification(storage, 'ws', 'repo', '1', 'sha')).toBeUndefined();
+    });
 
-        writeClassification(dataDir, 'ws', 'repo', '1', 'sha', validResult);
-        expect(fs.existsSync(pendingPath)).toBe(false);
+    it('removes the pending marker on successful write', () => {
+        writePending(storage, 'ws', 'repo', '1', 'sha', 'task-1');
+        expect(readPending(storage, 'ws', 'repo', '1', 'sha')).toBeDefined();
+        writeClassification(storage, 'ws', 'repo', '1', 'sha', validResult);
+        expect(readPending(storage, 'ws', 'repo', '1', 'sha')).toBeUndefined();
     });
 
     it('overwrites an existing result for the same key', () => {
-        writeClassification(dataDir, 'ws', 'repo', '1', 'sha', validResult);
+        writeClassification(storage, 'ws', 'repo', '1', 'sha', validResult);
         const next: DiffClassificationResult = {
-            classifications: [{
-                file: 'b.ts',
-                hunkIndex: 0,
-                category: 'test',
-                intensity: 'low',
-                reason: 'Add',
-                testFidelityComment: 'Medium fidelity: exercises the public API with mocked storage.',
-            }],
+            classifications: [{ file: 'b.ts', hunkIndex: 0, category: 'simple', intensity: 'low', reason: 'Trivial' }],
         };
-        writeClassification(dataDir, 'ws', 'repo', '1', 'sha', next);
-        const read = readClassification(dataDir, 'ws', 'repo', '1', 'sha');
+        writeClassification(storage, 'ws', 'repo', '1', 'sha', next);
+        const read = readClassification(storage, 'ws', 'repo', '1', 'sha');
         expect(read?.result.classifications).toHaveLength(1);
         expect(read?.result.classifications[0].file).toBe('b.ts');
     });
 
-    it('migrates legacy workspace/repo classifications into the origin scope on read', () => {
-        writeClassification(dataDir, 'ws-a', 'repo', '1', 'sha', validResult, {
-            processId: 'legacy-process',
-            createdAt: '2026-01-01T00:00:00.000Z',
-        });
+    it('keeps repo-qualified and origin-scoped keys apart', () => {
+        writeClassification(storage, 'ws', 'repo-a', '1', 'sha', validResult, { processId: 'a' });
+        writeClassification(storage, 'ws', 'repo-b', '1', 'sha', validResult, { processId: 'b' });
+        writeClassification(storage, 'ws', 'repo-a', '1', 'sha', validResult, { processId: 'origin', storageScope: 'gh_org_repo' });
+        expect(readClassification(storage, 'ws', 'repo-a', '1', 'sha')?.processId).toBe('a');
+        expect(readClassification(storage, 'ws', 'repo-b', '1', 'sha')?.processId).toBe('b');
+        expect(readClassification(storage, 'other-ws', 'repo-c', '1', 'sha', 'gh_org_repo')?.processId).toBe('origin');
+    });
 
+    it('imports the newest legacy file (workspace and origin) into the origin scope and deletes them', () => {
         const scope = {
             storageOriginId: 'gh_org_repo',
             legacyScopes: [{ workspaceId: 'ws-a', repoId: 'repo' }],
         };
-        const read = readClassification(dataDir, 'ws-b', 'repo', '1', 'sha', scope);
+        const legacy = legacyClassificationPaths(storage.dataDir, 'ws-a', 'repo', '1', 'sha');
+        const origin = legacyClassificationPaths(storage.dataDir, 'ws-b', 'repo', '1', 'sha', scope);
+        writeLegacyFile(legacy.resultPath, { result: validResult, processId: 'newer', createdAt: '2026-02-01T00:00:00.000Z', headSha: 'sha' });
+        writeLegacyFile(origin.resultPath, { result: validResult, processId: 'older', createdAt: '2026-01-01T00:00:00.000Z', headSha: 'sha' });
+        writeLegacyFile(origin.pendingPath, { processId: 'stale-task', startedAt: '2026-01-01T00:00:00.000Z' });
 
-        expect(read?.processId).toBe('legacy-process');
-        const originPaths = classificationPaths(dataDir, 'ws-b', 'repo', '1', 'sha', scope);
-        expect(fs.existsSync(originPaths.resultPath)).toBe(true);
+        expect(readClassification(storage, 'ws-b', 'repo', '1', 'sha', scope)?.processId).toBe('newer');
+        expect(readPending(storage, 'ws-b', 'repo', '1', 'sha', scope)).toBeUndefined();
+        for (const file of [legacy.resultPath, origin.resultPath, origin.pendingPath]) {
+            expect(fs.existsSync(file)).toBe(false);
+        }
     });
 });
 
 describe('pending markers', () => {
-    let dataDir: string;
-    beforeEach(() => { dataDir = makeTempDir(); });
+    let storage: ClassificationStorage;
+    beforeEach(() => { storage = makeStorage(); });
 
     it('writes and reads a pending marker', () => {
-        writePending(dataDir, 'ws', 'repo', '1', 'sha', 'task-7');
-        const pending = readPending(dataDir, 'ws', 'repo', '1', 'sha');
+        writePending(storage, 'ws', 'repo', '1', 'sha', 'task-7');
+        const pending = readPending(storage, 'ws', 'repo', '1', 'sha');
         expect(pending?.processId).toBe('task-7');
         expect(typeof pending?.startedAt).toBe('string');
     });
 
     it('returns undefined when no pending marker exists', () => {
-        expect(readPending(dataDir, 'ws', 'repo', '1', 'sha')).toBeUndefined();
+        expect(readPending(storage, 'ws', 'repo', '1', 'sha')).toBeUndefined();
     });
 
     it('clearPending removes the marker', () => {
-        writePending(dataDir, 'ws', 'repo', '1', 'sha', 'task-7');
-        clearPending(dataDir, 'ws', 'repo', '1', 'sha');
-        expect(readPending(dataDir, 'ws', 'repo', '1', 'sha')).toBeUndefined();
+        writePending(storage, 'ws', 'repo', '1', 'sha', 'task-7');
+        clearPending(storage, 'ws', 'repo', '1', 'sha');
+        expect(readPending(storage, 'ws', 'repo', '1', 'sha')).toBeUndefined();
     });
 
-    it('migrates and clears legacy pending markers for origin-scoped reads', () => {
-        writePending(dataDir, 'ws-a', 'repo', '1', 'sha', 'legacy-task', {
-            startedAt: '2026-01-01T00:00:00.000Z',
-        });
+    it('imports and clears legacy pending markers for origin-scoped reads', () => {
         const scope = {
             storageOriginId: 'gh_org_repo',
             legacyScopes: [{ workspaceId: 'ws-a', repoId: 'repo' }],
         };
+        const legacy = legacyClassificationPaths(storage.dataDir, 'ws-a', 'repo', '1', 'sha');
+        writeLegacyFile(legacy.pendingPath, { processId: 'legacy-task', startedAt: '2026-01-01T00:00:00.000Z' });
 
-        const pending = readPending(dataDir, 'ws-b', 'repo', '1', 'sha', scope);
-        expect(pending?.processId).toBe('legacy-task');
-        const originPaths = classificationPaths(dataDir, 'ws-b', 'repo', '1', 'sha', scope);
-        expect(fs.existsSync(originPaths.pendingPath)).toBe(true);
+        expect(readPending(storage, 'ws-b', 'repo', '1', 'sha', scope)?.processId).toBe('legacy-task');
+        expect(fs.existsSync(legacy.pendingPath)).toBe(false);
 
-        clearPending(dataDir, 'ws-b', 'repo', '1', 'sha', scope);
-        expect(readPending(dataDir, 'ws-b', 'repo', '1', 'sha', scope)).toBeUndefined();
-        expect(readPending(dataDir, 'ws-a', 'repo', '1', 'sha')).toBeUndefined();
+        clearPending(storage, 'ws-b', 'repo', '1', 'sha', scope);
+        expect(readPending(storage, 'ws-b', 'repo', '1', 'sha', scope)).toBeUndefined();
+        expect(readPending(storage, 'ws-a', 'repo', '1', 'sha')).toBeUndefined();
     });
 });
 
@@ -374,76 +379,44 @@ describe('validateClassificationResult', () => {
     });
 });
 
-describe('pruneStaleClassifications', () => {
-    let dataDir: string;
-    beforeEach(() => { dataDir = makeTempDir(); });
-
-    it('removes files older than the cutoff', () => {
-        writeClassification(dataDir, 'ws', 'repo', 'old', 'sha', validResult);
-        writeClassification(dataDir, 'ws', 'repo', 'new', 'sha', validResult);
-
-        const { resultPath: oldPath } = classificationPaths(dataDir, 'ws', 'repo', 'old', 'sha');
-        const ancient = Date.now() - 40 * 24 * 60 * 60 * 1000;
-        fs.utimesSync(oldPath, ancient / 1000, ancient / 1000);
-
-        const removed = pruneStaleClassifications(dataDir, 'ws', 30);
-        expect(removed).toBe(1);
-        expect(fs.existsSync(oldPath)).toBe(false);
-        expect(readClassification(dataDir, 'ws', 'repo', 'new', 'sha')).toBeDefined();
-    });
-
-    it('returns 0 when the directory does not exist', () => {
-        expect(pruneStaleClassifications(dataDir, 'nope', 30)).toBe(0);
-    });
-
-    it('also prunes stale pending markers', () => {
-        writePending(dataDir, 'ws', 'repo', '1', 'sha', 'task');
-        const { pendingPath } = classificationPaths(dataDir, 'ws', 'repo', '1', 'sha');
-        const ancient = Date.now() - 40 * 24 * 60 * 60 * 1000;
-        fs.utimesSync(pendingPath, ancient / 1000, ancient / 1000);
-
-        const removed = pruneStaleClassifications(dataDir, 'ws', 30);
-        expect(removed).toBe(1);
-        expect(fs.existsSync(pendingPath)).toBe(false);
-    });
-
-    it('prunes the canonical origin directory when a storage scope is supplied', () => {
-        const scope = 'gh_owner_repo';
-        writeClassification(dataDir, 'ws-clone', 'repo', 'old', 'sha', validResult, { storageScope: scope });
-        const { resultPath } = classificationPaths(dataDir, 'ws-clone', 'repo', 'old', 'sha', scope);
-        const ancient = Date.now() - 40 * 24 * 60 * 60 * 1000;
-        fs.utimesSync(resultPath, ancient / 1000, ancient / 1000);
-
-        // Pruning with only the workspace id misses the origin directory.
-        expect(pruneStaleClassifications(dataDir, 'ws-clone', 30)).toBe(0);
-        expect(fs.existsSync(resultPath)).toBe(true);
-
-        // Supplying the origin scope targets the canonical directory.
-        expect(pruneStaleClassifications(dataDir, 'ws-clone', 30, scope)).toBe(1);
-        expect(fs.existsSync(resultPath)).toBe(false);
-    });
-});
-
 describe('pruneAllStaleClassifications', () => {
-    let dataDir: string;
-    beforeEach(() => { dataDir = makeTempDir(); });
+    let storage: ClassificationStorage;
+    beforeEach(() => { storage = makeStorage(); });
 
-    it('walks every workspace under <dataDir>/repos', () => {
-        writeClassification(dataDir, 'wsA', 'repo', '1', 'sha', validResult);
-        writeClassification(dataDir, 'wsB', 'repo', '1', 'sha', validResult);
+    function age(collection: string, days: number): void {
+        storage.db.prepare('UPDATE documents SET updated_at = ? WHERE collection = ?')
+            .run(Date.now() - days * DAY_MS, collection);
+    }
 
-        for (const ws of ['wsA', 'wsB']) {
-            const { resultPath } = classificationPaths(dataDir, ws, 'repo', '1', 'sha');
-            const ancient = Date.now() - 40 * 24 * 60 * 60 * 1000;
-            fs.utimesSync(resultPath, ancient / 1000, ancient / 1000);
-        }
+    it('removes stored results and pending markers older than the cutoff', () => {
+        writeClassification(storage, 'wsA', 'repo', 'old', 'sha', validResult);
+        writePending(storage, 'wsB', 'repo', 'old', 'sha', 'task');
+        age(CLASSIFICATIONS_COLLECTION, 40);
+        age(CLASSIFICATION_PENDING_COLLECTION, 40);
+        writeClassification(storage, 'wsA', 'repo', 'new', 'sha', validResult);
 
-        const removed = pruneAllStaleClassifications(dataDir, 30);
-        expect(removed).toBe(2);
+        expect(pruneAllStaleClassifications(storage, 30)).toBe(2);
+        expect(readClassification(storage, 'wsA', 'repo', 'old', 'sha')).toBeUndefined();
+        expect(readPending(storage, 'wsB', 'repo', 'old', 'sha')).toBeUndefined();
+        expect(readClassification(storage, 'wsA', 'repo', 'new', 'sha')).toBeDefined();
     });
 
-    it('returns 0 when no repos root exists', () => {
-        const empty = makeTempDir();
-        expect(pruneAllStaleClassifications(empty, 30)).toBe(0);
+    it('also removes stale legacy files in every workspace directory', () => {
+        const ancient = (Date.now() - 40 * DAY_MS) / 1000;
+        const files = ['wsA', 'wsB'].map(ws => legacyClassificationPaths(storage.dataDir, ws, 'repo', '1', 'sha').resultPath);
+        const fresh = legacyClassificationPaths(storage.dataDir, 'wsC', 'repo', '1', 'sha').pendingPath;
+        for (const file of [...files, fresh]) writeLegacyFile(file, '{}');
+        for (const file of files) fs.utimesSync(file, ancient, ancient);
+
+        expect(pruneAllStaleClassifications(storage, 30)).toBe(2);
+        for (const file of files) expect(fs.existsSync(file)).toBe(false);
+        expect(fs.existsSync(fresh)).toBe(true);
+    });
+
+    it('does nothing for a non-positive max age', () => {
+        writeClassification(storage, 'ws', 'repo', '1', 'sha', validResult);
+        age(CLASSIFICATIONS_COLLECTION, 400);
+        expect(pruneAllStaleClassifications(storage, 0)).toBe(0);
+        expect(readClassification(storage, 'ws', 'repo', '1', 'sha')).toBeDefined();
     });
 });
