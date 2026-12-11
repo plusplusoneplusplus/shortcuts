@@ -70,11 +70,12 @@ async function dispatch(
     path: string,
     body?: Record<string, unknown>,
 ): Promise<FakeRes> {
-    const route = routes.find(r => r.method === method && r.pattern.test(path));
+    const pathname = path.split('?')[0];
+    const route = routes.find(r => r.method === method && r.pattern.test(pathname));
     if (!route) throw new Error(`No route matched ${method} ${path}`);
-    const match = path.match(route.pattern);
+    const match = pathname.match(route.pattern);
     const res = createFakeRes();
-    const req = createFakeReq(method, body);
+    const req = Object.assign(createFakeReq(method, body), { url: path });
     await route.handler(req, res as any, match);
     return res;
 }
@@ -227,6 +228,22 @@ describe('Trigger REST API Handler', () => {
             expect(res.statusCode).toBe(200);
             const ids = res.body.triggers.map((t: any) => t.id);
             expect(ids.sort()).toEqual(['t1', 't3']);
+        });
+
+        it('adds listed Sentinel rules only with include=sentinel', async () => {
+            const binding = { kind: 'sentinel-todo' as const, itemId: 'i', armedBy: 'user' as const, armedAt: new Date().toISOString() };
+            const wake = { type: 'date-time' as const, firesAt: '2099-01-01T00:00:00Z', timeZone: 'UTC' };
+            store.insert(makeTrigger({ id: 'plain' }));
+            store.insert(makeTrigger({ id: 'rule', processId: 'queue_proc2', binding, event: wake }));
+            store.insert(makeTrigger({ id: 'removed', binding: { ...binding, removedAt: new Date().toISOString() }, event: wake }));
+            store.insert(makeTrigger({ id: 'delegated', binding: { ...binding, delegatedPr: { jobId: 'j', receiptId: 'r' } } as Trigger['binding'], event: wake }));
+
+            const plain = await dispatch(routes, 'GET', '/api/workspaces/ws1/triggers');
+            expect(plain.body.triggers.map((t: any) => t.id)).toEqual(['plain']);
+
+            const all = await dispatch(routes, 'GET', '/api/workspaces/ws1/triggers?include=sentinel');
+            expect(all.body.triggers.map((t: any) => t.id).sort()).toEqual(['plain', 'rule']);
+            expect(all.body.triggers.find((t: any) => t.id === 'rule').binding.kind).toBe('sentinel-todo');
         });
 
         it('returns empty list when none exist', async () => {

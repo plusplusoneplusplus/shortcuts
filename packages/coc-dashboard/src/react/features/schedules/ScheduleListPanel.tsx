@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, type ReactNode } from 'react';
 import { Button } from '../../ui';
 import { formatRelativeTime } from '../../utils/format';
 import { describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
@@ -20,6 +20,8 @@ interface ScheduleListPanelProps {
     onMove?: (scheduleId: string, destination: 'user' | 'repo') => Promise<void>;
     onRefresh?: () => void;
     notesAutoCommit?: NotesAutoCommitProps;
+    /** Rendered under the lists, inside the scroll area (the repo's system watchers). */
+    footer?: ReactNode;
 }
 
 const NOTES_AUTOCOMMIT_NAME = 'Notes Auto-Commit';
@@ -174,6 +176,7 @@ export function ScheduleListPanel({
     onMove,
     onRefresh,
     notesAutoCommit,
+    footer,
 }: ScheduleListPanelProps) {
     const [userCollapsed, setUserCollapsed] = useState(false);
     const [repoCollapsed, setRepoCollapsed] = useState(false);
@@ -429,6 +432,7 @@ export function ScheduleListPanel({
                         )}
                     </>
                 )}
+                {footer}
             </div>
         </div>
     );

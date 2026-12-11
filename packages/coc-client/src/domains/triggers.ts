@@ -28,8 +28,10 @@ function sentinelPath(workspaceId: string, processId: string, suffix = ''): stri
 export class TriggersClient {
   constructor(private readonly transport: RequestAdapter) {}
 
-  async list(workspaceId: string): Promise<Trigger[]> {
-    const response = await this.transport.request<ListTriggersResponse>(triggersPath(workspaceId));
+  /** Workspace triggers; `includeSentinel` adds every chat's listed Sentinel rules. */
+  async list(workspaceId: string, options: { includeSentinel?: boolean } = {}): Promise<Trigger[]> {
+    const path = triggersPath(workspaceId) + (options.includeSentinel ? '?include=sentinel' : '');
+    const response = await this.transport.request<ListTriggersResponse>(path);
     return response.triggers ?? [];
   }
 
