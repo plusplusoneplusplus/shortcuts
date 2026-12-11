@@ -37,11 +37,11 @@ describe('diff word wrap', () => {
         await act(flush);
         const toggle = screen.getByRole('button', { name: 'Word wrap' });
         expect(toggle.getAttribute('aria-pressed')).toBe('false');
-        expect(toggle.getAttribute('title')).toBe('Enable word wrap');
+        expect(toggle.getAttribute('title')).toBe('Word wrap off — click to turn on');
         for (const fake of fakes) expect(fake.options.at(-1)).toMatchObject({ wordWrap: 'off', diffWordWrap: 'off' });
         await act(async () => { fireEvent.click(toggle); await flush(); });
         expect(toggle.getAttribute('aria-pressed')).toBe('true');
-        expect(toggle.getAttribute('title')).toBe('Disable word wrap');
+        expect(toggle.getAttribute('title')).toBe('Word wrap on — click to turn off');
         for (const fake of fakes) expect(fake.options.at(-1)).toMatchObject({ wordWrap: 'on', diffWordWrap: 'on' });
         expect(fakes[0].options.at(-1)?.renderSideBySide).toBe(false);
         expect(fakes[1].options.at(-1)?.renderSideBySide).toBe(true);
