@@ -64,6 +64,53 @@ describe('CanvasExtensionHost with the installed SDK', () => {
         await expect(fetch(opened.url!)).rejects.toThrow();
     });
 
+    it('serves a file:// canvas page from inside the extension folder on loopback and refuses others', async () => {
+        const folder = path.dirname(options.extension.extensionPath);
+        await fs.mkdir(path.join(folder, 'dist'));
+        await fs.writeFile(path.join(folder, 'dist', 'index.html'), '<h1>File page</h1>');
+        await fs.writeFile(path.join(root, 'outside.html'), 'outside');
+        await fs.writeFile(options.extension.extensionPath, `
+import { joinSession, createCanvas } from '@github/copilot-sdk/extension';
+import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+await joinSession({ canvases: [createCanvas({
+    id: 'page', displayName: 'Page', description: 'A file page fixture',
+    open: ctx => ({ title: 'Page', url: ctx.input?.outside
+        ? pathToFileURL(${JSON.stringify(path.join(root, 'outside.html'))}).href
+        : pathToFileURL(join(import.meta.dirname, 'dist', 'index.html')).href }),
+})] });
+`);
+        const host = await start();
+        const opened = await host.open({ canvasId: 'page', instanceId: 'p1' });
+        expect(opened.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/dist\/index\.html$/);
+        expect(await (await fetch(opened.url!)).text()).toBe('<h1>File page</h1>');
+        await expect(host.open({ canvasId: 'page', instanceId: 'p2', input: { outside: true } }))
+            .rejects.toThrow('inside the extension folder');
+        await host.dispose();
+        await expect(fetch(opened.url!)).rejects.toThrow();
+    });
+
+    it('logs, rather than rejects, a session event that cannot reach an exiting child', async () => {
+        let listener: ((event: any) => void) | undefined;
+        const log = vi.fn();
+        const unhandled = vi.fn();
+        process.on('unhandledRejection', unhandled);
+        try {
+            const host = await start({ log, events: {
+                subscribe: next => { listener = next; return () => { listener = undefined; }; },
+                read: async () => undefined,
+            } });
+            expect(host.running).toBe(true);
+            (host as any).child.stdin.destroy();
+            listener?.({ type: 'message-queued', processId: 'conversation-1', turnIndex: 0, content: 'hi' });
+            await vi.waitFor(() => expect(log).toHaveBeenCalledWith(expect.stringContaining('session event was not delivered')));
+            await new Promise(resolve => setTimeout(resolve, 50));
+            expect(unhandled).not.toHaveBeenCalled();
+        } finally {
+            process.off('unhandledRejection', unhandled);
+        }
+    });
+
     it('passes the owning cwd and isolated home without requiring a Copilot CLI or token', async () => {
         vi.stubEnv('COPILOT_HOME', path.join(root, 'ambient-home'));
         vi.stubEnv('ELECTRON_RUN_AS_NODE', undefined);

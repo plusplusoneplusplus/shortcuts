@@ -381,7 +381,10 @@ preserving CanvasError details and MCP `isError` across providers. Failed initia
 
 `coc-desktop/src/extension-canvas-host.ts` provides dedicated Electron guests through
 the shared webview guard, separate from the browser manager's history/control registry.
-It accepts credential-free HTTP loopback sources (`localhost`, `127.0.0.0/8`, `[::1]`), uses in-memory sessions keyed
+It accepts credential-free HTTP loopback sources (`localhost`, `127.0.0.0/8`, `[::1]`). A `file://`
+canvas URL never reaches it: `CanvasExtensionHost.open` maps a file inside the extension's own folder
+(realpath-contained) to a private per-host loopback server (`file-canvas-server.ts`: GET/HEAD only,
+no-store, contained realpaths, closed on dispose) and refuses any other file. The guest uses in-memory sessions keyed
 by extension identity and binds exact-origin navigation/request gates before loading.
 Cross-origin loopback navigation emits one `reopen` state without loading the target
 or opening the system browser. The SPA retires that guest and reopens the saved identity
