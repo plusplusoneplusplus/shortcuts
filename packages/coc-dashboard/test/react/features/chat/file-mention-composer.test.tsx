@@ -62,7 +62,6 @@ const {
         mockConfig: {
             effortLevelsEnabled: false,
             ralphEnabled: false,
-            forEachEnabled: false,
             cronEnabled: false,
             sessionContextAttachmentsEnabled: false,
             defaultProvider: 'copilot' as const,
@@ -180,8 +179,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),
     isRalphEnabled: () => mockConfig.ralphEnabled,
-    isForEachEnabled: () => mockConfig.forEachEnabled,
-    isMapReduceEnabled: () => false,
     isSentinelEnabled: () => false,
     isCronEnabled: () => mockConfig.cronEnabled,
     isCanvasEnabled: () => false,

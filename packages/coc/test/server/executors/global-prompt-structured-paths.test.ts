@@ -8,7 +8,7 @@
  * here directly at the `buildModeOptions()` boundary (the seam each one edited).
  *
  * The complementary AC-05 guard — that strict background `mode: 'replace'`
- * jobs (For Each / Map Reduce plan generation) are NOT changed — lives in
+ * jobs (Dream analyzer/critic) are NOT changed — lives in
  * `global-prompt-background-exclusions.test.ts`.
  */
 

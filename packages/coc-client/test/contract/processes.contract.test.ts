@@ -27,7 +27,7 @@ describe('processes contract', () => {
     expect(renamed.folder.name).toBe('Auth');
 
     // The delete reports both the chats it unfiled and the group keys (ralph
-    // sessions, spawned trees, for-each / map-reduce runs) it unfiled from the
+    // sessions, spawned trees) it unfiled from the
     // group-folder sidecar. Both arrays are always sent, empty folder or not.
     await expect(harness.client.processes.deleteChatFolder(workspaceId, created.folder.id))
       .resolves.toEqual({ deleted: true, unfiled: [], unfiledGroups: [] });

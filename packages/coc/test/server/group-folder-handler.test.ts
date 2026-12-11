@@ -123,7 +123,7 @@ describe('GroupFolderStore', () => {
 
     it('keeps workspaces isolated', () => {
         const store = open();
-        store.setFolder('ws-1', 'for-each-run', 'run-1', 'folder-a', '2026-01-01T00:00:00.000Z');
+        store.setFolder('ws-1', 'spawned-tree', 'run-1', 'folder-a', '2026-01-01T00:00:00.000Z');
         expect(store.getFolderMap('ws-2')).toEqual({});
     });
 
@@ -132,11 +132,11 @@ describe('GroupFolderStore', () => {
         const at = '2026-01-01T00:00:00.000Z';
         store.setFolder('ws-1', 'ralph-session', 'sess-1', 'folder-a', at);
         store.setFolder('ws-1', 'spawned-tree', 'root-1', 'folder-a', at);
-        store.setFolder('ws-1', 'map-reduce-run', 'run-9', 'folder-b', at);
+        store.setFolder('ws-1', 'ralph-session', 'sess-9', 'folder-b', at);
 
         const removed = store.clearFolderEverywhere('ws-1', 'folder-a');
         expect(removed.sort()).toEqual(['ralph-session:sess-1', 'spawned-tree:root-1']);
-        expect(store.getFolderMap('ws-1')).toEqual({ 'map-reduce-run:run-9': 'folder-b' });
+        expect(store.getFolderMap('ws-1')).toEqual({ 'ralph-session:sess-9': 'folder-b' });
 
         // Nothing left pointing at folder-a — a second delete is a no-op.
         expect(store.clearFolderEverywhere('ws-1', 'folder-a')).toEqual([]);
@@ -247,9 +247,9 @@ describe('Group Folder REST API', () => {
     it('moves a group between folders without leaving the old assignment', async () => {
         const a = await createFolder('A');
         const b = await createFolder('B');
-        await patchJSON(groupFolderUrl('for-each-run', 'run-1'), { folderId: a.id });
-        await patchJSON(groupFolderUrl('for-each-run', 'run-1'), { folderId: b.id });
-        expect(await readGroupFolders()).toEqual({ 'for-each-run:run-1': b.id });
+        await patchJSON(groupFolderUrl('spawned-tree', 'run-1'), { folderId: a.id });
+        await patchJSON(groupFolderUrl('spawned-tree', 'run-1'), { folderId: b.id });
+        expect(await readGroupFolders()).toEqual({ 'spawned-tree:run-1': b.id });
     });
 
     it('rejects an unknown group type with 400', async () => {
@@ -279,7 +279,7 @@ describe('Group Folder REST API', () => {
         const other = await createFolder('Keep me');
         await patchJSON(groupFolderUrl('ralph-session', 'sess-1'), { folderId: folder.id });
         await patchJSON(groupFolderUrl('spawned-tree', 'root-1'), { folderId: folder.id });
-        await patchJSON(groupFolderUrl('map-reduce-run', 'run-9'), { folderId: other.id });
+        await patchJSON(groupFolderUrl('ralph-session', 'sess-9'), { folderId: other.id });
 
         const res = await deleteJSON(`${baseUrl}/api/workspaces/${wsId}/chat-folders/${folder.id}`);
         expect(res.status).toBe(200);
@@ -287,6 +287,6 @@ describe('Group Folder REST API', () => {
         expect(body.deleted).toBe(true);
         expect([...body.unfiledGroups].sort()).toEqual(['ralph-session:sess-1', 'spawned-tree:root-1']);
 
-        expect(await readGroupFolders()).toEqual({ 'map-reduce-run:run-9': other.id });
+        expect(await readGroupFolders()).toEqual({ 'ralph-session:sess-9': other.id });
     });
 });

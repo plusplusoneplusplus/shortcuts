@@ -39,8 +39,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getApiBase: () => '',
     isRalphEnabled: () => false,
     isCronEnabled: () => false,
-    isForEachEnabled: () => false,
-    isMapReduceEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,
 }));
 

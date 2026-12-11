@@ -10,7 +10,7 @@ import React from 'react';
 
 // ── Hoisted mocks ──────────────────────────────────────────────────────────
 
-const { mockRalphRepos, mockQueueDispatch, mockInheritDraftPanelTabs, mockAppState, mockFetch, mockAppDispatch, mockEnqueueBaseUrls, mockModelCommand, mockSlashCommands, mockEnqueueTask, mockDraftStore, mockDefaultModelResult, mockRalphEnabled, mockForEachEnabled, mockMapReduceEnabled, mockSentinelEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig, mockAgentProvidersResponse, mockEffortLevelsEnabled, mockEffortTiers, mockChatStyleEnabled, mockDefaultChatStyle, mockRepoPrefs, mockPatchRepo } = vi.hoisted(() => ({
+const { mockRalphRepos, mockQueueDispatch, mockInheritDraftPanelTabs, mockAppState, mockFetch, mockAppDispatch, mockEnqueueBaseUrls, mockModelCommand, mockSlashCommands, mockEnqueueTask, mockDraftStore, mockDefaultModelResult, mockRalphEnabled, mockSentinelEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig, mockAgentProvidersResponse, mockEffortLevelsEnabled, mockEffortTiers, mockChatStyleEnabled, mockDefaultChatStyle, mockRepoPrefs, mockPatchRepo } = vi.hoisted(() => ({
     mockRalphRepos: { value: [] as any[] },
     mockQueueDispatch: vi.fn(),
     mockInheritDraftPanelTabs: vi.fn(),
@@ -58,8 +58,6 @@ const { mockRalphRepos, mockQueueDispatch, mockInheritDraftPanelTabs, mockAppSta
         effectiveModelName: undefined as string | undefined,
     },
     mockRalphEnabled: { value: false },
-    mockForEachEnabled: { value: false },
-    mockMapReduceEnabled: { value: false },
     mockSentinelEnabled: { value: false },
     mockSessionContextAttachmentsEnabled: { value: false },
     mockEffortLevelsEnabled: { value: false },
@@ -142,8 +140,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getFeatureValue: () => mockSentinelEnabled.value,
     isRalphEnabled: () => mockRalphEnabled.value,
     isRalphMultiAgentGrillEnabled: () => false,
-    isForEachEnabled: () => mockForEachEnabled.value,
-    isMapReduceEnabled: () => mockMapReduceEnabled.value,
     isSentinelEnabled: () => mockSentinelEnabled.value,
     isCronEnabled: () => false,
     isCanvasEnabled: () => false,
@@ -425,8 +421,6 @@ beforeEach(() => {
     mockHistory.reset = vi.fn();
     mockDraftStore.getDraft.mockReturnValue(null);
     mockRalphEnabled.value = false;
-    mockForEachEnabled.value = false;
-    mockMapReduceEnabled.value = false;
     mockSentinelEnabled.value = false;
     mockSessionContextAttachmentsEnabled.value = false;
     mockEffortLevelsEnabled.value = false;
@@ -829,42 +823,26 @@ describe('NewChatArea', () => {
 
     it('shows workflow modes in a Workflow submenu when enabled', () => {
         mockRalphEnabled.value = true;
-        mockForEachEnabled.value = true;
 
         render(<NewChatArea workspaceId="ws-1" />);
 
         expect(screen.getByTestId('mode-pill-ask')).toBeTruthy();
         expect(screen.getByTestId('mode-pill-autopilot')).toBeTruthy();
         expect(screen.queryByTestId('mode-pill-ralph')).toBeNull();
-        expect(screen.queryByTestId('mode-pill-for-each')).toBeNull();
 
         expect(screen.getByTestId('mode-selector').contains(screen.getByTestId('workflow-mode-trigger'))).toBe(true);
         fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
 
         expect(screen.getByTestId('workflow-mode-option-ralph').textContent).toContain('Ralph');
-        expect(screen.getByTestId('workflow-mode-option-for-each').textContent).toContain('For Each');
     });
 
     it('shows only the Ralph workflow option when only Ralph is feature-enabled', () => {
         mockRalphEnabled.value = true;
-        mockForEachEnabled.value = false;
 
         render(<NewChatArea workspaceId="ws-1" />);
         fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
 
         expect(screen.getByTestId('workflow-mode-option-ralph').textContent).toContain('Ralph');
-        expect(screen.queryByTestId('workflow-mode-option-for-each')).toBeNull();
-    });
-
-    it('shows only the For Each workflow option when only For Each is feature-enabled', () => {
-        mockRalphEnabled.value = false;
-        mockForEachEnabled.value = true;
-
-        render(<NewChatArea workspaceId="ws-1" />);
-        fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
-
-        expect(screen.queryByTestId('workflow-mode-option-ralph')).toBeNull();
-        expect(screen.getByTestId('workflow-mode-option-for-each').textContent).toContain('For Each');
     });
 
     it('shows only the Sentinel workflow option when only Sentinel is feature-enabled', () => {
@@ -875,7 +853,6 @@ describe('NewChatArea', () => {
 
         expect(screen.getByTestId('workflow-mode-option-sentinel').textContent).toContain('Sentinel');
         expect(screen.queryByTestId('workflow-mode-option-ralph')).toBeNull();
-        expect(screen.queryByTestId('workflow-mode-option-for-each')).toBeNull();
     });
 
     it('hides the Sentinel workflow option when the flag is off', () => {
@@ -917,22 +894,8 @@ describe('NewChatArea', () => {
         expect(inputBar.className).toContain('focus-within:ring-purple-500/30');
     });
 
-    it('updates the Workflow trigger and composer accent for For Each', () => {
-        mockForEachEnabled.value = true;
-
-        render(<NewChatArea workspaceId="ws-1" />);
-        fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
-        fireEvent.click(screen.getByTestId('workflow-mode-option-for-each'));
-
-        const trigger = screen.getByTestId('workflow-mode-trigger');
-        expect(trigger.getAttribute('data-selected-mode')).toBe('for-each');
-        expect(trigger.className).toContain('shadow-[inset_0_0_0_1px_#d0d0d0]');
-        expect(screen.getByTestId('chat-input-bar').className).toContain('border-sky-500');
-    });
-
     it('shows the generic Workflow label on the trigger when no workflow mode is selected', () => {
         mockRalphEnabled.value = true;
-        mockForEachEnabled.value = true;
 
         render(<NewChatArea workspaceId="ws-1" />);
 
@@ -941,24 +904,12 @@ describe('NewChatArea', () => {
 
     it('shows the selected workflow option label on the trigger after selecting Ralph', () => {
         mockRalphEnabled.value = true;
-        mockForEachEnabled.value = true;
 
         render(<NewChatArea workspaceId="ws-1" />);
         fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
         fireEvent.click(screen.getByTestId('workflow-mode-option-ralph'));
 
         expect(screen.getByTestId('workflow-mode-trigger').textContent?.trim()).toBe('Ralph');
-    });
-
-    it('shows the selected workflow option label on the trigger after selecting For Each', () => {
-        mockRalphEnabled.value = true;
-        mockForEachEnabled.value = true;
-
-        render(<NewChatArea workspaceId="ws-1" />);
-        fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
-        fireEvent.click(screen.getByTestId('workflow-mode-option-for-each'));
-
-        expect(screen.getByTestId('workflow-mode-trigger').textContent?.trim()).toBe('For Each');
     });
 
     it('sends with default ask mode', async () => {
@@ -1028,12 +979,8 @@ describe('NewChatArea', () => {
     it.each([
         ['ws-1', 'ws-1', 'ask'],
         ['ws-1', 'remote:server-a:ws-1', 'autopilot'],
-        ['group-local', 'group-local', 'for-each'],
-        ['group-svc', 'remote:server-a:group-svc', 'map-reduce'],
         ['ws-1', 'ws-1', 'ralph'],
     ])('opens the returned conversation from %s under exact owner %s (%s)', async (workspaceId, owner, mode) => {
-        mockForEachEnabled.value = true;
-        mockMapReduceEnabled.value = true;
         mockRalphEnabled.value = true;
         if (owner.startsWith('remote:')) {
             registerCloneBaseUrls([{ workspaceId, serverId: 'server-a', baseUrl: 'https://owner.example' }]);
@@ -2894,8 +2841,6 @@ describe('NewChatArea', () => {
 
         function enableAllWorkflowFlags() {
             mockRalphEnabled.value = true;
-            mockForEachEnabled.value = true;
-            mockMapReduceEnabled.value = true;
             mockSentinelEnabled.value = true;
         }
 
@@ -2917,8 +2862,6 @@ describe('NewChatArea', () => {
             expect(screen.queryByTestId('workflow-mode-trigger')).toBeNull();
             expect(screen.queryByTestId('workflow-mode-selector')).toBeNull();
             expect(screen.queryByTestId('mode-pill-ralph')).toBeNull();
-            expect(screen.queryByTestId('mode-pill-for-each')).toBeNull();
-            expect(screen.queryByTestId('mode-pill-map-reduce')).toBeNull();
             expect(screen.queryByTestId('mode-pill-sentinel')).toBeNull();
         });
 

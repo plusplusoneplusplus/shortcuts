@@ -421,28 +421,6 @@ export const CONFIG_SPEC = {
             }),
         },
     },
-    /** Dedicated For Each mode configuration. Disabled by default. */
-    forEach: {
-        enabled: bool({
-            default: false, runtime: 'live', runtimeFlag: 'forEachEnabled',
-            ui: {
-                tab: 'ai', group: 'aiModes', order: 20, label: 'For Each Mode', badge: 'experimental',
-                hint: 'Generate a reviewed item plan from New Chat, then run each item as a separate child chat.',
-                testId: 'toggle-for-each-enabled',
-            },
-        }),
-    },
-    /** Dedicated Map Reduce mode configuration. Disabled by default. */
-    mapReduce: {
-        enabled: bool({
-            default: false, runtime: 'live', runtimeFlag: 'mapReduceEnabled',
-            ui: {
-                tab: 'ai', group: 'aiModes', order: 30, label: 'Map Reduce Mode', badge: 'experimental',
-                hint: 'Generate a reviewed map plan from New Chat, run items in parallel, then reduce outputs into one result.',
-                testId: 'toggle-map-reduce-enabled',
-            },
-        }),
-    },
     /** Sentinel dispatcher mode in the dashboard picker. Disabled by default. */
     sentinel: {
         enabled: bool({

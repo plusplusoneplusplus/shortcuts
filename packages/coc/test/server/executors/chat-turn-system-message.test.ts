@@ -30,8 +30,6 @@ function input(overrides: Partial<ChatTurnSystemMessageInput> = {}): ChatTurnSys
         // is covered by system-message-builder's own tests.
         workingDirectory: undefined,
         provider: 'copilot',
-        forEachGeneration: null,
-        mapReduceGeneration: null,
         toolGuidance: '',
         ...overrides,
     };

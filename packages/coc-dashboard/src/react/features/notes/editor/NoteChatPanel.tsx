@@ -16,8 +16,8 @@ import { useApp } from '../../../contexts/AppContext';
 import { resolveWorkspaceName } from '../../../utils/workspace';
 
 // ── Allowed modes for Note Chat ──────────────────────────────────────────────
-// Notes Chat is intentionally limited to Ask and Autopilot; Ralph, For Each,
-// Map Reduce, and every other workflow mode are never offered here, even when
+// Notes Chat is intentionally limited to Ask and Autopilot; Ralph and every
+// other workflow mode are never offered here, even when
 // their feature flags are globally enabled (AC-03). Module-level constant so the
 // reference stays stable across renders — the shared composer keys its mode memos
 // on it, and ChatDetail restricts its follow-up mode set to the same values.

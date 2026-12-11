@@ -209,29 +209,6 @@ async function renderPane(props: Record<string, any> = {}) {
     return utils!;
 }
 
-/** The one for-each run this suite renders, seeded from a run summary. */
-const FOR_EACH_RUN_ID = 'fe-run-1';
-function makeForEachRunSummary(): any {
-    return {
-        runId: FOR_EACH_RUN_ID,
-        workspaceId: 'ws-test',
-        status: 'completed',
-        originalRequest: 'Split the migration',
-        childMode: 'ask',
-        createdAt: new Date(NOW - 7000).toISOString(),
-        updatedAt: new Date(NOW - 7000).toISOString(),
-        itemCount: 1,
-        itemStatusCounts: { pending: 0, running: 0, completed: 1, failed: 0, skipped: 0 },
-    };
-}
-
-function makeForEachChild(): any {
-    return {
-        ...makeStandaloneChat(`fe-child-${FOR_EACH_RUN_ID}`, 'For Each child'),
-        forEach: { kind: 'child', workspaceId: 'ws-test', runId: FOR_EACH_RUN_ID, itemId: 'item-1' },
-    };
-}
-
 function menuItemByLabel(label: string): HTMLElement {
     const menu = screen.getByTestId('context-menu');
     const match = [...menu.querySelectorAll('button')].find(b => b.textContent?.includes(label));
@@ -270,7 +247,7 @@ describe('ChatListPane — Move a chat group to a folder from the context menu (
         mockGroupFolders = {};
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
         setGroupFolder.mockResolvedValue({ group: null } as any);
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true, ralphEnabled: true, forEachEnabled: true });
+        applyRuntimeConfigPatch({ chatFoldersEnabled: true, ralphEnabled: true });
     });
 
     it('files a ralph session with one group PATCH, not a per-child batch', async () => {
@@ -327,20 +304,6 @@ describe('ChatListPane — Move a chat group to a folder from the context menu (
         const menu = await openGroupRowMenu('ralph-session-body');
         expect(menu.textContent).toContain('Move to folder');
         expect(menu.textContent).not.toContain('Remove from folder');
-    });
-
-    it('files a for-each run as a group too', async () => {
-        await renderPane({
-            history: [makeForEachChild()],
-            forEachRuns: [makeForEachRunSummary()],
-        });
-
-        await openGroupRowMenu('for-each-run-body');
-        const panel = await openMoveSubmenu();
-        await act(async () => { fireEvent.click(submenuItemByLabel(panel, 'Auth rewrite')); });
-
-        expect(setGroupFolder).toHaveBeenCalledWith('ws-test', 'for-each-run', FOR_EACH_RUN_ID, 'folder-auth');
-        expect(setProcessFolderBatch).not.toHaveBeenCalled();
     });
 
     it('files the group into a folder created from "+ New folder…"', async () => {

@@ -25,10 +25,6 @@ export interface ChatDetailPaneProps {
     readOnly?: boolean;
     /** When true, hides the ask/autopilot mode selector in the follow-up input. */
     hideModeSelector?: boolean;
-    /** Opens the existing For Each run pane. */
-    onOpenForEachRun?: (runId: string) => void;
-    /** Opens the existing Map Reduce run pane. */
-    onOpenMapReduceRun?: (runId: string) => void;
     /**
      * Active chat-list search query (AC-04/AC-05) — forwarded to ChatDetail so
      * the open conversation highlights matches while the search box is open.
@@ -37,7 +33,7 @@ export interface ChatDetailPaneProps {
     targetTurnIndex?: number;
 }
 
-export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSelectionId, readOnly, hideModeSelector, onOpenForEachRun, onOpenMapReduceRun, searchHighlightQuery, targetTurnIndex }: ChatDetailPaneProps) {
+export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSelectionId, readOnly, hideModeSelector, searchHighlightQuery, targetTurnIndex }: ChatDetailPaneProps) {
     const { poppedOutTasks, markRestored } = usePopOut();
     const { floatingChats, unfloatChat } = useFloatingChats();
     const owner = useWorkspaceOwner(workspaceId);
@@ -93,5 +89,5 @@ export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSele
         );
     }
 
-    return <ChatDetail key={selectedTaskId} taskId={selectedTaskId} onBack={onBack} workspaceId={workspaceId} sourceSelectionId={sourceSelectionId} readOnly={readOnly} hideModeSelector={hideModeSelector} onOpenForEachRun={onOpenForEachRun} onOpenMapReduceRun={onOpenMapReduceRun} searchHighlightQuery={searchHighlightQuery} targetTurnIndex={targetTurnIndex} />;
+    return <ChatDetail key={selectedTaskId} taskId={selectedTaskId} onBack={onBack} workspaceId={workspaceId} sourceSelectionId={sourceSelectionId} readOnly={readOnly} hideModeSelector={hideModeSelector} searchHighlightQuery={searchHighlightQuery} targetTurnIndex={targetTurnIndex} />;
 }

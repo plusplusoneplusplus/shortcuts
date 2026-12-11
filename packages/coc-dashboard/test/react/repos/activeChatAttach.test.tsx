@@ -21,7 +21,7 @@ import {
 import { createFileSelectionContextItem } from '../../../src/react/features/chat/hooks/useAttachedContext';
 
 // Hoist a call tracker so the mock factory can reference it before imports
-const { tracker, mockRalphEnabled, mockForEachEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig } = vi.hoisted(() => ({
+const { tracker, mockRalphEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig } = vi.hoisted(() => ({
     tracker: {
         calls: [] as Array<[string, number?]>,
         domValue: '',
@@ -29,7 +29,6 @@ const { tracker, mockRalphEnabled, mockForEachEnabled, mockSessionContextAttachm
         focusCount: 0,
     },
     mockRalphEnabled: { value: false },
-    mockForEachEnabled: { value: false },
     mockSessionContextAttachmentsEnabled: { value: false },
     mockGetLlmToolsConfig: vi.fn(),
 }));
@@ -61,7 +60,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => mockRalphEnabled.value,
-    isForEachEnabled: () => mockForEachEnabled.value,
     isSessionContextAttachmentsEnabled: () => mockSessionContextAttachmentsEnabled.value,
     getPrewarmDebounceMs: () => 500,
     getWarmClientTtlMs: () => 300000,
@@ -102,7 +100,6 @@ beforeEach(() => {
     resetActiveChatAttach();
     resetNewChatSeedContext();
     mockRalphEnabled.value = false;
-    mockForEachEnabled.value = false;
     mockSessionContextAttachmentsEnabled.value = false;
     mockGetLlmToolsConfig.mockResolvedValue({
         tools: [{ name: 'get_conversation', label: 'Get Conversation', description: '', enabledByDefault: true }],

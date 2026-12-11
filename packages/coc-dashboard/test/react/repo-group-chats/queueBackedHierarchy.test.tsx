@@ -10,7 +10,7 @@ import { serializeTaskSummary } from '../../../../coc/src/server/routes/queue-sh
 import { buildRepoGroupChatFeedModel } from '../../../src/react/repos/repoGroupChatFeed';
 import { RepoGroupChatList } from '../../../src/react/repos/RepoGroupChatList';
 
-const api = vi.hoisted(() => ({ client: vi.fn(), pins: vi.fn(), each: vi.fn(), reduce: vi.fn(), groups: vi.fn() }));
+const api = vi.hoisted(() => ({ client: vi.fn(), pins: vi.fn(), groups: vi.fn() }));
 vi.mock('../../../src/react/api/cocClient', async original => ({
     ...await original<typeof import('../../../src/react/api/cocClient')>(),
     getCocClientFor: api.client,
@@ -25,12 +25,9 @@ describe('production queue-backed hierarchy', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
         api.pins.mockResolvedValue({ pins: [] });
-        api.each.mockResolvedValue([]);
-        api.reduce.mockResolvedValue([]);
         api.groups.mockResolvedValue([]);
         api.client.mockReturnValue({
-            processes: { listGroupPins: api.pins }, forEach: { list: api.each },
-            mapReduce: { list: api.reduce }, taskGroups: { list: api.groups },
+            processes: { listGroupPins: api.pins }, taskGroups: { list: api.groups },
         });
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'group-queue-hierarchy-'));
         store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
@@ -84,8 +81,6 @@ describe('production queue-backed hierarchy', () => {
         const metadata = {
             type: 'chat',
             ralph: { sessionId: 'session', phase: 'executing', currentIteration: 2 },
-            forEach: { runId: 'each', workspaceId: 'a', itemId: 'item', childMode: 'ask' },
-            mapReduce: { runId: 'reduce', workspaceId: 'a', itemId: 'item' },
             taskGroup: { groupId: 'custom', groupType: 'custom', role: 'item', workspaceId: 'a' },
         };
         await addProcess('parent', 'b', { status: 'completed' });
@@ -104,7 +99,7 @@ describe('production queue-backed hierarchy', () => {
         for (const [id, task, rows] of [['child', child, feed.running], ['follow', follow, feed.queued]] as const) {
             const row = rows.find(row => row.processId === id && row.ownerWorkspaceId === 'a');
             expect(row).toMatchObject({
-                ...task, ralph: metadata.ralph, forEach: metadata.forEach, mapReduce: metadata.mapReduce,
+                ...task, ralph: metadata.ralph,
                 taskGroup: metadata.taskGroup, parentProcessId: 'parent', parentOwnerWorkspaceId: 'b',
                 groupWorkspaceId: 'group-ai', queueTaskId: `${id}-task`, ownerWorkspaceId: 'a',
             });
@@ -148,8 +143,6 @@ describe('production queue-backed hierarchy', () => {
 
     it.each([
         { field: 'ralph', context: { sessionId: 'same', phase: 'executing' }, prefix: 'ralph-session' },
-        { field: 'forEach', context: { runId: 'same', workspaceId: 'a', itemId: 'item', childMode: 'ask' }, prefix: 'for-each-run' },
-        { field: 'mapReduce', context: { runId: 'same', workspaceId: 'a', itemId: 'item' }, prefix: 'map-reduce-run' },
         { field: 'taskGroup', context: { groupId: 'same', groupType: 'custom', role: 'item', workspaceId: 'a' }, prefix: 'task-group-run' },
     ])('renders persisted $field from serialized queue rows without nesting across owners', async ({ field, context, prefix }) => {
         for (const owner of ['a', 'b']) {

@@ -1,18 +1,16 @@
 /**
  * Context-menu items for the chat list: single rows, bulk selections, and
- * grouped rows (Ralph sessions, for-each and map-reduce runs, pinned groups).
+ * grouped rows (Ralph sessions, pinned groups).
  */
 
 import type React from 'react';
 import type { ProcessGroupPinType, QueueFreezeDurationHours } from '@plusplusoneplusplus/coc-client';
 import type { ContextMenuItem } from '../../tasks/comments/ContextMenu';
 import type { RalphSession } from './ralph-session-grouping';
-import type { ForEachRunGroup } from './for-each-run-grouping';
-import type { MapReduceRunGroup } from './map-reduce-run-grouping';
 import type { GroupFolderTarget } from './group-folder-key';
 import { copyToClipboard } from '../../utils/format';
 import { formatMetadataText } from './conversation/ConversationMetadataPopover';
-import { buildForEachRunCopyInfo, buildMapReduceRunCopyInfo, buildRalphSessionCopyInfo } from './task-group-copy-info';
+import { buildRalphSessionCopyInfo } from './task-group-copy-info';
 
 /** Preset hold lengths offered under the per-task "Freeze for…" submenu. */
 const FREEZE_DURATION_PRESETS: readonly QueueFreezeDurationHours[] = [1, 2, 4, 8, 24];
@@ -31,8 +29,6 @@ export interface ChatListContextMenuState {
     taskStatus: 'running' | 'queued' | 'completed';
     bulkIds?: string[];
     ralphSession?: RalphSession;
-    forEachRun?: ForEachRunGroup;
-    mapReduceRun?: MapReduceRunGroup;
     groupPin?: GroupPinMenuTarget;
     /** Present when the row is a filable group; "Move to folder" then files the group (AC-03). */
     groupFolder?: GroupFolderTarget;
@@ -132,41 +128,6 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
         return [
             ...(groupPinAction ? [groupPinAction] : []),
             ...(contextMenu.groupFolder ? buildGroupMoveToFolderItems(contextMenu.groupFolder) : []),
-            ...(contextMenu.forEachRun ? [{
-                label: 'Copy run info',
-                icon: '📎',
-                onClick: () => {
-                    const group = contextMenu.forEachRun!;
-                    const lines = [
-                        `For Each run ${group.runId}`,
-                        `Status: ${group.run.status}`,
-                        `Items: ${group.run.itemCount}`,
-                        `Updated: ${group.run.updatedAt ?? group.run.completedAt ?? group.run.createdAt}`,
-                        'Processes:',
-                        ...group.children.map(child => `  - ${child.id}`),
-                    ];
-                    void copyToClipboard(lines.join('\n'));
-                    closeContextMenu();
-                },
-            }] : []),
-            ...(contextMenu.mapReduceRun ? [{
-                label: 'Copy run info',
-                icon: '📎',
-                onClick: () => {
-                    const group = contextMenu.mapReduceRun!;
-                    const lines = [
-                        `Map Reduce run ${group.runId}`,
-                        `Status: ${group.run.status}`,
-                        `Map items: ${group.run.itemCount}`,
-                        `Reduce: ${group.run.reduceStatus}`,
-                        `Updated: ${group.run.updatedAt ?? group.run.completedAt ?? group.run.createdAt}`,
-                        'Processes:',
-                        ...group.children.map(child => `  - ${child.id}`),
-                    ];
-                    void copyToClipboard(lines.join('\n'));
-                    closeContextMenu();
-                },
-            }] : []),
         ];
     }
 
@@ -213,22 +174,6 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
                     closeContextMenu();
                 },
             },
-            ...(contextMenu.forEachRun ? [{
-                label: 'Copy run info',
-                icon: '📎',
-                onClick: () => {
-                    void copyToClipboard(buildForEachRunCopyInfo(contextMenu.forEachRun!, ids));
-                    closeContextMenu();
-                },
-            }] : []),
-            ...(contextMenu.mapReduceRun ? [{
-                label: 'Copy run info',
-                icon: '📎',
-                onClick: () => {
-                    void copyToClipboard(buildMapReduceRunCopyInfo(contextMenu.mapReduceRun!, ids));
-                    closeContextMenu();
-                },
-            }] : []),
             ...(contextMenu.ralphSession ? [{
                 label: 'Copy session info',
                 icon: '📎',

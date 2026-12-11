@@ -1,23 +1,17 @@
 /**
- * Extends the base `seed.ts` helpers with the four grouped-row kinds the chat
- * list renders — Ralph sessions, For Each runs, Map Reduce runs, and spawned
- * sub-conversation trees — plus plain interleaved chats. These fixtures back the
+ * Extends the base `seed.ts` helpers with the grouped-row kinds the chat list
+ * renders — Ralph sessions and spawned sub-conversation trees — plus plain
+ * interleaved chats. These fixtures back the
  * range-selection e2e suite (chat-list-range-selection.spec.ts).
  *
  * Grouping keys (see the SPA grouping modules under
  * packages/coc-dashboard/src/react/features/chat/):
  *   - Ralph:      process `metadata.ralph.{sessionId,phase,currentIteration}`.
- *   - For Each:   a persisted run (POST .../for-each-runs) whose child chats
- *                 carry `metadata.forEach.runId`. Without the run seed the
- *                 tagged chats stay standalone (groupBySeededTaskGroups short-
- *                 circuits when there are no seeds).
- *   - Map Reduce: a persisted run (POST .../map-reduce-runs) + child chats with
- *                 `metadata.mapReduce.runId`.
  *   - Spawned:    plain chats linked by `parentProcessId` (same path as
  *                 nested-spawn-tree.spec.ts).
  *
- * All the group-toggle feature flags (ralph/forEach/mapReduce) default off and
- * the shared E2E server config keeps them off, so callers must first
+ * The Ralph feature flag defaults off and the shared E2E server config keeps
+ * it off, so callers must first
  * `enableGroupFeatures()` (a live PUT /api/admin/config) before loading the SPA.
  * The spawned-tree view is default-on and needs no flag.
  */
@@ -31,8 +25,8 @@ export function seededIso(offsetMinutes: number): string {
 }
 
 /**
- * Enable the ralph / for-each / map-reduce group toggles via the live admin
- * config API. These are `runtime: 'live'` flags, so the change is picked up by
+ * Enable the Ralph group toggle via the live admin config API. It is a
+ * `runtime: 'live'` flag, so the change is picked up by
  * the SPA's next GET /api/config/runtime — call this BEFORE `page.goto`.
  */
 export async function enableGroupFeatures(baseURL: string): Promise<void> {
@@ -40,8 +34,6 @@ export async function enableGroupFeatures(baseURL: string): Promise<void> {
         method: 'PUT',
         body: JSON.stringify({
             'ralph.enabled': true,
-            'forEach.enabled': true,
-            'mapReduce.enabled': true,
         }),
     });
     if (res.status !== 200) {
@@ -61,13 +53,8 @@ export async function seedPlainChat(
 }
 
 /**
- * Seed a plain completed chat at an explicit ISO timestamp. Use this to place a
- * plain chat relative to a For Each / Map Reduce group: those groups are backed
- * by a persisted run whose record is created at wall-clock "now", so the group's
- * sort timestamp is `max(run.createdAt≈now, seededChildTs)` ≈ now regardless of
- * the seeded child offsets — a fixed-past-base plain chat can never sort between
- * them. Seeding a plain chat at `Date.now() ± minutes` brackets the run groups
- * deterministically. Returns the chat id.
+ * Seed a plain completed chat at an explicit ISO timestamp (e.g. relative to
+ * wall-clock now via `nowRelativeIso`). Returns the chat id.
  */
 export async function seedPlainChatAt(
     baseURL: string,
@@ -147,197 +134,6 @@ export async function seedRalphSession(
     }
 
     return { sessionId, grillId, iterationIds, allIds: [grillId, ...iterationIds] };
-}
-
-/** Create a persisted For Each run (draft) and return its server-assigned runId. */
-async function createForEachRun(
-    baseURL: string,
-    wsId: string,
-    originalRequest: string,
-    itemCount: number,
-): Promise<string> {
-    const items = Array.from({ length: itemCount }, (_, i) => ({
-        id: `fe-item-${i + 1}`,
-        title: `For Each item ${i + 1}`,
-        prompt: `Do work ${i + 1}`,
-        status: 'pending',
-    }));
-    const res = await request(`${baseURL}/api/workspaces/${encodeURIComponent(wsId)}/for-each-runs`, {
-        method: 'POST',
-        body: JSON.stringify({ originalRequest, childMode: 'ask', items }),
-    });
-    if (res.status !== 201) {
-        throw new Error(`Failed to create for-each run: ${res.status} ${res.body}`);
-    }
-    const json = JSON.parse(res.body);
-    const runId = json.run?.runId;
-    if (!runId) {
-        throw new Error(`for-each run response missing runId: ${res.body}`);
-    }
-    return runId;
-}
-
-/**
- * Seed a For Each run group: the persisted run + a generation chat + `children`
- * child chats tagged with the run. Returns the runId and ordered child ids
- * (generation first, then children) — the range-selection unit.
- */
-export async function seedForEachRun(
-    baseURL: string,
-    wsId: string,
-    opts: { children?: number; baseOffsetMinutes?: number; request?: string } = {},
-): Promise<{ runId: string; generationId: string; childIds: string[]; allIds: string[] }> {
-    const childCount = opts.children ?? 2;
-    const base = opts.baseOffsetMinutes ?? 0;
-    const originalRequest = opts.request ?? 'For Each run request';
-    const runId = await createForEachRun(baseURL, wsId, originalRequest, childCount);
-
-    const generationId = `fe-gen-${runId}`;
-    const genTs = seededIso(base);
-    await seedProcess(baseURL, generationId, {
-        type: 'chat',
-        status: 'completed',
-        workspaceId: wsId,
-        promptPreview: `For Each generation: ${originalRequest}`,
-        startTime: genTs,
-        endTime: genTs,
-        metadata: {
-            type: 'chat',
-            workspaceId: wsId,
-            mode: 'ask',
-            forEach: { kind: 'generation', runId, workspaceId: wsId },
-        },
-    });
-
-    const childIds: string[] = [];
-    for (let i = 1; i <= childCount; i++) {
-        const childId = `fe-child-${runId}-${i}`;
-        const childTs = seededIso(base + i);
-        await seedProcess(baseURL, childId, {
-            type: 'chat',
-            status: 'completed',
-            workspaceId: wsId,
-            promptPreview: `For Each child ${i}`,
-            startTime: childTs,
-            endTime: childTs,
-            metadata: {
-                type: 'chat',
-                workspaceId: wsId,
-                mode: 'ask',
-                forEach: { kind: 'child', runId, workspaceId: wsId, itemId: `fe-item-${i}` },
-            },
-        });
-        childIds.push(childId);
-    }
-
-    return { runId, generationId, childIds, allIds: [generationId, ...childIds] };
-}
-
-/** Create a persisted Map Reduce run (draft) and return its server-assigned runId. */
-async function createMapReduceRun(
-    baseURL: string,
-    wsId: string,
-    originalRequest: string,
-    itemCount: number,
-): Promise<string> {
-    const items = Array.from({ length: itemCount }, (_, i) => ({
-        id: `mr-item-${i + 1}`,
-        title: `Map Reduce item ${i + 1}`,
-        prompt: `Map work ${i + 1}`,
-        status: 'pending',
-    }));
-    const res = await request(`${baseURL}/api/workspaces/${encodeURIComponent(wsId)}/map-reduce-runs`, {
-        method: 'POST',
-        body: JSON.stringify({
-            originalRequest,
-            reduceInstructions: 'Combine all mapped results',
-            childMode: 'ask',
-            maxParallel: 2,
-            items,
-        }),
-    });
-    if (res.status !== 201) {
-        throw new Error(`Failed to create map-reduce run: ${res.status} ${res.body}`);
-    }
-    const json = JSON.parse(res.body);
-    const runId = json.run?.runId;
-    if (!runId) {
-        throw new Error(`map-reduce run response missing runId: ${res.body}`);
-    }
-    return runId;
-}
-
-/**
- * Seed a Map Reduce run group: the persisted run + a generation chat + `children`
- * map child chats + one reduce chat, all tagged with the run. Returns the runId
- * and ordered ids (generation, map children, reduce) — the range-selection unit.
- */
-export async function seedMapReduceRun(
-    baseURL: string,
-    wsId: string,
-    opts: { children?: number; baseOffsetMinutes?: number; request?: string } = {},
-): Promise<{ runId: string; generationId: string; childIds: string[]; reduceId: string; allIds: string[] }> {
-    const childCount = opts.children ?? 2;
-    const base = opts.baseOffsetMinutes ?? 0;
-    const originalRequest = opts.request ?? 'Map Reduce run request';
-    const runId = await createMapReduceRun(baseURL, wsId, originalRequest, childCount);
-
-    const generationId = `mr-gen-${runId}`;
-    const genTs = seededIso(base);
-    await seedProcess(baseURL, generationId, {
-        type: 'chat',
-        status: 'completed',
-        workspaceId: wsId,
-        promptPreview: `Map Reduce generation: ${originalRequest}`,
-        startTime: genTs,
-        endTime: genTs,
-        metadata: {
-            type: 'chat',
-            workspaceId: wsId,
-            mode: 'ask',
-            mapReduce: { kind: 'generation', runId, workspaceId: wsId },
-        },
-    });
-
-    const childIds: string[] = [];
-    for (let i = 1; i <= childCount; i++) {
-        const childId = `mr-child-${runId}-${i}`;
-        const childTs = seededIso(base + i);
-        await seedProcess(baseURL, childId, {
-            type: 'chat',
-            status: 'completed',
-            workspaceId: wsId,
-            promptPreview: `Map child ${i}`,
-            startTime: childTs,
-            endTime: childTs,
-            metadata: {
-                type: 'chat',
-                workspaceId: wsId,
-                mode: 'ask',
-                mapReduce: { runId, workspaceId: wsId, phase: 'map', itemId: `mr-item-${i}` },
-            },
-        });
-        childIds.push(childId);
-    }
-
-    const reduceId = `mr-reduce-${runId}`;
-    const reduceTs = seededIso(base + childCount + 1);
-    await seedProcess(baseURL, reduceId, {
-        type: 'chat',
-        status: 'completed',
-        workspaceId: wsId,
-        promptPreview: 'Reduce step',
-        startTime: reduceTs,
-        endTime: reduceTs,
-        metadata: {
-            type: 'chat',
-            workspaceId: wsId,
-            mode: 'ask',
-            mapReduce: { runId, workspaceId: wsId, phase: 'reduce' },
-        },
-    });
-
-    return { runId, generationId, childIds, reduceId, allIds: [generationId, ...childIds, reduceId] };
 }
 
 /**

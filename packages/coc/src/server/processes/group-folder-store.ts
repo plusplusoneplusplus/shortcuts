@@ -1,8 +1,7 @@
 /**
  * Group → chat-folder membership, stored per workspace in the `documents` table.
  *
- * A chat *group* (a Ralph session, a spawned tree, a for-each run, a
- * map-reduce run) is not a process, so it has no row to hang a
+ * A chat *group* (a Ralph session or a spawned tree) is not a process, so it has no row to hang a
  * `task_group_members` link off. Filing a group by writing one membership row
  * per child would also be wrong twice over: children enqueued after the move
  * would not inherit the folder, and the folder's member count would jump by N
@@ -26,8 +25,6 @@ import { DocumentCollection } from '../storage/document-collection';
 export const GROUP_FOLDER_TYPES = [
     'ralph-session',
     'spawned-tree',
-    'for-each-run',
-    'map-reduce-run',
 ] as const;
 
 export type GroupFolderType = (typeof GROUP_FOLDER_TYPES)[number];

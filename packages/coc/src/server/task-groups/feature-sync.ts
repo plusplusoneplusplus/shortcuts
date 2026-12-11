@@ -11,13 +11,9 @@
 
 import type { TaskGroupStatus } from '@plusplusoneplusplus/forge';
 import type { TaskGroupService } from './task-group-service';
-import type { ForEachRun, ForEachRunStatus } from '../for-each/types';
-import type { MapReduceRun, MapReduceRunStatus } from '../map-reduce/types';
 import type { RalphSessionRecord } from '../ralph/types';
 import type { DreamRunRecord } from '../dreams/types';
 
-export const TASK_GROUP_TYPE_FOR_EACH = 'for-each';
-export const TASK_GROUP_TYPE_MAP_REDUCE = 'map-reduce';
 export const TASK_GROUP_TYPE_RALPH = 'ralph';
 export const TASK_GROUP_TYPE_DREAM = 'dream';
 
@@ -30,39 +26,6 @@ export function toTaskGroupTitle(text: string | undefined): string | undefined {
     return collapsed.length > TITLE_MAX_LENGTH
         ? `${collapsed.slice(0, TITLE_MAX_LENGTH - 1).trimEnd()}…`
         : collapsed;
-}
-
-export function forEachStatusToTaskGroupStatus(status: ForEachRunStatus): TaskGroupStatus {
-    switch (status) {
-        case 'draft':
-        case 'approved':
-            return 'draft';
-        case 'running':
-            return 'running';
-        case 'completed':
-            return 'completed';
-        case 'failed':
-            return 'failed';
-        case 'cancelled':
-            return 'cancelled';
-    }
-}
-
-export function mapReduceStatusToTaskGroupStatus(status: MapReduceRunStatus): TaskGroupStatus {
-    switch (status) {
-        case 'draft':
-        case 'approved':
-            return 'draft';
-        case 'running':
-        case 'reducing':
-            return 'running';
-        case 'completed':
-            return 'completed';
-        case 'failed':
-            return 'failed';
-        case 'cancelled':
-            return 'cancelled';
-    }
 }
 
 /**
@@ -156,86 +119,6 @@ export function syncRalphSessionToTaskGroup(service: TaskGroupService, record: R
             processId: check.processId,
             itemKey: `check-${check.checkIndex}`,
             memberIndex: record.iterations.length + check.checkIndex,
-        });
-    }
-}
-
-/** Project a For Each run into the registry: group summary + child links. */
-export function syncForEachRunToTaskGroup(service: TaskGroupService, run: ForEachRun): void {
-    service.ensureGroup({
-        workspaceId: run.workspaceId,
-        groupId: run.runId,
-        type: TASK_GROUP_TYPE_FOR_EACH,
-        title: toTaskGroupTitle(run.originalRequest),
-        status: forEachStatusToTaskGroupStatus(run.status),
-        originProcessId: run.generationProcessId,
-        createdAt: run.createdAt,
-        completedAt: run.completedAt ?? run.cancelledAt,
-        extra: {
-            detailStatus: run.status,
-            itemCount: run.items.length,
-            childMode: run.childMode,
-        },
-    });
-    if (run.generationProcessId) {
-        service.linkChild(run.workspaceId, run.runId, {
-            role: 'generation',
-            processId: run.generationProcessId,
-        });
-    }
-    run.items.forEach((item, index) => {
-        if (!item.childTaskId && !item.childProcessId) {return;}
-        service.linkChild(run.workspaceId, run.runId, {
-            role: 'item',
-            taskId: item.childTaskId,
-            processId: item.childProcessId,
-            itemKey: item.id,
-            memberIndex: index + 1,
-        });
-    });
-}
-
-/** Project a Map Reduce run into the registry: group summary + child links. */
-export function syncMapReduceRunToTaskGroup(service: TaskGroupService, run: MapReduceRun): void {
-    service.ensureGroup({
-        workspaceId: run.workspaceId,
-        groupId: run.runId,
-        type: TASK_GROUP_TYPE_MAP_REDUCE,
-        title: toTaskGroupTitle(run.originalRequest),
-        status: mapReduceStatusToTaskGroupStatus(run.status),
-        originProcessId: run.generationProcessId,
-        createdAt: run.createdAt,
-        completedAt: run.completedAt ?? run.cancelledAt,
-        extra: {
-            detailStatus: run.status,
-            itemCount: run.items.length,
-            maxParallel: run.maxParallel,
-            reduceStatus: run.reduceStep.status,
-            childMode: run.childMode,
-        },
-    });
-    if (run.generationProcessId) {
-        service.linkChild(run.workspaceId, run.runId, {
-            role: 'generation',
-            processId: run.generationProcessId,
-        });
-    }
-    run.items.forEach((item, index) => {
-        if (!item.childTaskId && !item.childProcessId) {return;}
-        service.linkChild(run.workspaceId, run.runId, {
-            role: 'item',
-            taskId: item.childTaskId,
-            processId: item.childProcessId,
-            itemKey: item.id,
-            memberIndex: index + 1,
-        });
-    });
-    if (run.reduceStep.childTaskId || run.reduceStep.childProcessId) {
-        service.linkChild(run.workspaceId, run.runId, {
-            role: 'reduce',
-            taskId: run.reduceStep.childTaskId,
-            processId: run.reduceStep.childProcessId,
-            memberIndex: run.items.length + 1,
         });
     }
 }

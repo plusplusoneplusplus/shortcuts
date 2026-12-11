@@ -78,8 +78,6 @@ export interface AdminResolvedConfig {
   workflows?: { enabled?: boolean };
   pullRequests?: { enabled?: boolean; suggestions?: boolean; autoClassifyTeam?: boolean };
   servers?: { enabled?: boolean };
-  forEach?: { enabled?: boolean };
-  mapReduce?: { enabled?: boolean };
   sentinel?: { enabled?: boolean };
   dreams?: {
     enabled?: boolean;
@@ -198,8 +196,6 @@ export interface AdminConfigUpdate {
   'pullRequests.suggestions'?: boolean;
   'pullRequests.autoClassifyTeam'?: boolean;
   'servers.enabled'?: boolean;
-  'forEach.enabled'?: boolean;
-  'mapReduce.enabled'?: boolean;
   'sentinel.enabled'?: boolean;
   'dreams.enabled'?: boolean;
   'dreams.provider'?: AdminDefaultProvider | null;
@@ -270,8 +266,6 @@ export interface RuntimeDashboardConfig {
     pullRequestsAutoClassifyTeamEnabled: boolean;
     serversEnabled: boolean;
     ralphEnabled: boolean;
-    forEachEnabled: boolean;
-    mapReduceEnabled: boolean;
     sentinelEnabled: boolean;
     vimNavigationEnabled: boolean;
     cronEnabled: boolean;

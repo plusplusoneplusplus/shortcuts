@@ -34,8 +34,8 @@ export const CHAT_FOLDER_REORDER_MIME = 'application/vnd.coc.chat-folder-reorder
 export const CHAT_FOLDER_REORDER_DRAG_KIND = 'coc.chat-folder-reorder';
 
 /**
- * The whole chat *group* being dragged — a ralph session, a spawned tree, a
- * for-each or map-reduce run (AC-04). Present only for a group row's drag; a
+ * The whole chat *group* being dragged — a ralph session or a spawned tree
+ * (AC-04). Present only for a group row's drag; a
  * chat row never writes one.
  *
  * `type` is left as a plain string here rather than the client's

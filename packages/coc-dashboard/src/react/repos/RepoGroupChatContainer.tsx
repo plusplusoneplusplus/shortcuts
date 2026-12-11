@@ -1,6 +1,4 @@
 import type { ReactNode } from 'react';
-import { ForEachRunRow } from '../features/chat/ForEachRunRow';
-import { MapReduceRunRow } from '../features/chat/MapReduceRunRow';
 import { RalphSessionRow } from '../features/chat/RalphSessionRow';
 import { SpawnedTreeRow } from '../features/chat/SpawnedTreeRow';
 import { isSpawnedTreeEntry } from '../features/chat/spawned-tree-grouping';
@@ -58,10 +56,6 @@ export function RepoGroupChatContainer({ container, prefix, ownerDetails, render
         content = <RalphSessionRow session={{ ...entry, title: ownerTitle(entry.title) }}
             selectedTaskId={null} onSelectTask={() => {}} {...behavior}
             onSelectSession={selecting ? () => onSelectGroup() : undefined} />;
-    } else if (entry?.kind === 'for-each-run') {
-        content = <ForEachRunRow group={{ ...entry, run: { ...entry.run, originalRequest: ownerTitle(entry.run.originalRequest) } }} {...behavior} />;
-    } else if (entry?.kind === 'map-reduce-run') {
-        content = <MapReduceRunRow group={{ ...entry, run: { ...entry.run, originalRequest: ownerTitle(entry.run.originalRequest) } }} {...behavior} />;
     } else if (container.label) {
         const descriptor = container.groupType ? getTaskGroupDescriptor(container.groupType) : undefined;
         const status = container.summary?.status ?? (container.rows.some(row => row.section === 'running') ? 'running'

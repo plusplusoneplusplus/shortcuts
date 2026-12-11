@@ -8,7 +8,7 @@
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import type { BotControlPresentation } from '@plusplusoneplusplus/coc-client';
 import { projectBotControl } from '../processes/bot-control-read-model';
-import { isTaskGroupRef, type ForEachContext, type MapReduceContext, type TaskGroupRef } from '../tasks/task-types';
+import { isTaskGroupRef, type TaskGroupRef } from '../tasks/task-types';
 
 export interface ProcessHistoryItem {
     // Core identity
@@ -66,10 +66,6 @@ export interface ProcessHistoryItem {
         /** Confirmed goal spec, used to derive a concise chat-list title. */
         originalGoal?: string;
     };
-    /** For Each generation/child metadata forwarded from proc.metadata.forEach. */
-    forEach?: ForEachContext;
-    /** Map Reduce map/reduce child metadata forwarded from proc.metadata.mapReduce. */
-    mapReduce?: MapReduceContext;
     /** Generic task-group membership tag forwarded from proc.metadata.taskGroup. */
     taskGroup?: TaskGroupRef;
     botControl?: BotControlPresentation;
@@ -121,8 +117,6 @@ export function toProcessHistoryItem(
         pinnedAt: proc.pinnedAt,
         archived: proc.archived || undefined,
         ralph: proc.metadata?.ralph as ProcessHistoryItem['ralph'],
-        forEach: proc.metadata?.forEach as ProcessHistoryItem['forEach'],
-        mapReduce: proc.metadata?.mapReduce as ProcessHistoryItem['mapReduce'],
         taskGroup: isTaskGroupRef(proc.metadata?.taskGroup) ? proc.metadata?.taskGroup : undefined,
     };
 }

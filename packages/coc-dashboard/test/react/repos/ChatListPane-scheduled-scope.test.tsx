@@ -30,8 +30,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getApiBase: () => '',
     isRalphEnabled: () => false,
     isCronEnabled: () => cronEnabledValue,
-    isForEachEnabled: () => false,
-    isMapReduceEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,
     isCommitChatLensEnabled: () => false,
     // ChatListPane renders ScheduledSlideSchedules, whose flag hook imports both

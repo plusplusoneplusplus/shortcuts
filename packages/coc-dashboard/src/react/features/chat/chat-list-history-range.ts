@@ -1,21 +1,15 @@
 /**
- * History range selection for the chat list: flattens grouped rows (Ralph sessions, for-each and map-reduce runs, spawned trees) into selectable ranges.
+ * History range selection for the chat list: flattens grouped rows (Ralph sessions, spawned trees) into selectable ranges.
  */
 
 import { type RalphSession } from './ralph-session-grouping';
-import { getForEachEntryTimestamp, type ForEachRunGroup } from './for-each-run-grouping';
-import { getMapReduceEntryTimestamp, type MapReduceRunGroup } from './map-reduce-run-grouping';
 import { collectSpawnedEntryTasks, getSpawnedEntryTimestamp, getSpawnedNodeId, type SpawnedTreeEntry, type SpawnedTreeNode } from './spawned-tree-grouping';
 
 export const RALPH_SESSION_RANGE_ID_PREFIX = 'ralph-session:';
-export const FOR_EACH_RUN_RANGE_ID_PREFIX = 'for-each-run:';
-export const MAP_REDUCE_RUN_RANGE_ID_PREFIX = 'map-reduce-run:';
 
 export type HistoryRangeRow =
-    | { kind: 'task'; id: string; ralphSessionId?: string; ralphSessionSubIds?: string[]; forEachRunId?: string; forEachRunSubIds?: string[]; mapReduceRunId?: string; mapReduceRunSubIds?: string[] }
+    | { kind: 'task'; id: string; ralphSessionId?: string; ralphSessionSubIds?: string[] }
     | { kind: 'ralph-session'; id: string; sessionId: string; subIds: string[] }
-    | { kind: 'for-each-run'; id: string; runId: string; subIds: string[] }
-    | { kind: 'map-reduce-run'; id: string; runId: string; subIds: string[] }
     // A collapsed spawned-conversation node (the tree root, or a collapsed inner
     // node): its own row stands in for the whole hidden subtree, so `id` is the
     // node's real chat id and `subIds` are that node + every descendant. Expanded
@@ -30,23 +24,9 @@ function isRalphSessionEntry(entry: any): entry is RalphSession {
         && Array.isArray(entry.iterations);
 }
 
-function isForEachRunEntry(entry: any): entry is ForEachRunGroup {
-    return entry?.kind === 'for-each-run'
-        && typeof entry.runId === 'string'
-        && Array.isArray(entry.children);
-}
-
-function isMapReduceRunEntry(entry: any): entry is MapReduceRunGroup {
-    return entry?.kind === 'map-reduce-run'
-        && typeof entry.runId === 'string'
-        && Array.isArray(entry.children);
-}
-
 function isHistoryRangeRow(entry: any): entry is HistoryRangeRow {
     return (entry?.kind === 'task' && typeof entry.id === 'string')
         || (entry?.kind === 'ralph-session' && typeof entry.id === 'string' && Array.isArray(entry.subIds))
-        || (entry?.kind === 'for-each-run' && typeof entry.id === 'string' && Array.isArray(entry.subIds))
-        || (entry?.kind === 'map-reduce-run' && typeof entry.id === 'string' && Array.isArray(entry.subIds))
         // A spawned-tree range ROW carries `id` + `subIds`; a spawned-tree
         // grouping ENTRY (below) carries `root`/`rootProcessId` instead, so the
         // two never collide when a built row is re-normalized.
@@ -110,29 +90,9 @@ export function getRalphSessionRangeId(sessionId: string): string {
     return `${RALPH_SESSION_RANGE_ID_PREFIX}${sessionId}`;
 }
 
-export function getForEachRunRangeId(runId: string): string {
-    return `${FOR_EACH_RUN_RANGE_ID_PREFIX}${runId}`;
-}
-
-export function getMapReduceRunRangeId(runId: string): string {
-    return `${MAP_REDUCE_RUN_RANGE_ID_PREFIX}${runId}`;
-}
-
 export function getRalphSessionSubIds(session: RalphSession): string[] {
     return [session.grillingProcess?.id, ...session.iterations.map((iteration: any) => iteration?.id)]
         .filter((id): id is string => typeof id === 'string' && id.length > 0);
-}
-
-export function getForEachRunSubIds(group: ForEachRunGroup): string[] {
-    const ids = [group.run.generationProcessId, ...group.children.map((child: any) => child?.id)]
-        .filter((id): id is string => typeof id === 'string' && id.length > 0 && id !== group.runId);
-    return Array.from(new Set(ids));
-}
-
-export function getMapReduceRunSubIds(group: MapReduceRunGroup): string[] {
-    const ids = [group.run.generationProcessId, ...group.children.map((child: any) => child?.id)]
-        .filter((id): id is string => typeof id === 'string' && id.length > 0 && id !== group.runId);
-    return Array.from(new Set(ids));
 }
 
 export interface GroupSelectionState {
@@ -171,8 +131,6 @@ export function resolveGroupSelectionState(
 export function buildHistoryRangeRows(
     entries: HistoryRangeInput[],
     expandedRalphSessionIds: ReadonlySet<string>,
-    expandedForEachRunIds: ReadonlySet<string> = new Set(),
-    expandedMapReduceRunIds: ReadonlySet<string> = new Set(),
     // Spawned trees are default-EXPANDED, so this is a set of COLLAPSED node ids
     // (mirroring collapsedSpawnedIds), unlike the expanded-id sets above.
     collapsedSpawnedIds: ReadonlySet<string> = new Set(),
@@ -191,40 +149,6 @@ export function buildHistoryRangeRows(
                     kind: 'ralph-session',
                     id: getRalphSessionRangeId(entry.sessionId),
                     sessionId: entry.sessionId,
-                    subIds,
-                });
-            }
-            continue;
-        }
-        if (isForEachRunEntry(entry)) {
-            const subIds = getForEachRunSubIds(entry);
-            if (subIds.length === 0) continue;
-            if (expandedForEachRunIds.has(entry.runId)) {
-                for (const id of subIds) {
-                    rows.push({ kind: 'task', id, forEachRunId: entry.runId, forEachRunSubIds: subIds });
-                }
-            } else {
-                rows.push({
-                    kind: 'for-each-run',
-                    id: getForEachRunRangeId(entry.runId),
-                    runId: entry.runId,
-                    subIds,
-                });
-            }
-            continue;
-        }
-        if (isMapReduceRunEntry(entry)) {
-            const subIds = getMapReduceRunSubIds(entry);
-            if (subIds.length === 0) continue;
-            if (expandedMapReduceRunIds.has(entry.runId)) {
-                for (const id of subIds) {
-                    rows.push({ kind: 'task', id, mapReduceRunId: entry.runId, mapReduceRunSubIds: subIds });
-                }
-            } else {
-                rows.push({
-                    kind: 'map-reduce-run',
-                    id: getMapReduceRunRangeId(entry.runId),
-                    runId: entry.runId,
                     subIds,
                 });
             }
@@ -259,23 +183,19 @@ export function addHistoryRangeRowSelectionIds(row: HistoryRangeRow, selected: S
 
 function getHistoryRangeRowGroupRangeId(row: HistoryRangeRow): string | null {
     if (row.kind === 'ralph-session') return row.id;
-    if (row.kind === 'for-each-run') return row.id;
-    if (row.kind === 'map-reduce-run') return row.id;
     // Spawned-tree unit rows are self-contained endpoints: they carry their own
     // subtree in `subIds` and never snap-expand an anchored sub-range to a whole
-    // group (unlike ralph/for-each/map-reduce children), so they expose no group
+    // group (unlike Ralph children), so they expose no group
     // range id. Sub-conversations stay independently range-selectable.
     if (row.kind === 'spawned-tree') return null;
     if (row.ralphSessionId) return getRalphSessionRangeId(row.ralphSessionId);
-    if (row.forEachRunId) return getForEachRunRangeId(row.forEachRunId);
-    if (row.mapReduceRunId) return getMapReduceRunRangeId(row.mapReduceRunId);
     return null;
 }
 
 function getHistoryRangeRowGroupSubIds(row: HistoryRangeRow): string[] {
-    if (row.kind === 'ralph-session' || row.kind === 'for-each-run' || row.kind === 'map-reduce-run') return row.subIds;
+    if (row.kind === 'ralph-session') return row.subIds;
     if (row.kind === 'spawned-tree') return row.subIds;
-    return row.ralphSessionSubIds ?? row.forEachRunSubIds ?? row.mapReduceRunSubIds ?? [];
+    return row.ralphSessionSubIds ?? [];
 }
 
 function historyRangeRowMatchesId(row: HistoryRangeRow, id: string): boolean {
@@ -329,8 +249,6 @@ export function resolveHistoryRangeSelection(
 }
 
 export function resolveListEntryTimestamp(entry: any): number {
-    if (entry.kind === 'for-each-run') return getForEachEntryTimestamp(entry);
-    if (entry.kind === 'map-reduce-run') return getMapReduceEntryTimestamp(entry);
     if (entry.kind === 'spawned-tree') return getSpawnedEntryTimestamp(entry);
     if (entry.kind === 'group' || entry.kind === 'ralph-session') return entry.latestTimestamp;
     const ts = entry.lastActivityAt ?? entry.endTime ?? entry.completedAt ?? entry.startTime ?? entry.startedAt ?? entry.createdAt ?? 0;
@@ -340,12 +258,6 @@ export function resolveListEntryTimestamp(entry: any): number {
 export function getEntryChildTasks(entry: any): any[] {
     if (entry?.kind === 'ralph-session') {
         return [entry.grillingProcess, ...entry.iterations].filter(Boolean);
-    }
-    if (entry?.kind === 'for-each-run') {
-        return entry.children;
-    }
-    if (entry?.kind === 'map-reduce-run') {
-        return entry.children;
     }
     if (entry?.kind === 'group') {
         return entry.children;
@@ -361,7 +273,7 @@ export function entryHasUnseen(entry: any, unseenProcessIds?: Set<string>): bool
     if (entry?.kind === 'group') {
         return entry.children.some((child: any) => unseenProcessIds.has(child.id));
     }
-    if (entry?.kind === 'ralph-session' || entry?.kind === 'for-each-run' || entry?.kind === 'map-reduce-run' || entry?.kind === 'spawned-tree') {
+    if (entry?.kind === 'ralph-session' || entry?.kind === 'spawned-tree') {
         return !!entry.hasUnseen;
     }
     return unseenProcessIds.has(entry.id);

@@ -58,7 +58,7 @@ import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { appendDictation } from './voice/wav-encoder';
 import { useComposerWordHintEnabled } from '../../hooks/feature-flags/useComposerWordHintEnabled';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
-import { isRalphEnabled, isRalphMultiAgentGrillEnabled, isForEachEnabled, isMapReduceEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
+import { isRalphEnabled, isRalphMultiAgentGrillEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
 import type { EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { EffortTierSelector } from './EffortTierSelector';
@@ -505,8 +505,6 @@ export function InitialChatComposer({
     const modeFeatureFlags = useMemo(
         () => ({
             ralph: isRalphEnabled(),
-            'for-each': isForEachEnabled(),
-            'map-reduce': isMapReduceEnabled(),
             sentinel: isSentinelEnabled(),
         }),
         [],
@@ -962,7 +960,7 @@ export function InitialChatComposer({
 
     usePublishBrowserAnnotationSend(browserAnnotationOwner ?? null, async chip => {
         if (!workspaceId || sending || sendInFlight.current || ralphDirectGoalDraft !== null
-            || selectedMode === 'ralph' || selectedMode === 'for-each' || selectedMode === 'map-reduce'
+            || selectedMode === 'ralph'
             || (!sourceBaseUrl && !scopedComposerOwner && resolveCloneRoute(routeId).kind === 'unresolved-remote')) {
             throw new Error('Sending is unavailable in this composer. The annotation remains queued.');
         }
@@ -1019,15 +1017,6 @@ export function InitialChatComposer({
             clearDraft(draftStorageKey);
             return;
         }
-        if (selectedMode === 'for-each' || selectedMode === 'map-reduce') {
-            if (!workspaceId) {
-                setError(selectedMode === 'for-each'
-                    ? 'Select a workspace before starting a For Each run.'
-                    : 'Select a workspace before starting a Map Reduce run.');
-                setSessionContextDropError(null);
-                return;
-            }
-        }
         const sessionContextSendError = validateSessionContextAttachmentsForSend({
             activeWorkspaceId: workspaceId,
             activeRoutingRef: commitContextOwner,
@@ -1077,32 +1066,6 @@ export function InitialChatComposer({
                 mode = submission.mode;
                 contextOverride = submission.context;
                 basePrompt = submission.prompt;
-            } else if (selectedMode === 'for-each') {
-                mode = 'ask';
-                contextOverride = {
-                    ...(extractedSkills.length > 0 ? { skills: extractedSkills } : {}),
-                    forEach: {
-                        kind: 'generation',
-                        workspaceId,
-                        generationId: `for-each-gen-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-                        childMode: 'ask',
-                        originalRequest: promptAfterSkillExtraction,
-                        status: 'draft',
-                    },
-                };
-            } else if (selectedMode === 'map-reduce') {
-                mode = 'ask';
-                contextOverride = {
-                    ...(extractedSkills.length > 0 ? { skills: extractedSkills } : {}),
-                    mapReduce: {
-                        kind: 'generation',
-                        workspaceId,
-                        generationId: `map-reduce-gen-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-                        childMode: 'ask',
-                        originalRequest: promptAfterSkillExtraction,
-                        status: 'draft',
-                    },
-                };
             } else if (extractedSkills.length > 0) {
                 contextOverride = { skills: extractedSkills };
             }
@@ -2076,31 +2039,6 @@ export function InitialChatComposer({
                                     <span>Grill</span>
                                 </button>
                             )
-                        ) : selectedMode === 'for-each' && isForEachEnabled() ? (
-                            <button
-                                type="button"
-                                disabled={composerInputEmpty}
-                                className="shrink-0 inline-flex items-center gap-1 h-[24px] pl-2 pr-1.5 rounded-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[11px] font-medium -tracking-[0.005em] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                                onClick={() => { void handleSend(); }}
-                                data-testid={`${testIdPrefix}-send-btn`}
-                                title="Generate a reviewed For Each item plan"
-                            >
-                                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                    <path
-                                        d="M4 3.5h8M4 8h8M4 12.5h8"
-                                        stroke="currentColor"
-                                        strokeWidth="1.2"
-                                        strokeLinecap="round"
-                                    />
-                                    <path
-                                        d="M2.5 3.5h.01M2.5 8h.01M2.5 12.5h.01"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                        strokeLinecap="round"
-                                    />
-                                </svg>
-                                <span>Plan items</span>
-                            </button>
                         ) : (
                             <button
                                 type="button"

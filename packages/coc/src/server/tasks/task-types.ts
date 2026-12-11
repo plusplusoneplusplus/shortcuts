@@ -19,7 +19,7 @@
  */
 
 import type { Attachment, MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { ChatStyle, ForEachItem, MapReduceChildMode, MapReduceItem } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
 import { readCommitChatContext, readPullRequestChatContext, type CommitChatContext, type PostAction, type PullRequestChatContext } from '@plusplusoneplusplus/coc-client';
 import type { RalphContext } from '@plusplusoneplusplus/coc-client';
 import type { MessagingJobOrigin } from '../messaging/job-notices';
@@ -84,7 +84,7 @@ export function normalizeChatModeOrDefault(value: unknown, fallback: ChatMode = 
  * Modes a conversation can never leave once set.
  *
  * `sentinel` stores its workflow identity in `metadata.mode` itself (unlike
- * ralph / for-each / map-reduce, which keep identity in a separate context
+ * ralph, which keeps identity in a separate context
  * object). A per-turn mode switch would therefore silently turn the
  * dispatcher into an ordinary chat, so it is refused.
  */
@@ -206,10 +206,6 @@ export interface ChatContext {
     scheduleParams?: Record<string, string>;
     /** Ralph-mode orchestration metadata. */
     ralph?: RalphContext;
-    /** For Each generation or parent-run linkage. */
-    forEach?: ForEachContext;
-    /** Map Reduce generation or parent-run linkage. */
-    mapReduce?: MapReduceContext;
     /**
      * Generic task-group membership tag (mirrored into
      * AIProcess.metadata.taskGroup). Carried by every child task of a
@@ -261,7 +257,7 @@ export interface ChatContext {
 // ============================================================================
 
 /** Known task-group types. The registry is open — future types are plain strings. */
-export type TaskGroupType = 'for-each' | 'map-reduce' | 'ralph' | 'dream' | (string & {});
+export type TaskGroupType = 'ralph' | 'dream' | (string & {});
 
 /**
  * Generic membership tag linking a child task to its task group.
@@ -273,96 +269,10 @@ export interface TaskGroupRef {
     groupType: TaskGroupType;
     /** Child role within the group ('generation' | 'item' | 'reduce' | 'iteration' | 'grilling' | 'analyzer' | 'critic' | ...). */
     role: string;
-    /** Stable per-item key (For Each/Map Reduce item ID, Ralph iteration index, ...). */
+    /** Stable per-item key (Ralph iteration index, ...). */
     itemKey?: string;
     workspaceId: string;
 }
-
-export type ForEachChildMode = 'ask' | 'autopilot';
-
-export interface ForEachGenerationLatestPlan {
-    turnIndex: number;
-    items: ForEachItem[];
-    childMode: ForEachChildMode;
-    sharedInstructions?: string;
-    rawJson?: string;
-    updatedAt?: string;
-}
-
-/** For Each child chat linkage (mirrored verbatim into AIProcess.metadata.forEach). */
-export interface ForEachChildContext {
-    /** Legacy child contexts omitted kind; keep that shape valid. */
-    kind?: 'child';
-    workspaceId: string;
-    runId: string;
-    itemId: string;
-    childMode: ForEachChildMode;
-}
-
-/** Visible For Each item-plan generation chat metadata. */
-export interface ForEachGenerationContext {
-    kind: 'generation';
-    workspaceId: string;
-    generationId: string;
-    childMode: ForEachChildMode;
-    originalRequest: string;
-    status: 'draft' | 'approved';
-    runId?: string;
-    latestItemCount?: number;
-    latestPlanTurnIndex?: number;
-    latestPlan?: ForEachGenerationLatestPlan;
-    lastPlanError?: string;
-    lastPlanErrorTurnIndex?: number;
-}
-
-export type ForEachContext = ForEachChildContext | ForEachGenerationContext;
-
-export interface MapReduceGenerationLatestPlan {
-    turnIndex: number;
-    items: MapReduceItem[];
-    childMode: MapReduceChildMode;
-    sharedInstructions?: string;
-    reduceInstructions: string;
-    maxParallel: number;
-    rawJson?: string;
-    updatedAt?: string;
-}
-
-/** Visible Map Reduce plan-generation chat metadata. */
-export interface MapReduceGenerationContext {
-    kind: 'generation';
-    workspaceId: string;
-    generationId: string;
-    childMode: MapReduceChildMode;
-    originalRequest: string;
-    status: 'draft' | 'approved';
-    runId?: string;
-    latestItemCount?: number;
-    latestPlanTurnIndex?: number;
-    latestPlan?: MapReduceGenerationLatestPlan;
-    lastPlanError?: string;
-    lastPlanErrorTurnIndex?: number;
-}
-
-/** Map Reduce map child chat linkage (mirrored verbatim into AIProcess.metadata.mapReduce). */
-export interface MapReduceMapChildContext {
-    workspaceId: string;
-    runId: string;
-    phase: 'map';
-    itemId: string;
-    childMode: MapReduceChildMode;
-}
-
-/** Map Reduce reduce-step child chat linkage (mirrored verbatim into AIProcess.metadata.mapReduce). */
-export interface MapReduceReduceChildContext {
-    workspaceId: string;
-    runId: string;
-    phase: 'reduce';
-    childMode: MapReduceChildMode;
-}
-
-export type MapReduceContext = MapReduceMapChildContext | MapReduceReduceChildContext | MapReduceGenerationContext;
-
 
 // ============================================================================
 // Payload Interfaces
@@ -619,42 +529,6 @@ export function isRalphFinalCheckRepairTurn(payload: Record<string, unknown>): b
 }
 
 
-export function getForEachContext(
-    source: { payload?: unknown; metadata?: unknown } | null | undefined,
-): ForEachContext | null {
-    if (!source) return null;
-    const payload = source.payload as { context?: { forEach?: unknown } } | undefined;
-    const fromPayload = payload?.context?.forEach;
-    if (fromPayload && typeof fromPayload === 'object') {
-        return fromPayload as ForEachContext;
-    }
-    const metadata = source.metadata as { forEach?: unknown } | undefined;
-    const fromMetadata = metadata?.forEach;
-    if (fromMetadata && typeof fromMetadata === 'object') {
-        return fromMetadata as ForEachContext;
-    }
-    return null;
-}
-
-export function getMapReduceContext(
-    source: { payload?: unknown; metadata?: unknown } | null | undefined,
-): MapReduceContext | null {
-    if (!source) {
-        return null;
-    }
-    const payload = source.payload as { context?: { mapReduce?: unknown } } | undefined;
-    const fromPayload = payload?.context?.mapReduce;
-    if (fromPayload && typeof fromPayload === 'object') {
-        return fromPayload as MapReduceContext;
-    }
-    const metadata = source.metadata as { mapReduce?: unknown } | undefined;
-    const fromMetadata = metadata?.mapReduce;
-    if (fromMetadata && typeof fromMetadata === 'object') {
-        return fromMetadata as MapReduceContext;
-    }
-    return null;
-}
-
 /**
  * Resolves the generic task-group tag from any task-or-process shape, or null.
  *
@@ -690,14 +564,6 @@ export function isTaskGroupRef(value: unknown): value is TaskGroupRef {
         && typeof candidate.workspaceId === 'string' && candidate.workspaceId.trim().length > 0;
 }
 
-export function isForEachGenerationContext(context: ForEachContext | null | undefined): context is ForEachGenerationContext {
-    return context?.kind === 'generation';
-}
-
-export function isMapReduceGenerationContext(context: MapReduceContext | null | undefined): context is MapReduceGenerationContext {
-    return (context as { kind?: unknown } | null | undefined)?.kind === 'generation';
-}
-
 /**
  * Computes the value to assign to `AIProcess.metadata.ralph` from a queued task
  * payload. Returns `undefined` for non-chat payloads or chat payloads without
@@ -708,24 +574,6 @@ export function serializeRalphMetadata(payload: unknown): RalphContext | undefin
     if (!isChatPayload(payload as Record<string, unknown>)) return undefined;
     const ralph = (payload as ChatPayload).context?.ralph;
     return ralph ?? undefined;
-}
-
-export function serializeForEachMetadata(payload: unknown): ForEachContext | undefined {
-    if (!payload || typeof payload !== 'object') return undefined;
-    if (!isChatPayload(payload as Record<string, unknown>)) return undefined;
-    const forEach = (payload as ChatPayload).context?.forEach;
-    return forEach ?? undefined;
-}
-
-export function serializeMapReduceMetadata(payload: unknown): MapReduceContext | undefined {
-    if (!payload || typeof payload !== 'object') {
-        return undefined;
-    }
-    if (!isChatPayload(payload as Record<string, unknown>)) {
-        return undefined;
-    }
-    const mapReduce = (payload as ChatPayload).context?.mapReduce;
-    return mapReduce ?? undefined;
 }
 
 /**

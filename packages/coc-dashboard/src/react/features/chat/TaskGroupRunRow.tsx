@@ -5,7 +5,7 @@ import { formatRelativeTime } from '../../utils/format';
 
 /**
  * TaskGroupRunRow — shared parent-row chrome for hierarchical task groups in
- * the chat list (For Each runs, Map Reduce runs, future group types).
+ * the chat list (Ralph sessions, future group types).
  *
  * Feature row components stay as thin wrappers that derive the display
  * config from their group data; all layout, expansion, pin/more affordances,
@@ -13,13 +13,13 @@ import { formatRelativeTime } from '../../utils/format';
  */
 
 export interface TaskGroupRunRowDisplay {
-    /** DOM test-id prefix (e.g. 'for-each-run'). */
+    /** DOM test-id prefix (e.g. 'ralph-session'). */
     testIdPrefix: string;
-    /** Parent-row label (e.g. 'For Each'). */
+    /** Parent-row label (e.g. 'Ralph'). */
     label: string;
     /** Compact mono badge text (e.g. 'FE'). */
     badge: string;
-    /** Noun used in tooltips/ARIA copy (e.g. 'For Each run'). */
+    /** Noun used in tooltips/ARIA copy (e.g. 'Ralph session'). */
     groupNoun: string;
     /** Badge tooltip. Defaults to `groupNoun`. */
     badgeTitle?: string;

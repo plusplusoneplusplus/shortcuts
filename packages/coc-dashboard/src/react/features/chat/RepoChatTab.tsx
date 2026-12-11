@@ -10,7 +10,7 @@ import { DockedStatusFooter } from '../../layout/DockedStatusFooter';
 import { cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
 import { readWorkspaceQueue, workspaceReadCacheKey, workspaceReadSource } from '../../api/workspaceReads';
-import { isContainerMode, isForEachEnabled, isMapReduceEnabled } from '../../utils/config';
+import { isContainerMode } from '../../utils/config';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
@@ -33,8 +33,6 @@ import { getRalphSessionId, pickRalphSessionMainChat } from './ralph-session-gro
 import { RALPH_SELECT_ITERATION_EVENT, type RalphSelectIterationDetail } from './ralphIterationSelect';
 import { useUnifiedPanelHost } from '../repo-detail/unified-right-panel/unifiedPanelHost';
 import { openRalphSessionPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
-import { ForEachRunPane } from './ForEachRunPane';
-import { MapReduceRunPane } from './MapReduceRunPane';
 import { useUnseenChat } from './hooks/useUnseenChat';
 import { useChatPaneNavigation } from './hooks/useChatPaneNavigation';
 import { useHoverPeek } from './hooks/useHoverPeek';
@@ -42,7 +40,7 @@ import { ChatPreferencesProvider, ChatPrefsSync } from '../../contexts/ChatPrefe
 import { useNotifications } from '../../contexts/NotificationContext';
 import { useProcessSearch } from '../../processes/hooks/useProcessSearch';
 import { adaptSearchResults } from '../../utils/search-adapter';
-import type { ForEachRunSummary, MapReduceRunSummary, PinOrderEntry, ProcessGroupPin, ProcessGroupPinType, ProcessHistoryItem } from '@plusplusoneplusplus/coc-client';
+import type { PinOrderEntry, ProcessGroupPin, ProcessGroupPinType, ProcessHistoryItem } from '@plusplusoneplusplus/coc-client';
 import { ToastContext } from '../../contexts/ToastContext';
 import { setPinOrder } from '../../queue/hooks/pinArchiveApi';
 import { applyPendingChatStamps, applyPendingGroupStamps, stampPinOrder, type PendingPinOrder } from './pin-order-pending';
@@ -51,7 +49,7 @@ import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { queueJobHash } from '../../queue/queueJobRoute';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
-import { parseActivityDeepLink, parseTasksDeepLink, parseForEachRunDeepLink, parseMapReduceRunDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
+import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
 
 export interface RepoChatTabProps {
     workspaceId: string;
@@ -127,26 +125,6 @@ function buildRalphSessionHash(
     return fileName ? base + '/' + encodeURIComponent(fileName) : base;
 }
 
-function buildForEachRunHash(
-    workspaceId: string,
-    mode: RepoChatTabProps['mode'],
-    runId: string,
-): string {
-    return '#repos/' + encodeURIComponent(workspaceId)
-        + '/' + getActivityTabSegment(mode)
-        + '/for-each/' + encodeURIComponent(runId);
-}
-
-function buildMapReduceRunHash(
-    workspaceId: string,
-    mode: RepoChatTabProps['mode'],
-    runId: string,
-): string {
-    return '#repos/' + encodeURIComponent(workspaceId)
-        + '/' + getActivityTabSegment(mode)
-        + '/map-reduce/' + encodeURIComponent(runId);
-}
-
 type QueuePauseOptions = { durationHours?: 1 | 2 | 3 | 4 | 8; until?: number | string };
 
 function isQueuePauseOptions(value: unknown): value is QueuePauseOptions {
@@ -190,7 +168,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     const { state: queueState, dispatch: queueDispatch } = useQueue();
 
     // Per-clone client (AC-07): the Activity tab's conversation LIST + queue +
-    // group-pins + forEach/mapReduce + pause/resume all load from THIS clone's
+    // group-pins + pause/resume all load from THIS clone's
     // server. A local clone resolves to the default origin (unchanged).
     const cloneClient = useCocClient(routeId);
 
@@ -211,8 +189,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     const [history, setHistory] = useState<ProcessHistoryItem[]>(
         (cachedHistory?.items as ProcessHistoryItem[]) ?? [],
     );
-    const [forEachRuns, setForEachRuns] = useState<ForEachRunSummary[]>([]);
-    const [mapReduceRuns, setMapReduceRuns] = useState<MapReduceRunSummary[]>([]);
     const [groupPins, setGroupPins] = useState<ProcessGroupPin[]>([]);
     // A drag-reordered Pinned section waiting for the server to catch up. Fetch
     // results pass through it so a stale snapshot can't flash the old order back.
@@ -415,11 +391,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             const groupPinsRequest = typeof client.processes.listGroupPins === 'function'
                 ? client.processes.listGroupPins(workspaceId).catch(failed)
                 : Promise.resolve(null);
-            const [queueData, historyData, forEachData, mapReduceData, groupPinsData] = await Promise.all([
+            const [queueData, historyData, groupPinsData] = await Promise.all([
                 readWorkspaceQueue(client, workspaceId, refresh).catch(failed),
                 client.workspaces.history(workspaceId, { limit: 100, offset: 0 }).catch(failed),
-                isForEachEnabled() ? client.forEach.list(workspaceId).catch(failed) : Promise.resolve(null),
-                isMapReduceEnabled() ? client.mapReduce.list(workspaceId).catch(failed) : Promise.resolve(null),
                 groupPinsRequest,
             ]);
             if (generation !== fetchGenerationRef.current || ownerRef.current !== ownerKey) return;
@@ -451,16 +425,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 });
             }
 
-            if (isForEachEnabled() && forEachData) {
-                setForEachRuns(Array.isArray(forEachData) ? forEachData : []);
-            } else if (!isForEachEnabled()) {
-                setForEachRuns([]);
-            }
-            if (isMapReduceEnabled() && mapReduceData) {
-                setMapReduceRuns(Array.isArray(mapReduceData) ? mapReduceData : []);
-            } else if (!isMapReduceEnabled()) {
-                setMapReduceRuns([]);
-            }
             if (groupPinsData) {
                 setGroupPins(withPendingGroupStamps(Array.isArray(groupPinsData.pins) ? groupPinsData.pins : []));
             }
@@ -1008,8 +972,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
     const [selectedRalphSessionId, setSelectedRalphSessionId] = useState<string | null>(null);
     const [selectedRalphFileName, setSelectedRalphFileName] = useState<string | null>(null);
-    const [selectedForEachRunId, setSelectedForEachRunId] = useState<string | null>(null);
-    const [selectedMapReduceRunId, setSelectedMapReduceRunId] = useState<string | null>(null);
 
     // Schedules-in-Scheduled-slide (flag `schedulesInScheduledSlide`, default
     // off): when a `#repos/{ws}/schedules/{id|new}` route is active, the main
@@ -1075,14 +1037,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 setSelectedRalphSessionId(null);
                 setSelectedRalphFileName(null);
             }
-            if (selectedForEachRunId) {
-                setSelectedForEachRunId(null);
-            }
-            if (selectedMapReduceRunId) {
-                setSelectedMapReduceRunId(null);
-            }
         }
-    }, [selectedTaskId, selectedRalphSessionId, selectedForEachRunId, selectedMapReduceRunId]);
+    }, [selectedTaskId, selectedRalphSessionId]);
 
     const handleSelectRalphSession = useCallback((sessionId: string) => {
         // Selecting a Ralph session clears the chat-task selection.
@@ -1093,8 +1049,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         }
         setSelectedRalphSessionId(sessionId);
         setSelectedRalphFileName(null);
-        setSelectedForEachRunId(null);
-        setSelectedMapReduceRunId(null);
         // Write a refresh-survivable hash. `mode === 'tasks' ? 'tasks' : ...`
         // mirrors the convention in `selectTask` so layout mode round-trips.
         const next = buildRalphSessionHash(routeId, mode, sessionId);
@@ -1130,35 +1084,10 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         return () => window.removeEventListener('hashchange', apply);
     }, [routeId]);
 
-    useEffect(() => {
-        const apply = () => {
-            const parsed = parseForEachRunDeepLink(location.hash);
-            if (parsed && parsed.workspaceId === routeId && isForEachEnabled()) {
-                if (selectedTaskId) {
-                    queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null, repoId: routeId });
-                }
-                setSelectedTask(null);
-                selectedTaskRef.current = null;
-                setSelectedRalphSessionId((prev) => (prev === null ? prev : null));
-                setSelectedRalphFileName((prev) => (prev === null ? prev : null));
-                setSelectedForEachRunId((prev) => (prev === parsed.runId ? prev : parsed.runId));
-                setSelectedMapReduceRunId((prev) => (prev === null ? prev : null));
-                if (isMobile) setMobileShowDetail(true);
-            } else {
-                setSelectedForEachRunId((prev) => (prev === null ? prev : null));
-            }
-        };
-        apply();
-        window.addEventListener('hashchange', apply);
-        return () => window.removeEventListener('hashchange', apply);
-    }, [workspaceId, routeId, selectedTaskId, queueDispatch, isMobile]);
-
     const handleSelectRalphIteration = useCallback((processId: string) => {
         // Switching to an iteration's chat detail clears the workflow pane.
         setSelectedRalphSessionId(null);
         setSelectedRalphFileName(null);
-        setSelectedForEachRunId(null);
-        setSelectedMapReduceRunId(null);
         queueDispatch({ type: 'SELECT_QUEUE_TASK', id: processId, repoId: routeId });
         if (isMobile) setMobileShowDetail(true);
     }, [queueDispatch, routeId, isMobile]);
@@ -1223,81 +1152,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         return () => window.removeEventListener(RALPH_SELECT_ITERATION_EVENT, handler);
     }, [ralphInPanel, workspaceId, findListTask, selectTask, handleSelectRalphIteration]);
 
-    const handleSelectForEachChildProcess = useCallback((processId: string) => {
-        setSelectedForEachRunId(null);
-        selectTask(processId);
-    }, [selectTask]);
-
-    const handleSelectForEachGenerationProcess = useCallback((processId: string) => {
-        setSelectedForEachRunId(null);
-        selectTask(processId);
-    }, [selectTask]);
-
-    const handleSelectMapReduceChildProcess = useCallback((processId: string) => {
-        setSelectedMapReduceRunId(null);
-        selectTask(processId);
-    }, [selectTask]);
-
-    const handleSelectMapReduceGenerationProcess = useCallback((processId: string) => {
-        setSelectedMapReduceRunId(null);
-        selectTask(processId);
-    }, [selectTask]);
-
-    const handleOpenForEachRun = useCallback((runId: string) => {
-        if (!isForEachEnabled()) return;
-        if (selectedTaskId) {
-            queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null, repoId: routeId });
-            setSelectedTask(null);
-            selectedTaskRef.current = null;
-        }
-        setSelectedRalphSessionId(null);
-        setSelectedRalphFileName(null);
-        setSelectedForEachRunId(runId);
-        setSelectedMapReduceRunId(null);
-        const next = buildForEachRunHash(routeId, mode, runId);
-        if (location.hash !== next) location.hash = next;
-        if (isMobile) setMobileShowDetail(true);
-    }, [isMobile, mode, queueDispatch, selectedTaskId, workspaceId, routeId]);
-
-    useEffect(() => {
-        const apply = () => {
-            const parsed = parseMapReduceRunDeepLink(location.hash);
-            if (parsed && parsed.workspaceId === routeId && isMapReduceEnabled()) {
-                if (selectedTaskId) {
-                    queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null, repoId: routeId });
-                }
-                setSelectedTask(null);
-                selectedTaskRef.current = null;
-                setSelectedRalphSessionId((prev) => (prev === null ? prev : null));
-                setSelectedRalphFileName((prev) => (prev === null ? prev : null));
-                setSelectedForEachRunId((prev) => (prev === null ? prev : null));
-                setSelectedMapReduceRunId((prev) => (prev === parsed.runId ? prev : parsed.runId));
-                if (isMobile) setMobileShowDetail(true);
-            } else {
-                setSelectedMapReduceRunId((prev) => (prev === null ? prev : null));
-            }
-        };
-        apply();
-        window.addEventListener('hashchange', apply);
-        return () => window.removeEventListener('hashchange', apply);
-    }, [workspaceId, routeId, selectedTaskId, queueDispatch, isMobile]);
-
-    const handleOpenMapReduceRun = useCallback((runId: string) => {
-        if (!isMapReduceEnabled()) return;
-        if (selectedTaskId) {
-            queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null, repoId: routeId });
-            setSelectedTask(null);
-            selectedTaskRef.current = null;
-        }
-        setSelectedRalphSessionId(null);
-        setSelectedRalphFileName(null);
-        setSelectedForEachRunId(null);
-        setSelectedMapReduceRunId(runId);
-        const next = buildMapReduceRunHash(routeId, mode, runId);
-        if (location.hash !== next) location.hash = next;
-        if (isMobile) setMobileShowDetail(true);
-    }, [isMobile, mode, queueDispatch, selectedTaskId, workspaceId, routeId]);
-
     const handleNewChat = useCallback(() => {
         if (isMobile) {
             mobileNewChatRef.current = true;
@@ -1308,8 +1162,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         selectedTaskRef.current = null;
         setSelectedRalphSessionId(null);
         setSelectedRalphFileName(null);
-        setSelectedForEachRunId(null);
-        setSelectedMapReduceRunId(null);
         const tabSegment = getActivityTabSegment(mode);
         location.hash = '#repos/' + encodeURIComponent(routeId) + '/' + tabSegment;
         if (isMobile) setMobileShowDetail(true);
@@ -1401,23 +1253,17 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             activeTab={mode}
             selectedRalphSessionId={selectedRalphSessionId}
             onSelectRalphSession={handleSelectRalphSession}
-            forEachRuns={forEachRuns}
-            mapReduceRuns={mapReduceRuns}
             groupPins={groupPins}
             onSetGroupPin={handleSetGroupPin}
             onReorderPins={handleReorderPins}
-            selectedForEachRunId={selectedForEachRunId}
-            onSelectForEachRun={handleOpenForEachRun}
-            selectedMapReduceRunId={selectedMapReduceRunId}
-            onSelectMapReduceRun={handleOpenMapReduceRun}
             cursorTaskId={cursorTaskId}
             onNewChat={handleNewChat}
             forceScope={scheduleScopeActive ? 'loops' : undefined}
         />
     );
 
-    // The detail pane content (schedule host / last-clicked chat / Ralph /
-    // for-each / map-reduce). Shared by the desktop two-pane layout and the
+    // The detail pane content (schedule host / last-clicked chat / Ralph).
+    // Shared by the desktop two-pane layout and the
     // split-workspace portal below, so the routing lives in one place. The
     // schedule host takes precedence when a `/schedules/{id|new}` route is
     // active + flag on (AC-02/03); otherwise the existing chat routing applies.
@@ -1435,22 +1281,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             selectedFileName={selectedRalphFileName ?? undefined}
             onSelectFile={handleSelectRalphFile}
         />
-    ) : selectedForEachRunId ? (
-        <ForEachRunPane
-            workspaceId={workspaceId}
-            runId={selectedForEachRunId}
-            onClose={() => setSelectedForEachRunId(null)}
-            onSelectGenerationProcess={handleSelectForEachGenerationProcess}
-            onSelectChildProcess={handleSelectForEachChildProcess}
-        />
-    ) : selectedMapReduceRunId ? (
-        <MapReduceRunPane
-            workspaceId={workspaceId}
-            runId={selectedMapReduceRunId}
-            onClose={() => setSelectedMapReduceRunId(null)}
-            onSelectGenerationProcess={handleSelectMapReduceGenerationProcess}
-            onSelectChildProcess={handleSelectMapReduceChildProcess}
-        />
     ) : (
         <ChatDetailPane
             selectedTaskId={selectedTaskId}
@@ -1458,8 +1288,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             workspaceId={workspaceId}
             sourceSelectionId={sourceSelectionId}
             readOnly={mode === 'tasks'}
-            onOpenForEachRun={handleOpenForEachRun}
-            onOpenMapReduceRun={handleOpenMapReduceRun}
             searchHighlightQuery={searchQuery}
             targetTurnIndex={searchResults?.find(result => result.id === selectedTaskId)?._searchTurnIndex}
         />
@@ -1574,28 +1402,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                                     selectedFileName={selectedRalphFileName ?? undefined}
                                     onSelectFile={handleSelectRalphFile}
                                 />
-                            ) : selectedForEachRunId ? (
-                                <ForEachRunPane
-                                    workspaceId={workspaceId}
-                                    runId={selectedForEachRunId}
-                                    onClose={() => {
-                                        setSelectedForEachRunId(null);
-                                        setMobileShowDetail(false);
-                                    }}
-                                    onSelectGenerationProcess={handleSelectForEachGenerationProcess}
-                                    onSelectChildProcess={handleSelectForEachChildProcess}
-                                />
-                            ) : selectedMapReduceRunId ? (
-                                <MapReduceRunPane
-                                    workspaceId={workspaceId}
-                                    runId={selectedMapReduceRunId}
-                                    onClose={() => {
-                                        setSelectedMapReduceRunId(null);
-                                        setMobileShowDetail(false);
-                                    }}
-                                    onSelectGenerationProcess={handleSelectMapReduceGenerationProcess}
-                                    onSelectChildProcess={handleSelectMapReduceChildProcess}
-                                />
                             ) : (
                                 <ChatDetailPane
                                     selectedTaskId={selectedTaskId}
@@ -1604,8 +1410,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                                      workspaceId={workspaceId}
                                      sourceSelectionId={sourceSelectionId}
                                      readOnly={mode === 'tasks'}
-                                     onOpenForEachRun={handleOpenForEachRun}
-                                     onOpenMapReduceRun={handleOpenMapReduceRun}
                                      searchHighlightQuery={searchQuery}
                                      targetTurnIndex={searchResults?.find(result => result.id === selectedTaskId)?._searchTurnIndex}
                                   />

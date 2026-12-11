@@ -36,8 +36,6 @@ export type ResolvedConfigNamespaceValues = Pick<
     | 'pullRequests'
     | 'servers'
     | 'ralph'
-    | 'forEach'
-    | 'mapReduce'
     | 'dangerousCommandGuard'
     | 'vimNavigation'
     | 'cron'

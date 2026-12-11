@@ -7,7 +7,6 @@ export { DbBrowserClient } from './db-browser';
 export { DecisionsClient } from './decisions';
 export { DreamsClient } from './dreams';
 export { ExplorerClient } from './explorer';
-export { ForEachClient } from './for-each';
 export { GitClient } from './git';
 export { HealthClient } from './health';
 export { LanguageServersClient, parseLanguageServerRejection } from './language-servers';
@@ -35,7 +34,6 @@ export { WorkspacesClient } from './workspaces';
 export { WorkflowClient } from './workflows';
 export { CronsClient } from './cron';
 export { TriggersClient } from './triggers';
-export { MapReduceClient } from './map-reduce';
 export { MyWorkClient } from './my-work';
 export type {
     MyWorkTask, MyWorkTasks, MyWorkTaskPatch, AddMyWorkTaskInput,

@@ -59,17 +59,6 @@ function ralphSession(sessionId: string, iterationIds: string[], overrides: Reco
     } as any;
 }
 
-function forEachRun(runId: string, childIds: string[]) {
-    return {
-        kind: 'for-each-run',
-        runId,
-        run: { id: runId },
-        children: childIds.map(id => chat(id)),
-        latestTimestamp: 5,
-        hasUnseen: false,
-    } as any;
-}
-
 function spawnedTree(rootProcessId: string, childIds: string[]) {
     return {
         kind: 'spawned-tree',
@@ -91,8 +80,6 @@ describe('getGroupFolderTarget', () => {
     it('keys each group type off the id that identifies the group', () => {
         expect(getGroupFolderTarget(ralphSession('s1', []))).toEqual({ type: 'ralph-session', groupId: 's1' });
         expect(getGroupFolderTarget(spawnedTree('p1', []))).toEqual({ type: 'spawned-tree', groupId: 'p1' });
-        expect(getGroupFolderTarget(forEachRun('r1', []))).toEqual({ type: 'for-each-run', groupId: 'r1' });
-        expect(getGroupFolderTarget({ kind: 'map-reduce-run', runId: 'r2' })).toEqual({ type: 'map-reduce-run', groupId: 'r2' });
     });
 
     it('is null for a plain chat row and for an unknown group kind', () => {
@@ -104,15 +91,14 @@ describe('getGroupFolderTarget', () => {
 
     it('refuses to key a group whose id is missing, rather than inventing one', () => {
         expect(getGroupFolderTarget({ kind: 'ralph-session', sessionId: '  ' })).toBeNull();
-        expect(getGroupFolderKeyForEntry({ kind: 'for-each-run' })).toBeNull();
+        expect(getGroupFolderKeyForEntry({ kind: 'spawned-tree' })).toBeNull();
     });
 });
 
 describe('collectGroupProcessIds', () => {
-    it('walks a ralph session, a spawned tree and a seeded run down to their chats', () => {
+    it('walks a ralph session and a spawned tree down to their chats', () => {
         expect(collectGroupProcessIds(ralphSession('s1', ['i1', 'i2']))).toEqual(['s1-grill', 'i1', 'i2']);
         expect(collectGroupProcessIds(spawnedTree('p1', ['c1', 'c2']))).toEqual(['p1', 'c1', 'c2']);
-        expect(collectGroupProcessIds(forEachRun('r1', ['x1']))).toEqual(['x1']);
         expect(collectGroupProcessIds(chat('a'))).toEqual([]);
     });
 });
@@ -121,8 +107,8 @@ describe('buildGroupFolderMap', () => {
     it('accepts either half of the group-folders response', () => {
         expect([...buildGroupFolderMap({ 'ralph-session:s1': 'f1' })]).toEqual([['ralph-session:s1', 'f1']]);
         expect([...buildGroupFolderMap([
-            { type: 'for-each-run', groupId: 'r1', folderId: 'f2', updatedAt: 'x' },
-        ] as any)]).toEqual([['for-each-run:r1', 'f2']]);
+            { type: 'spawned-tree', groupId: 'r1', folderId: 'f2', updatedAt: 'x' },
+        ] as any)]).toEqual([['spawned-tree:r1', 'f2']]);
         expect(buildGroupFolderMap(undefined).size).toBe(0);
     });
 });
@@ -225,11 +211,11 @@ describe('a filed group inside the folder tree (AC-02)', () => {
         })[0].memberCount).toBe(0);
     });
 
-    it('files a for-each run and a spawned tree the same way', () => {
-        const run = forEachRun('r1', ['x1']);
+    it('files a ralph session and a spawned tree the same way', () => {
+        const session = ralphSession('s9', ['x1']);
         const tree = spawnedTree('p1', ['c1']);
-        const { rows } = build([run, tree], { 'for-each-run:r1': 'f1', 'spawned-tree:p1': 'f1' });
-        expect(rows[0].members).toEqual([run, tree]);
+        const { rows } = build([session, tree], { 'ralph-session:s9': 'f1', 'spawned-tree:p1': 'f1' });
+        expect(rows[0].members).toEqual([session, tree]);
         expect(rows[0].memberCount).toBe(2);
     });
 

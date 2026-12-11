@@ -8,7 +8,7 @@
  * is what structurally enforces one folder per row.
  *
  * Generic task-group mutation is deliberately NOT exposed over HTTP — a client
- * must not be able to mutate a live for-each run's group record — so this is a
+ * must not be able to mutate a live Ralph session's group record — so this is a
  * dedicated `/chat-folders` namespace rather than a generic group endpoint.
  */
 

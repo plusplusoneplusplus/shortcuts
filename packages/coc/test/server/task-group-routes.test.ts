@@ -53,7 +53,7 @@ describe('Task Group REST API', () => {
         registry.upsertGroup({
             groupId: 'run-1',
             workspaceId: legacyWsA,
-            type: 'for-each',
+            type: 'ralph',
             title: 'Process 2 items',
             status: 'running',
             originProcessId: 'proc-gen',
@@ -110,7 +110,7 @@ describe('Task Group REST API', () => {
         expect(groups).toHaveLength(1);
         expect(groups[0]).toMatchObject({
             groupId: 'run-1',
-            type: 'for-each',
+            type: 'ralph',
             status: 'running',
             originProcessId: 'proc-gen',
             childCount: 2,
@@ -126,11 +126,11 @@ describe('Task Group REST API', () => {
     });
 
     it('filters by type', async () => {
-        const res = await getJSON(groupsUrl(wsA, '?type=map-reduce'));
+        const res = await getJSON(groupsUrl(wsA, '?type=unknown-type'));
         expect(JSON.parse(res.body).groups).toEqual([]);
 
-        const forEach = await getJSON(groupsUrl(wsA, '?type=for-each'));
-        expect(JSON.parse(forEach.body).groups).toHaveLength(1);
+        const ralph = await getJSON(groupsUrl(wsA, '?type=ralph'));
+        expect(JSON.parse(ralph.body).groups).toHaveLength(1);
     });
 
     it('returns a single group and 404 for missing ones', async () => {

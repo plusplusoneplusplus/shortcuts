@@ -78,9 +78,6 @@ The action bar carries New chat, refresh, and the ALL/AP split pause pill. A sco
 segmented control selects Chats / Scheduled (when `cron.enabled`) / Automations / All,
 persisted in `localStorage['coc-activity-scope']`.
 
-For Each parent run group rows render in Chats and All, not in Automations or Scheduled;
-cron-linked child chats can still appear in Scheduled independently of the hidden parent
-row.
 
 ### Scoped Ctrl+F
 

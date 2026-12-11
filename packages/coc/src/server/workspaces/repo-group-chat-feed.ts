@@ -320,7 +320,7 @@ export async function buildRepoGroupChatFeed(
                     // Follow-ups can still have terminal durable status; queue identity/status stay authoritative.
                     represented.lastActivityAt = activityMs(proc);
                     const presentation = toProcessHistoryItem(proc, undefined, deps.botControlEnabled);
-                    for (const field of ['parentProcessId', 'ralph', 'forEach', 'mapReduce', 'taskGroup'] as const) {
+                    for (const field of ['parentProcessId', 'ralph', 'taskGroup'] as const) {
                         if (presentation[field] !== undefined) represented[field] = presentation[field];
                     }
                     continue;
