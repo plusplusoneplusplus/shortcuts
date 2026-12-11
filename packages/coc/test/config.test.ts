@@ -1117,6 +1117,7 @@ timeout: 300
                 '  location: /srv/sandboxes',
                 '  hostEnabled: true',
                 '  maxSandboxes: 4',
+                '  idleDays: 3',
                 'languageServers:',
                 '  maxSessions: 40',
                 '  maxSessionsPerWorkspace: 12',
@@ -1780,6 +1781,7 @@ timeout: 300
                   },
                   "sandboxes": {
                     "hostEnabled": false,
+                    "idleDays": 7,
                     "location": "",
                     "maxSandboxes": 10,
                   },
@@ -1996,6 +1998,7 @@ timeout: 300
                   "ralph.enabled": "file",
                   "ralph.finalCheck.maxGapFixLoops": "default",
                   "sandboxes.hostEnabled": "default",
+                  "sandboxes.idleDays": "default",
                   "sandboxes.location": "default",
                   "sandboxes.maxSandboxes": "default",
                   "scratchpad.enabled": "file",

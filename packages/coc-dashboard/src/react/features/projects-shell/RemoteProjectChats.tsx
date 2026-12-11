@@ -7,12 +7,13 @@
  *   - RunOnPicker: the Context tab's "Run chats on" select.
  *   - RemoteComposer: replaces the local composer while the project runs remotely.
  *   - RemoteChatRows: the project's remote chats on its landing page.
- *   - RemoteChatPane: one remote chat, read straight from the remote server.
+ *   - RemoteChatPane: one remote chat, read straight from the remote server,
+ *     with the sandbox's results: Create PRs and Discard (sent to the remote).
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import type { ProjectRunOn, RemoteProjectChat, RemoteServer } from '@plusplusoneplusplus/coc-client';
-import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import type { ProjectRunOn, RemoteProjectChat, RemoteServer, SandboxPullRequestResult, SandboxPullRequestsResponse } from '@plusplusoneplusplus/coc-client';
+import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import {
     forgetRemoteProjectChat,
@@ -182,6 +183,84 @@ export function RemoteChatRows({ project, chats }: { project: ShellProject; chat
     );
 }
 
+/** What a PR request did to one repo, in a few words. */
+export function pullRequestOutcome(result: SandboxPullRequestResult): string {
+    switch (result.outcome) {
+        case 'created': return 'pull request opened';
+        case 'existing': return 'pull request already open';
+        case 'no-changes': return 'no commits, skipped';
+        case 'uncommitted': return 'has uncommitted changes; ask the chat to commit them';
+        default: return result.error ? `failed: ${result.error}` : 'failed';
+    }
+}
+
+/** Create PRs / Discard for a ready sandbox, sent straight to the remote server. */
+function SandboxActions({ project, chat, onChanged }: { project: ShellProject; chat: RemoteProjectChat; onChanged: () => void }) {
+    const [busy, setBusy] = useState<'pr' | 'discard' | null>(null);
+    const [results, setResults] = useState<SandboxPullRequestResult[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [forceOffer, setForceOffer] = useState(false);
+    const remote = getCocClientFor(chat.baseUrl);
+    const sandboxPath = `/sandboxes/${encodeURIComponent(chat.sandboxId)}`;
+    const createPrs = async () => {
+        setBusy('pr');
+        setError(null);
+        try {
+            const res = await remote.request<SandboxPullRequestsResponse>(`${sandboxPath}/pr`, { method: 'POST', body: { title: chat.title } });
+            setResults(res.results);
+            onChanged();
+        } catch (err) {
+            setError(getSpaCocClientErrorMessage(err, 'Could not open pull requests.'));
+        } finally {
+            setBusy(null);
+        }
+    };
+    const discard = async (force: boolean) => {
+        setBusy('discard');
+        setError(null);
+        try {
+            await remote.request(`${sandboxPath}${force ? '?force=true' : ''}`, { method: 'DELETE' });
+            await forgetRemoteProjectChat(project.workspaceId, chat.id);
+            window.location.hash = `#repos/${encodeURIComponent(project.selectionId)}/chats`;
+        } catch (err) {
+            const message = getSpaCocClientErrorMessage(err, 'Could not discard the sandbox.');
+            setError(message);
+            setForceOffer(!force && /uncommitted/i.test(message));
+        } finally {
+            setBusy(null);
+        }
+    };
+    return (
+        <div className="flex flex-none flex-col gap-1 border-b border-[#e0e0e0] px-4 py-2 text-[12.5px] dark:border-[#2b2b2b]" data-testid="projects-sandbox-actions">
+            <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => void createPrs()} disabled={busy !== null} data-testid="projects-sandbox-pr"
+                    className="rounded-md bg-[#1e1e1e] px-2.5 py-1 font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
+                    {busy === 'pr' ? 'Opening…' : chat.pullRequests?.length ? 'Update PRs' : 'Create PRs'}
+                </button>
+                <button type="button" onClick={() => void discard(false)} disabled={busy !== null} data-testid="projects-sandbox-discard"
+                    className="rounded-md border border-[#d4d4d4] px-2.5 py-1 hover:border-[#dc2626] hover:text-[#dc2626] disabled:opacity-40 dark:border-[#3c3c3c]">
+                    {busy === 'discard' ? 'Discarding…' : 'Discard sandbox'}
+                </button>
+                {chat.pullRequests?.map(pr => (
+                    <a key={pr.url} href={pr.url} target="_blank" rel="noreferrer" data-testid="projects-sandbox-pr-link"
+                        className="text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">{pr.name} PR</a>
+                ))}
+            </div>
+            {results && (
+                <ul className="m-0 list-none p-0 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-sandbox-pr-results">
+                    {results.map(r => <li key={r.name}>{r.name}: {pullRequestOutcome(r)}</li>)}
+                </ul>
+            )}
+            {error && (
+                <div role="alert" className="flex items-center gap-2 text-[12px] text-[#dc2626]">
+                    <span>{error}</span>
+                    {forceOffer && <button type="button" onClick={() => void discard(true)} data-testid="projects-sandbox-discard-force" className="underline">Discard anyway</button>}
+                </div>
+            )}
+        </div>
+    );
+}
+
 /** One remote chat: its status line, then the transcript read from the remote server. */
 export function RemoteChatPane({ project, linkId }: { project: ShellProject; linkId: string }) {
     const { chats, error, reload } = useRemoteProjectChats(project.workspaceId);
@@ -216,6 +295,7 @@ export function RemoteChatPane({ project, linkId }: { project: ShellProject; lin
                     <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="ml-auto hover:text-[#dc2626]">Remove from project</button>
                 )}
             </div>
+            {chat.state === 'started' && chat.online && chat.baseUrl && chat.sandboxStatus === 'ready' && <SandboxActions project={project} chat={chat} onChanged={reload} />}
             {note && <div role="status" data-testid="projects-remote-note" className="flex-none px-4 py-2 text-[12.5px]">{note}</div>}
             {forgetError && <div role="alert" className="px-4 text-[12px] text-[#dc2626]">{forgetError}</div>}
             {canShow && (

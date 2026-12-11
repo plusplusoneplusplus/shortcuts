@@ -162,6 +162,45 @@ describe('RemoteChatPane', () => {
         expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats/rc1', { method: 'DELETE' });
     });
 
+    it('opens pull requests on the remote and shows each repo result', async () => {
+        request.mockImplementation((path: string) => Promise.resolve(path.endsWith('/pr')
+            ? { results: [{ name: 'app', outcome: 'created', url: 'https://x/pr/1' }, { name: 'lib', outcome: 'uncommitted' }] }
+            : { chats: [chat({ pullRequests: [{ name: 'app', url: 'https://x/pr/1' }] })] }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        expect(await screen.findByTestId('projects-sandbox-pr-link')).toHaveAttribute('href', 'https://x/pr/1');
+        expect(screen.getByTestId('projects-sandbox-pr')).toHaveTextContent('Update PRs');
+        fireEvent.click(screen.getByTestId('projects-sandbox-pr'));
+        const results = await screen.findByTestId('projects-sandbox-pr-results');
+        expect(results).toHaveTextContent('app: pull request opened');
+        expect(results).toHaveTextContent('lib: has uncommitted changes');
+        expect(request).toHaveBeenCalledWith('/sandboxes/sb1/pr', { method: 'POST', body: { title: 'Fix login' } });
+    });
+
+    it('discards the sandbox, offering force when it has uncommitted changes', async () => {
+        let deletes = 0;
+        request.mockImplementation((path: string, opts?: { method?: string }) => {
+            if (opts?.method === 'DELETE' && path.startsWith('/sandboxes/')) {
+                deletes++;
+                return path.includes('force=true') ? Promise.resolve({}) : Promise.reject(new Error('app has uncommitted changes'));
+            }
+            return Promise.resolve(opts?.method === 'DELETE' ? undefined : { chats: [chat()] });
+        });
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        fireEvent.click(await screen.findByTestId('projects-sandbox-discard'));
+        fireEvent.click(await screen.findByTestId('projects-sandbox-discard-force'));
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-a/chats'));
+        expect(deletes).toBe(2);
+        expect(request).toHaveBeenCalledWith('/sandboxes/sb1?force=true', { method: 'DELETE' });
+        expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats/rc1', { method: 'DELETE' });
+    });
+
+    it('hides sandbox actions until the chat runs', async () => {
+        request.mockResolvedValue({ chats: [chat({ state: 'preparing', processId: undefined })] });
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        await screen.findByTestId('projects-remote-note');
+        expect(screen.queryByTestId('projects-sandbox-actions')).toBeNull();
+    });
+
     it('says when the link is gone', async () => {
         request.mockResolvedValue({ chats: [] });
         render(<RemoteChatPane project={project} linkId="rc1" />);

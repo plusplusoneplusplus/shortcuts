@@ -167,7 +167,7 @@ export class RemoteProjectChats {
                     ...publicLink(link, server?.label),
                     online: live !== undefined,
                     ...(live && server?.effectiveUrl ? { baseUrl: server.effectiveUrl } : {}),
-                    ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch } : live ? { sandboxStatus: 'removed' as const } : {}),
+                    ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch, ...pullRequestsOf(sandbox) } : live ? { sandboxStatus: 'removed' as const } : {}),
                     ...(chat ? { chatStatus: chat.status, ...(chat.title ? { title: chat.title } : {}) } : {}),
                 });
             }
@@ -273,4 +273,9 @@ export class RemoteProjectChats {
 function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
     const { pending: _pending, ...rest } = link;
     return { ...rest, ...(serverLabel ? { serverLabel } : {}) };
+}
+
+function pullRequestsOf(sandbox: SandboxInfo): { pullRequests?: Array<{ name: string; url: string }> } {
+    const prs = sandbox.repos.flatMap(repo => repo.pullRequest ? [{ name: repo.name, url: repo.pullRequest.url }] : []);
+    return prs.length > 0 ? { pullRequests: prs } : {};
 }

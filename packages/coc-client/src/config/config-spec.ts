@@ -425,6 +425,15 @@ export const CONFIG_SPEC = {
                 control: { type: 'number', min: 1 }, testId: 'input-sandboxes-max',
             },
         }),
+        /** Remove hosted sandboxes idle this many days. 0 = never. Default: 7. */
+        idleDays: setting({
+            value: { kind: 'number', integer: true, min: 0 }, default: 7, runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 40, label: 'Remove idle sandboxes after (days)', dependsOn: 'sandboxes.hostEnabled',
+                hint: 'Hosted sandboxes with no chat activity for this many days are removed. A sandbox with uncommitted changes, or commits that are in no pull request, is kept. 0 keeps them until discarded.',
+                control: { type: 'number', min: 0 }, testId: 'input-sandboxes-idle-days',
+            },
+        }),
     },
     /** Language-server process limits. Each live session is a real OS process. */
     languageServers: {
