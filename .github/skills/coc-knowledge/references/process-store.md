@@ -429,7 +429,8 @@ unauthorized links are omitted without discarding valid provenance.
   `sdkSessionId` moves the binding's session id in the same UPDATE so it cannot go stale. NULL on
   processes predating the column. Forks copy the canonical transcript and provider attribution
   but start with neither an SDK session id nor an active binding, so their first follow-up
-  reconstructs a fresh session. During a cross-provider turn the binding still names the
+  reconstructs a fresh session. `forkProcess` options can place the copy in another workspace
+  and working directory and keep the source title; `POST /api/processes/:id/move` uses this. During a cross-provider turn the binding still names the
   outgoing provider until the target reports a session id, so stop/cancel resolves the running
   provider from the bridge's `inFlightTurns` registry first and skips the persisted session id
   when it belongs to the other provider.

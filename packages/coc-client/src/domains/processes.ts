@@ -359,6 +359,19 @@ export class ProcessesClient {
   }
 
   /**
+   * Move a chat to another workspace (a project, or the Global workspace). The
+   * server copies it there with its transcript and title, with no provider
+   * session so the next turn rebuilds context in the new folder, and archives
+   * the original.
+   */
+  move(processId: string, workspaceId: string): Promise<ProcessForkResponse> {
+    return this.transport.request<ProcessForkResponse>(`/processes/${encodePathSegment(processId)}/move`, {
+      method: 'POST',
+      body: { workspaceId },
+    });
+  }
+
+  /**
    * Compact (summarize) a conversation's live SDK session history to free model
    * context for the next turn. Optional `customInstructions` steer the summary;
    * an empty/omitted value sends a bare `{}` body. CoC's displayed transcript is

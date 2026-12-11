@@ -13,6 +13,16 @@ import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 
 export { PAGE_TURNS } from './history-paging';
 
+/** Where a forked copy lands, for moving a chat to another workspace. */
+export interface ForkProcessOptions {
+    /** Workspace that owns the copy; defaults to the source's. */
+    workspaceId?: string;
+    /** Folder the copy's next turn runs in; defaults to the source's. */
+    workingDirectory?: string;
+    /** Keep the source title and prompt preview instead of the "[Fork]" prefix. */
+    keepTitle?: boolean;
+}
+
 export interface ConversationTurnsPage {
     turns: ConversationTurn[];
     oldestTurnIndex: number | null;
@@ -707,11 +717,13 @@ export interface ProcessStore {
      * @param sourceId - ID of the process to fork from.
      * @param newId - ID for the new forked process.
      * @param upToTurnIndex - If provided, only copy turns up to (and including) this index.
+     * @param options - Place the copy in another workspace and folder, or keep the source title.
      * @returns The newly created process with its conversation turns.
      */
     forkProcess?(
         sourceId: string,
         newId: string,
         upToTurnIndex?: number,
+        options?: ForkProcessOptions,
     ): Promise<AIProcess>;
 }

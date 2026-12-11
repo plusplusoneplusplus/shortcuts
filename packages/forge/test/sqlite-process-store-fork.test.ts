@@ -58,6 +58,24 @@ afterEach(async () => {
 });
 
 describe('SqliteProcessStore.forkProcess', () => {
+    it('places the copy in another workspace and folder and keeps the title when asked', async () => {
+        await store.addProcess(makeProcess('source-move', { conversationTurns: [makeTurn(0), makeTurn(1)] }));
+
+        const moved = await store.forkProcess!('source-move', 'moved-1', undefined, {
+            workspaceId: 'group-target', workingDirectory: '/tmp/target', keepTitle: true,
+        });
+
+        expect(moved.title).toBe('Original Chat');
+        expect(moved.promptPreview).toBe('test prompt');
+        expect(moved.metadata?.workspaceId).toBe('group-target');
+        expect(moved.metadata?.forkSourceId).toBe('source-move');
+        expect(moved.workingDirectory).toBe('/tmp/target');
+        expect(moved.sdkSessionId).toBeUndefined();
+        expect(moved.conversationTurns).toHaveLength(2);
+        expect(await store.getProcessHistory('moved-1', 'group-target')).toBeDefined();
+        expect(await store.getProcessHistory('moved-1', 'ws-test')).toBeUndefined();
+    });
+
     it('creates a new process with copied turns and metadata', async () => {
         const source = makeProcess('source-1', {
             conversationTurns: [makeTurn(0), makeTurn(1), makeTurn(2), makeTurn(3)],

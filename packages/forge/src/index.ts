@@ -162,6 +162,7 @@ export {
     PromptAutocompleteContext,
     ProcessIndexEntry,
     StoredProcessEntry,
+    ForkProcessOptions,
 } from './process-store';
 export { HistoryAwareProcessMap } from './process-history';
 

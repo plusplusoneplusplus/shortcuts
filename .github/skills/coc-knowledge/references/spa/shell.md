@@ -193,8 +193,9 @@ hidden. It is laid out like the Claude app and is UI only:
   a project chip ("No project" or a project; changing it re-targets the draft),
   recent project chats and `NewChatArea`. The right panel has Threads (search,
   grouped by state; a thread opens inside the panel with "Open in main") and
-  Context (repos with Attach/Detach). For a global chat, Threads lists only the
-  sessions it started (`parentProcessId`).
+  Context (repos with Attach/Detach, and "Move this chat" for local chats via
+  `processes.move`). For a global chat, Threads lists only the sessions it
+  started (`parentProcessId`).
 - Routes reuse `#repos/<selectionId>/…`: `/project` and `/chats` show the landing
   page, `/chats/<id>` a chat; `#inbox` and `#projects` are shell pages; any
   other hash opens a new global chat.

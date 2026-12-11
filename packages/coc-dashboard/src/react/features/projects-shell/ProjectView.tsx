@@ -17,7 +17,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
-import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getRepoGroup, type RepoGroupMember } from '../../repos/repoGroupService';
 import { cn } from '../../ui';
 import { AttachDialog } from './ProjectDialogs';
@@ -76,7 +76,51 @@ function useGroupMembers(project: ShellProject | null) {
 
 // ── Side panel ───────────────────────────────────────────────────────────────
 
-function ContextTab({ scope }: { scope: ChatScope }) {
+/** Move the open chat into a project, to another one, or out to no project (local chats only). */
+export function MoveChat({ scope, taskId, choices }: { scope: ChatScope; taskId: string; choices: ProjectChoice[] }) {
+    const current = scopeSelection(scope);
+    const options = [
+        ...(scope.kind === 'project' ? [{ selectionId: GLOBAL_WORKSPACE_ID, name: 'No project' }] : []),
+        ...choices.filter(c => !c.remote && c.selectionId !== current),
+    ];
+    const [target, setTarget] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    if (options.length === 0) return null;
+    const move = async () => {
+        if (!target) return;
+        setBusy(true);
+        setError(null);
+        try {
+            const { process } = await getSpaCocClient().processes.move(taskId, target);
+            window.location.hash = chatHash(target, process.id);
+        } catch (err) {
+            setError(getSpaCocClientErrorMessage(err, 'Could not move the chat.'));
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <div className="flex flex-col gap-1.5 border-t border-[#e0e0e0] pt-3 dark:border-[#2b2b2b]" data-testid="projects-move-chat">
+            <div className="text-[12.5px] font-semibold">{scope.kind === 'global' ? 'Move this chat into a project' : 'Move this chat'}</div>
+            <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">Its next turn runs with the new project's repos, picking up from the transcript.</p>
+            <div className="flex gap-1.5">
+                <select value={target} onChange={e => setTarget(e.target.value)} aria-label="Move to" data-testid="projects-move-target"
+                    className="min-w-0 flex-1 rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]">
+                    <option value="">Choose…</option>
+                    {options.map(o => <option key={o.selectionId} value={o.selectionId}>{o.name}</option>)}
+                </select>
+                <button type="button" onClick={move} disabled={!target || busy} data-testid="projects-move-submit"
+                    className="rounded-md bg-[#1e1e1e] px-2.5 py-1 text-[12.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
+                    {busy ? 'Moving…' : 'Move'}
+                </button>
+            </div>
+            {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
+        </div>
+    );
+}
+
+function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[] }) {
     const project = scope.kind === 'project' ? scope.project : null;
     const { members, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
@@ -88,6 +132,7 @@ function ContextTab({ scope }: { scope: ChatScope }) {
                 <div className="font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">No project</div>
                 <p className="m-0">This chat belongs to no project, so it has no repos attached. It runs in CoC's own folder.</p>
                 <p className="m-0">To work on repos, start the chat from a project, or pick one with the project chip before sending.</p>
+                {taskId && <MoveChat scope={scope} taskId={taskId} choices={choices} />}
             </div>
         );
     }
@@ -140,6 +185,7 @@ function ContextTab({ scope }: { scope: ChatScope }) {
                 </div>
             ))}
             {(error || actionError) && <div role="alert" className="text-[12px] text-[#dc2626]">{error ?? actionError}</div>}
+            {taskId && canEdit && <MoveChat scope={scope} taskId={taskId} choices={choices} />}
             {canEdit && (
                 <AttachDialog
                     open={attachOpen}
@@ -252,7 +298,7 @@ function ThreadGroups({ items, taskId, onOpen }: { items: ThreadItem[]; taskId: 
     );
 }
 
-function SidePanel({ scope, chats, taskId, onClose }: { scope: ChatScope; chats: ShellChat[]; taskId: string | null; onClose: () => void }) {
+function SidePanel({ scope, chats, taskId, choices, onClose }: { scope: ChatScope; chats: ShellChat[]; taskId: string | null; choices: ProjectChoice[]; onClose: () => void }) {
     const [tab, setTab] = useState<'threads' | 'context'>('threads');
     const [openId, setOpenId] = useState<string | null>(null);
     useEffect(() => { setOpenId(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -277,7 +323,7 @@ function SidePanel({ scope, chats, taskId, onClose }: { scope: ChatScope; chats:
                 <button type="button" onClick={onClose} aria-label="Hide panel" data-testid="projects-panel-close"
                     className="ml-auto rounded-md px-2 py-1 text-[14px] text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">×</button>
             </div>
-            {tab === 'context' && <div className="min-h-0 flex-1 overflow-y-auto"><ContextTab scope={scope} /></div>}
+            {tab === 'context' && <div className="min-h-0 flex-1 overflow-y-auto"><ContextTab scope={scope} taskId={taskId} choices={choices} /></div>}
             {tab === 'threads' && open && (
                 <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-thread">
                     <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
@@ -317,7 +363,7 @@ function usePanelOpen(): [boolean, (open: boolean) => void] {
 
 // ── Main pane ────────────────────────────────────────────────────────────────
 
-export interface ProjectChoice { selectionId: string; name: string }
+export interface ProjectChoice { selectionId: string; name: string; remote?: boolean }
 
 /** "No project" or a project, shown above a new chat's composer. */
 function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectChoice[] }) {
@@ -395,7 +441,7 @@ export function ProjectView({ scope, chats, taskId, choices }: ProjectViewProps)
                         ? <ChatDetail key={`${selection}|${taskId}`} taskId={taskId} workspaceId={workspaceId} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
-                {showPanel && panelOpen && <SidePanel scope={scope} chats={chats} taskId={taskId} onClose={() => setPanelOpen(false)} />}
+                {showPanel && panelOpen && <SidePanel scope={scope} chats={chats} taskId={taskId} choices={choices} onClose={() => setPanelOpen(false)} />}
                 {showPanel && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
                         className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">

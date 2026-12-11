@@ -29,7 +29,7 @@ import {
     sendJSON, parseBody, parseQueryParams, parseIncludeFields, stripExcludedFields,
 } from '../core/api-handler';
 import type { QueueExecutorBridge } from '../core/api-handler';
-import { handleAPIError, missingFields, notFound, badRequest, internalError, APIError } from '../errors';
+import { handleAPIError, missingFields, notFound, badRequest, conflict, internalError, APIError } from '../errors';
 import { handleProcessStream, emitPendingMessageAdded, emitPadUpdated } from '../streaming/sse-handler';
 import { saveImagesToTempFiles, isImageDataUrl } from '../core/image-utils';
 import { processMessageAttachments } from '../core/attachment-utils';
@@ -789,6 +789,70 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             } catch (err: any) {
                 return void handleAPIError(res, internalError(`Failed to fork process: ${err?.message || err}`));
             }
+        },
+    }));
+
+    // POST /api/processes/:id/move — Move a chat to another workspace (a project).
+    //
+    // Body: { workspaceId: string }. The chat is copied into the target with its
+    // transcript and title (a fork with no provider session, so the next turn
+    // rebuilds context from the transcript and runs in the target's folder),
+    // then the source is archived and records where it went.
+    //
+    //   - unknown process or workspace      → 404
+    //   - same workspace / bot-controlled   → 400
+    //   - running or queued                 → 409
+    routes.push(createRoute({
+        statusCode: 201,
+        method: 'POST',
+        pattern: /^\/api\/processes\/([^/]+)\/move$/,
+        handler: async ({ req, res, match }) => {
+            const id = decodeURIComponent(match[1]);
+            const body = await parseBodyOrReject(req, res);
+            if (body === null) return;
+            const targetId = typeof body.workspaceId === 'string' ? body.workspaceId.trim() : '';
+            if (!targetId) return void handleAPIError(res, missingFields(['workspaceId']));
+            const proc = await resolveProcess(store, id, undefined);
+            if (!proc) return void handleAPIError(res, notFound('Process'));
+            if (!store.forkProcess) return void handleAPIError(res, badRequest('Move not supported by this store'));
+            if (proc.metadata?.workspaceId === targetId) return void handleAPIError(res, badRequest('The chat is already in that workspace'));
+            if (proc.metadata?.botControl !== undefined) return void handleAPIError(res, badRequest('Cannot move a bot-controlled conversation'));
+            if (proc.status === 'running' || proc.status === 'queued' || proc.status === 'cancelling') {
+                return void handleAPIError(res, conflict('Wait for the chat to finish before moving it'));
+            }
+            const target = (await store.getWorkspaces()).find(ws => ws.id === targetId);
+            if (!target) return void handleAPIError(res, notFound('Workspace'));
+
+            return processOperationAdmission.runExclusive(proc.id, async () => {
+                const newId = crypto.randomUUID();
+                try {
+                    const moved = await store.forkProcess!(proc.id, newId, undefined, {
+                        workspaceId: target.id,
+                        workingDirectory: target.rootPath,
+                        keepTitle: true,
+                    });
+                    await store.updateProcess(proc.id, {
+                        archived: true,
+                        metadata: { ...(proc.metadata ?? {}), movedToProcessId: moved.id, movedToWorkspaceId: target.id } as AIProcess['metadata'],
+                    });
+                    getWsServer?.()?.broadcastProcessEvent({
+                        type: 'process-added',
+                        process: {
+                            id: moved.id,
+                            status: moved.status,
+                            type: moved.type ?? 'chat',
+                            promptPreview: moved.promptPreview,
+                            startTime: moved.startTime.toISOString(),
+                            endTime: moved.endTime?.toISOString(),
+                            title: moved.title,
+                            workspaceId: target.id,
+                        },
+                    });
+                    return { process: projectProcess(moved) };
+                } catch (err: any) {
+                    return void handleAPIError(res, internalError(`Failed to move process: ${err?.message || err}`));
+                }
+            });
         },
     }));
 
