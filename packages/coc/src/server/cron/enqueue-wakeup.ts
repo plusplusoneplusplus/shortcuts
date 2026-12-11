@@ -9,10 +9,10 @@
  * dropping in-memory timers.
  *
  * The timer is keyed `wakeup:<wakeupId>` in the shared
- * {@link ScheduleTimerRegistry} — deliberately NOT keyed by processId and NOT
+ * `BackgroundScheduler` — deliberately NOT keyed by processId and NOT
  * owned by the per-turn executor session. That decoupling is what lets a wakeup
  * survive turn-end teardown (`BaseExecutor.cleanupSession`, the executor
- * `finally` blocks): the executor never touches this registry, so a wakeup
+ * `finally` blocks): the executor never touches the scheduler, so a wakeup
  * scheduled mid-turn still fires after the turn completes.
  */
 

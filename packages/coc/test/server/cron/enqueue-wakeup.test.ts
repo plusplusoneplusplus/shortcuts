@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { ScheduleTimerRegistry } from '../../../src/server/schedule/schedule-timer-registry';
+import { BackgroundScheduler } from '../../../src/server/schedule/background-scheduler';
 import { WakeupStore } from '../../../src/server/cron/wakeup-store';
 import { WakeupExecutor } from '../../../src/server/cron/wakeup-executor';
 import { createEnqueueWakeup } from '../../../src/server/cron/enqueue-wakeup';
@@ -28,7 +28,7 @@ describe('createEnqueueWakeup', () => {
         executor = new WakeupExecutor({
             store,
             processStore: createMockProcessStore(),
-            timerRegistry: new ScheduleTimerRegistry(),
+            scheduler: new BackgroundScheduler(),
             executeFollowUp: vi.fn().mockResolvedValue(undefined),
             now: () => BASE,
         });

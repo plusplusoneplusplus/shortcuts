@@ -1,7 +1,7 @@
 /**
  * Thin orchestrator over four focused collaborators:
  *
- *   - ScheduleTimerRegistry  — owns (repoId, scheduleId) → setTimeout handle map
+ *   - BackgroundScheduler    — shared; one `schedule:<repoId,scheduleId>` job per active schedule
  *   - ScheduleRunHistory     — owns runHistory map + SQLite persistence
  *   - RepoScheduleWatcher    — owns a native watch subscription
  *   - ScheduleExecutor       — owns executeRun, runningSchedules
@@ -24,8 +24,10 @@ import type { SqliteScheduleRunPersistence } from './sqlite-schedule-run-persist
 import { loadRepoSchedulesAsync, getRepoScheduleDir } from './repo-schedule-loader';
 import type { RepoScheduleOverrideStore } from './repo-schedule-overrides';
 import { parseCron, nextCronTime, slugifyName } from '@plusplusoneplusplus/coc-client';
-import { ScheduleTimerRegistry } from './schedule-timer-registry';
-import { scheduleRuntimeKey, type ScheduleRuntimeKey } from './schedule-runtime-key';
+import { BackgroundScheduler } from './background-scheduler';
+
+const SCHEDULE_JOB_PREFIX = 'schedule:';
+import { scheduleRuntimeKey } from './schedule-runtime-key';
 import { ScheduleRunHistory } from './schedule-run-history';
 import { RepoScheduleWatcher } from './repo-schedule-watcher';
 import { ScheduleExecutor } from './schedule-executor';
@@ -77,7 +79,7 @@ export class ScheduleManager extends EventEmitter {
     // repoId → workspace rootPath
     private readonly workspacePaths = new Map<string, string>();
     // Collaborators
-    private readonly timers = new ScheduleTimerRegistry<ScheduleRuntimeKey>();
+    private readonly jobs: BackgroundScheduler;
     private readonly history = new ScheduleRunHistory();
     private readonly watcher: RepoScheduleWatcher;
     private readonly executor: ScheduleExecutor;
@@ -93,8 +95,10 @@ export class ScheduleManager extends EventEmitter {
         overrideStore: RepoScheduleOverrideStore | null = null,
         dataDir?: string,
         watchService?: NativeWatchServiceLike,
+        scheduler: BackgroundScheduler = new BackgroundScheduler(),
     ) {
         super();
+        this.jobs = scheduler;
         this.persistence = persistence;
         this.overrideStore = overrideStore;
         this.watcher = new RepoScheduleWatcher(watchService);
@@ -214,7 +218,7 @@ export class ScheduleManager extends EventEmitter {
         }
         this.schedules.get(repoId)!.set(schedule.id, schedule);
 
-        this.timers.cancel(scheduleRuntimeKey(repoId, schedule.id));
+        this.jobs.cancel(this.jobId(repoId, schedule.id));
         await this.persist(repoId);
         if (schedule.status === 'active') {
             this.scheduleNextRun(repoId, schedule);
@@ -258,7 +262,7 @@ export class ScheduleManager extends EventEmitter {
             }
 
             // Reschedule timer
-            this.timers.cancel(scheduleRuntimeKey(repoId, scheduleId));
+            this.jobs.cancel(this.jobId(repoId, scheduleId));
             if (repoSchedule.status === 'active') {
                 this.scheduleNextRun(repoId, repoSchedule);
             }
@@ -283,7 +287,7 @@ export class ScheduleManager extends EventEmitter {
         Object.assign(schedule, normalizedUpdates);
 
         // Reschedule timer if needed
-        this.timers.cancel(scheduleRuntimeKey(repoId, scheduleId));
+        this.jobs.cancel(this.jobId(repoId, scheduleId));
         if (schedule.status === 'active') {
             this.scheduleNextRun(repoId, schedule);
         }
@@ -311,7 +315,7 @@ export class ScheduleManager extends EventEmitter {
         const map = this.schedules.get(repoId);
         if (!map || !map.has(scheduleId)) return false;
 
-        this.timers.cancel(scheduleRuntimeKey(repoId, scheduleId));
+        this.jobs.cancel(this.jobId(repoId, scheduleId));
         map.delete(scheduleId);
         this.history.delete(repoId, scheduleId);
 
@@ -370,7 +374,7 @@ export class ScheduleManager extends EventEmitter {
         }
 
         // Unregister from in-memory map and cancel timer
-        this.timers.cancel(scheduleRuntimeKey(repoId, scheduleId));
+        this.jobs.cancel(this.jobId(repoId, scheduleId));
         this.history.delete(repoId, scheduleId);
         await this.reloadRepoSchedules(repoId);
 
@@ -423,7 +427,7 @@ export class ScheduleManager extends EventEmitter {
      */
     dispose(): void {
         this.disposed = true;
-        this.timers.clear();
+        this.jobs.cancelPrefix(SCHEDULE_JOB_PREFIX);
         this.watcher.dispose();
         this.removeAllListeners();
     }
@@ -507,7 +511,7 @@ export class ScheduleManager extends EventEmitter {
         await this.writeRepoScheduleYaml(rootPath, finalSlug, entry, repoId);
 
         // Remove from user schedules
-        this.timers.cancel(scheduleRuntimeKey(repoId, entry.id));
+        this.jobs.cancel(this.jobId(repoId, entry.id));
         const map = this.schedules.get(repoId);
         if (map) {
             map.delete(entry.id);
@@ -572,7 +576,7 @@ export class ScheduleManager extends EventEmitter {
         }
 
         // Cancel timer for old repo schedule and reload
-        this.timers.cancel(scheduleRuntimeKey(repoId, entry.id));
+        this.jobs.cancel(this.jobId(repoId, entry.id));
         await this.reloadRepoSchedules(repoId);
 
         return newEntry;
@@ -591,16 +595,10 @@ export class ScheduleManager extends EventEmitter {
         const delayMs = next.getTime() - Date.now();
         if (delayMs < 0) return;
 
-        const { wasCapped } = this.timers.set(scheduleRuntimeKey(repoId, schedule.id), () => {
+        this.jobs.register({ id: this.jobId(repoId, schedule.id), when: { after: delayMs }, overlap: 'allow', run: () => {
             if (this.disposed) return;
             const current = this.getSchedule(repoId, schedule.id);
             if (!current || current.status !== 'active') return;
-
-            // If delay was capped, just reschedule — we haven't reached the target time yet
-            if (wasCapped) {
-                this.scheduleNextRun(repoId, current);
-                return;
-            }
 
             // Timer may fire slightly early due to JS timer imprecision.
             // If we haven't reached the target time yet, reschedule.
@@ -632,14 +630,19 @@ export class ScheduleManager extends EventEmitter {
                     this.scheduleNextRun(repoId, latest);
                 }
             });
-        }, delayMs);
+        } });
+    }
+
+    /** Job id per (repo, schedule): repo schedules share ids across workspaces. */
+    private jobId(repoId: string, scheduleId: string): string {
+        return SCHEDULE_JOB_PREFIX + scheduleRuntimeKey(repoId, scheduleId);
     }
 
     private handleFailureStop(repoId: string, scheduleId: string): void {
         const schedule = this.schedules.get(repoId)?.get(scheduleId);
         if (!schedule) return;
         schedule.status = 'stopped';
-        this.timers.cancel(scheduleRuntimeKey(repoId, scheduleId));
+        this.jobs.cancel(this.jobId(repoId, scheduleId));
         this.persist(repoId).catch(err => {
             getServerLogger().warn(
                 { err, repoId, scheduleId },
@@ -723,10 +726,10 @@ export class ScheduleManager extends EventEmitter {
             for (const [id, old] of oldMap) {
                 const updated = newMap.get(id);
                 if (!updated || updated.status !== 'active') {
-                    this.timers.cancel(scheduleRuntimeKey(repoId, id));
+                    this.jobs.cancel(this.jobId(repoId, id));
                 } else if (updated.cron !== old.cron) {
                     // Cron changed — reschedule
-                    this.timers.cancel(scheduleRuntimeKey(repoId, id));
+                    this.jobs.cancel(this.jobId(repoId, id));
                 }
             }
         }
@@ -738,7 +741,7 @@ export class ScheduleManager extends EventEmitter {
         }
 
         for (const entry of newMap.values()) {
-            if (entry.status === 'active' && !this.timers.has(scheduleRuntimeKey(repoId, entry.id))) {
+            if (entry.status === 'active' && !this.jobs.has(this.jobId(repoId, entry.id))) {
                 this.scheduleNextRun(repoId, entry);
             }
         }

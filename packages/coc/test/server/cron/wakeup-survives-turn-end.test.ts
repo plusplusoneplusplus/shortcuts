@@ -3,7 +3,7 @@
  * turn-end teardown.
  *
  * A `scheduleWakeup` tool call arms a one-shot timer in the cron
- * infrastructure's ScheduleTimerRegistry (keyed `wakeup:<id>`). Executor
+ * infrastructure's BackgroundScheduler (keyed `wakeup:<id>`). Executor
  * per-turn state is separate: both executor `finally` blocks (FollowUpExecutor,
  * process-lifecycle-runner) tear the turn down through
  * `BaseExecutor.cleanupSession`, which only clears executor-owned session
@@ -13,7 +13,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { ScheduleTimerRegistry } from '../../../src/server/schedule/schedule-timer-registry';
+import { BackgroundScheduler } from '../../../src/server/schedule/background-scheduler';
 import { createEnqueueWakeup, wakeupTimerKey } from '../../../src/server/cron/enqueue-wakeup';
 import { WakeupStore } from '../../../src/server/cron/wakeup-store';
 import { WakeupExecutor } from '../../../src/server/cron/wakeup-executor';
@@ -50,7 +50,7 @@ describe('AC-04: scheduled wakeup survives turn-end teardown', () => {
     let db: Database;
     let wakeupStore: WakeupStore;
     let wakeupExecutor: WakeupExecutor;
-    let timerRegistry: ScheduleTimerRegistry;
+    let jobs: BackgroundScheduler;
     let executeFollowUp: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
@@ -58,18 +58,18 @@ describe('AC-04: scheduled wakeup survives turn-end teardown', () => {
         store = createMockProcessStore();
         db = new Database(':memory:');
         wakeupStore = new WakeupStore(db);
-        timerRegistry = new ScheduleTimerRegistry();
+        jobs = new BackgroundScheduler();
         executeFollowUp = vi.fn().mockResolvedValue(undefined);
         wakeupExecutor = new WakeupExecutor({
             store: wakeupStore,
             processStore: store,
-            timerRegistry,
+            scheduler: jobs,
             executeFollowUp: executeFollowUp as any,
         });
     });
 
     afterEach(() => {
-        timerRegistry.clear();
+        jobs.cancelPrefix('');
         try { db.close(); } catch { /* ok */ }
         vi.useRealTimers();
     });
@@ -89,7 +89,7 @@ describe('AC-04: scheduled wakeup survives turn-end teardown', () => {
         expect(result.scheduled).toBe(true);
 
         const key = wakeupTimerKey(result.wakeupId);
-        expect(timerRegistry.has(key)).toBe(true);
+        expect(jobs.has(key)).toBe(true);
 
         // The turn for this process ends — executor teardown runs.
         const executor = new TestExecutor(store);
@@ -97,7 +97,7 @@ describe('AC-04: scheduled wakeup survives turn-end teardown', () => {
         executor.endTurn(processId);
 
         // Teardown must not have disarmed the wakeup.
-        expect(timerRegistry.has(key)).toBe(true);
+        expect(jobs.has(key)).toBe(true);
     });
 
     it('fires the follow-up after the turn ended', async () => {
@@ -108,7 +108,7 @@ describe('AC-04: scheduled wakeup survives turn-end teardown', () => {
         const executor = new TestExecutor(store);
         executor.startTurn(processId);
         executor.endTurn(processId);
-        expect(timerRegistry.has(key)).toBe(true);
+        expect(jobs.has(key)).toBe(true);
 
         await vi.advanceTimersByTimeAsync(60_000);
 
@@ -118,7 +118,7 @@ describe('AC-04: scheduled wakeup survives turn-end teardown', () => {
         expect(callArgs[1]).toBe('resume me');         // prompt
         expect(callArgs[8]).toEqual({ source: 'wakeup', wakeupId: result.wakeupId }); // turnSource
         // The registry drops one-shot timers once they fire.
-        expect(timerRegistry.has(key)).toBe(false);
+        expect(jobs.has(key)).toBe(false);
         // The durable record is marked terminally fired.
         expect(wakeupStore.getById(result.wakeupId)!.status).toBe('fired');
     });
@@ -135,7 +135,7 @@ describe('AC-04: scheduled wakeup survives turn-end teardown', () => {
         executor.startTurn(processId);
         executor.endTurn(processId);
 
-        expect(timerRegistry.has(key)).toBe(true);
+        expect(jobs.has(key)).toBe(true);
         expect(executeFollowUp).not.toHaveBeenCalled();
     });
 });

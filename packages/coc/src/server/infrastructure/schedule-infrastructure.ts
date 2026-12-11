@@ -10,6 +10,7 @@ import { ScheduleYamlPersistence } from '../schedule/schedule-yaml-persistence';
 import { SqliteScheduleRunPersistence } from '../schedule/sqlite-schedule-run-persistence';
 import { ScheduleManager } from '../schedule/schedule-manager';
 import { RepoScheduleOverrideStore } from '../schedule/repo-schedule-overrides';
+import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 
 // ============================================================================
@@ -41,6 +42,7 @@ export async function createScheduleInfrastructure(
     queueFacade: TaskQueueManager,
     store: ProcessStore,
     watchService?: NativeWatchServiceLike,
+    scheduler?: BackgroundScheduler,
 ): Promise<ScheduleInfrastructure> {
     const db = store.getDatabase();
 
@@ -54,6 +56,7 @@ export async function createScheduleInfrastructure(
         scheduleOverrideStore,
         dataDir,
         watchService,
+        scheduler,
     );
     await scheduleManager.restore();
     scheduleManager.restoreRunHistory(scheduleRunPersistence);

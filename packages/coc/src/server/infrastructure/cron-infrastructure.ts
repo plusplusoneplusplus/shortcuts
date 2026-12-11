@@ -1,7 +1,7 @@
 /**
  * Creates and wires up the cron-related objects (CronStore, CronExecutor,
- * WakeupExecutor) used by the execution server. Cron ticks run as `cron:<id>`
- * jobs on the shared `BackgroundScheduler`; wakeups keep their own timer registry.
+ * WakeupExecutor) used by the execution server. Cron ticks and wakeups run as
+ * `cron:<id>` / `wakeup:<id>` jobs on the shared `BackgroundScheduler`.
  *
  * Follows the same pattern as `schedule-infrastructure.ts`.
  */
@@ -12,10 +12,9 @@ import { CronStore } from '../cron/cron-store';
 import { CronExecutor } from '../cron/cron-executor';
 import type { CronEventEmit } from '../cron/cron-executor';
 import { WakeupStore } from '../cron/wakeup-store';
-import { WakeupExecutor } from '../cron/wakeup-executor';
+import { WakeupExecutor, WAKEUP_TIMER_KEY_PREFIX } from '../cron/wakeup-executor';
 import type { WakeupEventEmit, WakeupExecuteFollowUp } from '../cron/wakeup-executor';
 import { WAKEUP_RETENTION_MS } from '../cron/wakeup-types';
-import { ScheduleTimerRegistry } from '../schedule/schedule-timer-registry';
 import { BackgroundScheduler } from '../schedule/background-scheduler';
 import { cancelLegacySentinelScanCrons } from '../cron/legacy-sentinel-crons';
 
@@ -30,8 +29,6 @@ export interface CronInfrastructure {
     wakeupStore: WakeupStore;
     /** Durable one-shot wakeup lifecycle (arm/fire/terminal). */
     wakeupExecutor: WakeupExecutor;
-    /** Timer registry for durable wakeups. */
-    timerRegistry: ScheduleTimerRegistry;
     /** Cron event emitter (used by REST handler and LLM tools to broadcast state). */
     emit: CronEventEmit;
     /** Close owned resources. Call on server shutdown. */
@@ -56,7 +53,7 @@ export interface CronInfrastructureOptions {
     executeFollowUp: WakeupExecuteFollowUp;
     /** Emit wakeup change events (for WebSocket broadcasting). Optional. */
     emitWakeup?: WakeupEventEmit;
-    /** Shared background scheduler for cron ticks. Defaults to a private one. */
+    /** Shared background scheduler for cron ticks and wakeups. Defaults to a private one. */
     scheduler?: BackgroundScheduler;
 }
 
@@ -75,11 +72,11 @@ export async function createCronInfrastructure(options: CronInfrastructureOption
     const db = store.getDatabase();
 
     const cronStore = new CronStore(db);
-    const timerRegistry = new ScheduleTimerRegistry();
+    const scheduler = options.scheduler ?? new BackgroundScheduler();
     const cronExecutor = new CronExecutor({
         store: cronStore,
         processStore: store,
-        scheduler: options.scheduler ?? new BackgroundScheduler(),
+        scheduler,
         queueManager: queueFacade,
         emit,
         resolveWorkspaceId,
@@ -98,7 +95,7 @@ export async function createCronInfrastructure(options: CronInfrastructureOption
     const wakeupExecutor = new WakeupExecutor({
         store: wakeupStore,
         processStore: store,
-        timerRegistry,
+        scheduler,
         executeFollowUp,
         ...(emitWakeup ? { emit: emitWakeup } : {}),
     });
@@ -139,8 +136,8 @@ export async function createCronInfrastructure(options: CronInfrastructureOption
 
     const dispose = () => {
         cronExecutor.shutdownAll();
-        timerRegistry.clear();
+        scheduler.cancelPrefix(WAKEUP_TIMER_KEY_PREFIX);
     };
 
-    return { cronStore, cronExecutor, wakeupStore, wakeupExecutor, timerRegistry, emit, dispose };
+    return { cronStore, cronExecutor, wakeupStore, wakeupExecutor, emit, dispose };
 }
