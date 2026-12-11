@@ -1,0 +1,208 @@
+/**
+ * A local project with runOn = a remote server starts chats in a sandbox there.
+ *
+ * The "remote" is a real sandbox host (SandboxService + routes over HTTP,
+ * real Git against local bare repos); the local side reaches it through a
+ * registered remote server's effectiveUrl. Queue admission goes through a
+ * stubbed workspace directory so the body and identity checks are visible.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import * as http from 'http';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { execFileSync } from 'child_process';
+import { createRouter } from '../../../src/server/shared/router';
+import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../../../src/server/sandboxes/sandbox-routes';
+import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
+import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
+import { RemoteChatAdmissionError } from '../../../src/server/servers/workspace-directory';
+import type { Route } from '../../../src/server/types';
+import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
+
+function git(cwd: string, ...args: string[]): string {
+    return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
+}
+
+function makeBareRepo(root: string, name: string): string {
+    const work = path.join(root, `${name}-work`);
+    fs.mkdirSync(work, { recursive: true });
+    git(work, 'init', '-q', '-b', 'main');
+    git(work, 'config', 'user.email', 'test@test.com');
+    git(work, 'config', 'user.name', 'Test');
+    git(work, 'config', 'commit.gpgsign', 'false');
+    fs.writeFileSync(path.join(work, 'README.md'), `${name}\n`);
+    git(work, 'add', '-A');
+    git(work, 'commit', '-q', '-m', 'init');
+    const bare = path.join(root, `${name}.git`);
+    execFileSync('git', ['clone', '-q', '--bare', work, bare]);
+    return bare;
+}
+
+async function listen(routes: Route[]): Promise<{ server: http.Server; url: string }> {
+    const server = http.createServer(createRouter({ routes, spaHtml: '' }));
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
+    return { server, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+}
+
+async function call(baseUrl: string, urlPath: string, method = 'GET', body?: unknown) {
+    const res = await fetch(new URL(urlPath, baseUrl), {
+        method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    return { status: res.status, json: () => JSON.parse(text) };
+}
+
+describe('remote project chats', () => {
+    const URL_APP = 'https://git.example.test/acme/app.git';
+    const URL_DOCS = 'https://git.example.test/acme/docs.git';
+    let tmp: string;
+    let localData: string;
+    let host: SandboxService;
+    let remote: { server: http.Server; url: string };
+    let local: { server: http.Server; url: string };
+    let localStore: MockProcessStore;
+    let remoteOnline: boolean;
+    let startRemoteChat: ReturnType<typeof vi.fn>;
+    let chats: RemoteProjectChats;
+    let groupId: string;
+
+    beforeEach(async () => {
+        tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remote-project-chats-')));
+        localData = path.join(tmp, 'local');
+        const bare: Record<string, string> = { [URL_APP]: makeBareRepo(tmp, 'app'), [URL_DOCS]: makeBareRepo(tmp, 'docs') };
+        const runner: SandboxGitRunner = async (args, cwd) =>
+            execFileSync('git', ['-C', cwd, ...args.map(arg => bare[arg] ?? arg)], { encoding: 'utf-8' });
+
+        host = new SandboxService({ dataDir: path.join(tmp, 'remote'), store: createMockProcessStore(), isEnabled: () => true, maxSandboxes: () => 10, git: runner });
+        const remoteRoutes: Route[] = [];
+        registerSandboxRoutes(remoteRoutes, host);
+        remote = await listen(remoteRoutes);
+
+        localStore = createMockProcessStore();
+        for (const [id, name, url] of [['ws-app', 'app', URL_APP], ['ws-docs', 'docs', URL_DOCS]]) {
+            const rootPath = path.join(tmp, 'clones', name);
+            fs.mkdirSync(rootPath, { recursive: true });
+            await localStore.registerWorkspace({ id, name, rootPath, remoteUrl: url });
+        }
+        groupId = (await createRepoGroup(localData, localStore, { name: 'Shop', members: ['ws-app', 'ws-docs'], readOnly: { 'ws-docs': true } })).id;
+        await updateRepoGroup(localData, localStore, groupId, { runOn: { serverId: 'devbox' } });
+
+        remoteOnline = true;
+        startRemoteChat = vi.fn(async () => ({ serverIdentity: 'remote-identity', processId: 'queue_task-1' }));
+        chats = new RemoteProjectChats({
+            dataDir: localData,
+            store: localStore,
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
+            directory: { startRemoteChat },
+            serverIdentity: 'local-identity',
+        });
+        const localRoutes: Route[] = [];
+        registerRemoteProjectChatRoutes(localRoutes, chats);
+        local = await listen(localRoutes);
+    });
+
+    afterEach(async () => {
+        await new Promise<void>(resolve => remote.server.close(() => resolve()));
+        await new Promise<void>(resolve => local.server.close(() => resolve()));
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    async function settle(sandboxId: string) {
+        await host.waitForPrepared(sandboxId);
+        await chats.advance();
+    }
+
+    it('stores runOn in group.json and clears it with null', async () => {
+        expect(readRepoGroup(localData, groupId)?.runOn).toEqual({ serverId: 'devbox' });
+        await updateRepoGroup(localData, localStore, groupId, { name: 'Shop 2' });
+        expect(readRepoGroup(localData, groupId)?.runOn).toEqual({ serverId: 'devbox' });
+        await updateRepoGroup(localData, localStore, groupId, { runOn: null });
+        expect(readRepoGroup(localData, groupId)?.runOn).toBeUndefined();
+    });
+
+    it('creates a sandbox of the project repos and queues the first message once it is ready', async () => {
+        const res = await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Fix the login bug\nmore detail', provider: 'claude' });
+        expect(res.status).toBe(202);
+        const created = res.json().chat;
+        expect(created).toMatchObject({ projectId: groupId, serverId: 'devbox', serverLabel: 'Devbox', state: 'preparing', title: 'Fix the login bug' });
+        expect(created).not.toHaveProperty('pending');
+
+        const sandbox = (await host.get(created.sandboxId))!;
+        expect(sandbox.origin).toEqual({ server: 'local-identity', project: groupId });
+        expect(sandbox.repos.map(r => [r.url, r.readOnly])).toEqual([[URL_APP, false], [URL_DOCS, true]]);
+
+        await settle(created.sandboxId);
+        expect(startRemoteChat).toHaveBeenCalledTimes(1);
+        const request = startRemoteChat.mock.calls[0][0];
+        expect(request).toMatchObject({ serverId: 'devbox', kind: 'queue' });
+        expect(request.body).toMatchObject({
+            type: 'chat', workspaceId: sandbox.workspaceId, displayName: 'Fix the login bug',
+            payload: { kind: 'chat', mode: 'autopilot', prompt: 'Fix the login bug\nmore detail', workspaceId: sandbox.workspaceId, provider: 'claude' },
+        });
+
+        const listed = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
+        expect(listed).toHaveLength(1);
+        expect(listed[0]).toMatchObject({ state: 'started', processId: 'queue_task-1', online: true, sandboxStatus: 'ready', branch: sandbox.branch });
+
+        // Advancing again never queues a second time.
+        await chats.advance();
+        expect(startRemoteChat).toHaveBeenCalledTimes(1);
+    });
+
+    it('marks the chat uncertain when the remote does not confirm admission', async () => {
+        startRemoteChat.mockRejectedValueOnce(new RemoteChatAdmissionError('Admission is uncertain', 'uncertain'));
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        await settle(created.sandboxId);
+        const [chat] = await chats.list(groupId);
+        expect(chat).toMatchObject({ state: 'uncertain', error: 'Admission is uncertain' });
+    });
+
+    it('fails the chat when the sandbox fails', async () => {
+        fs.rmSync(path.join(tmp, 'app.git'), { recursive: true, force: true });
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        await settle(created.sandboxId);
+        const [chat] = await chats.list(groupId);
+        expect(chat.state).toBe('failed');
+        expect(chat.sandboxStatus).toBe('failed');
+        expect(startRemoteChat).not.toHaveBeenCalled();
+    });
+
+    it('keeps last-known links when the remote is offline', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        await settle(created.sandboxId);
+        remoteOnline = false;
+        const [chat] = await chats.list(groupId);
+        expect(chat).toMatchObject({ id: created.id, state: 'started', online: false });
+        expect((await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Again' })).status).toBe(409);
+    });
+
+    it.each([
+        ['no content', { content: ' ' }, 400, 'content'],
+    ])('refuses %s', async (_name, body, status, message) => {
+        const res = await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', body);
+        expect(res.status).toBe(status);
+        expect(res.json().error).toContain(message);
+    });
+
+    it('refuses projects that run locally or have repos without a URL', async () => {
+        await updateRepoGroup(localData, localStore, groupId, { runOn: null });
+        expect((await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).status).toBe(400);
+
+        await updateRepoGroup(localData, localStore, groupId, { runOn: { serverId: 'devbox' } });
+        await localStore.updateWorkspace('ws-docs', { remoteUrl: undefined });
+        const res = await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' });
+        expect(res.status).toBe(400);
+        expect(res.json().error).toContain('docs');
+    });
+
+    it('forgets a link without touching the remote sandbox', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        await settle(created.sandboxId);
+        expect((await call(local.url, `/api/repo-groups/${groupId}/remote-chats/${created.id}`, 'DELETE')).status).toBe(200);
+        expect(await chats.list(groupId)).toEqual([]);
+        expect((await host.get(created.sandboxId))?.status).toBe('ready');
+    });
+});

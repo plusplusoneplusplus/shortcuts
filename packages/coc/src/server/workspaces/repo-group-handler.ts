@@ -431,6 +431,11 @@ export function registerRepoGroupRoutes(
             if (body.readOnly !== undefined && !isBooleanMap(body.readOnly)) {
                 return handleAPIError(res, badRequest('readOnly must be an object of workspace ID to boolean'));
             }
+            if (body.runOn !== undefined && body.runOn !== null
+                && (typeof body.runOn !== 'object' || typeof (body.runOn as { serverId?: unknown }).serverId !== 'string'
+                    || !(body.runOn as { serverId: string }).serverId.trim())) {
+                return handleAPIError(res, badRequest('runOn must be null or { serverId }'));
+            }
             try {
                 const ws = await createRepoGroup(dataDir, store, {
                     name: body.name,
@@ -462,7 +467,7 @@ export function registerRepoGroupRoutes(
                     return handleAPIError(res, notFound('Project'));
                 }
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
-                sendJSON(res, 200, { id, name: file.name, members });
+                sendJSON(res, 200, { id, name: file.name, members, ...(file.runOn ? { runOn: file.runOn } : {}) });
             } catch (err) {
                 handleAPIError(res, err);
             }
@@ -497,13 +502,14 @@ export function registerRepoGroupRoutes(
                     members: body.members,
                     descriptions: body.descriptions,
                     readOnly: body.readOnly,
+                    runOn: body.runOn as { serverId: string } | null | undefined,
                 }, { exclusiveWriter: deps.getExclusiveWriterEnabled?.() === true });
                 if (!updated) {
                     return handleAPIError(res, notFound('Project'));
                 }
                 broadcast(id, 'updated');
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
-                sendJSON(res, 200, { id, name: updated.name, members });
+                sendJSON(res, 200, { id, name: updated.name, members, ...(updated.runOn ? { runOn: updated.runOn } : {}) });
             } catch (err) {
                 handleAPIError(res, err instanceof RepoGroupValidationError ? badRequest(err.message) : err);
             }
