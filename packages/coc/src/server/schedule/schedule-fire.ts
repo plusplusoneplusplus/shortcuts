@@ -5,6 +5,7 @@
  */
 
 import * as crypto from 'crypto';
+import type { RepoEvent } from '@plusplusoneplusplus/coc-client';
 import type { ScheduleApiTrigger, ScheduleRunTrigger } from './schedule-manager-types';
 
 /** Prefix that makes a leaked CoC automation token easy to recognize. */
@@ -16,6 +17,9 @@ export const MAX_FIRE_TEXT_BYTES = 64 * 1024;
 /** Fires allowed per schedule in a rolling hour (API fires and manual runs). */
 export const FIRES_PER_HOUR = 30;
 
+/** Repo-event fires allowed per schedule in a rolling hour; extra events are skipped. */
+export const EVENT_FIRES_PER_HOUR = 20;
+
 /** Fires that may wait behind a running run before new ones are refused. */
 export const MAX_PENDING_FIRES = 3;
 
@@ -25,8 +29,14 @@ const SUMMARY_MAX_CHARS = 120;
 /** What started a run, and any text the caller sent with it. */
 export interface ScheduleFire {
     trigger: ScheduleRunTrigger;
-    /** Untrusted run-specific text (API body, Run now text). */
+    /** Untrusted run-specific text (API body, Run now text, repo event JSON). */
     text?: string;
+    /** One line for run history; defaults to the first line of `text`. */
+    summary?: string;
+    /** The repo event that fired the run; its structured fields fill `{{event.*}}` in the prompt. */
+    event?: RepoEvent;
+    /** Called once the run this fire started has finished, or the fire was dropped. */
+    onSettled?: () => void;
 }
 
 /** Mint a new API token. Returns the token (shown once) and what to store. */
@@ -69,7 +79,7 @@ export function buildFirePayloadBlock(fire: ScheduleFire | undefined): string {
 
 /** One line for run history: the start of the fire text, if any. */
 export function summarizeFire(fire: ScheduleFire): string | undefined {
-    const line = fire.text?.trim().split(/\r?\n/, 1)[0]?.trim();
+    const line = (fire.summary ?? fire.text)?.trim().split(/\r?\n/, 1)[0]?.trim();
     if (!line) return undefined;
     return line.length > SUMMARY_MAX_CHARS ? line.slice(0, SUMMARY_MAX_CHARS - 1) + '…' : line;
 }

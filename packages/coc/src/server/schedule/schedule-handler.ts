@@ -13,6 +13,7 @@ import * as http from 'http';
 import { ScheduleManager, ScheduleFireError, describeCron, nextCronTime } from './schedule-manager';
 import type { ScheduleEntry } from './schedule-manager';
 import { MAX_FIRE_TEXT_BYTES, bearerToken, verifyApiToken } from './schedule-fire';
+import type { RepoEventPoller } from './repo-events/repo-event-poller';
 import {
     normalizeScheduleMode,
     parseScheduleCreateBody,
@@ -66,6 +67,7 @@ function serializeSchedule(
         cronDescription: entry.cron ? describeCron(entry.cron) : null,
         // Never the token hash: only whether the API trigger is on, and since when.
         api: entry.api ? { createdAt: entry.api.createdAt } : null,
+        events: entry.events ?? [],
         params: entry.params,
         onFailure: entry.onFailure,
         status: entry.status,
@@ -138,12 +140,14 @@ function parseFireText(body: Record<string, unknown>): { ok: true; text?: string
  *
  * @param getWorkspacePath - Optional callback to resolve a workspace root path
  *   from a repoId. Used to load repo-defined schedules from .github/schedules/.
+ * @param repoEvents - Source status and skip log for repo-event triggers.
  */
 export function registerScheduleRoutes(
     routes: Route[],
     manager: ScheduleManager,
     getWorkspacePath?: (repoId: string) => Promise<string | undefined>,
     aiService?: ISDKService,
+    repoEvents?: Pick<RepoEventPoller, 'status' | 'skips'>,
 ): void {
 
     /** Lazily register workspace path with the manager on first request for a repo. */
@@ -468,6 +472,26 @@ export function registerScheduleRoutes(
             } catch (err) {
                 return sendError(res, 404, getErrorMessage(err, 'Schedule not found'));
             }
+        },
+    });
+
+    // ------------------------------------------------------------------
+    // GET /api/workspaces/:id/schedules/:scheduleId/events — Repo-event
+    // source status and the events that matched but started no run.
+    // ------------------------------------------------------------------
+    routes.push({
+        method: 'GET',
+        pattern: /^\/api\/workspaces\/([^/]+)\/schedules\/([^/]+)\/events$/,
+        handler: async (_req, res, match) => {
+            const repoId = decodeURIComponent(match![1]);
+            const scheduleId = decodeURIComponent(match![2]);
+
+            await ensureWorkspaceLoaded(repoId);
+            if (!manager.getSchedule(repoId, scheduleId)) return sendError(res, 404, 'Schedule not found');
+            sendJSON(res, 200, {
+                source: repoEvents?.status(repoId) ?? { state: 'idle' },
+                skips: repoEvents?.skips(repoId, scheduleId) ?? [],
+            });
         },
     });
 

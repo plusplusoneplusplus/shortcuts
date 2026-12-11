@@ -22,6 +22,7 @@ export * from './chat-folder-validation';
 export * from './chat-reference';
 export * from './chat-style-prompts';
 export * from './cron-utils';
+export * from './repo-events';
 export * from './image-data-url';
 export * from './notes-git-types';
 export * from './paper-annotations-types';
