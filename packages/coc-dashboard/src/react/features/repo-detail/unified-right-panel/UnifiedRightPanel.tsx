@@ -2262,6 +2262,7 @@ export function UnifiedRightPanel({
                                         onDirtyChange={isDirty => handleDirtyChange(tab.id, isDirty)}
                                         onRegisterSave={save => handleRegisterSave(tab.id, save)}
                                         onCanvasTitle={title => updateBrowser(tab.id, { label: title })}
+                                        gitMembers={tab.ownerWorkspaceId === workspaceId ? repoGroup?.members : undefined}
                                     />
                                 ) : <UnifiedTabView
                                     tab={tab}
