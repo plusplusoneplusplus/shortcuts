@@ -41,6 +41,19 @@ export function resolveFeatureBadge(def: AdminSettingDefinition) {
     return FEATURE_BADGES[badge];
 }
 
+/**
+ * Short label for a setting's built-in default ("on", "off", or a select
+ * option's label), or undefined when it has no compact form.
+ */
+export function describeFeatureDefault(def: AdminSettingDefinition): string | undefined {
+    if (def.value.kind === 'boolean') return def.default === true ? 'on' : 'off';
+    const control = def.ui?.control;
+    if (control?.type === 'select') {
+        return control.options.find(option => option.value === (def.default ?? ''))?.label;
+    }
+    return undefined;
+}
+
 interface FeatureSettingRowProps {
     def: AdminSettingDefinition;
     /** Heading of the row's group; searchable alongside the config key. */
@@ -56,6 +69,7 @@ function FeatureSettingRow({ def, groupHeading, featureValues, setFeatureValues,
     const ui = def.ui!;
     const { terms } = useAdminSettingsSearch();
     const badge = resolveFeatureBadge(def);
+    const defaultLabel = describeFeatureDefault(def);
     const id = useId();
     const hintId = `${id}-hint`;
     const errorId = `${id}-error`;
@@ -72,6 +86,9 @@ function FeatureSettingRow({ def, groupHeading, featureValues, setFeatureValues,
             hint={<span id={hintId}>{highlightSettingsTerms(ui.hint, terms)}</span>}
             keywords={`${ui.label} ${ui.hint} ${groupHeading} ${def.key}`}
         >
+            {defaultLabel !== undefined && (featureValues[def.key] ?? '') !== (def.default ?? '') && (
+                <span className="ar-default-chip" title="Built-in default">default: {defaultLabel}</span>
+            )}
             <SourceBadge source={sources[def.key]} isDefault={isDefaultValue(def.key)} />
             {ui.control?.type === 'select' ? (
                 <select

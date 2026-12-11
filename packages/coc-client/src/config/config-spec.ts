@@ -182,7 +182,7 @@ export const CONFIG_SPEC = {
         default: false, runtime: 'live', runtimeFlag: 'showPlanDepTab',
         ui: {
             group: 'devTools', order: 70, label: 'Show Plans (Dep.) tab',
-            hint: 'Show the deprecated Plans/Tasks sub-tab in the repo view. Hidden by default — the tab and its data model are deprecated.',
+            hint: 'Show the deprecated Plans/Tasks sub-tab in the repo view. The tab and its data model are deprecated.',
             testId: 'toggle-show-plan-dep-tab',
         },
     }),
@@ -368,7 +368,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'pullRequestsAutoClassifyTeamEnabled',
             ui: {
                 group: 'devTools', order: 50, label: 'Auto-classify Team PRs', dependsOn: 'pullRequests.enabled',
-                hint: 'Automatically queues lightweight diff classification for open Pull Requests tab Team roster PRs. Disabled by default.',
+                hint: 'Automatically queues lightweight diff classification for open Pull Requests tab Team roster PRs.',
                 testId: 'toggle-pull-requests-auto-classify-team-enabled',
             },
         }),
@@ -427,7 +427,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'forEachEnabled',
             ui: {
                 tab: 'ai', group: 'aiModes', order: 20, label: 'For Each Mode', badge: 'experimental',
-                hint: 'Generate a reviewed item plan from New Chat, then run each item as a separate child chat. Disabled by default.',
+                hint: 'Generate a reviewed item plan from New Chat, then run each item as a separate child chat.',
                 testId: 'toggle-for-each-enabled',
             },
         }),
@@ -438,7 +438,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'mapReduceEnabled',
             ui: {
                 tab: 'ai', group: 'aiModes', order: 30, label: 'Map Reduce Mode', badge: 'experimental',
-                hint: 'Generate a reviewed map plan from New Chat, run items in parallel, then reduce outputs into one result. Disabled by default.',
+                hint: 'Generate a reviewed map plan from New Chat, run items in parallel, then reduce outputs into one result.',
                 testId: 'toggle-map-reduce-enabled',
             },
         }),
@@ -449,7 +449,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'sentinelEnabled',
             ui: {
                 tab: 'sentinel', group: 'sentinelMode', order: 32, label: 'Sentinel Mode', badge: 'experimental',
-                hint: 'Show the Sentinel dispatcher mode in the dashboard chat picker. Phone threads always use it. Disabled by default.',
+                hint: 'Show the Sentinel dispatcher mode in the dashboard chat picker. Phone threads always use it.',
                 testId: 'toggle-sentinel-enabled',
             },
         }),
@@ -464,7 +464,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'dangerousCommandGuardEnabled',
             ui: {
                 tab: 'ai', group: 'aiModes', order: 35, label: 'Dangerous command guard', badge: 'experimental',
-                hint: 'In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run. Disabled by default.',
+                hint: 'In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run.',
                 testId: 'toggle-dangerous-command-guard-enabled',
             },
         }),
@@ -475,7 +475,7 @@ export const CONFIG_SPEC = {
             default: true, absentFallback: false, runtime: 'restartRequired', runtimeFlag: 'cronEnabled',
             ui: {
                 group: 'infrastructure', order: 10, label: 'Cron & Wakeups', badge: 'restart',
-                hint: 'Recurring follow-up crons and one-shot scheduleWakeup tool. Disabled by default — toggling requires a server restart to (de)wire infrastructure.',
+                hint: 'Recurring follow-up crons and one-shot scheduleWakeup tool. Toggling requires a server restart to (de)wire infrastructure.',
                 testId: 'toggle-cron-enabled',
             },
         }),
@@ -527,7 +527,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'restartRequired', runtimeFlag: 'mcpOauthEnabled',
             ui: {
                 tab: 'integrations', group: 'infrastructure', order: 20, label: 'MCP OAuth', badge: 'restart',
-                hint: 'Handle OAuth flows for MCP servers that require authentication. Disabled by default — toggling requires a server restart.',
+                hint: 'Handle OAuth flows for MCP servers that require authentication. Toggling requires a server restart.',
                 testId: 'toggle-mcp-oauth-enabled',
             },
         }),
@@ -540,7 +540,7 @@ export const CONFIG_SPEC = {
                 default: false, runtime: 'restartRequired',
                 ui: {
                     tab: 'integrations', group: 'infrastructure', order: 30, label: 'MCP OAuth auto-refresh', badge: 'restart', dependsOn: 'mcpOauth.enabled',
-                    hint: "Periodically dedup ~/.copilot/mcp-oauth-config/ and refresh AAD-backed tokens before they expire so HTTP MCP servers don't re-prompt for auth. Disabled by default — toggling requires a server restart.",
+                    hint: "Periodically dedup ~/.copilot/mcp-oauth-config/ and refresh AAD-backed tokens before they expire so HTTP MCP servers don't re-prompt for auth. Toggling requires a server restart.",
                     testId: 'toggle-mcp-oauth-auto-refresh-enabled',
                 },
             }),
@@ -552,7 +552,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'vimNavigationEnabled',
             ui: {
                 tab: 'appearance', group: 'uiGeneral', order: 40, label: 'Vim-style navigation',
-                hint: 'Enable hjkl pane navigation, j/k to step through chats and messages, gg/G to jump, i to focus the input, Esc to blur. Disabled by default.',
+                hint: 'Enable hjkl pane navigation, j/k to step through chats and messages, gg/G to jump, i to focus the input, Esc to blur.',
                 testId: 'toggle-vim-navigation-enabled',
             },
         }),
@@ -563,7 +563,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'voiceDictationEnabled',
             ui: {
                 tab: 'appearance', group: 'uiChat', order: 90, label: 'Voice dictation', badge: 'experimental',
-                hint: 'Mic button in the chat composer. Audio is transcribed locally by whisper.cpp (or a running Foundry Local) and never leaves this machine. Disabled by default.',
+                hint: 'Mic button in the chat composer. Audio is transcribed locally by whisper.cpp (or a running Foundry Local) and never leaves this machine.',
                 testId: 'toggle-voice-dictation-enabled',
             },
         }),
@@ -603,7 +603,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'excalidrawEnabled',
             ui: {
                 group: 'review', order: 60, label: 'Excalidraw diagrams',
-                hint: 'AI can generate and read Excalidraw diagrams during conversations. Disabled by default.',
+                hint: 'AI can generate and read Excalidraw diagrams during conversations.',
                 testId: 'toggle-excalidraw-enabled',
             },
         }),
@@ -614,7 +614,7 @@ export const CONFIG_SPEC = {
             default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'canvasEnabled',
             ui: {
                 group: 'review', order: 61, label: 'Canvas panel', badge: 'experimental',
-                hint: 'AI can maintain a markdown document in a side panel next to the chat, with live user co-editing. Enabled by default.',
+                hint: 'AI can maintain a markdown document in a side panel next to the chat, with live user co-editing.',
                 testId: 'toggle-canvas-enabled',
             },
         }),
@@ -625,7 +625,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live',
             ui: {
                 group: 'review', order: 61.5, label: 'Copilot canvas extensions', badge: 'experimental',
-                hint: 'Allows Node code from opened repos, ~/.copilot/extensions and conversation-generated packages. This grants filesystem and network access; a guest view is not a Node sandbox. Disabled by default.',
+                hint: 'Allows Node code from opened repos, ~/.copilot/extensions and conversation-generated packages. This grants filesystem and network access; a guest view is not a Node sandbox.',
                 testId: 'toggle-canvas-extensions-enabled',
             },
         }),
@@ -634,7 +634,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live',
             ui: {
                 group: 'review', order: 61.6, label: 'One canvas extension instance per chat',
-                hint: 'Opening an extension canvas reuses its saved instance in the same chat instead of creating another. Existing extra instances are kept. Enabled by default.',
+                hint: 'Opening an extension canvas reuses its saved instance in the same chat instead of creating another. Existing extra instances are kept.',
                 dependsOn: 'canvasExtensions.enabled', badge: 'experimental', testId: 'toggle-canvas-extensions-singleton',
             },
         }),
@@ -781,7 +781,7 @@ export const CONFIG_SPEC = {
             value: { kind: 'string' }, default: '', runtime: 'live',
             ui: {
                 tab: 'teams', group: 'teamsOutboundCompliance', order: 20, label: 'Compliance decision prompt', dependsOn: 'features.teamsOutboundCompliance',
-                hint: 'Define when outbound text is allowed or blocked. Required when the check is enabled. The decision includes the complete formatted message and its source trigger, not unrelated chat history. Policy rejection or a decision API error sends no Teams text; the failure is reported in CoC on the Teams status card.',
+                hint: 'Describe when outbound text is allowed or blocked (required while the check is on). The check sees the full outgoing message and what triggered it, not other chat history. If the policy rejects it or the check fails, nothing is sent to Teams and the Teams status card shows why.',
                 control: { type: 'textarea' }, testId: 'textarea-teams-outbound-compliance-prompt',
             },
         }),
@@ -792,7 +792,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'kustoEnabled',
             ui: {
                 tab: 'integrations', group: 'review', order: 62, label: 'Kusto query canvas', badge: 'experimental',
-                hint: 'AI and users can run Kusto (KQL) queries against Azure Data Explorer in an interactive canvas with tables and charts. Disabled by default.',
+                hint: 'AI and users can run Kusto (KQL) queries against Azure Data Explorer in an interactive canvas with tables and charts.',
                 testId: 'toggle-kusto-enabled',
             },
         }),
@@ -808,7 +808,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'llmToolSystemOneEnabled',
             ui: {
                 group: 'review', order: 64, label: 'System One tool', badge: 'experimental',
-                hint: 'Chat AI can call `system_one` for fast yes/no, choice, or score judgments over earlier tool output, files, or short text. Always runs on Copilot (gpt-6-luna), so in Claude, Codex, or OpenCode chats the referenced content is also sent to Copilot. Enabled by default.',
+                hint: 'Chat AI can call `system_one` for fast yes/no, choice, or score judgments over earlier tool output, files, or short text. Always runs on Copilot (gpt-6-luna), so in Claude, Codex, or OpenCode chats the referenced content is also sent to Copilot.',
                 testId: 'toggle-llm-tool-system-one-enabled',
             },
         }),
@@ -882,7 +882,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'diffFilePickerEnabled',
             ui: {
                 tab: 'appearance', group: 'editorFiles', order: 50, label: 'Diff header file picker',
-                hint: 'Click the file path in a multi-file diff header to search and jump to another changed file. Enabled by default.',
+                hint: 'Click the file path in a multi-file diff header to search and jump to another changed file.',
                 testId: 'toggle-diff-file-picker-enabled',
             },
         }),
@@ -909,7 +909,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'chatPadEnabled',
             ui: {
                 tab: 'chat', group: 'review', order: 35, label: 'Chat Pad', badge: 'experimental',
-                hint: 'A sticky note at the top-right of each chat where the AI saves key facts (IDs, accounts, times) with the pad_set tool. You can copy, edit, add and delete rows. Disabled by default.',
+                hint: 'A sticky note at the top-right of each chat where the AI saves key facts (IDs, accounts, times) with the pad_set tool. You can copy, edit, add and delete rows.',
                 testId: 'toggle-chat-pad-enabled',
             },
         }),
@@ -918,7 +918,7 @@ export const CONFIG_SPEC = {
             default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'commitChatLensEnabled',
             ui: {
                 tab: 'appearance', group: 'uiChat', order: 50, label: 'Review chat lens', badge: 'experimental',
-                hint: 'Open unpinned commit and pull-request review chat as a desktop bottom-right lens instead of the side panel or drawer. Enabled by default.',
+                hint: 'Open unpinned commit and pull-request review chat as a desktop bottom-right lens instead of the side panel or drawer.',
                 testId: 'toggle-commit-chat-lens-enabled',
             },
         }),
@@ -949,7 +949,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'ralphMultiAgentGrillEnabled',
             ui: {
                 tab: 'ai', group: 'aiModes', order: 15, label: 'Ralph Multi-Agent Grilling', badge: 'experimental',
-                hint: 'Adds the question planning setup card, separate grill-agent calls, dedupe, provenance, and grouped consolidated questions to Ralph grilling. Disabled by default.',
+                hint: 'Adds the question planning setup card, separate grill-agent calls, dedupe, provenance, and grouped consolidated questions to Ralph grilling.',
                 testId: 'toggle-ralph-multi-agent-grill-enabled',
             },
         }),
@@ -958,7 +958,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'nativeCliSessionsEnabled',
             ui: {
                 group: 'dashboard', order: 60, label: 'Native CLI sessions', badge: 'experimental',
-                hint: 'Read-only CLI Sessions tab that lists native Copilot, Codex, and Claude Code sessions for the active workspace. Disabled by default.',
+                hint: 'Read-only CLI Sessions tab that lists native Copilot, Codex, and Claude Code sessions for the active workspace.',
                 testId: 'toggle-native-cli-sessions-enabled',
             },
         }),
@@ -966,7 +966,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'teamsBridgeObservabilityEnabled',
             ui: {
                 tab: 'teams', group: 'teamsBridge', order: 61, label: 'Teams bridge observability', badge: 'experimental',
-                hint: 'Collect safe, bounded history for normal CoC Teams channel connections. Disabled by default.',
+                hint: 'Collect safe, bounded history for normal CoC Teams channel connections.',
                 testId: 'toggle-teams-bridge-observability-enabled',
             },
         }),
@@ -974,7 +974,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'teamsAiAnswerRelayEnabled',
             ui: {
                 tab: 'teams', group: 'teamsBridge', order: 61.5, label: 'Teams AI answer relay', badge: 'experimental',
-                hint: 'Enabled by default for a connected bridge. Reply with completed Ask answers or safe terminal notices in their originating Teams threads for new requests. Turn off to stop answer relay and thread reply polling immediately; no restart or reconnect required.',
+                hint: 'Reply with completed Ask answers or safe terminal notices in their originating Teams threads for new requests. Turn off to stop answer relay and thread reply polling immediately; no restart or reconnect required.',
                 testId: 'toggle-teams-ai-answer-relay-enabled',
             },
         }),
@@ -982,7 +982,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'teamsMessageReactionEnabled',
             ui: {
                 tab: 'teams', group: 'teamsBridge', order: 61.75, label: 'Teams message reaction', badge: 'experimental',
-                hint: 'Attempt a Like reaction on new channel messages before processing; ordinary replies remain unchanged. Disabled by default.',
+                hint: 'Attempt a Like reaction on new channel messages before processing; ordinary replies remain unchanged.',
                 testId: 'toggle-teams-message-reaction-enabled',
             },
         }),
@@ -991,7 +991,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live',
             ui: {
                 tab: 'teams', group: 'teamsOwnCommands', order: 10, label: 'Enable IC3 @coc own commands', badge: 'experimental',
-                hint: 'Teams @coc <prompt> messages share one Ask conversation per Teams chat in the shared mention and reaction workspace and return each answer through IC3. Requires the IC3 region saved in the Teams connection card. Trouter notifications trigger chat reads, with background fallback scans and native Azure CLI authentication. Interactive questions stay in the dashboard.',
+                hint: 'Answer Teams messages of the form @coc <prompt>. Each Teams chat gets one Ask conversation in the shared mention and reaction workspace, and answers go back through IC3. Needs the IC3 region saved in the Teams connection card. Interactive questions stay in the dashboard.',
                 testId: 'toggle-teams-ic3-own-commands-enabled',
             },
         }),
@@ -1000,7 +1000,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live',
             ui: {
                 tab: 'teams', group: 'teamsReactionDelegation', order: 10, label: 'Enable Robot reaction delegation', badge: 'experimental',
-                hint: 'Start separate Ask jobs for your live Robot reactions in Teams self, direct and group chats in the shared mention and reaction workspace. The dispatcher skill defines permissions, checks and procedure; questions stay in the dashboard. Dispatcher-reported done adds Checkmark; rejected adds Crossmark. Existing approval for the current revision counts as done without another vote. Missing evidence or incomplete work is rejected.',
+                hint: 'When you react with the Robot emoji in your own, direct or group Teams chats, start a separate Ask job in the shared mention and reaction workspace. The dispatcher skill decides what is allowed and checked; done adds Checkmark, rejected adds Crossmark. Existing approval for the current revision counts as done; missing evidence is rejected. Questions stay in the dashboard.',
                 testId: 'toggle-teams-reaction-delegation-enabled',
             },
         }),
@@ -1008,7 +1008,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live',
             ui: {
                 tab: 'teams', group: 'teamsOutboundCompliance', order: 10, label: 'Outbound compliance check',
-                hint: 'Require one Copilot compliance decision before each outbound text message from native @coc mentions and Robot reactions. Applies live to all workspaces on this server. Disabled by default.',
+                hint: 'Require one Copilot compliance decision before each outbound text message from native @coc mentions and Robot reactions. Applies live to all workspaces on this server.',
                 testId: 'toggle-teams-outbound-compliance-enabled',
             },
         }),
@@ -1017,7 +1017,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'sentinelTodoDependenciesEnabled',
             ui: {
                 tab: 'sentinel', group: 'sentinelTodos', order: 32.55, label: 'Sentinel To-do dependencies', badge: 'experimental',
-                hint: 'Author explicit prerequisites in one Sentinel ledger. Readiness never grants execution authority. Enabled by default.',
+                hint: 'Author explicit prerequisites in one Sentinel ledger. Readiness never grants execution authority.',
                 testId: 'toggle-sentinel-todo-dependencies-enabled',
             },
         }),
@@ -1025,7 +1025,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'sentinelTodoCategoriesEnabled',
             ui: {
                 tab: 'sentinel', group: 'sentinelTodos', order: 32.565, label: 'Sentinel To-do categories', badge: 'experimental',
-                hint: 'Workspace categories shared by every Sentinel chat. Enabled by default.',
+                hint: 'Workspace categories shared by every Sentinel chat.',
                 testId: 'toggle-sentinel-todo-categories-enabled',
             },
         }),
@@ -1034,7 +1034,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'sentinelTodoExternalReferencesEnabled',
             ui: {
                 tab: 'sentinel', group: 'sentinelTodos', order: 32.59, label: 'Sentinel To-do external references', badge: 'experimental',
-                hint: 'Display and edit PR, email and web links as references only. References never bind PR outputs or authorize work. Enabled by default.',
+                hint: 'Display and edit PR, email and web links as references only. References never bind PR outputs or authorize work.',
                 testId: 'toggle-sentinel-todo-external-references-enabled',
             },
         }),
@@ -1043,7 +1043,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'sentinelTodoScrubberEnabled',
             ui: {
                 tab: 'sentinel', group: 'sentinelTodos', order: 32.6, label: 'Sentinel Coda', badge: 'experimental',
-                hint: 'Add the built-in Coda review to the Sentinel To-do tab that checks open items against linked jobs, PRs and commits in a separate read-only chat, on demand or on a schedule. Only evidence-backed Done is applied automatically; other changes are proposals. Enabled by default.',
+                hint: 'Add the built-in Coda review to the Sentinel To-do tab that checks open items against linked jobs, PRs and commits in a separate read-only chat, on demand or on a schedule. Only evidence-backed Done is applied automatically; other changes are proposals.',
                 testId: 'toggle-sentinel-todo-scrubber-enabled',
             },
         }),
@@ -1053,7 +1053,7 @@ export const CONFIG_SPEC = {
             ui: {
                 tab: 'sentinel', group: 'sentinelTodos', order: 32.61, label: 'Sentinel Refrains', badge: 'experimental',
                 dependsOn: 'sentinel.enabled',
-                hint: 'Manage refrains (scheduled and on-demand prompts) from each Sentinel chat\'s To-do tab. Requires Sentinel Mode. Enabled by default.',
+                hint: 'Manage refrains (scheduled and on-demand prompts) from each Sentinel chat\'s To-do tab. Requires Sentinel Mode.',
                 testId: 'toggle-sentinel-todo-jobs-enabled',
             },
         }),
@@ -1062,7 +1062,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'toolScriptingEnabled',
             ui: {
                 group: 'review', order: 64.5, label: 'Tool scripting', badge: 'experimental',
-                hint: 'Chat AI can call `run_tool_script` to run a short JavaScript script that calls other enabled CoC tools in loops or in parallel, returning only the script result. Approval-gated tools still ask. Enabled by default.',
+                hint: 'Chat AI can call `run_tool_script` to run a short JavaScript script that calls other enabled CoC tools in loops or in parallel, returning only the script result. Approval-gated tools still ask.',
                 testId: 'toggle-tool-scripting-enabled',
             },
         }),
@@ -1072,7 +1072,7 @@ export const CONFIG_SPEC = {
             ui: {
                 group: 'review', order: 64.55, label: 'MCP in tool scripts', badge: 'experimental',
                 dependsOn: 'features.toolScripting',
-                hint: 'Allow chat and owner-bound tool scripts to list and call the workspace’s MCP tools, subject to server/tool allowlists and existing approval policy. Requires tool scripting. Enabled by default.',
+                hint: 'Allow chat and owner-bound tool scripts to list and call the workspace’s MCP tools, subject to server/tool allowlists and existing approval policy. Requires tool scripting.',
                 testId: 'toggle-tool-scripting-mcp-enabled',
             },
         }),
@@ -1081,7 +1081,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'queryPullRequestToolEnabled',
             ui: {
                 group: 'review', order: 64.6, label: 'Query pull request tool', badge: 'experimental',
-                hint: 'Chat AI can call `query_pull_request` to read GitHub or Azure DevOps pull requests (list with filters, or get by ID) for a repository it names, using this server\'s credentials. Read-only. Enabled by default.',
+                hint: 'Chat AI can call `query_pull_request` to read GitHub or Azure DevOps pull requests (list with filters, or get by ID) for a repository it names, using this server\'s credentials. Read-only.',
                 testId: 'toggle-query-pull-request-tool-enabled',
             },
         }),
@@ -1089,7 +1089,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'sentinelPrOutcomeWakeEnabled',
             ui: {
                 tab: 'sentinel', group: 'sentinelTodos', order: 32.58, label: 'Sentinel PR outcome wake', badge: 'experimental',
-                hint: 'Review exact tracked delegated PR outcomes without granting repair or delegation authority. Enabled by default.',
+                hint: 'Review exact tracked delegated PR outcomes without granting repair or delegation authority.',
                 testId: 'toggle-sentinel-pr-outcome-wake-enabled',
             },
         }),
@@ -1098,7 +1098,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'sentinelFollowUpResultsEnabled',
             ui: {
                 tab: 'sentinel', group: 'sentinelTodos', order: 32.585, label: 'Sentinel follow-up results', badge: 'experimental',
-                hint: 'Return the result of each message a Sentinel posts into an existing local chat as a review. Enabled by default.',
+                hint: 'Return the result of each message a Sentinel posts into an existing local chat as a review.',
                 testId: 'toggle-sentinel-follow-up-results-enabled',
             },
         }),
@@ -1107,7 +1107,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'sentinelRemoteResultsEnabled',
             ui: {
                 tab: 'sentinel', group: 'sentinelTodos', order: 32.587, label: 'Sentinel remote results', badge: 'experimental',
-                hint: 'Track new remote launches and follow-ups and queue their results in the originating Sentinel. This server polls the destination for receipts; the destination needs no connection back. Requires an up-to-date destination. Recovery continues when disabled. Enabled by default.',
+                hint: 'Track new remote launches and follow-ups and queue their results in the originating Sentinel. This server polls the destination for receipts; the destination needs no connection back. Requires an up-to-date destination. Recovery continues when disabled.',
                 testId: 'toggle-sentinel-remote-results-enabled',
             },
         }),
@@ -1115,7 +1115,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'sentinelTodoDateTimeTriggersEnabled',
             ui: {
                 tab: 'sentinel', group: 'sentinelTodos', order: 32.57, label: 'Date/time overtures', badge: 'experimental',
-                hint: 'Allow one-time dated overtures to wake their owning Sentinel. Does not authorize work. Enabled by default.',
+                hint: 'Allow one-time dated overtures to wake their owning Sentinel. Does not authorize work.',
                 testId: 'toggle-sentinel-todo-date-time-triggers',
             },
         }),
@@ -1123,7 +1123,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'sentinelDesktopMirrorEnabled',
             ui: {
                 tab: 'sentinel', group: 'sentinelMessaging', order: 61.8, label: 'Sentinel desktop messaging mirror', badge: 'experimental',
-                hint: 'Mirror newly accepted dashboard messages and final answers to their active local Sentinel messaging binding. WhatsApp uploads allow up to 10 files and 10 MiB total; invalid or oversized uploads reject submission. Delivery failures appear in the chat; uncertain sends require manual reconciliation. Existing history is not replayed.',
+                hint: "Copy new dashboard messages and final answers to the Sentinel's active messaging binding (for example WhatsApp). Past history is not replayed. WhatsApp uploads are limited to 10 files and 10 MiB in total; delivery failures show in the chat.",
                 testId: 'toggle-sentinel-desktop-mirror-enabled',
             },
         }),
@@ -1131,7 +1131,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'botManagedConversationsEnabled',
             ui: {
                 tab: 'integrations', group: 'dashboard', order: 61.9, label: 'Bot-managed conversations', badge: 'experimental',
-                hint: 'Identify conversations controlled by the Teams or WhatsApp bridge, independently of their AI provider. Disabled by default.',
+                hint: 'Identify conversations controlled by the Teams or WhatsApp bridge, independently of their AI provider.',
                 testId: 'toggle-bot-managed-conversations-enabled',
             },
         }),
@@ -1140,7 +1140,7 @@ export const CONFIG_SPEC = {
             default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'quickAskSidenotesEnabled',
             ui: {
                 tab: 'chat', group: 'dashboard', order: 62, label: 'Quick Ask side-notes', badge: 'experimental',
-                hint: 'Select text in an assistant chat message to run a cheap one-shot AI lookup, attached as a clickable side-note bubble (never posted into the main thread). Enabled by default.',
+                hint: 'Select text in an assistant chat message to run a cheap one-shot AI lookup, attached as a clickable side-note bubble (never posted into the main thread).',
                 testId: 'toggle-quick-ask-sidenotes-enabled',
             },
         }),
@@ -1149,7 +1149,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'arxivPaperIngestEnabled',
             ui: {
                 tab: 'editors', group: 'editorNotes', order: 10, label: 'Automatic arXiv PDF ingest', badge: 'experimental',
-                hint: 'Pasting a lone arXiv link in the Notes editor downloads a local PDF copy and embeds it in the note. Disabled by default.',
+                hint: 'Pasting a lone arXiv link in the Notes editor downloads a local PDF copy and embeds it in the note.',
                 testId: 'toggle-arxiv-paper-ingest-enabled',
             },
         }),
@@ -1158,7 +1158,7 @@ export const CONFIG_SPEC = {
             default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'scopeSwitcherEnabled',
             ui: {
                 tab: 'appearance', group: 'uiGeneral', order: 66, label: 'Scope slide switcher', badge: 'experimental',
-                hint: 'Replace the My Work / My Life toggles and the workspace identity chip with one sliding segmented switcher in the remote-first desktop header. Enabled by default.',
+                hint: 'Replace the My Work / My Life toggles and the workspace identity chip with one sliding segmented switcher in the remote-first desktop header.',
                 testId: 'toggle-scope-switcher-enabled',
             },
         }),
@@ -1167,7 +1167,7 @@ export const CONFIG_SPEC = {
             default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'pinnedScopesEnabled',
             ui: {
                 tab: 'appearance', group: 'uiGeneral', order: 66.5, label: 'Pinned scope segments', badge: 'experimental',
-                hint: 'Pin repos and projects from the workspace picker so they get their own persistent segments in the scope slide switcher, between My Work / My Life and the workspace chip. Requires the scope slide switcher. Enabled by default.',
+                hint: 'Pin repos and projects from the workspace picker so they get their own persistent segments in the scope slide switcher, between My Work / My Life and the workspace chip. Requires the scope slide switcher.',
                 testId: 'toggle-pinned-scopes-enabled',
             },
         }),
@@ -1185,7 +1185,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'repoGroupAggregatedChatsEnabled',
             ui: {
                 tab: 'appearance', group: 'uiChat', order: 30, label: 'Aggregated project chats', badge: 'experimental',
-                hint: "A project's Workspace chat list also shows every chat in its member repos, with a muted repo prefix. Chats keep their own repo, queue and server; nothing is moved. Disabled by default.",
+                hint: "A project's Workspace chat list also shows every chat in its member repos, with a muted repo prefix. Chats keep their own repo, queue and server; nothing is moved.",
                 testId: 'toggle-repo-group-aggregated-chats-enabled',
             },
         }),
@@ -1194,7 +1194,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'schedulesInScheduledSlideEnabled',
             ui: {
                 tab: 'appearance', group: 'uiGeneral', order: 68, label: 'Schedules in Scheduled slide', badge: 'experimental',
-                hint: 'Moves schedule management (create/edit/run/pause/delete + run history) into the chat-list "Scheduled" slide, opening create and detail in the main pane and hiding the old Schedules tab. Enabled by default.',
+                hint: 'Moves schedule management (create/edit/run/pause/delete + run history) into the chat-list "Scheduled" slide, opening create and detail in the main pane and hiding the old Schedules tab.',
                 testId: 'toggle-schedules-in-scheduled-slide-enabled',
             },
         }),
@@ -1203,7 +1203,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'chatFoldersEnabled',
             ui: {
                 tab: 'appearance', group: 'uiChat', order: 20, label: 'Chat folders', badge: 'experimental',
-                hint: 'Adds user-created folders to the chat list: name and color a folder, file chats and task rows into it by drag or context menu, and collapse it away. Filing is manual and reversible; nothing is auto-filed. Disabled by default.',
+                hint: 'Adds user-created folders to the chat list: name and color a folder, file chats and task rows into it by drag or context menu, and collapse it away. Filing is manual and reversible; nothing is auto-filed.',
                 testId: 'toggle-chat-folders-enabled',
             },
         }),
@@ -1212,7 +1212,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'railManualRefreshEnabled',
             ui: {
                 tab: 'appearance', group: 'uiGeneral', order: 76, label: 'Refresh on collapsed sidebar', badge: 'experimental',
-                hint: 'Adds a manual refresh button for sidebar chats and running, queued and pinned jobs. Enabled by default.',
+                hint: 'Adds a manual refresh button for sidebar chats and running, queued and pinned jobs.',
                 testId: 'toggle-rail-manual-refresh-enabled',
             },
         }),
@@ -1221,7 +1221,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'adminMachineSwitchEnabled',
             ui: {
                 group: 'dashboard', order: 68, label: 'Configure another machine from Admin', badge: 'experimental',
-                hint: 'Adds a "Configure machine" selector to the CoC Desktop Admin dialog, so server-owned Admin pages can target a registered remote server. Workspaces, chats and the desktop connection are unchanged. Enabled by default.',
+                hint: 'Adds a "Configure machine" selector to the CoC Desktop Admin dialog, so server-owned Admin pages can target a registered remote server. Workspaces, chats and the desktop connection are unchanged.',
                 testId: 'toggle-admin-machine-switch-enabled',
             },
         }),
@@ -1230,7 +1230,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'railStatusActionsEnabled',
             ui: {
                 tab: 'appearance', group: 'uiGeneral', order: 74, label: 'Admin and quota on collapsed sidebar', badge: 'experimental',
-                hint: 'Also shows the Admin gear and the provider quota ring at the bottom of the collapsed workspace sidebar, reusing the status bar\'s actions and quota data. Enabled by default.',
+                hint: 'Also shows the Admin gear and the provider quota ring at the bottom of the collapsed workspace sidebar, reusing the status bar\'s actions and quota data.',
                 testId: 'toggle-rail-status-actions-enabled',
             },
         }),
@@ -1238,7 +1238,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'schedulerDelayHintEnabled',
             ui: {
                 tab: 'appearance', group: 'uiGeneral', order: 75, label: 'Scheduler delay hint', badge: 'experimental',
-                hint: 'Shows the configured delay between tasks on the ALL and AP scheduler buttons for each scope. Enabled by default.',
+                hint: 'Shows the configured delay between tasks on the ALL and AP scheduler buttons for each scope.',
                 testId: 'toggle-scheduler-delay-hint-enabled',
             },
         }),
@@ -1265,7 +1265,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'composerWordHintEnabled',
             ui: {
                 tab: 'appearance', group: 'uiChat', order: 10, label: 'Composer word hint',
-                hint: 'Shows a gray inline hint that finishes the English word you are typing in chat composers when only one or two common words match. Runs in the browser; Tab accepts, Esc dismisses. Enabled by default.',
+                hint: 'Shows a gray inline hint that finishes the English word you are typing in chat composers when only one or two common words match. Runs in the browser; Tab accepts, Esc dismisses.',
                 testId: 'toggle-composer-word-hint-enabled',
             },
         }),
@@ -1274,7 +1274,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'gitWorktreeExecutionEnabled',
             ui: {
                 tab: 'ai', group: 'aiModes', order: 50, label: 'Git Worktree Execution', badge: 'experimental',
-                hint: 'Adds an opt-in "Use isolated Git worktree" option to Work Item and Ralph launches so autonomous coding runs in a per-run worktree while the workspace checkout stays untouched. Disabled by default.',
+                hint: 'Adds an opt-in "Use isolated Git worktree" option to Work Item and Ralph launches so autonomous coding runs in a per-run worktree while the workspace checkout stays untouched.',
                 testId: 'toggle-git-worktree-execution-enabled',
             },
         }),
@@ -1283,7 +1283,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live',
             ui: {
                 tab: 'browser', group: 'browserAutomation', order: 20, label: 'Sensitive input for ask_user', badge: 'experimental',
-                hint: 'Lets the AI ask for a secret (browser login cookies) with an ask_user sensitive-input question. You paste it in the CoC desktop dashboard and it goes straight to the desktop browser; the AI and server only get a count. Disabled by default.',
+                hint: 'Lets the AI ask for a secret (browser login cookies) with an ask_user sensitive-input question. You paste it in the CoC desktop dashboard and it goes straight to the desktop browser; the AI and server only get a count.',
                 testId: 'toggle-sensitive-input-enabled',
             },
         }),
@@ -1296,7 +1296,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'explorerEditorTabsEnabled',
             ui: {
                 tab: 'appearance', group: 'editorFiles', order: 10, label: 'Explorer editor tabs', badge: 'experimental',
-                hint: 'VS Code-style multiple editor tabs in the File Explorer: a preview tab that single-clicks replace, pinned tabs from double-click or editing, drag reorder, MRU cycling, and per-workspace restore. Enabled by default — with the flag off the Explorer keeps its single preview pane.',
+                hint: 'VS Code-style editor tabs in the File Explorer: single-click opens a preview tab, double-click or editing pins it, drag to reorder, and tabs restore per workspace. Off keeps the single preview pane.',
                 testId: 'toggle-explorer-editor-tabs-enabled',
             },
         }),
@@ -1305,7 +1305,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'explorerDeleteEnabled',
             ui: {
                 tab: 'appearance', group: 'editorFiles', order: 60, label: 'Explorer deletion', badge: 'experimental',
-                hint: 'Allow confirmed permanent file and folder deletion in the owning workspace. Enabled by default.',
+                hint: 'Allow confirmed permanent file and folder deletion in the owning workspace.',
                 testId: 'toggle-explorer-delete-enabled',
             },
         }),
@@ -1323,7 +1323,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'fileHistoryEnabled',
             ui: {
                 tab: 'appearance', group: 'editorFiles', order: 48, label: 'File history', badge: 'experimental',
-                hint: 'Adds a History button to right-panel file tabs. It lists the commits on the current branch that changed the file, following renames, and shows each commit\'s diff for that file. Read-only. Disabled by default.',
+                hint: 'Adds a History button to right-panel file tabs. It lists the commits on the current branch that changed the file, following renames, and shows each commit\'s diff for that file. Read-only.',
                 testId: 'toggle-file-history-enabled',
             },
         }),
@@ -1332,7 +1332,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'fileBlameEnabled',
             ui: {
                 tab: 'appearance', group: 'editorFiles', order: 49, label: 'File blame', badge: 'experimental',
-                hint: 'Adds a Blame button to right-panel file tabs. It shows who last changed each line on the current branch; hover for the full commit and click to open it. Unsaved or changed lines show "Not committed yet". Read-only. Disabled by default.',
+                hint: 'Adds a Blame button to right-panel file tabs. It shows who last changed each line on the current branch; hover for the full commit and click to open it. Unsaved or changed lines show "Not committed yet". Read-only.',
                 testId: 'toggle-file-blame-enabled',
             },
         }),
@@ -1350,7 +1350,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'chatScopedBrowserTabsEnabled',
             ui: {
                 tab: 'browser', group: 'browserPages', order: 30, label: 'Conversation browser tabs', badge: 'experimental',
-                hint: 'Web pages opened in a conversation show in the right panel only while that conversation is selected. Switching away hides them without closing them; pages opened with no conversation selected stay visible everywhere. Disabled by default.',
+                hint: 'Web pages opened in a conversation show in the right panel only while that conversation is selected. Switching away hides them without closing them; pages opened with no conversation selected stay visible everywhere.',
                 testId: 'toggle-chat-scoped-browser-tabs-enabled',
             },
         }),
@@ -1359,7 +1359,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'browserFavoritesEnabled',
             ui: {
                 tab: 'browser', group: 'browserPages', order: 40, label: 'Browser favorites', badge: 'experimental',
-                hint: 'Adds a star button to the desktop browser toolbar. It saves favorite pages for every workspace and lists your 10 most-visited sites from browser history. Clearing history clears most-visited sites but keeps favorites. Disabled by default.',
+                hint: 'Adds a star button to the desktop browser toolbar. It saves favorite pages for every workspace and lists your 10 most-visited sites from browser history. Clearing history clears most-visited sites but keeps favorites.',
                 testId: 'toggle-browser-favorites-enabled',
             },
         }),
@@ -1371,7 +1371,7 @@ export const CONFIG_SPEC = {
             runtimeFlag: 'browserSearchEngine',
             ui: {
                 tab: 'browser', group: 'browserPages', order: 50, label: 'Address bar search',
-                hint: 'Text typed in the browser address bar that is not a web address opens a search with this engine. Off shows an error instead. Links from chats and restored tabs never become searches. Off by default.',
+                hint: 'Text typed in the browser address bar that is not a web address opens a search with this engine. Off shows an error instead. Links from chats and restored tabs never become searches.',
                 control: {
                     type: 'select',
                     options: [
@@ -1398,7 +1398,7 @@ export const CONFIG_SPEC = {
             default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'chatStyleSelectorEnabled',
             ui: {
                 tab: 'chat', group: 'aiModes', order: 45, label: 'Chat style selector', badge: 'experimental',
-                hint: 'Adds a Style chip (Human / Direct / Terse / Structured) beside Effort in chat composers. Style changes how the response is written — not the model, effort, tools, or permissions. Enabled by default.',
+                hint: 'Adds a Style chip (Human / Direct / Terse / Structured) beside Effort in chat composers. Style changes how the response is written — not the model, effort, tools, or permissions.',
                 testId: 'toggle-chat-style-selector-enabled',
             },
         }),
@@ -1407,7 +1407,7 @@ export const CONFIG_SPEC = {
             default: false, runtime: 'live', runtimeFlag: 'chatProviderSwitchingEnabled',
             ui: {
                 tab: 'chat', group: 'aiModes', order: 46, label: 'Follow-up provider switching', badge: 'experimental',
-                hint: 'Allow idle Ask and Autopilot conversations to continue with a different concrete AI provider. Disabled by default.',
+                hint: 'Allow idle Ask and Autopilot conversations to continue with a different concrete AI provider.',
                 testId: 'toggle-chat-provider-switching-enabled',
             },
         }),
@@ -1416,7 +1416,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'sentinelResultCardsEnabled',
             ui: {
                 tab: 'appearance', group: 'uiChat', order: 40, label: 'Sentinel result cards', badge: 'experimental',
-                hint: 'Show delegated job results as collapsed cards. Presentation only; results still require assessment and grant no new authorization. Enabled by default.',
+                hint: 'Show delegated job results as collapsed cards. Presentation only; results still require assessment and grant no new authorization.',
                 testId: 'toggle-sentinel-result-cards-enabled',
             },
         }),
@@ -1493,7 +1493,7 @@ export const CONFIG_SPEC = {
                 default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'workItemsHierarchyEnabled',
                 ui: {
                     group: 'workItems', order: 10, label: 'Work Items Hierarchy Board',
-                    hint: 'Extends the Work Items tab into an Epic → Feature → PBI → Work Item / Bug hierarchy board. Enabled by default.',
+                    hint: 'Extends the Work Items tab into an Epic → Feature → PBI → Work Item / Bug hierarchy board.',
                     testId: 'toggle-work-items-hierarchy-enabled',
                 },
             }),
@@ -1515,7 +1515,7 @@ export const CONFIG_SPEC = {
                 default: false, runtime: 'live', runtimeFlag: 'workItemsAiAuthoringEnabled',
                 ui: {
                     group: 'workItems', order: 30, label: 'Work Items AI Authoring', badge: 'experimental',
-                    hint: 'Adds AI-assisted work item creation and improvement to the Work Items tab. Disabled by default.',
+                    hint: 'Adds AI-assisted work item creation and improvement to the Work Items tab.',
                     testId: 'toggle-work-items-ai-authoring-enabled',
                 },
             }),
@@ -1526,7 +1526,7 @@ export const CONFIG_SPEC = {
                 default: false, runtime: 'live', runtimeFlag: 'workItemsWorkflowEnabled',
                 ui: {
                     group: 'workItems', order: 40, label: 'Work Items Workflow', badge: 'experimental',
-                    hint: 'Enables the durable Work Items/Goals command-center workflow. Disabled by default.',
+                    hint: 'Enables the durable Work Items/Goals command-center workflow.',
                     testId: 'toggle-work-items-workflow-enabled',
                 },
             }),

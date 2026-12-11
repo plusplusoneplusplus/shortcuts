@@ -163,8 +163,8 @@ describe('TabFeatureSettingsCard', () => {
         fireEvent.click(screen.getByRole('checkbox', { name: 'Outbound compliance check' }));
         const textarea = screen.getByRole('textbox', { name: 'Compliance decision prompt' });
         const hint = document.getElementById(textarea.getAttribute('aria-describedby')!.split(' ')[0])!;
-        expect(hint.textContent).toContain('Policy rejection or a decision API error sends no Teams text');
-        expect(hint.textContent).toContain('the failure is reported in CoC on the Teams status card');
+        expect(hint.textContent).toContain('If the policy rejects it or the check fails, nothing is sent to Teams');
+        expect(hint.textContent).toContain('the Teams status card shows why');
     });
 
     it('renders the default-off compliance toggle and an editable multiline prompt in the Teams section', async () => {
