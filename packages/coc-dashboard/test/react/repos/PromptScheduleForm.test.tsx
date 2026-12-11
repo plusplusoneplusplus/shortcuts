@@ -669,3 +669,42 @@ describe('PromptScheduleForm — onDirtyChange', () => {
         expect(onDirtyChange).toHaveBeenLastCalledWith(false);
     });
 });
+
+describe('PromptScheduleForm — starter templates', () => {
+    it('fills the form from an event template and creates it with its repo events and no timer', async () => {
+        const user = userEvent.setup();
+        const { onCreated } = await renderPromptForm();
+
+        await user.click(screen.getByTestId('automation-template-review-prs'));
+        expect((screen.getByTestId('prompt-name-input') as HTMLInputElement).value).toBe('review-new-prs');
+        expect(screen.getByTestId('template-events').textContent).toContain('PR opened, ready_for_review');
+        await user.click(screen.getByRole('button', { name: /create/i }));
+
+        await waitFor(() => expect(onCreated).toHaveBeenCalled());
+        const [, body] = mockSchedulesClient.create.mock.calls[0];
+        expect(body.events).toEqual([{ event: 'pull_request', actions: ['opened', 'ready_for_review'] }]);
+        expect(body).not.toHaveProperty('cron');
+    });
+
+    it('fills a timer template and lets the user drop template events', async () => {
+        const user = userEvent.setup();
+        const { onCreated } = await renderPromptForm();
+
+        await user.click(screen.getByTestId('automation-template-failed-ci'));
+        await user.click(screen.getByTestId('template-events-clear'));
+        expect(screen.queryByTestId('template-events')).toBeNull();
+        await user.click(screen.getByTestId('automation-template-weekly-summary'));
+        expect(screen.getByTestId('automation-template-weekly-summary').getAttribute('aria-pressed')).toBe('true');
+        await user.click(screen.getByRole('button', { name: /create/i }));
+
+        await waitFor(() => expect(onCreated).toHaveBeenCalled());
+        const [, body] = mockSchedulesClient.create.mock.calls[0];
+        expect(body.cron).toBe('0 9 * * 1');
+        expect(body).not.toHaveProperty('events');
+    });
+
+    it('is not offered when editing', async () => {
+        await renderPromptForm({ mode: 'edit', scheduleId: 's1', initialValues: { name: 'x', target: 'y', cron: '0 9 * * *' } as any });
+        expect(screen.queryByTestId('automation-templates')).toBeNull();
+    });
+});

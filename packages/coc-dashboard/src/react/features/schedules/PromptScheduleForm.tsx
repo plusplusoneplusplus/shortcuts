@@ -6,6 +6,8 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
+import { describeRepoEventTrigger, type RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
+import { AUTOMATION_TEMPLATES, type AutomationTemplate } from './automationTemplates';
 import { Button, cn } from '../../ui';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { getSpaCocClient } from '../../api/cocClient';
@@ -107,6 +109,9 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
     const [onFailure, setOnFailure] = useState(initialValues?.onFailure ?? 'notify');
     const [models, setModels] = useState<string[]>([]);
     const [preset, setPreset] = useState<PromptSchedulePreset>(inferred?.preset ?? 'daily');
+    // Repo-event triggers from a starter template (create only; edit them in the Triggers card).
+    const [events, setEvents] = useState<RepoEventTrigger[]>([]);
+    const [templateId, setTemplateId] = useState<string | null>(null);
     const [hour, setHour] = useState(inferred?.hour ?? 9);
     const [minute, setMinute] = useState(inferred?.minute ?? 0);
     const [dayOfWeek, setDayOfWeek] = useState(inferred?.dayOfWeek ?? '1');
@@ -162,7 +167,8 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
         || customCron !== initial.customCron
         || customIntervalValue !== initial.customIntervalValue
         || customIntervalUnit !== initial.customIntervalUnit
-        || store !== initial.store;
+        || store !== initial.store
+        || events.length > 0;
 
     // Report dirty transitions (ref-guarded so an unstable `onDirtyChange`
     // identity does not churn the effect); always reset to clean on unmount.
@@ -224,6 +230,17 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
         return null;
     };
 
+    const applyTemplate = (template: AutomationTemplate) => {
+        setTemplateId(template.id);
+        setName(template.name);
+        setInstructions(template.instructions);
+        setPreset(template.preset);
+        if (template.hour !== undefined) setHour(template.hour);
+        setMinute(0);
+        if (template.dayOfWeek !== undefined) setDayOfWeek(template.dayOfWeek);
+        setEvents(template.events.map(e => ({ ...e })));
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         const validationError = validate();
@@ -265,7 +282,11 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                 await cloneClient.schedules.update(workspaceId, scheduleId, { ...payload, cron: cronExpr });
                 onCreated();
             } else {
-                const result = await cloneClient.schedules.create(workspaceId, { ...payload, ...(cronExpr ? { cron: cronExpr } : {}) });
+                const result = await cloneClient.schedules.create(workspaceId, {
+                    ...payload,
+                    ...(cronExpr ? { cron: cronExpr } : {}),
+                    ...(events.length ? { events } : {}),
+                });
                 // `create` resolves to `{ schedule }`, so the new id lives at
                 // `result.schedule.id` (not `result.id`).
                 let createdId = result?.schedule?.id;
@@ -331,6 +352,42 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                     </button>
                 )}
             </div>
+
+            {/* Starter templates (create only) */}
+            {formMode === 'create' && (
+                <div className="flex flex-col gap-1.5" data-testid="automation-templates">
+                    <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">Start from a template</span>
+                    <div className="flex flex-wrap gap-1.5">
+                        {AUTOMATION_TEMPLATES.map(t => (
+                            <button
+                                key={t.id}
+                                type="button"
+                                className={'text-[11px] px-2 py-1 rounded-full border ' + (templateId === t.id
+                                    ? 'border-[#0078d4] bg-[#e8f3fc] dark:bg-[#0078d4]/20 text-[#0078d4]'
+                                    : 'border-[#d0d0d0] dark:border-[#555] text-[#1e1e1e] dark:text-[#ccc] hover:border-[#0078d4]')}
+                                aria-pressed={templateId === t.id}
+                                onClick={() => applyTemplate(t)}
+                                data-testid={`automation-template-${t.id}`}
+                            >
+                                {t.label}
+                            </button>
+                        ))}
+                    </div>
+                    {events.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1 text-[11px] text-[#616161] dark:text-[#999]" data-testid="template-events">
+                            <span>Runs on:</span>
+                            {events.map((e, i) => (
+                                <span key={i} className="px-[7px] py-px rounded-full bg-[#ddf4ff] dark:bg-[#1a3a5c] text-[#0969da] dark:text-[#4fc3f7]">
+                                    {describeRepoEventTrigger(e)}
+                                </span>
+                            ))}
+                            <button type="button" className="text-[#0078d4] hover:underline" onClick={() => setEvents([])} data-testid="template-events-clear">
+                                Remove
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* Name */}
             <label className="flex flex-col gap-1">
