@@ -83,13 +83,15 @@ Execution routes (`/execute`, `/api/ralph-launch`, `/api/processes/:id/ralph-sta
 | PATCH | `/api/repo-groups/:id` | Rename/replace members; partially patch descriptions/read-only flags, pruning removed members |
 | DELETE | `/api/repo-groups/:id` | Deregister group, retain its data |
 
-## Canvases
+## Canvases and artifacts
 
 Canvas tools use `canvas.enabled` (default on); installed Copilot extension operations use the independent default-off `canvasExtensions.enabled` gate. Mutations emit `canvas-updated` on WebSocket and owning-process SSE. See [spa/canvas.md](spa/canvas.md).
 
+Artifacts are the static records (`markdown`, `code`, `excalidraw`), stored under `repos/<ws>/artifacts/<id>/`; Kusto and `copilot-extension` records stay Canvas records under `repos/<ws>/canvases/<id>/`. `CanvasStore` resolves an id in either root and moves a static record it still finds under `canvases/` into `artifacts/` on first read or listing, keeping id, versions and comments. The `/canvases` record routes below serve every record as `{ canvas }`. The same detail, save, versions and comments routes also exist under `/api/workspaces/:id/artifacts/:artifactId`, answer `{ artifact }` with a `kind` (`markdown`, `code`, `svg` for code with language `svg`, `excalidraw`) instead of `type`, and return `404 Artifact not found` for Canvas records. `GET /api/workspaces/:id/artifacts` lists artifact descriptors only (`?processId=` filter). The typed client is `client.artifacts`.
+
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/workspaces/:id/canvases` | Descriptors only, newest first; `?processId=` filters to one chat process |
+| GET | `/api/workspaces/:id/canvases` | Canvas and artifact descriptors, newest first; `?processId=` filters to one chat process |
 | GET | `/api/workspaces/:id/canvases/:canvasId` | Full record (descriptor + content) |
 | PUT | `/api/workspaces/:id/canvases/:canvasId` | Save content/edits/title with optional `expectedRevision`; stale revision → `409 revision-conflict` with current canvas/revision |
 | GET | `/api/workspaces/:id/canvases/:canvasId/versions` | Snapshot metadata (revision, editor, updatedAt) newest first; written per persisted revision, capped at 50 |

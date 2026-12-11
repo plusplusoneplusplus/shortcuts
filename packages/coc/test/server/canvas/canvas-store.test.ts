@@ -41,7 +41,7 @@ describe('CanvasStore', () => {
             expect(canvas.lastEditor).toBe('ai');
             expect(canvas.content).toBe('# Plan\n\nStep 1');
 
-            const dir = path.join(dataDir, 'repos', WS, 'canvases', canvas.id);
+            const dir = path.join(dataDir, 'repos', WS, 'artifacts', canvas.id);
             expect(fs.existsSync(path.join(dir, 'canvas.json'))).toBe(true);
             expect(fs.readFileSync(path.join(dir, 'artifact.md'), 'utf-8')).toBe('# Plan\n\nStep 1');
         });
@@ -89,7 +89,7 @@ describe('CanvasStore', () => {
             expect(reloaded?.purpose).toBe('plan');
 
             // Descriptor on disk carries the purpose (survives server restart).
-            const descriptorPath = path.join(dataDir, 'repos', WS, 'canvases', canvas.id, 'canvas.json');
+            const descriptorPath = path.join(dataDir, 'repos', WS, 'artifacts', canvas.id, 'canvas.json');
             const descriptor = JSON.parse(fs.readFileSync(descriptorPath, 'utf-8'));
             expect(descriptor.purpose).toBe('plan');
         });
@@ -394,7 +394,7 @@ describe('excalidraw canvases inherit canvas features (AC-06)', () => {
         expect(result.ok).toBe(true);
 
         // The second write must drop a per-revision snapshot on disk, not just bump revision.
-        const versionsDir = path.join(dataDir, 'repos', WS, 'canvases', c.id, 'versions');
+        const versionsDir = path.join(dataDir, 'repos', WS, 'artifacts', c.id, 'versions');
         expect(fs.existsSync(path.join(versionsDir, '1.json'))).toBe(true);
         expect(fs.existsSync(path.join(versionsDir, '2.json'))).toBe(true);
 

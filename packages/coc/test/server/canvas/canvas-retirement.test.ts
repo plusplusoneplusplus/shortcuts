@@ -17,8 +17,8 @@ describe('unsupported artifact retirement', () => {
     beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-retire-'))); store = new CanvasStore(root); });
     afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
     it('removes only raw extension descriptors and their complete directory', () => {
-        const old = store.createCanvas({ workspaceId: 'ws', title: 'old', content: 'old' });
-        const keep = store.createCanvas({ workspaceId: 'ws', title: 'keep', content: 'keep' });
+        const old = store.createCanvas({ workspaceId: 'ws', type: 'kusto', title: 'old', content: 'old' });
+        const keep = store.createCanvas({ workspaceId: 'ws', type: 'kusto', title: 'keep', content: 'keep' });
         const directory = (id: string) => path.join(root, 'repos', 'ws', 'canvases', id);
         for (const id of [old.id, keep.id]) {
             fs.mkdirSync(path.join(directory(id), 'extension'));
@@ -32,7 +32,7 @@ describe('unsupported artifact retirement', () => {
         expect(store.listCanvases('ws').map(canvas => canvas.id)).toEqual([keep.id]);
     });
     it('keeps unknown and corrupt descriptors without guessing which files to delete', () => {
-        const canvas = store.createCanvas({ workspaceId: 'ws', title: 'unknown', content: 'unknown' });
+        const canvas = store.createCanvas({ workspaceId: 'ws', type: 'kusto', title: 'unknown', content: 'unknown' });
         const descriptor = path.join(root, 'repos', 'ws', 'canvases', canvas.id, 'canvas.json');
         fs.writeFileSync(descriptor, JSON.stringify({ ...canvas, type: 'unknown' }));
         expect(store.listCanvases('ws')).toEqual([]);
@@ -59,7 +59,7 @@ describe('unsupported artifact retirement', () => {
         }
     });
     it('retries a failed retirement without marking it complete', () => {
-        const canvas = store.createCanvas({ workspaceId: 'ws', title: 'retire', content: '{}' });
+        const canvas = store.createCanvas({ workspaceId: 'ws', type: 'kusto', title: 'retire', content: '{}' });
         const directory = path.join(root, 'repos', 'ws', 'canvases', canvas.id);
         fs.writeFileSync(path.join(directory, 'canvas.json'), JSON.stringify({ ...canvas, type: 'extension' }));
         const remove = vi.mocked(fs.rmSync).getMockImplementation()!;

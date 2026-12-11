@@ -11,6 +11,11 @@
  *       `versions/<rev>.json`    — per-revision snapshots
  *       `comments.json`          — anchored comments
  *
+ * Static records (Markdown, code, SVG, Excalidraw) are Artifacts and live in
+ * the same shape under `<dataDir>/repos/<workspaceId>/artifacts/`; a layout is
+ * built for one of the two roots. Locks always live under `canvases/.locks`, so
+ * one write queue covers a record wherever it is stored.
+ *
  * The lock directory sits beside the canvases rather than inside one, and its
  * name starts with a dot, so `isValidCanvasId` filters it out of every listing.
  */
@@ -19,6 +24,7 @@ import * as path from 'path';
 import { getRepoDataPath } from '../paths';
 
 export const CANVASES_DIR_NAME = 'canvases';
+export const ARTIFACTS_DIR_NAME = 'artifacts';
 export const DESCRIPTOR_FILE = 'canvas.json';
 export const ARTIFACT_FILE = 'artifact.md';
 export const VERSIONS_DIR = 'versions';
@@ -27,14 +33,14 @@ export const COMMENTS_FILE = 'comments.json';
 export const LOCKS_DIR_NAME = '.locks';
 
 export class CanvasLayout {
-    constructor(readonly dataDir: string) {}
+    constructor(readonly dataDir: string, readonly rootName: typeof CANVASES_DIR_NAME | typeof ARTIFACTS_DIR_NAME = CANVASES_DIR_NAME) {}
 
     workspaceRoot(workspaceId: string): string {
-        return getRepoDataPath(this.dataDir, workspaceId, CANVASES_DIR_NAME);
+        return getRepoDataPath(this.dataDir, workspaceId, this.rootName);
     }
 
     locksDir(workspaceId: string): string {
-        return path.join(this.workspaceRoot(workspaceId), LOCKS_DIR_NAME);
+        return path.join(getRepoDataPath(this.dataDir, workspaceId, CANVASES_DIR_NAME), LOCKS_DIR_NAME);
     }
 
     canvasDir(workspaceId: string, canvasId: string): string {

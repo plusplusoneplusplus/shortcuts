@@ -1,5 +1,6 @@
 export * from './admin';
 export * from './canvases';
+export * from './artifacts';
 export * from './common';
 export * from './db-browser';
 export * from './decisions';

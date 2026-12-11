@@ -1,4 +1,4 @@
-import { AdminClient, AgentProvidersClient, CanvasesClient, DbBrowserClient, DecisionsClient, DreamsClient, ExplorerClient, ForEachClient, GitClient, HealthClient, CronsClient, LanguageServersClient, MapReduceClient, MemoryClient, MyWorkClient, NativeCliSessionsClient, NativeCopilotSessionsClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, SentinelTodosClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, TriggersClient, WorkflowClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, DbBrowserClient, DecisionsClient, DreamsClient, ExplorerClient, ForEachClient, GitClient, HealthClient, CronsClient, LanguageServersClient, MapReduceClient, MemoryClient, MyWorkClient, NativeCliSessionsClient, NativeCopilotSessionsClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, SentinelTodosClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, TriggersClient, WorkflowClient, WorkItemsClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -7,6 +7,7 @@ export class CocClient {
   readonly options: NormalizedCocClientOptions;
   readonly admin: AdminClient;
   readonly agentProviders: AgentProvidersClient;
+  readonly artifacts: ArtifactsClient;
   readonly canvases: CanvasesClient;
   readonly dbBrowser: DbBrowserClient;
   readonly decisions: DecisionsClient;
@@ -53,6 +54,7 @@ export class CocClient {
     this.transport = new HttpTransport(this.options);
     this.admin = new AdminClient(this.transport, this.options);
     this.agentProviders = new AgentProvidersClient(this.transport);
+    this.artifacts = new ArtifactsClient(this.transport);
     this.canvases = new CanvasesClient(this.transport);
     this.dbBrowser = new DbBrowserClient(this.transport);
     this.decisions = new DecisionsClient(this.transport);

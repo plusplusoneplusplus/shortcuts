@@ -635,6 +635,7 @@ terminal result returns as an ordinary delegated review; tracked posts still rej
 `write_canvas` and `read_canvas` use `canvas.enabled` independently of extensions.
 Documents support Markdown, code/SVG and Excalidraw, revision-checked updates,
 comments and version snapshots through `CanvasStore` and its atomic writer queue.
+These static records are stored as Artifacts (see [REST API](rest-api.md#canvases-and-artifacts)).
 Runtime identity records reject ordinary writes and history restore. `read_canvas`
 returns owner-safe generated publication metadata and source/asset paths.
 

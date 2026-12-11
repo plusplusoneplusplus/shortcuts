@@ -1,6 +1,7 @@
 export { AdminClient } from './admin';
 export { AgentProvidersClient } from './agent-providers';
 export type { ProviderInstallStatusResponse, ProviderInstallResponse } from './agent-providers';
+export { ArtifactsClient } from './artifacts';
 export { CanvasesClient } from './canvases';
 export { DbBrowserClient } from './db-browser';
 export { DecisionsClient } from './decisions';

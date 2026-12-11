@@ -20,7 +20,7 @@ describe('canvas persistence kernel', () => {
     let store: CanvasStore;
     let logs: Array<Record<string, unknown>>;
 
-    const canvasDir = (canvasId: string): string => path.join(dataDir, 'repos', WS, 'canvases', canvasId);
+    const canvasDir = (canvasId: string): string => path.join(dataDir, 'repos', WS, 'artifacts', canvasId);
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-canvas-kernel-'));

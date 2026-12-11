@@ -31,6 +31,16 @@ import {
 
 const VERSION_FILE_PATTERN = /^(\d+)\.json$/;
 
+/**
+ * Newest first by wall-clock timestamp, with the monotonic seq breaking ties
+ * when writes share a millisecond so the most recently touched canvas is
+ * always first.
+ */
+export function compareNewestFirst(a: CanvasDescriptor, b: CanvasDescriptor): number {
+    if (a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? 1 : -1;
+    return (b.seq ?? 0) - (a.seq ?? 0);
+}
+
 export class CanvasRecordRepository {
     constructor(private readonly layout: CanvasLayout) {}
 
@@ -77,16 +87,7 @@ export class CanvasRecordRepository {
             descriptors.push(descriptor);
         }
 
-        // Newest first by wall-clock timestamp, with the monotonic seq breaking
-        // ties when writes share a millisecond so the most recently touched
-        // canvas is always first.
-        descriptors.sort((a, b) => {
-            if (a.updatedAt !== b.updatedAt) {
-                return a.updatedAt < b.updatedAt ? 1 : -1;
-            }
-            return (b.seq ?? 0) - (a.seq ?? 0);
-        });
-        return descriptors;
+        return descriptors.sort(compareNewestFirst);
     }
 
     /**
