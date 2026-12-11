@@ -53,6 +53,7 @@ import { parseScriptOutput, describeScriptExit } from './scriptOutputParser';
 import { getProviderAvatarClasses, getProviderLabel, type ChatProvider } from '../ProviderBadge';
 import { REWIND_EARLIER_SEGMENT_TOOLTIP, REWIND_NO_ANCHOR_TOOLTIP, resolveRewindCapability } from '../hooks/rewindCapability';
 import { AskUserHistoryCard, hasAskUserHistory } from '../AskUserHistoryCard';
+import { TaskCompleteMessage, getInlineTaskCompleteSummary } from './tool-calls/TaskCompleteBody';
 import { CLIENT_PASTE_THRESHOLD, getPastePreviewLines } from '../hooks/useTextPaste';
 import {
     parseAttachedSessionContextBlocks,
@@ -1709,6 +1710,12 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
 
         if (hasAskUserHistory(toolCall)) {
             return <AskUserHistoryCard key={toolId} toolCall={toolCall} />;
+        }
+
+        // A finished task_complete is the agent's answer: show it as reply text.
+        const taskCompleteSummary = getInlineTaskCompleteSummary(toolCall);
+        if (taskCompleteSummary) {
+            return <TaskCompleteMessage key={toolId} summary={taskCompleteSummary} />;
         }
 
         const childChunks = assistantRender!.chunksByParent.get(toolId) ?? [];
