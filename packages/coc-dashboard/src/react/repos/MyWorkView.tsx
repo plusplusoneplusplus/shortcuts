@@ -32,7 +32,7 @@ const MY_WORK_TABS: VirtualWorkspaceHeaderConfig['tabs'] = [
     { key: 'notes', label: 'Notes', shortcut: 'Alt+N' },
     { key: 'activity', label: 'Activity', shortcut: 'Alt+A' },
     { key: 'git', label: 'Git', shortcut: 'Alt+G' },
-    { key: 'schedules', label: 'Schedules', shortcut: 'Alt+S' },
+    { key: 'schedules', label: 'Automations', shortcut: 'Alt+S' },
     { key: 'settings', label: 'Settings', shortcut: 'Alt+C' },
 ];
 

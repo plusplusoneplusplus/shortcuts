@@ -234,7 +234,7 @@ export function ScheduleListPanel({
         <div className="flex flex-col h-full min-h-0 bg-white dark:bg-[#1e1e1e]">
             {/* ── Sidebar head ─────────────────────────────────────────── */}
             <div className="flex items-center gap-2 px-3 py-2.5 border-b border-[#eaeef2] dark:border-[#3c3c3c]">
-                <h2 className="text-sm font-semibold text-[#1f2328] dark:text-[#cccccc]">Schedules</h2>
+                <h2 className="text-sm font-semibold text-[#1f2328] dark:text-[#cccccc]">Automations</h2>
                 <span className="flex-1" />
                 {onRefresh && (
                     <Button

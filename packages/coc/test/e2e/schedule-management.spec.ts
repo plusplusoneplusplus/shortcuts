@@ -314,7 +314,7 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
         await expect(page.locator('[data-testid="schedule-detail"]')).toBeVisible();
 
         // Updated cron is displayed in the schedule info section
-        await expect(page.locator('[data-testid="schedule-info"]')).toContainText('0 9 * * 1', { timeout: 8_000 });
+        await expect(page.locator('[data-testid="trigger-timer"]')).toContainText('0 9 * * 1', { timeout: 8_000 });
     });
 
     test('UI: cancel edit returns to detail view without changes', async ({ page, serverUrl }) => {
@@ -338,7 +338,7 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
         // Detail view should return with the original cron intact
         await expect(page.getByText('Edit Schedule')).not.toBeVisible({ timeout: 5_000 });
         await expect(page.locator('[data-testid="schedule-detail"]')).toBeVisible();
-        await expect(page.locator('[data-testid="schedule-info"]')).toContainText('5 4 * * *');
+        await expect(page.locator('[data-testid="trigger-timer"]')).toContainText('5 4 * * *');
     });
 
     // =========================================================================
