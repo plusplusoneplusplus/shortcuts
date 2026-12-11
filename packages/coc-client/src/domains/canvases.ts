@@ -85,6 +85,20 @@ export class CanvasesClient {
     );
   }
 
+  /**
+   * Runs a Copilot extension's `/name args` slash command in the chat, as the Copilot app does.
+   * `handled` is false when no extension of the chat registers the command; send it as a message then.
+   */
+  async runCopilotExtensionCommand(
+    workspaceId: string,
+    request: { processId: string; name: string; args?: string },
+  ): Promise<{ handled: boolean }> {
+    return this.transport.request<{ handled: boolean }>(
+      `/workspaces/${encodePathSegment(workspaceId)}/canvas-extensions/commands/run`,
+      { method: 'POST', body: request },
+    );
+  }
+
   async save(workspaceId: string, canvasId: string, request: SaveCanvasRequest): Promise<Canvas> {
     const response = await this.transport.request<CanvasResponse>(
       canvasesPath(workspaceId, `/${encodePathSegment(canvasId)}`),

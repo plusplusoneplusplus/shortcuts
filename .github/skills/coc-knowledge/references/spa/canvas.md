@@ -236,6 +236,29 @@ messages match by stored content), returning `{ response, aborted?, completionEv
 `responseSchema` is not enforced. Only the first of parallel tool starts is listed in
 `toolRequests`.
 
+### joinSession tools, commands and hooks
+
+The host records the `tools` (with handlers), `commands` and `hooks` flag an extension sends in
+`session.resume`. When canvas extensions are on, building a turn context that includes the
+fixed canvas extension tools starts the conversation's extensions, as the CLI starts them
+with a session (`registry.sessionRegistrations`, waiting at most 15 s per extension; slower
+ones keep starting and join a later turn). `llm-tools/extension-session-tools.ts` turns their
+tools into that turn's LLM tools for every provider; a name another tool already uses is
+skipped and logged, never overridden. Calls follow the CLI protocol: the host publishes
+`external_tool.requested`, the extension answers `session.tools.handlePendingToolCall`, then
+`external_tool.completed`; turn cancellation aborts the call and the deadline is five minutes.
+Tool and command calls run outside the per-extension operation queue (`useHost`) while
+holding the runtime against idle expiry.
+
+A composer message that is exactly `/name args`, claimed by no meta-command or skill, goes to
+`POST /api/workspaces/:ws/canvas-extensions/commands/run`; the owning extension runs it
+(`command.execute` → `session.commands.handlePendingCommand` → `command.completed`) and the
+text never reaches the model. `{ handled: false }` (or a 404 from an older server) sends it
+as a normal message. Hooks are observational: the event bridge invokes `hooks.invoke` for
+`sessionStart` (after resume), `userPromptSubmitted`, `preToolUse`, `postToolUse`/
+`postToolUseFailure` and `agentStop`, but hook outputs cannot change CoC's prompt or tool
+decisions.
+
 `session-rpc.ts` (`SESSION_RPC_METHODS`) answers the read-only `session.*` methods public
 extensions call, from the conversation record and the registry: `model.getCurrent`/`list`
 (the conversation's model only), `metadata.snapshot`/`isProcessing`, `usage.getMetrics`

@@ -158,6 +158,37 @@ export class CanvasExtensionHostRegistry {
     }
 
     /** Called synchronously on store events, revoking queued and starting work immediately. */
+    /**
+     * Start the owner's extensions, as the Copilot CLI does for a session, and return the
+     * `joinSession` tools and commands they register. A runtime that fails to start is skipped.
+     */
+    async sessionRegistrations(owner: CanvasExtensionOwner, extensions: readonly DiscoveredCanvasExtension[], waitMs = 15_000) {
+        await this.assertOwner(owner);
+        // A slow extension keeps starting in the background; its tools join a later turn, as
+        // they join the CLI's session once loaded.
+        const started = await Promise.all(extensions.map(extension => {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const late = new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), waitMs); });
+            const registration = this.run(owner, extension, async host => ({
+                extension, tools: structuredClone(host.tools), commands: structuredClone(host.commands),
+            })).catch(error => {
+                this.options.log(`Canvas extension ${extension.extensionKey} did not start: ${error instanceof Error ? error.message : error}`);
+                return undefined;
+            });
+            return Promise.race([registration, late]).finally(() => clearTimeout(timer));
+        }));
+        return started.filter(item => item !== undefined);
+    }
+
+    callTool(owner: CanvasExtensionOwner, extension: DiscoveredCanvasExtension,
+        request: { name: string; arguments: Record<string, unknown>; toolCallId: string }, signal?: AbortSignal) {
+        return this.useHost(owner, extension, host => host.callTool(request, signal));
+    }
+
+    runCommand(owner: CanvasExtensionOwner, extension: DiscoveredCanvasExtension, name: string, args: string, signal?: AbortSignal) {
+        return this.useHost(owner, extension, host => host.runCommand(name, args, signal));
+    }
+
     stopConversation(owner: CanvasExtensionOwner, deleted = false): Promise<void> {
         const key = JSON.stringify([owner.workspaceId, owner.processId]);
         this.ownerEpochs.set(key, (this.ownerEpochs.get(key) ?? 0) + 1);
@@ -301,16 +332,33 @@ export class CanvasExtensionHostRegistry {
             this.assertActive(current);
             return value;
         });
-        current.tail = result.then(() => {}, () => {}).finally(() => {
-            current.pending--;
-            if (!current.retired && current.pending === 0 && current.instances.size === 0) {
-                current.timer = setTimeout(() => {
-                    void this.retire(current).catch(error => this.options.log(`Canvas idle cleanup failed: ${error}`));
-                }, this.idleTtlMs);
-                current.timer.unref?.();
-            }
-        });
+        current.tail = result.then(() => {}, () => {}).finally(() => this.release(current));
         return result;
+    }
+
+    private release(entry: Entry): void {
+        entry.pending--;
+        if (!entry.retired && entry.pending === 0 && entry.instances.size === 0) {
+            entry.timer = setTimeout(() => {
+                void this.retire(entry).catch(error => this.options.log(`Canvas idle cleanup failed: ${error}`));
+            }, this.idleTtlMs);
+            entry.timer.unref?.();
+        }
+    }
+
+    /** Use a started runtime outside the operation queue, so tool calls and commands run concurrently. */
+    private async useHost<T>(owner: CanvasExtensionOwner, extension: DiscoveredCanvasExtension,
+        action: (host: CanvasExtensionHost) => Promise<T>): Promise<T> {
+        const { host, entry } = await this.run(owner, extension, async (host, entry) => {
+            entry.pending++;
+            clearTimeout(entry.timer);
+            return { host, entry };
+        });
+        try {
+            return await action(host);
+        } finally {
+            this.release(entry);
+        }
     }
 
     private async ensureHost(entry: Entry): Promise<CanvasExtensionHost> {
