@@ -2842,29 +2842,30 @@
 /* Phones: `.markdown-body` breaks words anywhere, which let auto table layout
    squeeze a column down to a letter per line. Keep words whole in chat table
    cells (long code spans, links and file paths still break), and let a table wider than
-   the message scroll sideways inside itself instead of overflowing. */
+   the message scroll sideways inside itself instead of overflowing.
+   Interactive tables (.md-table) have their own wrap toggle and scroller. */
 @media (max-width: 767px) {
-    .chat-message-content .markdown-body table {
+    .chat-message-content .markdown-body table:not(.md-table) {
         display: block;
         max-width: 100%;
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
     }
 
-    .chat-message-content .markdown-body th,
-    .chat-message-content .markdown-body td {
+    .chat-message-content .markdown-body table:not(.md-table) th,
+    .chat-message-content .markdown-body table:not(.md-table) td {
         overflow-wrap: break-word;
         word-break: normal;
         min-width: 4.5em;
     }
 
-    .chat-message-content .markdown-body th {
+    .chat-message-content .markdown-body table:not(.md-table) th {
         overflow-wrap: normal;
     }
 
-    .chat-message-content .markdown-body td code,
-    .chat-message-content .markdown-body td a,
-    .chat-message-content .markdown-body td .file-path-link {
+    .chat-message-content .markdown-body table:not(.md-table) td code,
+    .chat-message-content .markdown-body table:not(.md-table) td a,
+    .chat-message-content .markdown-body table:not(.md-table) td .file-path-link {
         overflow-wrap: anywhere;
         word-break: break-word;
     }
