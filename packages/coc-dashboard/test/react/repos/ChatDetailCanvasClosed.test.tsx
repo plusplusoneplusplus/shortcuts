@@ -103,7 +103,6 @@ vi.mock('../../../src/react/utils/config', async (importOriginal) => ({
     isRalphEnabled: () => true,
     isRalphMultiAgentGrillEnabled: () => false,
     isCronEnabled: () => false,
-    isForEachEnabled: () => false,
     isSentinelEnabled: () => false,
     getDefaultProvider: () => 'copilot' as const,
     getActiveProvider: () => 'copilot' as const,

@@ -338,43 +338,6 @@ describe('Process History REST API', () => {
         expect(item.workspaceId).toBe(wsId);
     });
 
-    it('returns persisted For Each child metadata in ProcessHistoryItem shape', async () => {
-        await addProcess('p-for-each-child', {
-            status: 'completed',
-            title: 'For Each child',
-            type: 'chat',
-            endTime: '2024-06-01T10:05:00Z',
-            metadata: {
-                mode: 'ask',
-                forEach: {
-                    kind: 'child',
-                    workspaceId: wsId,
-                    runId: 'for-each-run-1',
-                    itemId: 'item-2',
-                    childMode: 'ask',
-                },
-            },
-        });
-
-        const res = await getJSON(historyUrl());
-        const body = JSON.parse(res.body);
-        const item = body.history.find((h: any) => h.id === 'p-for-each-child');
-
-        expect(item).toMatchObject({
-            id: 'p-for-each-child',
-            type: 'chat',
-            mode: 'ask',
-            workspaceId: wsId,
-            forEach: {
-                kind: 'child',
-                workspaceId: wsId,
-                runId: 'for-each-run-1',
-                itemId: 'item-2',
-                childMode: 'ask',
-            },
-        });
-    });
-
     it('handles URL-encoded workspace ID', async () => {
         const wsSpecial = 'ws/special chars';
         await store.registerWorkspace({ id: wsSpecial, name: 'Special', rootPath: '/tmp/special' });

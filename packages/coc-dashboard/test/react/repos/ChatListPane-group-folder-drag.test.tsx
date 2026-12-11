@@ -211,29 +211,6 @@ async function renderPane(props: Record<string, any> = {}) {
     return utils!;
 }
 
-/** The one for-each run this suite renders, seeded from a run summary. */
-const FOR_EACH_RUN_ID = 'fe-run-1';
-function makeForEachRunSummary(): any {
-    return {
-        runId: FOR_EACH_RUN_ID,
-        workspaceId: 'ws-test',
-        status: 'completed',
-        originalRequest: 'Split the migration',
-        childMode: 'ask',
-        createdAt: new Date(NOW - 7000).toISOString(),
-        updatedAt: new Date(NOW - 7000).toISOString(),
-        itemCount: 1,
-        itemStatusCounts: { pending: 0, running: 0, completed: 1, failed: 0, skipped: 0 },
-    };
-}
-
-function makeForEachChild(): any {
-    return {
-        ...makeStandaloneChat(`fe-child-${FOR_EACH_RUN_ID}`, 'For Each child'),
-        forEach: { kind: 'child', workspaceId: 'ws-test', runId: FOR_EACH_RUN_ID, itemId: 'item-1' },
-    };
-}
-
 /** A DataTransfer stand-in shared across dragstart → dragover → drop. */
 function makeDataTransfer(): any {
     const store = new Map<string, string>();
@@ -268,27 +245,7 @@ describe('ChatListPane — drag a chat group onto a folder (AC-04)', () => {
         mockGroupFolders = {};
         listChatFolders.mockResolvedValue({ folders: FOLDERS });
         setGroupFolder.mockResolvedValue({ group: null } as any);
-        applyRuntimeConfigPatch({ chatFoldersEnabled: true, ralphEnabled: true, forEachEnabled: true });
-    });
-
-    it('files a for-each run with one group PATCH when dropped on a folder', async () => {
-        await renderPane({
-            history: [makeForEachChild()],
-            forEachRuns: [makeForEachRunSummary()],
-        });
-
-        await dragRowOntoFolder('for-each-run-body');
-
-        expect(setGroupFolder).toHaveBeenCalledTimes(1);
-        expect(setGroupFolder).toHaveBeenCalledWith('ws-test', 'for-each-run', FOR_EACH_RUN_ID, 'folder-auth');
-        // The children are never written — that is what makes AC-05 work.
-        expect(setProcessFolderBatch).not.toHaveBeenCalled();
-        expect(setProcessFolder).not.toHaveBeenCalled();
-
-        // …and the row moved optimistically, counting as ONE member.
-        expect(screen.getByTestId('chat-folder-count').textContent).toBe('1');
-        const children = screen.getByTestId('chat-folder-children');
-        expect(children.querySelectorAll('[data-testid="for-each-run-row"]')).toHaveLength(1);
+        applyRuntimeConfigPatch({ chatFoldersEnabled: true, ralphEnabled: true });
     });
 
     it('writes the group flavour alongside the session-context payload on a ralph row', async () => {

@@ -8,22 +8,20 @@
  */
 
 import { getTaskGroupIdForType } from './task-group-grouping';
-import { getForEachRunId } from './for-each-run-grouping';
-import { getMapReduceRunId } from './map-reduce-run-grouping';
 import { getRalphSessionId } from './ralph-session-grouping';
 
 export interface TaskGroupDescriptor {
-    /** Registry group type ('for-each', 'map-reduce', 'ralph', 'dream', ...). */
+    /** Registry group type ('ralph', 'dream', ...). */
     type: string;
-    /** History-entry discriminator / DOM test-id prefix (e.g. 'for-each-run'). */
+    /** History-entry discriminator / DOM test-id prefix (e.g. 'ralph-session'). */
     entryKind: string;
     /** Workspace group-pin type. Legacy names are kept so persisted pins stay valid. */
     pinType: string;
-    /** Display label for parent rows (e.g. 'For Each'). */
+    /** Display label for parent rows (e.g. 'Ralph'). */
     label: string;
-    /** Compact mono badge text (e.g. 'FE'). */
+    /** Compact mono badge text (e.g. 'RALPH'). */
     badge: string;
-    /** Tailwind accent family used for badges/summaries ('sky', 'indigo', 'purple'). */
+    /** Tailwind accent family used for badges/summaries ('purple', 'violet'). */
     accent: string;
     /**
      * Whether this type renders as a collapsed parent group in the chat list.
@@ -35,26 +33,6 @@ export interface TaskGroupDescriptor {
 }
 
 export const TASK_GROUP_DESCRIPTORS: Record<string, TaskGroupDescriptor> = {
-    'for-each': {
-        type: 'for-each',
-        entryKind: 'for-each-run',
-        pinType: 'for-each-run',
-        label: 'For Each',
-        badge: 'FE',
-        accent: 'sky',
-        groupable: true,
-        matchesTask: task => getForEachRunId(task),
-    },
-    'map-reduce': {
-        type: 'map-reduce',
-        entryKind: 'map-reduce-run',
-        pinType: 'map-reduce-run',
-        label: 'Map Reduce',
-        badge: 'MR',
-        accent: 'indigo',
-        groupable: true,
-        matchesTask: task => getMapReduceRunId(task),
-    },
     ralph: {
         type: 'ralph',
         entryKind: 'ralph-session',

@@ -51,7 +51,7 @@ afterEach(() => {
 
 describe('scoped rail job previews', () => {
     it.each(['running', 'queued'] as const)('renders separate current-mode pills in %s rows, with wrapping metadata', status => {
-        const modes = ['ask', 'autopilot', 'ralph', 'sentinel', 'for-each', 'map-reduce'];
+        const modes = ['ask', 'autopilot', 'ralph', 'sentinel'];
         render(panel({ ...preview, [status]: modes.map(mode => ({
             id: mode, type: 'chat', displayName: `Job ${mode}`, executionMode: mode, payload: { mode: 'ask' },
         })) }));
@@ -59,16 +59,16 @@ describe('scoped rail job previews', () => {
         tick(200);
         const dialog = within(screen.getByRole('dialog'));
         expect(dialog.getAllByTestId('rail-job-mode').map(pill => pill.textContent?.trim()))
-            .toEqual(['Ask', 'Autopilot', 'Ralph', 'Sentinel', 'For Each', 'Map Reduce']);
+            .toEqual(['Ask', 'Autopilot', 'Ralph', 'Sentinel']);
         for (const pill of dialog.getAllByTestId('rail-job-mode')) {
             expect(pill).toHaveClass('shrink-0', 'whitespace-nowrap', '!rounded-full');
             expect(pill.parentElement).toHaveClass('flex-wrap');
             expect(pill.getAttribute('title')).toMatch(/ mode$/);
             expect(pill.className).toContain('dark:text-');
         }
-        expect(dialog.getAllByText(status === 'running' ? 'Thinking' : 'Queued')).toHaveLength(6);
+        expect(dialog.getAllByText(status === 'running' ? 'Thinking' : 'Queued')).toHaveLength(4);
         expect(dialog.queryByText('ask')).toBeNull();
-        expect(dialog.getAllByText('Chat')).toHaveLength(6);
+        expect(dialog.getAllByText('Chat')).toHaveLength(4);
     });
 
     it('recognizes existing Ralph context and normalizes legacy Plan without guessing missing modes', () => {

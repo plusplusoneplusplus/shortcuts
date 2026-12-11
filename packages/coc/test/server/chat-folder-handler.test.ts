@@ -196,7 +196,7 @@ describe('Chat Folder REST API', () => {
         it('never returns run-style groups, and folders never leak into them', async () => {
             await createFolder('Auth rewrite');
             const stamp = '2026-08-26T00:00:00.000Z';
-            for (const type of ['for-each', 'map-reduce', 'ralph', 'dream']) {
+            for (const type of ['ralph', 'dream']) {
                 groups.upsertGroup({
                     groupId: `run-${type}`, workspaceId: wsId, type,
                     status: 'running', createdAt: stamp, updatedAt: stamp,
@@ -205,7 +205,7 @@ describe('Chat Folder REST API', () => {
 
             const folders = await listFolders();
             expect(folders.map(f => f.name)).toEqual(['Auth rewrite']);
-            expect(groups.listGroups(wsId, { type: 'for-each' }).map(g => g.groupId)).toEqual(['run-for-each']);
+            expect(groups.listGroups(wsId, { type: 'ralph' }).map(g => g.groupId)).toEqual(['run-ralph']);
         });
 
         it('rejects an empty name, an over-long name, and an unknown color', async () => {
@@ -256,7 +256,7 @@ describe('Chat Folder REST API', () => {
         it('404s on an unknown folder, an unknown workspace, and a non-folder group', async () => {
             const stamp = '2026-08-26T00:00:00.000Z';
             groups.upsertGroup({
-                groupId: 'run-1', workspaceId: wsId, type: 'for-each',
+                groupId: 'run-1', workspaceId: wsId, type: 'ralph',
                 status: 'running', createdAt: stamp, updatedAt: stamp,
             });
             expect((await patchJSON(`${baseUrl}/api/workspaces/${wsId}/chat-folders/nope`, { name: 'x' })).status).toBe(404);

@@ -70,28 +70,6 @@ editable direct-goal review dialog that posts to `/api/ralph-launch` without att
 Review-chat composers use the same grilling path but omit the split action so every send
 stays bound to the review target.
 
-`For Each` (`forEach.enabled`, internal value `for-each`) and `Map Reduce`
-(`mapReduce.enabled`, `map-reduce`) appear in the Workflow submenu for initial chat only —
-never in follow-up composers. Submitting either creates a normal persisted Ask-mode
-**generation chat**, selects it in Activity detail, and stores
-`payload.context.forEach.kind='generation'` or `payload.context.mapReduce.kind='generation'`
-metadata carrying workspace, generation ID, child mode, original request, status, latest
-valid structured plan, latest invalid-plan error, and eventual run linkage. Generation chats
-use the normal provider/model/reasoning, slash-skill, prompt-history, session-context, and
-attachment paths; follow-ups stay locked to the plan-generation system context through
-persisted metadata.
-
-`ChatDetail` passes `ForEachPlanReviewCard` / `MapReducePlanReviewCard` into
-`ConversationArea` as post-conversation content, so review cards stay inside the
-`activity-chat-conversation` scroll region above the composer. Each renders the persisted
-latest valid plan, falls back to transcript scanning for newer assistant turns, keeps the
-previous valid plan when a refinement emits invalid JSON (showing the error inline), offers
-a structured editor plus Advanced JSON fallback, and approves through
-`client.forEach.create/updatePlan/approve` or the `mapReduce` equivalents — never calling
-child start/continue endpoints. Map Reduce adds editable `maxParallel` and
-`reduceInstructions`. Run panes, group rows, and approval navigation live in
-[chat.md](chat.md).
-
 `Sentinel` (`sentinel.enabled`, internal value `sentinel`) is a workflow-category mode
 available only from New Chat. The central mode registry supplies its shield icon and teal
 accent. Server normalization recognizes it as a chat mode and maps its base instruction
@@ -308,8 +286,8 @@ spacer.
 ### Attachments
 
 File and image attachments flow through the shared `useFileAttachments` hook before the
-new-chat, follow-up, note-chat, queue, task-generation, review-chat, For Each, and Map
-Reduce send paths serialize them. Browser-supported raster images at or above 64 KiB (`png`,
+new-chat, follow-up, note-chat, queue, task-generation, and review-chat send paths
+serialize them. Browser-supported raster images at or above 64 KiB (`png`,
 `jpg`/`jpeg`, `webp`) are canvas-downscaled to at most 1600px on the long edge and
 re-encoded as JPEG **only when that reduces the payload**, before the wire
 `AttachmentPayload` / `images` data URLs reach the server. Smaller, unsupported, and failed
@@ -569,13 +547,12 @@ attribution is covered in [chat-conversation.md](chat-conversation.md).
 dots, accent colors, categories, surfaces, and feature flags for every chat and workflow
 mode. `ModePillSelector` derives Ask and Autopilot from it, and both composers derive
 visible options through the registry-backed visibility helper: Ralph appends where its flag
-and eligibility rules allow; For Each and Map Reduce append in New Chat under their flags.
+and eligibility rules allow.
 In New Chat, `ModePillSelector` renders Ask, Autopilot, and an optional Workflow dropdown as
 one segmented pill, the composer card taking the selected workflow's accent. Prompt
 schedules expose Ask and Autopilot only. Loaded draft/task/schedule records with
 `mode='plan'` normalize to Ask, which has no pill, badge, tooltip, icon, or
-custom-instruction tab. Accents: Ask yellow, Autopilot green, Ralph purple, For Each sky
-blue, Map Reduce indigo.
+custom-instruction tab. Accents: Ask yellow, Autopilot green, Ralph purple.
 
 `EffortPillSelector` drives the per-turn `reasoningEffort` override (Low/Medium/High;
 `null` = no override, falling back to the persisted per-model effort then the SDK default).

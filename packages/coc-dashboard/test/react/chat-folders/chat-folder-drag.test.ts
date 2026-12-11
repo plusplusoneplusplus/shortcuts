@@ -255,8 +255,8 @@ describe('chat-folder-drag — group move payload (AC-04)', () => {
     });
 
     it('is minted for a group with no children yet', () => {
-        const payload = createChatFolderMoveDragPayload('ws-1', [], { type: 'for-each-run', groupId: 'run-1' });
-        expect(payload?.group).toEqual({ type: 'for-each-run', groupId: 'run-1' });
+        const payload = createChatFolderMoveDragPayload('ws-1', [], { type: 'spawned-tree', groupId: 'run-1' });
+        expect(payload?.group).toEqual({ type: 'spawned-tree', groupId: 'run-1' });
         expect(payload?.processIds).toEqual([]);
     });
 
@@ -266,9 +266,9 @@ describe('chat-folder-drag — group move payload (AC-04)', () => {
 
     it('drops a blank or half-filled group ref rather than minting an unresolvable key', () => {
         expect(createChatFolderMoveDragPayload('ws-1', ['proc-a'], { type: '', groupId: 'run-1' } as any)?.group).toBeUndefined();
-        expect(createChatFolderMoveDragPayload('ws-1', ['proc-a'], { type: 'for-each-run', groupId: '  ' })?.group).toBeUndefined();
+        expect(createChatFolderMoveDragPayload('ws-1', ['proc-a'], { type: 'spawned-tree', groupId: '  ' })?.group).toBeUndefined();
         // ...and with no ids left to fall back on, there is nothing to drag.
-        expect(createChatFolderMoveDragPayload('ws-1', [], { type: 'for-each-run', groupId: '' })).toBeNull();
+        expect(createChatFolderMoveDragPayload('ws-1', [], { type: 'spawned-tree', groupId: '' })).toBeNull();
     });
 
     it('refuses a payload whose group survived but whose workspace did not', () => {
@@ -306,7 +306,7 @@ describe('chat-folder-drag — resolveFolderDropMove (AC-04)', () => {
     });
 
     it('treats an unfiled group dropped on the unfiled region as a no-op', () => {
-        const payload = createChatFolderMoveDragPayload('ws-1', ['iter-1'], { type: 'for-each-run', groupId: 'run-new' })!;
+        const payload = createChatFolderMoveDragPayload('ws-1', ['iter-1'], { type: 'spawned-tree', groupId: 'run-new' })!;
         expect(resolveFolderDropMove(payload, chatFolders, null, groupFolders)).toBeNull();
     });
 

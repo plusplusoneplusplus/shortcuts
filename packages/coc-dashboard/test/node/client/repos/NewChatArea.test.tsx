@@ -26,8 +26,6 @@ let mockRepoPreferences: Record<string, unknown> = {};
 let mockModelOverride: string | null = null;
 let mockUseModelsProviders: Array<string | undefined> = [];
 let mockUseDefaultModelArgs: Array<[string | undefined, string, string | undefined]> = [];
-let mockForEachEnabled = false;
-let mockMapReduceEnabled = false;
 let mockSentinelEnabled = false;
 let mockRalphEnabled = false;
 let mockRalphMultiAgentGrillEnabled = false;
@@ -68,8 +66,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => mockRalphEnabled,
     isRalphMultiAgentGrillEnabled: () => mockRalphMultiAgentGrillEnabled,
-    isForEachEnabled: () => mockForEachEnabled,
-    isMapReduceEnabled: () => mockMapReduceEnabled,
     isSentinelEnabled: () => mockSentinelEnabled,
     isCronEnabled: () => false,
     isCanvasEnabled: () => false,
@@ -176,30 +172,6 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
             featureFlag: 'ralph',
         },
         {
-            mode: 'for-each',
-            icon: '🔁',
-            label: 'For Each',
-            tooltip: 'For Each — generate a reviewed item plan, then run each item separately',
-            dotClass: 'bg-sky-500',
-            border: 'border-sky-500',
-            ring: 'ring-sky-500',
-            text: 'text-sky-600',
-            category: 'workflow',
-            featureFlag: 'for-each',
-        },
-        {
-            mode: 'map-reduce',
-            icon: '🧩',
-            label: 'Map Reduce',
-            tooltip: 'Map Reduce — fan out parallel map work, then aggregate with one reduce step',
-            dotClass: 'bg-indigo-500',
-            border: 'border-indigo-500',
-            ring: 'ring-indigo-500',
-            text: 'text-indigo-600',
-            category: 'workflow',
-            featureFlag: 'map-reduce',
-        },
-        {
             mode: 'sentinel',
             icon: '🛡️',
             label: 'Sentinel',
@@ -217,8 +189,6 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
         if (category === 'workflow') {
             const modes = [];
             if (featureFlags?.ralph) modes.push('ralph');
-            if (featureFlags?.['for-each']) modes.push('for-each');
-            if (featureFlags?.['map-reduce']) modes.push('map-reduce');
             if (featureFlags?.sentinel) modes.push('sentinel');
             return modes;
         }
@@ -229,8 +199,6 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
         ask: { border: 'border-yellow-500', ring: 'ring-yellow-500' },
         plan: { border: 'border-blue-500', ring: 'ring-blue-500' },
         ralph: { border: 'border-purple-500', ring: 'ring-purple-500' },
-        'for-each': { border: 'border-sky-500', ring: 'ring-sky-500' },
-        'map-reduce': { border: 'border-indigo-500', ring: 'ring-indigo-500' },
         sentinel: { border: 'border-teal-500', ring: 'ring-teal-500' },
     },
     MODE_ICONS: {
@@ -238,8 +206,6 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
         plan: '📋',
         autopilot: '🤖',
         ralph: '🔄',
-        'for-each': '🔁',
-        'map-reduce': '🧩',
         sentinel: '🛡️',
     },
     MODE_LABELS: {
@@ -247,8 +213,6 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
         plan: '📋 Plan',
         autopilot: '🤖 Autopilot',
         ralph: '🔄 Ralph',
-        'for-each': '🔁 For Each',
-        'map-reduce': '🧩 Map Reduce',
         sentinel: '🛡️ Sentinel',
     },
     MODE_TOOLTIPS: {
@@ -256,12 +220,10 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
         plan: 'Plan — create a step-by-step plan',
         autopilot: 'Autopilot — execute changes automatically',
         ralph: 'Ralph — iterative AI coding loop with guided goal setting',
-        'for-each': 'For Each — generate a reviewed item plan, then run each item separately',
-        'map-reduce': 'Map Reduce — fan out parallel map work, then aggregate with one reduce step',
         sentinel: 'Sentinel — monitor recent chats and draft follow-ups',
     },
     cycleMode: (current: string) => {
-        const next: Record<string, string> = { autopilot: 'ask', ask: 'autopilot', plan: 'autopilot', 'for-each': 'ask', 'map-reduce': 'ask' };
+        const next: Record<string, string> = { autopilot: 'ask', ask: 'autopilot', plan: 'autopilot' };
         return next[current];
     },
     normalizeChatMode: (mode: string) => mode === 'plan' ? 'ask' : mode,
@@ -385,7 +347,6 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
         mockModelOverride = null;
         mockUseModelsProviders = [];
         mockUseDefaultModelArgs = [];
-        mockForEachEnabled = false;
         mockSessionContextAttachmentsEnabled = false;
         mockRalphEnabled = false;
         mockSentinelEnabled = false;
@@ -691,157 +652,6 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
         expect(body.payload.model).toBe('shared-model');
     });
 
-    it('creates and selects a persisted For Each generation chat when enabled', async () => {
-        mockForEachEnabled = true;
-        mockEnqueueTask.mockResolvedValueOnce({ task: { id: 'for-each-generation-task' } });
-
-        render(<NewChatArea workspaceId="ws-1" />);
-        fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
-        fireEvent.click(screen.getByTestId('workflow-mode-option-for-each'));
-        typeInInput('Split this work into items');
-        await clickSend();
-
-        await waitFor(() => {
-            expect(mockEnqueueTask).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    type: 'chat',
-                    priority: 'normal',
-                    payload: expect.objectContaining({
-                        kind: 'chat',
-                        mode: 'ask',
-                        prompt: 'Split this work into items',
-                        workspaceId: 'ws-1',
-                        provider: 'copilot',
-                        context: expect.objectContaining({
-                            forEach: expect.objectContaining({
-                                kind: 'generation',
-                                workspaceId: 'ws-1',
-                                childMode: 'ask',
-                                originalRequest: 'Split this work into items',
-                                status: 'draft',
-                            }),
-                        }),
-                    }),
-                }),
-            );
-        });
-        const forEachContext = mockEnqueueTask.mock.calls[0][0].payload.context.forEach;
-        expect(forEachContext.generationId).toMatch(/^for-each-gen-\d+-[a-z0-9]+$/);
-        expect(mockQueueDispatch).toHaveBeenCalledWith({
-            type: 'SELECT_QUEUE_TASK',
-            id: 'queue_for-each-generation-task',
-            repoId: 'ws-1',
-        });
-    });
-
-    it('does not expose the For Each mode while the feature flag is disabled', () => {
-        mockForEachEnabled = false;
-
-        render(<NewChatArea workspaceId="ws-1" />);
-
-        expect(screen.queryByTestId('mode-pill-for-each')).toBeNull();
-        expect(screen.queryByTestId('workflow-mode-trigger')).toBeNull();
-    });
-
-    it('uses the normal chat payload capabilities for For Each generation', async () => {
-        mockForEachEnabled = true;
-        mockSessionContextAttachmentsEnabled = true;
-        mockDefaultProvider = 'codex';
-        mockConfiguredDefaultProvider = 'codex';
-        mockModelOverride = 'shared-model';
-        mockAgentProviders = [
-            { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
-            { id: 'codex', label: 'Codex', enabled: true, available: true },
-            { id: 'claude', label: 'Claude', enabled: false, available: false },
-        ];
-        mockAttachments = [
-            {
-                id: 'att-1',
-                name: 'notes.md',
-                mimeType: 'text/markdown',
-                size: 12,
-                dataUrl: 'data:text/markdown;base64,Tm90ZXM=',
-                category: 'document',
-            },
-        ];
-        mockAttachmentPayload = [
-            {
-                name: 'notes.md',
-                mimeType: 'text/markdown',
-                size: 12,
-                dataUrl: 'data:text/markdown;base64,Tm90ZXM=',
-            },
-        ];
-        mockParseAndExtract.mockImplementation((text: string) => ({
-            skills: ['safety'],
-            prompt: text.replace(/^\/safety\s*/, ''),
-        }));
-        mockEnqueueTask.mockResolvedValueOnce({ task: { id: 'for-each-generation-task' } });
-
-        render(<NewChatArea workspaceId="ws-1" />);
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Codex'));
-
-        fireEvent.drop(screen.getByTestId('chat-input-stack'), {
-            dataTransfer: {
-                types: [SESSION_CONTEXT_DRAG_MIME],
-                dropEffect: 'copy',
-                getData: (type: string) => type === SESSION_CONTEXT_DRAG_MIME
-                    ? JSON.stringify({
-                        kind: SESSION_CONTEXT_DRAG_KIND,
-                        version: 1,
-                        sourceWorkspaceId: 'ws-1',
-                        sourceProcessId: 'queue_source-1',
-                        title: 'Source chat',
-                        status: 'completed',
-                        lastActivityAt: '2026-01-01T00:00:00.000Z',
-                    })
-                    : '',
-            },
-        });
-        await waitFor(() => expect(screen.getByTestId('attached-session-context-chip')).toBeTruthy());
-
-        fireEvent.click(screen.getByTestId('effort-pill-trigger-btn'));
-        fireEvent.click(screen.getByTestId('effort-pill-option-high'));
-        fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
-        fireEvent.click(screen.getByTestId('workflow-mode-option-for-each'));
-        typeInInput('/safety Split into safer tasks');
-        await clickSend();
-
-        await waitFor(() => expect(mockEnqueueTask).toHaveBeenCalledOnce());
-        const body = mockEnqueueTask.mock.calls[0][0];
-        expect(body.payload).toEqual(expect.objectContaining({
-            kind: 'chat',
-            mode: 'ask',
-            workspaceId: 'ws-1',
-            workingDirectory: '/repos/myrepo',
-            provider: 'codex',
-            model: 'shared-model',
-            reasoningEffort: 'high',
-            attachments: mockAttachmentPayload,
-        }));
-        expect(body.payload.prompt).toContain('<attached_session_context version="1">');
-        expect(body.payload.prompt).toContain('process_id="queue_source-1"');
-        expect(body.payload.prompt).toContain('Split into safer tasks');
-        expect(body.payload.prompt).not.toContain('/safety');
-        expect(body.payload.context).toEqual(expect.objectContaining({
-            skills: ['safety'],
-            forEach: expect.objectContaining({
-                kind: 'generation',
-                workspaceId: 'ws-1',
-                childMode: 'ask',
-                originalRequest: 'Split into safer tasks',
-                status: 'draft',
-            }),
-        }));
-        expect(body.payload.context.forEach.generationId).toMatch(/^for-each-gen-\d+-[a-z0-9]+$/);
-        expect(mockClearAttachments).toHaveBeenCalled();
-        expect(mockQueueDispatch).toHaveBeenCalledWith({
-            type: 'SELECT_QUEUE_TASK',
-            id: 'queue_for-each-generation-task',
-            repoId: 'ws-1',
-        });
-    });
-
     it('sends selected Ralph grill depth and per-agent tier setup for New Chat Ralph grilling', async () => {
         mockRalphEnabled = true;
         mockRalphMultiAgentGrillEnabled = true;
@@ -925,7 +735,6 @@ describe('NewChatArea – Effort Tier selector', () => {
         mockModelOverride = null;
         mockUseModelsProviders = [];
         mockUseDefaultModelArgs = [];
-        mockForEachEnabled = false;
         mockSessionContextAttachmentsEnabled = false;
         mockAttachments = [];
         mockAttachmentPayload = [];

@@ -26,10 +26,8 @@ export function useRepoGroupChatHierarchy(model: RepoGroupChatFeedModel | null, 
             const readRevision = pinRevision.current.get(pinKey);
             void Promise.allSettled([
                 client.processes.listGroupPins(source.workspaceId),
-                client.forEach.list(source.workspaceId),
-                client.mapReduce.list(source.workspaceId),
                 client.taskGroups.list(source.workspaceId),
-            ]).then(([pins, each, reduce, groups]) => {
+            ]).then(([pins, groups]) => {
                 if (disposed || generation.current !== ticket || current.current.scope !== scope
                     || !current.current.model?.sources.some(owner =>
                         owner.workspaceId === source.workspaceId && owner.available && !owner.stale)) return;
@@ -39,12 +37,10 @@ export function useRepoGroupChatHierarchy(model: RepoGroupChatFeedModel | null, 
                     return { scope, owners: { ...owners, [source.workspaceId]: {
                         pins: pins.status === 'fulfilled' && pinRevision.current.get(pinKey) === readRevision
                             ? pins.value.pins : previousOwner?.pins ?? [],
-                        forEach: each.status === 'fulfilled' ? each.value : previousOwner?.forEach ?? [],
-                        mapReduce: reduce.status === 'fulfilled' ? reduce.value : previousOwner?.mapReduce ?? [],
                         taskGroups: groups.status === 'fulfilled' ? groups.value : previousOwner?.taskGroups ?? [],
                     } } };
                 });
-                if ([pins, each, reduce, groups].some(result => result.status === 'rejected')) {
+                if ([pins, groups].some(result => result.status === 'rejected')) {
                     setError('Some owner run details could not be loaded.');
                 }
             });
@@ -65,7 +61,7 @@ export function useRepoGroupChatHierarchy(model: RepoGroupChatFeedModel | null, 
             source.workspaceId === ownerWorkspaceId && source.available && !source.stale)) return;
         setState(previous => {
             const owners = previous.scope === snapshot.scope ? previous.owners : {};
-            const owner = owners[ownerWorkspaceId] ?? { pins: [], forEach: [], mapReduce: [], taskGroups: [] };
+            const owner = owners[ownerWorkspaceId] ?? { pins: [], taskGroups: [] };
             const pins = owner.pins.filter(pin => pin.type !== type || pin.groupId !== groupId);
             if (result.pin) pins.push(result.pin);
             return { scope: snapshot.scope, owners: { ...owners, [ownerWorkspaceId]: { ...owner, pins } } };

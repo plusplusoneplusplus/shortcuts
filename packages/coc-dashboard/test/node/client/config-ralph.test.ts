@@ -8,7 +8,6 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 describe('isRalphEnabled', () => {
     let isRalphEnabled: () => boolean;
     let isRalphMultiAgentGrillEnabled: () => boolean;
-    let isForEachEnabled: () => boolean;
     let isSentinelEnabled: () => boolean;
 
     beforeEach(async () => {
@@ -16,7 +15,6 @@ describe('isRalphEnabled', () => {
         const mod = await import('../../../src/react/utils/config');
         isRalphEnabled = mod.isRalphEnabled;
         isRalphMultiAgentGrillEnabled = mod.isRalphMultiAgentGrillEnabled;
-        isForEachEnabled = mod.isForEachEnabled;
         isSentinelEnabled = mod.isSentinelEnabled;
     });
 
@@ -50,14 +48,6 @@ describe('isRalphEnabled', () => {
 
         (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', ralphMultiAgentGrillEnabled: true };
         expect(isRalphMultiAgentGrillEnabled()).toBe(true);
-    });
-
-    it('returns true only when forEachEnabled is true', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', forEachEnabled: false };
-        expect(isForEachEnabled()).toBe(false);
-
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', forEachEnabled: true };
-        expect(isForEachEnabled()).toBe(true);
     });
 
     it('returns true only when sentinelEnabled is true', () => {

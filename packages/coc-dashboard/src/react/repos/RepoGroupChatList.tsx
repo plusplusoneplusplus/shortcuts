@@ -228,8 +228,8 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
         const { pinned, rest } = partitionPinnedRows(model.history);
         const containers = groupRepoGroupChatRows([...model.running, ...model.queued, ...pinned, ...rest], false, foldersEnabled, hierarchy.owners);
         for (const container of containers) {
-            const runStatus = container.entry && 'run' in container.entry ? container.entry.run.status : container.summary?.status;
-            const key: SectionKey = container.rows.some(row => row.section === 'running') || runStatus === 'running' || runStatus === 'reducing' ? 'running'
+            const runStatus = container.summary?.status;
+            const key: SectionKey = container.rows.some(row => row.section === 'running') || runStatus === 'running' ? 'running'
                 : container.rows.some(row => row.section === 'queued') ? 'queued'
                 : container.groupPinnedAt || container.rows.some(row => row.item.pinnedAt && !row.item.archived) ? 'pinned' : 'history';
             const section = sections.find(section => section.key === key)!;
@@ -354,12 +354,8 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                                 const ownerKey = `${model?.serverKey}|${model?.groupId}|${ownerId}`;
                                 const source = model?.sources.find(source => source.workspaceId === ownerId);
                                 const canAct = !!source?.available && !source.stale && (model?.serverKey === 'local' || !!baseUrl);
-                                const runRoute = container.groupType === 'ralph-session' || container.groupType === 'ralph' ? 'ralph'
-                                    : container.groupType === 'for-each-run' || container.groupType === 'for-each' ? 'for-each'
-                                    : container.groupType === 'map-reduce-run' || container.groupType === 'map-reduce' ? 'map-reduce' : undefined;
-                                const pinType = container.groupType === 'ralph' ? 'ralph-session'
-                                    : container.groupType === 'for-each' ? 'for-each-run'
-                                    : container.groupType === 'map-reduce' ? 'map-reduce-run' : container.groupType;
+                                const runRoute = container.groupType === 'ralph-session' || container.groupType === 'ralph' ? 'ralph' : undefined;
+                                const pinType = container.groupType === 'ralph' ? 'ralph-session' : container.groupType;
                                 return <RepoGroupChatContainer key={container.key} container={container}
                                     expanded={expansion.expandedIds('parent').has(container.key)}
                                     onToggleExpanded={() => expansion.toggle('parent', container.key)}

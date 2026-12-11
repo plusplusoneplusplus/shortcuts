@@ -155,7 +155,7 @@ describe('RepoGroupChatList', () => {
                 hist('child', 'ws-a', {
                     lastActivityAt: Date.parse('2026-10-10T02:00:00Z'),
                     parentProcessId: 'parent', parentOwnerWorkspaceId: 'ws-a',
-                    taskGroup: { groupId: 'run', groupType: 'for-each' },
+                    taskGroup: { groupId: 'run', groupType: 'custom' },
                 }),
                 hist('old-pin', 'ws-b', {
                     lastActivityAt: '2026-10-09T00:00:00Z', pinnedAt: '2026-10-11T00:00:00Z',

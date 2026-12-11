@@ -44,7 +44,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => false,
-    isForEachEnabled: () => false,
     // Deliberately off: a file-path drop is a plain text edit and must not
     // depend on the session-context attachment flag.
     isSessionContextAttachmentsEnabled: () => false,

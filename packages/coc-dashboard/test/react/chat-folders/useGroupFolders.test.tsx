@@ -45,7 +45,7 @@ beforeEach(() => {
 describe('useGroupFolders', () => {
     it('seeds the map from a workspace-scoped group-folders fetch', async () => {
         listGroupFolders.mockResolvedValue({
-            groups: { 'ralph-session:s1': 'f1', 'for-each-run:r9': 'f2' },
+            groups: { 'ralph-session:s1': 'f1', 'spawned-tree:r9': 'f2' },
             assignments: [],
         } as any);
 
@@ -53,7 +53,7 @@ describe('useGroupFolders', () => {
 
         await waitFor(() => expect(result.current.groupFolderMap.size).toBe(2));
         expect(result.current.groupFolderMap.get('ralph-session:s1')).toBe('f1');
-        expect(result.current.groupFolderMap.get('for-each-run:r9')).toBe('f2');
+        expect(result.current.groupFolderMap.get('spawned-tree:r9')).toBe('f2');
         expect(listGroupFolders).toHaveBeenCalledWith(WS);
     });
 
@@ -129,12 +129,12 @@ describe('useGroupFolders', () => {
     });
 
     it('issues no request when the group is already in the target folder', async () => {
-        listGroupFolders.mockResolvedValue({ groups: { 'map-reduce-run:r1': 'f1' }, assignments: [] } as any);
+        listGroupFolders.mockResolvedValue({ groups: { 'spawned-tree:r1': 'f1' }, assignments: [] } as any);
         const { result } = renderHook(() => useGroupFolders(WS, true));
-        await waitFor(() => expect(result.current.groupFolderMap.get('map-reduce-run:r1')).toBe('f1'));
+        await waitFor(() => expect(result.current.groupFolderMap.get('spawned-tree:r1')).toBe('f1'));
 
         await act(async () => {
-            await result.current.moveGroupToFolder('map-reduce-run', 'r1', 'f1');
+            await result.current.moveGroupToFolder('spawned-tree', 'r1', 'f1');
         });
         expect(setGroupFolder).not.toHaveBeenCalled();
     });

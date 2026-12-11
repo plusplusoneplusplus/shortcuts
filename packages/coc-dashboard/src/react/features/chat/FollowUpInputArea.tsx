@@ -60,7 +60,7 @@ import {
 } from '../../utils/composerKeyboardShortcuts';
 import type { AttachedContextItem } from './hooks/useAttachedContext';
 import type { ChatAttachment } from '../../types/attachments';
-import { getPrewarmDebounceMs, isForEachEnabled, isRalphEnabled } from '../../utils/config';
+import { getPrewarmDebounceMs, isRalphEnabled } from '../../utils/config';
 import { SENTINEL_TODO_CONTEXT_DRAG_KIND, type SessionContextAttachmentDragPayload } from './sessionContextDrag';
 import { resolveSentinelTodoContext, sentinelTodoContextScopeError } from './sentinelTodoContext';
 import { hasSentinelRefrainDrag, readSentinelRefrainDrag, resolveSentinelRefrainInstructions } from './sentinelRefrainDrop';
@@ -637,7 +637,6 @@ export function FollowUpInputArea({
             surface: 'follow-up',
             featureFlags: {
                 ralph: isRalphEnabled(),
-                'for-each': isForEachEnabled(),
                 // Sentinel is not a follow-up surface mode, so it only ever
                 // shows up here when `allowedModes` pins it — a sentinel chat,
                 // whose locked pill must render regardless of the flag.

@@ -46,10 +46,6 @@ export function getGroupFolderTarget(entry: any): GroupFolderTarget | null {
         const groupId = nonEmpty(entry.rootProcessId);
         return groupId ? { type: 'spawned-tree', groupId } : null;
     }
-    if (kind === 'for-each-run' || kind === 'map-reduce-run') {
-        const groupId = nonEmpty(entry.runId);
-        return groupId ? { type: kind, groupId } : null;
-    }
     return null;
 }
 
@@ -87,10 +83,6 @@ export function collectGroupProcessIds(entry: any): string[] {
         }
     } else if (kind === 'spawned-tree') {
         collectSpawnedNodeIds(entry.root, ids);
-    } else if (kind === 'for-each-run' || kind === 'map-reduce-run') {
-        for (const child of entry.children ?? []) {
-            ids.push(...getTaskIds(child));
-        }
     }
     return ids;
 }

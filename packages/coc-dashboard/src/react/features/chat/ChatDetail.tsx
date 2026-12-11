@@ -124,8 +124,6 @@ import { useImplementationRuns } from './hooks/useImplementationRuns';
 import { useTurnPinArchive } from './hooks/useTurnPinArchive';
 import { useDetectedPlanArtifacts } from './hooks/useDetectedPlanArtifacts';
 import { buildImplementTargets } from './implementTargets';
-import { ForEachPlanReviewCard, type ForEachGenerationMetadata } from './ForEachPlanReviewCard';
-import { MapReducePlanReviewCard, type MapReduceGenerationMetadata } from './MapReducePlanReviewCard';
 import { getRalphContext } from '@plusplusoneplusplus/coc-client';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-client';
 import { useCrons } from './hooks/useCrons';
@@ -212,10 +210,6 @@ export interface ChatDetailProps {
     onClearPendingPrefix?: () => void;
     /** Reports each accepted process snapshot without issuing another request. */
     onProcessLoaded?: (process: AIProcess) => void;
-    /** Opens the reviewed For Each parent-run pane after approval. */
-    onOpenForEachRun?: (runId: string) => void;
-    /** Opens the reviewed Map Reduce parent-run pane after approval. */
-    onOpenMapReduceRun?: (runId: string) => void;
     /** Starts a new empty chat bound to the same embedding lens target. */
     onStartFreshSameContext?: () => Promise<boolean> | boolean | void;
     /** True while the embedding lens target is resetting its active chat binding. */
@@ -251,7 +245,7 @@ export interface ChatDetailProps {
     hidePlanBanners?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, disableScratchpad = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onOpenForEachRun, onOpenMapReduceRun, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, disableScratchpad = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -499,12 +493,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const browserRoutingRef = browserWorkspaceId
         ? browserSourceClone ? buildRemoteCloneKey(browserSourceClone.serverId, browserWorkspaceId) : browserWorkspaceId
         : undefined;
-    const forEachGeneration = metadataProcess?.metadata?.forEach?.kind === 'generation'
-        ? metadataProcess.metadata.forEach as ForEachGenerationMetadata
-        : null;
-    const mapReduceGeneration = metadataProcess?.metadata?.mapReduce?.kind === 'generation'
-        ? metadataProcess.metadata.mapReduce as MapReduceGenerationMetadata
-        : null;
     // `/compact` in-progress state (AC-02). The triggering tab uses the optimistic
     // local flag (the compact POST is blocking); reloads and other tabs derive it
     // from the persisted process metadata fetched via processes.get.
@@ -1691,7 +1679,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     const reviewAutopilotUnavailable = selectedMode === 'ask' && (
         !(effectiveAllowedModes ?? ['ask', 'autopilot']).includes('autopilot')
-        || !!forEachGeneration || !!mapReduceGeneration || !!getRalphContext(task)
+        || !!getRalphContext(task)
         || effectiveConversationMode === 'sentinel'
     );
     usePublishCurrentChatSend(unifiedPanelHost, {
@@ -2440,11 +2428,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     );
     const showImplementationBanners = !hidePlanBanners && effectiveConversationMode !== 'sentinel';
     const workflowOwnsProvider = !!getRalphContext(task)
-        || !!forEachGeneration
-        || !!mapReduceGeneration
         || loadedConversationMode === 'ralph'
-        || loadedConversationMode === 'for-each'
-        || loadedConversationMode === 'map-reduce'
         || loadedConversationMode === 'sentinel'
         || (selectedMode !== 'ask' && selectedMode !== 'autopilot');
     const providerSwitchDisabledReason = !chatProviderSwitchingEnabled
@@ -2731,37 +2715,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         </div>
     );
 
-    const planReviewCards = (
-        <>
-            {forEachGeneration && (
-                <ForEachPlanReviewCard
-                    workspaceId={workspaceId ?? forEachGeneration.workspaceId}
-                    processId={processId}
-                    metadataProcess={metadataProcess}
-                    forEach={forEachGeneration}
-                    turns={turns}
-                    provider={sessionProvider}
-                    model={sessionModel}
-                    reasoningEffort={sessionReasoningEffort}
-                    onApprovedRun={onOpenForEachRun}
-                />
-            )}
-            {mapReduceGeneration && (
-                <MapReducePlanReviewCard
-                    workspaceId={workspaceId ?? mapReduceGeneration.workspaceId}
-                    processId={processId}
-                    metadataProcess={metadataProcess}
-                    mapReduce={mapReduceGeneration}
-                    turns={turns}
-                    provider={sessionProvider}
-                    model={sessionModel}
-                    reasoningEffort={sessionReasoningEffort}
-                    onApprovedRun={onOpenMapReduceRun}
-                />
-            )}
-        </>
-    );
-
     // One bundle feeding both the built-in header and `onHeaderMetadataChange`,
     // so the visible header and the published metadata can never diverge.
     const toolInventoryTarget = useMemo(() => {
@@ -2980,7 +2933,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         onCopySidenote={(note, text) => { try { void navigator.clipboard?.writeText(text ?? note.answer); } catch { /* ignore */ } }}
                         onFollowUpSidenote={quickAsk.followUpSidenote}
                         onRetrySidenoteTurn={quickAsk.retrySidenoteTurn}
-                        postConversationContent={<>{restartLinks}{planReviewCards}</>}
+                        postConversationContent={restartLinks}
                         restartAction={restartAction}
                         isCompacting={isCompacting}
                         compactionQueued={compactionQueued}

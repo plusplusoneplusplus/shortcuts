@@ -162,7 +162,7 @@ export function parseActivityDeepLink(hash: string): string | null {
     // Strip any `?query` (e.g. `?view=agents`) so it never bleeds into the taskId.
     const parts = tokenizeHash(hash).segments;
     if (parts[0] === 'repos' && parts[1] && (parts[2] === 'chats' || parts[2] === 'activity') && parts[3]) {
-        if (parts[3] === 'ralph' || parts[3] === 'for-each' || parts[3] === 'map-reduce') return null;
+        if (parts[3] === 'ralph') return null;
         if (parts[3] === 'member' && isRepoGroupWorkspaceId(decodeSegment(parts[1]))) return null;
         return decodeSegment(parts[3]);
     }
@@ -208,7 +208,7 @@ export function parseRepoGroupChatDeepLink(hash: string): RepoGroupChatDeepLink 
 export function parseTasksDeepLink(hash: string): string | null {
     const parts = hashSegments(hash);
     if (parts[0] === 'repos' && parts[1] && parts[2] === 'tasks' && parts[3]) {
-        if (parts[3] === 'ralph' || parts[3] === 'for-each' || parts[3] === 'map-reduce') return null;
+        if (parts[3] === 'ralph') return null;
         return decodeSegment(parts[3]);
     }
     return null;
@@ -243,52 +243,6 @@ export function parseRalphSessionDeepLink(
             parsed.fileName = decodeSegment(parts[5]);
         }
         return parsed;
-    }
-    return null;
-}
-
-/**
- * Parse a For Each run deep-link:
- *   `#repos/{wsId}/(activity|chats|tasks)/for-each/{runId}`
- */
-export function parseForEachRunDeepLink(
-    hash: string,
-): { workspaceId: string; runId: string } | null {
-    const parts = hashSegments(hash);
-    if (
-        parts[0] === 'repos' &&
-        parts[1] &&
-        (parts[2] === 'chats' || parts[2] === 'activity' || parts[2] === 'tasks') &&
-        parts[3] === 'for-each' &&
-        parts[4]
-    ) {
-        return {
-            workspaceId: decodeSegment(parts[1]),
-            runId: decodeSegment(parts[4]),
-        };
-    }
-    return null;
-}
-
-/**
- * Parse a Map Reduce run deep-link:
- *   `#repos/{wsId}/(activity|chats|tasks)/map-reduce/{runId}`
- */
-export function parseMapReduceRunDeepLink(
-    hash: string,
-): { workspaceId: string; runId: string } | null {
-    const parts = hashSegments(hash);
-    if (
-        parts[0] === 'repos' &&
-        parts[1] &&
-        (parts[2] === 'chats' || parts[2] === 'activity' || parts[2] === 'tasks') &&
-        parts[3] === 'map-reduce' &&
-        parts[4]
-    ) {
-        return {
-            workspaceId: decodeSegment(parts[1]),
-            runId: decodeSegment(parts[4]),
-        };
     }
     return null;
 }
@@ -711,14 +665,14 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
         // Member selection belongs to the group view, never the group's queue.
         // Reserve incomplete member links too, so "member" cannot become a task id.
         effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: null, repoId } });
-    } else if ((parts[2] === 'chats' || parts[2] === 'activity') && parts[3] && parts[3] !== 'ralph' && parts[3] !== 'for-each') {
+    } else if ((parts[2] === 'chats' || parts[2] === 'activity') && parts[3] && parts[3] !== 'ralph') {
         effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: decodeSegment(parts[3]), repoId } });
     } else if (parts[2] === 'chats' || parts[2] === 'activity') {
         effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: null, repoId } });
     }
     // Tasks deep-link handling — select task when ID present. Skip parent-run
     // sub-segments (handled by RepoChatTab).
-    if (parts[2] === 'tasks' && parts[3] && parts[3] !== 'ralph' && parts[3] !== 'for-each') {
+    if (parts[2] === 'tasks' && parts[3] && parts[3] !== 'ralph') {
         effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: decodeSegment(parts[3]), repoId } });
     } else if (parts[2] === 'tasks') {
         effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: null, repoId } });

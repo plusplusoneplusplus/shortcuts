@@ -142,7 +142,7 @@ describe('resolveEntryFolderId', () => {
 
     it('never files a group entry — only individual process rows are filable', () => {
         expect(resolveEntryFolderId({ id: 'p1', kind: 'ralph-session' }, map)).toBeNull();
-        expect(resolveEntryFolderId({ id: 'p1', kind: 'for-each-run' }, map)).toBeNull();
+        expect(resolveEntryFolderId({ id: 'p1', kind: 'spawned-tree' }, map)).toBeNull();
     });
 
     it('returns null for an unfiled row', () => {

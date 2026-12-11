@@ -56,7 +56,7 @@ independently of list filters.
 Active feed rows carry `queueTaskId` only when read from a queue snapshot.
 Each owner's conversation-free process snapshot supplies durable activity for
 represented queue rows, including follow-ups whose durable status is terminal.
-The native history projection supplies parent and Ralph/For Each/Map Reduce/task-group
+The native history projection supplies parent and Ralph/task-group
 presentation fields. Durable ownership qualifies parent links; recursive trees stay
 owner-local and cross-owner delegation remains a link. Queue identity, status and
 payload remain authoritative; unmatched rows retain queue timing. Durable activity
@@ -479,7 +479,7 @@ turn queries exclude them. Seen-state, pin, and archive HTTP surfaces are catalo
 
 `SqliteTaskGroupStore` (forge) owns `task_groups`/`task_group_members` over the shared database
 handle; `TaskGroupService` (`packages/coc/src/server/task-groups/`) wraps it. Feature change
-hooks — `onRunChanged` on the For Each/Map Reduce/Dream stores, a dataDir-keyed module listener
+hooks — `onRunChanged` on the Dream store, a dataDir-keyed module listener
 on `RalphSessionStore` — project run/session records into the registry via `feature-sync.ts`.
 
 Group statuses normalize to `draft | running | completed | failed | cancelled`; feature states
@@ -510,7 +510,7 @@ a folder has no run lifecycle and must never render as a run header. The native
 latest valid membership by `linked_at` and row ID; Forge maps it to `folderId`.
 List views do not query folder membership. REST lives in `packages/coc/src/server/processes/chat-folder-handler.ts`
 under a dedicated `/chat-folders` namespace — generic task-group mutation is never exposed over
-HTTP, so a client cannot touch a live for-each run's group record. UI is gated by the
+HTTP, so a client cannot touch a live Ralph session's group record. UI is gated by the
 `features.chatFolders` flag; the routes and schema are not.
 
 ## Supported upgrade floor

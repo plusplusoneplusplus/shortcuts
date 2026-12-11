@@ -8,7 +8,7 @@ import type { ChatMode } from '../../../../src/react/repos/modeConfig';
 describe('modeConfig', () => {
     describe('WORKFLOW_REGISTRY', () => {
         it('is the single source for supported chat modes and default visible modes', () => {
-            expect(WORKFLOW_REGISTRY.map(entry => entry.mode)).toEqual(['ask', 'autopilot', 'ralph', 'for-each', 'map-reduce', 'sentinel']);
+            expect(WORKFLOW_REGISTRY.map(entry => entry.mode)).toEqual(['ask', 'autopilot', 'ralph', 'sentinel']);
             expect(DEFAULT_CHAT_MODES).toEqual(['ask', 'autopilot']);
         });
 
@@ -46,32 +46,27 @@ describe('modeConfig', () => {
             expect(getVisibleChatModes({
                 surface: 'new-chat',
                 category: 'workflow',
-                featureFlags: { 'for-each': true },
-            })).toEqual(['for-each']);
+                featureFlags: { sentinel: true },
+            })).toEqual(['sentinel']);
             expect(getVisibleChatModes({
                 surface: 'new-chat',
                 category: 'workflow',
-                featureFlags: { ralph: true, 'for-each': true },
-            })).toEqual(['ralph', 'for-each']);
-            expect(getVisibleChatModes({
-                surface: 'new-chat',
-                category: 'workflow',
-                featureFlags: { ralph: true, 'for-each': true, 'map-reduce': true, sentinel: true },
-            })).toEqual(['ralph', 'for-each', 'map-reduce', 'sentinel']);
+                featureFlags: { ralph: true, sentinel: true },
+            })).toEqual(['ralph', 'sentinel']);
         });
 
         it('keeps workflow modes hidden from follow-up composers unless explicitly allowed', () => {
             expect(getVisibleChatModes({
                 surface: 'follow-up',
                 category: 'workflow',
-                featureFlags: { ralph: true, 'for-each': true, 'map-reduce': true, sentinel: true },
+                featureFlags: { ralph: true, sentinel: true },
             })).toEqual([]);
             expect(getVisibleChatModes({
                 surface: 'follow-up',
                 category: 'workflow',
-                featureFlags: { ralph: true, 'for-each': true, 'map-reduce': true, sentinel: true },
-                allowedModes: ['ask', 'for-each', 'map-reduce'],
-            })).toEqual(['for-each', 'map-reduce']);
+                featureFlags: { ralph: true, sentinel: true },
+                allowedModes: ['ask', 'ralph', 'sentinel'],
+            })).toEqual(['ralph', 'sentinel']);
         });
 
         it('still requires feature flags when follow-up composers explicitly allow workflow modes', () => {
@@ -79,7 +74,7 @@ describe('modeConfig', () => {
                 surface: 'follow-up',
                 category: 'workflow',
                 featureFlags: { ralph: true },
-                allowedModes: ['ask', 'for-each'],
+                allowedModes: ['ask', 'sentinel'],
             })).toEqual([]);
         });
     });
@@ -120,14 +115,6 @@ describe('modeConfig', () => {
             expect(cycleMode('ralph', allowed)).toBe('ask');
         });
 
-        it('cycles through currently visible modes including For Each', () => {
-            const allowed: ChatMode[] = ['ask', 'autopilot', 'ralph', 'for-each'];
-            expect(cycleMode('ask', allowed)).toBe('autopilot');
-            expect(cycleMode('autopilot', allowed)).toBe('ralph');
-            expect(cycleMode('ralph', allowed)).toBe('for-each');
-            expect(cycleMode('for-each', allowed)).toBe('ask');
-        });
-
         it('handles single-mode allowedModes', () => {
             expect(cycleMode('ask', ['ask'])).toBe('ask');
         });
@@ -138,9 +125,7 @@ describe('modeConfig', () => {
             expect(MODE_LABELS).toHaveProperty('ask');
             expect(MODE_LABELS).toHaveProperty('autopilot');
             expect(MODE_LABELS).toHaveProperty('ralph');
-            expect(MODE_LABELS).toHaveProperty('for-each');
             expect(MODE_LABELS).toHaveProperty('sentinel');
-            expect(MODE_LABELS['for-each']).toContain('For Each');
             expect(MODE_LABELS).not.toHaveProperty('plan');
         });
     });
@@ -150,7 +135,6 @@ describe('modeConfig', () => {
             expect(MODE_ICONS).toHaveProperty('ask');
             expect(MODE_ICONS).toHaveProperty('autopilot');
             expect(MODE_ICONS).toHaveProperty('ralph');
-            expect(MODE_ICONS).toHaveProperty('for-each');
             expect(MODE_ICONS).toHaveProperty('sentinel');
             expect(MODE_ICONS).not.toHaveProperty('plan');
         });
@@ -158,7 +142,7 @@ describe('modeConfig', () => {
 
     describe('MODE_BORDER_COLORS', () => {
         it('has border and ring styles for active modes only', () => {
-            for (const mode of ['ask', 'autopilot', 'ralph', 'for-each', 'sentinel'] as ChatMode[]) {
+            for (const mode of ['ask', 'autopilot', 'ralph', 'sentinel'] as ChatMode[]) {
                 expect(MODE_BORDER_COLORS[mode]).toHaveProperty('border');
                 expect(MODE_BORDER_COLORS[mode]).toHaveProperty('ring');
             }
@@ -169,10 +153,6 @@ describe('modeConfig', () => {
     describe('normalizeChatMode', () => {
         it('normalizes legacy plan to ask', () => {
             expect(normalizeChatMode('plan')).toBe('ask');
-        });
-
-        it('preserves for-each as a UI mode', () => {
-            expect(normalizeChatMode('for-each')).toBe('for-each');
         });
 
         it('preserves sentinel as a UI mode', () => {

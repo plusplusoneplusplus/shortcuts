@@ -1028,8 +1028,6 @@ describe('feature toggle settings-tab placement', () => {
         // AI & Execution
         'ralph.enabled': 'ai',
         'features.ralphMultiAgentGrill': 'ai',
-        'forEach.enabled': 'ai',
-        'mapReduce.enabled': 'ai',
         'dangerousCommandGuard.enabled': 'ai',
         'effortLevels.enabled': 'ai',
         'copilot.transformTransport': 'ai',

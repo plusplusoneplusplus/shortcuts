@@ -10,7 +10,7 @@
  * flat sibling rows.
  *
  * Pure utility: no React, no side effects. Only `parentProcessId` links form
- * this tree — for-each / map-reduce / ralph groupings (which use the
+ * this tree — ralph groupings (which use the
  * `taskGroup` tag, not `parentProcessId`) are untouched.
  */
 
@@ -253,7 +253,7 @@ export interface SpawnedTreeChatView {
  * When `enabled` is false, returns the items untouched with no hidden ids — the
  * toggle-off path restores flat rendering. When enabled, groups the items into
  * spawn trees (skipping any whose identity id is in `excludeIds`, so chats
- * already owned by a for-each / map-reduce / ralph group keep their existing
+ * already owned by a ralph group keep their existing
  * grouping) and reports the root + descendant ids to hide from the flat list.
  */
 export function buildSpawnedTreeChatView(

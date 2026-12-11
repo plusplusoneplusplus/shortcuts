@@ -42,7 +42,7 @@ describe('RuntimeConfigService', () => {
             expect(svc.config.pullRequests.autoClassifyTeam).toBe(false);
             expect(svc.config.servers.enabled).toBe(true);
             expect(svc.config.ralph.enabled).toBe(false);
-            expect(svc.config.forEach.enabled).toBe(false);
+            expect(svc.config.dreams.enabled).toBe(false);
             expect(svc.config.sentinel.enabled).toBe(false);
             expect(svc.config.features.commitChatLens).toBe(true);
             expect(svc.config.features.chatStyleSelector).toBe(true);
@@ -61,14 +61,14 @@ describe('RuntimeConfigService', () => {
             writeConfig({
                 parallel: 10,
                 ralph: { enabled: true },
-                forEach: { enabled: true },
+                dreams: { enabled: true },
                 sentinel: { enabled: true },
                 pullRequests: { autoClassifyTeam: true },
             });
             const svc = new RuntimeConfigService({ configPath });
             expect(svc.config.parallel).toBe(10);
             expect(svc.config.ralph.enabled).toBe(true);
-            expect(svc.config.forEach.enabled).toBe(true);
+            expect(svc.config.dreams.enabled).toBe(true);
             expect(svc.config.sentinel.enabled).toBe(true);
             expect(svc.config.pullRequests.autoClassifyTeam).toBe(true);
             expect(svc.revision).toBe(0);
@@ -90,7 +90,7 @@ describe('RuntimeConfigService', () => {
             writeConfig({ ralph: { enabled: true } });
             const svc = new RuntimeConfigService({ configPath });
             expect(svc.sources['ralph.enabled']).toBe('file');
-            expect(svc.sources['forEach.enabled']).toBe('default');
+            expect(svc.sources['dreams.enabled']).toBe('default');
             // parallel is not in file, should be default
             expect(svc.sources['parallel']).toBe('default');
         });
@@ -417,12 +417,12 @@ describe('RuntimeConfigService', () => {
             const result = await svc.updateConfig({
                 'ralph.enabled': true,
                 'cron.enabled': true,
-                'forEach.enabled': true,
+                'dreams.enabled': true,
             });
 
             expect(result.effects).toHaveLength(3);
             const fieldNames = result.effects.map(e => e.field).sort();
-            expect(fieldNames).toEqual(['cron.enabled', 'forEach.enabled', 'ralph.enabled']);
+            expect(fieldNames).toEqual(['cron.enabled', 'dreams.enabled', 'ralph.enabled']);
         });
 
         it('should update source metadata after write', async () => {
@@ -499,12 +499,12 @@ describe('RuntimeConfigService', () => {
             await svc.updateConfig({ 'cron.enabled': true });
             expect(svc.revision).toBe(2);
 
-            await svc.updateConfig({ 'forEach.enabled': true });
+            await svc.updateConfig({ 'dreams.enabled': true });
             expect(svc.revision).toBe(3);
 
             expect(svc.config.ralph.enabled).toBe(true);
             expect(svc.config.cron.enabled).toBe(true);
-            expect(svc.config.forEach.enabled).toBe(true);
+            expect(svc.config.dreams.enabled).toBe(true);
         });
 
         it('should serialize concurrent updates', async () => {

@@ -35,13 +35,7 @@ import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
 import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, persistChatStyleOnUserTurn } from './chat-style-prompt';
 import { readActiveProviderSession, advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution } from '../processes/active-provider-session';
 import type { ChatMode, ChatProvider } from '../tasks/task-types';
-import {
-    getForEachContext,
-    getMapReduceContext,
-    isForEachGenerationContext,
-    isMapReduceGenerationContext,
-    normalizeChatModeOrDefault,
-} from '../tasks/task-types';
+import { normalizeChatModeOrDefault } from '../tasks/task-types';
 import {
     STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE,
     STOPPED_CHAT_STRICT_RESUME_FAILED_REASON,
@@ -87,8 +81,6 @@ import { buildChatTurnContext } from './chat-turn-context-builder';
 import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
-import { updateForEachGenerationMetadataFromAssistantTurn } from '../for-each/for-each-generation-metadata';
-import { updateMapReduceGenerationMetadataFromAssistantTurn } from '../map-reduce/map-reduce-generation-metadata';
 // ============================================================================
 // Types
 // ============================================================================
@@ -411,14 +403,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             );
         }
         const notePath = process.metadata?.notePath as string | undefined;
-        const forEachGeneration = (() => {
-            const context = getForEachContext({ metadata: process.metadata });
-            return isForEachGenerationContext(context) ? context : null;
-        })();
-        const mapReduceGeneration = (() => {
-            const context = getMapReduceContext({ metadata: process.metadata });
-            return isMapReduceGenerationContext(context) ? context : null;
-        })();
 
         // Capture pre-edit note content for snapshot (note-chat follow-ups only)
         let preEditContent: string | undefined;
@@ -579,8 +563,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 provider: sessionProvider,
                 globalSystemPrompt: this.resolveGlobalSystemPrompt(),
                 sentinel: currentMode === 'sentinel',
-                forEachGeneration,
-                mapReduceGeneration,
                 toolGuidance: chatCtx.toolGuidance,
                 askUserAvailable: this.askUserSurvivedFiltering(filteredTools),
                 notePath,
@@ -861,12 +843,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             const pendingSuggestions = this.getPendingSuggestions(processId);
             let assistantTurn: ConversationTurn;
             let allTurns: ConversationTurn[];
-            let assistantTurnIndex = process.conversationTurns?.length ?? 0;
 
             const appendResult = await this.appendFinalConversationTurn(
                 processId,
                 (turnIndex) => {
-                    assistantTurnIndex = turnIndex;
                     return {
                         role: 'assistant' as const,
                         content: result.response || '(No text response)',
@@ -889,22 +869,11 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                             current.cumulativeTokenUsage,
                             result.tokenUsage,
                         );
-                        const assistantContent = result.response || '(No text response)';
-                        const baseMetadata = {
+                        const metadata = {
                             ...(current.metadata ?? {}),
                             type: current.metadata?.type ?? 'chat',
                             model: result.effectiveModel,
                         };
-                        const forEachMetadata = updateForEachGenerationMetadataFromAssistantTurn(
-                            baseMetadata,
-                            assistantContent,
-                            assistantTurnIndex,
-                        ) ?? baseMetadata;
-                        const metadata = updateMapReduceGenerationMetadataFromAssistantTurn(
-                            forEachMetadata,
-                            assistantContent,
-                            assistantTurnIndex,
-                        ) ?? forEachMetadata;
                         return {
                             status: turnAbort.signal.aborted || current.status === 'cancelling' || current.status === 'cancelled'
                                 ? 'cancelled' as const : 'completed' as const,

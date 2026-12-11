@@ -54,7 +54,7 @@ import {
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
 import type { ChatMode, ChatPayload, ChatProvider, PrClassificationPayload } from '../tasks/task-types';
-import { getForEachContext, getMapReduceContext, isForEachGenerationContext, isMapReduceGenerationContext, normalizeChatMode, normalizeChatModeOrDefault } from '../tasks/task-types';
+import { normalizeChatMode, normalizeChatModeOrDefault } from '../tasks/task-types';
 import { saveImagesToTempFiles, cleanupTempDir, rehydrateImagesIfNeeded } from './image-store';
 import { BaseExecutor } from './base-executor';
 import {
@@ -1016,14 +1016,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             provider: payload.provider ?? this.provider,
             globalSystemPrompt: this.resolveGlobalSystemPrompt(),
             sentinel: normalizeChatMode(payload.mode) === 'sentinel',
-            forEachGeneration: (() => {
-                const context = getForEachContext({ payload });
-                return isForEachGenerationContext(context) ? context : null;
-            })(),
-            mapReduceGeneration: (() => {
-                const context = getMapReduceContext({ payload });
-                return isMapReduceGenerationContext(context) ? context : null;
-            })(),
             toolGuidance: input.toolGuidance,
             askUserAvailable: input.askUserAvailable,
             notePath: payload.context?.noteChat?.notePath,

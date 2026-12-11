@@ -39,16 +39,12 @@ import { groupHistoryByPlanFile, type HistoryGroup } from '../git/history-groupi
 import { HistoryGroupHeader, computeAggregateMode } from '../git/commits/HistoryGroupHeader';
 import { groupByRalphSession, type RalphHistoryEntry, type RalphSession } from './ralph-session-grouping';
 import { RalphSessionRow } from './RalphSessionRow';
-import { groupByForEachRun, getForEachRunId, type ForEachRunGroup, type ForEachRunHistoryEntry } from './for-each-run-grouping';
-import { ForEachRunRow } from './ForEachRunRow';
-import { groupByMapReduceRun, getMapReduceRunId, type MapReduceRunGroup, type MapReduceRunHistoryEntry } from './map-reduce-run-grouping';
 import { useTaskGroupExpansion } from './task-group-expansion';
-import { MapReduceRunRow } from './MapReduceRunRow';
 import { buildSpawnedTreeChatView, isSpawnedTreeEntry, partitionSpawnedTreesByArchived, type SpawnedTreeEntry } from './spawned-tree-grouping';
 import { SpawnedTreeRow } from './SpawnedTreeRow';
 import { isSpawnedTreeViewEnabled, loadCollapsedSpawnedRootIds, toggleCollapsedSpawnedRoot } from './spawned-tree-view-state';
 import { getGroupPinKey, isPinnedGroupEntry, mergePinnedEntries, partitionPinnedGroups, type PinnedGroupEntry, type PinnedListEntry } from './group-pinning';
-import { isRalphEnabled, isCronEnabled, isForEachEnabled, isMapReduceEnabled, isCommitChatLensEnabled } from '../../utils/config';
+import { isRalphEnabled, isCronEnabled, isCommitChatLensEnabled } from '../../utils/config';
 import { getListModeConfig } from './list-mode-config';
 import { useSchedulerDelayHintEnabled } from '../../hooks/feature-flags/useSchedulerDelayHintEnabled';
 import { SchedulerDelayHint, schedulerDelayLabel } from './SchedulerDelayHint';
@@ -96,12 +92,12 @@ import { normalizeChatMode } from '../../repos/modeConfig';
 import { getSessionCategory, isChatTask, taskMatchesFilter } from './task-type-filter';
 import { compareChatRecency, getChatRowTitle } from './latestSentinelChat';
 import { createRalphSessionContextDragPayload, createSessionContextDragPayload, writeSessionContextDragBundle, writeSessionContextDragData, type SessionContextDragPayload } from './sessionContextDrag';
-import type { ForEachRunSummary, MapReduceRunSummary, PinOrderEntry, ProcessGroupFolderType, ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-client';
+import type { PinOrderEntry, ProcessGroupFolderType, ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-client';
 import { useAgentProvidersQuota } from '../../shared/useAgentProvidersQuota';
 import { getMostConstrainedProviderQuota, getQuotaRiskClass } from '../../shared/quotaUtils';
 import { PauseDurationMenu, PauseInsertZone, PauseMarkerRow, type PauseMenuScope, type QueuePauseInsertOptions, type QueuePauseOptions, formatPauseRemaining, formatPauseResumeTime } from './ChatListPauseMenus';
-import { type ActivityScope, CHAT_MODE_LABELS, SESSION_CATEGORY_LABELS, forEachRunMatchesSearch, formatFrozenRemaining, getChatTitle, getForEachGenerationPreview, getMapReduceGenerationPreview, getTaskModeKey, getTaskModeLabel, isAutomation, isChat, isRunningForEachRunGroup, isRunningMapReduceRunGroup, isRalphTask, isScheduledTask, mapReduceRunMatchesSearch, taskIdentityMatches, taskInScope, taskMatchesSearch } from './chat-list-task-utils';
-import { type HistoryRangeInput, addHistoryRangeRowSelectionIds, buildHistoryRangeRows, entryHasUnseen, getEntryChildTasks, getForEachRunRangeId, getForEachRunSubIds, getMapReduceRunRangeId, getMapReduceRunSubIds, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, resolveHistoryRangeSelection, resolveListEntryTimestamp } from './chat-list-history-range';
+import { type ActivityScope, CHAT_MODE_LABELS, SESSION_CATEGORY_LABELS, formatFrozenRemaining, getChatTitle, getTaskModeKey, getTaskModeLabel, isAutomation, isChat, isRalphTask, isScheduledTask, taskIdentityMatches, taskInScope, taskMatchesSearch } from './chat-list-task-utils';
+import { type HistoryRangeInput, addHistoryRangeRowSelectionIds, buildHistoryRangeRows, entryHasUnseen, getEntryChildTasks, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, resolveHistoryRangeSelection, resolveListEntryTimestamp } from './chat-list-history-range';
 import { RepoGateBanner } from './RepoGateBanner';
 import { useNewChatSessionDrop } from './hooks/useNewChatSessionDrop';
 import { useActivityScope } from './hooks/useActivityScope';
@@ -109,7 +105,7 @@ import { buildChatListContextMenuItems, type ChatListContextMenuState, type Grou
 import { useChatListSectionVisibility, platformShortcutLabel } from './hooks/useChatListSectionVisibility';
 export { TASK_TYPE_LABELS, SESSION_CATEGORY_LABELS, isAutomationTask, isScheduledTask, taskInScope, taskMatchesSearch, getTaskTypeIcon, getTaskModeKey, getTaskModeLabel, getTaskPromptPreview } from './chat-list-task-utils';
 export type { ActivityScope } from './chat-list-task-utils';
-export { RALPH_SESSION_RANGE_ID_PREFIX, FOR_EACH_RUN_RANGE_ID_PREFIX, MAP_REDUCE_RUN_RANGE_ID_PREFIX, getRalphSessionRangeId, getForEachRunRangeId, getMapReduceRunRangeId, getRalphSessionSubIds, getForEachRunSubIds, getMapReduceRunSubIds, resolveGroupSelectionState, buildHistoryRangeRows, resolveHistoryRangeSelection } from './chat-list-history-range';
+export { RALPH_SESSION_RANGE_ID_PREFIX, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, buildHistoryRangeRows, resolveHistoryRangeSelection } from './chat-list-history-range';
 export type { HistoryRangeRow, GroupSelectionState } from './chat-list-history-range';
 export { QueueTaskItem } from './QueueTaskItem';
 
@@ -257,11 +253,7 @@ export interface ChatListPaneProps {
     selectedRalphSessionId?: string | null;
     /** Called when the user clicks a Ralph session row body (right-pane switch). */
     onSelectRalphSession?: (sessionId: string) => void;
-    /** Persisted For Each runs to surface as parent groups. */
-    forEachRuns?: ForEachRunSummary[];
-    /** Persisted Map Reduce runs to surface as parent groups. */
-    mapReduceRuns?: MapReduceRunSummary[];
-    /** Workspace-scoped parent-row group pins for Ralph sessions, For Each runs, and Map Reduce runs. */
+    /** Workspace-scoped parent-row group pins for Ralph sessions. */
     groupPins?: ProcessGroupPin[];
     /** Toggle a workspace-scoped parent-row group pin without mutating child process pins. */
     onSetGroupPin?: (type: ProcessGroupPinType, groupId: string, pinned: boolean) => void;
@@ -270,14 +262,6 @@ export interface ChatListPaneProps {
      * pinned rows can be dragged within the Pinned section to reorder them.
      */
     onReorderPins?: (entries: PinOrderEntry[]) => void;
-    /** When set, the matching For Each run row is highlighted as selected. */
-    selectedForEachRunId?: string | null;
-    /** Called when the user clicks a For Each run row body (right-pane switch). */
-    onSelectForEachRun?: (runId: string) => void;
-    /** When set, the matching Map Reduce run row is highlighted as selected. */
-    selectedMapReduceRunId?: string | null;
-    /** Called when the user clicks a Map Reduce run row body (right-pane switch). */
-    onSelectMapReduceRun?: (runId: string) => void;
     /** Keyboard cursor highlight id from useChatPaneNavigation. May differ from selectedTaskId. */
     cursorTaskId?: string | null;
     /**
@@ -343,15 +327,9 @@ export function ChatListPane({
     onNewChat,
     selectedRalphSessionId,
     onSelectRalphSession,
-    forEachRuns = [],
-    mapReduceRuns = [],
     groupPins = EMPTY_GROUP_PINS,
     onSetGroupPin,
     onReorderPins,
-    selectedForEachRunId,
-    onSelectForEachRun,
-    selectedMapReduceRunId,
-    onSelectMapReduceRun,
     cursorTaskId,
     forceScope,
     quotaRoutingTarget,
@@ -467,7 +445,7 @@ export function ChatListPane({
     } = useChatFolderMembership(workspaceId, chatFoldersEnabled);
     /**
      * `"<type>:<groupId>" -> folderId` for whole chat *groups* — ralph sessions,
-     * spawned trees, for-each and map-reduce runs. Kept separate from the
+     * spawned trees. Kept separate from the
      * per-chat map because a group is filed as a unit against a server-side
      * sidecar keyed on the group, which is what lets a child enqueued after the
      * move inherit the folder with no extra write.
@@ -1031,8 +1009,7 @@ export function ChatListPane({
     }, [folderDnd.handleDragEnd]);
 
     /**
-     * Drag props for a whole-group row (a ralph session, a for-each or
-     * map-reduce run) so it can be dropped on a folder (AC-04). The payload is
+     * Drag props for a whole-group row (a ralph session) so it can be dropped on a folder (AC-04). The payload is
      * tagged with the group, so the drop issues one write against the group key
      * rather than a batch over `memberIds` — the ids ride along only so the
      * "already in this folder" check has something to look at.
@@ -1089,110 +1066,9 @@ export function ChatListPane({
         return filteredHistory.filter(passesScope);
     }, [activeTab, filteredHistory, isTaskItem, passesScope]);
 
-    const forEachFeatureEnabled = isForEachEnabled();
-    const mapReduceFeatureEnabled = isMapReduceEnabled();
-    const showForEachRunGroups = activeTab === 'chats' || (!activeTab && (activeScope === 'chat' || activeScope === 'all'));
-    const showMapReduceRunGroups = showForEachRunGroups;
-    const visibleForEachRuns = useMemo(() => {
-        if (!forEachFeatureEnabled) return [];
-        if (!searchQuery) return forEachRuns;
-        const matchingRunIds = new Set<string>();
-        for (const task of [...filteredRunning, ...filteredQueued, ...filteredHistory]) {
-            const runId = getForEachRunId(task);
-            if (runId) matchingRunIds.add(runId);
-        }
-        return forEachRuns.filter(run => forEachRunMatchesSearch(run, searchQuery) || matchingRunIds.has(run.runId));
-    }, [forEachFeatureEnabled, forEachRuns, searchQuery, filteredRunning, filteredQueued, filteredHistory]);
-    const visibleMapReduceRuns = useMemo(() => {
-        if (!mapReduceFeatureEnabled) return [];
-        if (!searchQuery) return mapReduceRuns;
-        const matchingRunIds = new Set<string>();
-        for (const task of [...filteredRunning, ...filteredQueued, ...filteredHistory]) {
-            const runId = getMapReduceRunId(task);
-            if (runId) matchingRunIds.add(runId);
-        }
-        return mapReduceRuns.filter(run => mapReduceRunMatchesSearch(run, searchQuery) || matchingRunIds.has(run.runId));
-    }, [mapReduceFeatureEnabled, mapReduceRuns, searchQuery, filteredRunning, filteredQueued, filteredHistory]);
-
-    const forEachGroupedEntries = useMemo<ForEachRunHistoryEntry[]>(() => {
-        if (!forEachFeatureEnabled || !showForEachRunGroups || visibleForEachRuns.length === 0 || activeTab === 'tasks') return [];
-        const queueTasks = tabFilteredQueued.filter((task: any) => task.kind !== 'pause-marker');
-        return groupByForEachRun(
-            [...tabFilteredRunning, ...queueTasks, ...tabFilteredHistory],
-            visibleForEachRuns,
-            unseenProcessIds,
-        );
-    }, [activeTab, forEachFeatureEnabled, showForEachRunGroups, tabFilteredRunning, tabFilteredQueued, tabFilteredHistory, visibleForEachRuns, unseenProcessIds]);
-
-    const forEachRunGroups = useMemo(
-        () => forEachGroupedEntries.filter((entry): entry is ForEachRunGroup => entry.kind === 'for-each-run'),
-        [forEachGroupedEntries],
-    );
-    const mapReduceGroupedEntries = useMemo<MapReduceRunHistoryEntry[]>(() => {
-        if (!mapReduceFeatureEnabled || !showMapReduceRunGroups || visibleMapReduceRuns.length === 0 || activeTab === 'tasks') return [];
-        const queueTasks = tabFilteredQueued.filter((task: any) => task.kind !== 'pause-marker');
-        return groupByMapReduceRun(
-            [...tabFilteredRunning, ...queueTasks, ...tabFilteredHistory],
-            visibleMapReduceRuns,
-            unseenProcessIds,
-        );
-    }, [activeTab, mapReduceFeatureEnabled, showMapReduceRunGroups, tabFilteredRunning, tabFilteredQueued, tabFilteredHistory, visibleMapReduceRuns, unseenProcessIds]);
-
-    const mapReduceRunGroups = useMemo(
-        () => mapReduceGroupedEntries.filter((entry): entry is MapReduceRunGroup => entry.kind === 'map-reduce-run'),
-        [mapReduceGroupedEntries],
-    );
-
-    const {
-        pinnedGroups: pinnedForEachRunGroups,
-        unpinnedGroups: unpinnedForEachRunGroups,
-    } = useMemo(
-        () => partitionPinnedGroups(forEachRunGroups.filter(group => !isRunningForEachRunGroup(group)), groupPins),
-        [forEachRunGroups, groupPins],
-    );
-    const {
-        pinnedGroups: pinnedMapReduceRunGroups,
-        unpinnedGroups: unpinnedMapReduceRunGroups,
-    } = useMemo(
-        () => partitionPinnedGroups(mapReduceRunGroups.filter(group => !isRunningMapReduceRunGroup(group)), groupPins),
-        [mapReduceRunGroups, groupPins],
-    );
-
-    const activityRunningForEachRunGroups = useMemo(
-        () => forEachRunGroups.filter(isRunningForEachRunGroup),
-        [forEachRunGroups],
-    );
-    const activityRunningMapReduceRunGroups = useMemo(
-        () => mapReduceRunGroups.filter(isRunningMapReduceRunGroup),
-        [mapReduceRunGroups],
-    );
-
-    const forEachGroupedTaskIds = useMemo(() => {
-        const ids = new Set<string>();
-        for (const group of forEachRunGroups) {
-            for (const child of group.children) {
-                if (typeof child.id === 'string') ids.add(child.id);
-                if (typeof child.processId === 'string') ids.add(child.processId);
-            }
-        }
-        return ids;
-    }, [forEachRunGroups]);
-    const workflowGroupedTaskIds = useMemo(() => {
-        const ids = new Set(forEachGroupedTaskIds);
-        for (const group of mapReduceRunGroups) {
-            for (const child of group.children) {
-                if (typeof child.id === 'string') ids.add(child.id);
-                if (typeof child.processId === 'string') ids.add(child.processId);
-            }
-        }
-        return ids;
-    }, [forEachGroupedTaskIds, mapReduceRunGroups]);
-
     // AC-03: group chats that spawned others (via `send_to_conversation`) into
     // recursive trees by `parentProcessId`, behind a default-ON toggle. Built
-    // from the same flat running/queued/history list the for-each grouping uses,
-    // skipping chats already owned by a for-each / map-reduce group so existing
-    // grouping wins. The root + descendants are hidden from the flat list and
+    // from the flat running/queued/history list. The root + descendants are hidden from the flat list and
     // re-rendered inside a <SpawnedTreeRow>. When the toggle is off, the view is
     // a no-op and chats render flat. The backend parent link (AC-01) is applied
     // regardless of this toggle.
@@ -1205,9 +1081,9 @@ export function ChatListPane({
             .filter(task => !pinnedChatIds || !taskIdentityMatches(task, pinnedChatIds));
         return buildSpawnedTreeChatView(
             treeTasks,
-            { enabled: spawnedTreeEnabled, unseenIds: unseenProcessIds, excludeIds: workflowGroupedTaskIds },
+            { enabled: spawnedTreeEnabled, unseenIds: unseenProcessIds },
         );
-    }, [spawnedTreeEnabled, tabFilteredRunning, tabFilteredQueued, tabFilteredHistory, unseenProcessIds, workflowGroupedTaskIds, pinnedChatIds]);
+    }, [spawnedTreeEnabled, tabFilteredRunning, tabFilteredQueued, tabFilteredHistory, unseenProcessIds, pinnedChatIds]);
     const spawnedTreeGroups = spawnedTreeView.groups;
 
     // AC-01/AC-02: when a chat that is a spawned-tree node is archived, its whole
@@ -1225,9 +1101,8 @@ export function ChatListPane({
     const archivedSpawnedTreeGroups = spawnedArchivePartition.archivedGroups;
 
     const groupedTaskIds = useMemo(() => {
-        if (spawnedTreeView.hiddenIds.size === 0) return workflowGroupedTaskIds;
-        const ids = new Set(workflowGroupedTaskIds);
-        for (const id of spawnedTreeView.hiddenIds) ids.add(id);
+        if (spawnedTreeView.hiddenIds.size === 0) return spawnedTreeView.hiddenIds;
+        const ids = new Set(spawnedTreeView.hiddenIds);
         // Roots/leaves demoted to a childless node by archiving no longer render
         // inside a tree — surface them back into the flat lists so an active
         // demoted root lands in COMPLETED and an archived demoted node lands in
@@ -1241,7 +1116,7 @@ export function ChatListPane({
             if (typeof task.processId === 'string') ids.delete(task.processId);
         }
         return ids;
-    }, [workflowGroupedTaskIds, spawnedTreeView, spawnedArchivePartition]);
+    }, [spawnedTreeView, spawnedArchivePartition]);
 
     const visibleTabFilteredRunning = useMemo(
         () => tabFilteredRunning.filter(task => !taskIdentityMatches(task, groupedTaskIds)),
@@ -1272,7 +1147,7 @@ export function ChatListPane({
         const liveQueue = queued.filter((t: any) => t.kind !== 'pause-marker');
         const allRaw = [...running, ...liveQueue, ...history];
         const all = allRaw.filter((task: any) => !taskIdentityMatches(task, groupedTaskIds));
-        let chat = forEachRunGroups.length + mapReduceRunGroups.length + activeSpawnedTreeGroups.length + archivedSpawnedTreeGroups.length;
+        let chat = activeSpawnedTreeGroups.length + archivedSpawnedTreeGroups.length;
         let auto = 0;
         for (const t of all) {
             // Scheduled runs are pulled out of Chats/Automations and shown under
@@ -1290,8 +1165,8 @@ export function ChatListPane({
             if (scheduled) hasScheduledRuns = true;
             if (scheduled || processIdsWithCrons.has(t.id) || processIdsWithCrons.has(t.processId)) loops++;
         }
-        return { chat, auto, loops, all: all.length + forEachRunGroups.length + mapReduceRunGroups.length + activeSpawnedTreeGroups.length + archivedSpawnedTreeGroups.length, hasScheduledRuns };
-    }, [running, queued, history, processIdsWithCrons, groupedTaskIds, forEachRunGroups.length, mapReduceRunGroups.length, activeSpawnedTreeGroups.length, archivedSpawnedTreeGroups.length]);
+        return { chat, auto, loops, all: all.length + activeSpawnedTreeGroups.length + archivedSpawnedTreeGroups.length, hasScheduledRuns };
+    }, [running, queued, history, processIdsWithCrons, groupedTaskIds, activeSpawnedTreeGroups.length, archivedSpawnedTreeGroups.length]);
 
     // Separate archived from non-archived history (uses tab-filtered history for proper exclusions)
     const { activeHistory, filteredArchived } = useMemo(() => {
@@ -1409,10 +1284,8 @@ export function ChatListPane({
     const pinnedActivityEntries = useMemo(
         () => mergePinnedEntries(visibleFilteredPinned, [
             ...activityRalphGrouping.pinnedRalphGroups,
-            ...pinnedForEachRunGroups,
-            ...pinnedMapReduceRunGroups,
-        ]),
-        [visibleFilteredPinned, activityRalphGrouping.pinnedRalphGroups, pinnedForEachRunGroups, pinnedMapReduceRunGroups],
+                    ]),
+        [visibleFilteredPinned, activityRalphGrouping.pinnedRalphGroups],
     );
 
     const pinnedActivityMarkReadTasks = useMemo(
@@ -1421,7 +1294,7 @@ export function ChatListPane({
     );
 
     /**
-     * Bucket the completed-history entries (For Each runs + ralph sessions + plan-file groups
+     * Bucket the completed-history entries (ralph sessions + plan-file groups
      * + standalone tasks) into Today / This week / Older time windows so the
      * activity tab matches the activity-compact reference UI. The bucketing is
      * purely visual — the underlying entries (and their plan-file children) are
@@ -1432,12 +1305,11 @@ export function ChatListPane({
      * first, then plan-group only the non-ralph residuals.
      */
     const rawDateBucketedHistory = useMemo(() => {
-        // Resolve the sort timestamp for any entry kind. for-each-run,
-        // ralph-session, and plan-file group entries carry a precomputed timestamp
+        // Resolve the sort timestamp for any entry kind. ralph-session and plan-file group entries carry a precomputed timestamp
         // (already phase-aware for ralph — completed sessions use end-time,
         // not lastActivityAt; see ralph-session-grouping.ts). Standalone
         // tasks fall back to the activity-aware chain.
-        let entries: Array<HistoryGroup | RalphSession | ForEachRunGroup | MapReduceRunGroup | (any & { kind?: undefined })>;
+        let entries: Array<HistoryGroup | RalphSession | (any & { kind?: undefined })>;
         if (listModeConfig.enableRalphGrouping && isRalphEnabled()) {
             const planned = (historyGrouping && listModeConfig.enablePlanGrouping)
                 ? groupHistoryByPlanFile(activityRalphGrouping.nonRalphEntries, unseenProcessIds)
@@ -1446,11 +1318,11 @@ export function ChatListPane({
             // resolved timestamp descending. Without this sort, ralph sessions
             // would always cluster at the top regardless of recency, even
             // after lastActivityAt drift was fixed in ralph-session-grouping.
-            entries = [...unpinnedForEachRunGroups, ...unpinnedMapReduceRunGroups, ...activeSpawnedTreeGroups, ...activityRalphGrouping.unpinnedRalphGroups, ...planned].sort((a: any, b: any) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a)) as any;
+            entries = [...activeSpawnedTreeGroups, ...activityRalphGrouping.unpinnedRalphGroups, ...planned].sort((a: any, b: any) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a)) as any;
         } else if (groupedUnpinned) {
-            entries = [...unpinnedForEachRunGroups, ...unpinnedMapReduceRunGroups, ...activeSpawnedTreeGroups, ...groupedUnpinned].sort((a: any, b: any) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a)) as any;
+            entries = [...activeSpawnedTreeGroups, ...groupedUnpinned].sort((a: any, b: any) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a)) as any;
         } else {
-            entries = [...unpinnedForEachRunGroups, ...unpinnedMapReduceRunGroups, ...activeSpawnedTreeGroups, ...visibleFilteredUnpinned].sort((a: any, b: any) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a)) as any;
+            entries = [...activeSpawnedTreeGroups, ...visibleFilteredUnpinned].sort((a: any, b: any) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a)) as any;
         }
         const today: typeof entries = [];
         const week: typeof entries = [];
@@ -1464,7 +1336,7 @@ export function ChatListPane({
             else older.push(entry);
         }
         return { today, week, older };
-    }, [groupedUnpinned, visibleFilteredUnpinned, unpinnedForEachRunGroups, unpinnedMapReduceRunGroups, activeSpawnedTreeGroups, listModeConfig, historyGrouping, unseenProcessIds, activityRalphGrouping]);
+    }, [groupedUnpinned, visibleFilteredUnpinned, activeSpawnedTreeGroups, listModeConfig, historyGrouping, unseenProcessIds, activityRalphGrouping]);
 
     /**
      * Which of the currently rendered group rows are filed, and which chats
@@ -1475,14 +1347,12 @@ export function ChatListPane({
      * assignment cannot inflate a folder's count badge.
      */
     const groupFolderIndex = useMemo(() => buildGroupFolderIndex([
-        ...forEachRunGroups,
-        ...mapReduceRunGroups,
         ...activeSpawnedTreeGroups,
         ...archivedSpawnedTreeGroups,
         ...activityRalphGrouping.pinnedRalphGroups,
         ...activityRalphGrouping.unpinnedRalphGroups,
     ], groupFolderMap), [
-        forEachRunGroups, mapReduceRunGroups, activeSpawnedTreeGroups,
+        activeSpawnedTreeGroups,
         archivedSpawnedTreeGroups, activityRalphGrouping, groupFolderMap,
     ]);
 
@@ -1659,32 +1529,6 @@ export function ChatListPane({
         const pinnedChats = chatAllItems.pinned.filter(t => !isRunningTask(t) && passesFilter(t));
         const recentNonRunning = chatAllItems.unpinned.filter(t => !isRunningTask(t) && passesFilter(t));
         const archivedChats = chatAllItems.archived.filter(passesFilter);
-        const passesForEachFilter = (group: ForEachRunGroup): boolean => {
-            if (chatFilter === 'all') return true;
-            if (chatFilter === 'running') return isRunningForEachRunGroup(group, runningIdSet);
-            if (chatFilter === 'failed') return group.run.status === 'failed';
-            return true;
-        };
-        const filteredForEachGroups = forEachRunGroups.filter(passesForEachFilter);
-        const runningForEachGroups = filteredForEachGroups.filter(group => isRunningForEachRunGroup(group, runningIdSet));
-        const nonRunningForEachGroups = filteredForEachGroups.filter(group => !isRunningForEachRunGroup(group, runningIdSet));
-        const {
-            pinnedGroups: pinnedNonRunningForEachGroups,
-            unpinnedGroups: unpinnedNonRunningForEachGroups,
-        } = partitionPinnedGroups(nonRunningForEachGroups, groupPins);
-        const passesMapReduceFilter = (group: MapReduceRunGroup): boolean => {
-            if (chatFilter === 'all') return true;
-            if (chatFilter === 'running') return isRunningMapReduceRunGroup(group, runningIdSet);
-            if (chatFilter === 'failed') return group.run.status === 'failed' || group.run.reduceStatus === 'failed';
-            return true;
-        };
-        const filteredMapReduceGroups = mapReduceRunGroups.filter(passesMapReduceFilter);
-        const runningMapReduceGroups = filteredMapReduceGroups.filter(group => isRunningMapReduceRunGroup(group, runningIdSet));
-        const nonRunningMapReduceGroups = filteredMapReduceGroups.filter(group => !isRunningMapReduceRunGroup(group, runningIdSet));
-        const {
-            pinnedGroups: pinnedNonRunningMapReduceGroups,
-            unpinnedGroups: unpinnedNonRunningMapReduceGroups,
-        } = partitionPinnedGroups(nonRunningMapReduceGroups, groupPins);
 
         const recentRalphEntries = isRalphEnabled()
             ? groupByRalphSession(recentNonRunning, unseenProcessIds)
@@ -1697,15 +1541,13 @@ export function ChatListPane({
         } = partitionPinnedGroups(recentRalphSessions, groupPins);
         const pinnedChatsAndGroups = mergePinnedEntries(pinnedChats, [
             ...pinnedRalphGroups,
-            ...pinnedNonRunningForEachGroups,
-            ...pinnedNonRunningMapReduceGroups,
-        ]);
+                    ]);
 
-        const today: Array<any | RalphSession | ForEachRunGroup | MapReduceRunGroup | SpawnedTreeEntry> = [];
-        const week: Array<any | RalphSession | ForEachRunGroup | MapReduceRunGroup | SpawnedTreeEntry> = [];
-        const older: Array<any | RalphSession | ForEachRunGroup | MapReduceRunGroup | SpawnedTreeEntry> = [];
+        const today: Array<any | RalphSession | SpawnedTreeEntry> = [];
+        const week: Array<any | RalphSession | SpawnedTreeEntry> = [];
+        const older: Array<any | RalphSession | SpawnedTreeEntry> = [];
         const nowMs = Date.now();
-        for (const t of [...recentNonRalph, ...unpinnedRalphGroups, ...unpinnedNonRunningForEachGroups, ...unpinnedNonRunningMapReduceGroups, ...activeSpawnedTreeGroups]) {
+        for (const t of [...recentNonRalph, ...unpinnedRalphGroups, ...activeSpawnedTreeGroups]) {
             const time = resolveListEntryTimestamp(t);
             const ageH = time ? (nowMs - time) / 3600000 : Infinity;
             if (ageH < 24) today.push(t);
@@ -1714,20 +1556,16 @@ export function ChatListPane({
         }
 
         const counts = {
-            all: allActive.length + forEachRunGroups.length + mapReduceRunGroups.length + activeSpawnedTreeGroups.length,
-            running: allActive.filter(isRunningTask).length
-                + forEachRunGroups.filter(group => isRunningForEachRunGroup(group, runningIdSet)).length
-                + mapReduceRunGroups.filter(group => isRunningMapReduceRunGroup(group, runningIdSet)).length,
-            failed: allActive.filter(t => t.status === 'failed').length
-                + forEachRunGroups.filter(group => group.run.status === 'failed').length
-                + mapReduceRunGroups.filter(group => group.run.status === 'failed' || group.run.reduceStatus === 'failed').length,
+            all: allActive.length + activeSpawnedTreeGroups.length,
+            running: allActive.filter(isRunningTask).length,
+            failed: allActive.filter(t => t.status === 'failed').length,
         };
 
         // Flat list across visible sections, used for shift-click range selection
-        const flatVisible = [...runningChats, ...runningForEachGroups, ...runningMapReduceGroups, ...pinnedChatsAndGroups, ...today, ...week, ...older];
+        const flatVisible = [...runningChats, ...pinnedChatsAndGroups, ...today, ...week, ...older];
 
         return {
-            runningChats: [...runningChats, ...runningForEachGroups, ...runningMapReduceGroups],
+            runningChats: [...runningChats],
             pinnedChats: pinnedChatsAndGroups,
             today,
             week,
@@ -1737,7 +1575,7 @@ export function ChatListPane({
             counts,
             flatVisible,
         };
-    }, [activeTab, running, chatAllItems, chatFilter, forEachRunGroups, mapReduceRunGroups, activeSpawnedTreeGroups, archivedSpawnedTreeGroups, groupPins, unseenProcessIds]);
+    }, [activeTab, running, chatAllItems, chatFilter, activeSpawnedTreeGroups, archivedSpawnedTreeGroups, groupPins, unseenProcessIds]);
 
     /**
      * Folder rows for the Chats surface. Same shape as the Activity path — one
@@ -1804,13 +1642,11 @@ export function ChatListPane({
         [activeTab, chatFolderRows, activityFolderRows],
     );
 
-    const applyRalphGrouping = useCallback((items: any[]): Array<RalphHistoryEntry | ForEachRunGroup | MapReduceRunGroup | SpawnedTreeEntry> => {
-        const forEachEntries = items.filter((entry): entry is ForEachRunGroup => entry.kind === 'for-each-run');
-        const mapReduceEntries = items.filter((entry): entry is MapReduceRunGroup => entry.kind === 'map-reduce-run');
+    const applyRalphGrouping = useCallback((items: any[]): Array<RalphHistoryEntry | SpawnedTreeEntry> => {
         const spawnedTreeEntries = items.filter(isSpawnedTreeEntry);
-        const nonWorkflowGroups = items.filter(entry => entry.kind !== 'for-each-run' && entry.kind !== 'map-reduce-run' && entry.kind !== 'spawned-tree');
+        const nonWorkflowGroups = items.filter(entry => entry.kind !== 'spawned-tree');
         const grouped = isRalphEnabled() ? groupByRalphSession(nonWorkflowGroups, unseenProcessIds) : nonWorkflowGroups;
-        return [...grouped, ...forEachEntries, ...mapReduceEntries, ...spawnedTreeEntries].sort((a, b) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a));
+        return [...grouped, ...spawnedTreeEntries].sort((a, b) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a));
     }, [unseenProcessIds]);
 
     const todayGrouped = useMemo(
@@ -1827,15 +1663,11 @@ export function ChatListPane({
     );
 
     // Workspace-scoped expand/collapse for all task-group kinds (Ralph
-    // sessions, For Each runs, Map Reduce runs) lives in one keyed state.
+    // sessions, ...) lives in one keyed state.
     const taskGroupExpansion = useTaskGroupExpansion(workspaceId);
     const expandedRalphSessionIds = taskGroupExpansion.expandedIds('ralph');
-    const expandedForEachRunIds = taskGroupExpansion.expandedIds('for-each');
-    const expandedMapReduceRunIds = taskGroupExpansion.expandedIds('map-reduce');
     const toggleTaskGroup = taskGroupExpansion.toggle;
     const toggleRalphSession = useCallback((sessionId: string) => toggleTaskGroup('ralph', sessionId), [toggleTaskGroup]);
-    const toggleForEachRun = useCallback((runId: string) => toggleTaskGroup('for-each', runId), [toggleTaskGroup]);
-    const toggleMapReduceRun = useCallback((runId: string) => toggleTaskGroup('map-reduce', runId), [toggleTaskGroup]);
 
     // Per-root collapse state for spawned-conversation trees (AC-03). Seeded
     // from localStorage so a collapsed root survives reload; default expanded
@@ -1847,9 +1679,9 @@ export function ChatListPane({
         setCollapsedSpawnedIds(prev => toggleCollapsedSpawnedRoot(prev, nodeId));
     }, []);
 
-    const activityRunningEntries = useMemo<Array<any | ForEachRunGroup | MapReduceRunGroup>>(
-        () => [...visibleTabFilteredRunning, ...activityRunningForEachRunGroups, ...activityRunningMapReduceRunGroups],
-        [visibleTabFilteredRunning, activityRunningForEachRunGroups, activityRunningMapReduceRunGroups],
+    const activityRunningEntries = useMemo<Array<any>>(
+        () => [...visibleTabFilteredRunning],
+        [visibleTabFilteredRunning],
     );
 
     const chatRangeRows = useMemo(
@@ -1864,12 +1696,10 @@ export function ChatListPane({
                     ...olderGrouped,
                 ],
                 expandedRalphSessionIds,
-                expandedForEachRunIds,
-                expandedMapReduceRunIds,
                 collapsedSpawnedIds,
             )
             : [],
-        [chatGroups, visibleFolderMemberRows, todayGrouped, weekGrouped, olderGrouped, expandedRalphSessionIds, expandedForEachRunIds, expandedMapReduceRunIds, collapsedSpawnedIds],
+        [chatGroups, visibleFolderMemberRows, todayGrouped, weekGrouped, olderGrouped, expandedRalphSessionIds, collapsedSpawnedIds],
     );
 
     const activityRangeRows = useMemo(
@@ -1883,11 +1713,9 @@ export function ChatListPane({
                 ...dateBucketedHistory.older,
             ],
             expandedRalphSessionIds,
-            expandedForEachRunIds,
-            expandedMapReduceRunIds,
             collapsedSpawnedIds,
         ),
-        [activityRunningEntries, pinnedActivityEntries, visibleFolderMemberRows, dateBucketedHistory, expandedRalphSessionIds, expandedForEachRunIds, expandedMapReduceRunIds, collapsedSpawnedIds],
+        [activityRunningEntries, pinnedActivityEntries, visibleFolderMemberRows, dateBucketedHistory, expandedRalphSessionIds, collapsedSpawnedIds],
     );
 
     const visibleHistoryRangeRows = activeTab === 'chats' ? chatRangeRows : activityRangeRows;
@@ -2021,8 +1849,6 @@ export function ChatListPane({
         taskId: string;
         bulkIds?: string[];
         ralphSession?: RalphSession;
-        forEachRun?: ForEachRunGroup;
-        mapReduceRun?: MapReduceRunGroup;
         groupPin: GroupPinMenuTarget;
         groupFolder?: GroupFolderTarget;
     } | null>(null);
@@ -2039,8 +1865,6 @@ export function ChatListPane({
                 taskStatus: 'completed',
                 bulkIds: target.bulkIds,
                 ralphSession: target.ralphSession,
-                forEachRun: target.forEachRun,
-                mapReduceRun: target.mapReduceRun,
                 groupPin: target.groupPin,
                 groupFolder: target.groupFolder,
             });
@@ -2241,8 +2065,6 @@ export function ChatListPane({
         const rowFolder = chatFoldersEnabled && !options?.isGroupChild && !options?.insideFolder && (isRunning || isQueued || !!folderSearchQuery)
             ? foldersById.get(resolveEntryFolderId(task, folderIdByProcess, groupFolderIndex) ?? '')
             : undefined;
-        const forEachGenerationPreview = getForEachGenerationPreview(task);
-        const mapReduceGenerationPreview = getMapReduceGenerationPreview(task);
         const controlSnapshot = botControlSnapshots.scope === botControlScope
             ? botControlSnapshots.controls.get(task.id)
             : undefined;
@@ -2380,42 +2202,6 @@ export function ChatListPane({
                             {titleText}
                         </span>
                         <BotManagementBadge control={botControl} compact={isMobile || !showFullBotBadge} />
-                        {forEachGenerationPreview && (
-                            <>
-                                <span
-                                    className="shrink-0 rounded-full border border-sky-400/60 dark:border-sky-400/50 bg-sky-50/80 dark:bg-sky-400/10 px-1.5 py-[1px] text-[9.5px] font-semibold leading-none text-sky-700 dark:text-sky-300"
-                                    title="For Each generation chat"
-                                    data-testid="for-each-generation-badge"
-                                >
-                                    For Each
-                                </span>
-                                <span
-                                    className="shrink min-w-0 max-w-[150px] truncate text-[10px] font-medium leading-none text-sky-700 dark:text-sky-300"
-                                    title={forEachGenerationPreview}
-                                    data-testid="for-each-generation-preview"
-                                >
-                                    {forEachGenerationPreview}
-                                </span>
-                            </>
-                        )}
-                        {mapReduceGenerationPreview && (
-                            <>
-                                <span
-                                    className="shrink-0 rounded-full border border-indigo-400/60 dark:border-indigo-400/50 bg-indigo-50/80 dark:bg-indigo-400/10 px-1.5 py-[1px] text-[9.5px] font-semibold leading-none text-indigo-700 dark:text-indigo-300"
-                                    title="Map Reduce generation chat"
-                                    data-testid="map-reduce-generation-badge"
-                                >
-                                    Map Reduce
-                                </span>
-                                <span
-                                    className="shrink min-w-0 max-w-[170px] truncate text-[10px] font-medium leading-none text-indigo-700 dark:text-indigo-300"
-                                    title={mapReduceGenerationPreview}
-                                    data-testid="map-reduce-generation-preview"
-                                >
-                                    {mapReduceGenerationPreview}
-                                </span>
-                            </>
-                        )}
                         {isHeld && (
                             <span className="shrink-0 text-[10px] text-amber-600 dark:text-amber-400 font-medium" data-testid="held-badge">[held]</span>
                         )}
@@ -2666,186 +2452,6 @@ export function ChatListPane({
         setGroupPinned,
     ]);
 
-    const renderForEachRunGroup = useCallback((group: ForEachRunGroup, listForRange: HistoryRangeInput[], insideFolder = false) => {
-        const forEachSubIds = getForEachRunSubIds(group);
-        const { isFullySelected: isForEachRangeSelected, isPartiallySelected: isForEachPartiallySelected } =
-            resolveGroupSelectionState(forEachSubIds, selectedHistoryIds);
-        const isPinned = isPinnedGroupEntry(group) || isGroupPinned('for-each-run', group.runId);
-        const groupPin: GroupPinMenuTarget = {
-            type: 'for-each-run',
-            groupId: group.runId,
-            isPinned,
-            label: 'For Each run',
-        };
-        const openContextMenu = (x: number, y: number) => {
-            setSelectedHistoryIds(new Set(forEachSubIds));
-            setContextMenu({
-                x,
-                y,
-                taskId: forEachSubIds[0] ?? group.runId,
-                taskStatus: 'completed',
-                bulkIds: forEachSubIds.length > 0 ? forEachSubIds : undefined,
-                forEachRun: group,
-                groupPin,
-                groupFolder: { type: 'for-each-run', groupId: group.runId },
-            });
-        };
-        return (
-            <ForEachRunRow
-                key={`${workspaceId ?? '__all'}:for-each:${group.runId}`}
-                group={group}
-                selectedRunId={selectedForEachRunId}
-                isRangeSelected={isForEachRangeSelected}
-                isPartiallySelected={isForEachPartiallySelected}
-                expanded={expandedForEachRunIds.has(group.runId)}
-                onToggleExpanded={() => toggleForEachRun(group.runId)}
-                now={now}
-                onSelectRun={(_runId, e) => handleHistoryGroupClick(
-                    e,
-                    getForEachRunRangeId(group.runId),
-                    listForRange,
-                    () => {
-                        if (onSelectForEachRun) onSelectForEachRun(group.runId);
-                        else toggleForEachRun(group.runId);
-                    },
-                )}
-                isPinned={isPinned}
-                onTogglePin={onSetGroupPin ? () => setGroupPinned('for-each-run', group.runId, !isPinned) : undefined}
-                onMoreActions={onSetGroupPin ? e => openContextMenu(e.clientX, e.clientY) : undefined}
-                {...buildGroupRowDragProps({ type: 'for-each-run', groupId: group.runId }, forEachSubIds)}
-                onContextMenu={e => {
-                    if (e.shiftKey) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    openContextMenu(e.clientX, e.clientY);
-                }}
-                onTouchStart={e => {
-                    groupLongPressTargetRef.current = {
-                        taskId: forEachSubIds[0] ?? group.runId,
-                        bulkIds: forEachSubIds.length > 0 ? forEachSubIds : undefined,
-                        forEachRun: group,
-                        groupPin,
-                        groupFolder: { type: 'for-each-run', groupId: group.runId },
-                    };
-                    groupLongPress.onTouchStart(e);
-                }}
-                onTouchEnd={groupLongPress.onTouchEnd}
-                onTouchMove={groupLongPress.onTouchMove}
-                renderTaskCard={(task) => renderChatListRow(task, listForRange, {
-                    taskStatus: getGroupedChildTaskStatus(task),
-                    isGroupChild: true,
-                    insideFolder,
-                })}
-            />
-        );
-    }, [
-        buildGroupRowDragProps,
-        expandedForEachRunIds,
-        getGroupedChildTaskStatus,
-        groupLongPress,
-        handleHistoryGroupClick,
-        isGroupPinned,
-        now,
-        onSelectForEachRun,
-        onSetGroupPin,
-        renderChatListRow,
-        selectedForEachRunId,
-        selectedHistoryIds,
-        setGroupPinned,
-        toggleForEachRun,
-        workspaceId,
-    ]);
-
-    const renderMapReduceRunGroup = useCallback((group: MapReduceRunGroup, listForRange: HistoryRangeInput[], insideFolder = false) => {
-        const mapReduceSubIds = getMapReduceRunSubIds(group);
-        const { isFullySelected: isMapReduceRangeSelected, isPartiallySelected: isMapReducePartiallySelected } =
-            resolveGroupSelectionState(mapReduceSubIds, selectedHistoryIds);
-        const isPinned = isPinnedGroupEntry(group) || isGroupPinned('map-reduce-run', group.runId);
-        const groupPin: GroupPinMenuTarget = {
-            type: 'map-reduce-run',
-            groupId: group.runId,
-            isPinned,
-            label: 'Map Reduce run',
-        };
-        const openContextMenu = (x: number, y: number) => {
-            setSelectedHistoryIds(new Set(mapReduceSubIds));
-            setContextMenu({
-                x,
-                y,
-                taskId: mapReduceSubIds[0] ?? group.runId,
-                taskStatus: 'completed',
-                bulkIds: mapReduceSubIds.length > 0 ? mapReduceSubIds : undefined,
-                mapReduceRun: group,
-                groupPin,
-                groupFolder: { type: 'map-reduce-run', groupId: group.runId },
-            });
-        };
-        return (
-            <MapReduceRunRow
-                key={`${workspaceId ?? '__all'}:map-reduce:${group.runId}`}
-                group={group}
-                selectedRunId={selectedMapReduceRunId}
-                isRangeSelected={isMapReduceRangeSelected}
-                isPartiallySelected={isMapReducePartiallySelected}
-                expanded={expandedMapReduceRunIds.has(group.runId)}
-                onToggleExpanded={() => toggleMapReduceRun(group.runId)}
-                now={now}
-                onSelectRun={(_runId, e) => handleHistoryGroupClick(
-                    e,
-                    getMapReduceRunRangeId(group.runId),
-                    listForRange,
-                    () => {
-                        if (onSelectMapReduceRun) onSelectMapReduceRun(group.runId);
-                        else toggleMapReduceRun(group.runId);
-                    },
-                )}
-                isPinned={isPinned}
-                onTogglePin={onSetGroupPin ? () => setGroupPinned('map-reduce-run', group.runId, !isPinned) : undefined}
-                onMoreActions={onSetGroupPin ? e => openContextMenu(e.clientX, e.clientY) : undefined}
-                {...buildGroupRowDragProps({ type: 'map-reduce-run', groupId: group.runId }, mapReduceSubIds)}
-                onContextMenu={e => {
-                    if (e.shiftKey) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    openContextMenu(e.clientX, e.clientY);
-                }}
-                onTouchStart={e => {
-                    groupLongPressTargetRef.current = {
-                        taskId: mapReduceSubIds[0] ?? group.runId,
-                        bulkIds: mapReduceSubIds.length > 0 ? mapReduceSubIds : undefined,
-                        mapReduceRun: group,
-                        groupPin,
-                        groupFolder: { type: 'map-reduce-run', groupId: group.runId },
-                    };
-                    groupLongPress.onTouchStart(e);
-                }}
-                onTouchEnd={groupLongPress.onTouchEnd}
-                onTouchMove={groupLongPress.onTouchMove}
-                renderTaskCard={(task) => renderChatListRow(task, listForRange, {
-                    taskStatus: getGroupedChildTaskStatus(task),
-                    isGroupChild: true,
-                    insideFolder,
-                })}
-            />
-        );
-    }, [
-        buildGroupRowDragProps,
-        expandedMapReduceRunIds,
-        getGroupedChildTaskStatus,
-        groupLongPress,
-        handleHistoryGroupClick,
-        isGroupPinned,
-        now,
-        onSelectMapReduceRun,
-        onSetGroupPin,
-        renderChatListRow,
-        selectedMapReduceRunId,
-        selectedHistoryIds,
-        setGroupPinned,
-        toggleMapReduceRun,
-        workspaceId,
-    ]);
-
     const renderSpawnedTreeEntry = useCallback((entry: SpawnedTreeEntry, listForRange: HistoryRangeInput[], insideFolder = false) => {
         return (
             <SpawnedTreeRow
@@ -2869,8 +2475,8 @@ export function ChatListPane({
     }, [collapsedSpawnedIds, toggleSpawnedCollapsed, renderChatListRow, getGroupedChildTaskStatus, workspaceId]);
 
     /**
-     * One row inside a folder. A filed *group* — a ralph session, a for-each or
-     * map-reduce run, a spawned tree — renders with its own group renderer so
+     * One row inside a folder. A filed *group* — a ralph session or a spawned
+     * tree — renders with its own group renderer so
      * it keeps its children nested and its header affordances, exactly as it
      * would in a date bucket; only a plain chat falls through to the flat row.
      *
@@ -2880,11 +2486,9 @@ export function ChatListPane({
      */
     const renderFolderMember = useCallback((entry: any, listForRange: HistoryRangeInput[]): React.ReactNode => {
         if (entry?.kind === 'ralph-session') {return renderRalphSessionGroup(entry, listForRange, true);}
-        if (entry?.kind === 'for-each-run') {return renderForEachRunGroup(entry, listForRange, true);}
-        if (entry?.kind === 'map-reduce-run') {return renderMapReduceRunGroup(entry, listForRange, true);}
         if (entry?.kind === 'spawned-tree') {return renderSpawnedTreeEntry(entry, listForRange, true);}
         return renderChatListRow(entry, listForRange, { isGroupChild: true, insideFolder: true });
-    }, [renderRalphSessionGroup, renderForEachRunGroup, renderMapReduceRunGroup, renderSpawnedTreeEntry, renderChatListRow]);
+    }, [renderRalphSessionGroup, renderSpawnedTreeEntry, renderChatListRow]);
 
     /**
      * The Folders section, rendered from a single place for every list surface.
@@ -2971,17 +2575,11 @@ export function ChatListPane({
 
     /** One entry of a Pinned section (Chats tab or Activity). Running pins render under Running. */
     const renderPinnedEntry = useCallback((entry: PinnedListEntry, listForRange: HistoryRangeInput[]) => {
-        if (isPinnedGroupEntry(entry) && entry.kind === 'for-each-run') {
-            return renderPinnedReorderable(entry, renderForEachRunGroup(entry, listForRange));
-        }
-        if (isPinnedGroupEntry(entry) && entry.kind === 'map-reduce-run') {
-            return renderPinnedReorderable(entry, renderMapReduceRunGroup(entry, listForRange));
-        }
         if (isPinnedGroupEntry(entry) && entry.kind === 'ralph-session') {
             return renderPinnedReorderable(entry, renderRalphSessionGroup(entry, listForRange));
         }
         return renderPinnedReorderable(entry, renderChatListRow(entry, listForRange, { taskStatus: 'completed' }));
-    }, [renderChatListRow, renderForEachRunGroup, renderMapReduceRunGroup, renderRalphSessionGroup, renderPinnedReorderable]);
+    }, [renderChatListRow, renderRalphSessionGroup, renderPinnedReorderable]);
 
     const renderPinnedActivityEntry = useCallback(
         (entry: PinnedListEntry) => renderPinnedEntry(entry, activityRangeRows),
@@ -2990,7 +2588,7 @@ export function ChatListPane({
 
     // When a server-side search is active, always render the main body so FTS5 results
     // can be displayed even when the locally-loaded history page is empty.
-    if (running.length === 0 && queued.length === 0 && history.length === 0 && forEachRunGroups.length === 0 && mapReduceRunGroups.length === 0 && !isServerSearchActive) {
+    if (running.length === 0 && queued.length === 0 && history.length === 0 && !isServerSearchActive) {
         return (
             <>
             {activeTab !== 'chats' && repoGate && (
@@ -3261,13 +2859,7 @@ export function ChatListPane({
                                                     )}>{section.items.length}</span>
                                                  </div>
                                                  {section.variant === 'pinned' && section.items.map(entry => renderPinnedEntry(entry as PinnedListEntry, chatRangeRows))}
-                                                 {section.variant !== 'pinned' && section.items.map((entry: RalphHistoryEntry | ForEachRunGroup | MapReduceRunGroup | SpawnedTreeEntry) => {
-                                                       if (entry.kind === 'for-each-run') {
-                                                           return renderForEachRunGroup(entry, chatRangeRows);
-                                                       }
-                                                       if (entry.kind === 'map-reduce-run') {
-                                                           return renderMapReduceRunGroup(entry, chatRangeRows);
-                                                       }
+                                                 {section.variant !== 'pinned' && section.items.map((entry: RalphHistoryEntry | SpawnedTreeEntry) => {
                                                        if (isSpawnedTreeEntry(entry)) {
                                                            return renderSpawnedTreeEntry(entry, chatRangeRows);
                                                        }
@@ -3793,8 +3385,6 @@ export function ChatListPane({
                         {showRunning && (
                             <div className="flex flex-col">
                                 {activityRunningEntries.map(entry => {
-                                    if (entry.kind === 'for-each-run') return renderForEachRunGroup(entry, activityRangeRows);
-                                    if (entry.kind === 'map-reduce-run') return renderMapReduceRunGroup(entry, activityRangeRows);
                                     if (isSpawnedTreeEntry(entry)) return renderSpawnedTreeEntry(entry, activityRangeRows);
                                     return renderChatListRow(entry, activityRangeRows, { taskStatus: 'running' });
                                 })}
@@ -4050,12 +3640,6 @@ export function ChatListPane({
                             <div className="flex flex-col">
                                 {(() => {
                                     const renderEntry = (entry: any) => {
-                                        if (entry.kind === 'for-each-run') {
-                                            return renderForEachRunGroup(entry, activityRangeRows);
-                                        }
-                                        if (entry.kind === 'map-reduce-run') {
-                                            return renderMapReduceRunGroup(entry, activityRangeRows);
-                                        }
                                         if (isSpawnedTreeEntry(entry)) {
                                             return renderSpawnedTreeEntry(entry, activityRangeRows);
                                         }

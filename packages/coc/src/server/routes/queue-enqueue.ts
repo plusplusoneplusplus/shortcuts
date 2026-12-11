@@ -573,7 +573,7 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
 /**
  * Why a task can't be restarted on another provider, or `undefined` when it
  * can. Only plain Ask/Autopilot chats qualify: orchestrated runs (Ralph,
- * For Each, Map Reduce, workflow-owned children) and Sentinels carry state
+ * workflow-owned children) and Sentinels carry state
  * tied to the original run.
  */
 export function getRestartUnsupportedReason(type: unknown, payload: Record<string, unknown>): string | undefined {
@@ -584,7 +584,7 @@ export function getRestartUnsupportedReason(type: unknown, payload: Record<strin
         return `Chats in '${String(payload.mode)}' mode can't be restarted on another provider`;
     }
     const context = payload.context as Record<string, unknown> | undefined;
-    if (context && (context.ralph || context.forEach || context.mapReduce || context.taskGroup)) {
+    if (context && (context.ralph || context.taskGroup)) {
         return 'Orchestrated chats can\'t be restarted on another provider';
     }
     return undefined;

@@ -102,7 +102,7 @@ import { registerPromptHistoryRoutes } from '../processes/prompt-history-handler
 import { registerGroupPinRoutes } from '../processes/group-pin-handler';
 import { registerTaskGroupRoutes } from './task-group-routes';
 import { TaskGroupService } from '../task-groups/task-group-service';
-import { syncForEachRunToTaskGroup, syncMapReduceRunToTaskGroup, syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
+import { syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
 import { registerRalphSessionChangeListener } from '../ralph/ralph-session-store';
 import { registerPinArchiveRoutes } from '../processes/pin-archive-handler';
 import { registerPinOrderRoutes } from '../processes/pin-order-handler';
@@ -152,14 +152,6 @@ import { registerRalphResumeRoutes } from './ralph-resume-routes';
 import { registerRalphInputRoutes } from './ralph-input-routes';
 import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
-import { registerForEachRoutes } from './for-each-routes';
-import { ForEachRunStore } from '../for-each/for-each-run-store';
-import { createForEachPlanGenerator } from '../for-each/for-each-plan-generator';
-import { ForEachRunExecutor } from '../for-each/for-each-run-executor';
-import { registerMapReduceRoutes } from './map-reduce-routes';
-import { MapReduceRunStore } from '../map-reduce/map-reduce-run-store';
-import { createMapReducePlanGenerator } from '../map-reduce/map-reduce-plan-generator';
-import { MapReduceRunExecutor } from '../map-reduce/map-reduce-run-executor';
 import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
 import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
 import { createNativeCliSessionProviders } from '../native-copilot-sessions/native-cli-provider-registry';
@@ -1630,79 +1622,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Git worktree management routes (AC-06 cleanup): list + non-destructive
     // cleanup of CoC-created worktrees, scoped per workspace.
     registerWorktreeRoutes(routes, { store, dataDir, getGitWorktreeExecutionEnabled });
-
-    // For Each routes: dedicated reviewed item-plan mode. Routes are registered
-    // with a live feature guard so admin toggles take effect without restart.
-    const forEachRunStore = new ForEachRunStore({
-        dataDir,
-        db: store.getDatabase(),
-        onRunChanged: run => syncForEachRunToTaskGroup(taskGroupService, run),
-    });
-    const forEachRunExecutor = new ForEachRunExecutor({
-        store: forEachRunStore,
-        enqueueChildTask: (task) => enqueueWithResolvedDefaults(task),
-        cancelChildTask: (taskId) => {
-            const executor = bridge.findExecutorForTask(taskId);
-            if (executor) {
-                executor.cancelTask(taskId);
-                return true;
-            }
-            return bridge.findManagerForTask(taskId)?.cancelTask(taskId) ?? false;
-        },
-    });
-    forEachRunExecutor.attachToQueueRegistry(bridge.registry);
-    const forEachPlanGenerator = createForEachPlanGenerator({
-        aiService: resolvedAiService,
-        resolveAiServiceForProvider: opts.resolveAiServiceForProvider,
-    });
-    const getForEachEnabled = opts.runtimeConfigService
-        ? () => opts.runtimeConfigService!.config.forEach?.enabled ?? false
-        : () => opts.resolvedConfig?.forEach?.enabled ?? false;
-    registerForEachRoutes({
-        routes,
-        store: forEachRunStore,
-        getForEachEnabled,
-        generateItemPlan: forEachPlanGenerator.generateItemPlan,
-        executor: forEachRunExecutor,
-        resolveDefaultProvider,
-    });
-
-    // Map Reduce routes: dedicated reviewed map-plan mode with parallel map
-    // dispatch followed by a single reduce child chat. Live feature guard mirrors
-    // For Each so admin toggles take effect without restart.
-    const mapReduceRunStore = new MapReduceRunStore({
-        dataDir,
-        db: store.getDatabase(),
-        onRunChanged: run => syncMapReduceRunToTaskGroup(taskGroupService, run),
-    });
-    const mapReduceRunExecutor = new MapReduceRunExecutor({
-        store: mapReduceRunStore,
-        enqueueChildTask: (task) => enqueueWithResolvedDefaults(task),
-        cancelChildTask: (taskId) => {
-            const executor = bridge.findExecutorForTask(taskId);
-            if (executor) {
-                executor.cancelTask(taskId);
-                return true;
-            }
-            return bridge.findManagerForTask(taskId)?.cancelTask(taskId) ?? false;
-        },
-    });
-    mapReduceRunExecutor.attachToQueueRegistry(bridge.registry);
-    const mapReducePlanGenerator = createMapReducePlanGenerator({
-        aiService: resolvedAiService,
-        resolveAiServiceForProvider: opts.resolveAiServiceForProvider,
-    });
-    const getMapReduceEnabled = opts.runtimeConfigService
-        ? () => opts.runtimeConfigService!.config.mapReduce?.enabled ?? false
-        : () => opts.resolvedConfig?.mapReduce?.enabled ?? false;
-    registerMapReduceRoutes({
-        routes,
-        store: mapReduceRunStore,
-        getMapReduceEnabled,
-        generatePlan: mapReducePlanGenerator.generatePlan,
-        executor: mapReduceRunExecutor,
-        resolveDefaultProvider,
-    });
 
     // Legacy Native Copilot CLI session routes: read-only compatibility aliases
     // over the server user's native Copilot store. They share the unified
