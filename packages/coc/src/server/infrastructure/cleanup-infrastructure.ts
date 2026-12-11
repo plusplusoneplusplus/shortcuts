@@ -6,6 +6,7 @@
 import { OutputPruner } from '../processes/output-pruner';
 import { StaleTaskDetector } from '../processes/stale-task-detector';
 import { getServerLogger } from '../logging/server-logger';
+import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import type { ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
 
 // ============================================================================
@@ -28,11 +29,12 @@ export function createCleanupInfrastructure(
     store: ProcessStore,
     dataDir: string,
     queueFacade: TaskQueueManager,
+    scheduler: BackgroundScheduler,
 ): CleanupInfrastructure {
     const outputPruner = new OutputPruner(store, dataDir);
 
     const staleDetector = new StaleTaskDetector(queueFacade, store);
-    staleDetector.start();
+    staleDetector.start(scheduler);
 
     outputPruner.startListening();
     outputPruner.cleanupOrphans().catch((err) => {

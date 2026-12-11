@@ -6,6 +6,9 @@
 
 import * as v8 from 'v8';
 import type { Route } from '../shared/router';
+import type { BackgroundScheduler } from '../schedule/background-scheduler';
+
+const HEAP_MONITOR_JOB_ID = 'heap-monitor';
 import { sendJson } from '../shared/router';
 
 // ============================================================================
@@ -47,7 +50,7 @@ export function getHeapSnapshot(): HeapSnapshot {
 // ============================================================================
 
 export class HeapMonitor {
-    private timer: ReturnType<typeof setInterval> | undefined;
+    private scheduler: BackgroundScheduler | undefined;
     private readonly config: HeapMonitorConfig;
     private readonly log: (level: 'warn' | 'error', message: string, data: HeapSnapshot) => void;
 
@@ -65,18 +68,16 @@ export class HeapMonitor {
         }
     }
 
-    start(): void {
-        if (!this.config.enabled || this.timer) return;
-        this.timer = setInterval(() => this.check(), this.config.intervalMs);
-        // Allow the timer to not keep the process alive
-        this.timer.unref();
+    /** Check every `intervalMs` as the `heap-monitor` job on the shared scheduler. */
+    start(scheduler: BackgroundScheduler): void {
+        if (!this.config.enabled || this.scheduler) return;
+        this.scheduler = scheduler;
+        scheduler.register({ id: HEAP_MONITOR_JOB_ID, when: { every: this.config.intervalMs }, run: () => { this.check(); } });
     }
 
     stop(): void {
-        if (this.timer) {
-            clearInterval(this.timer);
-            this.timer = undefined;
-        }
+        this.scheduler?.cancel(HEAP_MONITOR_JOB_ID);
+        this.scheduler = undefined;
     }
 
     /** Run a single check — also used in tests. */

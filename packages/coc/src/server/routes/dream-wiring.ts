@@ -37,9 +37,10 @@ export interface DreamAreaDeps {
     resolveAiServiceForProvider?: RegisterRoutesOptions['resolveAiServiceForProvider'];
     taskGroupService: TaskGroupService;
     prepareEnqueueTask: (input: CreateTaskInput) => Promise<void>;
+    backgroundScheduler: RegisterRoutesOptions['backgroundScheduler'];
 }
 
-export function registerDreamArea({ routes, config, store, bridge, queueFacade, dataDir, workItemStore, aiService, defaultProvider, resolveAiServiceForProvider, taskGroupService, prepareEnqueueTask }: DreamAreaDeps): { dreamIdleScheduler: DreamIdleScheduler } {
+export function registerDreamArea({ routes, config, store, bridge, queueFacade, dataDir, workItemStore, aiService, defaultProvider, resolveAiServiceForProvider, taskGroupService, prepareEnqueueTask, backgroundScheduler }: DreamAreaDeps): { dreamIdleScheduler: DreamIdleScheduler } {
     const dreamStore = new FileDreamStore({
         dataDir,
         onRunChanged: run => syncDreamRunToTaskGroup(taskGroupService, run),
@@ -151,6 +152,7 @@ export function registerDreamArea({ routes, config, store, bridge, queueFacade, 
         enqueueIdleRun: (workspaceId, options) => enqueueDreamRun(workspaceId, 'idle', options),
         getRunOptions: getDefaultDreamRunOptions,
         intervalMs: (config.runtimeConfigService?.config ?? config.resolvedConfig)?.dreams?.idleCheckIntervalMs,
+        scheduler: backgroundScheduler,
     });
     registerDreamRoutes({
         routes,

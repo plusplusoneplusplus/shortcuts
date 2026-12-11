@@ -724,7 +724,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let cleanupInfra: ReturnType<typeof createCleanupInfrastructure>;
 
     const heapMonitor = new HeapMonitor(resolvedConfig.monitoring.heapCheck);
-    heapMonitor.start();
+    heapMonitor.start(backgroundScheduler);
 
     // Auto-update stale globally-installed bundled skills (non-blocking on errors)
     if (resolvedConfig.skills.autoUpdate) {
@@ -870,7 +870,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     const aiInvoker = createCLIAIInvoker({ approvePermissions: true, aiService: resolvedAiService });
-    cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade);
+    cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler);
     const { outputPruner, staleDetector } = cleanupInfra;
     const notesGitTimerManager = new NotesGitTimerManager();
     const remoteServerStore = new RemoteServerStore(dataDir);

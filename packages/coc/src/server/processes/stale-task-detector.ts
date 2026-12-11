@@ -13,6 +13,9 @@ import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { finalizeOrphanedProcess } from './finalize-orphaned-turn';
+import type { BackgroundScheduler } from '../schedule/background-scheduler';
+
+const STALE_TASKS_JOB_ID = 'stale-tasks';
 
 // ============================================================================
 // Types
@@ -40,7 +43,7 @@ export class StaleTaskDetector {
     private readonly checkIntervalMs: number;
     private readonly gracePeriodMs: number;
     private readonly defaultTimeoutMs: number;
-    private timer: ReturnType<typeof setInterval> | null = null;
+    private scheduler: BackgroundScheduler | undefined;
 
     constructor(
         queueManager: TaskQueueManager,
@@ -57,23 +60,19 @@ export class StaleTaskDetector {
     /**
      * Start periodic stale task detection.
      */
-    start(): void {
-        if (this.timer) return;
-        this.timer = setInterval(() => {
-            this.detectAndFailStale().catch(() => {
-                // Non-fatal: stale detection errors should not crash the server
-            });
-        }, this.checkIntervalMs);
+    start(scheduler: BackgroundScheduler): void {
+        if (this.scheduler) return;
+        this.scheduler = scheduler;
+        // The scheduler logs a failed pass; the next one still runs.
+        scheduler.register({ id: STALE_TASKS_JOB_ID, when: { every: this.checkIntervalMs }, run: () => this.detectAndFailStale().then(() => undefined) });
     }
 
     /**
      * Stop periodic detection.
      */
     stop(): void {
-        if (this.timer) {
-            clearInterval(this.timer);
-            this.timer = null;
-        }
+        this.scheduler?.cancel(STALE_TASKS_JOB_ID);
+        this.scheduler = undefined;
     }
 
     /**

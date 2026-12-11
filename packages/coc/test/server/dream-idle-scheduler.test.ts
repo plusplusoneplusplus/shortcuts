@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DreamIdleScheduler } from '../../src/server/dreams/dream-idle-scheduler';
+import { DreamIdleScheduler, DREAM_IDLE_JOB_ID } from '../../src/server/dreams/dream-idle-scheduler';
+import { BackgroundScheduler } from '../../src/server/schedule/background-scheduler';
 import type { DreamIdleCheckResult } from '../../src/server/dreams/dream-runner';
 
 async function flushPromises(): Promise<void> {
@@ -30,7 +31,7 @@ describe('DreamIdleScheduler', () => {
             getWorkspaceDreamsEnabled: () => true,
             checkIdleReadiness,
             enqueueIdleRun,
-            setIntervalFn: vi.fn(() => ({ unref: vi.fn() }) as unknown as ReturnType<typeof setInterval>) as unknown as typeof setInterval,
+            scheduler: new BackgroundScheduler(),
         });
 
         scheduler.start();
@@ -59,7 +60,7 @@ describe('DreamIdleScheduler', () => {
             }),
             checkIdleReadiness,
             enqueueIdleRun,
-            setIntervalFn: vi.fn(() => ({ unref: vi.fn() }) as unknown as ReturnType<typeof setInterval>) as unknown as typeof setInterval,
+            scheduler: new BackgroundScheduler(),
         });
 
         scheduler.start();
@@ -95,7 +96,7 @@ describe('DreamIdleScheduler', () => {
             checkIdleReadiness,
             enqueueIdleRun,
             onRunResult,
-            setIntervalFn: vi.fn(() => ({ unref: vi.fn() }) as unknown as ReturnType<typeof setInterval>) as unknown as typeof setInterval,
+            scheduler: new BackgroundScheduler(),
         });
 
         scheduler.start();
@@ -119,11 +120,8 @@ describe('DreamIdleScheduler', () => {
     });
 
     it('skips a workspace while a previous idle run is still in flight', async () => {
-        let intervalCallback: (() => void) | undefined;
-        const setIntervalFn = vi.fn((callback: () => void) => {
-            intervalCallback = callback;
-            return { unref: vi.fn() } as unknown as ReturnType<typeof setInterval>;
-        }) as unknown as typeof setInterval;
+        const jobs = new BackgroundScheduler();
+        const intervalCallback = () => { void jobs.runNow(DREAM_IDLE_JOB_ID); };
         let resolveCheck: ((value: DreamIdleCheckResult) => void) | undefined;
         const checkIdleReadiness = vi.fn(() => new Promise<DreamIdleCheckResult>(resolve => {
             resolveCheck = resolve;
@@ -135,22 +133,44 @@ describe('DreamIdleScheduler', () => {
             getWorkspaceDreamsEnabled: () => true,
             checkIdleReadiness,
             enqueueIdleRun,
-            setIntervalFn,
+            scheduler: jobs,
         });
 
         scheduler.start();
         await flushPromises();
         expect(checkIdleReadiness).toHaveBeenCalledTimes(1);
 
-        intervalCallback?.();
+        intervalCallback();
         await flushPromises();
         expect(checkIdleReadiness).toHaveBeenCalledTimes(1);
 
         resolveCheck?.(idleCheckResult(false, 'quiet window not satisfied'));
         await flushPromises();
-        intervalCallback?.();
+        intervalCallback();
         await flushPromises();
         expect(checkIdleReadiness).toHaveBeenCalledTimes(2);
+        scheduler.dispose();
+        expect(jobs.has(DREAM_IDLE_JOB_ID)).toBe(false);
+    });
+
+    it('registers one recurring job at the configured interval and ignores a second start', () => {
+        const jobs = new BackgroundScheduler();
+        const scheduler = new DreamIdleScheduler({
+            getWorkspaceIds: () => [],
+            getDreamsEnabled: () => false,
+            getWorkspaceDreamsEnabled: () => false,
+            checkIdleReadiness: vi.fn(),
+            enqueueIdleRun: vi.fn(),
+            intervalMs: 90_000,
+            scheduler: jobs,
+        });
+        const before = Date.now();
+        scheduler.start();
+        const firstDue = jobs.nextRunAt(DREAM_IDLE_JOB_ID)!;
+        scheduler.start();
+        expect(jobs.ids()).toEqual([DREAM_IDLE_JOB_ID]);
+        expect(jobs.nextRunAt(DREAM_IDLE_JOB_ID)).toBe(firstDue);
+        expect(firstDue - before).toBeGreaterThanOrEqual(90_000);
         scheduler.dispose();
     });
 });

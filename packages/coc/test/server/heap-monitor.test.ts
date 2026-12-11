@@ -7,6 +7,9 @@ import { HeapMonitor, getHeapSnapshot, registerHeapRoutes } from '../../src/serv
 import type { HeapSnapshot, HeapMonitorConfig } from '../../src/server/admin/heap-monitor';
 import type { Route } from '../../src/server/shared/router';
 import http from 'http';
+import { BackgroundScheduler } from '../../src/server/schedule/background-scheduler';
+
+const jobs = new BackgroundScheduler();
 
 // ============================================================================
 // getHeapSnapshot()
@@ -92,36 +95,35 @@ describe('HeapMonitor', () => {
 
     describe('start/stop', () => {
         it('does not start when enabled=false', () => {
-            const setIntervalSpy = vi.spyOn(global, 'setInterval');
             const monitor = new HeapMonitor({ ...defaultConfig, enabled: false });
-            monitor.start();
-            expect(setIntervalSpy).not.toHaveBeenCalled();
+            monitor.start(jobs);
+            expect(jobs.has('heap-monitor')).toBe(false);
             monitor.dispose();
         });
 
-        it('starts interval when enabled=true', () => {
-            const setIntervalSpy = vi.spyOn(global, 'setInterval');
+        it('registers a recurring job when enabled=true', () => {
             const monitor = new HeapMonitor(defaultConfig);
-            monitor.start();
-            expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 100);
+            const before = Date.now();
+            monitor.start(jobs);
+            expect(jobs.has('heap-monitor')).toBe(true);
+            expect(jobs.nextRunAt('heap-monitor')! - before).toBeGreaterThanOrEqual(100);
             monitor.dispose();
         });
 
         it('does not start twice', () => {
-            const setIntervalSpy = vi.spyOn(global, 'setInterval');
+            const register = vi.spyOn(jobs, 'register');
             const monitor = new HeapMonitor(defaultConfig);
-            monitor.start();
-            monitor.start();
-            expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+            monitor.start(jobs);
+            monitor.start(jobs);
+            expect(register).toHaveBeenCalledTimes(1);
             monitor.dispose();
         });
 
-        it('stops the interval timer', () => {
-            const clearIntervalSpy = vi.spyOn(global, 'clearInterval');
+        it('stops the recurring job', () => {
             const monitor = new HeapMonitor(defaultConfig);
-            monitor.start();
+            monitor.start(jobs);
             monitor.stop();
-            expect(clearIntervalSpy).toHaveBeenCalled();
+            expect(jobs.has('heap-monitor')).toBe(false);
         });
 
         it('stop is safe to call when not started', () => {
@@ -130,11 +132,10 @@ describe('HeapMonitor', () => {
         });
 
         it('dispose stops the timer', () => {
-            const clearIntervalSpy = vi.spyOn(global, 'clearInterval');
             const monitor = new HeapMonitor(defaultConfig);
-            monitor.start();
+            monitor.start(jobs);
             monitor.dispose();
-            expect(clearIntervalSpy).toHaveBeenCalled();
+            expect(jobs.has('heap-monitor')).toBe(false);
         });
     });
 
@@ -201,7 +202,7 @@ describe('HeapMonitor', () => {
             vi.useRealTimers();
         });
 
-        it('calls check on interval', () => {
+        it('calls check on interval', async () => {
             const log = vi.fn();
             const monitor = new HeapMonitor({
                 ...defaultConfig,
@@ -209,12 +210,12 @@ describe('HeapMonitor', () => {
                 warnThreshold: 0,
                 criticalThreshold: 100,
             }, log);
-            monitor.start();
+            monitor.start(jobs);
 
             expect(log).not.toHaveBeenCalled();
-            vi.advanceTimersByTime(1000);
+            await vi.advanceTimersByTimeAsync(1000);
             expect(log).toHaveBeenCalledTimes(1);
-            vi.advanceTimersByTime(1000);
+            await vi.advanceTimersByTimeAsync(1000);
             expect(log).toHaveBeenCalledTimes(2);
 
             monitor.dispose();
@@ -228,7 +229,7 @@ describe('HeapMonitor', () => {
                 warnThreshold: 0,
                 criticalThreshold: 100,
             }, log);
-            monitor.start();
+            monitor.start(jobs);
             vi.advanceTimersByTime(1000);
             expect(log).toHaveBeenCalledTimes(1);
 
