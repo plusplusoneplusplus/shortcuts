@@ -142,7 +142,7 @@ describe('ScheduleManager.moveSchedule', () => {
 
     it('moves a repo schedule to user (creates user entry, deletes YAML)', async () => {
         const repoId = 'repo1';
-        writeRepoSchedule('daily.yaml', 'name: Daily\ncron: "0 0 * * *"\ntarget: tasks/daily.md');
+        writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"\ntarget: tasks/daily.md');
         await manager.registerWorkspacePath(repoId, workspaceRoot);
 
         const result = await manager.moveSchedule(repoId, 'repo:daily', 'user');
@@ -160,7 +160,7 @@ describe('ScheduleManager.moveSchedule', () => {
     it('de-duplicates slug when YAML file already exists', async () => {
         const repoId = 'repo1';
         // Pre-create a repo schedule with the same slug
-        writeRepoSchedule('my-schedule.yaml', 'name: Existing\ncron: "0 0 * * *"');
+        writeRepoSchedule('my-schedule.yaml', 'name: Existing\non:\n  schedule: "0 0 * * *"');
         await manager.registerWorkspacePath(repoId, workspaceRoot);
 
         const sched = await manager.addSchedule(repoId, {
@@ -209,7 +209,7 @@ describe('ScheduleManager.moveSchedule', () => {
 
     it('throws when moving repo schedule to repo (already repo)', async () => {
         const repoId = 'repo1';
-        writeRepoSchedule('daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await manager.registerWorkspacePath(repoId, workspaceRoot);
 
         await expect(manager.moveSchedule(repoId, 'repo:daily', 'repo'))
@@ -359,7 +359,7 @@ describe('Schedule Handler — move route', () => {
     });
 
     it('moves repo schedule to user via POST /move', async () => {
-        writeRepoSchedule('daily.yaml', 'name: Daily\ncron: "0 0 * * *"\ntarget: test.md');
+        writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"\ntarget: test.md');
         await startServer();
 
         // Ensure schedules are loaded

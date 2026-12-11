@@ -102,7 +102,7 @@ describe('Schedule Handler — repo schedule enforcement', () => {
     }
 
     it('GET /schedules includes repo schedules with source: "repo"', async () => {
-        writeRepoSchedule('daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await startServer();
 
         const res = await request(schedulesUrl());
@@ -117,7 +117,7 @@ describe('Schedule Handler — repo schedule enforcement', () => {
     });
 
     it('DELETE repo schedule succeeds and removes the file', async () => {
-        writeRepoSchedule('daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await startServer();
 
         // Ensure schedules are loaded
@@ -140,7 +140,7 @@ describe('Schedule Handler — repo schedule enforcement', () => {
     });
 
     it('DELETE repo schedule with missing file returns 404', async () => {
-        writeRepoSchedule('ephemeral.yaml', 'name: Ephemeral\ncron: "0 0 * * *"');
+        writeRepoSchedule('ephemeral.yaml', 'name: Ephemeral\non:\n  schedule: "0 0 * * *"');
         await startServer();
 
         // Ensure schedules are loaded
@@ -156,7 +156,7 @@ describe('Schedule Handler — repo schedule enforcement', () => {
     });
 
     it('PATCH repo schedule with non-status fields writes to YAML and returns 200', async () => {
-        writeRepoSchedule('daily.yaml', 'name: Daily\ncron: "0 0 * * *"\ntarget: old.yaml');
+        writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"\ntarget: old.yaml');
         await startServer();
 
         // Ensure schedules are loaded
@@ -176,7 +176,7 @@ describe('Schedule Handler — repo schedule enforcement', () => {
     });
 
     it('PATCH repo schedule status-only returns 200', async () => {
-        writeRepoSchedule('daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await startServer();
 
         // Ensure schedules are loaded
@@ -189,7 +189,7 @@ describe('Schedule Handler — repo schedule enforcement', () => {
     });
 
     it('PATCH repo schedule cron writes updated cron to YAML', async () => {
-        writeRepoSchedule('daily.yaml', 'name: Daily\ncron: "0 0 * * *"\ntarget: t.yaml');
+        writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"\ntarget: t.yaml');
         await startServer();
         await request(schedulesUrl());
 
@@ -203,8 +203,23 @@ describe('Schedule Handler — repo schedule enforcement', () => {
         expect(content).toContain('30 6 * * *');
     });
 
+    it('PATCH repo schedule events writes an on: block and refuses two triggers of one kind', async () => {
+        writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"\ntarget: t.yaml');
+        await startServer();
+        await request(schedulesUrl());
+
+        const dup = await patchJSON(scheduleUrl('repo:daily'), { events: [{ event: 'issues' }, { event: 'issues', actions: ['opened'] }] });
+        expect(dup.status).toBe(400);
+        expect(JSON.parse(dup.body).error).toContain('on.issues');
+
+        const res = await patchJSON(scheduleUrl('repo:daily'), { events: [{ event: 'release', actions: ['published'] }] });
+        expect(res.status).toBe(200);
+        const content = fs.readFileSync(path.join(workspaceRoot, '.github', 'schedules', 'daily.yaml'), 'utf-8');
+        expect(content).toMatch(/^on:\n  schedule: 0 0 \* \* \*\n  release:\n    types:\n      - published\n/m);
+    });
+
     it('PATCH repo schedule with status and fields updates both', async () => {
-        writeRepoSchedule('daily.yaml', 'name: Daily\ncron: "0 0 * * *"\ntarget: t.yaml');
+        writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"\ntarget: t.yaml');
         await startServer();
         await request(schedulesUrl());
 
@@ -220,7 +235,7 @@ describe('Schedule Handler — repo schedule enforcement', () => {
     });
 
     it('user schedules still work normally when repo schedules exist', async () => {
-        writeRepoSchedule('daily.yaml', 'name: Daily\ncron: "0 0 * * *"');
+        writeRepoSchedule('daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await startServer();
 
         // Create a user schedule
