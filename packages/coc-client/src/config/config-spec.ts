@@ -963,15 +963,6 @@ export const CONFIG_SPEC = {
         }),
         /** Auto agent provider routing in Admin -> AI Provider. Disabled by default. */
         autoAgentProviderRouting: bool({ default: false, runtime: 'restartRequired', runtimeFlag: 'autoAgentProviderRoutingEnabled' }),
-        /** Multi-agent Ralph grilling experience. Disabled by default. */
-        ralphMultiAgentGrill: bool({
-            default: false, runtime: 'live', runtimeFlag: 'ralphMultiAgentGrillEnabled',
-            ui: {
-                tab: 'ai', group: 'aiModes', order: 15, label: 'Ralph Multi-Agent Grilling', badge: 'experimental',
-                hint: 'Adds the question planning setup card, separate grill-agent calls, dedupe, provenance, and grouped consolidated questions to Ralph grilling.',
-                testId: 'toggle-ralph-multi-agent-grill-enabled',
-            },
-        }),
         /** Read-only native Copilot/Codex/Claude CLI sessions tab. Disabled by default. */
         nativeCliSessions: bool({
             default: false, runtime: 'live', runtimeFlag: 'nativeCliSessionsEnabled',

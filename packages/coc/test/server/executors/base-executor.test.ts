@@ -8,7 +8,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ProcessStore, AIProcess } from '@plusplusoneplusplus/forge';
 import { BaseExecutor, type StreamingTurnState } from '../../../src/server/executors/base-executor';
-import type { RalphGrillProcessState } from '../../../src/server/ralph/grill-planning';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { BackgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
 
@@ -24,12 +23,6 @@ class TestExecutor extends BaseExecutor {
     }
     public cleanupSessionPublic(processId: string): void {
         return this.cleanupSession(processId);
-    }
-    public getRalphGrillStatePublic(processId: string): RalphGrillProcessState | undefined {
-        return this.getRalphGrillState(processId);
-    }
-    public setRalphGrillStatePublic(processId: string, state: RalphGrillProcessState): void {
-        this.setRalphGrillState(processId, state);
     }
     public getTurnWriteChainPublic(processId: string): Promise<void> {
         return this.sessions.getTurnWrite(processId).chain;
@@ -148,34 +141,6 @@ describe('BaseExecutor', () => {
             expect(() => executor.cleanupSessionPublic('does-not-exist')).not.toThrow();
         });
 
-        it('cleanupSession retains Ralph grill state with fresh turn lifecycle fields', async () => {
-            const session = executor.getStreamingStatePublic('proc-ralph-grill');
-            const ralphGrill: RalphGrillProcessState = {
-                roundsRun: 1,
-                maxRounds: 3,
-                terminal: false,
-                agents: {},
-                askedQuestions: ['Which scope?'],
-                warnings: [],
-            };
-            session.outputBuffer = 'stale output';
-            session.timelineBuffer = [{ type: 'content', content: 'stale output', timestamp: new Date() }];
-            session.turnFinalized = true;
-            const staleChain = Promise.reject(new Error('stale chain'));
-            staleChain.catch(() => undefined);
-            executor.setTurnWriteChainPublic('proc-ralph-grill', staleChain);
-            executor.setRalphGrillStatePublic('proc-ralph-grill', ralphGrill);
-
-            executor.cleanupSessionPublic('proc-ralph-grill');
-
-            const retained = executor.getStreamingStatePublic('proc-ralph-grill');
-            expect(retained).not.toBe(session);
-            expect(retained.outputBuffer).toBe('');
-            expect(retained.timelineBuffer).toEqual([]);
-            expect(retained.turnFinalized).toBe(false);
-            expect(executor.getRalphGrillStatePublic('proc-ralph-grill')).toBe(ralphGrill);
-            await expect(executor.getTurnWriteChainPublic('proc-ralph-grill')).resolves.toBeUndefined();
-        });
     });
 
     // ========================================================================

@@ -114,46 +114,6 @@ export interface AskUserQuestion {
 export type AskUserAnswerValue = string | string[] | boolean;
 export type AskUserResponseReason = 'user-skipped' | 'cancelled' | 'needs-context' | 'unavailable';
 
-export interface AskUserRalphGrillSource {
-    role: string;
-    roleLabel: string;
-    provider?: string;
-    model?: string;
-    effortTier?: string;
-    provenanceLabel: string;
-}
-
-export interface AskUserRalphGrillPlanningSummary {
-    depth: string;
-    round: number;
-    maxRounds: number;
-    agentOutcomes: Array<{
-        role: string;
-        roleLabel: string;
-        provenanceLabel: string;
-        status: 'completed' | 'empty' | 'failed';
-        candidateCount: number;
-    }>;
-    consolidation: {
-        rawCandidateCount: number;
-        selectedQuestionCount: number;
-        exactDuplicatesMerged: number;
-        semanticDuplicatesMerged: number;
-        conflictsConverted: number;
-        duplicateOnlyAgents: string[];
-    };
-    warnings: string[];
-}
-
-export interface AskUserRalphGrillMetadata {
-    sources?: AskUserRalphGrillSource[];
-    consolidation?: {
-        kind: string;
-        mergedCandidateCount: number;
-    };
-    planning?: AskUserRalphGrillPlanningSummary;
-}
-
 export interface AskUserResponse {
     questionId: string;
     /** A `sensitive-input` question answers with its redacted receipt. */
@@ -235,7 +195,6 @@ export interface AskUserSSEPayload {
     /** Set only on `sensitive-input` questions. */
     sink?: SensitiveInputSink;
     sinkArgs?: SensitiveInputSinkArgs;
-    ralphGrill?: AskUserRalphGrillMetadata;
     /**
      * Set only on an approval prompt (dangerous command or gated LLM tool).
      * Nothing else on the `ask-user` channel carries it, so a client can

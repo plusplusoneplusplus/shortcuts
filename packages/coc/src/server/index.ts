@@ -538,7 +538,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         () => mcpOauthEnabled ? mcpOauthInfra.manager : undefined,
         effectiveProvider,
         resolveAiServiceForProvider,
-        resolvedConfig.features.ralphMultiAgentGrill,
         // Live read of the admin global system prompt so edits apply without a
         // restart. Threaded to user-facing chat executors via the queue bridge.
         () => runtimeConfigService.config.chat.globalSystemPrompt,

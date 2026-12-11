@@ -23,7 +23,6 @@ import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { validateSessionContextAttachmentsForSend } from '../sessionContextDrop';
 import { useCommitContextOwner } from '../gitCommitContext';
 import type { MetaCommand } from '../slash-command-parser';
-import type { RalphGrillSetup } from '@plusplusoneplusplus/coc-client';
 import { getSentinelTodoContextClient, resolveSentinelTodoContext } from '../sentinelTodoContext';
 import { SENTINEL_TODO_CONTEXT_DRAG_KIND } from '../sessionContextDrag';
 import { sentinelTodoOwnerKey, type SentinelTodoOwner } from '../../repo-detail/unified-right-panel/sentinelTodoPanelModel';
@@ -125,8 +124,6 @@ export interface UseSendMessageOptions {
     /** Conversation retrieval capability for the active workspace/provider mode. */
     conversationRetrievalAvailable?: boolean | null;
     sentinelTodoOwner?: SentinelTodoOwner | null;
-    /** Optional multi-agent grill setup used when promoting an ask-mode chat to Ralph. */
-    ralphGrillSetup?: RalphGrillSetup;
     /**
      * Reset the mode pill back to 'ask' after a successful Ralph promotion.
      * Caller-owned because the visible pill is hidden by `allowedModes`
@@ -203,7 +200,6 @@ export function useSendMessage({
     draftKey = taskId,
     conversationRetrievalAvailable,
     sentinelTodoOwner,
-    ralphGrillSetup,
     onPromotedToRalph,
     compactClient,
     messageClient: hydratedMessageClient,
@@ -566,7 +562,6 @@ export function useSendMessage({
                 await getMessageClient().processes.promoteToRalph(processId, {
                     workspaceId,
                     extraGuidance: userText || undefined,
-                    ...(ralphGrillSetup?.enabled ? { grill: ralphGrillSetup } : {}),
                 });
                 lastFailedMessageRef.current = '';
                 clearImages();

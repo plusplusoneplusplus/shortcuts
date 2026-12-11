@@ -103,8 +103,6 @@ export interface CLITaskExecutorOptions {
     askUser?: { enabled: boolean };
     /** Default AI provider name recorded on new processes when the task has no provider override. */
     provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
-    /** Enables the gated multi-agent Ralph grilling prompt contract. */
-    ralphMultiAgentGrillEnabled?: boolean;
     /** Resolve Auto provider routing when a queued chat task starts execution. */
     resolveDefaultProvider?: ResolveDefaultProviderForExecution;
     /** Live read of admin-configured effort tiers, for execution-time tier resolution. */
@@ -282,7 +280,6 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             dataDir: this.dataDir,
             queueConfig: this.queueConfig,
             provider: options.provider,
-            ralphMultiAgentGrillEnabled: options.ralphMultiAgentGrillEnabled,
             resolveSkillConfig: skillCfg,
             // …bridge-scoped dependencies…
             resolveWorkspaceIdForPath: (p: string) => this.resolveWorkspaceIdForPath(p),

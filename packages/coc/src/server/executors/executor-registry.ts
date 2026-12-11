@@ -52,8 +52,6 @@ export interface ExecutorRegistryOptions {
     askUser?: { enabled: boolean };
     /** Default AI provider name recorded on new processes when the task has no provider override. */
     provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
-    /** Enables the gated multi-agent Ralph grilling prompt contract. */
-    ralphMultiAgentGrillEnabled?: boolean;
     resolveSkillConfig: (wsId: string | undefined, workDir?: string) => Promise<{ skillDirectories?: string[]; disabledSkills?: string[] }>;
     resolveWorkspaceIdForPath: (rootPath: string) => Promise<string>;
     onTitleNeeded: (processId: string, turns: ConversationTurn[]) => void;
@@ -122,7 +120,6 @@ export class ExecutorRegistry {
             resolveSkillConfig: options.resolveSkillConfig,
             resolveWorkspaceIdForPath: options.resolveWorkspaceIdForPath,
             provider: options.provider,
-            ralphMultiAgentGrillEnabled: options.ralphMultiAgentGrillEnabled,
             runtime: options.runtime,
         };
         const getWsServer = options.runtime.getWsServer;

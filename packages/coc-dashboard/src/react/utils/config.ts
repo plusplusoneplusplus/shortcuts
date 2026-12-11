@@ -53,7 +53,6 @@ interface DashboardConfig {
     focusedDiffEnabled?: boolean;
     commitChatLensEnabled?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill' | 'ghost-then-pill';
-    ralphMultiAgentGrillEnabled?: boolean;
     containerDefaultAgentEnabled?: boolean;
     bindAddress?: string;
     /** Whether the Codex SDK provider is enabled (feature flag). */
@@ -479,10 +478,6 @@ export function isServersEnabled(): boolean {
 
 export function isRalphEnabled(): boolean {
     return getConfig().ralphEnabled === true;
-}
-
-export function isRalphMultiAgentGrillEnabled(): boolean {
-    return getConfig().ralphMultiAgentGrillEnabled === true;
 }
 
 export function isSentinelEnabled(): boolean {
