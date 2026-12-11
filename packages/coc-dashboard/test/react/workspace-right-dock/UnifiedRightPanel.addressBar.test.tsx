@@ -76,6 +76,7 @@ vi.mock('../../../src/react/features/chat/RalphWorkflowPaneContainer', () => ({
 }));
 
 import { UnifiedRightPanel } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedRightPanel';
+import { clearGitAddressData, setGitAddressData } from '../../../src/react/features/repo-detail/unified-right-panel/gitAddressSuggestions';
 import { WorkspaceSettingsProvider } from '../../../src/react/features/repo-settings/WorkspaceSettingsHost';
 import { _resetRuntimeConfig } from '../../../src/react/utils/config';
 import { clearUnifiedPanelState, readUnifiedPanelState, writeUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
@@ -99,12 +100,13 @@ function dockStub(overrides: Partial<WorkspaceDockController> = {}): WorkspaceDo
     };
 }
 
-function renderPanel({ workspaceId = WS, chatId = 'chat-1', dock = dockStub() }: {
+function renderPanel({ workspaceId = WS, chatId = 'chat-1', dock = dockStub(), repoGroup }: {
     workspaceId?: string; chatId?: string | null; dock?: WorkspaceDockController;
+    repoGroup?: Parameters<typeof UnifiedRightPanel>[0]['repoGroup'];
 } = {}) {
     return render(
         <WorkspaceSettingsProvider ownerKey={workspaceId} renderPage={() => <div data-testid="settings-page" />}>
-            <UnifiedRightPanel workspaceId={workspaceId} chatId={chatId} dock={dock} />
+            <UnifiedRightPanel workspaceId={workspaceId} chatId={chatId} dock={dock} repoGroup={repoGroup} />
         </WorkspaceSettingsProvider>,
     );
 }
@@ -235,6 +237,45 @@ describe('UnifiedRightPanel coc:// pages in web tabs', () => {
         expect(address().value).toBe('coc://git/abc1234');
         expect(screen.getByTestId('mock-git')).toBeTruthy();
         expect(browserTabs()).toHaveLength(1);
+    });
+
+    it('suggests views and commits on focus and opens a picked commit', () => {
+        seed(WS, gitPageInput({ ownerWorkspaceId: WS, chatId: 'chat-1' }, { view: { type: 'branch-range' } }));
+        const published = {
+            commits: [{ hash: 'abc1234abc', shortHash: 'abc1234', subject: 'Fix login redirect' }],
+            branchRange: { commitCount: 1, baseRef: 'origin/main' },
+        };
+        setGitAddressData(WS, published);
+        try {
+            renderPanel();
+            act(() => { address().focus(); });
+            expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+                'Branch changes1 commit vs origin/main', 'Uncommitted changesStaged, unstaged and untracked', 'Fix login redirectabc1234',
+            ]);
+            act(() => { fireEvent.change(address(), { target: { value: 'login' } }); });
+            expect(screen.getAllByRole('option')).toHaveLength(1);
+            act(() => { fireEvent.click(screen.getByText('Fix login redirect')); });
+            expect(address().value).toBe('coc://git/abc1234abc');
+            expect(browserTabs()[0].browserUrl).toBe('coc://git/abc1234abc');
+        } finally {
+            clearGitAddressData(WS, published);
+        }
+    });
+
+    it('shows a group member by name, accepts a typed name, and suggests the other repos', () => {
+        const GROUP = 'group-1';
+        const groupMembers = [
+            { workspaceId: 'member-a', name: 'shortcuts', rootPath: 'repos/shortcuts', stale: false },
+            { workspaceId: 'member-b', name: 'tiptap-kit', rootPath: 'repos/tiptap-kit', stale: false },
+        ];
+        seed(GROUP, gitPageInput({ ownerWorkspaceId: GROUP, chatId: null }, { gitMemberId: 'member-a', view: { type: 'branch-range' } }));
+        renderPanel({ workspaceId: GROUP, chatId: null, repoGroup: { id: GROUP, name: 'Group', liveRepoCount: 2, members: groupMembers } });
+        expect(address().value).toBe('coc://git/member/shortcuts/branch-range');
+        act(() => { address().focus(); });
+        expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['tiptap-kitrepos/tiptap-kit']);
+        typeAddress('coc://git/member/TIPTAP-KIT/working-changes');
+        expect(browserTabs(GROUP)[0].browserUrl).toBe('coc://git/member/member-b/working-changes');
+        expect(address().value).toBe('coc://git/member/tiptap-kit/working-changes');
     });
 
     // Regression: Reload on the Git page reached no view, so working changes never re-read.

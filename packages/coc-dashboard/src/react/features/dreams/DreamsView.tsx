@@ -72,7 +72,7 @@ export function DreamsSettingsCard({
         >
             <AdminRow
                 name={<>Enable Dreams <span className="ar-badge ar-badge-accent">Experimental</span></>}
-                hint="Enables workspace opt-in review cards from idle-time reflection. Disabled by default; workspaces must also opt in individually."
+                hint="Enables workspace opt-in review cards from idle-time reflection. Workspaces must also opt in individually."
             >
                 <AdminToggle
                     checked={config.enabled === true}

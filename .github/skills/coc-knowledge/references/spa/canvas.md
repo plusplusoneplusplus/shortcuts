@@ -6,7 +6,7 @@ read-only **source canvas** (`features/chat/source-canvas/`). Chat list and lens
 
 The AI canvas has **no chat-side column**. It lives in the unified right panel as a
 `coc://canvas/<canvasId>` page inside a web tab (`UnifiedCanvasTab`), or a
-`coc://artifact/<canvasId>` page for static records (markdown, code, SVG, Excalidraw) in the
+`coc://artifact/<canvasId>` page for artifact records (markdown, code, SVG, Excalidraw, HTML, image) in the
 strip's own Artifacts block, in the standalone pop-out window, or as an inline
 embed; the chat itself renders no rail, resize handle, or reserved width for it. An AI
 `canvas-updated` event activates that tab and reveals the panel for non-Kusto kinds.
@@ -21,8 +21,8 @@ The initial and follow-up composers expose `/artifact` and `/canvas` while
 `canvas.enabled` is on. Each is a skill-backed prompt directive: the composer
 removes the token, selects the bundled skill of the same name, and sends the
 remaining request through the normal provider-neutral selected-skill path.
-`artifact` picks Markdown, code, Mermaid, SVG or Excalidraw and writes it with
-`write_artifact`; `canvas` builds interactive extension canvases with
+`artifact` picks Markdown, code, Mermaid, SVG, Excalidraw or HTML and writes it with
+`write_artifact` (files on disk, such as images, with `save_artifact_file`); `canvas` builds interactive extension canvases with
 `extension_canvas` and redirects static requests to artifacts. Neither adds a
 route, tool, or storage location. Comment and Ask AI prompts name a static record
 as an artifact (`artifactId`, `write_artifact`) and a Kusto record as a canvas
@@ -138,6 +138,20 @@ gradients, filters, and animation. Direct `href`/`xlink:href`/`src` values are l
 base64 raster `data:` URIs; internal paint references like `fill="url(#gradient)"` stay
 valid. **Any surface mounting the sanitized result must use a shadow root** so allowed SVG
 `<style>` rules cannot reach the surrounding document.
+
+### HTML and image artifacts
+
+`type: 'html'` records render in `HtmlArtifactView`: an iframe with
+`sandbox="allow-scripts"` (never `allow-same-origin`, so the page gets an opaque origin
+with no CoC cookies, API or parent DOM) and `srcdoc` from `withArtifactCsp`, which puts a
+CSP `<meta>` (`default-src 'none'`, inline scripts/styles, `data:`/`blob:` media) first
+inside `<head>` so the page has no network. A Source tab shows the highlighted source;
+Edit uses Monaco with language `html`. Inline embeds use the same sandboxed iframe.
+
+`type: 'image'` records hold base64 content plus `mimeType` (PNG, JPEG, GIF, WebP) and
+render in `ImageArtifactView` as a `data:` URL. They have no Edit mode, Copy content or
+Export as HTML; Download file writes the decoded bytes with the image extension. HTML
+also skips Export as HTML (Download file already gives the page).
 
 ### Copilot canvas extension discovery and runtime
 

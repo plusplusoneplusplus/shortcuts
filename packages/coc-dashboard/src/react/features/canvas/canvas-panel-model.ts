@@ -53,14 +53,32 @@ export function isSvgCodeCanvas(canvas: Pick<Canvas, 'type' | 'language' | 'cont
         || ((!language || language === 'xml') && canvas.content.trimStart().startsWith('<svg'));
 }
 
+const IMAGE_MIME_TO_FILE_EXT: Record<string, string> = {
+    'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
+};
+
 export function downloadFilenameFor(canvas: Canvas): string {
     const slug = canvas.id.replace(/-[0-9a-f]{6}$/, '') || 'canvas';
     if (canvas.type === 'kusto') return `${slug}.json`;
     if (canvas.type === 'excalidraw') return `${slug}.excalidraw`;
+    if (canvas.type === 'html') return `${slug}.html`;
+    if (canvas.type === 'image') return `${slug}.${IMAGE_MIME_TO_FILE_EXT[canvas.mimeType ?? ''] ?? 'png'}`;
     if (canvas.type !== 'code') return `${slug}.md`;
     if (isSvgCodeCanvas(canvas)) return `${slug}.svg`;
     const language = canvas.language ?? '';
     return `${slug}.${LANGUAGE_TO_FILE_EXT[language] ?? (language || 'txt')}`;
+}
+
+/** The bytes and MIME type the "Download file" export writes. Images are stored as base64. */
+export function downloadBlobPartsFor(canvas: Canvas): { data: BlobPart; type: string } {
+    if (canvas.type === 'image') {
+        const binary = atob(canvas.content);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return { data: bytes, type: canvas.mimeType ?? 'application/octet-stream' };
+    }
+    if (canvas.type === 'html') return { data: canvas.content, type: 'text/html;charset=utf-8' };
+    return { data: canvas.content, type: isSvgCodeCanvas(canvas) ? 'image/svg+xml' : 'text/plain;charset=utf-8' };
 }
 
 /** Notes path a markdown canvas is saved to by the "Save to Notes" export. */
@@ -80,6 +98,10 @@ export interface CanvasKind {
     isSvg: boolean;
     isExcalidraw: boolean;
     isKusto: boolean;
+    /** An HTML page artifact — rendered in a sandboxed iframe, edited as source. */
+    isHtml: boolean;
+    /** A raster image artifact — view-only. */
+    isImage: boolean;
 }
 
 /**
@@ -97,6 +119,8 @@ export function canvasKind(canvas: Canvas | null, displayedContent: string): Can
         })),
         isExcalidraw: canvas?.type === 'excalidraw',
         isKusto: canvas?.type === 'kusto',
+        isHtml: canvas?.type === 'html',
+        isImage: canvas?.type === 'image',
     };
 }
 
@@ -107,6 +131,8 @@ export function canvasKind(canvas: Canvas | null, displayedContent: string): Can
  * Excalidraw scenes are host-rendered straight from their scene JSON (including
  * history views). Kusto canvases always render through KustoView, so the (up to
  * 10k-row) serialized result JSON is never marked-parsed. Extension runtime records use their desktop guest and bypass this pipeline.
+ * Image artifacts are base64 bytes; HTML artifacts fence their source for the
+ * Source view (the page itself renders in a sandboxed iframe).
  */
 export function previewMarkdownFor(
     kind: CanvasKind,
@@ -114,7 +140,8 @@ export function previewMarkdownFor(
     displayedContent: string,
     viewingHistory: boolean,
 ): string {
-    if (kind.isExcalidraw || kind.isKusto || canvas?.type === 'copilot-extension') return '';
+    if (kind.isExcalidraw || kind.isKusto || kind.isImage || canvas?.type === 'copilot-extension') return '';
+    if (kind.isHtml) return fenceCode(displayedContent, 'html');
     return kind.isCode ? fenceCode(displayedContent, canvas?.language) : displayedContent;
 }
 

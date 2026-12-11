@@ -388,7 +388,7 @@ export function AppearanceCard({
                 </AdminRow>
                 <AdminRow
                     name="AI prompt ghost text"
-                    hint="Generate ghost text with AI using workspace-scoped user history. Disabled by default."
+                    hint="Generate ghost text with AI using workspace-scoped user history."
                 >
                     <AdminToggle
                         checked={promptAutocompleteAiEnabled}

@@ -28,7 +28,7 @@ describe('parseCanvasLink', () => {
 });
 
 describe('isArtifactCanvasType', () => {
-    it.each(['markdown', 'code', 'excalidraw'])('treats %s as an artifact', type => {
+    it.each(['markdown', 'code', 'excalidraw', 'html', 'image'])('treats %s as an artifact', type => {
         expect(isArtifactCanvasType(type)).toBe(true);
     });
 

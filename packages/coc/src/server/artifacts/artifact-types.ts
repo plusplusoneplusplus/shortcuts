@@ -1,8 +1,9 @@
 /**
- * Artifacts are the static outputs a chat produces: documents, code, SVG
- * images and Excalidraw drawings. They render the same every time and run no
- * code. Anything that runs code or a live query (extension runtimes, Kusto)
- * stays a Canvas.
+ * Artifacts are the outputs a chat produces: documents, code, SVG images,
+ * Excalidraw drawings, HTML pages and raster images. They are static files:
+ * HTML may run its own scripts, but only in a sandbox with no network or CoC
+ * access. Anything that runs CoC-connected code or a live query (extension
+ * runtimes, Kusto) stays a Canvas.
  *
  * Artifacts share the canvas record machinery (revisions, versions, comments,
  * the per-record write lock) and are stored under
@@ -12,7 +13,7 @@
 
 import { isArtifactCanvasType, type CanvasDescriptor, type CanvasRecord } from '../canvas/canvas-store';
 
-export type ArtifactKind = 'markdown' | 'code' | 'svg' | 'excalidraw';
+export type ArtifactKind = 'markdown' | 'code' | 'svg' | 'excalidraw' | 'html' | 'image';
 
 export type ArtifactDescriptor = Omit<CanvasDescriptor, 'type'> & { kind: ArtifactKind };
 export type ArtifactRecord = ArtifactDescriptor & { content: string };

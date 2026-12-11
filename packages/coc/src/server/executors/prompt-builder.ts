@@ -668,12 +668,12 @@ export function buildCanvasToolsAddon(
         return { tools: [], suffix: '' };
     }
 
-    const { write, read, readCanvas } = createCanvasTools({ dataDir, workspaceId, processId, processStore: store });
+    const { write, read, readCanvas, saveFile } = createCanvasTools({ dataDir, workspaceId, processId, processStore: store });
 
     // No prose suffix — the tool descriptions carry their own guidance.
     const suffix = '';
 
-    return { tools: [write, read, readCanvas], suffix };
+    return { tools: [write, saveFile, read, readCanvas], suffix };
 }
 
 // ============================================================================

@@ -6,7 +6,7 @@
 
 export type CanvasEditor = 'ai' | 'user';
 
-export type CanvasType = 'markdown' | 'code' | 'excalidraw' | 'kusto' | 'copilot-extension';
+export type CanvasType = 'markdown' | 'code' | 'excalidraw' | 'html' | 'image' | 'kusto' | 'copilot-extension';
 
 /** A discovered Copilot canvas extension, as listed for the panel's "+" menu. */
 export interface CopilotExtensionSummary {
@@ -109,6 +109,8 @@ export interface CanvasSummary {
   type: CanvasType;
   /** Language hint for code canvases (e.g. "typescript", "python"). */
   language?: string;
+  /** MIME type of an image record (e.g. "image/png"); its content is base64. */
+  mimeType?: string;
   revision: number;
   createdAt: string;
   updatedAt: string;

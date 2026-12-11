@@ -11,7 +11,7 @@ export interface CanvasLink {
 }
 
 /** Record types that are static Artifacts; the rest (Kusto, extensions) stay Canvas. */
-const ARTIFACT_CANVAS_TYPES: ReadonlySet<string> = new Set<CanvasType>(['markdown', 'code', 'excalidraw']);
+const ARTIFACT_CANVAS_TYPES: ReadonlySet<string> = new Set<CanvasType>(['markdown', 'code', 'excalidraw', 'html', 'image']);
 
 /** Whether a record of this type is a static Artifact rather than an interactive Canvas. */
 export function isArtifactCanvasType(type: string | undefined): boolean {
