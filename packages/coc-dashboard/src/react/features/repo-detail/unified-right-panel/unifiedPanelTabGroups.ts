@@ -2,9 +2,9 @@ import { moveRepoTabOrderToIndex } from '../../../repos/repoOrder';
 import { cocPageKindOf } from './unifiedPanelAddresses';
 import type { UnifiedPanelTab, UnifiedTabKind } from './unifiedPanelTabsModel';
 
-export type UnifiedTabStripGroup = 'tools' | 'files' | 'web' | 'canvas';
+export type UnifiedTabStripGroup = 'tools' | 'files' | 'web' | 'artifacts' | 'canvas';
 
-export const UNIFIED_TAB_STRIP_GROUPS: readonly UnifiedTabStripGroup[] = ['tools', 'files', 'web', 'canvas'];
+export const UNIFIED_TAB_STRIP_GROUPS: readonly UnifiedTabStripGroup[] = ['tools', 'files', 'web', 'artifacts', 'canvas'];
 
 /**
  * A saved group order made whole: unknown and repeated entries are dropped,
@@ -52,10 +52,11 @@ export function stripGroupForKind(kind: UnifiedTabKind): UnifiedTabStripGroup {
     }
 }
 
-/** Strip block for a tab. Canvas pages keep the Canvas block; Notes and Git stay with Tools. */
+/** Strip block for a tab. Artifact and Canvas pages get their own blocks; Notes and Git stay with Tools. */
 export function stripGroupForTab(tab: Pick<UnifiedPanelTab, 'kind' | 'browserUrl'>): UnifiedTabStripGroup {
     const page = cocPageKindOf(tab.browserUrl);
     if (page === 'canvas') return 'canvas';
+    if (page === 'artifact') return 'artifacts';
     if (page === 'notes' || page === 'git') return 'tools';
     return stripGroupForKind(tab.kind);
 }

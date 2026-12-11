@@ -53,7 +53,7 @@ function storageFor(kind: ArtifactKind, language: string | undefined): { type: '
 
 /** Inline embed marker for kinds that render a preview in the transcript. */
 function embedFor(record: CanvasRecord): { embed?: string } {
-    return record.type === 'excalidraw' ? { embed: `canvas://${record.id}` } : {};
+    return record.type === 'excalidraw' ? { embed: `artifact://${record.id}` } : {};
 }
 
 export function createCanvasTools(deps: CanvasToolsDeps): {
@@ -80,7 +80,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
             + 'kind "markdown" (default) renders Mermaid blocks as diagrams and ```svg fenced blocks as inline images. '
             + 'kind "code" needs a language (e.g. "typescript"). kind "svg" is a standalone vector image with '
             + 'Source/Rendered toggle, zoom, pan and export. kind "excalidraw" takes the scene JSON '
-            + '({ elements, appState }) as content and returns an `embed` reference (canvas://<id>); put that marker '
+            + '({ elements, appState }) as content and returns an `embed` reference (artifact://<id>); put that marker '
             + 'in your chat reply to render the drawing inline; excalidraw updates must pass the full scene as content. '
             + 'Omit artifactId to create (needs title + content). To update, pass artifactId + expectedRevision and '
             + 'either edits (exact-match, one per match) or content (full rewrite). On a revision conflict the user '

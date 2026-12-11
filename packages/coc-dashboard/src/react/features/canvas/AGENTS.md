@@ -2,7 +2,7 @@
 
 Chat-linked canvas: Markdown, code, SVG, Excalidraw, desktop extension guest, or a live Kusto query.
 
-Hosted by `coc://canvas/<canvasId>` (`UnifiedCanvasTab`) or `layout/PopOutCanvasShell.tsx`. Inline embeds are read-only via `shared/CanvasEmbed.tsx`. The chat has no canvas column. Chat actions come from `unifiedChatCanvasActions.ts`. Tab chat, server, or workspace changes remount selection state.
+Hosted by `coc://canvas/<canvasId>` or, for static records, `coc://artifact/<canvasId>` (`UnifiedCanvasTab`) or `layout/PopOutCanvasShell.tsx`. Inline embeds are read-only via `shared/CanvasEmbed.tsx`. The chat has no canvas column. Chat actions come from `unifiedChatCanvasActions.ts`. Tab chat, server, or workspace changes remount selection state.
 
 `CanvasPanel.tsx` is a composition root. It resolves `useCocClient(workspaceId)` once and passes that client down. Add behavior in a kernel, pixels in `components/`.
 

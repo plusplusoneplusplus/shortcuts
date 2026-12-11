@@ -116,6 +116,18 @@ describe('canvasEventTabInput', () => {
         expect(input.repoLabel).toBe('Member B');
     });
 
+    it.each(['markdown', 'code', 'excalidraw'] as const)('opens a %s record on an Artifact page', canvasType => {
+        const input = canvasEventTabInput(args({ event: { ...event(), canvasType } }))!;
+        expect(input).toMatchObject({
+            kind: 'browser',
+            browserUrl: 'coc://artifact/canvas-1',
+            resourceId: 'coc-artifact:chat-a:canvas-1',
+            browserChatId: CHAT,
+            label: 'Plan',
+        });
+        expect(canvasEventTabInput(args({ event: { ...event({ title: '' }), canvasType } }))!.label).toBe('Untitled artifact');
+    });
+
     it('falls back to the shared untitled label for a blank title', () => {
         expect(canvasEventTabInput(args({ event: event({ title: '' }) }))!.label).toBe('Untitled canvas');
     });
@@ -137,6 +149,14 @@ describe('canvasEventTabInput', () => {
             scopeWorkspaceId: WS,
             chatId: CHAT,
         }));
+    });
+
+    it('reaches one Artifact tab from an AI update, a typed embed and an artifact:// link', () => {
+        const fromEvent = canvasEventTabInput(args({ event: { ...event(), canvasType: 'markdown' } }));
+        const base = { canvasId: 'canvas-1', title: 'Plan', ownerWorkspaceId: WS, scopeWorkspaceId: WS, chatId: CHAT };
+        expect(canvasEmbedTabInput({ ...base, type: 'markdown' })).toEqual(fromEvent);
+        expect(canvasEmbedTabInput({ ...base, artifact: true })).toEqual(fromEvent);
+        expect(canvasEmbedTabInput({ ...base, type: 'kusto' })!.browserUrl).toBe('coc://canvas/canvas-1');
     });
 });
 

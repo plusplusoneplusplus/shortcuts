@@ -340,12 +340,12 @@ function visibleBrowserTab(tab: UnifiedPanelTab, chatId: string | null): boolean
  * Drop every page's conversation owner, so all pages show in every chat again.
  * Used when `features.chatScopedBrowserTabs` turns off; retains the state
  * reference when no page has an owner. A Sentinel chat's `coc://todo` page
- * and a `coc://canvas` page always stay with their chat.
+ * and `coc://canvas` and `coc://artifact` pages always stay with their chat.
  */
 export function releaseBrowserChatOwners(state: UnifiedPanelState): UnifiedPanelState {
     const releasable = (tab: UnifiedPanelTab) => {
         const page = cocPageKindOf(tab.browserUrl);
-        return tab.browserChatId !== undefined && page !== 'todo' && page !== 'canvas';
+        return tab.browserChatId !== undefined && page !== 'todo' && page !== 'canvas' && page !== 'artifact';
     };
     if (!state.workspaceTabs.some(releasable)) return state;
     return {

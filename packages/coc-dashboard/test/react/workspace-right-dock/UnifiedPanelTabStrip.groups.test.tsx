@@ -565,7 +565,7 @@ describe('UnifiedPanelTabStrip group block reordering', () => {
         fireEvent.click(label('web'));
 
         expect(blockOrder()).toEqual(['web', 'tools', 'files']);
-        expect(readUnifiedTabGroupOrder('host-a:workspace')).toEqual(['web', 'tools', 'files', 'canvas']);
+        expect(readUnifiedTabGroupOrder('host-a:workspace')).toEqual(['web', 'tools', 'files', 'artifacts', 'canvas']);
         expect(shownIds('web')).toEqual(shownWeb);
         expect(tabNode(web[1])).toBe(activeNode);
         expect(activeNode).toHaveAttribute('aria-selected', 'true');

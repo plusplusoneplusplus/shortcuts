@@ -57,20 +57,20 @@ export function needsDirtyCloseConfirm(
     if (!tab || !isDirty) return false;
     if (DIRTY_CLOSE_KINDS.has(tab.kind)) return true;
     const page = cocPageKindOf(tab.browserUrl);
-    return page === 'canvas' || page === 'git';
+    return page === 'canvas' || page === 'artifact' || page === 'git';
 }
 
 /**
  * What the prompt calls this tab: the resource path without the internal
  * trusted-path marker, prefixed with the owning repo when the tab is attributed
  * to one. Falls back to the label for a descriptor with no usable path.
- * A `coc://canvas` or `coc://git` page uses its label: the Git address has
+ * A `coc://canvas`, `coc://artifact` or `coc://git` page uses its label: the Git address has
  * no segment for a working-tree file, so it cannot name the edited file.
  */
 export function dirtyCloseLabel(tab: Pick<UnifiedPanelTab, 'resourceId' | 'label' | 'repoLabel' | 'browserUrl'>): string {
-    // A canvas or Git page's resource id is its address key; the prompt uses the title.
+    // A canvas, artifact or Git page's resource id is its address key; the prompt uses the title.
     const page = cocPageKindOf(tab.browserUrl);
-    if (page === 'canvas' || page === 'git') {
+    if (page === 'canvas' || page === 'artifact' || page === 'git') {
         return tab.repoLabel ? `${tab.repoLabel}: ${tab.label}` : tab.label;
     }
     const raw = tab.resourceId.startsWith(TRUSTED_PATH_PREFIX)

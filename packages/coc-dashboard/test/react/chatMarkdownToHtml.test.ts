@@ -697,11 +697,15 @@ describe('chatMarkdownToHtml — excalidraw embeds', () => {
 
 describe('parseCanvasEmbedLink', () => {
     it('parses a valid canvas marker', () => {
-        expect(parseCanvasEmbedLink('canvas://arch-1a2b3c')).toEqual({ canvasId: 'arch-1a2b3c' });
+        expect(parseCanvasEmbedLink('canvas://arch-1a2b3c')).toEqual({ canvasId: 'arch-1a2b3c', artifact: false });
+    });
+
+    it('parses an artifact marker', () => {
+        expect(parseCanvasEmbedLink('artifact://arch-1a2b3c')).toEqual({ canvasId: 'arch-1a2b3c', artifact: true });
     });
 
     it('is case-insensitive for the protocol', () => {
-        expect(parseCanvasEmbedLink('CANVAS://diagram-42')).toEqual({ canvasId: 'diagram-42' });
+        expect(parseCanvasEmbedLink('CANVAS://diagram-42')).toEqual({ canvasId: 'diagram-42', artifact: false });
     });
 
     it('returns null for other URL schemes', () => {
@@ -731,6 +735,13 @@ describe('chatMarkdownToHtml — canvas embeds', () => {
         expect(html).toContain('class="md-canvas-embed"');
         expect(html).toContain('data-canvas-id="arch-1"');
         expect(html).toContain('data-ws-id="ws-1"');
+    });
+
+    it('embeds artifact:// markers, bare and as links, like canvas:// ones', () => {
+        const bare = chatMarkdownToHtml('Drawn: artifact://flow-3', 'ws-9', { excalidrawEmbedEnabled: true });
+        expect(bare).toContain('data-canvas-id="flow-3"');
+        const link = chatMarkdownToHtml('[Flow](artifact://flow-4)', 'ws-9', { excalidrawEmbedEnabled: true });
+        expect(link).toContain('data-canvas-id="flow-4"');
     });
 
     it('converts a bare canvas:// marker in text to a placeholder div', () => {

@@ -1,8 +1,8 @@
 ---
 name: excalidraw-diagram
-description: Generate, read, and iteratively modify Excalidraw diagrams from natural language descriptions. Use for flowcharts, relationships, mind maps, architecture, data flow, swimlanes, class diagrams, sequence diagrams, and ER diagrams. Produces inline previews through `canvas://` markers.
+description: Generate, read, and iteratively modify Excalidraw diagrams from natural language descriptions. Use for flowcharts, relationships, mind maps, architecture, data flow, swimlanes, class diagrams, sequence diagrams, and ER diagrams. Produces inline previews through `artifact://` markers.
 metadata:
-  version: "0.2.0"
+  version: "0.2.1"
 ---
 
 # Excalidraw Diagram
@@ -20,7 +20,7 @@ This skill is inherited and adapted from the [`excalidraw-diagram-generator`](ht
 | `write_artifact` | Create an Excalidraw artifact with `kind: "excalidraw"`, or fully replace an existing scene using its `artifactId` and `expectedRevision`. |
 | `read_artifact` | Read an existing scene and revision before changing it. |
 
-For a new diagram, call `write_artifact` with a clear title, `kind: "excalidraw"`, and the complete scene JSON as `content`. The tool returns a `canvas://<id>` marker; include it verbatim in the final reply so the diagram renders inline and can open in the side panel.
+For a new diagram, call `write_artifact` with a clear title, `kind: "excalidraw"`, and the complete scene JSON as `content`. The tool returns a `artifact://<id>` marker; include it verbatim in the final reply so the diagram renders inline and can open in the side panel.
 
 For an existing diagram:
 
@@ -28,7 +28,7 @@ For an existing diagram:
 2. Modify the full scene in memory.
 3. Call `write_artifact` with the `artifactId`, the revision from the read as `expectedRevision`, and the full updated scene as `content`.
 4. If the revision conflicts, read the latest scene and reapply the requested change.
-5. Include the returned `canvas://<id>` marker in the reply.
+5. Include the returned `artifact://<id>` marker in the reply.
 
 Excalidraw updates are full-scene rewrites, not targeted text edits. Keep the main result in the artifact and the chat response short.
 
@@ -138,7 +138,7 @@ Use `#1e1e1e` for default strokes and `#ffffff` for the background unless the us
 
 Call `write_artifact`, then reply with:
 
-- the returned `canvas://<id>` marker;
+- the returned `artifact://<id>` marker;
 - one short sentence describing what the diagram shows or what changed.
 
 ## Complexity guidance
@@ -165,4 +165,4 @@ These helpers prepare scene JSON; submit the final complete scene through `write
 - Arrows communicate the intended direction and relationship.
 - The level of detail remains readable.
 - Updates use the latest revision through `expectedRevision`.
-- The final reply contains the returned `canvas://<id>` marker.
+- The final reply contains the returned `artifact://<id>` marker.

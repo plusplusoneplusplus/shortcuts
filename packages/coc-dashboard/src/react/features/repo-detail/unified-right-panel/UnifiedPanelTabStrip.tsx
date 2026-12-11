@@ -141,6 +141,15 @@ const CANVAS_ICON = (
     </svg>
 );
 
+const ARTIFACT_ICON = (
+    // A page with a folded corner and lines: static output, matching the 📄 the "+" menu shows.
+    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-icon="artifact-page">
+        <path d="M4 2.2h5.4L12.5 5.3v8.5H4z" />
+        <line x1="6" y1="8" x2="10.5" y2="8" />
+        <line x1="6" y1="10.5" x2="10.5" y2="10.5" />
+    </svg>
+);
+
 const NOTES_ICON = (
     <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-icon="notes">
         <path d="M4 2.2h5.4L12.5 5.3v8.5H4z" />
@@ -162,6 +171,7 @@ const COC_PAGE_ICONS: Readonly<Record<CocAddress['kind'], JSX.Element>> = {
     terminal: TERMINAL_ICON,
     todo: TODO_ICON,
     canvas: CANVAS_ICON,
+    artifact: ARTIFACT_ICON,
     notes: NOTES_ICON,
     git: GIT_ICON,
     ralph: RALPH_ICON,
