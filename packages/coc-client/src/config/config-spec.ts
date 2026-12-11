@@ -586,13 +586,17 @@ export const CONFIG_SPEC = {
             },
         }),
     },
-    /** Chat canvas side panel (AI co-edited markdown documents). Enabled by default. */
+    /**
+     * Artifacts: AI-written documents, code, diagrams, HTML pages and images in the
+     * right panel (the artifact tools, /artifact and /canvas). Enabled by default.
+     * The key keeps its historical `canvas` name so existing configs keep working.
+     */
     canvas: {
         enabled: bool({
             default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'canvasEnabled',
             ui: {
-                group: 'review', order: 61, label: 'Canvas panel', badge: 'experimental',
-                hint: 'AI can maintain a markdown document in a side panel next to the chat, with live user co-editing.',
+                group: 'review', order: 61, label: 'Artifacts', badge: 'experimental',
+                hint: 'AI can write documents, code, diagrams, HTML pages and images that open beside the chat for you to review and edit.',
                 testId: 'toggle-canvas-enabled',
             },
         }),
