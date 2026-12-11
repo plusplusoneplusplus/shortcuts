@@ -6,10 +6,11 @@ import { getRepoDataPath } from '@plusplusoneplusplus/forge';
 import {
     buildDreamDedupFingerprint,
     DreamCandidatePrefilterError,
-    FileDreamStore,
+    DreamStore,
     prefilterDreamCandidate,
 } from '../../src/server/dreams/dream-store';
 import type { CreateDreamCandidateInput } from '../../src/server/dreams/types';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 const WORKSPACE_ID = 'ws-dream-store-test';
 const OTHER_WORKSPACE_ID = 'ws-dream-store-other';
@@ -41,17 +42,17 @@ function candidate(overrides: Partial<CreateDreamCandidateInput> = {}): CreateDr
     };
 }
 
-describe('FileDreamStore', () => {
+describe('DreamStore', () => {
     it('persists candidates under repo-scoped dream storage', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileDreamStore({ dataDir });
+            const store = new DreamStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const created = await store.createCandidate(candidate());
 
-            const cardsPath = path.join(getRepoDataPath(dataDir, WORKSPACE_ID, 'dreams'), 'cards.json');
-            await expect(fs.stat(cardsPath)).resolves.toBeDefined();
-            await expect(fs.stat(getRepoDataPath(dataDir, OTHER_WORKSPACE_ID, 'dreams'))).rejects.toMatchObject({ code: 'ENOENT' });
+            // Cards live in the SQLite documents table, not in dreams/cards.json.
+            await expect(fs.stat(getRepoDataPath(dataDir, WORKSPACE_ID, 'dreams'))).rejects.toMatchObject({ code: 'ENOENT' });
+            expect(await store.listCards(OTHER_WORKSPACE_ID)).toEqual([]);
 
-            const restartedStore = new FileDreamStore({ dataDir });
+            const restartedStore = new DreamStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const loaded = await restartedStore.getCard(WORKSPACE_ID, created.id);
             expect(loaded).toMatchObject({
                 id: created.id,
@@ -68,9 +69,37 @@ describe('FileDreamStore', () => {
         });
     });
 
+    it('imports legacy cards and runs files once and deletes them', async () => {
+        await withTempDir(async (dataDir) => {
+            const source = new DreamStore({ dataDir, db: sharedTestDatabase(`${dataDir}-source`) });
+            const run = await source.createRun({ workspaceId: WORKSPACE_ID, trigger: 'manual' });
+            const card = await source.createCandidate(candidate({ runId: run.id }));
+            const dreamsDir = getRepoDataPath(dataDir, WORKSPACE_ID, 'dreams');
+            await fs.mkdir(dreamsDir, { recursive: true });
+            await fs.writeFile(path.join(dreamsDir, 'cards.json'), JSON.stringify({ version: 1, cards: [card] }));
+            await fs.writeFile(path.join(dreamsDir, 'runs.json'), JSON.stringify({ version: 1, runs: [run] }));
+
+            const store = new DreamStore({ dataDir, db: sharedTestDatabase(dataDir) });
+            expect(await store.getCard(WORKSPACE_ID, card.id)).toEqual(card);
+            expect(await store.getRun(WORKSPACE_ID, run.id)).toEqual(run);
+            expect(await fs.readdir(dreamsDir)).toEqual([]);
+        });
+    });
+
+    it('fails on an invalid legacy cards file and leaves it in place', async () => {
+        await withTempDir(async (dataDir) => {
+            const dreamsDir = getRepoDataPath(dataDir, WORKSPACE_ID, 'dreams');
+            await fs.mkdir(dreamsDir, { recursive: true });
+            await fs.writeFile(path.join(dreamsDir, 'cards.json'), JSON.stringify({ version: 1 }));
+            const store = new DreamStore({ dataDir, db: sharedTestDatabase(dataDir) });
+            await expect(store.listCards(WORKSPACE_ID)).rejects.toThrow('Invalid dream cards file');
+            await expect(fs.stat(path.join(dreamsDir, 'cards.json'))).resolves.toBeDefined();
+        });
+    });
+
     it('rejects candidates missing deterministic prefilter requirements', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileDreamStore({ dataDir });
+            const store = new DreamStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const invalid = {
                 ...candidate(),
                 category: 'random-thought',
@@ -96,7 +125,7 @@ describe('FileDreamStore', () => {
 
     it('supports review lifecycle transitions while hiding non-visible cards by default', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileDreamStore({ dataDir });
+            const store = new DreamStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const first = await store.createCandidate(candidate());
             const visible = await store.promoteCandidate(WORKSPACE_ID, first.id, {
                 criticRationale: 'Evidence is concrete and recommendation is actionable.',
@@ -151,7 +180,7 @@ describe('FileDreamStore', () => {
 
     it('deduplicates visible promotion against hidden history in the same workspace only', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileDreamStore({ dataDir });
+            const store = new DreamStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const original = await store.createCandidate(candidate());
             await store.promoteCandidate(WORKSPACE_ID, original.id);
             await store.dismissCard(WORKSPACE_ID, original.id);
@@ -180,7 +209,7 @@ describe('FileDreamStore', () => {
 
     it('records completed dream run coverage for incremental future passes', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileDreamStore({ dataDir });
+            const store = new DreamStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const run = await store.createRun({
                 workspaceId: WORKSPACE_ID,
                 trigger: 'manual',

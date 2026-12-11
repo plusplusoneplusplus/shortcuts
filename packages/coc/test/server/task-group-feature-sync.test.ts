@@ -21,7 +21,7 @@ import {
     registerRalphSessionChangeListener,
     unregisterRalphSessionChangeListener,
 } from '../../src/server/ralph/ralph-session-store';
-import { FileDreamStore } from '../../src/server/dreams/dream-store';
+import { DreamStore } from '../../src/server/dreams/dream-store';
 import type { ForEachItem } from '../../src/server/for-each/types';
 import type { MapReduceItem } from '../../src/server/map-reduce/types';
 import { sharedTestDatabase } from '../helpers/test-database';
@@ -278,7 +278,7 @@ describe('task-group feature sync', () => {
 
     it('records dream runs as hidden groups with analyzer/critic links', async () => {
         const { service, db } = makeService();
-        const store = new FileDreamStore({
+        const store = new DreamStore({
             dataDir: tmpDir,
             db: sharedTestDatabase(tmpDir),
             onRunChanged: run => syncDreamRunToTaskGroup(service, run),

@@ -3,9 +3,10 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import type { Route } from '../../src/server/types';
-import { FileDreamStore } from '../../src/server/dreams/dream-store';
+import { DreamStore } from '../../src/server/dreams/dream-store';
 import { registerDreamRoutes } from '../../src/server/dreams/dream-routes';
 import type { DreamCard } from '../../src/server/dreams/types';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 const WORKSPACE_ID = 'ws-dream-routes';
 const OTHER_WORKSPACE_ID = 'ws-dream-routes-other';
@@ -93,7 +94,7 @@ function candidateInput(workspaceId = WORKSPACE_ID) {
     };
 }
 
-async function createVisibleCard(store: FileDreamStore, workspaceId = WORKSPACE_ID): Promise<DreamCard> {
+async function createVisibleCard(store: DreamStore, workspaceId = WORKSPACE_ID): Promise<DreamCard> {
     const candidate = await store.createCandidate(candidateInput(workspaceId));
     return store.promoteCandidate(workspaceId, candidate.id, {
         criticRationale: 'Evidence is concrete and actionable.',
@@ -102,7 +103,7 @@ async function createVisibleCard(store: FileDreamStore, workspaceId = WORKSPACE_
 
 describe('Dream routes', () => {
     let tmpDir: string;
-    let store: FileDreamStore;
+    let store: DreamStore;
     let routes: Route[];
     let dreamsEnabled: boolean;
     let enqueueRun: ReturnType<typeof vi.fn>;
@@ -110,7 +111,7 @@ describe('Dream routes', () => {
     beforeEach(async () => {
         candidateSequence = 0;
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-dream-routes-'));
-        store = new FileDreamStore({ dataDir: tmpDir });
+        store = new DreamStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         routes = [];
         dreamsEnabled = true;
         enqueueRun = vi.fn();
