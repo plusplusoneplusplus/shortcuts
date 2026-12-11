@@ -39,7 +39,7 @@ const CORE_EVENTS = new Set([
 
 /** Probe records CoC does not produce yet. Remove an entry when the gap closes. */
 const EXPECTED_GAPS = {
-    records: new Set(['hook', 'tool', 'command']),
+    records: new Set<string>(),
     // The registry answers tools.getCurrentMetadata only with the owner's tool runtime, absent here.
     rpc: new Set(['tools.getCurrentMetadata']),
 };
@@ -137,6 +137,7 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
             config: { canvasExtensions: { enabled: true } }, dataDir: path.join(root, 'data'), workspaceId: 'ws',
             store: { getWorkspaces: async () => [{ id: 'ws', name: 'repo', rootPath: made.repo }] } as never,
         });
+        const owner = { workspaceId: 'ws', processId: 'conversation' };
         // A conversation that plays the same model script as the CLI recording, through CoC's process events.
         const bus = createProcessEventBus();
         const turns: ConversationTurn[] = [];
@@ -153,7 +154,10 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
             emit({ type: 'message-queued', turnIndex: user.turnIndex, deliveryMode: 'enqueue', delivered: 'queued', queuePosition: 0 });
             if (tool) {
                 emit({ type: 'tool-start', toolCallId: 'call-1', toolName: tool.name, parameters: tool.parameters });
-                emit({ type: 'tool-complete', toolCallId: 'call-1', toolName: tool.name, result: tool.result });
+                // The provider calls the extension's joinSession tool the way a CoC turn does.
+                const result = await registry!.callTool(owner, extension!, { name: tool.name, arguments: tool.parameters, toolCallId: 'call-1' });
+                expect(result).toBe(tool.result);
+                emit({ type: 'tool-complete', toolCallId: 'call-1', toolName: tool.name, result: String(result) });
             }
             const answer = tool ? 'first answer' : 'pong';
             emit({ type: 'chunk', content: answer });
@@ -184,10 +188,12 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
                 return { messageId: 'message-2', turnIndex: pending, content: prompt };
             },
         });
-        const owner = { workspaceId: 'ws', processId: 'conversation' };
-        await registry.declarations(owner, extension!);
+        const registrations = await registry.sessionRegistrations(owner, [extension!]);
+        expect(registrations[0].tools.map(tool => tool.name)).toEqual(['probe_tool']);
+        expect(registrations[0].commands).toEqual([{ name: 'probe', description: 'Conformance probe command.' }]);
         await vi.waitFor(() => expect(readRecords(made.records).some(record => record.kind === 'joined')).toBe(true), { timeout: 20_000 });
         await runTurn('Call probe_tool with text one', { name: 'probe_tool', parameters: { text: 'one' }, result: 'probe:one' });
+        await registry.runCommand(owner, extension!, 'probe', 'x');
         await registry.open(owner, extension!, { canvasId: 'probe', instanceId: 'i1' });
         await registry.invoke(owner, extension!, { instanceId: 'i1', actionName: 'rpc_probe' });
         await registry.invoke(owner, extension!, { instanceId: 'i1', actionName: 'send_and_wait', input: { prompt: 'ping' } });
@@ -228,6 +234,14 @@ describe.skipIf(recording)('CoC extension host conformance with the Copilot CLI'
     it('answers sendAndWait like the Copilot CLI', () => {
         const reply = (records: ProbeRecord[]) => records.find(record => record.kind === 'sendAndWait');
         expect(reply(coc)).toEqual(reply(golden.records));
+    });
+
+    it('runs joinSession tools, commands and hooks like the Copilot CLI', () => {
+        const pick = (records: ProbeRecord[]) => records.filter(record => ['hook', 'tool', 'command'].includes(record.kind));
+        expect(pick(coc)).toEqual(pick(golden.records));
+        const external = (records: ProbeRecord[]) => records.filter(record => record.type?.startsWith('external_tool.') || record.type?.startsWith('command.'))
+            .map(record => record.type);
+        expect(external(coc)).toEqual(external(golden.records));
     });
 
     it('passes canvas.open the same context fields', () => {

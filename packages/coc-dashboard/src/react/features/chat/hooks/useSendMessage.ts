@@ -500,6 +500,40 @@ export function useSendMessage({
         const compactParse = slashCommands.parseAndExtract(userText);
         // Optional chaining guards against a parseAndExtract that omits
         // metaCommands (the real hook always returns it; test stubs may not).
+        // ── Copilot extension slash command branch ──
+        // `/name args` that no meta-command or skill claims may be a command an
+        // extension registered with joinSession; the server runs it like the
+        // Copilot CLI does (never as a model turn) or reports it unhandled.
+        const extensionCommand = /^\/([A-Za-z0-9_.:-]{1,64})(?:\s+([\s\S]*))?$/.exec(userText.trim());
+        const commandClient = extensionCommand ? getMessageClient() : undefined;
+        if (extensionCommand && commandClient?.canvases?.runCopilotExtensionCommand && !compactParse.metaCommands?.length && !compactParse.skills?.length
+            && !pastedContent && contextItems.length === 0 && images.length === 0 && !annotationContext) {
+            setSending(true);
+            try {
+                const { handled } = await commandClient.canvases.runCopilotExtensionCommand(
+                    owningWorkspaceId ?? workspaceId,
+                    { processId, name: extensionCommand[1], args: extensionCommand[2]?.trim() ?? '' },
+                );
+                if (handled) {
+                    setError(null);
+                    slashCommands.dismissMenu();
+                    if (includeComposerContext) {
+                        setFollowUpInput('');
+                        clearDraft(draftKey);
+                    }
+                    return;
+                }
+            } catch (err) {
+                // A server without extension commands answers 404: send the text as a message.
+                if (!(err instanceof CocApiError && err.status === 404)) {
+                    setError(getSpaCocClientErrorMessage(err, 'The extension command failed.'));
+                    return;
+                }
+            } finally {
+                setSending(false);
+            }
+        }
+
         if (compactParse.metaCommands?.includes('compact')) {
             setSuggestions([]);
             if (includeComposerContext) {

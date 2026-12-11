@@ -70,10 +70,14 @@ export class SessionEventBridge {
     private lastMessage?: CopilotSessionEvent;
     private readonly waiters = new Set<Waiter>();
 
+    private readonly toolArgs = new Map<string, { name: string; args: unknown }>();
+
     constructor(
         private readonly source: SessionEventSource,
         private readonly emit: (event: CopilotSessionEvent) => void,
         private readonly log: (message: string) => void = () => {},
+        /** Lifecycle points where the CLI runs extension hooks; observational in CoC. */
+        private readonly onHook: (hookType: string, input: Record<string, unknown>) => void = () => {},
     ) {
         this.listen();
     }
@@ -117,6 +121,7 @@ export class SessionEventBridge {
             case 'message-queued': {
                 const snapshot = typeof event.turnIndex === 'number' ? await this.source.read() : undefined;
                 const turn = snapshot?.turns.find(item => item.role === 'user' && item.turnIndex === event.turnIndex);
+                this.onHook('userPromptSubmitted', { prompt: turn?.content ?? '' });
                 this.send('user.message', {
                     content: turn?.content ?? '',
                     delivery: event.delivered === 'steered' ? 'steering' : this.turnId ? 'queued' : 'idle',
@@ -140,6 +145,10 @@ export class SessionEventBridge {
                     this.message({ toolRequests: [request] });
                 }
                 this.runningTools.add(event.toolCallId);
+                if (!event.parentToolCallId) {
+                    this.toolArgs.set(event.toolCallId, { name: event.toolName, args: event.parameters ?? {} });
+                    this.onHook('preToolUse', { toolCallId: event.toolCallId, toolName: event.toolName, toolArgs: event.parameters ?? {} });
+                }
                 this.send('tool.execution_start', {
                     toolCallId: event.toolCallId, toolName: event.toolName, arguments: event.parameters ?? {},
                     turnId: this.turnId,
@@ -153,6 +162,13 @@ export class SessionEventBridge {
                 const success = event.type === 'tool-complete';
                 this.runningTools.delete(event.toolCallId);
                 if (!event.parentToolCallId) this.toolsSettled = true;
+                const call = this.toolArgs.get(event.toolCallId);
+                this.toolArgs.delete(event.toolCallId);
+                if (call) {
+                    const base = { toolCallId: event.toolCallId, toolName: call.name, toolArgs: call.args };
+                    if (success) this.onHook('postToolUse', { ...base, toolResult: { resultType: 'success', textResultForLlm: event.result ?? '' } });
+                    else this.onHook('postToolUseFailure', { ...base, error: event.error ?? 'Tool failed' });
+                }
                 this.send('tool.execution_complete', {
                     toolCallId: event.toolCallId, success, turnId: this.turnId,
                     ...(success ? { result: { content: event.result ?? '' } } : { error: { message: event.error ?? 'Tool failed' } }),
@@ -219,6 +235,7 @@ export class SessionEventBridge {
         const failed = status === 'failed';
         const aborted = status === 'cancelled';
         if (failed) this.send('session.error', { errorType: 'turn', message: 'The conversation turn failed' });
+        this.onHook('agentStop', { stopReason: aborted ? 'aborted' : failed ? 'error' : 'end_turn' });
         this.send('assistant.idle', aborted ? { aborted } : {}, true);
         const idle = this.send('session.idle', aborted ? { aborted } : {}, true);
         const response = this.lastMessage;
@@ -230,6 +247,11 @@ export class SessionEventBridge {
             if (!delivery || !answered(delivery, snapshot)) continue;
             waiter.resolve({ ...(response ? { response } : {}), ...(aborted ? { aborted } : {}), completionEventId: idle.id });
         }
+    }
+
+    /** Emit a host event (tool and command requests) in this session's event chain. */
+    publish(type: string, data: Record<string, unknown>, ephemeral = false): CopilotSessionEvent {
+        return this.send(type, data, ephemeral);
     }
 
     private send(type: string, data: Record<string, unknown>, ephemeral = false): CopilotSessionEvent {

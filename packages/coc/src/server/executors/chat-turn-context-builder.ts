@@ -14,6 +14,8 @@
 import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
 import { discoverCanvasExtensions } from '../canvas-extensions/discovery';
 import { CANVAS_EXTENSION_LLM_TOOL_NAMES } from '../llm-tools/llm-tool-registry';
+import { createExtensionSessionTools } from '../llm-tools/extension-session-tools';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { Tool, ToolEvent } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
@@ -252,6 +254,23 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         } catch (error) {
             await toolBundle.mcpScope?.close();
             throw error;
+        }
+    }
+
+    // Copilot extensions run for the conversation as they do for a CLI session; their
+    // joinSession tools join this turn's tool list.
+    // Turns that leave out the fixed canvas extension tools (restricted, browser-only) get none either.
+    if (input.canvasExtensionRuntime && !input.unattendedScript && input.dataDir && input.workspaceId && input.processId
+        && input.canvasExtensionRuntime.config().canvasExtensions?.enabled
+        && toolBundle.tools.some(tool => (CANVAS_EXTENSION_LLM_TOOL_NAMES as readonly string[]).includes(tool.name))) {
+        try {
+            toolBundle.tools.push(...await createExtensionSessionTools({
+                config: input.canvasExtensionRuntime.config, hosts: input.canvasExtensionRuntime.hosts,
+                dataDir: input.dataDir, processStore: input.store, workspaceId: input.workspaceId, processId: input.processId,
+            }, new Set([...toolBundle.tools.map(tool => tool.name), ...excludedTools]),
+            message => getLogger().warn(LogCategory.AI, message)));
+        } catch (error) {
+            getLogger().warn(LogCategory.AI, `Copilot extension tools are unavailable for this turn: ${error instanceof Error ? error.message : error}`);
         }
     }
 
