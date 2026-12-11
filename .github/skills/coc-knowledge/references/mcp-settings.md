@@ -39,7 +39,7 @@ All routes are workspace-scoped under `/api/workspaces/:id/mcp-config`.
 
 Returns the effective `availableServers` plus `sources.global`, `sources.workspace` and group `sources.members` with load errors and member policy. Rows expose name, transport, URL/command, source, effective/overridden flags, member/shared/conflicting owners, description and status, never env, headers or arguments. `?forceReload=true` bypasses the config-file cache.
 
-Config reads are passive. Remote `status` uses a discovery observation for the same workspace, execution root, name and configuration for up to 30 seconds; otherwise it reflects credential-owner evidence or `unknown`. A successful connection does not identify its auth mechanism. Disabled servers are `off`.
+Config reads are passive. Remote `status` uses a discovery observation for the same workspace, execution root, name and configuration for up to 30 seconds; otherwise it reflects credential-owner evidence or `unknown`. The credential owner is the provider's token store: the Copilot cache for Copilot, the Claude Code or Codex store when that is the installation provider (`ctx.mcpTokenStore`, looked up by server name, URL and headers), native Teams auth for Teams. A successful connection does not identify its auth mechanism. Disabled servers are `off`.
 
 ### `GET /api/workspaces/:id/mcp-config/tools`
 
@@ -155,7 +155,12 @@ Only typed `invalid_grant`, `interaction_required`, and `consent_required` rejec
 
 ## Token Stores Package
 
-`@plusplusoneplusplus/coc-mcp-oauth` (`packages/coc-mcp-oauth`) owns the provider-neutral `McpOAuthTokenStore` interface (status, access token, clear, optional maintenance), the Copilot store (`createCopilotMcpOAuthStore`, cache reader + refresher), and `McpOauthManager` for pending sign-in prompts. It depends only on `coc-core` and `coc-native`. The server keeps the routes, startup wiring and the Copilot SDK login helper (`mcp-oauth-initiator.ts`) in `packages/coc/src/server/mcp-oauth/`, whose `index.ts` re-exports the package.
+`@plusplusoneplusplus/coc-mcp-oauth` (`packages/coc-mcp-oauth`) owns the provider-neutral `McpOAuthTokenStore` interface (status, access token, clear, optional maintenance), the Copilot store (`createCopilotMcpOAuthStore`, cache reader + refresher), read-only Claude Code and Codex stores, and `McpOauthManager` for pending sign-in prompts. It depends only on `coc-core` and `coc-native`. The server keeps the routes, startup wiring and the Copilot SDK login helper (`mcp-oauth-initiator.ts`) in `packages/coc/src/server/mcp-oauth/`, whose `index.ts` re-exports the package.
+
+Claude Code and Codex refresh their own tokens, so their stores only read status and tokens and `clear` edits the file. Both key entries `name|sha256(JSON{type,url,headers})[:16]`.
+- Claude Code (`createClaudeMcpOAuthStore`): the `mcpOAuth` map in `<CLAUDE_CONFIG_DIR or ~/.claude>/.credentials.json`; on macOS first the Keychain item `Claude Code-credentials` (suffix `-<sha256(configDir)[:8]>` with `CLAUDE_CONFIG_DIR`), account `$USER`. `expiresAt` is ms; an empty `accessToken` stub means not signed in.
+- Codex (`createCodexMcpOAuthStore`): the OS keyring (service `Codex MCP Credentials`, account = key with type `http`) on macOS/Linux, else `$CODEX_HOME/.credentials.json` (default `~/.codex`). Windows keyring tokens (an encrypted file keyed from Credential Manager) are not readable.
+- OS secrets are read with `security find-generic-password` / `secret-tool lookup` (`src/os-secret.ts`, 5 s timeout, 10 s cache); any failure falls back to the file.
 
 ## Invariants
 
