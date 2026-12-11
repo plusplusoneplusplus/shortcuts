@@ -129,6 +129,8 @@ export interface RemoteProjectChat {
     updatedAt: string;
     /** Live fields from the remote when it answered the last listing. */
     online?: boolean;
+    /** Remote server's URL as this server reaches it; set while online. */
+    baseUrl?: string;
     branch?: string;
     sandboxStatus?: SandboxStatus;
     chatStatus?: string;

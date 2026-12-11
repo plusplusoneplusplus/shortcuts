@@ -145,7 +145,7 @@ describe('remote project chats', () => {
 
         const listed = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
         expect(listed).toHaveLength(1);
-        expect(listed[0]).toMatchObject({ state: 'started', processId: 'queue_task-1', online: true, sandboxStatus: 'ready', branch: sandbox.branch });
+        expect(listed[0]).toMatchObject({ state: 'started', processId: 'queue_task-1', online: true, baseUrl: expect.any(String), sandboxStatus: 'ready', branch: sandbox.branch });
 
         // Advancing again never queues a second time.
         await chats.advance();

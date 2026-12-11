@@ -166,6 +166,7 @@ export class RemoteProjectChats {
                 out.push({
                     ...publicLink(link, server?.label),
                     online: live !== undefined,
+                    ...(live && server?.effectiveUrl ? { baseUrl: server.effectiveUrl } : {}),
                     ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch } : live ? { sandboxStatus: 'removed' as const } : {}),
                     ...(chat ? { chatStatus: chat.status, ...(chat.title ? { title: chat.title } : {}) } : {}),
                 });
