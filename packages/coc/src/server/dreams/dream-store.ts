@@ -2,7 +2,8 @@ import * as crypto from 'crypto';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { getRepoDataPath } from '@plusplusoneplusplus/forge';
-import { atomicWriteJSON } from '../shared/fs-utils';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { DocumentCollection } from '../storage/document-collection';
 import type {
     CompleteDreamRunInput,
     CreateDreamRunInput,
@@ -38,8 +39,10 @@ interface StoredDreamRunsFile {
     runs: DreamRunRecord[];
 }
 
-export interface FileDreamStoreOptions {
+export interface DreamStoreOptions {
     dataDir: string;
+    /** The process store's database, which holds the cards and runs. */
+    db: NativeDatabase;
     /**
      * Invoked after every successful dream-run write with the fresh run record.
      * Used to keep the generic task-group registry in sync. Errors thrown by
@@ -377,13 +380,24 @@ function dedupeSourceRanges(ranges: readonly DreamSourceRange[]): DreamSourceRan
     );
 }
 
-export class FileDreamStore {
+/** SQLite `documents` collection holding each workspace's `cards` and `runs` lists. */
+export const DREAMS_COLLECTION = 'dreams';
+
+/**
+ * Dream cards and runs, one record per list per workspace in the `dreams`
+ * documents collection. Legacy `dreams/cards.json` and `dreams/runs.json`
+ * files are imported on first read and deleted; an invalid file stays and the
+ * read throws.
+ */
+export class DreamStore {
     private readonly dataDir: string;
+    private readonly docs: DocumentCollection<unknown>;
     private readonly onRunChanged?: (run: DreamRunRecord) => void;
     private writeQueue: Promise<void> = Promise.resolve();
 
-    constructor(options: FileDreamStoreOptions) {
+    constructor(options: DreamStoreOptions) {
         this.dataDir = options.dataDir;
+        this.docs = new DocumentCollection(options.db, DREAMS_COLLECTION);
         this.onRunChanged = options.onRunChanged;
     }
 
@@ -395,28 +409,32 @@ export class FileDreamStore {
         }
     }
 
-    private dreamsDir(workspaceId: string): string {
-        return getRepoDataPath(this.dataDir, workspaceId, 'dreams');
-    }
-
-    private cardsPath(workspaceId: string): string {
-        return path.join(this.dreamsDir(workspaceId), 'cards.json');
-    }
-
-    private runsPath(workspaceId: string): string {
-        return path.join(this.dreamsDir(workspaceId), 'runs.json');
-    }
-
     private enqueueWrite<T>(fn: () => Promise<T>): Promise<T> {
         const result = this.writeQueue.then(fn);
         this.writeQueue = result.then(() => undefined, () => undefined);
         return result;
     }
 
-    private async readCards(workspaceId: string): Promise<DreamCard[]> {
+    /** Stored list, importing (then deleting) the legacy `dreams/<id>.json` file the first time. */
+    private async readList<T>(workspaceId: string, id: 'cards' | 'runs', parse: (raw: unknown) => T[]): Promise<T[]> {
+        const stored = this.docs.get(workspaceId, id);
+        if (stored !== undefined) return stored as T[];
+        const legacy = path.join(getRepoDataPath(this.dataDir, workspaceId, 'dreams'), `${id}.json`);
+        let raw: string;
         try {
-            const raw = await fs.readFile(this.cardsPath(workspaceId), 'utf-8');
-            const parsed = JSON.parse(raw) as unknown;
+            raw = await fs.readFile(legacy, 'utf-8');
+        } catch (err: any) {
+            if (err?.code === 'ENOENT') return [];
+            throw err;
+        }
+        const list = parse(JSON.parse(raw));
+        this.docs.put(workspaceId, id, list);
+        await fs.rm(legacy, { force: true });
+        return list;
+    }
+
+    private async readCards(workspaceId: string): Promise<DreamCard[]> {
+        return this.readList(workspaceId, 'cards', parsed => {
             if (Array.isArray(parsed)) {
                 return parsed as DreamCard[];
             }
@@ -428,20 +446,15 @@ export class FileDreamStore {
                 return (parsed as StoredDreamCardsFile).cards;
             }
             throw new Error(`Invalid dream cards file for workspace '${workspaceId}'`);
-        } catch (err: any) {
-            if (err?.code === 'ENOENT') return [];
-            throw err;
-        }
+        });
     }
 
     private async writeCards(workspaceId: string, cards: DreamCard[]): Promise<void> {
-        await atomicWriteJSON(this.cardsPath(workspaceId), { version: 1, cards } satisfies StoredDreamCardsFile);
+        this.docs.put(workspaceId, 'cards', cards);
     }
 
     private async readRuns(workspaceId: string): Promise<DreamRunRecord[]> {
-        try {
-            const raw = await fs.readFile(this.runsPath(workspaceId), 'utf-8');
-            const parsed = JSON.parse(raw) as unknown;
+        return this.readList(workspaceId, 'runs', parsed => {
             if (
                 typeof parsed === 'object'
                 && parsed !== null
@@ -450,14 +463,11 @@ export class FileDreamStore {
                 return (parsed as StoredDreamRunsFile).runs;
             }
             throw new Error(`Invalid dream runs file for workspace '${workspaceId}'`);
-        } catch (err: any) {
-            if (err?.code === 'ENOENT') return [];
-            throw err;
-        }
+        });
     }
 
     private async writeRuns(workspaceId: string, runs: DreamRunRecord[]): Promise<void> {
-        await atomicWriteJSON(this.runsPath(workspaceId), { version: 1, runs } satisfies StoredDreamRunsFile);
+        this.docs.put(workspaceId, 'runs', runs);
     }
 
     async createRun(input: CreateDreamRunInput): Promise<DreamRunRecord> {
