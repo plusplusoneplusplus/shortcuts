@@ -54,6 +54,20 @@ describe('owning server paging capability', () => {
         await act(async () => resolve({ ok: true, json: async () => ({ features: { chatHistoryPagingEnabled: true } }) }));
         expect(result.current).toBe(false);
     });
+    it('opens a revisited chat at once on an owner that confirmed paging, then still re-probes', async () => {
+        const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ features: { chatHistoryPagingEnabled: true } }) });
+        vi.stubGlobal('fetch', fetch);
+        const first = renderHook(() => useChatHistoryPagingEnabled('http://localhost:4997', true, 'chat-a'));
+        await waitFor(() => expect(first.result.current).toBe(true));
+        first.unmount();
+        fetch.mockResolvedValue({ ok: true, json: async () => ({ features: { chatHistoryPagingEnabled: false } }) });
+        const second = renderHook(() => useChatHistoryPagingEnabled('http://localhost:4997', true, 'chat-b'));
+        expect(second.result.current).toBe(true);
+        await waitFor(() => expect(second.result.current).toBe(false));
+        second.unmount();
+        const third = renderHook(() => useChatHistoryPagingEnabled('http://localhost:4997', true, 'chat-c'));
+        expect(third.result.current).toBeNull();
+    });
     it('unresolved remote owners never probe the local server', () => {
         const fetch = vi.fn();
         vi.stubGlobal('fetch', fetch);

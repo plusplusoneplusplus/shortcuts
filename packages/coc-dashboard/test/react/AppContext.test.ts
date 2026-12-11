@@ -287,6 +287,18 @@ describe('AppContext reducer', () => {
             expect(result.conversationCache['queue_abc123']).toBeUndefined();
         });
 
+        it('removes owner-scoped entries for the process but keeps other chats', () => {
+            const state = makeState({
+                conversationCache: {
+                    'remote:srv:ws|queue_abc123': { turns: [], cachedAt: Date.now() },
+                    'https://owner.test|ws|abc123': { turns: [], cachedAt: Date.now() },
+                    'remote:srv:ws|queue_abc1234': { turns: [], cachedAt: Date.now() },
+                },
+            });
+            const result = appReducer(state, { type: 'INVALIDATE_CONVERSATION', processId: 'queue_abc123' });
+            expect(Object.keys(result.conversationCache)).toEqual(['remote:srv:ws|queue_abc1234']);
+        });
+
         it('removes both prefixed and unprefixed entries when both exist', () => {
             const state = makeState({
                 conversationCache: {

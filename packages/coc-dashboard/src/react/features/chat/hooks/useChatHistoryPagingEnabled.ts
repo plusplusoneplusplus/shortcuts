@@ -3,6 +3,13 @@ import { normalizeApiBasePath } from '@plusplusoneplusplus/coc-client';
 import * as config from '../../../utils/config';
 
 /**
+ * Owners last confirmed to page. Remembering a positive answer lets a revisit
+ * open the chat at once instead of waiting a round trip for the probe, which
+ * still runs and corrects a changed owner. Failures and `false` are never kept.
+ */
+const confirmedPagingOwners = new Set<string>();
+
+/**
  * Capabilities belong to the conversation's server, never the page origin.
  * The local server always pages; remote owners advertise it in runtime features.
  */
@@ -37,13 +44,18 @@ export function useChatHistoryPagingEnabled(baseUrl?: string, available = true, 
                 return response.json();
             })
             .then(data => {
-                if (!controller.signal.aborted) setRemote({ baseUrl, selectionKey, enabled: data?.features?.chatHistoryPagingEnabled === true });
+                const enabled = data?.features?.chatHistoryPagingEnabled === true;
+                if (enabled) confirmedPagingOwners.add(baseUrl); else confirmedPagingOwners.delete(baseUrl);
+                if (!controller.signal.aborted) setRemote({ baseUrl, selectionKey, enabled });
             })
             .catch(() => {
+                confirmedPagingOwners.delete(baseUrl);
                 if (!controller.signal.aborted) setRemote({ baseUrl, selectionKey, enabled: false });
             });
         return () => controller.abort();
     }, [baseUrl, available, version, selectionKey]);
     if (!available) return null;
-    return baseUrl ? remote?.baseUrl === baseUrl && remote.selectionKey === selectionKey ? remote.enabled : null : true;
+    if (!baseUrl) return true;
+    if (remote?.baseUrl === baseUrl && remote.selectionKey === selectionKey) return remote.enabled;
+    return confirmedPagingOwners.has(baseUrl) ? true : null;
 }

@@ -12,7 +12,9 @@ The local server always pages; a remote owner pages when its runtime config adve
 `chatHistoryPagingEnabled` (older owners that omit it get full-history reads). Paging uses
 `useChatHistoryPaging` for every `ChatDetail` mode, including Notes, groups and popouts.
 Owner config/reconnect notifications re-probe a remote owner's capability;
-unresolved remote selections cannot hydrate locally.
+unresolved remote selections cannot hydrate locally. A remote owner that confirmed
+paging is remembered for the page's lifetime, so a later chat on it opens without
+waiting for the probe; the probe still runs, and a `false` or failed probe forgets it.
 
 REST hydration, queued transitions and SSE snapshots share the revision-aware merger.
 Owner WebSocket process-added/updated notifications coalesce into one detail GET per
@@ -24,8 +26,11 @@ Same-revision snapshots replace the latest tail while retaining loaded older pag
 revision changes invalidate pending reads and reset to the latest page and bottom.
 `ObsoleteChatReadError` identifies owner/revision-invalidated or superseded reads, including transports
 that ignore abort; current-generation network, timeout and abort errors remain failures.
-Conversation caches retain only the latest page and mark it as paged, so disabling
-the flag cannot reuse it as full history.
+Conversation caches retain only the latest page and mark it as paged; a processId
+load paints a non-empty cache entry whose paged mark matches the owner's current mode,
+then always revalidates from the server (stale-while-revalidate), so a cached page can
+never be reused as full history or outlive the next read. Empty snapshots (load resets)
+never overwrite an entry, and `INVALIDATE_CONVERSATION` also drops owner-qualified keys.
 
 `ChatDetail` scopes read errors and pending recovery to the concrete owner and paging
 selection. A successful current read clears its read error without clearing a failed

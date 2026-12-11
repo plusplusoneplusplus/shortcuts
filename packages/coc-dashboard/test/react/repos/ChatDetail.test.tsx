@@ -910,6 +910,33 @@ describe('ChatDetail shared paged hydration', () => {
         await waitFor(() => expect(document.querySelector('[data-turn-index="1"]')?.classList.contains('minimap-highlight-pulse')).toBe(true));
         expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/turns?'))).toBe(false);
     });
+    it('paints a revisited paged chat from cache at once, then revalidates it from the server', async () => {
+        pagedFetch();
+        const { rerender } = render(<Wrap><ChatDetail key="a" taskId="queue_paged" workspaceId="ws-local" /><CacheProbe /></Wrap>);
+        await waitFor(() => expect(screen.getByText('latest-199')).toBeTruthy());
+        expect(JSON.parse(screen.getByTestId('paged-cache').textContent ?? '[]')).toHaveLength(30);
+        // Switch away (unmount), then come back while the server read is pending.
+        rerender(<Wrap><CacheProbe /></Wrap>);
+        let release!: () => void;
+        const fresh = Array.from({ length: 30 }, (_, i) => ({
+            role: i % 2 ? 'assistant' : 'user', content: `fresh-${171 + i}`, turnIndex: 171 + i, timeline: [],
+        }));
+        setupFetch({
+            '/turns/pinned': { body: { turns: [] } },
+            '/processes/': (url: string) => !url.includes('turnsLimit=') ? new Response('{}', { headers: { 'content-type': 'application/json' } }) : new Promise<Response>(resolve => { release = () => resolve(new Response(JSON.stringify({
+                process: makeProcess({ id: 'queue_paged', conversationTurns: fresh, metadata: { mode: 'ask', sessionId: 'session' } }),
+                history: { oldestTurnIndex: 171, hasMore: true, totalTurns: 201, historyRevision: 0 },
+            }), { headers: { 'content-type': 'application/json' } })); }),
+        });
+        rerender(<Wrap><ChatDetail key="b" taskId="queue_paged" workspaceId="ws-local" /><CacheProbe /></Wrap>);
+        await waitFor(() => expect(screen.getByText('latest-199')).toBeTruthy());
+        expect(screen.queryByTestId('activity-chat-loading')).toBeNull();
+        await waitFor(() => expect(release).toBeDefined());
+        await act(async () => release());
+        await waitFor(() => expect(screen.getByText('fresh-200')).toBeTruthy());
+        expect(screen.queryByText('latest-170')).toBeNull();
+        expect(JSON.parse(screen.getByTestId('paged-cache').textContent ?? '[]')).toEqual(Array.from({ length: 30 }, (_, i) => 171 + i));
+    });
     it('rejects a latest-page cache when the owner stops paging and loads full history', async () => {
         const baseUrl = 'https://older-owner.example.test';
         registerCloneBaseUrls([{ workspaceId: 'ws-local', baseUrl }]);
