@@ -135,9 +135,10 @@ valid. **Any surface mounting the sanitized result must use a shadow root** so a
 
 ### Copilot canvas extension discovery and runtime
 
-`server/canvas-extensions/discovery.ts` reads `.github/extensions/*/extension.mjs`
-under registered repository roots and `.copilot/extensions/*/extension.mjs` under
-`os.homedir()`, independent of `COPILOT_HOME`. `canvasExtensions.enabled` gates all
+`server/canvas-extensions/discovery.ts` reads `.github/extensions/*/` under registered
+repository roots and `.copilot/extensions/*/` under `os.homedir()`, independent of
+`COPILOT_HOME`. Like the Copilot CLI, the entry is the first of `extension.mjs`,
+`extension.cjs` and `extension.js` present (`.js` follows Node's module-type rules). `canvasExtensions.enabled` gates all
 discovery I/O. Groups resolve live members on every call; keys retain member
 ownership as `<workspaceId>:<name>`, with `global:<name>` for user extensions.
 Results carry the entry path, owning repository cwd (extension folder for globals),
@@ -149,7 +150,7 @@ This repository ships `.github/extensions/coc-log-tail`, a single-file extension
 tails `<dataDir>/logs/coc-service.ndjson` and `coc-desktop.log` (it finds `dataDir`
 from `COPILOT_HOME`, not the cwd), serves a filterable SSE log view, and sends a
 chosen line with nearby lines through `session.send`. The discovery content hash
-covers only `extension.mjs` and `package.json`;
+covers only the entry file and `package.json`;
 local imports require the explicit desktop Reload action to refresh running code.
 `test/server/canvas-extensions/coc-log-tail.test.ts` runs it through the real host.
 `.github/extensions/coc-chat-viewer` shows a transcript by process ID through the
@@ -159,12 +160,17 @@ tool-script bridge calling `get_conversation` (marked `readOnly` for this);
 for servers and `session.rpc.tools.getCurrentMetadata()` for tools, grouped into
 built-in and per-server MCP by `mcpServerName`; `mcp-server-list.test.ts` runs it under
 a fake Copilot CLI parent and the real host.
+`test/fixtures/canvas-extensions/built-app` is an npm-built sample: `build.mjs` bundles
+TypeScript with esbuild into each entry format, with code-split chunks, a JSON import, an
+ESM-only `node_modules` dependency and a web app (dynamic-import chunk, module Worker,
+WASM, CSS) on a `localhost` URL. `built-extension.test.ts` runs every format through the
+real host; `test/e2e/canvas-extension-built-app.spec.ts` loads the page in Chromium.
 
 `extension-host.ts` provides the flag-gated stdio runtime. It starts
-`process.execPath --import <resolver file URL> <extension.mjs>` with owning cwd,
+`process.execPath --import <resolver file URL> <entry>` with owning cwd,
 conversation `SESSION_ID`, isolated `<dataDir>/canvas-ext/home` and Electron's
 Node-mode environment when needed. The packaged `coc-sdk-resolver.mjs` resolves SDK
-root/subpath imports from CoC, overriding extension-local installations, and maps
+root/subpath imports and `require()` calls from CoC, overriding extension-local installations, and maps
 `@coc/canvas-extension-tools` to the packaged CoC adapter.
 
 The host uses `vscode-jsonrpc` and the installed SDK's protocol version. It captures
@@ -336,9 +342,9 @@ preserving CanvasError details and MCP `isError` across providers. Failed initia
 
 `coc-desktop/src/extension-canvas-host.ts` provides dedicated Electron guests through
 the shared webview guard, separate from the browser manager's history/control registry.
-It accepts credential-free HTTP IPv4 loopback sources, uses in-memory sessions keyed
+It accepts credential-free HTTP loopback sources (`localhost`, `127.0.0.0/8`, `[::1]`), uses in-memory sessions keyed
 by extension identity and binds exact-origin navigation/request gates before loading.
-Cross-origin IPv4 loopback navigation emits one `reopen` state without loading the target
+Cross-origin loopback navigation emits one `reopen` state without loading the target
 or opening the system browser. The SPA retires that guest and reopens the saved identity
 through main's existing server endpoint, attaching a fresh guest to the server-confirmed
 source. One automatic handoff per mount is allowed; unchanged origins and failures show

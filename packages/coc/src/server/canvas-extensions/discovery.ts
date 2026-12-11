@@ -77,15 +77,9 @@ async function discoverDirectory(
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
         if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
         const extensionFolder = path.join(directory, entry.name);
-        const extensionPath = path.join(extensionFolder, 'extension.mjs');
-        let source: Buffer;
-        try {
-            if (!(await fs.stat(extensionPath)).isFile()) continue;
-            source = await fs.readFile(extensionPath);
-        } catch (error) {
-            if (isMissing(error)) continue;
-            throw error;
-        }
+        const found = await readEntry(extensionFolder);
+        if (!found) continue;
+        const { extensionPath, source } = found;
 
         let metadata: Buffer | undefined;
         try {
@@ -119,6 +113,23 @@ async function discoverDirectory(
         });
     }
     return extensions;
+}
+
+/** Same entry names and order as the Copilot CLI: the first file present wins. */
+const EXTENSION_ENTRY_FILES = ['extension.mjs', 'extension.cjs', 'extension.js'] as const;
+
+async function readEntry(folder: string): Promise<{ extensionPath: string; source: Buffer } | undefined> {
+    for (const name of EXTENSION_ENTRY_FILES) {
+        const extensionPath = path.join(folder, name);
+        try {
+            if (!(await fs.stat(extensionPath)).isFile()) continue;
+            return { extensionPath, source: await fs.readFile(extensionPath) };
+        } catch (error) {
+            if (isMissing(error)) continue;
+            throw error;
+        }
+    }
+    return undefined;
 }
 
 function isMissing(error: unknown): boolean {
