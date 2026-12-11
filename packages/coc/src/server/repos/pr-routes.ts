@@ -34,8 +34,7 @@ import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { sendJson, send404, send400, send500, readJsonBody } from '../router';
 import { RepoTreeService } from './tree-service';
 import {
-    readReviewProgress,
-    writeReviewProgress,
+    ReviewProgressStore,
     validateReviewProgressInput,
 } from './review-progress-store';
 import {
@@ -1246,6 +1245,7 @@ export function registerPrRoutes(
     fileContent?: PullRequestFileContentOptions,
 ): void {
     const svc = service ?? new RepoTreeService(dataDir, undefined, store);
+    const reviewProgress = store ? new ReviewProgressStore(store.getDatabase(), dataDir) : undefined;
 
     async function sendPullRequestList(
         req: Parameters<Route['handler']>[0],
@@ -1793,8 +1793,9 @@ export function registerPrRoutes(
                     return send400(res, 'Missing required query parameter: headSha');
                 }
 
+                if (!reviewProgress) return send500(res, 'Review progress is unavailable without a process store');
                 const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, undefined, originId, store);
-                const record = readReviewProgress(dataDir, workspaceId, repoId, prId, headSha, storageScope);
+                const record = reviewProgress.read(workspaceId, repoId, prId, headSha, storageScope);
                 return sendJson(res, record);
             } catch (err) {
                 send500(res, err instanceof Error ? err.message : String(err));
@@ -1823,9 +1824,9 @@ export function registerPrRoutes(
                     return send400(res, validation.error);
                 }
 
+                if (!reviewProgress) return send500(res, 'Review progress is unavailable without a process store');
                 const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, raw, originId, store);
-                const stored = writeReviewProgress(
-                    dataDir,
+                const stored = reviewProgress.write(
                     workspaceId,
                     repoId,
                     prId,

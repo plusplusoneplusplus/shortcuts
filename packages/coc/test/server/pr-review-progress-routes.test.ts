@@ -13,8 +13,8 @@ import * as path from 'path';
 import { createRouter } from '../../src/server/shared/router';
 import { registerPrRoutes, clearPrListCache, clearPrDetailCache } from '../../src/server/repos/pr-routes';
 import type { Route } from '../../src/server/types';
-import { reviewProgressPaths } from '../../src/server/repos/review-progress-store';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/forge';
+import { legacyReviewProgressPaths } from '../../src/server/repos/review-progress-store';
+import { resolveCanonicalOriginId, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 // pr-routes pulls in ProviderFactory / RepoTreeService / providers-config at
 // module load; the review-progress endpoints do not exercise any of them so
@@ -43,10 +43,11 @@ let tmpDir: string;
 let dataDir: string;
 let server: http.Server;
 let baseUrl: string;
+let processStore: SqliteProcessStore;
 
 function makeServer(dir: string): http.Server {
     const routes: Route[] = [];
-    registerPrRoutes(routes, dir);
+    registerPrRoutes(routes, dir, undefined, processStore);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -83,6 +84,7 @@ beforeEach(async () => {
             })),
         };
     });
+    processStore = new SqliteProcessStore({ dbPath: ':memory:' });
     server = makeServer(dataDir);
     await startServer();
 });
@@ -90,8 +92,17 @@ beforeEach(async () => {
 afterEach(async () => {
     vi.clearAllMocks();
     await stopServer();
+    processStore.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+/** Stored progress record ids under a PR storage id (the origin id when origin-scoped). */
+function storedProgressIds(storageId: string): string[] {
+    return processStore.getDatabase()
+        .prepare(`SELECT id FROM documents WHERE collection = 'review-progress' AND workspace_id = ?`)
+        .all<{ id: string }>(storageId)
+        .map(row => row.id);
+}
 
 const progressUrl = (workspaceId: string, headSha: string) =>
     originProgressUrl(originScopeForRepo(), headSha, workspaceId, REPO_ID);
@@ -169,8 +180,7 @@ describe('origin-scoped PR review-progress routes', () => {
         expect(body.visitedFiles).toEqual(['a.ts', 'b.ts']);
         expect(body.lastSelectedFile).toBe('b.ts');
 
-        const expected = path.join(dataDir, 'repos', originId, 'review-progress', `${PR_ID}.json`);
-        expect(fs.existsSync(expected)).toBe(true);
+        expect(storedProgressIds(originId)).toEqual([PR_ID]);
     });
 
     it('isolates distinct explicit origins', async () => {
@@ -205,9 +215,9 @@ describe('origin-scoped PR review-progress routes', () => {
         expect(two.reviewedFiles).toEqual(['two.ts']);
     });
 
-    it('migrates legacy workspace/repo progress into the origin file on origin access', async () => {
+    it('imports legacy workspace/repo progress into the origin record on origin access', async () => {
         const originId = originScopeForRepo();
-        const legacyPaths = reviewProgressPaths(dataDir, 'ws-a', REPO_ID, PR_ID);
+        const legacyPaths = legacyReviewProgressPaths(dataDir, 'ws-a', REPO_ID, PR_ID);
         fs.mkdirSync(legacyPaths.dir, { recursive: true });
         fs.writeFileSync(legacyPaths.filePath, JSON.stringify({
             repoId: REPO_ID,
@@ -225,8 +235,8 @@ describe('origin-scoped PR review-progress routes', () => {
         expect(body.reviewedFiles).toEqual(['legacy.ts']);
         expect(body.lastSelectedFile).toBe('legacy.ts');
 
-        const originPaths = reviewProgressPaths(dataDir, 'ws-a', REPO_ID, PR_ID, originId);
-        expect(fs.existsSync(originPaths.filePath)).toBe(true);
+        expect(storedProgressIds(originId)).toEqual([PR_ID]);
+        expect(fs.existsSync(legacyPaths.filePath)).toBe(false);
     });
 
     it('400s when origin-scoped GET omits headSha', async () => {
@@ -281,7 +291,7 @@ describe('PUT /api/origins/:originId/pull-requests/:prId/review-progress', () =>
         expect(res.status).toBe(400);
     });
 
-    it('stores under <dataDir>/repos/<originId>/review-progress/<prId>.json', async () => {
+    it('stores the record under the origin id', async () => {
         await fetch(`${baseUrl}/api/origins/${encodeURIComponent(originScopeForRepo())}/pull-requests/${PR_ID}/review-progress`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -290,11 +300,10 @@ describe('PUT /api/origins/:originId/pull-requests/:prId/review-progress', () =>
                 reviewedFiles: ['a.ts'], visitedFiles: ['a.ts'], lastSelectedFile: null,
             }),
         });
-        const expected = path.join(dataDir, 'repos', originScopeForRepo(), 'review-progress', `${PR_ID}.json`);
-        expect(fs.existsSync(expected)).toBe(true);
+        expect(storedProgressIds(originScopeForRepo())).toEqual([PR_ID]);
     });
 
-    it('does not create any new top-level directory under <dataDir>', async () => {
+    it('writes no files under <dataDir>', async () => {
         await fetch(`${baseUrl}/api/origins/${encodeURIComponent(originScopeForRepo())}/pull-requests/${PR_ID}/review-progress`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -303,10 +312,7 @@ describe('PUT /api/origins/:originId/pull-requests/:prId/review-progress', () =>
                 reviewedFiles: ['a.ts'], visitedFiles: ['a.ts'], lastSelectedFile: null,
             }),
         });
-        const entries = fs.readdirSync(dataDir);
-        // Only `repos/` (the repo-scoped root) should appear. Any other
-        // top-level dir is a regression of the multi-repo invariant.
-        expect(entries).toEqual(['repos']);
+        expect(fs.readdirSync(dataDir)).toEqual([]);
     });
 
     it('shares same-origin workspace progress and isolates distinct origins', async () => {
@@ -339,12 +345,11 @@ describe('PUT /api/origins/:originId/pull-requests/:prId/review-progress', () =>
                 reviewedFiles: ['a.ts'], visitedFiles: ['a.ts'], lastSelectedFile: null,
             }),
         });
-        const expected = path.join(dataDir, 'repos', originScopeForRepo(), 'review-progress', `${PR_ID}.json`);
-        expect(fs.existsSync(expected)).toBe(true);
+        expect(storedProgressIds(originScopeForRepo())).toEqual([PR_ID]);
     });
 
-    it('migrates a legacy workspace/repo progress file into the origin progress file on access', async () => {
-        const legacyPaths = reviewProgressPaths(dataDir, 'ws-a', REPO_ID, PR_ID);
+    it('imports a legacy workspace/repo progress file into the origin record on access', async () => {
+        const legacyPaths = legacyReviewProgressPaths(dataDir, 'ws-a', REPO_ID, PR_ID);
         fs.mkdirSync(legacyPaths.dir, { recursive: true });
         fs.writeFileSync(legacyPaths.filePath, JSON.stringify({
             repoId: REPO_ID,
@@ -361,7 +366,7 @@ describe('PUT /api/origins/:originId/pull-requests/:prId/review-progress', () =>
         const body = await res.json() as { reviewedFiles: string[]; lastSelectedFile: string };
         expect(body.reviewedFiles).toEqual(['legacy.ts']);
         expect(body.lastSelectedFile).toBe('legacy.ts');
-        const originPaths = reviewProgressPaths(dataDir, 'ws-a', REPO_ID, PR_ID, originScopeForRepo());
-        expect(fs.existsSync(originPaths.filePath)).toBe(true);
+        expect(storedProgressIds(originScopeForRepo())).toEqual([PR_ID]);
+        expect(fs.existsSync(legacyPaths.filePath)).toBe(false);
     });
 });
