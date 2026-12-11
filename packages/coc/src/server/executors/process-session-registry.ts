@@ -5,7 +5,6 @@ import type {
     AskUserApprovalDecision,
     AskUserApprovalRequest,
 } from '../llm-tools/ask-user-tool';
-import type { RalphGrillProcessState } from '../ralph/grill-planning';
 
 export interface StreamingTurnState {
     outputBuffer: string;
@@ -46,16 +45,11 @@ export interface SuggestionState {
     pendingSuggestions?: string[];
 }
 
-export interface RalphGrillState {
-    current?: RalphGrillProcessState;
-}
-
 interface ProcessSessionEntry {
     streaming: StreamingTurnState;
     writes: TurnWriteState;
     askUser: InteractiveAskUserState;
     suggestions: SuggestionState;
-    ralphGrill: RalphGrillState;
 }
 
 function createStreamingTurnState(): StreamingTurnState {
@@ -70,13 +64,12 @@ function createStreamingTurnState(): StreamingTurnState {
     };
 }
 
-function createEntry(ralphGrill?: RalphGrillProcessState): ProcessSessionEntry {
+function createEntry(): ProcessSessionEntry {
     return {
         streaming: createStreamingTurnState(),
         writes: { chain: Promise.resolve() },
         askUser: {},
         suggestions: {},
-        ralphGrill: { current: ralphGrill },
     };
 }
 
@@ -131,22 +124,8 @@ export class ProcessSessionRegistry {
         this.clearAskUserHandles(processId);
     }
 
-    getRalphGrillState(processId: string): RalphGrillProcessState | undefined {
-        return this.entries.get(processId)?.ralphGrill.current;
-    }
-
-    setRalphGrillState(processId: string, state: RalphGrillProcessState | undefined): void {
-        this.getOrCreateEntry(processId).ralphGrill.current = state;
-    }
-
     cleanupTurn(processId: string): void {
-        const ralphGrill = this.getRalphGrillState(processId);
-        if (!ralphGrill) {
-            this.entries.delete(processId);
-            return;
-        }
-
-        this.entries.set(processId, createEntry(ralphGrill));
+        this.entries.delete(processId);
     }
 
     private getOrCreateEntry(processId: string): ProcessSessionEntry {

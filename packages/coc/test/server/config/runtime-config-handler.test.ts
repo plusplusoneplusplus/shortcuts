@@ -37,7 +37,7 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         cron: { enabled: false },
         excalidraw: { enabled: false },
         mcpOauth: { enabled: false },
-        features: { focusedDiff: false, autoMemoryPromotion: false, gitCommitLookup: false, commitChatLens: false, ralphMultiAgentGrill: false },
+        features: { focusedDiff: false, autoMemoryPromotion: false, gitCommitLookup: false, commitChatLens: false },
         memoryPromotion: { enabled: false },
         defaultModels: {},
         ...overrides,
@@ -99,7 +99,7 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features).not.toHaveProperty('sessionContextAttachmentsEnabled');
         expect(result.features.commitChatLensEnabled).toBe(false);
         expect(result.features.autoAgentProviderRoutingEnabled).toBe(false);
-        expect(result.features.ralphMultiAgentGrillEnabled).toBe(false);
+        expect(result.features).not.toHaveProperty('ralphMultiAgentGrillEnabled');
         expect(result.features.codexEnabled).toBe(false);
         expect(result.features.defaultProvider).toBe('copilot');
         expect(result.features.workItemsSyncEnabled).toBe(false);
@@ -209,20 +209,6 @@ describe('buildRuntimeDashboardConfig', () => {
         } as any);
         const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
         expect(result.features.autoAgentProviderRoutingEnabled).toBe(true);
-    });
-
-    it('reflects features.ralphMultiAgentGrill = true from config', () => {
-        const svc = createMockRuntimeConfigService({
-            features: {
-                focusedDiff: false,
-                autoMemoryPromotion: false,
-                gitCommitLookup: false,
-               
-                ralphMultiAgentGrill: true,
-            },
-        } as any);
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.ralphMultiAgentGrillEnabled).toBe(true);
     });
 
     it('reflects pullRequests.autoClassifyTeam = true from config', () => {

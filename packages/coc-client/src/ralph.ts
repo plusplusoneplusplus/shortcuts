@@ -1,147 +1,16 @@
 /**
- * Ralph task context and grill setup shared by the coc server and the
- * dashboard: the orchestration context on Ralph tasks and its reader, grill
- * depths, agent roles and roster, per-agent model selection, and the grilling
+ * Ralph task context shared by the coc server and the dashboard: the
+ * orchestration context on Ralph tasks and its reader, and the grilling
  * submission the new-chat composer sends. Browser-safe; the server owns
- * planning and admission.
+ * admission.
  */
-import type { ReasoningEffort } from './contracts/common';
 import type { RalphHumanInput } from './contracts/workspaces';
-
-export const RALPH_GRILL_DEPTHS = ['light', 'standard', 'deep'] as const;
-export type RalphGrillDepth = typeof RALPH_GRILL_DEPTHS[number];
-
-export const RALPH_GRILL_AGENT_ROLES = [
-    'product',
-    'ux',
-    'architecture-system',
-    'interaction',
-    'failure-edge-cases',
-    'quality-test',
-    'deduplication',
-    'provenance',
-] as const;
-export type RalphGrillAgentRole = typeof RALPH_GRILL_AGENT_ROLES[number];
-
-export type RalphGrillAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
-export const RALPH_GRILL_EFFORT_TIERS = ['very-low', 'low', 'medium', 'high'] as const;
-export type RalphGrillEffortTier = typeof RALPH_GRILL_EFFORT_TIERS[number];
-
-export interface RalphGrillAgentDefinition {
-    role: RalphGrillAgentRole;
-    label: string;
-    focus: string;
-}
-
-export interface RalphGrillAgentModelSelection {
-    role: RalphGrillAgentRole;
-    provider?: RalphGrillAgentProvider;
-    model?: string;
-    reasoningEffort?: ReasoningEffort;
-    effortTier?: RalphGrillEffortTier;
-}
-
-export interface RalphGrillSetup {
-    enabled?: boolean;
-    depth?: RalphGrillDepth;
-    agents?: RalphGrillAgentModelSelection[];
-}
-
-export interface ResolvedRalphGrillAgent extends RalphGrillAgentDefinition {
-    provider?: RalphGrillAgentProvider;
-    model?: string;
-    reasoningEffort?: ReasoningEffort;
-    effortTier?: RalphGrillEffortTier;
-    provenanceLabel: string;
-}
-
-export interface ResolvedRalphGrillSetup {
-    enabled: boolean;
-    depth: RalphGrillDepth;
-    agents: ResolvedRalphGrillAgent[];
-}
-
-const DEFAULT_DEPTH: RalphGrillDepth = 'standard';
-
-export const RALPH_GRILL_AGENT_DEFINITIONS: Record<RalphGrillAgentRole, RalphGrillAgentDefinition> = {
-    product: {
-        role: 'product',
-        label: 'Product Agent',
-        focus: 'feature intent, outcome, user value, and acceptance criteria completeness',
-    },
-    ux: {
-        role: 'ux',
-        label: 'UX Agent',
-        focus: 'visual design, grouped interaction, user effort, and answer ergonomics',
-    },
-    'architecture-system': {
-        role: 'architecture-system',
-        label: 'Architecture/System Agent',
-        focus: 'system integration, data boundaries, feature flags, and multi-repo constraints',
-    },
-    interaction: {
-        role: 'interaction',
-        label: 'Interaction Agent',
-        focus: 'single consolidated answer flow, follow-up behavior, and skip/defer handling',
-    },
-    'failure-edge-cases': {
-        role: 'failure-edge-cases',
-        label: 'Failure/Edge Cases Agent',
-        focus: 'timeouts, failed agents, empty outputs, duplicate-only outputs, and reduced coverage warnings',
-    },
-    'quality-test': {
-        role: 'quality-test',
-        label: 'Quality/Test Agent',
-        focus: 'Definition of Done fidelity, test coverage, validation commands, and regression risk',
-    },
-    deduplication: {
-        role: 'deduplication',
-        label: 'Deduplication Agent',
-        focus: 'semantic duplicate merging and conflict-to-decision-question conversion',
-    },
-    provenance: {
-        role: 'provenance',
-        label: 'Provenance Agent',
-        focus: 'role plus provider/model visibility on questions and coverage summaries',
-    },
-};
-
-const DEPTH_AGENT_ROLES: Record<RalphGrillDepth, readonly RalphGrillAgentRole[]> = {
-    light: ['product', 'ux', 'architecture-system'],
-    standard: ['product', 'ux', 'architecture-system', 'interaction', 'failure-edge-cases', 'quality-test'],
-    deep: [
-        'product',
-        'ux',
-        'architecture-system',
-        'interaction',
-        'failure-edge-cases',
-        'quality-test',
-        'deduplication',
-        'provenance',
-    ],
-};
-
-export function normalizeRalphGrillDepth(depth: unknown): RalphGrillDepth {
-    return typeof depth === 'string' && (RALPH_GRILL_DEPTHS as readonly string[]).includes(depth)
-        ? depth as RalphGrillDepth
-        : DEFAULT_DEPTH;
-}
-
-export function getRalphGrillAgentDefinitions(depth: unknown): RalphGrillAgentDefinition[] {
-    const normalizedDepth = normalizeRalphGrillDepth(depth);
-    return DEPTH_AGENT_ROLES[normalizedDepth].map(role => RALPH_GRILL_AGENT_DEFINITIONS[role]);
-}
-
-export function getRalphGrillAgentDefinition(role: RalphGrillAgentRole): RalphGrillAgentDefinition {
-    return RALPH_GRILL_AGENT_DEFINITIONS[role];
-}
 
 /** Browser-safe fresh-composer contract. The owning server validates admission. */
 export function buildRalphGrillingSubmission(input: {
     prompt: string;
     sessionId: string;
     skills?: string[];
-    grill?: RalphGrillSetup;
 }) {
     return {
         mode: 'ask' as const,
@@ -151,7 +20,6 @@ export function buildRalphGrillingSubmission(input: {
             ralph: {
                 phase: 'grilling' as const,
                 sessionId: input.sessionId,
-                ...(input.grill ? { grill: input.grill } : {}),
             },
         },
     };
@@ -171,8 +39,6 @@ export interface RalphContext {
     loopIndex?: number;
     /** Current stage of the Ralph session. */
     phase?: 'grilling' | 'executing' | 'complete';
-    /** Optional multi-agent grilling setup. Honored only when the server feature flag is enabled. */
-    grill?: RalphGrillSetup;
     /**
      * Iteration tasks only: the user's answers to the previous
      * RALPH_NEEDS_INPUT batch, rendered as a "Human answers" prompt block.

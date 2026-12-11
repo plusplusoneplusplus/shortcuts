@@ -48,7 +48,6 @@ import { buildMetadataProcess } from '../../utils/chatUtils';
 import { resolveChatWorkspaceId } from '../../utils/resolveChatWorkspaceId';
 import type { QueuedMessage } from '../../utils/chatUtils';
 import { useChatSSE } from './hooks/useChatSSE';
-import type { RalphGrillPlanningProgress } from './hooks/useChatSSE';
 import { SourceCanvasDock, useConversationSourceFiles, useSourceCanvasState, useSourceCanvasContent, useSourceCanvasTree } from './source-canvas';
 import { deriveOpenCanvasMemory, type OpenCanvasMemory } from './openCanvasMemory';
 import { WhisperDiffDock, useWhisperDiffPanelState, useWhisperDiffState, WHISPER_DIFF_EVENT } from './whisper-diff';
@@ -108,7 +107,7 @@ import { buildScratchpadCandidates } from './scratchpad/scratchpadCandidates';
 import { resolveLoadedTaskMode } from './chatMode';
 import { isJobManagedChat, useChatAutoCompact } from './AutoCompactPanel';
 import { normalizeChatMode } from '../../repos/modeConfig';
-import { isRalphEnabled, isRalphMultiAgentGrillEnabled, isCanvasEnabled, isCronEnabled, getDefaultProvider, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
+import { isRalphEnabled, isCanvasEnabled, isCronEnabled, getDefaultProvider, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
 import type { ChatMode } from '../../repos/modeConfig';
 import { useProviderReasoningEfforts } from '../../hooks/useProviderReasoningEfforts';
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
@@ -140,7 +139,6 @@ import { EDIT_BUSY_TOOLTIP } from './hooks/rewindCapability';
 import { getProviderLabel, type ChatProvider } from './ProviderBadge';
 import type { ChatAttachment } from '../../types/attachments';
 import { useConversationRetrievalCapability } from './sessionContextDrop';
-import type { RalphGrillSetup } from '@plusplusoneplusplus/coc-client';
 import { popOutOpened } from '../../utils/popOutWindow';
 import { isConcreteChatProvider, resolveActiveChatProvider, type AgentSelectorProvider, type ConcreteChatProvider } from '../../utils/providerSelection';
 import { RestartWithProviderButton } from './RestartWithProviderButton';
@@ -364,7 +362,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         ? ((processDetails as any).metadata.chatStyle as ChatStyle)
         : undefined;
     const followUpChatStyle = chatStyleOverride ?? recordedChatStyle ?? getDefaultChatStyle();
-    const [ralphGrillSetup, setRalphGrillSetup] = useState<RalphGrillSetup>({ enabled: true, depth: 'standard', agents: [] });
     const [skills, setSkills] = useState<SkillItem[]>([]);
     const [sessionTokenLimit, setSessionTokenLimit] = useState<number | undefined>(undefined);
     const [sessionCurrentTokens, setSessionCurrentTokens] = useState<number | undefined>(undefined);
@@ -374,7 +371,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [pendingQueue, setPendingQueue] = useState<QueuedMessage[]>([]);
     const [invalidScratchpadPaths, setInvalidScratchpadPaths] = useState<Set<string>>(() => new Set());
     const [backgroundTasks, setBackgroundTasks] = useState<import('./hooks/useChatSSE').BackgroundTasksState | null>(null);
-    const [ralphGrillPlanningProgress, setRalphGrillPlanningProgress] = useState<RalphGrillPlanningProgress | null>(null);
     const [pendingAskUserBatch, setPendingAskUserBatch] = useState<import('./hooks/useChatSSE').AskUserBatch | null>(null);
     // Session-scoped, per-conversation memory of which side view is open in each
     // chat (restore-open-canvas-on-chat-switch). Held in memory only — keyed by
@@ -1576,7 +1572,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const effectiveFollowUpEffort = (followUpTierPayload !== null
         ? followUpTierPayload.reasoningEffort as EffortLevel | null
         : effortOverride);
-    const ralphMultiAgentGrillEnabled = isRalphMultiAgentGrillEnabled();
 
     const { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete } = useSendMessage({
         sourceSelectionId,
@@ -1619,7 +1614,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         workspaceId,
         owningWorkspaceId,
         draftKey: conversationStateKey,
-        ralphGrillSetup: selectedMode === 'ralph' && ralphMultiAgentGrillEnabled ? ralphGrillSetup : undefined,
         conversationRetrievalAvailable: canRetrieveConversations,
         sentinelTodoOwner,
         // After a successful Ralph promotion the follow-up area's `allowedModes`
@@ -1775,17 +1769,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setSessionToolTokens,
         setSessionConversationTokens,
         setBackgroundTasks,
-        setRalphGrillPlanningProgress,
         setTurnsAndRef,
         refreshConversation,
         onConversationSnapshot: (snapshotTurns, page) => {
             setTurnsAndRef(historyRef.current?.acceptSnapshot(snapshotTurns, page) ?? snapshotTurns);
         },
         onSendComplete,
-        onAskUserBatch: (batch) => {
-            setRalphGrillPlanningProgress(null);
-            setPendingAskUserBatch(batch);
-        },
+        onAskUserBatch: setPendingAskUserBatch,
         onMcpOAuthRequired: mcpOAuth.add,
         onMcpOAuthCompleted: mcpOAuth.completed,
         onPadUpdated: chatPad.applyUpdate,
@@ -1818,10 +1808,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     });
 
     useQueuedTaskPoll({ taskId, task, setTask, setProcessDetails, setTurnsAndRef, workspaceId, readProcess: getOwnerProcess });
-
-    useEffect(() => {
-        setRalphGrillPlanningProgress(null);
-    }, [taskId]);
 
     // Keep the live open-view descriptor for the CURRENT chat continuously up to
     // date (restore-open-canvas-on-chat-switch, AC-01). The snapshot effect below
@@ -2893,7 +2879,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         pendingQueue={pendingQueue}
                         backgroundTasks={backgroundTasks}
                         pendingAskUserBatch={pendingAskUserBatch}
-                        ralphGrillPlanningProgress={ralphGrillPlanningProgress}
                         onAskUserAnswered={() => {
                             // Clear the snapshot too (mirrors the server's clear); otherwise any
                             // later processDetails spread re-hydrates the answered batch.
@@ -3183,15 +3168,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             customModels={pickableModels}
                             chatStyle={chatStyleSelectorEnabled ? followUpChatStyle : undefined}
                             onChatStyleChange={chatStyleSelectorEnabled ? handleFollowUpChatStyleChange : undefined}
-                            ralphMultiAgentGrillEnabled={ralphMultiAgentGrillEnabled}
-                            ralphGrillSetup={ralphGrillSetup}
-                            onRalphGrillSetupChange={setRalphGrillSetup}
-                            ralphGrillDefaultProvider={sessionProvider}
-                            ralphGrillDefaultModel={chatEffectiveModelId}
-                            ralphGrillDefaultReasoningEffort={effectiveFollowUpEffort}
-                            ralphGrillDefaultEffortTier={selectedFollowUpEffortTier}
-                            ralphGrillEffortLevelsEnabled={isEffortLevelsEnabled()}
-                            ralphGrillComposerUsesEffortTierMode={useFollowUpEffortTierMode}
                         />
                     )}
                 </div>
@@ -3345,15 +3321,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     customModels={pickableModels}
                     chatStyle={chatStyleSelectorEnabled ? followUpChatStyle : undefined}
                     onChatStyleChange={chatStyleSelectorEnabled ? handleFollowUpChatStyleChange : undefined}
-                    ralphMultiAgentGrillEnabled={ralphMultiAgentGrillEnabled}
-                    ralphGrillSetup={ralphGrillSetup}
-                    onRalphGrillSetupChange={setRalphGrillSetup}
-                    ralphGrillDefaultProvider={sessionProvider}
-                    ralphGrillDefaultModel={chatEffectiveModelId}
-                    ralphGrillDefaultReasoningEffort={effectiveFollowUpEffort}
-                    ralphGrillDefaultEffortTier={selectedFollowUpEffortTier}
-                    ralphGrillEffortLevelsEnabled={isEffortLevelsEnabled()}
-                    ralphGrillComposerUsesEffortTierMode={useFollowUpEffortTierMode}
                 />
             )}
             {isMobileScratchpad && (

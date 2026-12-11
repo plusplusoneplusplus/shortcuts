@@ -180,11 +180,3 @@ auto-starts `workItems.applyAiDraftForOrigin(...)` with `workspaceId`, the loade
 `updatedAt`, and the current content-version guard. The dialog surfaces generating,
 clarification, retry, failure, and cancel states; a successful apply refreshes the
 detail and updates the Work Items context with the returned immutable version.
-
-### Multi-agent grilling flag
-
-`features.ralphMultiAgentGrill` (disabled by default) reaches the SPA as
-`ralphMultiAgentGrillEnabled` from bootstrap config and `GET /api/config/runtime`; gate
-UI on `isRalphMultiAgentGrillEnabled()`. It enables only the multi-agent Ralph grilling
-setup surfaces and prompt contract. Notes direct goal launch stays separate because it
-skips grilling.

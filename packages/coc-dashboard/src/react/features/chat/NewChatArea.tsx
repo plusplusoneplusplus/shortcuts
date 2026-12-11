@@ -58,7 +58,7 @@ import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { appendDictation } from './voice/wav-encoder';
 import { useComposerWordHintEnabled } from '../../hooks/feature-flags/useComposerWordHintEnabled';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
-import { isRalphEnabled, isRalphMultiAgentGrillEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
+import { isRalphEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
 import type { EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { EffortTierSelector } from './EffortTierSelector';
@@ -95,8 +95,6 @@ import {
 import { RalphLaunchDialog } from '../../shared/RalphLaunchDialog';
 import type { ResolvedModalJobAiSelection } from '../../shared/ModalJobAiControls';
 import { buildRalphGrillingSubmission } from '@plusplusoneplusplus/coc-client';
-import type { RalphGrillSetup } from '@plusplusoneplusplus/coc-client';
-import { RalphGrillSetupPanel } from './RalphGrillSetupPanel';
 import { AttachedContextPreviews } from '../../ui/AttachedContextPreviews';
 import { formatAttachedContext, useAttachedContext } from './hooks/useAttachedContext';
 import { useCommitContextOwner } from './gitCommitContext';
@@ -402,7 +400,6 @@ export function InitialChatComposer({
     // style preference, by design.
     const [selectedChatStyle, setSelectedChatStyle] = useState<ChatStyle>(getDefaultChatStyle);
     const [ralphDirectGoalDraft, setRalphDirectGoalDraft] = useState<string | null>(null);
-    const [ralphGrillSetup, setRalphGrillSetup] = useState<RalphGrillSetup>({ enabled: true, depth: 'standard', agents: [] });
     const [settingsEditorOpen, setSettingsEditorOpen] = useState(false);
     const composerRootRef = useRef<HTMLDivElement>(null);
     const richTextRef = useRef<RichTextInputHandle>(null);
@@ -1061,7 +1058,6 @@ export function InitialChatComposer({
                     prompt: promptAfterSkillExtraction,
                     sessionId: `ralph-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
                     skills: extractedSkills,
-                    grill: isRalphMultiAgentGrillEnabled() ? ralphGrillSetup : undefined,
                 });
                 mode = submission.mode;
                 contextOverride = submission.context;
@@ -1712,23 +1708,6 @@ export function InitialChatComposer({
                     onRemove={attachedContext.remove}
                     data-testid={`${testIdPrefix}-attached-context-previews`}
                 />
-                {selectedMode === 'ralph' && isRalphMultiAgentGrillEnabled() && (
-                    <RalphGrillSetupPanel
-                        value={ralphGrillSetup}
-                        onChange={setRalphGrillSetup}
-                        defaultProvider={selectedProviderForClientHooks}
-                        defaultModel={validModelOverride ?? defaultModelId}
-                        defaultReasoningEffort={(activeCustomModelEffort ? activeCustomModelEffort.reasoningEffort
-                            : useEffortTierMode ? resolveEffortTier(selectedEffortTier, effortTierMap)?.reasoningEffort
-                            : effortOverride) ?? undefined}
-                        defaultEffortTier={selectedEffortTier}
-                        effortLevelsEnabled={isEffortLevelsEnabled()}
-                        composerUsesEffortTierMode={useEffortTierMode}
-                        workspaceId={workspaceId}
-                        disabled={sending}
-                        testIdPrefix={`${testIdPrefix}-ralph-grill`}
-                    />
-                )}
                 <AttachmentPreviews attachments={attachments} onRemove={removeAttachment} />
                 <input
                     ref={fileInputRef}

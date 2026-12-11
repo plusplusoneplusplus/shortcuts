@@ -63,7 +63,6 @@ export function createQueueInfrastructure(
     getMcpOauthManager?: () => import('../mcp-oauth').McpOauthManager | undefined,
     provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand',
     resolveAiServiceForProvider?: (provider: import('../tasks/task-types').ChatProvider) => import('@plusplusoneplusplus/coc-agent-sdk').ISDKService,
-    ralphMultiAgentGrillEnabled?: boolean,
     getGlobalSystemPrompt?: () => string | undefined,
     getTriggerInfra?: () => import('../executors/executor-runtime-contracts').TriggerInfraDeps | undefined,
     getEnqueueChat?: () => import('../llm-tools/send-to-conversation-tool').EnqueueChatFn | undefined,
@@ -142,7 +141,6 @@ export function createQueueInfrastructure(
         aiService: options.aiService,
         queueConfig,
         provider,
-        ralphMultiAgentGrillEnabled,
         initialDelayMs: options.queue?.restartPickupDelayMs,
         runtime,
     });

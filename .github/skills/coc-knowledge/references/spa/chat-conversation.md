@@ -647,10 +647,6 @@ posts only the receipt (`{ ok: true, count }` or `{ ok: false, reason }`). Witho
 desktop bridge the field is replaced by an "Open CoC desktop" notice and submit answers
 `{ skipped: true, reason: 'unavailable' }`; another open dashboard is never pre-empted.
 
-For Ralph multi-agent grilling, optional per-question metadata renders a "Question
-planning" summary, role-group headers, provenance chips (`UX Agent · provider/model`),
-consolidation chips, and coverage warnings — all one batch submission.
-
 Completed calls render read-only through `AskUserHistoryCard` inside
 `ConversationTurnBubble`: persisted `args.questions[]` plus the answer/skip/deferred
 result. Textarea answers retain line breaks, collapse long text, and show the server

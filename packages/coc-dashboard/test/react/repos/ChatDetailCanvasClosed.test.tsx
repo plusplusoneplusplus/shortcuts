@@ -101,7 +101,6 @@ vi.mock('../../../src/react/utils/config', async (importOriginal) => ({
     getWsPath: () => '/ws',
     getWsUrl: () => 'ws://localhost/ws',
     isRalphEnabled: () => true,
-    isRalphMultiAgentGrillEnabled: () => false,
     isCronEnabled: () => false,
     isSentinelEnabled: () => false,
     getDefaultProvider: () => 'copilot' as const,

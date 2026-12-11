@@ -9,7 +9,6 @@ import { getRalphContext } from '@plusplusoneplusplus/coc-client';
 import { RalphSessionStore } from './ralph-session-store';
 import { RALPH_DEFAULT_MAX_ITERATIONS, readRepoPreferences } from '../preferences-handler';
 import { processOperationAdmission } from '../processes/process-operation-admission';
-import { normalizeRalphGrillSetupForContext } from './grill-setup';
 import { extractGoalSpecFromGrillingResponse } from '../work-items/work-item-executor';
 
 const goalSchema = z.object({ path: z.string(), revision: z.string(), turnIndex: z.number().int() });
@@ -116,7 +115,7 @@ export async function prepareRalphGrilling(input: CreateTaskInput, deps: {
         input.payload.context = {
             ...context,
             skills: [...new Set([...(Array.isArray(context.skills) ? context.skills.filter((skill): skill is string => typeof skill === 'string') : []), 'grill-me'])],
-            ralph: { ...ctx, grill: normalizeRalphGrillSetupForContext(ctx.grill) },
+            ralph: ctx,
         };
         const directive = `Save the final synthesized ## Goal artifact to this exact path: ${grilling.goalPath(workspaceId, ctx.sessionId).replace(/\\/g, '/')}`;
         if (!String(input.payload.prompt).includes(directive)) input.payload.prompt = `${input.payload.prompt}\n\n${directive}`;

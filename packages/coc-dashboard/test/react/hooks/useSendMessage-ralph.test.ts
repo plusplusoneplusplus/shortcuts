@@ -156,33 +156,6 @@ describe('useSendMessage — Ralph promotion branch', () => {
         });
     });
 
-    it('passes multi-agent grill setup to the promotion endpoint when configured', async () => {
-        promoteToRalphMock.mockResolvedValue({ promoted: true });
-        const grill = {
-            enabled: true,
-            depth: 'deep' as const,
-            agents: [
-                { role: 'product' as const, provider: 'copilot' as const, model: 'gpt-5.5' },
-                { role: 'ux' as const, provider: 'claude' as const, model: 'claude-sonnet-4.6' },
-            ],
-        };
-        const opts = makeOptions({
-            followUpInputRef: { current: '  focus on UX  ' },
-            ralphGrillSetup: grill,
-        });
-
-        const { result } = renderHook(() => useSendMessage(opts));
-        await act(async () => {
-            await result.current.sendFollowUp();
-        });
-
-        expect(promoteToRalphMock).toHaveBeenCalledWith('queue_p-1', {
-            workspaceId: 'ws-1',
-            extraGuidance: 'focus on UX',
-            grill,
-        });
-    });
-
     it('does NOT POST to /message when ralph is selected (uses SDK only)', async () => {
         const fetchMock = vi.fn();
         global.fetch = fetchMock as any;

@@ -51,7 +51,6 @@ import type {
   ChatPad,
   ChatPadUpdateRequest,
 } from '../contracts';
-import type { RalphGrillSetup } from '../ralph';
 import { ProcessSseClient } from '../realtime/sse';
 import type { CocRequestOptions, NormalizedCocClientOptions, ProcessStreamOptions, QueryPrimitive, RequestAdapter } from '../types';
 import { buildApiUrl, encodePathSegment } from '../url';
@@ -501,15 +500,14 @@ export class ProcessesClient {
    */
   promoteToRalph(
     processId: string,
-    options?: { workspaceId?: string; extraGuidance?: string; grill?: RalphGrillSetup },
+    options?: { workspaceId?: string; extraGuidance?: string },
   ): Promise<PromoteToRalphResult> {
     const query = options?.workspaceId ? { workspace: options.workspaceId } : undefined;
-    const body: { workspaceId?: string; extraGuidance?: string; grill?: RalphGrillSetup } = {};
+    const body: { workspaceId?: string; extraGuidance?: string } = {};
     if (options?.workspaceId) body.workspaceId = options.workspaceId;
     if (options?.extraGuidance && options.extraGuidance.trim().length > 0) {
       body.extraGuidance = options.extraGuidance;
     }
-    if (options?.grill?.enabled) body.grill = options.grill;
     return this.transport.request<PromoteToRalphResult>(
       `/processes/${encodePathSegment(processId)}/promote-to-ralph`,
       { method: 'POST', query, body },

@@ -656,17 +656,6 @@ same as the inline entries.
 
 ## Ralph launch surfaces
 
-`features/chat/RalphGrillSetupPanel.tsx` renders the multi-agent grilling setup card when
-`features.ralphMultiAgentGrill` is enabled (disabled by default). New Chat Ralph grilling
-(`NewChatArea`) and promoted ask-mode chats (`FollowUpInputArea` via `ChatDetail`) share the
-card: choose Light/Standard/Deep depth, see inherited provider/effort defaults once, and
-expand individual role rows only for per-role overrides before the consolidated
-question-planning turn is submitted. While the server runs the grill-agent preflight,
-`ConversationArea` renders the transient `ralph-grill-planning` SSE state as a status card.
-The live `ask_user` form then renders grill planning metadata from `pendingAskUser` as one
-card with grouped role sections — it does not create separate agent threads or separate
-answer submissions ([chat-conversation.md](chat-conversation.md)).
-
 `shared/RalphExecutionRepoSelector.tsx` backs every Ralph start surface. Launch callers pass
 a transient source reference with the physical `workspaceId`, the clone-qualified
 `selectionId` from `getRepoSelectionId(repo)` when available, and a `baseUrl` fallback for

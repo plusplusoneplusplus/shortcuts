@@ -24,7 +24,6 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
-import { RALPH_GRILL_MAX_ROUNDS } from '../../../src/server/ralph/grill-planning';
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';
 import { AutopilotExecutor } from '../../../src/server/executors/autopilot-executor';
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
@@ -343,38 +342,6 @@ describe('mode-invariant tool block', () => {
 
         expect(askTools).toContain('ask_user');
         expect(autopilotTools).toEqual(askTools);
-    });
-
-    it('still strips ask_user on the Ralph grill terminal round (documented exception)', async () => {
-        // The one path that mutates the already-built tool array mid-turn.
-        // Grilling deliberately ends the questioning phase, so this exemption
-        // from the invariant is intentional — it is Ralph-grill-only and does
-        // not vary with the ask/autopilot pill.
-        const store = createMockProcessStore();
-        const executor = new ChatExecutor(store, makeOptions({ ralphMultiAgentGrillEnabled: true }));
-        const task = makeChatTask('ask', 'task-grill-terminal');
-        (task.payload as any).context = {
-            ralph: {
-                phase: 'grilling',
-                grill: { enabled: true, depth: 'light', agents: [{ role: 'product' }] },
-            },
-        };
-        const processId = `queue_${task.id}`;
-        // roundsRun at the cap makes the planner return terminal before it runs
-        // any grill agent.
-        (executor as any).sessions.setRalphGrillState(processId, {
-            roundsRun: RALPH_GRILL_MAX_ROUNDS,
-            maxRounds: RALPH_GRILL_MAX_ROUNDS,
-            terminal: false,
-            agents: {},
-            askedQuestions: [],
-            promptHistory: [],
-        });
-
-        await executor.execute(task, 'Grill me');
-
-        const call = sdkMocks.mockSendMessage.mock.calls.at(-1)![0] as any;
-        expect((call.tools ?? []).map((tool: any) => tool.name)).not.toContain('ask_user');
     });
 
     it('offers create_pull_request on autopilot initial turns only', async () => {

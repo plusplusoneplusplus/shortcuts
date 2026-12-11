@@ -31,8 +31,8 @@ them, with optional `config.model`, onto the first queued Ralph task.
 Composer Ralph interviews and `send_to_conversation` create mode with
 `mode: "ralph", entryPoint: "grill"` share `buildRalphGrillingSubmission` and server-owned
 `prepareRalphGrilling` admission. They queue Ask with the `grill-me` skill and a real
-`context.ralph` grilling identity. Composer attachments, other skills, AI choices and optional
-multi-agent setup remain intact. Omitting `entryPoint`, or choosing `"execute"`, preserves
+`context.ralph` grilling identity. Composer attachments, other skills and AI choices
+remain intact. Omitting `entryPoint`, or choosing `"execute"`, preserves
 direct iteration-1 launch. `entryPoint` is invalid for posts, cancellation and non-Ralph modes.
 Native admission uses the existing disabled-by-default `ralph.enabled` flag; it adds no gate
 and never enables config. Remote targets preflight `/api/ralph-launch/capabilities` version 1;
@@ -134,60 +134,3 @@ Work Item Goal grilling passes `context.workItemGoalGrilling`, which makes
 flag enabled, the queue completion hook extracts the final `## Goal` block and saves it on the
 local-only Goal as the next AI-authored immutable content version, moving draft/planning Goals
 to `readyToExecute`.
-
-### Multi-Agent Grill Planning
-
-The disabled-by-default `features.ralphMultiAgentGrill` flag (Admin -> Configure -> Features)
-enables multi-agent grilling only when the task context also carries
-`context.ralph.grill.enabled=true`. Promotion requests accept an optional `grill` payload,
-sanitized server-side and mirrored into `metadata.ralph.grill` and the queued synthesis task
-context. Users pick Light, Standard (default), or Deep depth; each role inherits the composer's
-provider and effort tier by default, with optional per-role provider/tier overrides. The SPA
-resolves each role client-side to concrete `model`, `reasoningEffort`, and `effortTier`;
-providers without tier mode use their own default model and reasoning-effort preference.
-
-The engine is the `packages/coc/src/server/ralph/grill-*.ts` module family, with
-`grill-planning.ts` as the facade that owns round orchestration and re-exports the public API:
-`grill-planning-types`, `grill-setup`
-(normalization and provenance), `grill-progress`, `grill-prompts`, `grill-response-parser`,
-`grill-question-consolidator` (pure dedupe/conflict), `grill-agent-runner` (SDK invocation),
-`grill-termination`, `grill-process-state`, `grill-plan-prompt`, `grill-ask-user-metadata`.
-Grill setup types, the role/depth roster (`getRalphGrillAgentDefinitions`), `RalphContext` with
-`getRalphContext`/`isRalphTask`, and `buildRalphGrillingSubmission` live in coc-client's
-`ralph.ts`, shared with the dashboard.
-Provenance labels read `Role Agent · provider/tier`, falling back to `provider/model`.
-
-A preflight runner issues one SDK request per selected grill agent before the main grilling
-turn, each with its own resolved model and effort (falling back to task defaults). Successful
-first-round runs record the returned SDK `sessionId`. On later turns the executor passes the
-retained `ProcessSessionState.ralphGrill` back into the planner and resumes roles with stored
-session IDs using the user's latest answers. If a resume returns a *different* session ID, the
-planner treats native history as unavailable, retries that role fresh (seeded with the
-accumulated request, answer turns, and already-asked questions), and adds a reduced-fidelity
-warning. `ralphGrill` state — `roundsRun`, per-role status/session IDs, cumulative selected
-questions, compact warnings — survives chat-turn cleanup for the same process.
-
-Consolidation runs before the main turn: exact and conservative semantic duplicates merge with
-combined provenance, recognized conflicts collapse into one select-style decision question, and
-follow-up candidates matching the cumulative already-asked set are dropped. Duplicate-only
-contributions become compact warnings. The selected question set and consolidation summary are
-appended to the main user prompt.
-
-Termination: empty responses from resumed agents mean "no more follow-ups". When all resumed
-agents are empty, the user sends a stop signal such as "enough", or the three-round cap is
-reached, the planner returns a terminal result and the executor removes the `ask_user` tool from
-that turn so synthesis proceeds. Failed, unavailable, or first-round-empty agents produce
-warnings and never block the main turn.
-
-While isolated agents run the executor emits transient `ralph-grill-planning` SSE progress;
-raw candidate-question state is not persisted. When the model emits the consolidated `ask_user`
-batch, the executor enriches the persisted/SSE payloads with the planning summary, per-question
-provenance, and consolidation metadata, which `AskUserInline` renders alongside the normal
-answer/skip/defer flow. Because provenance is rendered from metadata, the prompt instructs the
-model not to embed provenance labels in visible question text — they belong only in the final
-`## Agent Coverage Summary`, which the prompt requires to list depth, per-agent provider/tier
-(or provider/model), warnings, and dedupe/conflict outcomes alongside the normal
-autonomy-ready AC/Definition-of-Done, constraints, out-of-scope, and references sections.
-
-With the flag off or no enabled grill setup, single-agent grilling prompts and plain `ask_user`
-rendering apply.
