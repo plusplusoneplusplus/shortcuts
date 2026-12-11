@@ -153,6 +153,8 @@ import { registerRalphResumeRoutes } from './ralph-resume-routes';
 import { registerRalphInputRoutes } from './ralph-input-routes';
 import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
+import { registerSandboxRoutes } from '../sandboxes/sandbox-routes';
+import { SandboxService } from '../sandboxes/sandbox-service';
 import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
 import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
 import { createNativeCliSessionProviders } from '../native-copilot-sessions/native-cli-provider-registry';
@@ -1648,6 +1650,19 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Git worktree management routes (AC-06 cleanup): list + non-destructive
     // cleanup of CoC-created worktrees, scoped per workspace.
     registerWorktreeRoutes(routes, { store, dataDir, getGitWorktreeExecutionEnabled });
+
+    // Repo sandbox host: other CoC servers' projects run chats here in fresh
+    // worktree sets cloned from repo URLs (sandboxes.hostEnabled, default off).
+    if (dataDir && store) {
+        const sandboxesConfig = () => opts.runtimeConfigService?.config.sandboxes ?? opts.resolvedConfig?.sandboxes;
+        registerSandboxRoutes(routes, new SandboxService({
+            dataDir,
+            store,
+            isEnabled: () => sandboxesConfig()?.hostEnabled === true,
+            maxSandboxes: () => sandboxesConfig()?.maxSandboxes ?? DEFAULT_CONFIG.sandboxes.maxSandboxes,
+            location: () => sandboxesConfig()?.location,
+        }));
+    }
 
     // Legacy Native Copilot CLI session routes: read-only compatibility aliases
     // over the server user's native Copilot store. They share the unified

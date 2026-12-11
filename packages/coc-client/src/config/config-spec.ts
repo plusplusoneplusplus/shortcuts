@@ -393,6 +393,39 @@ export const CONFIG_SPEC = {
             },
         }),
     },
+    /**
+     * Sandboxes: where worktree sets are made, and hosting them for other CoC
+     * servers' projects (Admin > Sandboxes).
+     */
+    sandboxes: {
+        /** Folder for sandboxes and their shared clones. Empty = `<dataDir>/sandboxes`. */
+        location: setting({
+            value: { kind: 'string' }, default: '', runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 10, label: 'Sandbox location',
+                hint: 'Folder where sandboxes and Git worktrees are made, with one shared clone per repo URL under its repos folder. Leave empty to use the sandboxes folder in the CoC data directory (~/.coc/sandboxes). Existing sandboxes stay where they were made.',
+                control: { type: 'text', placeholder: '~/.coc/sandboxes' }, testId: 'input-sandboxes-location',
+            },
+        }),
+        /** Host repo sandboxes for other CoC servers' projects. Disabled by default. */
+        hostEnabled: bool({
+            default: false, runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 20, label: 'Host sandboxes for other servers', badge: 'experimental',
+                hint: 'Lets other CoC servers that can reach this one run project chats here. For each chat this server clones the repo URLs with its own Git credentials (once per URL) and makes a fresh worktree set on a new branch. Any URL its Git can clone is accepted; local paths and file:// are refused.',
+                testId: 'toggle-sandboxes-host-enabled',
+            },
+        }),
+        /** Maximum sandboxes that may exist at once on this server. Default: 10. */
+        maxSandboxes: setting({
+            value: { kind: 'number', integer: true, min: 1 }, default: 10, runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 30, label: 'Maximum sandboxes', dependsOn: 'sandboxes.hostEnabled',
+                hint: 'How many hosted sandboxes may exist at once. New requests are refused until one is discarded.',
+                control: { type: 'number', min: 1 }, testId: 'input-sandboxes-max',
+            },
+        }),
+    },
     /** Language-server process limits. Each live session is a real OS process. */
     languageServers: {
         /** Maximum live language-server processes across all workspaces. Default: 24. */

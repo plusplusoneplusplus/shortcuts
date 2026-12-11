@@ -24,7 +24,7 @@ import {
     type AdminSettingDefinition,
 } from '@plusplusoneplusplus/coc-client';
 
-export type FeatureValues = Record<string, boolean | string>;
+export type FeatureValues = Record<string, boolean | string | number>;
 
 export const FEATURES_CARD_SETTINGS: readonly AdminSettingDefinition[] =
     ADMIN_SETTING_DEFINITIONS.filter(def => def.ui !== undefined);
@@ -32,12 +32,12 @@ export const FEATURES_CARD_SETTINGS: readonly AdminSettingDefinition[] =
 export function readFeatureValues(resolved: unknown): FeatureValues {
     const values: FeatureValues = {};
     for (const def of FEATURES_CARD_SETTINGS) {
-        values[def.key] = (readAdminSettingValue(def, resolved) ?? '') as boolean | string;
+        values[def.key] = (readAdminSettingValue(def, resolved) ?? '') as boolean | string | number;
     }
     return values;
 }
 
-function configUpdate(values: FeatureValues): Record<string, boolean | string | null> {
+function configUpdate(values: FeatureValues): Record<string, boolean | string | number | null> {
     if (values['features.teamsOutboundCompliance'] === true
         && !String(values['teamsOutboundCompliance.prompt'] ?? '').trim()) {
         throw new Error('A nonblank decision prompt is required when outbound compliance check is enabled.');

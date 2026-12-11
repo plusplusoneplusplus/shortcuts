@@ -31,6 +31,7 @@ export * from './workspaces';
 export * from './workflows';
 export * from './cron';
 export * from './triggers';
+export * from './sandboxes';
 export * from './worktree';
 export * from './sentinel-refrains';
 export * from './teams-status';

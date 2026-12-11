@@ -82,6 +82,29 @@ beforeEach(() => {
 });
 
 describe('TabFeatureSettingsCard', () => {
+    it('edits the sandbox location as text and the sandbox cap as a number', async () => {
+        render(<Harness tabs={['sandboxes']} />);
+        const location = screen.getByTestId('input-sandboxes-location');
+        expect(location).toHaveProperty('type', 'text');
+        expect(location.getAttribute('placeholder')).toBe('~/.coc/sandboxes');
+        expect(screen.queryByTestId('input-sandboxes-max')).toBeNull();
+
+        fireEvent.change(location, { target: { value: '/srv/sandboxes' } });
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Host sandboxes for other servers' }));
+        const max = screen.getByTestId('input-sandboxes-max');
+        expect(max).toHaveProperty('type', 'number');
+        fireEvent.change(max, { target: { value: '4' } });
+        fireEvent.change(max, { target: { value: '' } });
+        expect(max).toHaveProperty('value', '4');
+
+        await act(async () => { fireEvent.click(screen.getByTestId('settings-tab-features-sandboxes-save')); });
+        expect(updateConfig).toHaveBeenCalledWith({
+            'sandboxes.location': '/srv/sandboxes',
+            'sandboxes.hostEnabled': true,
+            'sandboxes.maxSandboxes': 4,
+        });
+    });
+
     it('always shows one shared workspace without a routing toggle', async () => {
         render(<Harness tabs={['teams']} />);
         fireEvent.click(screen.getByRole('checkbox', { name: 'Enable IC3 @coc own commands' }));
