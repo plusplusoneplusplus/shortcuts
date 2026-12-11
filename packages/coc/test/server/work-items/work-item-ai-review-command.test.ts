@@ -3,7 +3,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { APIError } from '../../../src/server/errors';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
 import { parseWorkItemAiSettings } from '../../../src/server/work-items/work-item-execution-settings';
 import type { WorkItemExecutionCommandContext } from '../../../src/server/work-items/work-item-execution-shared';
@@ -11,12 +11,13 @@ import {
     findLatestImplementationExecution,
     startWorkItemAiReviewCommand,
 } from '../../../src/server/work-items/work-item-ai-review-command';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'ai-review-repo';
 const WORK_ITEM_ID = 'wi-ai-review';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let enqueue: ReturnType<typeof vi.fn>;
 let enqueued: any;
 let ctx: WorkItemExecutionCommandContext;
@@ -69,7 +70,7 @@ function review(body: Record<string, unknown> = {}, scope: { storageRepoId?: str
 describe('startWorkItemAiReviewCommand', () => {
     beforeEach(async () => {
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-ai-review-cmd-'));
-        store = new FileWorkItemStore({ dataDir: tmpDir });
+        store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         enqueued = undefined;
         enqueue = vi.fn(async (task: any) => { enqueued = task; return 'task-review-1'; });
         ctx = {

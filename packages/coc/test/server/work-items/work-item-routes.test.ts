@@ -6,11 +6,12 @@ import * as path from 'path';
 import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { clearWorkItemResponseCache } from '../../../src/server/work-items/work-item-response-cache';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let server: http.Server;
 let baseUrl: string;
 
@@ -88,8 +89,8 @@ async function request(
 
 async function restartWithOriginScopedServer(): Promise<void> {
     await stopServer();
-    store = new FileWorkItemStore({
-        dataDir: tmpDir,
+    store = new SqliteWorkItemStore({
+        dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
         scopeResolver: repoId => {
             if (repoId === 'clone-a' || repoId === 'clone-b' || repoId === 'gh_owner_repo') {
                 return { storageRepoId: 'gh_owner_repo', legacyRepoIds: ['clone-a', 'clone-b'] };
@@ -130,7 +131,7 @@ async function restartWithOriginScopedServer(): Promise<void> {
 beforeEach(async () => {
     clearWorkItemResponseCache();
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-routes-'));
-    store = new FileWorkItemStore({ dataDir: tmpDir });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
     server = makeServer();
     await startServer();
 });

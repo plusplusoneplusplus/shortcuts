@@ -5,7 +5,7 @@ import * as path from 'path';
 import { APIError } from '../../../src/server/errors';
 import { DiffCommentsManager } from '../../../src/server/tasks/comments/diff-comments-manager';
 import { TaskCommentsManager } from '../../../src/server/tasks/comments/task-comments-manager';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
 import {
     parseCommentResolutionType,
@@ -13,13 +13,14 @@ import {
     resolveWorkItemCommentsCommand,
     type WorkItemCommentResolutionContext,
 } from '../../../src/server/work-items/work-item-comment-resolution-command';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'resolve-repo';
 const WORK_ITEM_ID = 'wi-resolve';
 const COMMIT_SHA = 'f'.repeat(40);
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let enqueue: ReturnType<typeof vi.fn>;
 let enqueued: any;
 let taskCommentsManager: TaskCommentsManager;
@@ -87,7 +88,7 @@ function resolve(input: Record<string, unknown>) {
 describe('resolveWorkItemCommentsCommand', () => {
     beforeEach(async () => {
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-resolve-cmd-'));
-        store = new FileWorkItemStore({ dataDir: tmpDir });
+        store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         taskCommentsManager = new TaskCommentsManager(tmpDir);
         diffCommentsManager = new DiffCommentsManager(tmpDir);
         enqueued = undefined;

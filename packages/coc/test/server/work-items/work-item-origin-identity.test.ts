@@ -4,14 +4,17 @@ import * as os from 'os';
 import * as path from 'path';
 import { getRepoDataPath } from '@plusplusoneplusplus/forge';
 import {
-    FileWorkItemStore,
+    SqliteWorkItemStore,
+    WORK_ITEMS_COLLECTION,
     type WorkItemStorageScope,
 } from '../../../src/server/work-items/work-item-store';
+import { DocumentCollection } from '../../../src/server/storage/document-collection';
 import {
     deriveWorkItemOriginProvider,
     type WorkItem,
     type WorkItemIndexEntry,
 } from '../../../src/server/work-items/types';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
 
@@ -63,14 +66,20 @@ async function writePreMigrationItem(repoId: string, item: WorkItem): Promise<vo
     await fs.writeFile(indexPath, JSON.stringify(nextIndex, null, 2), 'utf-8');
 }
 
-async function readItemFile(repoId: string, id: string): Promise<WorkItem> {
+async function readLegacyItemFile(repoId: string, id: string): Promise<WorkItem> {
     const file = path.join(getRepoDataPath(tmpDir, repoId, 'work-items'), `${id}.json`);
     return JSON.parse(await fs.readFile(file, 'utf-8')) as WorkItem;
 }
 
-async function readIndexFile(repoId: string): Promise<WorkItemIndexEntry[]> {
-    const file = path.join(getRepoDataPath(tmpDir, repoId, 'work-items'), 'index.json');
-    return JSON.parse(await fs.readFile(file, 'utf-8')) as WorkItemIndexEntry[];
+/** The stored record, read straight from the documents table. */
+async function readStoredItem(repoId: string, id: string): Promise<WorkItem> {
+    return new DocumentCollection<WorkItem>(sharedTestDatabase(tmpDir), WORK_ITEMS_COLLECTION).get(repoId, id)!;
+}
+
+/** The listing as a fresh store derives it from the stored records. */
+async function readStoredIndex(repoId: string): Promise<WorkItemIndexEntry[]> {
+    const fresh = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
+    return (await fresh.listWorkItems({ repoId })).items;
 }
 
 beforeEach(async () => {
@@ -96,9 +105,9 @@ describe('deriveWorkItemOriginProvider', () => {
     });
 });
 
-describe('FileWorkItemStore origin identity (AC-03)', () => {
+describe('SqliteWorkItemStore origin identity (AC-03)', () => {
     it('stamps a local-scope origin identity on create when no resolver is configured', async () => {
-        const store = new FileWorkItemStore({ dataDir: tmpDir });
+        const store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         const item = makeWorkItem({ id: 'wi-local', repoId: 'test-repo' });
         await store.addWorkItem(item);
 
@@ -110,11 +119,11 @@ describe('FileWorkItemStore origin identity (AC-03)', () => {
         expect(retrieved?.originId).toBe('test-repo');
         expect(retrieved?.originProvider).toBe('local');
 
-        const onDisk = await readItemFile('test-repo', 'wi-local');
+        const onDisk = await readStoredItem('test-repo', 'wi-local');
         expect(onDisk.originId).toBe('test-repo');
         expect(onDisk.originProvider).toBe('local');
 
-        const [entry] = await readIndexFile('test-repo');
+        const [entry] = await readStoredIndex('test-repo');
         expect(entry.originId).toBe('test-repo');
         expect(entry.originProvider).toBe('local');
     });
@@ -124,8 +133,8 @@ describe('FileWorkItemStore origin identity (AC-03)', () => {
             storageRepoId: 'gh_owner_repo',
             legacyRepoIds: ['clone-a', 'clone-b'],
         };
-        const store = new FileWorkItemStore({
-            dataDir: tmpDir,
+        const store = new SqliteWorkItemStore({
+            dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
             scopeResolver: () => sameOriginScope,
         });
 
@@ -145,8 +154,8 @@ describe('FileWorkItemStore origin identity (AC-03)', () => {
         expect(list.items[0]?.originId).toBe('gh_owner_repo');
         expect(list.items[0]?.originProvider).toBe('github');
 
-        // Persisted under the canonical origin directory.
-        const onDisk = await readItemFile('gh_owner_repo', 'origin-shared');
+        // Stored under the canonical origin scope.
+        const onDisk = await readStoredItem('gh_owner_repo', 'origin-shared');
         expect(onDisk.originId).toBe('gh_owner_repo');
         expect(onDisk.originProvider).toBe('github');
     });
@@ -156,10 +165,10 @@ describe('FileWorkItemStore origin identity (AC-03)', () => {
         await writePreMigrationItem('gh_owner_repo', legacy);
 
         // Confirm the fixture really lacks the field.
-        const before = await readItemFile('gh_owner_repo', 'legacy-1');
+        const before = await readLegacyItemFile('gh_owner_repo', 'legacy-1');
         expect(before.originId).toBeUndefined();
 
-        const store = new FileWorkItemStore({ dataDir: tmpDir });
+        const store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         const list = await store.listWorkItems({ repoId: 'gh_owner_repo' });
         expect(list.items[0]?.originId).toBe('gh_owner_repo');
         expect(list.items[0]?.originProvider).toBe('github');
@@ -168,12 +177,13 @@ describe('FileWorkItemStore origin identity (AC-03)', () => {
         expect(retrieved?.originId).toBe('gh_owner_repo');
         expect(retrieved?.originProvider).toBe('github');
 
-        // Migration is persisted to disk, not merely computed on read.
-        const onDiskItem = await readItemFile('gh_owner_repo', 'legacy-1');
+        // The import is persisted, and the legacy file is gone.
+        await expect(fs.access(path.join(getRepoDataPath(tmpDir, 'gh_owner_repo', 'work-items'), 'legacy-1.json'))).rejects.toThrow();
+        const onDiskItem = await readStoredItem('gh_owner_repo', 'legacy-1');
         expect(onDiskItem.originId).toBe('gh_owner_repo');
         expect(onDiskItem.originProvider).toBe('github');
 
-        const [onDiskEntry] = await readIndexFile('gh_owner_repo');
+        const [onDiskEntry] = await readStoredIndex('gh_owner_repo');
         expect(onDiskEntry.originId).toBe('gh_owner_repo');
         expect(onDiskEntry.originProvider).toBe('github');
     });
@@ -182,21 +192,21 @@ describe('FileWorkItemStore origin identity (AC-03)', () => {
         const legacy = makeWorkItem({ id: 'legacy-local', repoId: 'local_ws-xyz' });
         await writePreMigrationItem('local_ws-xyz', legacy);
 
-        const store = new FileWorkItemStore({ dataDir: tmpDir });
+        const store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         const retrieved = await store.getWorkItem('legacy-local', 'local_ws-xyz');
         expect(retrieved?.originId).toBe('local_ws-xyz');
         expect(retrieved?.originProvider).toBe('local');
     });
 
     it('does not overwrite an already-stamped origin identity', async () => {
-        const store = new FileWorkItemStore({ dataDir: tmpDir });
+        const store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         const item = makeWorkItem({ id: 'keep-origin', repoId: 'gh_owner_repo' });
         await store.addWorkItem(item);
         expect(item.originId).toBe('gh_owner_repo');
 
         // A later read must not re-derive or change the stored origin id.
         await store.listWorkItems({ repoId: 'gh_owner_repo' });
-        const onDisk = await readItemFile('gh_owner_repo', 'keep-origin');
+        const onDisk = await readStoredItem('gh_owner_repo', 'keep-origin');
         expect(onDisk.originId).toBe('gh_owner_repo');
         expect(onDisk.originProvider).toBe('github');
     });

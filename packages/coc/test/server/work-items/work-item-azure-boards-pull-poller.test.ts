@@ -3,7 +3,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import {
     clearWorkItemResponseCache,
     getWorkItemResponseCacheEntry,
@@ -18,6 +18,7 @@ import {
     type AzureBoardsWorkItemTransport,
 } from '../../../src/server/work-items/work-item-sync-azure-boards-provider';
 import { type WorkItemSyncProviderAdapter } from '../../../src/server/work-items/work-item-sync-provider';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'azure-poller-test-repo';
 const SECOND_REPO_ID = 'azure-poller-second-repo';
@@ -142,7 +143,7 @@ function processStore(rootPath: string, workspaceIds = [REPO_ID]) {
 }
 
 async function importTree(
-    store: FileWorkItemStore,
+    store: SqliteWorkItemStore,
     transport: FakeAzureBoardsTransport,
     workspaceId = REPO_ID,
     rootWorkItemId = 100,
@@ -156,13 +157,13 @@ async function importTree(
 }
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let transport: FakeAzureBoardsTransport;
 
 beforeEach(async () => {
     clearWorkItemResponseCache();
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'azure-poller-test-'));
-    store = new FileWorkItemStore({ dataDir: tmpDir });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
     transport = new FakeAzureBoardsTransport();
 });
 
@@ -171,9 +172,9 @@ afterEach(async () => {
     await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
-function createScopedStore(): FileWorkItemStore {
-    return new FileWorkItemStore({
-        dataDir: tmpDir,
+function createScopedStore(): SqliteWorkItemStore {
+    return new SqliteWorkItemStore({
+        dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
         scopeResolver: repoId => {
             if (repoId === REPO_ID || repoId === ORIGIN_ID) {
                 return { storageRepoId: ORIGIN_ID, legacyRepoIds: [REPO_ID] };

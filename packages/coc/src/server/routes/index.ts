@@ -1774,7 +1774,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         dataDir,
     });
 
-    const workItemStore = createWorkItemStore({ dataDir, processStore: store });
+    const workItemStore = createWorkItemStore({ dataDir, db: store.getDatabase(), processStore: store });
 
     // Dreams routes: reviewable, workspace-scoped cards plus manual run trigger.
     // Route registration is always present; the live config guard controls availability.

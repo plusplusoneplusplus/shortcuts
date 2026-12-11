@@ -6,7 +6,7 @@ import * as path from 'path';
 import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemSyncRoutes } from '../../../src/server/routes/work-item-sync-routes';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
 import type { WorkItemSyncProviderAdapter } from '../../../src/server/work-items/work-item-sync-provider';
 import type {
@@ -15,6 +15,7 @@ import type {
     GitHubWorkItemIssueTransport,
 } from '../../../src/server/work-items/work-item-sync-github-provider';
 import { importGitHubEpicTreeAsWorkItems } from '../../../src/server/work-items/work-item-sync-github-provider';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'import-test-repo';
 const ORIGIN_ID = 'gh_plusplusoneplusplus_shortcuts';
@@ -143,7 +144,7 @@ function makeTransport(issues: Map<number, GitHubWorkItemIssue>): GitHubWorkItem
 }
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let server: http.Server | undefined;
 let baseUrl: string;
 
@@ -234,7 +235,7 @@ function originImportUrl(originId: string = ORIGIN_ID): string {
 
 beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'import-gh-test-'));
-    store = new FileWorkItemStore({ dataDir: tmpDir });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
 });
 
 afterEach(async () => {

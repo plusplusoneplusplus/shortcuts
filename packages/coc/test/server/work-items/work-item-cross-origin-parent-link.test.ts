@@ -19,7 +19,8 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import {
-    FileWorkItemStore,
+    SqliteWorkItemStore,
+    WORK_ITEMS_COLLECTION,
     type WorkItemStorageScopeResolver,
 } from '../../../src/server/work-items/work-item-store';
 import {
@@ -36,6 +37,8 @@ import {
     makeWorkItemTreeResponseCacheKey,
     refreshWorkItemResponseCacheEntry,
 } from '../../../src/server/work-items/work-item-response-cache';
+import { sharedTestDatabase } from '../../helpers/test-database';
+import { DocumentCollection } from '../../../src/server/storage/document-collection';
 
 // Canonical origin scopes (where items physically live).
 const ORIGIN = 'gh_owner_repo';
@@ -46,7 +49,7 @@ const WS_OTHER = 'ws-other';
 const NOW = '2026-01-01T00:00:00.000Z';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let ctx: WorkItemCommandContext;
 
 // Mirrors createWorkItemStorageScopeResolver: same-origin clones collapse to one
@@ -78,16 +81,14 @@ function makeItem(overrides: Partial<WorkItem>): WorkItem {
 
 /** Rewrite a stored item's stamped repoId to simulate a foreign-origin stamp. */
 async function restampStoredRepoId(storageRepoId: string, id: string, repoId: string): Promise<void> {
-    const file = path.join(tmpDir, 'repos', storageRepoId, 'work-items', `${id}.json`);
-    const raw = JSON.parse(await fs.readFile(file, 'utf-8'));
-    raw.repoId = repoId;
-    await fs.writeFile(file, JSON.stringify(raw, null, 2));
+    const items = new DocumentCollection<WorkItem>(sharedTestDatabase(tmpDir), WORK_ITEMS_COLLECTION);
+    items.put(storageRepoId, id, { ...items.get(storageRepoId, id)!, repoId });
 }
 
 beforeEach(async () => {
     clearWorkItemResponseCache();
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wi-cross-origin-'));
-    store = new FileWorkItemStore({ dataDir: tmpDir, scopeResolver });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir), scopeResolver });
     ctx = {
         workItemStore: store,
         getHierarchyEnabled: () => true,
@@ -170,7 +171,7 @@ describe('AC-01 — same-origin parent linking (link/move path)', () => {
     });
 });
 
-describe('FileWorkItemStore.resolveOriginId', () => {
+describe('SqliteWorkItemStore.resolveOriginId', () => {
     it('collapses same-origin clones to one canonical id', async () => {
         expect(await store.resolveOriginId(WS)).toBe(ORIGIN);
         expect(await store.resolveOriginId(ORIGIN)).toBe(ORIGIN);
@@ -178,7 +179,7 @@ describe('FileWorkItemStore.resolveOriginId', () => {
     });
 
     it('falls back to the input id when no scope resolver is configured', async () => {
-        const identityStore = new FileWorkItemStore({ dataDir: tmpDir });
+        const identityStore = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         expect(await identityStore.resolveOriginId(WS)).toBe(WS);
         expect(await identityStore.resolveOriginId('anything')).toBe('anything');
     });

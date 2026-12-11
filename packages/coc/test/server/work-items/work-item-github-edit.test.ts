@@ -6,11 +6,12 @@ import * as path from 'path';
 import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
 import { githubIssueContentRevision, parseGitHubWorkItemIssue } from '../../../src/server/work-items/work-item-sync-github-issue';
 import { type GitHubWorkItemIssue, type GitHubWorkItemIssueTransport } from '../../../src/server/work-items/work-item-sync-github-provider';
 import type { AvailableGitHubWorkItemSyncRepo } from '../../../src/server/work-items/work-item-sync-github-provider';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'github-edit-test-repo';
 const OWNER = 'plusplusoneplusplus';
@@ -129,7 +130,7 @@ function mirroredIssue(issueNumber: number, overrides: Partial<GitHubWorkItemIss
 }
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let server: http.Server | undefined;
 let baseUrl: string;
 
@@ -202,7 +203,7 @@ async function request(method: string, urlPath: string, body?: unknown): Promise
 
 beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'github-edit-'));
-    store = new FileWorkItemStore({ dataDir: tmpDir });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
 });
 
 afterEach(async () => {

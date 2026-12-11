@@ -6,7 +6,7 @@ import * as path from 'path';
 import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemSyncRoutes } from '../../../src/server/routes/work-item-sync-routes';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { parseGitHubWorkItemIssue } from '../../../src/server/work-items/work-item-sync-github-issue';
 import { type WorkItem } from '../../../src/server/work-items/types';
 import { type WorkItemSyncProviderAdapter } from '../../../src/server/work-items/work-item-sync-provider';
@@ -15,6 +15,7 @@ import type {
     GitHubWorkItemIssue,
     GitHubWorkItemIssueTransport,
 } from '../../../src/server/work-items/work-item-sync-github-provider';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'github-conversion-test-repo';
 const ORIGIN_ID = 'gh_plusplusoneplusplus_shortcuts';
@@ -164,7 +165,7 @@ function makeWorkItem(overrides: WorkItemOverrides): WorkItem {
 }
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let server: http.Server | undefined;
 let baseUrl: string;
 
@@ -246,8 +247,8 @@ function convertToLocalUrl(workItemId: string): string {
 
 beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'github-conversion-'));
-    store = new FileWorkItemStore({
-        dataDir: tmpDir,
+    store = new SqliteWorkItemStore({
+        dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
         scopeResolver: repoId => {
             if (repoId !== REPO_ID && repoId !== ORIGIN_ID) return undefined;
             return { storageRepoId: ORIGIN_ID, legacyRepoIds: [REPO_ID] };
