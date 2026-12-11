@@ -592,7 +592,7 @@ describe('installed canvas extension live settings', () => {
                     expect(res.status).toBe(200);
                     const tools = res.json().tools;
                     for (const name of names) expect(tools.some((t: any) => t.name === name)).toBe(value);
-                    expect(tools.some((t: any) => t.name === 'write_canvas')).toBe(false);
+                    expect(tools.some((t: any) => t.name === 'write_artifact')).toBe(false);
                     if (value) {
                         expect(tools.find((t: any) => t.name === 'list_canvas_capabilities').params).toEqual([]);
                         const manage = tools.find((t: any) => t.name === 'manage_canvas').params;

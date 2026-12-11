@@ -9,7 +9,7 @@
  */
 
 /** Built-in meta-commands (not skills). */
-export const META_COMMANDS = ['model', 'cron', 'compact', 'delegate', 'canvas', 'browser'] as const;
+export const META_COMMANDS = ['model', 'cron', 'compact', 'delegate', 'artifact', 'canvas', 'browser'] as const;
 export type MetaCommand = (typeof META_COMMANDS)[number];
 
 export interface SlashCommandFeatureState {
@@ -25,7 +25,7 @@ export interface SlashCommandFeatureState {
 export function getActiveMetaCommands(features: SlashCommandFeatureState): readonly MetaCommand[] {
     return META_COMMANDS.filter(command =>
         (command !== 'cron' || features.cronEnabled)
-        && (command !== 'canvas' || features.canvasEnabled)
+        && ((command !== 'canvas' && command !== 'artifact') || features.canvasEnabled)
         && (command !== 'browser' || features.browserEnabled === true),
     );
 }

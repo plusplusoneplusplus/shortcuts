@@ -114,15 +114,21 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         enabledByDefault: true,
     },
     {
-        name: 'write_canvas',
-        label: 'Write Canvas',
-        description: 'Creates or updates a markdown/code canvas in a side panel next to the chat.',
+        name: 'write_artifact',
+        label: 'Write Artifact',
+        description: 'Creates or updates a static artifact (Markdown, code, SVG, Excalidraw) beside the chat.',
+        enabledByDefault: true,
+    },
+    {
+        name: 'read_artifact',
+        label: 'Read Artifact',
+        description: 'Reads an artifact\'s content and revision.',
         enabledByDefault: true,
     },
     {
         name: 'read_canvas',
         label: 'Read Canvas',
-        description: 'Reads canvas content/revision or owner-scoped generated publication paths.',
+        description: 'Reads a canvas: Kusto query state or owner-scoped generated extension paths.',
         enabledByDefault: true,
     },
     {
@@ -222,8 +228,8 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
     },
 ] as const;
 
-/** Tool names belonging to the canvas feature (gated by `canvas.enabled`). */
-export const CANVAS_LLM_TOOL_NAMES = ['write_canvas', 'read_canvas'] as const;
+/** Artifact and canvas-read tools (gated by `canvas.enabled`). */
+export const CANVAS_LLM_TOOL_NAMES = ['write_artifact', 'read_artifact', 'read_canvas'] as const;
 
 /** Installed-extension tools, independently gated by `canvasExtensions.enabled`. */
 export const CANVAS_EXTENSION_LLM_TOOL_NAMES = [

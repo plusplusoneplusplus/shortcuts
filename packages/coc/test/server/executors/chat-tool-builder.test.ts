@@ -134,12 +134,13 @@ describe('buildChatToolBundle', () => {
             'ask_user',
             'get_conversation',
             'query_pull_request',
+            'read_artifact',
             'read_canvas',
             'run_tool_script',
             'search_conversations',
             'suggest_follow_ups',
             'tavily_web_search',
-            'write_canvas',
+            'write_artifact',
         ]);
         expect(result.tools.map(t => t.name)).not.toContain('get_work_item');
         expect(result.tools.map(t => t.name)).not.toContain('create_update_work_item');

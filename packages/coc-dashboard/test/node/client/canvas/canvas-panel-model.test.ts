@@ -48,27 +48,42 @@ describe('canvas-panel-model', () => {
     });
 
     describe('buildAskAiPrompt', () => {
-        it('names the canvas, its id, and the revision the selection came from', () => {
+        it('names the artifact, its id, and the revision the selection came from', () => {
             const prompt = buildAskAiPrompt(makeCanvas(), 'second paragraph');
-            expect(prompt).toContain('canvas "My Plan"');
-            expect(prompt).toContain('canvasId: doc-abc123');
+            expect(prompt).toContain('artifact "My Plan"');
+            expect(prompt).toContain('artifactId: doc-abc123');
             expect(prompt).toContain('revision 3');
             expect(prompt).toContain('"""\nsecond paragraph\n"""');
             // Trailing blank lines leave the composer caret below the quote.
             expect(prompt.endsWith('\n\n')).toBe(true);
         });
+
+        it('names a Kusto record as a canvas', () => {
+            const prompt = buildAskAiPrompt(makeCanvas({ type: 'kusto' }), 'x');
+            expect(prompt).toContain('Kusto canvas "My Plan" (canvasId: doc-abc123, revision 3)');
+        });
     });
 
     describe('buildCommentsMessage', () => {
-        it('numbers each comment with its anchor and points the AI at write_canvas', () => {
+        it('numbers each comment with its anchor and points the AI at write_artifact', () => {
             const message = buildCommentsMessage(makeCanvas(), [
                 { id: 'c1', anchorText: 'intro', body: 'too long', status: 'open' } as any,
                 { id: 'c2', anchorText: 'risks', body: 'add mitigation', status: 'open' } as any,
             ]);
             expect(message).toContain('1. On "intro": too long');
             expect(message).toContain('2. On "risks": add mitigation');
-            expect(message).toContain('write_canvas');
-            expect(message).toContain('read_canvas');
+            expect(message).toContain('write_artifact');
+            expect(message).toContain('read_artifact');
+            expect(message).not.toContain('write_canvas');
+        });
+
+        it('points Kusto comments at kusto_query', () => {
+            const message = buildCommentsMessage(makeCanvas({ type: 'kusto' }), [
+                { id: 'c1', anchorText: 'where', body: 'filter by state', status: 'open' } as any,
+            ]);
+            expect(message).toContain('Kusto canvas "My Plan"');
+            expect(message).toContain('kusto_query');
+            expect(message).not.toContain('write_artifact');
         });
 
         it('renders an empty batch without a stray list', () => {

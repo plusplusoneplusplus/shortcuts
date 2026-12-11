@@ -373,28 +373,35 @@ export interface PlanCanvasRecord {
     title: string;
 }
 
-/** Extract a canvasId from a write_canvas tool-complete result string. */
+/**
+ * Tools that write a plan document: `write_artifact` today, `write_canvas` in
+ * transcripts recorded before artifacts were split from canvases.
+ */
+const PLAN_WRITER_TOOLS = new Set(['write_artifact', 'write_canvas']);
+
+/** Extract the record id (`artifactId`, or legacy `canvasId`) from a writer's tool-complete result string. */
 function parseCanvasIdFromResult(result: string | undefined): string {
     if (!result) return '';
     try {
         const parsed = JSON.parse(result);
-        if (parsed && typeof parsed === 'object' && typeof parsed.canvasId === 'string') {
-            return parsed.canvasId;
+        if (parsed && typeof parsed === 'object') {
+            if (typeof parsed.artifactId === 'string') return parsed.artifactId;
+            if (typeof parsed.canvasId === 'string') return parsed.canvasId;
         }
     } catch {
         // Not JSON — fall back to a targeted match below.
     }
-    const match = /"canvasId"\s*:\s*"([^"]+)"/.exec(result);
+    const match = /"(?:artifactId|canvasId)"\s*:\s*"([^"]+)"/.exec(result);
     return match?.[1] ?? '';
 }
 
 /**
- * Scan all turns for a `write_canvas` tool call that declared `purpose: 'plan'`,
+ * Scan all turns for a plan writer call (see {@link PLAN_WRITER_TOOLS}) that declared `purpose: 'plan'`,
  * returning the first match's canvas id and title (first match wins, mirroring
  * `scanTurnsForCreatedFiles`). Returns null when no plan canvas was written.
  *
- * The canvasId comes from the tool-complete result (the create call returns
- * `{ canvasId }`); args (carrying `purpose` + `title`) are resolved from the
+ * The id comes from the tool-complete result (the create call returns
+ * `{ artifactId }`, or `{ canvasId }` in older transcripts); args (carrying `purpose` + `title`) are resolved from the
  * tool-complete entry first, then the tool-start entry for live SSE shapes.
  */
 export function scanTurnsForPlanCanvas(
@@ -427,7 +434,7 @@ export function scanTurnsForPlanCanvas(
             const rawName = resolveToolName(tc) !== 'unknown'
                 ? resolveToolName(tc)
                 : (tc.id && toolStartNames.get(tc.id)) || resolveToolName(tc);
-            if (normalizeToolName(rawName) !== 'write_canvas') continue;
+            if (!PLAN_WRITER_TOOLS.has(normalizeToolName(rawName))) continue;
 
             // Resolve args: tc.args > tool-start args (by toolCallId).
             let rawArgs = typeof tc.args === 'object' ? tc.args ?? {} : {};

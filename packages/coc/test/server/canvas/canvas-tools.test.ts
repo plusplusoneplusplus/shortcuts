@@ -37,22 +37,45 @@ describe('canvas LLM tools', () => {
         });
     }
 
-    it('preserves the Kusto kind when write_canvas edits an existing query result', async () => {
-        const canvas = store.createCanvas({ workspaceId: WS, title: 'Query', type: 'kusto', content: '{}', processId: PROCESS_ID });
-        const result: any = await buildTools().write.handler({ canvasId: canvas.id, expectedRevision: canvas.revision, title: 'Renamed query' });
-        expect(result.success).toBe(true);
-        expect(emitProcessEvent).toHaveBeenCalledWith(PROCESS_ID, expect.objectContaining({
-            canvasUpdate: expect.objectContaining({ canvasId: canvas.id, canvasType: 'kusto' }),
-        }));
+    it('registers artifact tools and the canvas reader independently of extensions', () => {
+        const { write, read, readCanvas } = buildTools();
+        expect(write.name).toBe('write_artifact');
+        expect(read.name).toBe('read_artifact');
+        expect(readCanvas.name).toBe('read_canvas');
     });
 
-    it('registers ordinary canvas tools independently of extensions', () => {
-        const { write, read } = buildTools();
-        expect(write.name).toBe('write_canvas');
-        expect(read.name).toBe('read_canvas');
+    describe('artifacts and canvases stay apart', () => {
+        it('refuses to write or read a Kusto canvas as an artifact', async () => {
+            const canvas = store.createCanvas({ workspaceId: WS, title: 'Query', type: 'kusto', content: '{"q":1}', processId: PROCESS_ID });
+            const { write, read } = buildTools();
+
+            const written: any = await write.handler({ artifactId: canvas.id, expectedRevision: canvas.revision, title: 'Renamed' });
+            expect(written.success).toBe(false);
+            expect(written.error).toContain('kusto_query');
+            expect(store.getCanvas(WS, canvas.id)?.title).toBe('Query');
+            expect(emitProcessEvent).not.toHaveBeenCalled();
+
+            const read1: any = await read.handler({ artifactId: canvas.id });
+            expect(read1.success).toBe(false);
+            expect(read1.error).toContain('read_canvas');
+        });
+
+        it('reads a Kusto canvas with read_canvas and points artifacts to read_artifact', async () => {
+            const canvas = store.createCanvas({ workspaceId: WS, title: 'Query', type: 'kusto', content: '{"q":1}' });
+            const { write, readCanvas } = buildTools();
+            expect(await readCanvas.handler({ canvasId: canvas.id })).toMatchObject({
+                success: true, canvasId: canvas.id, type: 'kusto', revision: 1, content: '{"q":1}',
+            });
+
+            const doc: any = await write.handler({ title: 'Doc', content: 'x' });
+            const result: any = await readCanvas.handler({ canvasId: doc.artifactId });
+            expect(result.success).toBe(false);
+            expect(result.error).toContain('read_artifact');
+            expect((await readCanvas.handler({ artifactId: 'missing-000000' }) as any).success).toBe(false);
+        });
     });
 
-    describe('write_canvas — create', () => {
+    describe('write_artifact — create', () => {
         it('creates a canvas linked to the process and emits an SSE event', async () => {
             const { write } = buildTools();
             const result = await write.handler({ title: 'Spec', content: '# Spec' }) as any;
@@ -61,13 +84,13 @@ describe('canvas LLM tools', () => {
             expect(result.created).toBe(true);
             expect(result.revision).toBe(1);
 
-            const persisted = store.getCanvas(WS, result.canvasId);
+            const persisted = store.getCanvas(WS, result.artifactId);
             expect(persisted?.content).toBe('# Spec');
             expect(persisted?.processId).toBe(PROCESS_ID);
 
             expect(emitProcessEvent).toHaveBeenCalledWith(PROCESS_ID, expect.objectContaining({
                 type: 'canvas-updated',
-                canvasUpdate: expect.objectContaining({ canvasId: result.canvasId, revision: 1, editor: 'ai' }),
+                canvasUpdate: expect.objectContaining({ canvasId: result.artifactId, revision: 1, editor: 'ai' }),
             }));
         });
 
@@ -82,41 +105,40 @@ describe('canvas LLM tools', () => {
             const result = await write.handler({
                 title: 'Parser',
                 content: 'def parse(): pass',
-                type: 'code',
+                kind: 'code',
                 language: 'python',
             }) as any;
 
             expect(result.success).toBe(true);
-            expect(result.type).toBe('code');
+            expect(result.kind).toBe('code');
             expect(result.language).toBe('python');
-            expect(store.getCanvas(WS, result.canvasId)?.language).toBe('python');
+            expect(store.getCanvas(WS, result.artifactId)?.language).toBe('python');
         });
 
-        it('creates an SVG code canvas and persists it with language "svg" (AC-05)', async () => {
+        it('creates an SVG artifact stored as code with language "svg" (AC-05)', async () => {
             const { write } = buildTools();
             const svgContent = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="green"/></svg>';
             const result = await write.handler({
                 title: 'Circle',
                 content: svgContent,
-                type: 'code',
-                language: 'svg',
+                kind: 'svg',
             }) as any;
 
             expect(result.success).toBe(true);
-            expect(result.type).toBe('code');
-            expect(result.language).toBe('svg');
+            expect(result.kind).toBe('svg');
+            expect(result.language).toBeUndefined();
 
-            const persisted = store.getCanvas(WS, result.canvasId);
+            const persisted = store.getCanvas(WS, result.artifactId);
             expect(persisted?.type).toBe('code');
             expect(persisted?.language).toBe('svg');
             expect(persisted?.content).toBe(svgContent);
         });
 
-        it('rejects an unknown canvas type', async () => {
+        it('rejects an unknown kind', async () => {
             const { write } = buildTools();
-            const result = await write.handler({ title: 'X', content: 'x', type: 'webview' } as any) as any;
+            const result = await write.handler({ title: 'X', content: 'x', kind: 'webview' } as any) as any;
             expect(result.success).toBe(false);
-            expect(result.error).toContain('type');
+            expect(result.error).toContain('kind');
         });
 
         it('persists a declared purpose on the canvas descriptor', async () => {
@@ -124,25 +146,25 @@ describe('canvas LLM tools', () => {
             const result = await write.handler({ title: 'Plan', content: '# Plan', purpose: 'plan' }) as any;
 
             expect(result.success).toBe(true);
-            expect(store.getCanvas(WS, result.canvasId)?.purpose).toBe('plan');
+            expect(store.getCanvas(WS, result.artifactId)?.purpose).toBe('plan');
         });
     });
 
-    describe('write_canvas — update', () => {
+    describe('write_artifact — update', () => {
         it('applies targeted edits with the expected revision and emits an SSE event', async () => {
             const { write } = buildTools();
             const created = await write.handler({ title: 'Doc', content: 'alpha beta' }) as any;
             emitProcessEvent.mockClear();
 
             const result = await write.handler({
-                canvasId: created.canvasId,
+                artifactId: created.artifactId,
                 edits: [{ oldText: 'beta', newText: 'gamma' }],
                 expectedRevision: 1,
             }) as any;
 
             expect(result.success).toBe(true);
             expect(result.revision).toBe(2);
-            expect(store.getCanvas(WS, created.canvasId)?.content).toBe('alpha gamma');
+            expect(store.getCanvas(WS, created.artifactId)?.content).toBe('alpha gamma');
             expect(emitProcessEvent).toHaveBeenCalledTimes(1);
         });
 
@@ -150,25 +172,25 @@ describe('canvas LLM tools', () => {
             const { write } = buildTools();
             const created = await write.handler({ title: 'Doc', content: 'v1' }) as any;
             // Simulate a user edit bumping the revision
-            store.updateCanvas(WS, created.canvasId, { content: 'v2 (user)', editor: 'user' });
+            store.updateCanvas(WS, created.artifactId, { content: 'v2 (user)', editor: 'user' });
             emitProcessEvent.mockClear();
 
             const result = await write.handler({
-                canvasId: created.canvasId,
+                artifactId: created.artifactId,
                 content: 'v2 (ai)',
                 expectedRevision: 1,
             }) as any;
 
             expect(result.success).toBe(false);
             expect(result.currentRevision).toBe(2);
-            expect(result.error).toContain('read_canvas');
-            expect(store.getCanvas(WS, created.canvasId)?.content).toBe('v2 (user)');
+            expect(result.error).toContain('read_artifact');
+            expect(store.getCanvas(WS, created.artifactId)?.content).toBe('v2 (user)');
             expect(emitProcessEvent).not.toHaveBeenCalled();
         });
 
         it('returns an error updating an unknown canvas', async () => {
             const { write } = buildTools();
-            const result = await write.handler({ canvasId: 'missing-000000', content: 'x' }) as any;
+            const result = await write.handler({ artifactId: 'missing-000000', content: 'x' }) as any;
             expect(result.success).toBe(false);
             expect(result.error).toContain('not found');
         });
@@ -176,12 +198,12 @@ describe('canvas LLM tools', () => {
         it('rejects an update with no edits, content, or title', async () => {
             const { write } = buildTools();
             const created = await write.handler({ title: 'Doc', content: 'v1' }) as any;
-            const result = await write.handler({ canvasId: created.canvasId } as any) as any;
+            const result = await write.handler({ artifactId: created.artifactId } as any) as any;
             expect(result.success).toBe(false);
         });
     });
 
-    describe('write_canvas — excalidraw', () => {
+    describe('write_artifact — excalidraw', () => {
         const SKELETON_SCENE = JSON.stringify({
             type: 'excalidraw',
             elements: [{ id: 'box1', type: 'rectangle', x: 0, y: 0, width: 120, height: 60 }],
@@ -190,13 +212,13 @@ describe('canvas LLM tools', () => {
 
         it('creates an excalidraw canvas and persists a normalized complete scene', async () => {
             const { write, read } = buildTools();
-            const created = await write.handler({ title: 'Arch', content: SKELETON_SCENE, type: 'excalidraw' }) as any;
+            const created = await write.handler({ title: 'Arch', content: SKELETON_SCENE, kind: 'excalidraw' }) as any;
 
             expect(created.success).toBe(true);
-            expect(created.type).toBe('excalidraw');
-            expect(store.getCanvas(WS, created.canvasId)?.type).toBe('excalidraw');
+            expect(created.kind).toBe('excalidraw');
+            expect(store.getCanvas(WS, created.artifactId)?.type).toBe('excalidraw');
 
-            const result = await read.handler({ canvasId: created.canvasId }) as any;
+            const result = await read.handler({ artifactId: created.artifactId }) as any;
             expect(result.success).toBe(true);
             const scene = JSON.parse(result.content);
             expect(Array.isArray(scene.elements)).toBe(true);
@@ -208,16 +230,16 @@ describe('canvas LLM tools', () => {
             expect(el.groupIds).toEqual([]);
             expect(typeof el.versionNonce).toBe('number');
             expect(typeof el.seed).toBe('number');
-            // read_canvas flags excalidraw canvases so the model uses full rewrites.
+            // read_artifact flags excalidraw artifacts so the model uses full rewrites.
             expect(result.note).toMatch(/scene JSON/i);
         });
 
         it('rejects targeted edits on an excalidraw canvas with a clear error', async () => {
             const { write } = buildTools();
-            const created = await write.handler({ title: 'Arch', content: SKELETON_SCENE, type: 'excalidraw' }) as any;
+            const created = await write.handler({ title: 'Arch', content: SKELETON_SCENE, kind: 'excalidraw' }) as any;
 
             const result = await write.handler({
-                canvasId: created.canvasId,
+                artifactId: created.artifactId,
                 edits: [{ oldText: 'rectangle', newText: 'ellipse' }],
                 expectedRevision: 1,
             }) as any;
@@ -226,42 +248,42 @@ describe('canvas LLM tools', () => {
             expect(result.error).toMatch(/excalidraw/i);
             expect(result.error).toMatch(/full scene|content|rewrite/i);
             // Unchanged on disk.
-            expect(store.getCanvas(WS, created.canvasId)?.revision).toBe(1);
+            expect(store.getCanvas(WS, created.artifactId)?.revision).toBe(1);
         });
 
         it('normalizes a full-scene content rewrite on update', async () => {
             const { write, read } = buildTools();
-            const created = await write.handler({ title: 'Arch', content: SKELETON_SCENE, type: 'excalidraw' }) as any;
+            const created = await write.handler({ title: 'Arch', content: SKELETON_SCENE, kind: 'excalidraw' }) as any;
 
             const next = JSON.stringify({
                 elements: [{ id: 'circle1', type: 'ellipse', x: 10, y: 10, width: 40, height: 40 }],
                 appState: {},
             });
             const updated = await write.handler({
-                canvasId: created.canvasId,
+                artifactId: created.artifactId,
                 content: next,
                 expectedRevision: 1,
             }) as any;
 
             expect(updated.success).toBe(true);
             expect(updated.revision).toBe(2);
-            const scene = JSON.parse(store.getCanvas(WS, created.canvasId)!.content);
+            const scene = JSON.parse(store.getCanvas(WS, created.artifactId)!.content);
             expect(scene.elements[0].id).toBe('circle1');
             expect(scene.elements[0].isDeleted).toBe(false);
         });
 
         it('returns a canvas:// embed marker on create and update', async () => {
             const { write } = buildTools();
-            const created = await write.handler({ title: 'Arch', content: SKELETON_SCENE, type: 'excalidraw' }) as any;
-            expect(created.embed).toBe(`canvas://${created.canvasId}`);
+            const created = await write.handler({ title: 'Arch', content: SKELETON_SCENE, kind: 'excalidraw' }) as any;
+            expect(created.embed).toBe(`canvas://${created.artifactId}`);
 
             const updated = await write.handler({
-                canvasId: created.canvasId,
+                artifactId: created.artifactId,
                 content: JSON.stringify({ elements: [], appState: {} }),
                 expectedRevision: 1,
             }) as any;
             expect(updated.success).toBe(true);
-            expect(updated.embed).toBe(`canvas://${created.canvasId}`);
+            expect(updated.embed).toBe(`canvas://${created.artifactId}`);
         });
 
         it('does not return an embed marker for non-excalidraw canvases', async () => {
@@ -272,28 +294,28 @@ describe('canvas LLM tools', () => {
 
         it('rejects an invalid scene on create', async () => {
             const { write } = buildTools();
-            const badJson = await write.handler({ title: 'Bad', content: '{ not json', type: 'excalidraw' }) as any;
+            const badJson = await write.handler({ title: 'Bad', content: '{ not json', kind: 'excalidraw' }) as any;
             expect(badJson.success).toBe(false);
 
             const notArray = await write.handler({
                 title: 'Bad2',
                 content: JSON.stringify({ elements: 'nope', appState: {} }),
-                type: 'excalidraw',
+                kind: 'excalidraw',
             }) as any;
             expect(notArray.success).toBe(false);
             expect(notArray.error).toMatch(/elements/i);
         });
     });
 
-    describe('read_canvas', () => {
+    describe('read_artifact', () => {
         it('returns content and revision', async () => {
             const { write, read } = buildTools();
             const created = await write.handler({ title: 'Doc', content: 'hello' }) as any;
 
-            const result = await read.handler({ canvasId: created.canvasId }) as any;
+            const result = await read.handler({ artifactId: created.artifactId }) as any;
             expect(result).toMatchObject({
                 success: true,
-                canvasId: created.canvasId,
+                artifactId: created.artifactId,
                 title: 'Doc',
                 revision: 1,
                 content: 'hello',
@@ -302,7 +324,7 @@ describe('canvas LLM tools', () => {
 
         it('returns an error for an unknown canvas', async () => {
             const { read } = buildTools();
-            const result = await read.handler({ canvasId: 'missing-000000' }) as any;
+            const result = await read.handler({ artifactId: 'missing-000000' }) as any;
             expect(result.success).toBe(false);
         });
     });

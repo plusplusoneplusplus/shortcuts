@@ -40,7 +40,7 @@ export interface UseSlashCommandsResult {
  * commands are filtered by `getActiveMetaCommands`, so an inactive command
  * never matches here.
  */
-const SKILL_BACKED_COMMANDS = ['cron', 'delegate', 'canvas'] as const;
+const SKILL_BACKED_COMMANDS = ['cron', 'delegate', 'artifact', 'canvas'] as const;
 
 /** Meta-commands that show an inline argument hint while the argument is empty. */
 const HINT_COMMANDS = new Set<string>(SKILL_BACKED_COMMANDS);

@@ -1,7 +1,14 @@
-/** Per-invocation tools for durable documents and owner-safe canvas metadata. */
+/**
+ * Per-invocation tools for Artifacts (static documents: Markdown, code, SVG,
+ * Excalidraw) and owner-safe Canvas metadata. `write_artifact` and
+ * `read_artifact` work on static records only; `read_canvas` reads Canvas
+ * records (Kusto, extension runtimes). Interactive content is published with
+ * `extension_canvas`, Kusto results with `kusto_query`.
+ */
 import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { CanvasStore, type CanvasRecord, type CanvasEdit, type CanvasType } from '../canvas/canvas-store';
+import { CanvasStore, isArtifactCanvasType, type CanvasRecord, type CanvasEdit } from '../canvas/canvas-store';
+import { artifactKindOf, type ArtifactKind } from '../artifacts/artifact-types';
 import { normaliseExcalidrawScene } from '../canvas/excalidraw-scene';
 import { emitCanvasUpdated } from '../streaming/sse-handler';
 import { listGeneratedPackages } from '../canvas-extensions/generated-packages';
@@ -15,25 +22,44 @@ export interface CanvasToolsDeps {
     canvasStore?: CanvasStore;
 }
 
-/** Create (omit canvasId) or update (with canvasId) a markdown/code canvas. */
-export interface WriteCanvasArgs {
-    canvasId?: string;
+/** Create (omit artifactId) or update (with artifactId) an artifact. */
+export interface WriteArtifactArgs {
+    artifactId?: string;
     title?: string;
     content?: string;
     edits?: CanvasEdit[];
-    type?: CanvasType;
+    kind?: ArtifactKind;
     language?: string;
     purpose?: string;
     expectedRevision?: number;
+}
+
+export interface ReadArtifactArgs {
+    artifactId: string;
 }
 
 export interface ReadCanvasArgs {
     canvasId: string;
 }
 
+const ARTIFACT_KINDS: readonly ArtifactKind[] = ['markdown', 'code', 'svg', 'excalidraw'];
+
+/** Stored canvas type and language for an artifact kind. */
+function storageFor(kind: ArtifactKind, language: string | undefined): { type: 'markdown' | 'code' | 'excalidraw'; language?: string } {
+    if (kind === 'svg') return { type: 'code', language: 'svg' };
+    if (kind === 'code') return { type: 'code', ...(language ? { language } : {}) };
+    return { type: kind };
+}
+
+/** Inline embed marker for kinds that render a preview in the transcript. */
+function embedFor(record: CanvasRecord): { embed?: string } {
+    return record.type === 'excalidraw' ? { embed: `canvas://${record.id}` } : {};
+}
+
 export function createCanvasTools(deps: CanvasToolsDeps): {
     write: Tool<unknown>;
     read: Tool<unknown>;
+    readCanvas: Tool<unknown>;
 } {
     const store = deps.canvasStore ?? new CanvasStore(deps.dataDir);
 
@@ -44,26 +70,25 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
     };
 
     // ------------------------------------------------------------------
-    // write_canvas — create or update a markdown/code canvas
+    // write_artifact — create or update a static artifact
     // ------------------------------------------------------------------
-    const write = defineTool<WriteCanvasArgs>('write_canvas', {
+    const write = defineTool<WriteArtifactArgs>('write_artifact', {
         description:
-            'Create or update a canvas — a live document beside the chat the user iterates on. '
-            + 'Markdown renders Mermaid blocks as diagrams and ```svg fenced blocks as inline visual images. '
-            + 'Omit canvasId to create (needs title + content; set type "code" + language for code). '
-            + 'Use type "code" + language "svg" to create a dedicated SVG canvas that renders as a visual '
-            + 'image with Source/Rendered toggle, zoom, pan, and export. '
-            + 'For an Excalidraw diagram, set type "excalidraw" and pass '
-            + 'the scene JSON ({ elements, appState }) as content — the result carries an `embed` reference '
-            + '(canvas://<id>); put that marker in your chat reply to render the diagram inline (it also shows in '
-            + 'the panel). Updates must pass the full scene as content (edits are rejected for excalidraw). To update, pass '
-            + 'canvasId + expectedRevision and either edits (exact-match, one per match) or content (full rewrite). '
-            + 'On a revision conflict the user edited it — read_canvas and retry. Keep chat replies short; '
-            + 'reference the canvas, don\'t repeat it.',
+            'Create or update an artifact: a static document beside the chat that the user reviews and iterates on '
+            + '(plan, report, notes, code, diagram, SVG image). Artifacts run no code; for a dashboard, widget or '
+            + 'anything interactive use extension_canvas, and for Kusto results use kusto_query. '
+            + 'kind "markdown" (default) renders Mermaid blocks as diagrams and ```svg fenced blocks as inline images. '
+            + 'kind "code" needs a language (e.g. "typescript"). kind "svg" is a standalone vector image with '
+            + 'Source/Rendered toggle, zoom, pan and export. kind "excalidraw" takes the scene JSON '
+            + '({ elements, appState }) as content and returns an `embed` reference (canvas://<id>); put that marker '
+            + 'in your chat reply to render the drawing inline; excalidraw updates must pass the full scene as content. '
+            + 'Omit artifactId to create (needs title + content). To update, pass artifactId + expectedRevision and '
+            + 'either edits (exact-match, one per match) or content (full rewrite). On a revision conflict the user '
+            + 'edited it: read_artifact and retry. Keep chat replies short; reference the artifact, don\'t repeat it.',
         parameters: {
             type: 'object',
             properties: {
-                canvasId: { type: 'string', description: 'Existing canvas to update. Omit to create.' },
+                artifactId: { type: 'string', description: 'Existing artifact to update. Omit to create.' },
                 title: { type: 'string', description: 'Title (required on create; optional rename on update).' },
                 content: { type: 'string', description: 'Full body. Required on create; on update use for a full rewrite.' },
                 edits: {
@@ -78,38 +103,43 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
                         required: ['oldText', 'newText'],
                     },
                 },
-                type: { type: 'string', enum: ['markdown', 'code', 'excalidraw'], description: 'Create only. Default "markdown". Use "excalidraw" for a diagram whose content is the scene JSON.' },
-                language: { type: 'string', description: 'Create only, for type "code" (e.g. "typescript"). Use "svg" to create an SVG canvas that renders as a visual image with zoom/pan/export chrome.' },
+                kind: { type: 'string', enum: [...ARTIFACT_KINDS], description: 'Create only. Default "markdown".' },
+                language: { type: 'string', description: 'Create only, for kind "code" (e.g. "typescript").' },
                 purpose: {
                     type: 'string',
-                    description: 'Optional semantic role for this canvas, e.g. "plan", "goal", "notes". Helps the system understand the intended use of the canvas.',
+                    description: 'Optional semantic role for this artifact, e.g. "plan", "goal", "notes". Helps the system understand the intended use of the artifact.',
                 },
                 expectedRevision: { type: 'number', description: 'Update only: the revision you last saw.' },
             },
             required: [],
         },
         handler: async (args) => {
-            const a = args ?? ({} as WriteCanvasArgs);
+            const a = args ?? ({} as WriteArtifactArgs);
 
             // Update path
-            if (a.canvasId) {
+            if (a.artifactId) {
                 if (a.content === undefined && (!a.edits || a.edits.length === 0) && a.title === undefined) {
                     return { success: false, error: 'To update, provide edits, content, or title' };
                 }
 
-                // Excalidraw canvases store a JSON scene — text edits are not
-                // meaningful, so reject them and normalize full-content rewrites.
                 let content = a.content;
-                const existing = store.getCanvas(deps.workspaceId, a.canvasId);
+                const existing = store.getCanvas(deps.workspaceId, a.artifactId);
                 if (!existing) {
-                    return { success: false, error: `Canvas not found: ${a.canvasId}` };
+                    return { success: false, error: `Artifact not found: ${a.artifactId}` };
                 }
-                if (existing.type === 'copilot-extension') return { success: false, error: 'Use extension_canvas or manage_canvas for runtime records' };
+                if (!isArtifactCanvasType(existing.type)) {
+                    return {
+                        success: false,
+                        error: `${a.artifactId} is a canvas, not an artifact. Use kusto_query for Kusto results and extension_canvas or manage_canvas for extension canvases.`,
+                    };
+                }
+                // Excalidraw artifacts store a JSON scene — text edits are not
+                // meaningful, so reject them and normalize full-content rewrites.
                 if (existing.type === 'excalidraw') {
                     if (a.edits && a.edits.length > 0) {
                         return {
                             success: false,
-                            error: 'Excalidraw canvases do not support targeted edits — pass the full scene JSON as content (a full rewrite).',
+                            error: 'Excalidraw artifacts do not support targeted edits — pass the full scene JSON as content (a full rewrite).',
                         };
                     }
                     if (a.content !== undefined) {
@@ -122,7 +152,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
                 }
 
                 try {
-                    const result = store.updateCanvas(deps.workspaceId, a.canvasId, {
+                    const result = store.updateCanvas(deps.workspaceId, a.artifactId, {
                         edits: a.edits,
                         content,
                         expectedRevision: a.expectedRevision,
@@ -131,13 +161,13 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
                     });
                     if (!result.ok) {
                         if (result.reason === 'not-found') {
-                            return { success: false, error: `Canvas not found: ${a.canvasId}` };
+                            return { success: false, error: `Artifact not found: ${a.artifactId}` };
                         }
                         if (result.reason === 'revision-conflict') {
                             return {
                                 success: false,
-                                error: `Revision conflict — the canvas is now at revision ${result.currentRevision} `
-                                    + '(the user likely edited it). Call read_canvas and re-apply your change.',
+                                error: `Revision conflict — the artifact is now at revision ${result.currentRevision} `
+                                    + '(the user likely edited it). Call read_artifact and re-apply your change.',
                                 currentRevision: result.currentRevision,
                             };
                         }
@@ -146,9 +176,9 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
                     emitUpdate(result.canvas);
                     return {
                         success: true,
-                        canvasId: result.canvas.id,
+                        artifactId: result.canvas.id,
                         revision: result.canvas.revision,
-                        ...(result.canvas.type === 'excalidraw' ? { embed: `canvas://${result.canvas.id}` } : {}),
+                        ...embedFor(result.canvas),
                     };
                 } catch (err) {
                     return { success: false, error: err instanceof Error ? err.message : String(err) };
@@ -157,18 +187,19 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
 
             // Create path
             if (!a.title || typeof a.title !== 'string') {
-                return { success: false, error: 'title is required to create a canvas' };
+                return { success: false, error: 'title is required to create an artifact' };
             }
             if (typeof a.content !== 'string') {
-                return { success: false, error: 'content is required to create a canvas' };
+                return { success: false, error: 'content is required to create an artifact' };
             }
-            if (a.type !== undefined && a.type !== 'markdown' && a.type !== 'code' && a.type !== 'excalidraw') {
-                return { success: false, error: 'type must be "markdown", "code", or "excalidraw"' };
+            if (a.kind !== undefined && !ARTIFACT_KINDS.includes(a.kind)) {
+                return { success: false, error: `kind must be one of: ${ARTIFACT_KINDS.join(', ')}` };
             }
+            const kind = a.kind ?? 'markdown';
 
-            // Excalidraw canvases persist a validated, normalized scene JSON.
+            // Excalidraw artifacts persist a validated, normalized scene JSON.
             let createContent = a.content;
-            if (a.type === 'excalidraw') {
+            if (kind === 'excalidraw') {
                 const normalised = normaliseExcalidrawScene(a.content);
                 if (!normalised.ok) {
                     return { success: false, error: normalised.error };
@@ -177,18 +208,26 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
             }
 
             try {
-                const canvas = store.createCanvas({
+                const artifact = store.createCanvas({
                     workspaceId: deps.workspaceId,
                     title: a.title.trim(),
                     content: createContent,
-                    type: a.type,
-                    language: a.language,
+                    ...storageFor(kind, a.language),
                     purpose: a.purpose,
                     processId: deps.processId,
                     editor: 'ai',
                 });
-                emitUpdate(canvas);
-                return { success: true, canvasId: canvas.id, title: canvas.title, type: canvas.type, ...(canvas.language ? { language: canvas.language } : {}), ...(canvas.type === 'excalidraw' ? { embed: `canvas://${canvas.id}` } : {}), revision: canvas.revision, created: true };
+                emitUpdate(artifact);
+                return {
+                    success: true,
+                    artifactId: artifact.id,
+                    title: artifact.title,
+                    kind: artifactKindOf(artifact),
+                    ...(artifact.language && artifact.language !== 'svg' ? { language: artifact.language } : {}),
+                    ...embedFor(artifact),
+                    revision: artifact.revision,
+                    created: true,
+                };
             } catch (err) {
                 return { success: false, error: err instanceof Error ? err.message : String(err) };
             }
@@ -196,12 +235,53 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
     });
 
     // ------------------------------------------------------------------
-    // read_canvas — read document content or generated publication metadata
+    // read_artifact — read an artifact's content and revision
     // ------------------------------------------------------------------
-    const read = defineTool<ReadCanvasArgs>('read_canvas', {
+    const read = defineTool<ReadArtifactArgs>('read_artifact', {
         description:
-            'Read canvas content/revision or owner-scoped generated source and asset paths. Use before '
-            + 'editing a canvas you did not just write, and after any revision conflict.',
+            'Read an artifact\'s content and revision. Use before editing an artifact you did not just write, '
+            + 'and after any revision conflict.',
+        parameters: {
+            type: 'object',
+            properties: {
+                artifactId: { type: 'string', description: 'Artifact ID.' },
+            },
+            required: ['artifactId'],
+        },
+        handler: async (args) => {
+            if (!args?.artifactId) {
+                return { success: false, error: 'artifactId is required' };
+            }
+            const artifact = store.getCanvas(deps.workspaceId, args.artifactId);
+            if (!artifact) {
+                return { success: false, error: `Artifact not found: ${args.artifactId}` };
+            }
+            const kind = artifactKindOf(artifact);
+            if (!kind) {
+                return { success: false, error: `${args.artifactId} is a canvas, not an artifact. Use read_canvas.` };
+            }
+            return {
+                success: true,
+                artifactId: artifact.id,
+                title: artifact.title,
+                kind,
+                ...(kind === 'code' && artifact.language ? { language: artifact.language } : {}),
+                revision: artifact.revision,
+                content: artifact.content,
+                ...(kind === 'excalidraw' ? {
+                    note: 'Excalidraw artifact: content is the scene JSON ({ elements, appState }). To change it, write_artifact with the full scene as content — targeted edits are not supported.',
+                } : {}),
+            };
+        },
+    });
+
+    // ------------------------------------------------------------------
+    // read_canvas — read a Canvas record (Kusto state, extension metadata)
+    // ------------------------------------------------------------------
+    const readCanvas = defineTool<ReadCanvasArgs>('read_canvas', {
+        description:
+            'Read a canvas (Kusto query state, or an extension canvas\'s owner-scoped generated source and asset paths). '
+            + 'For static documents, code, SVG and diagrams use read_artifact.',
         parameters: {
             type: 'object',
             properties: {
@@ -217,6 +297,9 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
             if (!canvas) {
                 return { success: false, error: `Canvas not found: ${args.canvasId}` };
             }
+            if (isArtifactCanvasType(canvas.type)) {
+                return { success: false, error: `${args.canvasId} is an artifact, not a canvas. Use read_artifact.` };
+            }
             if (canvas.type === 'copilot-extension') {
                 if (!deps.processId || canvas.processId !== deps.processId) return { success: false, error: 'Canvas owner unavailable' };
                 const instance = readCanvasExtensionInstance(canvas);
@@ -231,15 +314,11 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
                 canvasId: canvas.id,
                 title: canvas.title,
                 type: canvas.type,
-                ...(canvas.language ? { language: canvas.language } : {}),
                 revision: canvas.revision,
                 content: canvas.content,
-                ...(canvas.type === 'excalidraw' ? {
-                    note: 'Excalidraw canvas: content is the scene JSON ({ elements, appState }). To change it, write_canvas with the full scene as content — targeted edits are not supported.',
-                } : {}),
             };
         },
     });
 
-    return { write: write as Tool<unknown>, read: read as Tool<unknown> };
+    return { write: write as Tool<unknown>, read: read as Tool<unknown>, readCanvas: readCanvas as Tool<unknown> };
 }

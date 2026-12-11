@@ -866,10 +866,11 @@ describe('scanTurnsForCreatedFiles', () => {
 // scanTurnsForPlanCanvas
 // ============================================================================
 
-/** Build an assistant turn with one write_canvas tool-complete entry. */
+/** Build an assistant turn with one plan-writer tool-complete entry (legacy `write_canvas` by default). */
 function makeCanvasTurn(
     args: Record<string, unknown>,
     result: unknown,
+    toolName = 'write_canvas',
 ): ClientConversationTurn {
     return {
         role: 'assistant',
@@ -879,7 +880,7 @@ function makeCanvasTurn(
             timestamp: '',
             toolCall: {
                 id: 'tc-canvas',
-                toolName: 'write_canvas',
+                toolName,
                 args,
                 result: typeof result === 'string' ? result : JSON.stringify(result),
                 status: 'completed' as const,
@@ -912,6 +913,26 @@ describe('scanTurnsForPlanCanvas', () => {
             canvasId: 'auth-migration-plan-abc123',
             title: 'Auth migration plan',
         });
+    });
+
+    it('detects a plan written with write_artifact from its artifactId', () => {
+        const turns = [
+            makeCanvasTurn(
+                { title: 'Rollout plan', content: '# Plan', purpose: 'plan' },
+                { success: true, artifactId: 'rollout-plan-abc123', kind: 'markdown', created: true },
+                'write_artifact',
+            ),
+        ];
+        expect(scanTurnsForPlanCanvas(turns)).toEqual({ canvasId: 'rollout-plan-abc123', title: 'Rollout plan' });
+        expect(scanTurnsForPlanCanvas([
+            makeCanvasTurn({ title: 'P', purpose: 'plan' }, '{"success":true,"artifactId":"p-1"', 'write_artifact'),
+        ])).toEqual({ canvasId: 'p-1', title: 'P' });
+    });
+
+    it('ignores other tools that carry purpose "plan"', () => {
+        expect(scanTurnsForPlanCanvas([
+            makeCanvasTurn({ title: 'P', purpose: 'plan' }, { success: true, canvasId: 'p-1' }, 'read_artifact'),
+        ])).toBeNull();
     });
 
     it('falls back to the canvasId as title when title is absent', () => {
