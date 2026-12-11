@@ -213,6 +213,15 @@ export const CONFIG_SPEC = {
         askUser: {
             enabled: bool({ default: true, runtime: 'live' }),
         },
+        /** Retry a chat turn that failed on a provider usage limit once the limit resets. */
+        usageLimitAutoRetry: bool({
+            default: true, runtime: 'live',
+            ui: {
+                tab: 'chat', group: 'aiModes', order: 47, label: 'Auto-retry after usage limits',
+                hint: 'When a chat turn fails because the provider hit its usage limit, retry it on the same provider once the limit resets. Uses Cron & Wakeups.',
+                testId: 'toggle-usage-limit-auto-retry',
+            },
+        }),
         /**
          * Admin-configured global system prompt injected into user-facing agent
          * sessions across all providers. Empty/unset means no global prompt.
