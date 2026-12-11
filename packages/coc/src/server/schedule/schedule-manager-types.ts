@@ -4,13 +4,14 @@
  * them without depending on the manager itself.
  */
 
+import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
 import type { TargetType, ChatMode, ChatProvider } from '../tasks/task-types';
 
 export type ScheduleStatus = 'active' | 'paused' | 'stopped';
 export type ScheduleOnFailure = 'notify' | 'stop';
 
 /** How a run was started. */
-export type ScheduleRunTrigger = 'cron' | 'api' | 'manual';
+export type ScheduleRunTrigger = 'cron' | 'api' | 'event' | 'manual';
 
 /**
  * The API trigger: a per-schedule bearer token that may POST to the fire
@@ -23,7 +24,7 @@ export interface ScheduleApiTrigger {
 
 /**
  * A saved prompt (or script) and the triggers that start it. A schedule with
- * neither `cron` nor `api` runs only when started by hand.
+ * no `cron`, `api` or `events` runs only when started by hand.
  */
 export interface ScheduleEntry {
     id: string;
@@ -33,6 +34,8 @@ export interface ScheduleEntry {
     cron?: string;
     /** API trigger. Absent when the schedule cannot be fired over HTTP. */
     api?: ScheduleApiTrigger;
+    /** Repo-event triggers (GitHub PRs, issues, releases, workflow runs). Absent when none. */
+    events?: RepoEventTrigger[];
     params: Record<string, string>;
     onFailure: ScheduleOnFailure;
     status: ScheduleStatus;
