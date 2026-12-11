@@ -31,7 +31,7 @@ function makeTmpDir(): string {
 function writeSharedSchedule(workspaceRoot: string, cron: string): void {
     const dir = path.join(workspaceRoot, '.github', 'schedules');
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'daily.yaml'), `name: Daily\ncron: "${cron}"\ntarget: daily.md\n`, 'utf-8');
+    fs.writeFileSync(path.join(dir, 'daily.yaml'), `name: Daily\non:\n  schedule: "${cron}"\ntarget: daily.md\n`, 'utf-8');
 }
 
 describe('repo schedule runtime scope isolation', () => {

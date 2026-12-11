@@ -489,13 +489,50 @@
 }
 
 /* ── Sub-tabs (within a top-level tab, e.g. Settings) ─────── */
+/* The wrap carries the strip's underline and margin so the ‹ / › scroll
+   buttons (shown only when tabs overflow on that side) can sit on top of the
+   strip's edges. See AdminSubtabRow.tsx. */
+.admin-redesign .ar-subtab-wrap {
+  position: relative;
+  border-bottom: 1px solid var(--ar-border);
+  margin: 0 0 24px;
+}
 .admin-redesign .ar-subtab-row {
   display: flex;
   gap: 4px;
-  border-bottom: 1px solid var(--ar-border);
-  margin: 0 0 24px;
   overflow-x: auto;
   scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.admin-redesign .ar-subtab-scroll {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  color: var(--ar-text-mute);
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.admin-redesign .ar-subtab-scroll:hover {
+  color: var(--ar-text);
+}
+.admin-redesign .ar-subtab-scroll--left {
+  left: 0;
+  background: linear-gradient(to right, var(--ar-bg) 60%, transparent);
+  justify-content: flex-start;
+}
+.admin-redesign .ar-subtab-scroll--right {
+  right: 0;
+  background: linear-gradient(to left, var(--ar-bg) 60%, transparent);
+  justify-content: flex-end;
 }
 .admin-redesign .ar-subtab-row::-webkit-scrollbar {
   display: none;
