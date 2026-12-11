@@ -289,7 +289,7 @@ describe('UnifiedRightPanel', () => {
         delete (window as { cocDesktop?: unknown }).cocDesktop;
     });
 
-    describe('grouped resource tab shell', () => {
+    describe('fixed-section resource tab shell', () => {
         afterEach(() => {
             _resetRuntimeConfig();
             delete (window as { __DASHBOARD_CONFIG__?: unknown }).__DASHBOARD_CONFIG__;
@@ -331,10 +331,9 @@ describe('UnifiedRightPanel', () => {
             const tabIds = () => screen.getAllByRole('tab').map(node => node.getAttribute('data-tab-id'));
             const renderedIds = tabIds();
             expect(screen.getAllByRole('tab').filter(node => node.getAttribute('data-kind') === 'file')).toHaveLength(2);
-            expect(screen.getAllByRole('tab').filter(node => node.querySelector('[data-icon="canvas-palette"]'))).toHaveLength(3);
+            expect(screen.getAllByRole('tab').filter(node => node.querySelector('[data-icon="canvas-palette"]'))).toHaveLength(5);
             expect(screen.queryByTestId('unified-panel-category-canvas')).toBeNull();
-            expect(screen.getByRole('button', { name: 'Canvas, 5 tabs' })).toBeTruthy();
-            expect(screen.getByTestId('unified-panel-group-overflow-canvas')).toHaveTextContent('+2');
+            expect(document.querySelector('[data-testid^="unified-panel-group"]')).toBeNull();
 
             for (const enabled of [false, true]) {
                 act(() => { applyRuntimeConfigPatch({ panelTabCategoriesEnabled: enabled, panelTabGroupsEnabled: enabled } as Record<string, unknown>); });
@@ -349,63 +348,43 @@ describe('UnifiedRightPanel', () => {
             expect(readUnifiedPanelState('ws-2')).toBe(otherScope);
         });
 
-        it('renders grouped tabs and replaces the active canvas header count chip with group overflow', async () => {
+        it('renders Canvas tabs ahead of Notes and files, showing every tab with no group chrome', async () => {
             const state = seedCanvasBurst();
             const activeId = state.activeByScope['chat-a'];
             renderPanel({ chatId: 'chat-a' });
 
-            expect(screen.getByRole('button', { name: 'Tools, 1 tabs' })).toHaveAttribute('aria-expanded', 'true');
-            expect(screen.getByRole('button', { name: 'Files, 1 tabs' })).toHaveAttribute('aria-expanded', 'true');
-            expect(screen.getByRole('button', { name: 'Canvas, 5 tabs' })).toHaveAttribute('aria-expanded', 'true');
-            expect(screen.getByTestId('unified-panel-group-overflow-canvas')).toHaveTextContent('+2');
+            const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-strip-section]'))
+                .map(node => [node.dataset.stripSection, node.querySelectorAll('[role="tab"]').length]);
+            expect(sections).toEqual([['canvas', 5], ['other', 2]]);
+            expect(screen.getAllByTestId('unified-panel-section-divider')).toHaveLength(1);
+            expect(document.querySelector('[data-testid^="unified-panel-group"]')).toBeNull();
             expect(screen.queryByTestId('unified-panel-canvas-stack')).toBeNull();
             expect(screen.getByTestId(`unified-panel-tab-${activeId}`)).toHaveAttribute('aria-selected', 'true');
             await waitFor(() => expect(screen.getByTestId(`unified-panel-view-${activeId}`)).toBeTruthy());
             expect(readUnifiedPanelState(WS)).toBe(state);
         });
 
-        it('persists folds across chat switches and remounts while keeping panel workspaces isolated', async () => {
-            function seedFiles(workspaceId: string) {
-                let state = EMPTY_UNIFIED_PANEL;
-                for (const chatId of ['chat-a', 'chat-b']) {
-                    for (const resourceId of ['src/first.ts', 'src/second.ts']) {
-                        state = openTab(state, {
-                            kind: 'file', ownerWorkspaceId: workspaceId, chatId, resourceId, label: resourceId,
-                        });
-                    }
-                }
-                writeUnifiedPanelState(workspaceId, state);
-                return state;
+        it('drops the retired tab group fold and order entry and shows every tab', async () => {
+            let state = EMPTY_UNIFIED_PANEL;
+            for (const resourceId of ['src/first.ts', 'src/second.ts']) {
+                state = openTab(state, { kind: 'file', ownerWorkspaceId: WS, chatId: 'chat-a', resourceId, label: resourceId });
             }
-            const firstState = seedFiles(WS);
-            const otherState = seedFiles('other-workspace');
-            const { rerender, unmount } = renderPanel({ chatId: 'chat-a' });
-            fireEvent.click(screen.getByRole('button', { name: 'Files, 2 tabs' }));
-            expect(screen.getByRole('button', { name: 'Files, 2 tabs' })).toHaveAttribute('aria-expanded', 'false');
-            expect(screen.getAllByRole('tab')).toHaveLength(1);
-            expect(screen.getByTestId(`unified-panel-tab-${firstState.activeByScope['chat-a']}`)).toHaveAttribute('aria-selected', 'true');
-
-            rerender(<UnifiedRightPanel workspaceId={WS} chatId="chat-b" dock={dockStub()} />);
-            expect(screen.getByRole('button', { name: 'Files, 2 tabs' })).toHaveAttribute('aria-expanded', 'false');
-            expect(screen.getAllByRole('tab')).toHaveLength(1);
-            expect(screen.getByTestId(`unified-panel-tab-${firstState.activeByScope['chat-b']}`)).toHaveAttribute('aria-selected', 'true');
-
-            rerender(<UnifiedRightPanel workspaceId="other-workspace" chatId="chat-b"
-                dock={dockStub({ target: 'other-workspace' })} />);
-            expect(screen.getByRole('button', { name: 'Files, 2 tabs' })).toHaveAttribute('aria-expanded', 'true');
-            expect(screen.getAllByRole('tab')).toHaveLength(2);
-            expect(readUnifiedPanelState('other-workspace')).toBe(otherState);
-            unmount();
+            writeUnifiedPanelState(WS, state);
+            const groupsKey = `unified-right-panel:${WS}:groups`;
+            localStorage.setItem(groupsKey, JSON.stringify({ folded: ['files'], order: ['web', 'files'] }));
+            localStorage.setItem('unified-right-panel:other-workspace:groups', '["files"]');
             renderPanel({ chatId: 'chat-a' });
-            expect(screen.getByRole('button', { name: 'Files, 2 tabs' })).toHaveAttribute('aria-expanded', 'false');
-            expect(screen.getAllByRole('tab')).toHaveLength(1);
-            await waitFor(() => expect(readUnifiedPanelState(WS)).toBe(firstState));
+            expect(screen.getAllByRole('tab')).toHaveLength(2);
+            await waitFor(() => expect(localStorage.getItem(groupsKey)).toBeNull());
+            // Only the mounted panel scope is touched.
+            expect(localStorage.getItem('unified-right-panel:other-workspace:groups')).toBe('["files"]');
+            expect(readUnifiedPanelState(WS)).toBe(state);
         });
 
         it.each(['Alt+ArrowRight', 'Move right menu'] as const)(
-            'restores focus to group overflow when %s moves a nonactive tab beyond the cap',
+            'keeps focus on a tab that %s moves, with every tab still shown',
             async gesture => {
-                    let state = EMPTY_UNIFIED_PANEL;
+                let state = EMPTY_UNIFIED_PANEL;
                 for (let index = 1; index <= 5; index++) {
                     state = openTab(state, {
                         kind: 'file', ownerWorkspaceId: WS, chatId: 'chat-a',
@@ -417,7 +396,6 @@ describe('UnifiedRightPanel', () => {
                 renderPanel({ chatId: 'chat-a' });
                 const origin = screen.getByTestId(`unified-panel-tab-${files[1].id}`);
                 origin.focus();
-                expect(document.activeElement).toBe(origin);
                 if (gesture === 'Alt+ArrowRight') {
                     fireEvent.keyDown(origin, { key: 'ArrowRight', altKey: true });
                 } else {
@@ -426,13 +404,14 @@ describe('UnifiedRightPanel', () => {
                 }
 
                 await waitFor(() => {
-                    expect(screen.queryByTestId(`unified-panel-tab-${files[1].id}`)).toBeNull();
-                    expect(document.activeElement).toBe(screen.getByTestId('unified-panel-group-overflow-files'));
+                    expect(document.activeElement).toBe(screen.getByTestId(`unified-panel-tab-${files[1].id}`));
                 });
                 expect(readUnifiedPanelState(WS).orderByScope?.['chat-a']).toEqual([
                     files[0].id, files[2].id, files[1].id, files[3].id, files[4].id,
                 ]);
-                expect(screen.getByTestId(`unified-panel-tab-${files[4].id}`)).toHaveAttribute('aria-selected', 'true');
+                expect(screen.getAllByRole('tab').map(node => node.getAttribute('data-tab-id'))).toEqual([
+                    files[0].id, files[2].id, files[1].id, files[3].id, files[4].id,
+                ]);
             },
         );
     });
@@ -1501,13 +1480,14 @@ describe('UnifiedRightPanel', () => {
         });
         writeUnifiedPanelState(WS, state);
         const { rerender } = renderPanel({ chatId: null });
-        expect(screen.getAllByRole('tab').map(tab => tab.getAttribute('data-kind'))).toEqual(['file', 'browser']);
+        // One section: tabs keep the order they were opened in.
+        expect(screen.getAllByRole('tab').map(tab => tab.getAttribute('data-kind'))).toEqual(['browser', 'file']);
         expect(await screen.findByTestId('mock-monaco')).toBeTruthy();
 
         inheritDraftPanelTabs(WS, 'chat-1');
         rerender(<UnifiedRightPanel workspaceId={WS} chatId="chat-1" dock={dockStub()} />);
 
-        expect(screen.getAllByRole('tab').map(tab => tab.getAttribute('data-kind'))).toEqual(['file', 'browser']);
+        expect(screen.getAllByRole('tab').map(tab => tab.getAttribute('data-kind'))).toEqual(['browser', 'file']);
         expect(await screen.findByTestId('mock-monaco')).toBeTruthy();
     });
 

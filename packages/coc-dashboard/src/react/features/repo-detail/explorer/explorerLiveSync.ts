@@ -5,8 +5,8 @@
  * mounted Explorer for that workspace and closed with the last one. The socket
  * sends `watch-explorer`; the server answers `explorer-watch-status` (whether
  * its native watcher is running) and then pushes `explorer-changed` events
- * naming the directories whose listings changed. A watching socket receives
- * nothing else from the server.
+ * naming the directories whose listings changed, plus that workspace's
+ * `git-changed` events. A watching socket receives nothing else from the server.
  *
  * Listeners see `{ kind: 'status', live }` whenever liveness changes — a closed
  * socket is `live: false` — and must then fall back to polling. The socket
@@ -21,7 +21,9 @@ import { resolveCloneRoute } from '../../../repos/cloneRegistry';
 
 export type ExplorerLiveEvent =
     | { kind: 'status'; live: boolean }
-    | { kind: 'changed'; dirs: string[]; rescan: boolean };
+    | { kind: 'changed'; dirs: string[]; rescan: boolean }
+    /** A Git operation ran in the workspace (commit, stage, checkout…): file contents may be unchanged. */
+    | { kind: 'git' };
 
 export type ExplorerLiveListener = (event: ExplorerLiveEvent) => void;
 
@@ -104,6 +106,8 @@ class Channel {
                 if (live) this.everLive = true;
                 this.setLive(live);
                 if (missedChanges) this.emit({ kind: 'changed', dirs: [], rescan: true });
+            } else if (message.type === 'git-changed') {
+                this.emit({ kind: 'git' });
             } else if (message.type === 'explorer-changed') {
                 const dirs = Array.isArray(message.dirs) ? message.dirs.filter((d): d is string => typeof d === 'string') : [];
                 this.emit({ kind: 'changed', dirs, rescan: message.rescan === true });

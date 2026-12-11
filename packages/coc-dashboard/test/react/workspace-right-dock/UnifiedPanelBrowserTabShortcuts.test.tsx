@@ -193,17 +193,17 @@ describe('browser tab shortcuts', () => {
         const c = openBrowser('c.test');
         act(() => { applyRuntimeConfigPatch({ browserTabShortcutsEnabled: true }); });
         expect(native.setTabShortcuts).toHaveBeenLastCalledWith(true);
-        // Notes is a web tab in Tools, so it is numbered ahead of the Web group.
+        // Notes is a web tab in the same section as the pages, numbered in strip order.
         const notesId = `browser|@workspace|${WS}|coc-notes`;
-        expect(screen.getByTestId(`unified-panel-tab-${notesId}`).getAttribute('aria-keyshortcuts')).toBe('Control+1');
-        expect(screen.getByTestId(`unified-panel-tab-${a.id}`).getAttribute('aria-keyshortcuts')).toBe('Control+2');
+        expect(screen.getByTestId(`unified-panel-tab-${a.id}`).getAttribute('aria-keyshortcuts')).toBe('Control+1');
+        expect(screen.getByTestId(`unified-panel-tab-${notesId}`).getAttribute('aria-keyshortcuts')).toBe('Control+2');
         expect(screen.getByTestId(`unified-panel-tab-${c.id}`).getAttribute('aria-keyshortcuts')).toBe('Control+4');
 
         focusChrome();
-        expect(digit(1).defaultPrevented).toBe(true);
+        expect(digit(2).defaultPrevented).toBe(true);
         expect(activeId()).toBe(notesId);
         expect(document.activeElement).toBe(screen.getByTestId(`unified-panel-tab-${notesId}`));
-        expect(digit(2).defaultPrevented).toBe(true);
+        expect(digit(1).defaultPrevented).toBe(true);
         expect(activeId()).toBe(a.id);
         expect(digit(3).defaultPrevented).toBe(true);
         expect(activeId()).toBe(b.id);

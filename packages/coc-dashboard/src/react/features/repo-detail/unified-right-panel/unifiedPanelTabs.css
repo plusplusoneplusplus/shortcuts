@@ -6,6 +6,7 @@
     --panel-tab-text: #616161;
     --panel-tab-active-text: #1f1f1f;
     --panel-tab-divider: #b6bac2;
+    --panel-section-divider: #80858e;
     background: var(--panel-tab-strip);
 }
 
@@ -16,6 +17,7 @@
     --panel-tab-text: #b8b8b8;
     --panel-tab-active-text: #fff;
     --panel-tab-divider: #55555b;
+    --panel-section-divider: #8a8a92;
 }
 
 .unified-panel-tab-list {
@@ -80,91 +82,19 @@
     background: var(--panel-tab-divider);
 }
 
-.unified-panel-tab-group {
-    position: relative;
-    margin-right: 8px;
-    --panel-group-color: #925b17;
-    --panel-group-label: #f6c98e;
+/* Marks where a strip section (Automation, Git, Canvas, everything else) starts.
+   It replaces the last tab's own separator, so the break reads as one line. */
+.unified-panel-section-divider {
+    align-self: center;
+    flex-shrink: 0;
+    width: 1px;
+    height: 22px;
+    margin: 0 6px;
+    background: var(--panel-section-divider);
 }
 
-.unified-panel-tab-group[data-strip-group='files'] {
-    --panel-group-color: #3566b0;
-    --panel-group-label: #a8c7fa;
-}
-
-.unified-panel-tab-group[data-strip-group='web'] {
-    --panel-group-color: #347548;
-    --panel-group-label: #a8dab5;
-}
-
-.unified-panel-tab-group[data-strip-group='canvas'] {
-    --panel-group-color: #8257aa;
-    --panel-group-label: #d7aefb;
-}
-
-.dark .unified-panel-tab-group {
-    --panel-group-color: var(--panel-group-label);
-}
-
-.unified-panel-tab-group::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 8px;
-    right: 0;
-    height: 2px;
-    border-radius: 2px;
-    background: var(--panel-group-color);
-    pointer-events: none;
-    z-index: 3;
-}
-
-.unified-panel-group-label {
-    background: var(--panel-group-label);
-    color: #202124;
-    white-space: nowrap;
-    font-weight: 600;
-}
-
-.unified-panel-group-label:hover {
-    filter: brightness(0.94);
-}
-
-.unified-panel-group-count {
-    font-size: 10px;
-    opacity: 0.7;
-}
-
-.unified-panel-group-label[aria-expanded='false'] {
-    border-radius: 12px;
-}
-
-.unified-panel-group-overflow {
-    color: var(--panel-tab-text);
-}
-
-.unified-panel-group-overflow:hover {
-    background: var(--panel-tab-hover);
-    color: var(--panel-tab-active-text);
-}
-
-.unified-panel-group-menu {
-    position: relative;
-    color: var(--panel-group-color);
-    border: 1px solid var(--panel-group-label);
-}
-
-/* A touch-sized hit area around the small chevron. */
-.unified-panel-group-menu::before {
-    content: '';
-    position: absolute;
-    inset: -6px -4px;
-}
-
-.unified-panel-group-menu:hover,
-.unified-panel-group-menu[aria-expanded='true'] {
-    background: var(--panel-group-label);
-    color: #202124;
+.unified-panel-tab-section > .unified-panel-tab:last-child > .unified-panel-tab-separator {
+    visibility: hidden;
 }
 
 .unified-panel-open-menu {
@@ -177,8 +107,7 @@
         outline-offset: -2px;
     }
 
-    .unified-panel-group-label,
-    .unified-panel-group-menu {
-        outline: 1px solid ButtonText;
+    .unified-panel-section-divider {
+        background: ButtonText;
     }
 }

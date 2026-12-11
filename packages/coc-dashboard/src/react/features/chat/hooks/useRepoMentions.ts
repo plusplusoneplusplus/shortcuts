@@ -13,7 +13,8 @@
 
 import { useState, useCallback, useRef } from 'react';
 import { getRepoMentionContext } from '../slash-command-parser';
-import { filterRepoMembers, type RepoMentionEntry } from '../RepoMentionMenu';
+import { filterRepoMembers, repoMentionText, type RepoMentionEntry } from '../RepoMentionMenu';
+import { recordRepoMentionPick } from './repoMentionRecents';
 import type { RichTextInputHandle } from '../../../shared/RichTextInput';
 
 export interface UseRepoMentionsResult {
@@ -141,9 +142,13 @@ export function useRepoMentions(
             ref.current.setValue(newText, before.length + 1 + mention.length + 1);
         }
 
+        // Remember remote picks so the picker lists them first next time.
+        const picked = members?.find(m => m.remoteServer && repoMentionText(m) === mention);
+        if (picked) recordRepoMentionPick(picked.workspaceId);
+
         setOpen(false);
         setMenuFilter('');
-    }, []);
+    }, [members]);
 
     return {
         menuVisible,
