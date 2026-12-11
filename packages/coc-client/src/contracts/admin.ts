@@ -113,7 +113,6 @@ export interface AdminResolvedConfig {
     commitChatLens?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill';
     autoAgentProviderRouting?: boolean;
-    ralphMultiAgentGrill?: boolean;
     nativeCliSessions?: boolean;
     teamsBridgeObservability?: boolean;
     teamsAiAnswerRelay?: boolean;
@@ -214,7 +213,6 @@ export interface AdminConfigUpdate {
   'features.diffContentSearch'?: boolean;
   'features.diffEngineToggle'?: boolean;
   'features.chatPad'?: boolean;
-  'features.ralphMultiAgentGrill'?: boolean;
   'features.commitChatLens'?: boolean;
   'features.commitChatLensDormantMode'?: 'ghost' | 'pill';
   'features.autoAgentProviderRouting'?: boolean;
@@ -281,7 +279,6 @@ export interface RuntimeDashboardConfig {
     freehandEnabled: boolean;
     defaultProvider: AdminDefaultProvider;
     autoAgentProviderRoutingEnabled: boolean;
-    ralphMultiAgentGrillEnabled: boolean;
     workItemsHierarchyEnabled: boolean;
     workItemsSyncEnabled: boolean;
     workItemsAiAuthoringEnabled: boolean;

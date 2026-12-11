@@ -1028,7 +1028,6 @@ describe('feature toggle settings-tab placement', () => {
     const EXPECTED_TABS: Record<string, FeatureSettingTab> = {
         // AI & Execution
         'ralph.enabled': 'ai',
-        'features.ralphMultiAgentGrill': 'ai',
         'dangerousCommandGuard.enabled': 'ai',
         'effortLevels.enabled': 'ai',
         'copilot.transformTransport': 'ai',

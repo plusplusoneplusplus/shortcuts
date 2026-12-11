@@ -11,7 +11,6 @@ import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { PAGE_TURNS } from '@plusplusoneplusplus/forge';
 import type { WarmStatus } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getServerLogger } from '../logging/server-logger';
-import type { RalphGrillPlanningProgress } from '../ralph/grill-planning';
 import { warmStatusBridge, type WarmStatusBridge } from './warm-status-bridge';
 import { backgroundTasksRegistry, type BackgroundTasksRegistry } from './background-tasks-registry';
 import { readActiveProviderSession } from '../processes/active-provider-session';
@@ -180,7 +179,6 @@ export function emitWarmStatus(store: ProcessStore, processId: string, status: W
  *   event: ask-user          → { questionId, question, type, options?, defaultValue?, turnIndex }
  *   event: token-usage       → { turnIndex, tokenUsage, cumulativeTokenUsage?, conversationCostEstimate?, sessionTokenLimit?, sessionCurrentTokens?, sessionSystemTokens?, sessionToolTokens?, sessionConversationTokens? }
  *   event: background-tasks  → { backgroundAgents, backgroundShells, backgroundTotalActive, backgroundWaitingForDrain }
- *   event: ralph-grill-planning → { status, depth, agentCount, agents, message, warnings }
  *   event: canvas-updated    → { canvasId, title, revision, editor }
  *   event: pad-updated       → { rows, note, revision, editor, changedRowIds }
  *   event: warm_status       → { status: 'warming' | 'warm' | 'active' | 'cold' }
@@ -299,7 +297,6 @@ export async function handleProcessStream(
 
     const unsubscribe = store.onProcessOutput(processId, (event) => {
         const eventType = (event as { type: string }).type;
-        const ralphGrillPlanning = (event as { ralphGrillPlanning?: RalphGrillPlanningProgress }).ralphGrillPlanning;
         eventCount++;
         if (event.type === 'provider-session') {
             writeNamedEvent(res, 'provider-session', {
@@ -407,8 +404,6 @@ export async function handleProcessStream(
             writeNamedEvent(res, 'mcp-oauth-required', event.mcpOAuth);
         } else if (event.type === 'mcp-oauth-completed' && event.mcpOAuth) {
             writeNamedEvent(res, 'mcp-oauth-completed', event.mcpOAuth);
-        } else if (eventType === 'ralph-grill-planning' && ralphGrillPlanning) {
-            writeNamedEvent(res, 'ralph-grill-planning', ralphGrillPlanning);
         } else if (eventType === 'canvas-updated') {
             const canvasUpdate = (event as { canvasUpdate?: CanvasUpdatedPayload }).canvasUpdate;
             if (canvasUpdate) {

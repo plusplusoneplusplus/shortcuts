@@ -17,7 +17,7 @@ The workspace's only right panel. Work Items, Pull Requests, files, chat diffs, 
 
 - `unifiedPanelTabsModel.ts` is pure. No-ops keep the state reference. `orderByScope` is id-only.
 - `migrateUnifiedPanelState` writes, so it runs in an effect, never in `getSnapshot`.
-- Strip blocks are Tools, Files, Web, Artifacts and Canvas (`stripGroupForTab`). Group folds and block order are `unified-right-panel:<scope>:groups`, separate from descriptors. `normalizeGroupOrder` drops unknown groups and appends missing ones. Moves stay inside the kind group. A group-pill drag past `GROUP_DRAG_THRESHOLD` moves the block. Shorter presses fold.
+- The strip has fixed sections, in order: Automation, Git, Canvas + Artifact pages, then everything else (`stripSectionForTab`, `unifiedPanelTabSections.ts`). `useUnifiedPanelTabs` returns `tabs` already in that order (`orderStripTabs`); saved order applies within a section. Every tab renders (no cap, fold or overflow menu) and a thin divider starts each non-empty section. Drag, Alt+Arrow and menu moves stay inside the tab's section. `migrateUnifiedPanelState` deletes the retired `unified-right-panel:<scope>:groups` entry.
 - The strip accepts only its own HTML drag session and cancels on Escape, drag end, source close, or scope change.
 - With session-context attachments on, a file-tab drag also carries a `git-file` pointer. Reorder ignores it.
 - One preview tab per scope section. Single click replaces it. Every other entry is permanent and inserts before the preview. An existing visible file is focused, never previewed. A line open mints a new `revealNonce` and replaces the stored `endLine`. Replacing a dirty preview waits on the unsaved-edits prompt. First edit, double-click, and a move promote in place.

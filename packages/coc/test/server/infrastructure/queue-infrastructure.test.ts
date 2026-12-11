@@ -83,7 +83,7 @@ describe('createQueueInfrastructure', () => {
         const args: Parameters<typeof createQueueInfrastructure> = [
             store, dataDir, { queue: { autoStart: false } }, DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer,
         ];
-        args[23] = getScrubber;
+        args[22] = getScrubber;
         const result = createQueueInfrastructure(...args);
         try {
             // Inspect the runtime passed to repo executors; late binding must survive construction.
@@ -221,7 +221,7 @@ describe('createQueueInfrastructure', () => {
         const args: Parameters<typeof createQueueInfrastructure> = [
             store, dataDir, { queue: { autoStart: false } }, DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer,
         ];
-        args[31] = getCanvasExtensionRuntime;
+        args[30] = getCanvasExtensionRuntime;
         const result = createQueueInfrastructure(...args);
         try {
             const runtime = (result.bridge as unknown as {
@@ -242,7 +242,7 @@ describe('createQueueInfrastructure', () => {
         const args: Parameters<typeof createQueueInfrastructure> = [
             store, dataDir, { queue: { autoStart: false } }, DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer,
         ];
-        args[27] = getInventory;
+        args[26] = getInventory;
         const result = createQueueInfrastructure(...args);
         try {
             const runtime = (result.bridge as unknown as {

@@ -51,6 +51,7 @@ import {
     type UnifiedPanelState,
     type UnifiedPanelTab,
 } from './unifiedPanelTabsModel';
+import { orderStripTabs } from './unifiedPanelTabSections';
 import { chatAutomationTabId, withChatAutomationTab, type ChatAutomationOwner } from './chatAutomationModel';
 
 export interface UnifiedPanelTabsApi {
@@ -95,7 +96,7 @@ export interface UnifiedPanelTabsApi {
      * unsaved edits belong to the caller, before this runs (AC-05).
      */
     close(id: string): void;
-    /** Reorder the current view, or the tab's section with mixed ordering disabled. */
+    /** Reorder within the tab's strip section. */
     move(id: string, beforeId: string | null): void;
     /** Follow a browser tab's live URL and title without changing panel focus. */
     updateBrowser(id: string, update: { url?: string; label?: string }): void;
@@ -194,7 +195,7 @@ export function useUnifiedPanelTabs(
     const find = useCallback((id: string) => findTab(latest.current, id), []);
     const visibleIds = useCallback(() => visibleTabIds(latest.current, latestChat.current), []);
 
-    const tabs = useMemo(() => visibleTabs(state, chatId), [state, chatId]);
+    const tabs = useMemo(() => orderStripTabs(visibleTabs(state, chatId)), [state, chatId]);
     const activeId = useMemo(() => activeTabId(state, chatId), [state, chatId]);
     const active = useMemo(() => activeTab(state, chatId), [state, chatId]);
     const preview = useMemo(() => previewTab(state, chatId), [state, chatId]);

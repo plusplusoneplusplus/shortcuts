@@ -27,7 +27,6 @@ import type { TurnPerformanceRecorder, TurnSettlementContext } from './turn-perf
 import {
     ProcessSessionRegistry,
     type InteractiveAskUserHandles,
-    type RalphGrillState,
     type StreamingTurnState,
     type TurnWriteState,
 } from './process-session-registry';
@@ -143,14 +142,6 @@ export abstract class BaseExecutor {
 
     protected cancelAskUserHandles(processId: string): void {
         this.sessions.cancelAskUserHandles(processId);
-    }
-
-    protected getRalphGrillState(processId: string): RalphGrillState['current'] {
-        return this.sessions.getRalphGrillState(processId);
-    }
-
-    protected setRalphGrillState(processId: string, state: RalphGrillState['current']): void {
-        this.sessions.setRalphGrillState(processId, state);
     }
 
     protected getOutputBuffer(processId: string): string {

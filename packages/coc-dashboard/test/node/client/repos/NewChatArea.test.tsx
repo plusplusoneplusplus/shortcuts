@@ -28,7 +28,6 @@ let mockUseModelsProviders: Array<string | undefined> = [];
 let mockUseDefaultModelArgs: Array<[string | undefined, string, string | undefined]> = [];
 let mockSentinelEnabled = false;
 let mockRalphEnabled = false;
-let mockRalphMultiAgentGrillEnabled = false;
 let mockSessionContextAttachmentsEnabled = false;
 let mockAttachments: any[] = [];
 let mockAttachmentPayload: any[] = [];
@@ -65,7 +64,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isContainerMode: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => mockRalphEnabled,
-    isRalphMultiAgentGrillEnabled: () => mockRalphMultiAgentGrillEnabled,
     isSentinelEnabled: () => mockSentinelEnabled,
     isCronEnabled: () => false,
     isCanvasEnabled: () => false,
@@ -350,7 +348,6 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
         mockSessionContextAttachmentsEnabled = false;
         mockRalphEnabled = false;
         mockSentinelEnabled = false;
-        mockRalphMultiAgentGrillEnabled = false;
         mockAttachments = [];
         mockAttachmentPayload = [];
         mockEffortLevelsEnabled = false;
@@ -650,48 +647,6 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
         expect(mockSetModelOverride).not.toHaveBeenCalledWith(null);
         expect(body.payload.provider).toBe('codex');
         expect(body.payload.model).toBe('shared-model');
-    });
-
-    it('sends selected Ralph grill depth and per-agent tier setup for New Chat Ralph grilling', async () => {
-        mockRalphEnabled = true;
-        mockRalphMultiAgentGrillEnabled = true;
-        mockEffortLevelsEnabled = true;
-        mockEffortTiers = {
-            medium: { model: 'claude-sonnet', reasoningEffort: 'high' },
-        };
-        mockAgentProviders = [
-            { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
-            { id: 'codex', label: 'Codex', enabled: true, available: true },
-            { id: 'claude', label: 'Claude', enabled: true, available: true },
-        ];
-        mockEnqueueTask.mockResolvedValueOnce({ task: { id: 'ralph-grill-task' } });
-
-        render(<NewChatArea workspaceId="ws-1" />);
-        fireEvent.click(screen.getByTestId('workflow-mode-trigger'));
-        fireEvent.click(screen.getByTestId('workflow-mode-option-ralph'));
-        await waitFor(() => expect(screen.getByTestId('new-chat-ralph-grill-panel')).toBeTruthy());
-
-        fireEvent.click(screen.getByTestId('new-chat-ralph-grill-depth-deep'));
-        fireEvent.click(screen.getByTestId('new-chat-ralph-grill-agent-ux-edit'));
-        fireEvent.change(screen.getByTestId('new-chat-ralph-grill-agent-ux-provider'), {
-            target: { value: 'claude' },
-        });
-        expect(screen.getByTestId('new-chat-ralph-grill-agent-ux-tier').getAttribute('data-tier-value')).toBe('medium');
-        typeInInput('Grill this goal');
-        await clickSend();
-
-        await waitFor(() => expect(mockEnqueueTask).toHaveBeenCalledOnce());
-        const body = mockEnqueueTask.mock.calls[0][0];
-        expect(body.payload.mode).toBe('ask');
-        expect(body.payload.context.ralph.phase).toBe('grilling');
-        expect(body.payload.context.ralph.grill).toEqual(expect.objectContaining({
-            enabled: true,
-            depth: 'deep',
-        }));
-        expect(body.payload.context.ralph.grill.agents).toEqual(expect.arrayContaining([
-            { role: 'ux', provider: 'claude', model: 'claude-sonnet', reasoningEffort: 'high', effortTier: 'medium' },
-            expect.objectContaining({ role: 'provenance' }),
-        ]));
     });
 
     it('restores persisted attachments from the sessionStorage sidecar on mount', async () => {

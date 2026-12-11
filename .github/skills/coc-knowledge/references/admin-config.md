@@ -108,7 +108,6 @@ browser control. The registry derives validation, merge and source tracking.
 | `chatFolders` | off | User-created chat folders in the chat list (tree section, drag/context-menu filing); gates UI only — the `/chat-folders` routes and the schema-29 migration ship regardless |
 | `repoGroupAggregatedChats` | off | A repo group's Workspace chat list also shows every eligible member-repo chat with a muted repo prefix; gates UI only — the read-only `/api/repo-groups/:id/chats` feed ships regardless |
 | `singleRowShell` | off | Moves shell controls plus `+ New` into the global header |
-| `ralphMultiAgentGrill` | off | Ralph grill question-planning card, separate grill-agent calls, dedupe/provenance metadata |
 | `nativeCliSessions` | off | Read-only CLI Sessions surface over native Copilot/Codex/Claude stores |
 | `teamsBridgeObservability` | off | Normal Teams channel-bridge connection history collection and inspection, independent of the container relay |
 | `teamsAiAnswerRelay` | on | Admin -> Connectors -> Teams exposes the live relay opt-out beside bridge observability and message reaction. Missing settings resolve on; explicit false stops answer relay and thread reply polling without restart/reconnect. A connected normal bridge saves per-workspace receipts and relays completed Ask answers or safe terminal notices for new requests to their captured original threads; connectivity, Trouter, Likes and observability remain independent |

@@ -2,12 +2,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserHumanTakeoverStrip } from '../../../src/react/shared/file-path/BrowserHumanTakeoverStrip';
 import { clearBrowserTakeover, setBrowserTakeover } from '../../../src/react/shared/file-path/browser-takeover';
-const mock = vi.hoisted(() => ({ takeover: vi.fn(), supported: true, flag: true }));
-vi.mock('../../../src/react/shared/file-path/browser-bridge', () => ({ desktopBrowserBridge: () => ({ control: { humanTakeoverSupported: mock.supported, takeover: mock.takeover } }) }));
+const mock = vi.hoisted(() => ({ takeover: vi.fn(), supported: true, flag: true, desktop: true }));
+vi.mock('../../../src/react/shared/file-path/browser-bridge', () => ({ desktopBrowserBridge: () => mock.desktop ? { control: { humanTakeoverSupported: mock.supported, takeover: mock.takeover } } : undefined }));
 vi.mock('../../../src/react/utils/config', () => ({ isFeatureEnabled: () => mock.flag }));
 const owner = { workspaceId: 'w', processId: 'p', turnId: 'turn', routingRef: 'clone:w', viewIds: ['one', 'two'] };
 afterEach(() => { cleanup(); clearBrowserTakeover('clone:w', 'p'); });
-beforeEach(() => { mock.takeover.mockReset().mockResolvedValue(undefined); mock.supported = true; mock.flag = true; });
+beforeEach(() => { mock.takeover.mockReset().mockResolvedValue(undefined); mock.supported = true; mock.flag = true; mock.desktop = true; });
 const mount = () => render(<BrowserHumanTakeoverStrip routingRef="clone:w" viewId="one" />);
 describe('browser toolbar human handoff', () => {
     it('supports keyboard buttons, narrow/theme classes, optional note and explicit Return without navigation or chat UI', async () => {
@@ -40,7 +40,7 @@ describe('browser toolbar human handoff', () => {
         const other = render(<BrowserHumanTakeoverStrip routingRef="other" viewId="one" />); expect(other.container.textContent).toBe(''); other.unmount();
         mock.supported = false; mount(); // a live state already exists; older-host case uses no matching state
         cleanup(); render(<BrowserHumanTakeoverStrip routingRef="other" viewId="one" />);
-        expect(screen.getByRole('status').textContent).toContain('unavailable');
+        expect(screen.getByRole('status').textContent).toBe('Human takeover is unavailable in this desktop version. Update CoC Desktop.');
         cleanup(); mock.flag = false; render(<BrowserHumanTakeoverStrip routingRef="other" viewId="one" />);
         expect(screen.queryByRole('status')).toBeNull();
     });
@@ -52,5 +52,11 @@ describe('browser toolbar human handoff', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Return to agent' }));
         await waitFor(() => expect(mock.takeover).toHaveBeenCalledWith(expect.objectContaining({ turnId: 'next' }), 'return', ''));
     });
-
+    it('says takeover needs the desktop app, not a newer desktop, when the dashboard runs in a regular browser', () => {
+        mock.desktop = false; mount();
+        expect(screen.getByRole('status').textContent).toBe('Human takeover works only in the CoC desktop app.');
+        expect(screen.queryByText(/desktop version/)).toBeNull();
+        cleanup(); mock.flag = false; mount();
+        expect(screen.queryByRole('status')).toBeNull();
+    });
 });

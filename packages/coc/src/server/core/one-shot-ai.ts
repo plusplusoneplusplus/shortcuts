@@ -18,9 +18,21 @@ import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 /** Timeout for a one-shot lookup (ms). Kept short — this is a cheap ask. */
 export const ONE_SHOT_AI_TIMEOUT_MS = 60000;
 
+/**
+ * Model for a text-only one-shot lookup when the caller names none, or names
+ * one the Copilot direct transport has no binding for. The direct transport
+ * refuses a transform without an explicit, supported model, and the SDK owns
+ * no model default, so the one-shot contract owns it here. Matches the fast
+ * model title generation and the decision backend already use.
+ */
+export const ONE_SHOT_DEFAULT_MODEL = 'gpt-6-luna';
+
 /** Options for {@link invokeOneShotAI}. */
 export interface OneShotAIOptions {
-    /** Model to use; omitted means the provider default. */
+    /**
+     * Model to use. Omitted means {@link ONE_SHOT_DEFAULT_MODEL} for text-only
+     * asks and the provider default for asks with attachments.
+     */
     model?: string;
     /** Per-call timeout in ms. Defaults to {@link ONE_SHOT_AI_TIMEOUT_MS}. */
     timeoutMs?: number;
@@ -71,7 +83,14 @@ export async function invokeOneShotAI(
         // Lazy-import forge so a server that never asks never loads the SDK stack.
         const { sdkServiceRegistry, SDK_PROVIDER_COPILOT } = await import('@plusplusoneplusplus/coc-agent-sdk');
         const service = sdkServiceRegistry.getOrThrow(SDK_PROVIDER_COPILOT);
-        const result = await service.transform(prompt, { model: options.model, timeoutMs });
+        const model = options.model?.trim() || ONE_SHOT_DEFAULT_MODEL;
+        let result = await service.transform(prompt, { model, timeoutMs });
+        // The direct transport only serves models it has a wire binding for. A
+        // user's chat model (e.g. a Claude model picked as the repo default)
+        // has none, so retry once on the default one-shot model.
+        if (!result.success && result.errorCode === 'DIRECT_UNSUPPORTED_MODEL' && model !== ONE_SHOT_DEFAULT_MODEL) {
+            result = await service.transform(prompt, { model: ONE_SHOT_DEFAULT_MODEL, timeoutMs });
+        }
         if (!result.success) {
             return { success: false, error: result.error || 'AI request failed', unavailable: false,
                 ...(result.errorCode ? { errorCode: result.errorCode } : {}), ...(result.requestId ? { requestId: result.requestId } : {}) };

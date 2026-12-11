@@ -33,7 +33,6 @@ import {
 } from './unifiedPanelTabsModel';
 import { readUnifiedTreeState, writeUnifiedTreeState } from './unifiedPanelTree';
 import { clearUnifiedPanelNavigationHistory } from './unifiedPanelNavigationStore';
-import { clearUnifiedTabGroupState } from './unifiedPanelTabGroupStore';
 import { clearPasteSnapshots, prunePasteSnapshots } from './unifiedPasteTabs';
 import { removeBrowserWebview } from './browserWebviewLayerStore';
 import { HTML_PAGE_VIEW_PREFIX } from '../../../shared/file-path/html-page-bridge';
@@ -145,7 +144,8 @@ export function closeDeletedExplorerTabs(owner: string, path: string): void {
  * same parse — so this exists for the two things a pure read cannot do: rewrite
  * the entry so the old shape stops being re-migrated on every load, and open the
  * tree column for a user whose payload held an `explorer` tab, since that tab's
- * replacement is the column rather than another tab.
+ * replacement is the column rather than another tab. It also drops the retired
+ * `:groups` entry (tab group folds and order).
  *
  * Call it from an effect, never from a `getSnapshot`: it writes, and writing
  * during a render-phase read would notify subscribers mid-render. It is a no-op
@@ -155,6 +155,8 @@ export function migrateUnifiedPanelState(workspaceId: string): void {
     const storageKey = unifiedPanelStorageKey(workspaceId);
     let raw: string | null = null;
     try {
+        // The strip no longer has foldable, movable tab groups.
+        localStorage.removeItem(storageKey.replace(/:tabs$/, ':groups'));
         raw = localStorage.getItem(storageKey);
     } catch {
         return;
@@ -206,7 +208,6 @@ export function useUnifiedPanelState(
  * (used to isolate tests). Subscribers re-render against the empty panel.
  */
 export function clearUnifiedPanelState(workspaceId?: string): void {
-    clearUnifiedTabGroupState(workspaceId);
     clearUnifiedPanelNavigationHistory(workspaceId);
     clearPasteSnapshots(workspaceId);
     const keys = workspaceId === undefined
