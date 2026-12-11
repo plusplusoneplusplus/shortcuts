@@ -14,6 +14,7 @@ import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-client';
 const get = vi.fn();
 const update = vi.fn();
 const retry = vi.fn();
+const install = vi.fn();
 const parseLanguageServerRejection = vi.fn();
 
 vi.mock('../../../src/react/features/language-servers/languageServersApi', () => ({
@@ -21,6 +22,7 @@ vi.mock('../../../src/react/features/language-servers/languageServersApi', () =>
         get: (...args: unknown[]) => get(...args),
         update: (...args: unknown[]) => update(...args),
         retry: (...args: unknown[]) => retry(...args),
+        install: (...args: unknown[]) => install(...args),
         replace: vi.fn(),
     },
     parseLanguageServerRejection: (...args: unknown[]) => parseLanguageServerRejection(...args),
@@ -225,6 +227,44 @@ describe('LanguageServersPanel', () => {
         expect(details).toContain(`Executable not found: clangd. Install with: ${installCommand}`);
         expect(details).not.toContain('/opt/private/clangd');
         expect(details).not.toContain('C:\\private\\clangd.exe');
+    });
+
+    describe('one-click install', () => {
+        const goDef = def({ id: 'go', displayName: 'Go', command: 'gopls', args: [] });
+        const missing = {
+            sessionId: 'go-root',
+            workspaceId: WS,
+            definitionId: 'go',
+            displayName: 'Go',
+            projectRoot: '.',
+            status: 'unavailable' as const,
+            detail: 'Executable not found: gopls',
+            recoveryCommand: 'go install golang.org/x/tools/gopls@latest',
+        };
+
+        it('installs a missing server the host can install and shows it ready', async () => {
+            await renderPanel(response({ effective: [goDef], runtimes: [missing], installable: ['go'] }));
+            install.mockResolvedValue(response({ effective: [goDef], runtimes: [{ ...missing, status: 'ready' }], installable: ['go'] }));
+            fireEvent.click(screen.getByTestId('language-server-runtime-status'));
+            fireEvent.click(screen.getByTestId('language-server-install'));
+            await waitFor(() => expect(install).toHaveBeenCalledWith(WS, 'go'));
+            await waitFor(() => expect(screen.getByTestId('language-server-runtime-status').textContent).toBe('Ready in 1 root'));
+        });
+
+        it('shows why an install failed', async () => {
+            await renderPanel(response({ effective: [goDef], runtimes: [missing], installable: ['go'] }));
+            install.mockRejectedValue(new Error('Install exited with code 1'));
+            fireEvent.click(screen.getByTestId('language-server-runtime-status'));
+            fireEvent.click(screen.getByTestId('language-server-install'));
+            expect((await screen.findByTestId('language-server-install-error')).textContent).toBe('Install exited with code 1');
+        });
+
+        it('offers no install when the host cannot install the server', async () => {
+            await renderPanel(response({ effective: [goDef], runtimes: [missing], installable: [] }));
+            fireEvent.click(screen.getByTestId('language-server-runtime-status'));
+            expect(screen.queryByTestId('language-server-install')).toBeNull();
+            expect(screen.getByTestId('language-server-copy-command')).toBeDefined();
+        });
     });
 
     it('retries the failed root and replaces the runtime summary', async () => {

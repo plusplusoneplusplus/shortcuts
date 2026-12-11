@@ -95,8 +95,8 @@ describe('registerLanguageServerRoutes', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    async function call(method: string, workspaceId: string, body?: unknown) {
-        const url = `/api/workspaces/${encodeURIComponent(workspaceId)}/language-servers`;
+    async function call(method: string, workspaceId: string, body?: unknown, suffix = '') {
+        const url = `/api/workspaces/${encodeURIComponent(workspaceId)}/language-servers${suffix}`;
         const found = findRoute(routes, method, url);
         const res = fakeRes();
         await found.route.handler(fakeReq(method, body ?? {}), res, found.match);
@@ -261,6 +261,26 @@ describe('registerLanguageServerRoutes', () => {
         const on = await call('PATCH', WORKSPACE, { disabled: [] });
         expect(on.json.disabled).toEqual([]);
         expect(on.json.startable.map((d: LanguageServerDefinition) => d.id)).toContain('go');
+    });
+
+    it('GET lists which servers this host can install', async () => {
+        const { json } = await call('GET', WORKSPACE);
+        expect(Array.isArray(json.installable)).toBe(true);
+        // Java has no package-manager install, whatever is on this machine.
+        expect(json.installable).not.toContain('java');
+    });
+
+    it('install refuses a server CoC cannot install and a missing id', async () => {
+        const java = await call('POST', WORKSPACE, { definitionId: 'java' }, '/install');
+        expect(java.status).toBe(400);
+        const missing = await call('POST', WORKSPACE, {}, '/install');
+        expect(missing.status).toBe(400);
+    });
+
+    it('install refuses a preset the workspace repointed at its own command', async () => {
+        await call('PUT', WORKSPACE, { definitions: [{ ...customDefinition(), id: 'yaml', command: 'my-yaml-ls' }] });
+        const { json } = await call('GET', WORKSPACE);
+        expect(json.installable).not.toContain('yaml');
     });
 
     it('PATCH rejects a disabled value that is not a list', async () => {

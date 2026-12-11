@@ -98,6 +98,8 @@ export interface LanguageServerConfigResponse {
   searchPaths: string[];
   /** Definition ids this workspace turned off. */
   disabled: string[];
+  /** Definition ids the owning host can install with one click. */
+  installable?: string[];
   status: 'ok' | 'missing' | 'invalid';
   warnings: LanguageServerConfigWarning[];
   /** Live per-project-root sessions. Untested roots are intentionally absent. */

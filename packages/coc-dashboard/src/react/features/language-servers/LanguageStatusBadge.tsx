@@ -18,6 +18,11 @@ export interface LanguageStatusBadgeProps {
     /** Restarts the server behind this document. */
     onRestart: () => void;
     variant?: 'default' | 'corner';
+    /**
+     * One-click install for a server that is not installed. Shown only when
+     * the host can install it; a successful install is followed by a restart.
+     */
+    install?: { installable: boolean; installing: boolean; error: string | null; install: () => Promise<boolean> };
 }
 
 const DOT_CLASS: Record<LanguageStatusTone, string> = {
@@ -38,12 +43,14 @@ export function LanguageStatusBadge({
     snapshot,
     onRestart,
     variant = 'default',
+    install,
 }: LanguageStatusBadgeProps): React.ReactElement {
     const status = describeLanguageStatus(snapshot);
     const isCorner = variant === 'corner';
     const [open, setOpen] = useState(false);
     const showDetails = status.tone === 'error';
     const isRetry = snapshot?.status === 'unavailable' || showDetails;
+    const offerInstall = showDetails && snapshot?.state?.status === 'unavailable' && install?.installable === true;
 
     return (
         <span className="relative inline-flex pointer-events-auto">
@@ -91,6 +98,22 @@ export function LanguageStatusBadge({
                     <strong className="block mb-1">{status.label}</strong>
                     {status.runtime && <span className="block text-[#848484] mb-1">{status.runtime}</span>}
                     {status.detail && <span className="block mb-2">{status.detail}</span>}
+                    {offerInstall && install && (
+                        <span className="block mb-2">
+                            <button
+                                type="button"
+                                className="px-2 py-0.5 rounded border border-[#0078d4] text-[#0078d4] hover:bg-[#0078d4] hover:text-white disabled:opacity-50"
+                                disabled={install.installing}
+                                onClick={() => { void install.install().then(ok => { if (ok) onRestart(); }); }}
+                                data-testid="language-install-btn"
+                            >
+                                {install.installing ? 'Installing… (this can take a few minutes)' : 'Install'}
+                            </button>
+                            {install.error && (
+                                <span className="block mt-1 whitespace-pre-wrap text-[#d32f2f] dark:text-[#f48771]" data-testid="language-install-error">{install.error}</span>
+                            )}
+                        </span>
+                    )}
                     {status.recoveryCommand && (
                         <span className="block">
                             <code className="block rounded bg-black/5 dark:bg-white/10 px-1.5 py-1 mb-1">{status.recoveryCommand}</code>

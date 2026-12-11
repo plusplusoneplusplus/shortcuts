@@ -170,6 +170,9 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
     const [stored, setStored] = useState<LanguageServerDefinition[]>([]);
     const [effective, setEffective] = useState<LanguageServerDefinition[]>([]);
     const [disabled, setDisabled] = useState<string[]>([]);
+    const [installable, setInstallable] = useState<string[]>([]);
+    const [installing, setInstalling] = useState<string | null>(null);
+    const [installError, setInstallError] = useState<{ id: string; message: string } | null>(null);
     const [warnings, setWarnings] = useState<string[]>([]);
     const [runtimes, setRuntimes] = useState<LanguageServerRuntimeState[]>([]);
     const [loading, setLoading] = useState(true);
@@ -189,6 +192,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
         setStored(res.definitions);
         setEffective(res.effective);
         setDisabled(res.disabled ?? []);
+        setInstallable(res.installable ?? []);
         setWarnings(res.warnings.map(w => w.message));
         setRuntimes(res.runtimes ?? []);
         setSearchPaths(res.searchPaths ?? []);
@@ -307,6 +311,18 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
             });
         }
     }, [applyResponse, workspaceId, api]);
+
+    const installServer = useCallback(async (definitionId: string) => {
+        setInstalling(definitionId);
+        setInstallError(null);
+        try {
+            applyResponse(await api.install(workspaceId, definitionId));
+        } catch (err) {
+            setInstallError({ id: definitionId, message: err instanceof Error ? err.message : 'Install failed' });
+        } finally {
+            setInstalling(null);
+        }
+    }, [api, workspaceId, applyResponse]);
 
     const savePaths = useCallback(async () => {
         const rowIndexes: number[] = [];
@@ -434,6 +450,20 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                             {runtime.status === 'unavailable' && (
                                                 <div className="text-[10px] text-[#848484] mb-1" data-testid="language-server-search-path-hint">
                                                     Installed in a folder this server cannot see? Add that folder under Executable search paths, save, then Retry.
+                                                </div>
+                                            )}
+                                            {runtime.status === 'unavailable' && installable.includes(def.id) && (
+                                                <div className="mb-1">
+                                                    <button
+                                                        type="button"
+                                                        className="px-2 py-0.5 rounded border border-[#0078d4] text-[#0078d4] hover:bg-[#0078d4] hover:text-white disabled:opacity-50"
+                                                        disabled={installing !== null}
+                                                        onClick={() => { void installServer(def.id); }}
+                                                        data-testid="language-server-install"
+                                                    >{installing === def.id ? 'Installing… (this can take a few minutes)' : 'Install'}</button>
+                                                    {installError?.id === def.id && (
+                                                        <div className="text-[10px] text-[#cc3333] mt-0.5 whitespace-pre-wrap" data-testid="language-server-install-error">{installError.message}</div>
+                                                    )}
                                                 </div>
                                             )}
                                             {runtime.recoveryCommand && (

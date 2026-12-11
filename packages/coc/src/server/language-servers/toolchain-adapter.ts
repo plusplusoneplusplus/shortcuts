@@ -2,7 +2,8 @@
  * Discovery for presets CoC does not bundle (see `TOOLCHAIN_PRESETS`).
  *
  * Each server is looked up on the effective PATH (which already carries the
- * workspace search paths), then in the folders its toolchain installs into
+ * workspace search paths), then in CoC's own managed install (see
+ * `installer.ts`), then in the folders its toolchain installs into
  * but a desktop app's short PATH often lacks. When nothing is found the
  * configured command is kept, so the session's existing start-failure path
  * reports "not found", and the install command travels with it.
@@ -15,6 +16,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { managedServerDirs } from './installer';
 import { findExecutableOnPath } from './rust-adapter';
 import {
     CSHARP_PRESET,
@@ -42,12 +44,14 @@ export interface ToolchainRuntimeDeps {
     homeDir?: string;
     /** Node executable used to run an npm package's entry point. */
     nodePath?: string;
+    /** CoC data dir, whose managed installs (see `installer.ts`) are searched. */
+    dataDir?: string;
 }
 
 export interface ToolchainRuntime {
     command: string;
     args: string[];
-    origin: 'path' | 'well-known' | 'unavailable';
+    origin: 'path' | 'managed' | 'well-known' | 'unavailable';
     label: string;
     notes: string[];
     recoveryCommand?: string;
@@ -180,6 +184,18 @@ export function resolveToolchainRuntime(
         return finish(definition, spec, onPath, 'path', 'Server: system PATH', host, deps);
     }
 
+    const managed = deps.dataDir ? managedServerDirs(deps.dataDir, definition.id) : [];
+    if (managed.length > 0) {
+        const found = findExecutableOnPath(definition.command, {
+            env: { PATH: managed.join(host.pathApi.delimiter), PATHEXT: env.PATHEXT },
+            platform,
+            isExecutable,
+        });
+        if (found) {
+            return finish(definition, spec, found, 'managed', 'Server: installed by CoC', host, deps);
+        }
+    }
+
     const dirs = [...(spec.dirs?.(host) ?? []), ...systemDirs(host)].filter(
         (dir): dir is string => typeof dir === 'string' && dir.length > 0,
     );
@@ -248,7 +264,11 @@ export function npmEntryPoint(
     pathApi: path.PlatformPath,
     readFile: (file: string) => string | undefined,
 ): string | undefined {
-    const packageDir = pathApi.join(pathApi.dirname(shim), 'node_modules', ...npmPackage.split('/'));
+    // A global install puts the shim beside `node_modules`; a `--prefix`
+    // install puts it in `node_modules/.bin`.
+    const shimDir = pathApi.dirname(shim);
+    const modules = pathApi.basename(shimDir) === '.bin' ? pathApi.dirname(shimDir) : pathApi.join(shimDir, 'node_modules');
+    const packageDir = pathApi.join(modules, ...npmPackage.split('/'));
     const manifest = readFile(pathApi.join(packageDir, 'package.json'));
     if (!manifest) {
         return undefined;

@@ -105,7 +105,13 @@ effective PATH, then toolchain folders (`GOBIN`, `GOPATH/bin`, `~/go/bin`,
 A Windows npm `.cmd` shim runs as `node <package bin entry>`. A missing server
 stays `unavailable` with a copyable install command where one exists (for
 example `go install golang.org/x/tools/gopls@latest`, `npm install -g …`) or an
-install-instructions link. JVM, .NET, shell, YAML and Terraform servers share one
+install-instructions link. Go, C#, Ruby, PHP, shell and YAML also offer a
+one-click Install (editor badge details and settings runtime rows) when the
+owning host has the package manager: `installer.ts` installs into
+`<dataDir>/language-servers/<id>/` through
+`POST /api/workspaces/:id/language-servers/install` (the GET response lists
+`installable` ids), discovery searches that folder right after PATH, and success
+retries the workspace's sessions. JVM, .NET, shell, YAML and Terraform servers share one
 workspace-rooted process. JSON, CSS and HTML have no preset because Monaco's own
 workers already serve them.
 
