@@ -173,7 +173,9 @@ export class CanvasExtensionHost {
         this.connection.listen();
         // Without a conversation stream the bridge still carries tool and command requests.
         this.events = new SessionEventBridge(options.events ?? { subscribe: () => () => {}, read: async () => undefined }, event => {
-            if (!this.stopped) void this.connection.sendNotification('session.event', { sessionId: options.processId, event });
+            // A child that exits mid-turn rejects the write (EPIPE); exit handling already fails the host.
+            if (!this.stopped) this.connection.sendNotification('session.event', { sessionId: options.processId, event })
+                .catch(error => this.log(`Canvas extension session event was not delivered: ${error}`));
         }, message => this.log(message), (hookType, input) => this.runHook(hookType, input));
     }
 

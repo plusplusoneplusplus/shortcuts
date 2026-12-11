@@ -90,6 +90,27 @@ await joinSession({ canvases: [createCanvas({
         await expect(fetch(opened.url!)).rejects.toThrow();
     });
 
+    it('logs, rather than rejects, a session event that cannot reach an exiting child', async () => {
+        let listener: ((event: any) => void) | undefined;
+        const log = vi.fn();
+        const unhandled = vi.fn();
+        process.on('unhandledRejection', unhandled);
+        try {
+            const host = await start({ log, events: {
+                subscribe: next => { listener = next; return () => { listener = undefined; }; },
+                read: async () => undefined,
+            } });
+            expect(host.running).toBe(true);
+            (host as any).child.stdin.destroy();
+            listener?.({ type: 'message-queued', processId: 'conversation-1', turnIndex: 0, content: 'hi' });
+            await vi.waitFor(() => expect(log).toHaveBeenCalledWith(expect.stringContaining('session event was not delivered')));
+            await new Promise(resolve => setTimeout(resolve, 50));
+            expect(unhandled).not.toHaveBeenCalled();
+        } finally {
+            process.off('unhandledRejection', unhandled);
+        }
+    });
+
     it('passes the owning cwd and isolated home without requiring a Copilot CLI or token', async () => {
         vi.stubEnv('COPILOT_HOME', path.join(root, 'ambient-home'));
         vi.stubEnv('ELECTRON_RUN_AS_NODE', undefined);
