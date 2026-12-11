@@ -119,7 +119,7 @@ async function mount(props = {}) {
 describe('owner-scoped conversation history paging', () => {
     it('requests the shared latest page and pins from the owning workspace', async () => {
         await mount();
-        expect(get).toHaveBeenCalledWith('chat', { workspace: 'workspace', turnsLimit: PAGE_TURNS }, { signal: expect.any(AbortSignal) });
+        expect(get).toHaveBeenCalledWith('chat', { workspace: 'workspace', turnsLimit: PAGE_TURNS }, { signal: expect.any(AbortSignal), priority: 'high' });
         expect(pinned).toHaveBeenCalledWith('chat', { workspace: 'workspace' }, { signal: expect.any(AbortSignal) });
         expect(Observer.latest.options.root).toBe(screen.getByTestId('activity-chat-conversation'));
         expect(Observer.latest.options.root?.contains(screen.getByTestId('history-sentinel'))).toBe(true);
@@ -360,7 +360,7 @@ describe('owner-scoped conversation history paging', () => {
     it('flag off preserves full hydration and never probes pages or pins', async () => {
         get.mockResolvedValue({ process: { conversationTurns: turns(0, 200) } });
         await mount({ enabled: false });
-        expect(get).toHaveBeenCalledWith('chat', { workspace: 'workspace' });
+        expect(get).toHaveBeenCalledWith('chat', { workspace: 'workspace' }, { priority: 'high' });
         expect(list).not.toHaveBeenCalled();
         expect(pinned).not.toHaveBeenCalled();
         expect(Observer.instances).toHaveLength(0);

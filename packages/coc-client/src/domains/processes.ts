@@ -107,17 +107,19 @@ export class ProcessesClient {
     return this.transport.request<AIProcess>('/processes', { method: 'POST', body: request });
   }
 
-  get(processId: string, query?: ProcessGetOptions & { preview?: boolean }, options?: Pick<CocRequestOptions, 'signal'>): Promise<ProcessDetailResponse> {
+  get(processId: string, query?: ProcessGetOptions & { preview?: boolean }, options?: Pick<CocRequestOptions, 'signal' | 'priority'>): Promise<ProcessDetailResponse> {
     return this.transport.request<ProcessDetailResponse>(`/processes/${encodePathSegment(processId)}`, {
       query: serializeListQuery(query),
       ...(options?.signal ? { signal: options.signal } : {}),
+      ...(options?.priority ? { priority: options.priority } : {}),
     });
   }
 
-  listTurns(processId: string, query?: ProcessTurnsQuery, options?: Pick<CocRequestOptions, 'signal'>): Promise<ConversationTurnsPage> {
+  listTurns(processId: string, query?: ProcessTurnsQuery, options?: Pick<CocRequestOptions, 'signal' | 'priority'>): Promise<ConversationTurnsPage> {
     return this.transport.request<ConversationTurnsPage>(`/processes/${encodePathSegment(processId)}/turns`, {
       query: query ? { ...query } : undefined,
       ...(options?.signal ? { signal: options.signal } : {}),
+      ...(options?.priority ? { priority: options.priority } : {}),
     });
   }
 

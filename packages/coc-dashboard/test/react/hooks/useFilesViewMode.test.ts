@@ -53,7 +53,7 @@ describe('useFilesViewMode', () => {
 
         expect(fetchSpy).toHaveBeenCalledWith(
             '/api/workspaces/ws-1/preferences',
-            {}
+            { priority: 'low' }
         );
     });
 
