@@ -24,14 +24,12 @@ export const WEEKDAY_CHIPS: Array<{ value: string; label: string; short: string 
     { value: '0', label: 'Sunday', short: 'Sun' },
 ];
 
-/** Placeholder cron used for "manual" schedules (created in paused state). */
-export const MANUAL_PLACEHOLDER_CRON = '0 0 * * *';
-
-export function presetToCron(preset: PromptSchedulePreset, hour: number, minute: number, dayOfWeek: string): string {
+/** The cron for a preset; `null` for 'manual', which has no time trigger. */
+export function presetToCron(preset: PromptSchedulePreset, hour: number, minute: number, dayOfWeek: string): string | null {
     const mm = String(minute);
     const hh = String(hour);
     switch (preset) {
-        case 'manual': return MANUAL_PLACEHOLDER_CRON;
+        case 'manual': return null;
         case 'hourly': return `${mm} * * * *`;
         case 'daily': return `${mm} ${hh} * * *`;
         case 'weekdays': return `${mm} ${hh} * * 1-5`;
@@ -73,7 +71,7 @@ export function describePromptSchedule(preset: PromptSchedulePreset, hour: numbe
     const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
     const dayName = WEEKDAY_CHIPS.find(d => d.value === dayOfWeek)?.label ?? 'Monday';
     switch (preset) {
-        case 'manual': return 'Runs only when triggered manually.';
+        case 'manual': return 'No timer: runs by hand, or from its repo-event or API triggers.';
         case 'hourly': return `Runs every hour at :${String(minute).padStart(2, '0')}.`;
         case 'daily': return `Runs daily at ${time}.`;
         case 'weekdays': return `Runs weekdays at ${time}.`;

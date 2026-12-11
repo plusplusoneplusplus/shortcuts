@@ -17,7 +17,6 @@ import { ScheduleInstructionsRefinePanel } from './ScheduleInstructionsRefinePan
 import {
     PROMPT_SCHEDULE_PRESETS,
     WEEKDAY_CHIPS,
-    MANUAL_PLACEHOLDER_CRON,
     presetToCron,
     inferPresetFromCron,
     describePromptSchedule,
@@ -94,8 +93,10 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
 }) {
     // AC-07: schedule create/update/disable target the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
-    // Infer preset from existing cron on edit
-    const inferred = initialValues?.cron ? inferPresetFromCron(initialValues.cron) : null;
+    // Infer preset from the existing cron on edit; an edited schedule without one is 'manual'.
+    const inferred = initialValues?.cron
+        ? inferPresetFromCron(initialValues.cron)
+        : formMode === 'edit' ? { preset: 'manual' as const, hour: 9, minute: 0, dayOfWeek: '1' } : null;
 
     const [name, setName] = useState(initialValues?.name ?? '');
     const [instructions, setInstructions] = useState(initialValues?.target ?? '');
@@ -230,12 +231,8 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
         setSubmitting(true);
         setError('');
 
-        let cronExpr: string;
-        let shouldPause = false;
-        if (preset === 'manual') {
-            cronExpr = MANUAL_PLACEHOLDER_CRON;
-            shouldPause = true;
-        } else if (preset === 'custom') {
+        let cronExpr: string | null;
+        if (preset === 'custom') {
             if (customTimingMode === 'interval') {
                 const val = parseInt(customIntervalValue, 10) || 1;
                 switch (customIntervalUnit) {
@@ -256,7 +253,6 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                 name: name.trim(),
                 target: instructions.trim(),
                 targetType: 'prompt' as const,
-                cron: cronExpr,
                 params: {} as Record<string, string>,
                 onFailure,
                 outputFolder: outputFolder.trim() || undefined,
@@ -265,10 +261,11 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                 mode: chatMode,
             };
             if (formMode === 'edit' && scheduleId) {
-                await cloneClient.schedules.update(workspaceId, scheduleId, payload);
+                // `cron: null` removes the timer; event and API triggers are kept.
+                await cloneClient.schedules.update(workspaceId, scheduleId, { ...payload, cron: cronExpr });
                 onCreated();
             } else {
-                const result = await cloneClient.schedules.create(workspaceId, payload);
+                const result = await cloneClient.schedules.create(workspaceId, { ...payload, ...(cronExpr ? { cron: cronExpr } : {}) });
                 // `create` resolves to `{ schedule }`, so the new id lives at
                 // `result.schedule.id` (not `result.id`).
                 let createdId = result?.schedule?.id;
@@ -280,9 +277,6 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                     const moved = await cloneClient.schedules.move(workspaceId, createdId, 'repo');
                     createdId = moved?.schedule?.id ?? createdId;
                     createdSource = 'repo';
-                }
-                if (shouldPause && createdId) {
-                    try { await cloneClient.schedules.disable(workspaceId, createdId); } catch { /* best effort */ }
                 }
                 onCreated(createdId ? { id: createdId, source: createdSource } : undefined);
             }

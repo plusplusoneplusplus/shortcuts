@@ -6,6 +6,14 @@ import type { RunRecord } from '../schedules/scheduleTypes';
 
 export const HISTORY_PAGE_SIZE = 20;
 
+/** What started a run, as a short chip label. */
+const RUN_TRIGGER_LABELS: Record<string, string> = {
+    cron: 'Timer',
+    api: 'API',
+    event: 'Repo event',
+    manual: 'By hand',
+};
+
 function formatDuration(ms: number): string {
     if (ms < 1000) return `${ms}ms`;
     const s = Math.round(ms / 1000);
@@ -111,6 +119,15 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
                                     {/* Start time */}
                                     <span className="min-w-0 flex-1 leading-tight" title={run.startedAt}>
                                         <span className="block text-[12px] text-[#1f2328] dark:text-[#cccccc]">{formatRelativeTime(run.startedAt)} · <span className="text-[#656d76] dark:text-[#848484]" data-testid={`iso-date-${run.id}`}>{run.startedAt.replace('T', ' ').replace(/\.\d+Z$/, '')}</span></span>
+                                        <span className="block mt-0.5 truncate" title={run.summary}>
+                                            <span
+                                                className="inline-block text-[10px] px-1.5 py-px mr-1.5 rounded-full bg-[#eaeef2] dark:bg-[#2a2a2a] text-[#1f2328] dark:text-[#cccccc] leading-4"
+                                                data-testid={`run-trigger-${run.id}`}
+                                            >
+                                                {RUN_TRIGGER_LABELS[run.trigger] ?? run.trigger}
+                                            </span>
+                                            {run.summary && <span data-testid={`run-summary-${run.id}`}>{run.summary}</span>}
+                                        </span>
                                     </span>
                                     {/* Duration */}
                                     <span className="text-right font-mono text-[11px] text-[#656d76] dark:text-[#848484] flex-shrink-0 mt-[2px] tabular-nums">

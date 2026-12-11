@@ -21,7 +21,7 @@ export const SUB_TABS: SubTabDef[] = [
     { key: 'dreams', label: 'Dreams', shortcut: 'Alt+D' },
     { key: 'explorer', label: 'Explorer', shortcut: 'Alt+E' },
     { key: 'workflows', label: 'Workflows', shortcut: 'Alt+W' },
-    { key: 'schedules', label: 'Schedules', shortcut: 'Alt+S' },
+    { key: 'schedules', label: 'Automations', shortcut: 'Alt+S' },
     { key: 'tasks', label: 'Tasks (Dep.)', shortcut: 'Alt+T' },
 ];
 
