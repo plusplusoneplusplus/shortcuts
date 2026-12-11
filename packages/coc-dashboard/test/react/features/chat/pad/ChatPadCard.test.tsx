@@ -106,18 +106,42 @@ describe('ChatPadCard', () => {
         await waitFor(() => expect(screen.getByTestId('chat-pad-copy').textContent).toBe('Copied'));
     });
 
+    it('clicking row or note text does not start editing, so the text can be selected', () => {
+        const save = serverSave();
+        renderPad({ rows: [row('r1', 'Region', 'westus')], note: 'paged', revision: 1 }, save);
+        for (const id of ['chat-pad-key', 'chat-pad-value', 'chat-pad-note']) {
+            const el = screen.getByTestId(id);
+            expect(el.tagName).not.toBe('BUTTON');
+            fireEvent.click(el);
+            fireEvent.doubleClick(el);
+        }
+        expect(screen.queryByTestId('chat-pad-edit-key')).toBeNull();
+        expect(screen.queryByTestId('chat-pad-edit-value')).toBeNull();
+        expect(screen.queryByTestId('chat-pad-note-input')).toBeNull();
+    });
+
+    it('the pencil opens both fields with the value focused', () => {
+        renderPad({ rows: [row('r1', 'Region', 'westus')], note: '', revision: 1 }, serverSave());
+        fireEvent.click(screen.getByTestId('chat-pad-edit'));
+        expect((screen.getByTestId('chat-pad-edit-key') as HTMLInputElement).value).toBe('Region');
+        expect(document.activeElement).toBe(screen.getByTestId('chat-pad-edit-value'));
+        expect(screen.queryByTestId('chat-pad-edit')).toBeNull();
+    });
+
     it('saves an inline value edit on Enter and on blur', async () => {
         const save = serverSave();
         renderPad({ rows: [row('r1', 'Region', 'westus'), row('r2', 'Account', 'contoso')], note: 'n', revision: 1 }, save);
-        fireEvent.click(screen.getAllByTestId('chat-pad-value')[0]);
+        fireEvent.click(screen.getAllByTestId('chat-pad-edit')[0]);
         fireEvent.change(screen.getByTestId('chat-pad-edit-value'), { target: { value: 'eastus' } });
         fireEvent.keyDown(screen.getByTestId('chat-pad-edit-value'), { key: 'Enter' });
         await waitFor(() => expect(screen.queryByTestId('chat-pad-edit-value')).toBeNull());
         expect(save.calls[0]).toEqual({ rows: [{ id: 'r1', key: 'Region', value: 'eastus' }, { id: 'r2', key: 'Account', value: 'contoso' }], note: 'n' });
 
-        fireEvent.click(screen.getAllByTestId('chat-pad-key')[1]);
+        fireEvent.click(screen.getAllByTestId('chat-pad-edit')[1]);
         fireEvent.change(screen.getByTestId('chat-pad-edit-key'), { target: { value: 'Tenant' } });
-        fireEvent.blur(screen.getByTestId('chat-pad-edit-key'));
+        fireEvent.blur(screen.getByTestId('chat-pad-edit-key'), { relatedTarget: screen.getByTestId('chat-pad-edit-value') });
+        expect(save.calls).toHaveLength(1);
+        fireEvent.blur(screen.getByTestId('chat-pad-edit-value'));
         await waitFor(() => expect(screen.queryByTestId('chat-pad-edit-key')).toBeNull());
         expect(save.calls[1].rows[1]).toEqual({ id: 'r2', key: 'Tenant', value: 'contoso' });
         expect(screen.getAllByTestId('chat-pad-key')[1].textContent).toBe('Tenant');
@@ -126,7 +150,7 @@ describe('ChatPadCard', () => {
     it('cancels an inline edit on Escape without saving', () => {
         const save = serverSave();
         renderPad({ rows: [row('r1', 'Region', 'westus')], note: '', revision: 1 }, save);
-        fireEvent.click(screen.getByTestId('chat-pad-value'));
+        fireEvent.click(screen.getByTestId('chat-pad-edit'));
         fireEvent.change(screen.getByTestId('chat-pad-edit-value'), { target: { value: 'oops' } });
         fireEvent.keyDown(screen.getByTestId('chat-pad-edit-value'), { key: 'Escape' });
         expect(screen.queryByTestId('chat-pad-edit-value')).toBeNull();
@@ -164,11 +188,14 @@ describe('ChatPadCard', () => {
     it('edits the note', async () => {
         const save = serverSave();
         renderPad({ rows: [row('r1', 'Region', 'westus')], note: '', revision: 1 }, save);
-        fireEvent.click(screen.getByTestId('chat-pad-note'));
+        fireEvent.click(screen.getByTestId('chat-pad-note-add'));
         fireEvent.change(screen.getByTestId('chat-pad-note-input'), { target: { value: 'paged at 02:00' } });
         fireEvent.keyDown(screen.getByTestId('chat-pad-note-input'), { key: 'Enter' });
         await waitFor(() => expect(screen.getByTestId('chat-pad-note').textContent).toBe('paged at 02:00'));
         expect(save.calls[0].note).toBe('paged at 02:00');
+
+        fireEvent.click(screen.getByTestId('chat-pad-note-edit'));
+        expect((screen.getByTestId('chat-pad-note-input') as HTMLTextAreaElement).value).toBe('paged at 02:00');
     });
 
     it('on a 409 reloads the pad and keeps the draft open', async () => {
@@ -177,7 +204,7 @@ describe('ChatPadCard', () => {
             .mockResolvedValueOnce({ ok: false, conflict: true, pad: fresh })
             .mockImplementationOnce(async (rows, note) => ({ ok: true, pad: { rows: rows.map(r => row(r.id!, r.key, r.value)), note, revision: 6 } }));
         renderPad({ rows: [row('r1', 'Region', 'westus')], note: '', revision: 1 }, save);
-        fireEvent.click(screen.getByTestId('chat-pad-value'));
+        fireEvent.click(screen.getByTestId('chat-pad-edit'));
         fireEvent.change(screen.getByTestId('chat-pad-edit-value'), { target: { value: 'my draft' } });
         fireEvent.keyDown(screen.getByTestId('chat-pad-edit-value'), { key: 'Enter' });
         await waitFor(() => expect(screen.getByTestId('chat-pad-notice')).toBeTruthy());
@@ -275,11 +302,11 @@ describe('ChatPadCard on mobile', () => {
         expect(sheet.contains(card)).toBe(true);
         expect(card.className).toContain('chat-pad-sheet');
         expect(card.getAttribute('style')).toBeNull();
-        for (const id of ['chat-pad-copy', 'chat-pad-delete']) expect(screen.getAllByTestId(id)).toHaveLength(2);
+        for (const id of ['chat-pad-copy', 'chat-pad-delete', 'chat-pad-edit']) expect(screen.getAllByTestId(id)).toHaveLength(2);
         expect(screen.getByTestId('chat-pad-add')).toBeTruthy();
-        expect(screen.getByTestId('chat-pad-note')).toBeTruthy();
+        expect(screen.getByTestId('chat-pad-note-add')).toBeTruthy();
 
-        fireEvent.click(screen.getAllByTestId('chat-pad-value')[0]);
+        fireEvent.click(screen.getAllByTestId('chat-pad-edit')[0]);
         const input = screen.getByTestId('chat-pad-edit-value');
         fireEvent.change(input, { target: { value: 'eastus' } });
         fireEvent.keyDown(input, { key: 'Enter' });

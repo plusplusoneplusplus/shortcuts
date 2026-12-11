@@ -1,8 +1,10 @@
 /**
  * Chat Pad sticky note: floats at the top-right of the conversation and shows
- * the chat's key → value rows. The user can copy, edit, add and delete rows
- * and edit the note; saves go through the pad's revision-checked PUT. A stale
- * save reloads the pad and keeps the user's draft open in the editor.
+ * the chat's key → value rows. Row and note text is plain, selectable text:
+ * clicking it does nothing, so the user can select and copy part of it. Editing
+ * starts from the row's (or note's) pencil button. The user can copy, edit, add
+ * and delete rows and edit the note; saves go through the pad's revision-checked
+ * PUT. A stale save reloads the pad and keeps the user's draft open in the editor.
  */
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { ChatPad, ChatPadRowInput } from '@plusplusoneplusplus/coc-client';
@@ -19,7 +21,7 @@ const CONFLICT_MESSAGE = 'The pad changed while you were editing. It was reloade
 
 type Field = 'key' | 'value';
 /** `rowId: null` is a new row added with "+ Add". */
-interface RowDraft { rowId: string | null; field: Field | 'both'; key: string; value: string }
+interface RowDraft { rowId: string | null; key: string; value: string }
 
 export interface ChatPadCardProps {
     pad: ChatPad;
@@ -153,12 +155,18 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
         void commitRow();
     };
 
-    const startEdit = (rowId: string, field: Field) => {
+    const startEdit = (rowId: string) => {
         const row = pad.rows.find(r => r.id === rowId);
         if (!row) return;
         cancelRef.current = false;
         setNotice(null);
-        setDraft({ rowId, field, key: row.key, value: row.value });
+        setDraft({ rowId, key: row.key, value: row.value });
+    };
+
+    const startNoteEdit = () => {
+        cancelRef.current = false;
+        setNotice(null);
+        setNoteDraft(pad.note);
     };
 
     const copy = (rowId: string, value: string) => {
@@ -223,13 +231,16 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
                             data-flash={flashing ? 'true' : undefined}
                             onBlur={rowDraft ? onRowBlur : undefined}
                         >
-                            {rowDraft && rowDraft.field !== 'value'
-                                ? renderEditor('key', rowDraft.key, true)
-                                : <button type="button" className="chat-pad-key" data-testid="chat-pad-key" onClick={() => startEdit(row.id, 'key')}>{row.key}</button>}
-                            {rowDraft && rowDraft.field !== 'key'
-                                ? renderEditor('value', rowDraft.value, rowDraft.field === 'value')
-                                : <button type="button" className="chat-pad-value" data-testid="chat-pad-value" onClick={() => startEdit(row.id, 'value')}>{row.value}</button>}
+                            {rowDraft
+                                ? renderEditor('key', rowDraft.key, false)
+                                : <div className="chat-pad-key" data-testid="chat-pad-key">{row.key}</div>}
+                            {rowDraft
+                                ? renderEditor('value', rowDraft.value, true)
+                                : <div className="chat-pad-value" data-testid="chat-pad-value">{row.value}</div>}
                             <div className="chat-pad-row-actions">
+                                {!rowDraft && (
+                                    <button type="button" className="chat-pad-icon-btn chat-pad-edit" data-testid="chat-pad-edit" title="Edit row" aria-label={`Edit ${row.key}`} onClick={() => startEdit(row.id)}>✎</button>
+                                )}
                                 <button type="button" className="chat-pad-icon-btn" data-testid="chat-pad-copy" title="Copy value" aria-label={`Copy ${row.key}`} onClick={() => copy(row.id, row.value)}>
                                     {copiedId === row.id ? 'Copied' : '⧉'}
                                 </button>
@@ -257,14 +268,19 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
                         onKeyDown={e => onEditorKeyDown(e, () => { void commitNote(); })}
                         onBlur={() => { void commitNote(); }}
                     />
+                ) : pad.note ? (
+                    <div className="chat-pad-note-row">
+                        <div className="chat-pad-note" data-testid="chat-pad-note">{pad.note}</div>
+                        <button type="button" className="chat-pad-icon-btn chat-pad-edit" data-testid="chat-pad-note-edit" title="Edit note" aria-label="Edit note" onClick={startNoteEdit}>✎</button>
+                    </div>
                 ) : (
                     <button
                         type="button"
-                        className={`chat-pad-note${pad.note ? '' : ' chat-pad-note-empty'}`}
-                        data-testid="chat-pad-note"
-                        onClick={() => { cancelRef.current = false; setNotice(null); setNoteDraft(pad.note); }}
+                        className="chat-pad-note chat-pad-note-empty"
+                        data-testid="chat-pad-note-add"
+                        onClick={startNoteEdit}
                     >
-                        {pad.note || 'Add a note…'}
+                        Add a note…
                     </button>
                 )}
             </div>
@@ -274,7 +290,7 @@ export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, on
                     type="button"
                     className="chat-pad-add"
                     data-testid="chat-pad-add"
-                    onClick={() => { cancelRef.current = false; setNotice(null); setDraft({ rowId: null, field: 'both', key: '', value: '' }); }}
+                    onClick={() => { cancelRef.current = false; setNotice(null); setDraft({ rowId: null, key: '', value: '' }); }}
                 >
                     + Add
                 </button>

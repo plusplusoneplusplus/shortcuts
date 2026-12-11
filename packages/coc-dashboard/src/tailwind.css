@@ -3868,9 +3868,15 @@
     align-items: flex-start;
     gap: 2px;
 }
-.chat-pad-delete { visibility: hidden; }
+.chat-pad-delete,
+.chat-pad-edit { visibility: hidden; }
 .chat-pad-row:hover .chat-pad-delete,
-.chat-pad-row:focus-within .chat-pad-delete { visibility: visible; }
+.chat-pad-row:focus-within .chat-pad-delete,
+.chat-pad-row:hover .chat-pad-edit,
+.chat-pad-row:focus-within .chat-pad-edit,
+.chat-pad-note-row:hover .chat-pad-edit,
+.chat-pad-note-row:focus-within .chat-pad-edit,
+.chat-pad-sheet .chat-pad-edit { visibility: visible; }
 .chat-pad-key,
 .chat-pad-value,
 .chat-pad-note {
@@ -3882,7 +3888,16 @@
     padding: 0;
     color: inherit;
     cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
 }
+.chat-pad-note-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+}
+.chat-pad-note-row .chat-pad-note { flex: 1; min-width: 0; }
+button.chat-pad-note { cursor: pointer; }
 .chat-pad-key { font-size: 11px; opacity: 0.65; }
 .chat-pad-value {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
