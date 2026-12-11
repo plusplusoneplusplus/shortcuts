@@ -98,7 +98,7 @@ export function generateDashboardHtml(options: DashboardOptions = {}): string {
 <html lang="en"${themeAttr}>
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title>${escapeHtml(title)}</title>
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <!-- highlight.js 11.9.0 — syntax highlighting (review editor) -->

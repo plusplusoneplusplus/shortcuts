@@ -216,7 +216,7 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                 onClick={handleToggle}
                 onKeyDown={handleTriggerKeyDown}
                 className={cn(
-                    'inline-flex items-center justify-center w-[26px] h-[26px] rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors flex-shrink-0',
+                    'inline-flex items-center justify-center w-[26px] h-[26px] [@media(pointer:coarse)]:w-9 [@media(pointer:coarse)]:h-9 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors flex-shrink-0',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/60',
                     open && 'text-[#1e1e1e] dark:text-[#cccccc] bg-[#e8e8e8] dark:bg-[#2d2d2d]',
                 )}

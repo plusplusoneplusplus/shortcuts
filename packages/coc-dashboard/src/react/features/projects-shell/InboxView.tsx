@@ -46,7 +46,7 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
     const names = useMemo(() => new Map(projects.map(p => [p.workspaceId, p.name])), [projects]);
     return (
         <div className="h-full overflow-y-auto" data-testid="projects-inbox-view">
-            <div className="mx-auto flex max-w-[860px] flex-col gap-3 px-7 py-6">
+            <div className="mx-auto flex max-w-[860px] flex-col gap-3 px-4 py-4 md:px-7 md:py-6">
                 <div>
                     <h1 className="m-0 text-[22px] font-bold">Inbox</h1>
                     <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed today, or are working now, across every project on this machine.</p>

@@ -1410,6 +1410,16 @@
     }
 }
 
+/* Touch: composer toolbar chips (provider, mode, effort, attach, ...) get a
+   finger-sized hit area; desktop keeps the compact 22-24px chips. */
+@media (pointer: coarse) {
+    .ctool {
+        min-height: 32px;
+        min-width: 32px;
+        justify-content: center;
+    }
+}
+
 .markdown-body .code-block-compact > .code-block-content {
     margin: 0;
     padding: 0;
@@ -2829,6 +2839,37 @@
     vertical-align: top;
 }
 
+/* Phones: `.markdown-body` breaks words anywhere, which let auto table layout
+   squeeze a column down to a letter per line. Keep words whole in chat table
+   cells (long code spans, links and file paths still break), and let a table wider than
+   the message scroll sideways inside itself instead of overflowing. */
+@media (max-width: 767px) {
+    .chat-message-content .markdown-body table {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .chat-message-content .markdown-body th,
+    .chat-message-content .markdown-body td {
+        overflow-wrap: break-word;
+        word-break: normal;
+        min-width: 4.5em;
+    }
+
+    .chat-message-content .markdown-body th {
+        overflow-wrap: normal;
+    }
+
+    .chat-message-content .markdown-body td code,
+    .chat-message-content .markdown-body td a,
+    .chat-message-content .markdown-body td .file-path-link {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+}
+
 .chat-message-content .markdown-body hr,
 .canvas-mermaid-preview .markdown-body hr {
     border: none;
@@ -2972,6 +3013,21 @@
     /* Responsive container padding */
     .responsive-container {
         @apply p-3 md:p-4 lg:p-6;
+    }
+}
+
+/* iOS Safari and WKWebView (the mobile app) zoom the page in when a field
+   under 16px gets focus, and the zoom sticks after the keyboard closes.
+   -webkit-touch-callout is only supported there, so other platforms keep the
+   compact field sizes. */
+@supports (-webkit-touch-callout: none) {
+    @media (pointer: coarse) {
+        textarea,
+        select,
+        input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+        [contenteditable="true"] {
+            font-size: 16px !important;
+        }
     }
 }
 
