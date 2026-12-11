@@ -80,7 +80,7 @@ Execution routes (`/execute`, `/api/ralph-launch`, `/api/processes/:id/ralph-sta
 | GET | `/api/repo-groups/:id/search` | Search live member indexes by `q`; ranked cross-repo results and completeness status, `limit` 1–200 |
 | GET | `/api/repo-groups/:id/chats` | Read-only owning-server group/member feed with `ownerWorkspaceId` rows; non-search returns first-page active rows/pins and activity-ordered history; body FTS `q` paginates one global activity-ordered sequence across all statuses with owner/canonical ties and plain `snippets`; `limit` 1–200, `owners`, `statuses`, `archived`, `type`; cursor binds membership, filters and activity snapshot (409 `STALE_CURSOR` on changes); exact counts/unread, partial for unavailable sources |
 | POST | `/api/repo-groups/:id/git/pull-all` | Unattended `pull --rebase` (current branch) of every live member, 3 at a time, via the shared `safe-pull` rules (skip in-flight/dirty/mid-operation, abort conflicted rebase; same job record/broadcast as manual Pull); waits, then returns `results[]` in member order with `outcome` (auto-pull outcomes + `skipped-stale`), `message`, `updated` |
-| PATCH | `/api/repo-groups/:id` | Rename/replace members; partially patch descriptions/read-only flags, pruning removed members |
+| PATCH | `/api/repo-groups/:id` | Rename/replace members; partially patch descriptions/read-only flags, pruning removed members; `runOn: {serverId} \| null` sets or clears where new project chats run (GET/PATCH echo `runOn` when set) |
 | DELETE | `/api/repo-groups/:id` | Deregister group, retain its data |
 
 ## Canvases and artifacts
@@ -157,6 +157,14 @@ A server hosts sandboxes for other CoC servers' projects when `sandboxes.hostEna
 | GET | `/api/sandboxes?origin=<server>[:<project>]` | Sandboxes not removed, newest first, each with its `chats` |
 | GET | `/api/sandboxes/:id` | One sandbox with `chats` (`processId`, `title`, `status`) |
 | DELETE | `/api/sandboxes/:id?force=true` | Removes worktrees, branch, folder and workspace; `409` while preparing, while a chat runs, or (without `force`) with uncommitted changes |
+
+A local project (repo group) whose `runOn` names a registered remote server starts its chats in a sandbox on that server. Every member must have a `remoteUrl`. The local server asks the remote for a sandbox (`origin` = this server's identity and the group id), keeps a link (SQLite `documents` collection `remote-project-chats`, keyed by group), and once the sandbox is `ready` queues the first message on the remote through the guarded remote-chat admission (`startRemoteChat`). The background job `remote-project-chats:advance` polls preparing links every 3 s and gives up after 1 h. Link `state`: `preparing`, `started` (`processId`), `failed` (`error`), `uncertain` (the remote did not confirm admission).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/repo-groups/:id/remote-chats` | Links newest first, merged with the remote's `GET /api/sandboxes?origin=`: `online`, `baseUrl` (the remote's URL, while online), `branch`, `sandboxStatus`, `chatStatus`; an offline remote returns the last known link with `online: false` |
+| POST | `/api/repo-groups/:id/remote-chats` | `{content, mode?, provider?, model?, title?}` → `202 {chat}` in `preparing`. `400` empty content, no `runOn`, or members without a URL; `404` unknown server; `409` offline server |
+| DELETE | `/api/repo-groups/:id/remote-chats/:chatId` | Forget the link; the remote sandbox is left as is |
 ## Git Worktrees
 
 Disabled-by-default `features.gitWorktreeExecution`. The target server creates isolated per-run worktrees from committed objects under workspace data: no network Git operations or source-branch switch; dirty source changes are excluded with a warning. See [ralph-launch.md](ralph-launch.md) and [spa/git-and-prs.md](spa/git-and-prs.md).

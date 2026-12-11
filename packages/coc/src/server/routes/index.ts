@@ -153,7 +153,8 @@ import { registerRalphResumeRoutes } from './ralph-resume-routes';
 import { registerRalphInputRoutes } from './ralph-input-routes';
 import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
-import { registerSandboxRoutes } from '../sandboxes/sandbox-routes';
+import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
+import { RemoteProjectChats } from '../sandboxes/remote-project-chats';
 import { SandboxService } from '../sandboxes/sandbox-service';
 import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
 import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
@@ -1661,6 +1662,15 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             isEnabled: () => sandboxesConfig()?.hostEnabled === true,
             maxSandboxes: () => sandboxesConfig()?.maxSandboxes ?? DEFAULT_CONFIG.sandboxes.maxSandboxes,
             location: () => sandboxesConfig()?.location,
+        }));
+        // Local projects whose chats run in a sandbox on a remote server (group.json runOn).
+        registerRemoteProjectChatRoutes(routes, new RemoteProjectChats({
+            dataDir,
+            store,
+            remoteServers: remoteServerRuntime,
+            directory: workspaceDirectory,
+            serverIdentity: getOrCreateServerIdentity(dataDir),
+            scheduler: opts.backgroundScheduler,
         }));
     }
 

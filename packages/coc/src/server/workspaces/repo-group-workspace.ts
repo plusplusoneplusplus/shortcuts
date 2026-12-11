@@ -41,6 +41,17 @@ export interface RepoGroupFile {
     descriptions?: Record<string, string>;
     /** Members whose roots must be readable but not writable by provider tools. */
     readOnlyMembers?: string[];
+    /**
+     * Where new project chats run. Absent = this server. `serverId` names a
+     * registered remote CoC server that hosts sandboxes; each new chat gets a
+     * fresh worktree set of the members' repo URLs there.
+     */
+    runOn?: RepoGroupRunOn;
+}
+
+export interface RepoGroupRunOn {
+    /** Remote server registry id. */
+    serverId: string;
 }
 
 /** A group member resolved against the live workspace registry. */
@@ -215,6 +226,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         members: file.members,
         ...(Object.keys(descriptions).length > 0 ? { descriptions } : {}),
         ...(readOnlyMembers.length > 0 ? { readOnlyMembers } : {}),
+        ...(file.runOn ? { runOn: { serverId: file.runOn.serverId } } : {}),
     };
     fs.writeFileSync(groupFilePath(dataDir, groupId), JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
@@ -236,6 +248,11 @@ function parseReadOnlyMembers(value: unknown, members: readonly string[]): strin
         members,
     );
     return parsed.length > 0 ? parsed : undefined;
+}
+
+function parseRunOn(value: unknown): RepoGroupRunOn | undefined {
+    const serverId = (value as { serverId?: unknown } | null | undefined)?.serverId;
+    return typeof serverId === 'string' && serverId.trim() ? { serverId: serverId.trim() } : undefined;
 }
 
 /**
@@ -265,11 +282,13 @@ export function readRepoGroup(
             (parsed as { readOnlyMembers?: unknown }).readOnlyMembers,
             members,
         );
+        const runOn = parseRunOn((parsed as { runOn?: unknown }).runOn);
         return {
             name: parsed.name,
             members,
             ...(descriptions ? { descriptions } : {}),
             ...(readOnlyMembers ? { readOnlyMembers } : {}),
+            ...(runOn ? { runOn } : {}),
         };
     } catch {
         return undefined;
@@ -351,6 +370,8 @@ export async function updateRepoGroup(
         members?: string[];
         descriptions?: Record<string, string>;
         readOnly?: Record<string, boolean>;
+        /** `null` runs new chats on this server again. */
+        runOn?: RepoGroupRunOn | null;
     },
     options: { exclusiveWriter?: boolean } = {},
 ): Promise<RepoGroupFile | undefined> {
@@ -361,7 +382,7 @@ async function updateRepoGroupUnlocked(
     dataDir: string,
     store: ProcessStore,
     groupId: string,
-    updates: { name?: string; members?: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean> },
+    updates: { name?: string; members?: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: RepoGroupRunOn | null },
     options: { exclusiveWriter?: boolean },
 ): Promise<RepoGroupFile | undefined> {
     const current = readRepoGroup(dataDir, groupId);
@@ -390,6 +411,7 @@ async function updateRepoGroupUnlocked(
         members,
         descriptions: Object.keys(descriptions).length > 0 ? descriptions : undefined,
         readOnlyMembers: readOnlyMembers.length > 0 ? readOnlyMembers : undefined,
+        runOn: updates.runOn === null ? undefined : updates.runOn !== undefined ? parseRunOn(updates.runOn) : current.runOn,
     };
     writeGroupFile(dataDir, groupId, next);
     if (next.name !== current.name) {
