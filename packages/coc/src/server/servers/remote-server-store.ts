@@ -1,6 +1,7 @@
-import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { DocumentCollection } from '../storage/document-collection';
 import type {
     DevTunnelRemoteServer,
     RemoteServer,
@@ -10,7 +11,10 @@ import type {
     UrlRemoteServer,
 } from './remote-server-types';
 
-const REGISTRY_FILE = 'remote-servers.json';
+const COLLECTION = 'remote-servers';
+/** Remote servers belong to the machine, not to a workspace. */
+const GLOBAL = '';
+const LEGACY_REGISTRY_FILE = 'remote-servers.json';
 
 function stripTrailingSlash(url: string): string {
     return url.replace(/\/+$/, '');
@@ -131,6 +135,24 @@ function parseRemoteServer(value: unknown): RemoteServer | undefined {
     return undefined;
 }
 
+/** Parse a legacy `remote-servers.json`, dropping entries that no longer validate. */
+function readLegacyRegistry(raw: unknown): Array<[string, RemoteServer]> {
+    if (!Array.isArray(raw)) {
+        throw new Error('remote-servers.json must contain an array');
+    }
+    const records: Array<[string, RemoteServer]> = [];
+    for (const item of raw) {
+        let server: RemoteServer | undefined;
+        try {
+            server = parseRemoteServer(item);
+        } catch {
+            server = undefined;
+        }
+        if (server) records.push([server.id, server]);
+    }
+    return records;
+}
+
 function buildCreateInput(value: unknown): RemoteServerCreateInput {
     const body = requireObject(value);
     const kind = body.kind;
@@ -176,27 +198,25 @@ function buildUpdateInput(value: unknown): RemoteServerUpdateInput {
     return patch;
 }
 
+/**
+ * Saved remote servers. Machine-global records in the `remote-servers`
+ * collection of the SQLite `documents` table, listed oldest first. A legacy
+ * `remote-servers.json` in the data directory is imported once and deleted.
+ */
 export class RemoteServerStore {
-    private readonly filePath: string;
+    private readonly docs: DocumentCollection<RemoteServer>;
+    private imported = false;
 
-    constructor(private readonly dataDir: string) {
-        this.filePath = path.join(dataDir, REGISTRY_FILE);
+    constructor(db: NativeDatabase, private readonly dataDir: string) {
+        this.docs = new DocumentCollection<RemoteServer>(db, COLLECTION);
     }
 
     list(): RemoteServer[] {
-        if (!fs.existsSync(this.filePath)) {
-            return [];
-        }
-        const raw = fs.readFileSync(this.filePath, 'utf8');
-        const parsed = JSON.parse(raw) as unknown;
-        if (!Array.isArray(parsed)) {
-            throw new Error('remote-servers.json must contain an array');
-        }
-        return parsed.map(parseRemoteServer).filter((s): s is RemoteServer => s !== undefined);
+        return this.collection().list(GLOBAL).sort((a, b) => a.addedAt - b.addedAt || a.id.localeCompare(b.id));
     }
 
     get(id: string): RemoteServer | undefined {
-        return this.list().find(s => s.id === id);
+        return this.collection().get(GLOBAL, id);
     }
 
     create(value: unknown): RemoteServer {
@@ -210,7 +230,7 @@ export class RemoteServerStore {
         } else {
             server = { id: randomUUID(), kind: 'ssh', label: input.label, host: input.host, localPort: input.localPort, addedAt: now, updatedAt: now };
         }
-        this.save([...this.list(), server]);
+        this.collection().put(GLOBAL, server.id, server);
         return server;
     }
 
@@ -220,12 +240,10 @@ export class RemoteServerStore {
 
     update(id: string, value: unknown): RemoteServer {
         const patch = buildUpdateInput(value);
-        let found = false;
-        const next = this.list().map(server => {
-            if (server.id !== id) {
-                return server;
+        const next = this.collection().update(GLOBAL, id, server => {
+            if (!server) {
+                throw new Error(`Remote server not found: ${id}`);
             }
-            found = true;
             const kind = patch.kind ?? server.kind;
             const label = patch.label ?? server.label;
             if (kind === 'url') {
@@ -253,27 +271,23 @@ export class RemoteServerStore {
             }
             return { id: server.id, kind, label, host, localPort, addedAt: server.addedAt, updatedAt: Date.now() } satisfies SshRemoteServer;
         });
-        if (!found) {
-            throw new Error(`Remote server not found: ${id}`);
-        }
-        this.save(next);
-        return next.find(s => s.id === id)!;
+        return next!;
     }
 
     remove(id: string): RemoteServer | undefined {
-        const existing = this.list();
-        const removed = existing.find(s => s.id === id);
-        if (!removed) {
-            return undefined;
-        }
-        this.save(existing.filter(s => s.id !== id));
-        return removed;
+        const docs = this.collection();
+        return docs.transaction(() => {
+            const removed = docs.get(GLOBAL, id);
+            if (removed) docs.delete(GLOBAL, id);
+            return removed;
+        });
     }
 
-    private save(servers: RemoteServer[]): void {
-        fs.mkdirSync(this.dataDir, { recursive: true });
-        const tmp = `${this.filePath}.tmp`;
-        fs.writeFileSync(tmp, JSON.stringify(servers, null, 2), 'utf8');
-        fs.renameSync(tmp, this.filePath);
+    private collection(): DocumentCollection<RemoteServer> {
+        if (!this.imported) {
+            this.imported = true;
+            this.docs.importLegacyFile(GLOBAL, path.join(this.dataDir, LEGACY_REGISTRY_FILE), readLegacyRegistry);
+        }
+        return this.docs;
     }
 }
