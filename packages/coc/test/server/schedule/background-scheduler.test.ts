@@ -124,6 +124,20 @@ describe('BackgroundScheduler', () => {
         expect(runs).toBe(1);
     });
 
+    it('treats an enabled check that throws as disabled and keeps the job armed', async () => {
+        const c = manualClock();
+        const s = new BackgroundScheduler({ clock: c.clock });
+        let broken = true;
+        let runs = 0;
+        s.register({ id: 't', when: { every: 50 }, enabled: () => { if (broken) throw new Error('database connection is closed'); return true; }, run: () => { runs++; } });
+        await c.advance(100);
+        expect(runs).toBe(0);
+        expect(s.nextRunAt('t')).toBeDefined();
+        broken = false;
+        await c.advance(50);
+        expect(runs).toBe(1);
+    });
+
     it('backs off exponentially after failures and resets after a success', async () => {
         const c = manualClock();
         const s = new BackgroundScheduler({ clock: c.clock });

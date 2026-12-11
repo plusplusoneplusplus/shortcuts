@@ -190,7 +190,7 @@ export class BackgroundScheduler {
         state.dueAt = undefined;
 
         let succeeded = true;
-        const skip = (spec.enabled && !spec.enabled())
+        const skip = !this.isEnabled(spec)
             || ((spec.overlap ?? 'skip') === 'skip' && state.running > 0);
         if (!skip) succeeded = await this.execute(state);
 
@@ -201,6 +201,17 @@ export class BackgroundScheduler {
             ? Math.min(spec.backoff.baseMs * 2 ** (state.failures - 1), spec.backoff.maxMs)
             : every;
         this.arm(state, delay);
+    }
+
+    /** A job's `enabled` check; one that throws skips this run instead of rejecting the timer callback. */
+    private isEnabled(spec: JobSpec): boolean {
+        if (!spec.enabled) return true;
+        try {
+            return spec.enabled();
+        } catch (error) {
+            getLogger().warn(LogCategory.AI, `[BackgroundScheduler] enabled check for "${spec.id}" threw; skipping this run: ${error instanceof Error ? error.message : String(error)}`);
+            return false;
+        }
     }
 
     private async execute(state: JobState): Promise<boolean> {
