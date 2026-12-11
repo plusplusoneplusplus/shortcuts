@@ -7,7 +7,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import Ajv from 'ajv';
 import { CopilotClient, RuntimeConnection, approveAll } from '@github/copilot-sdk';
 import { createProcessEventBus, type ConversationTurn, type ProcessOutputEvent } from '@plusplusoneplusplus/forge';
-import { findCopilotSdkRuntimePath } from '../../../../coc-agent-sdk/src/sdk-client-factory';
 import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
 import { discoverCanvasExtensions } from '../../../src/server/canvas-extensions/discovery';
 
@@ -86,7 +85,7 @@ describe.runIf(recording)('Copilot CLI reference recording', () => {
                 usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 } }));
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        const executable = findCopilotSdkRuntimePath()!;
+        const executable = copilotRuntimePath();
         const client = new CopilotClient({
             mode: 'empty', useLoggedInUser: false, baseDirectory: path.join(home, '.copilot'), workingDirectory: repo,
             extensionLaunchProvider: { resolve: async request => ({ launch: { executable: process.execPath, args: [request.modulePath], env: {} } }) },
@@ -297,6 +296,16 @@ function findSessionEventSchema(): object {
         if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
     }
     throw new Error('session-events.schema.json not found beside @github/copilot-sdk');
+}
+
+/** The pinned Copilot CLI runtime binary from the SDK's platform package. */
+function copilotRuntimePath(): string {
+    const scope = path.dirname(sdkRoot());
+    const platform = `${process.platform}-${process.arch}`;
+    const file = path.join(scope, `copilot-sdk-${platform}`, 'prebuilds', platform,
+        process.platform === 'win32' ? 'copilot-runtime.exe' : 'copilot-runtime');
+    if (!fs.existsSync(file)) throw new Error(`Copilot runtime not found for ${platform}`);
+    return file;
 }
 
 function sdkRoot(): string {
