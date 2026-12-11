@@ -950,7 +950,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
             { ...mockPr, headSha: 'head-auto' },
         ]);
         await restartServer({
-            store: {} as any,
+            store: processStore,
             bridge,
             getEnabled: () => false,
         });
@@ -971,7 +971,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
             { ...mockPr, headSha: 'head-auto' },
         ]);
         await restartServer({
-            store: {} as any,
+            store: processStore,
             bridge,
             getEnabled: () => true,
         });
@@ -1002,7 +1002,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
             { ...mockPr, headSha: 'head-auto' },
         ]);
         await restartServer({
-            store: {} as any,
+            store: processStore,
             bridge,
             getEnabled: () => true,
         });
@@ -1018,7 +1018,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
     it('rejects manual Team auto-classification trigger when the flag is disabled', async () => {
         const { bridge, queue } = makeAutoClassificationBridge();
         await restartServer({
-            store: {} as any,
+            store: processStore,
             bridge,
             getEnabled: () => false,
         });
@@ -1042,7 +1042,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
             displayName: 'Alice',
         });
         await restartServer({
-            store: {} as any,
+            store: processStore,
             bridge,
             getEnabled: () => true,
         });
@@ -1078,7 +1078,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
             displayName: 'Alice',
         });
         await restartServer({
-            store: {} as any,
+            store: processStore,
             bridge,
             getEnabled: () => true,
         });
@@ -1108,7 +1108,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
     it('rejects origin Team auto-classification without a concrete workspace', async () => {
         const { bridge } = makeAutoClassificationBridge();
         await restartServer({
-            store: {} as any,
+            store: processStore,
             bridge,
             getEnabled: () => true,
         });

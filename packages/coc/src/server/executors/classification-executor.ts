@@ -8,7 +8,7 @@
  * Extends ChatBaseExecutor to inject a per-invocation `saveClassification`
  * tool pre-bound with the (workspaceId, repoId, origin storage scope, prId,
  * headSha) tuple. The AI calls the tool with the final per-hunk classifications
- * and the handler writes them to the file-based classification store.
+ * and the handler writes them to the SQLite classification store.
  */
 
 import type { AgentMode } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -63,7 +63,7 @@ export class ClassificationExecutor extends ChatBaseExecutor {
 
         if (this.dataDir && wsId && ctx.repoId && ctx.prId && ctx.headSha) {
             const { tool } = createSaveClassificationTool({
-                dataDir: this.dataDir,
+                storage: { dataDir: this.dataDir, db: this.store.getDatabase() },
                 workspaceId: wsId,
                 repoId: ctx.repoId,
                 prId: ctx.prId,

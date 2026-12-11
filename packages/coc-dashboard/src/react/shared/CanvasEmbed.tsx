@@ -51,10 +51,12 @@ function CanvasEmbedOpenAction({
     workspaceId,
     canvasId,
     title,
+    type,
 }: {
     workspaceId: string;
     canvasId: string;
     title: string;
+    type: string;
 }) {
     const { chatId } = useChatRenderContext();
     const host = useUnifiedPanelHostForChat(chatId);
@@ -67,6 +69,7 @@ function CanvasEmbedOpenAction({
                 : canvasEmbedTabInput({
                     canvasId,
                     title,
+                    type,
                     // The clone the embed itself reads from; the host's id is
                     // only the panel's scope (a group id inside a repo group).
                     ownerWorkspaceId: workspaceId,
@@ -74,7 +77,7 @@ function CanvasEmbedOpenAction({
                     chatId: host.chatId,
                     workspaces,
                 }),
-        [host, workspaceId, canvasId, title, workspaces],
+        [host, workspaceId, canvasId, title, type, workspaces],
     );
 
     if (host === null || input === null) return null;
@@ -85,7 +88,7 @@ function CanvasEmbedOpenAction({
             className="shrink-0 rounded px-1.5 py-1 text-[11px] text-[#657188] hover:bg-[#eef1f6] hover:text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#007acc] dark:text-[#a0a0a0] dark:hover:bg-[#2d2d2d] dark:hover:text-[#cccccc]"
             onClick={() => openUnifiedPanelTab(host.workspaceId, input)}
             data-testid="canvas-embed-open-in-panel"
-            title="Open this canvas as a tab in the right panel"
+            title="Open as a tab in the right panel"
         >
             Open in panel ↗
         </button>
@@ -175,7 +178,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
                     </>
                 )}
                 {canvas && (
-                    <CanvasEmbedOpenAction workspaceId={workspaceId} canvasId={canvasId} title={canvas.title} />
+                    <CanvasEmbedOpenAction workspaceId={workspaceId} canvasId={canvasId} title={canvas.title} type={canvas.type} />
                 )}
             </div>
             {/* Keep iframe/editor state and the Kusto portal target alive across toggles. */}

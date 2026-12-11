@@ -1,5 +1,5 @@
 /**
- * Open a clicked `canvas://<id>` link as a canvas tab in the unified panel.
+ * Open a clicked `canvas://<id>` or `artifact://<id>` link as a tab in the unified panel.
  *
  * Shared by the markdown file viewer and the Notes editor. The tab is the same
  * one the inline embed's "Open in panel" and the "+" menu file, so the three
@@ -16,6 +16,8 @@ export const CANVAS_LINK_NO_CHAT_MESSAGE = 'Open a chat in this repo to view the
 
 export interface OpenCanvasLinkArgs {
     canvasId: string;
+    /** Written as `artifact://`: open the Artifact page. */
+    artifact?: boolean;
     /** The clone that owns the markdown resource (a member clone, never a group id). */
     ownerWorkspaceId: string;
     host: UnifiedPanelHost | null;
@@ -26,6 +28,7 @@ export function openCanvasLink(args: OpenCanvasLinkArgs): { ok: true } | { ok: f
     const { host } = args;
     const input = host === null ? null : canvasEmbedTabInput({
         canvasId: args.canvasId,
+        ...(args.artifact ? { artifact: true } : {}),
         ownerWorkspaceId: args.ownerWorkspaceId,
         scopeWorkspaceId: host.workspaceId,
         chatId: host.chatId,

@@ -70,6 +70,7 @@ import { browserOpenInput, type BrowserOpenContext } from './unifiedBrowserTabs'
 import { GIT_ICON, SETTINGS_ICON, TODO_ICON, PULL_REQUESTS_ICON } from './UnifiedPanelTabStrip';
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { formatCocAddress, type CocAddress } from './unifiedPanelAddresses';
+import { isArtifactCanvasType } from '../../../shared/canvasLink';
 
 /** Results requested and rendered per query, matching QuickOpen. */
 const RESULT_LIMIT = 50;
@@ -245,7 +246,7 @@ export function UnifiedPanelOpenMenu({
         getCocClientForWorkspace(workspaceId).canvases.list(workspaceId, { processId: chatId })
             .then((summaries: CanvasSummary[]) => {
                 if (cancelled) return;
-                setCanvases(summaries.map(summary => ({ id: summary.id, title: summary.title })));
+                setCanvases(summaries.map(summary => ({ id: summary.id, title: summary.title, type: summary.type })));
             })
             .catch(() => {
                 if (!cancelled) setCanvases([]);
@@ -349,11 +350,11 @@ export function UnifiedPanelOpenMenu({
         try {
             const created = await getCocClientForWorkspace(workspaceId).canvases.create(workspaceId, {
                 type: 'markdown',
-                title: 'Untitled canvas',
+                title: 'Untitled artifact',
                 content: '',
                 processId: chatId,
             });
-            onOpenResource(canvasOpenInput({ id: created.id, title: created.title }, {
+            onOpenResource(canvasOpenInput({ id: created.id, title: created.title, type: created.type }, {
                 ...ownerContext,
                 // A canvas belongs to the chat's workspace, not to whichever
                 // repo the terminal happens to point at.
@@ -361,7 +362,7 @@ export function UnifiedPanelOpenMenu({
             }));
             onClose();
         } catch {
-            setCreateError('Could not create the canvas. Try again.');
+            setCreateError('Could not create the artifact. Try again.');
         } finally {
             setCreating(false);
         }
@@ -691,7 +692,7 @@ export function UnifiedPanelOpenMenu({
                                 onClick={() => selectItem(item)}
                                 data-testid={`unified-panel-open-menu-canvas-${item.canvas.id}`}
                             >
-                                <span aria-hidden className="opacity-60">🎨</span>
+                                <span aria-hidden className="opacity-60">{isArtifactCanvasType(item.canvas.type) ? '📄' : '🎨'}</span>
                                 <span className="truncate text-[#1f1f1f] dark:text-[#cccccc]">{item.canvas.title}</span>
                             </button>
                         );
@@ -741,7 +742,7 @@ export function UnifiedPanelOpenMenu({
                         >
                             <span aria-hidden className="opacity-60">{ACTION_ICONS[item.action.id]}</span>
                             <span className="truncate text-[#1f1f1f] dark:text-[#cccccc]">
-                                {item.action.id === 'canvas' && creating ? 'Creating canvas…' : item.action.label}
+                                {item.action.id === 'canvas' && creating ? 'Creating artifact…' : item.action.label}
                             </span>
                             {disabled && item.action.disabledReason && (
                                 <span className="ml-auto truncate text-[10px] text-[#8a8a8a]">{item.action.disabledReason}</span>
@@ -868,7 +869,7 @@ const ACTION_ICONS: Readonly<Record<OpenMenuActionId, ReactNode>> = {
     explorer: '🗂',
     notes: '🗒',
     browser: '🌐',
-    canvas: '🎨',
+    canvas: '📄',
     extensions: '🧩',
     changes: '±',
     todo: TODO_ICON,

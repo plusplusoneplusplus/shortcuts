@@ -7,11 +7,12 @@ import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
 import type { Route } from '../../src/server/types';
 import { createRouter } from '../../src/server/shared/router';
 import { registerMapReduceRoutes } from '../../src/server/routes/map-reduce-routes';
-import { FileMapReduceRunStore } from '../../src/server/map-reduce/map-reduce-run-store';
+import { MapReduceRunStore } from '../../src/server/map-reduce/map-reduce-run-store';
 import { MapReduceRunExecutor } from '../../src/server/map-reduce/map-reduce-run-executor';
 import type { GenerateMapReducePlanFn } from '../../src/server/map-reduce/map-reduce-plan-generator';
 import type { MapReduceItem } from '../../src/server/map-reduce/types';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 const WORKSPACE_ID = 'ws-map-reduce-routes-test';
 const GENERATED_PLAN = {
@@ -34,7 +35,7 @@ const GENERATED_PLAN = {
 };
 
 let tmpDir: string;
-let store: FileMapReduceRunStore;
+let store: MapReduceRunStore;
 let server: http.Server;
 let baseUrl: string;
 let mapReduceEnabled = false;
@@ -146,7 +147,7 @@ describe('Map Reduce routes', () => {
     beforeEach(async () => {
         mapReduceEnabled = false;
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-map-reduce-routes-'));
-        store = new FileMapReduceRunStore({ dataDir: tmpDir });
+        store = new MapReduceRunStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         generatePlan = vi.fn(async () => GENERATED_PLAN);
         resolveDefaultProvider = undefined;
         enqueuedTasks = [];

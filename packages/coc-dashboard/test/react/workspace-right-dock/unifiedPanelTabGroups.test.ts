@@ -30,6 +30,7 @@ describe('stripGroupForKind', () => {
 
     it('keeps a coc://canvas page in the canvas block and Notes and Git with Tools', () => {
         expect(stripGroupForTab(canvas('plan'))).toBe('canvas');
+        expect(stripGroupForTab({ ...tab('doc', 'browser'), browserUrl: 'coc://artifact/plan-1' })).toBe('artifacts');
         expect(stripGroupForTab(gitPage('git'))).toBe('tools');
         expect(stripGroupForTab({ ...tab('notes', 'browser'), browserUrl: 'coc://notes/Plans/Release.md' })).toBe('tools');
         expect(stripGroupForTab(tab('page', 'browser'))).toBe('web');
@@ -41,6 +42,8 @@ describe('groupStripTabs', () => {
         const input = [canvas('c'), tab('w', 'browser'), tab('f'), gitPage('t'), tab('f2')];
         const result = groupStripTabs(input, options);
         expect(result.map(item => item.group)).toEqual(['tools', 'files', 'web', 'canvas']);
+        const withArtifact = groupStripTabs([...input, { ...tab('a', 'browser'), browserUrl: 'coc://artifact/a-1' }], options);
+        expect(withArtifact.map(item => item.group)).toEqual(['tools', 'files', 'web', 'artifacts', 'canvas']);
         expect(result[1].tabs.map(item => item.id)).toEqual(['f', 'f2']);
         expect(groupStripTabs([], options)).toEqual([]);
         expect(groupStripTabs([canvas('c')], options).map(item => item.group)).toEqual(['canvas']);
@@ -143,19 +146,19 @@ describe('group block order', () => {
     });
 
     it('reconciles saved orders deterministically', () => {
-        expect(normalizeGroupOrder(undefined)).toEqual(['tools', 'files', 'web', 'canvas']);
-        expect(normalizeGroupOrder('web')).toEqual(['tools', 'files', 'web', 'canvas']);
-        expect(normalizeGroupOrder(['canvas', 'bogus', 'web', 'canvas', null])).toEqual(['canvas', 'web', 'tools', 'files']);
+        expect(normalizeGroupOrder(undefined)).toEqual(['tools', 'files', 'web', 'artifacts', 'canvas']);
+        expect(normalizeGroupOrder('web')).toEqual(['tools', 'files', 'web', 'artifacts', 'canvas']);
+        expect(normalizeGroupOrder(['canvas', 'bogus', 'web', 'canvas', null])).toEqual(['canvas', 'web', 'tools', 'files', 'artifacts']);
     });
 
     it('moves one block before another or to the end', () => {
         const order = normalizeGroupOrder(undefined);
-        expect(moveGroupInOrder(order, 'web', 'tools')).toEqual(['web', 'tools', 'files', 'canvas']);
-        expect(moveGroupInOrder(order, 'tools', null)).toEqual(['files', 'web', 'canvas', 'tools']);
-        expect(moveGroupInOrder(order, 'tools', 'web')).toEqual(['files', 'tools', 'web', 'canvas']);
+        expect(moveGroupInOrder(order, 'web', 'tools')).toEqual(['web', 'tools', 'files', 'artifacts', 'canvas']);
+        expect(moveGroupInOrder(order, 'tools', null)).toEqual(['files', 'web', 'artifacts', 'canvas', 'tools']);
+        expect(moveGroupInOrder(order, 'tools', 'web')).toEqual(['files', 'tools', 'web', 'artifacts', 'canvas']);
         expect(moveGroupInOrder(order, 'web', 'web')).toEqual(order);
-        expect(moveGroupInOrder(['files'], 'canvas', 'files')).toEqual(['canvas', 'files', 'tools', 'web']);
-        expect(order).toEqual(['tools', 'files', 'web', 'canvas']);
+        expect(moveGroupInOrder(['files'], 'canvas', 'files')).toEqual(['canvas', 'files', 'tools', 'web', 'artifacts']);
+        expect(order).toEqual(['tools', 'files', 'web', 'artifacts', 'canvas']);
     });
 });
 

@@ -6,7 +6,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { readPending, writeClassification, writePending } from '../../src/server/repos/classification-store';
+import { readPending, writeClassification, writePending, type ClassificationStorage } from '../../src/server/repos/classification-store';
+import { createTestDatabase } from '../helpers/test-database';
 import {
     autoClassifyTeamPullRequests,
     TEAM_PR_AUTO_CLASSIFICATION_ENQUEUE_LIMIT,
@@ -32,10 +33,14 @@ const validResult: DiffClassificationResult = {
 
 let tmpDir: string;
 let dataDir: string;
+let storage: ClassificationStorage;
+let store: any;
 
 beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-team-auto-classification-test-'));
     dataDir = path.join(tmpDir, 'data');
+    storage = { dataDir, db: createTestDatabase() };
+    store = { getDatabase: () => storage.db };
 });
 
 /** The persisted Team roster the caller reads and passes in. */
@@ -86,15 +91,15 @@ describe('autoClassifyTeamPullRequests', () => {
     it('enqueues at most 10 missing Team PR classifications and skips ready/running/missing-head entries', async () => {
         const { bridge, queue, tasks } = makeBridge();
         const service = makeService();
-        writeClassification(dataDir, WORKSPACE_ID, REPO_ID, '1', 'ready-head', validResult);
-        writePending(dataDir, WORKSPACE_ID, REPO_ID, '2', 'running-head', 'running-task');
+        writeClassification(storage, WORKSPACE_ID, REPO_ID, '1', 'ready-head', validResult);
+        writePending(storage, WORKSPACE_ID, REPO_ID, '2', 'running-head', 'running-task');
         tasks.set('running-task', { id: 'running-task', status: 'running' });
 
         const missingPrs = Array.from({ length: TEAM_PR_AUTO_CLASSIFICATION_ENQUEUE_LIMIT + 2 }, (_, index) =>
             pr({ number: 10 + index, headSha: `missing-head-${index}` }));
         const result = await autoClassifyTeamPullRequests({
             dataDir,
-            store: {} as any,
+            store,
             roster: ROSTER,
             bridge,
             repoTreeService: service,
@@ -141,7 +146,7 @@ describe('autoClassifyTeamPullRequests', () => {
         const service = makeService();
         const options = {
             dataDir,
-            store: {} as any,
+            store,
             roster: ROSTER,
             bridge,
             repoTreeService: service,
@@ -161,11 +166,11 @@ describe('autoClassifyTeamPullRequests', () => {
     it('clears stale pending markers and re-enqueues missing classifications', async () => {
         const { bridge, queue } = makeBridge();
         const service = makeService();
-        writePending(dataDir, WORKSPACE_ID, REPO_ID, '42', 'stale-head', 'stale-task');
+        writePending(storage, WORKSPACE_ID, REPO_ID, '42', 'stale-head', 'stale-task');
 
         const result = await autoClassifyTeamPullRequests({
             dataDir,
-            store: {} as any,
+            store,
             roster: ROSTER,
             bridge,
             repoTreeService: service,
@@ -176,18 +181,18 @@ describe('autoClassifyTeamPullRequests', () => {
 
         expect(result).toMatchObject({ started: 1, running: 0 });
         expect(queue.enqueue).toHaveBeenCalledTimes(1);
-        expect(readPending(dataDir, WORKSPACE_ID, REPO_ID, '42', 'stale-head', `local_${WORKSPACE_ID}`)?.processId).toBe('task-1');
+        expect(readPending(storage, WORKSPACE_ID, REPO_ID, '42', 'stale-head', `local_${WORKSPACE_ID}`)?.processId).toBe('task-1');
     });
 
     it('uses workspace and repo scoped classification state', async () => {
         const { bridge, queue } = makeBridge();
         const service = makeService();
-        writeClassification(dataDir, 'other-ws', REPO_ID, '42', 'same-head', validResult);
-        writeClassification(dataDir, WORKSPACE_ID, 'other-repo', '43', 'same-head', validResult);
+        writeClassification(storage, 'other-ws', REPO_ID, '42', 'same-head', validResult);
+        writeClassification(storage, WORKSPACE_ID, 'other-repo', '43', 'same-head', validResult);
 
         const result = await autoClassifyTeamPullRequests({
             dataDir,
-            store: {} as any,
+            store,
             roster: ROSTER,
             bridge,
             repoTreeService: service,
@@ -208,13 +213,13 @@ describe('autoClassifyTeamPullRequests', () => {
         const cloneWorkspaceId = 'ws-clone';
         const { bridge, queue } = makeBridge();
         const service = makeService();
-        writeClassification(dataDir, WORKSPACE_ID, REPO_ID, '42', 'same-head', validResult, {
+        writeClassification(storage, WORKSPACE_ID, REPO_ID, '42', 'same-head', validResult, {
             processId: 'legacy-ready',
         });
 
         const result = await autoClassifyTeamPullRequests({
             dataDir,
-            store: {} as any,
+            store,
             roster: ROSTER,
             bridge,
             repoTreeService: service,

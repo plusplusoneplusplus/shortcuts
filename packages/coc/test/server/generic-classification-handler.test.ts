@@ -15,6 +15,7 @@ import * as path from 'path';
 import * as http from 'http';
 import { registerGenericClassificationRoutes } from '../../src/server/repos/generic-classification-handler';
 import { writeClassification, writePending } from '../../src/server/repos/classification-store';
+import { createTestDatabase } from '../helpers/test-database';
 import type { Route } from '../../src/server/types';
 import type { DiffClassificationResult } from '@plusplusoneplusplus/coc-client';
 
@@ -34,7 +35,8 @@ const fakeBridge: any = {
     getTask: () => null,
 };
 
-const fakeStore: any = {};
+let testDb = createTestDatabase();
+const fakeStore: any = { getDatabase: () => testDb };
 
 // ── HTTP helper ────────────────────────────────────────────────────────────
 
@@ -120,6 +122,7 @@ const validResult: DiffClassificationResult = {
 
 beforeEach(() => new Promise<void>(resolve => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gchr-test-'));
+    testDb = createTestDatabase();
     enqueuedTasks = [];
     const routes: Route[] = [];
     registerGenericClassificationRoutes(routes, {
@@ -151,7 +154,7 @@ describe('GET /api/repos/:repoId/classify-diff/batch-status', () => {
 
     it('returns ready for a stored classification', async () => {
         const hash = 'aaabbbccc';
-        writeClassification(tmpDir, ws, repoId, '_commit', hash, validResult);
+        writeClassification({ dataDir: tmpDir, db: testDb }, ws, repoId, '_commit', hash, validResult);
 
         const res = await get(server, `/api/repos/${encodeURIComponent(repoId)}/classify-diff/batch-status?type=commit&identifiers=${hash}`);
         expect(res.status).toBe(200);
@@ -167,7 +170,7 @@ describe('GET /api/repos/:repoId/classify-diff/batch-status', () => {
     it('returns running for a pending marker with an alive task', async () => {
         const hash = 'ddd111eee';
         // Write a pending marker; fakeBridge.getTask returns null (→ stale) unless we override
-        writePending(tmpDir, ws, repoId, '_commit', hash, 'fake-pid');
+        writePending({ dataDir: tmpDir, db: testDb }, ws, repoId, '_commit', hash, 'fake-pid');
         // With fakeBridge.getTask returning null the task is considered stale → 'none'
         const res = await get(server, `/api/repos/${encodeURIComponent(repoId)}/classify-diff/batch-status?type=commit&identifiers=${hash}`);
         expect(res.status).toBe(200);
@@ -177,7 +180,7 @@ describe('GET /api/repos/:repoId/classify-diff/batch-status', () => {
     it('handles multiple identifiers in one request', async () => {
         const ready = 'fff222ggg';
         const none = 'hhh333iii';
-        writeClassification(tmpDir, ws, repoId, '_commit', ready, validResult);
+        writeClassification({ dataDir: tmpDir, db: testDb }, ws, repoId, '_commit', ready, validResult);
 
         const res = await get(server, `/api/repos/${encodeURIComponent(repoId)}/classify-diff/batch-status?type=commit&identifiers=${ready},${none}`);
         expect(res.status).toBe(200);
@@ -245,7 +248,7 @@ describe('GET /api/repos/:repoId/classify-diff/batch-status', () => {
     });
 
     it('returns PR statuses from the origin-scoped batch-status endpoint', async () => {
-        writeClassification(tmpDir, ws, repoId, '42', 'head123', validResult, {
+        writeClassification({ dataDir: tmpDir, db: testDb }, ws, repoId, '42', 'head123', validResult, {
             storageScope: { storageOriginId: originId },
         });
 
@@ -268,7 +271,7 @@ describe('GET /api/repos/:repoId/classify-diff/batch-status', () => {
     });
 
     it('returns PR classification results from the origin-scoped single status endpoint', async () => {
-        writeClassification(tmpDir, ws, repoId, '42', 'head123', validResult, {
+        writeClassification({ dataDir: tmpDir, db: testDb }, ws, repoId, '42', 'head123', validResult, {
             storageScope: { storageOriginId: originId },
         });
 

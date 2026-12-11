@@ -119,7 +119,7 @@ import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
 import { UnifiedPanelTabStrip } from './UnifiedPanelTabStrip';
 import { moveTabGroup, toggleGroupFolded, useUnifiedTabGroupOrder, useUnifiedTabGroupState } from './unifiedPanelTabGroupStore';
 import { UnifiedPanelToolbar } from './UnifiedPanelToolbar';
-import { canvasIdOfAddress, cocPageKindOf, formatCocAddress, type CocAddress, type CocPage } from './unifiedPanelAddresses';
+import { artifactIdOfAddress, canvasIdOfAddress, cocPageKindOf, formatCocAddress, type CocAddress, type CocPage } from './unifiedPanelAddresses';
 import { UnifiedFileHistory } from './UnifiedFileHistory';
 import { UnifiedPanelTreeToggle } from './UnifiedPanelTreeToggle';
 import { unifiedToolbarBreadcrumbs } from './unifiedPanelBreadcrumbs';
@@ -742,9 +742,10 @@ export function UnifiedRightPanel({
     const navigateBrowser = useCallback(
         (id: string, url: string) => {
             const current = workspaceTabsRef.current.find(tab => tab.id === id);
-            const canvasId = canvasIdOfAddress(url);
-            // Staying on the same canvas keeps its title; a new page takes the address label.
-            const keepLabel = canvasId !== null && canvasId === canvasIdOfAddress(current?.browserUrl);
+            const recordId = (address: string | undefined) => canvasIdOfAddress(address) ?? artifactIdOfAddress(address);
+            const canvasId = recordId(url);
+            // Staying on the same canvas or artifact keeps its title; a new page takes the address label.
+            const keepLabel = canvasId !== null && canvasId === recordId(current?.browserUrl);
             updateBrowser(id, keepLabel ? { url } : { url, label: browserLabelForUrl(url) });
         },
         [updateBrowser],
@@ -1862,11 +1863,11 @@ export function UnifiedRightPanel({
         if (address.kind === 'terminal') {
             return { kind: 'terminal', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef };
         }
-        if (address.kind === 'canvas') {
+        if (address.kind === 'canvas' || address.kind === 'artifact') {
             const pageChat = tab.browserChatId ?? chatId;
-            if (!pageChat) return 'Open a chat to view a canvas';
+            if (!pageChat) return address.kind === 'canvas' ? 'Open a chat to view a canvas' : 'Open a chat to view an artifact';
             return {
-                kind: 'canvas', canvasId: address.canvasId, ownerWorkspaceId: tab.ownerWorkspaceId,
+                kind: 'canvas', canvasId: address.kind === 'canvas' ? address.canvasId : address.artifactId, ownerWorkspaceId: tab.ownerWorkspaceId,
                 ownerRoutingRef: tab.ownerRoutingRef, scopeWorkspaceId: workspaceId, chatId: pageChat,
                 ...(tab.repoLabel ? { repoLabel: tab.repoLabel } : {}),
             };
@@ -1927,10 +1928,12 @@ export function UnifiedRightPanel({
                 { gitMemberId: address.gitMemberId, view: address.view });
             return;
         }
-        if (address.kind === 'canvas') {
-            if (chatId === null) return 'Open a chat to view a canvas';
+        if (address.kind === 'canvas' || address.kind === 'artifact') {
+            if (chatId === null) return address.kind === 'canvas' ? 'Open a chat to view a canvas' : 'Open a chat to view an artifact';
             setMenuOpen(false);
-            const input = canvasPageInput({ id: address.canvasId }, {
+            const input = canvasPageInput(address.kind === 'canvas'
+                ? { id: address.canvasId }
+                : { id: address.artifactId, artifact: true }, {
                 ownerWorkspaceId: workspaceId,
                 ...(routingRef === undefined ? {} : { ownerRoutingRef: routingRef }),
                 chatId,

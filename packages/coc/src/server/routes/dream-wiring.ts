@@ -15,7 +15,7 @@ import { TERMINAL_WORK_ITEM_STATUSES, WORK_ITEM_STATUSES, type WorkItemStore } f
 import { type ChatProvider } from '../tasks/task-types';
 import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { registerDreamRoutes } from '../dreams/dream-routes';
-import { FileDreamStore } from '../dreams/dream-store';
+import { DreamStore } from '../dreams/dream-store';
 import { DreamRunExecutor, type DreamRunRequestOptions } from '../dreams/dream-runner';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
 import { DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS } from '../dreams/dream-analyzer';
@@ -41,8 +41,9 @@ export interface DreamAreaDeps {
 }
 
 export function registerDreamArea({ routes, config, store, bridge, queueFacade, dataDir, workItemStore, aiService, defaultProvider, resolveAiServiceForProvider, taskGroupService, prepareEnqueueTask, backgroundScheduler }: DreamAreaDeps): { dreamIdleScheduler: DreamIdleScheduler } {
-    const dreamStore = new FileDreamStore({
+    const dreamStore = new DreamStore({
         dataDir,
+        db: store.getDatabase(),
         onRunChanged: run => syncDreamRunToTaskGroup(taskGroupService, run),
     });
 

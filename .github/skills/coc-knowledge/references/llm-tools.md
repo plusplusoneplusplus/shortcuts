@@ -638,8 +638,8 @@ independently of extensions. Artifacts are static records (see
 [REST API](rest-api.md#canvases-and-artifacts)): `kind` is `markdown` (default),
 `code` (+ `language`), `svg` (stored as code with language `svg`) or `excalidraw`,
 with revision-checked updates, comments and version snapshots through `CanvasStore`
-and its atomic writer queue. Results carry `artifactId`; Excalidraw results carry a
-`canvas://<id>` embed. Both artifact tools refuse Canvas records and point to
+and its atomic writer queue. Results carry `artifactId`; Excalidraw results carry an
+`artifact://<id>` embed. Both artifact tools refuse Canvas records and point to
 `kusto_query`, `extension_canvas`/`manage_canvas` or `read_canvas`. `read_canvas`
 reads Canvas records only: Kusto state, or owner-safe generated publication
 metadata and source/asset paths for extension records; it refuses artifacts.

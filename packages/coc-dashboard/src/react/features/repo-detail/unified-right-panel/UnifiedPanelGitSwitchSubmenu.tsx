@@ -35,7 +35,10 @@ export interface UnifiedPanelGitSwitchSource {
  * for any other tab (a single repo has no `members`). The current member and a
  * pick follow the Git toolbar picker's rules: the page's explicit member wins
  * over the remembered preference, and a pick of another healthy member updates
- * that preference and points the page at the member in place.
+ * that preference and points the page at the member's Branch changes in place.
+ * The Git page tab shows only the detail, so landing on an empty "select a
+ * commit" state would leave no way to reach the new member's commits; Branch
+ * changes carries the commit switcher.
  */
 export function gitTabSwitchSource(
     tab: Pick<UnifiedPanelTab, 'ownerWorkspaceId' | 'ownerRoutingRef' | 'browserUrl'>,
@@ -53,7 +56,7 @@ export function gitTabSwitchSource(
         select: memberId => {
             if (!canSwitchRepoGroupGitMember(members, selectedId, memberId)) return;
             setPreferred(memberId);
-            setGitPageMember(tab.ownerWorkspaceId, tab.ownerRoutingRef, memberId);
+            setGitPageMember(tab.ownerWorkspaceId, tab.ownerRoutingRef, memberId, { type: 'branch-range' });
         },
     };
 }

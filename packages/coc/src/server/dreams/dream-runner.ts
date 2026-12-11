@@ -16,7 +16,7 @@ import {
 } from './dream-analyzer';
 import type { DreamInternalProcessPurpose, DreamInternalStepRunner } from './dream-internal-process';
 import { selectEligibleDreamConversations, type DreamConversationSelection } from './dream-source-selector';
-import type { FileDreamStore } from './dream-store';
+import type { DreamStore } from './dream-store';
 import type { DreamCard, DreamRunRecord, DreamRunTrigger, DreamSourceRange } from './types';
 
 export const DEFAULT_DREAM_MIN_IDLE_MS = 15 * 60 * 1000;
@@ -28,7 +28,7 @@ export interface DreamRunPolicy extends DreamAnalysisPolicy {
 }
 
 export interface DreamRunExecutorOptions extends DreamRunPolicy {
-    store: FileDreamStore;
+    store: DreamStore;
     processStore: ProcessStore;
     runInternalStep: DreamInternalStepRunner;
     resolveSystemPrompt: DreamSystemPromptResolver;
@@ -203,7 +203,7 @@ async function getLatestWorkspaceActivityAt(
 }
 
 export class DreamRunExecutor {
-    private readonly store: FileDreamStore;
+    private readonly store: DreamStore;
     private readonly processStore: ProcessStore;
     private readonly runInternalStep: DreamInternalStepRunner;
     private readonly resolveSystemPrompt: DreamSystemPromptResolver;

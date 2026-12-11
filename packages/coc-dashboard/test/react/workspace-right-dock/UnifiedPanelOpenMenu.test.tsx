@@ -617,7 +617,7 @@ describe('the chat\'s Changes entry', () => {
         expect(screen.queryByTestId('unified-panel-open-changes')).toBeNull();
     });
 
-    it('is listed after New Canvas once the chat has changes', () => {
+    it('is listed after New Artifact once the chat has changes', () => {
         publishUnifiedChatChanges(WS, 'chat-1', { ctx: changesCtx() });
         renderMenu();
         const rows = [...screen.getByTestId('unified-panel-open-menu-list').children];

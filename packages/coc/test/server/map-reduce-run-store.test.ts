@@ -3,9 +3,10 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { getRepoDataPath } from '@plusplusoneplusplus/forge';
-import { FileMapReduceRunStore } from '../../src/server/map-reduce/map-reduce-run-store';
+import { MapReduceRunStore } from '../../src/server/map-reduce/map-reduce-run-store';
 import { DEFAULT_MAP_REDUCE_MAX_PARALLEL } from '../../src/server/map-reduce/types';
 import type { MapReduceItem } from '../../src/server/map-reduce/types';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 const WORKSPACE_ID = 'ws-map-reduce-store-test';
 
@@ -29,7 +30,7 @@ async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
 }
 
 async function createApprovedRun(
-    store: FileMapReduceRunStore,
+    store: MapReduceRunStore,
     items: MapReduceItem[],
     maxParallel = 2,
 ): Promise<string> {
@@ -45,10 +46,10 @@ async function createApprovedRun(
     return run.runId;
 }
 
-describe('FileMapReduceRunStore', () => {
+describe('MapReduceRunStore', () => {
     it('persists draft runs under repo-scoped map-reduce-runs storage', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const run = await store.createDraftRun({
                 workspaceId: WORKSPACE_ID,
                 originalRequest: 'Split this request',
@@ -63,13 +64,11 @@ describe('FileMapReduceRunStore', () => {
                 items: [item()],
             });
 
-            const runDir = path.join(getRepoDataPath(dataDir, WORKSPACE_ID, 'map-reduce-runs'), run.runId);
-            await expect(fs.stat(path.join(runDir, 'run.json'))).resolves.toBeDefined();
-            await expect(fs.stat(path.join(runDir, 'items.json'))).resolves.toBeDefined();
-            await expect(fs.stat(path.join(runDir, 'reduce-step.json'))).resolves.toBeDefined();
+            // Runs live in the SQLite documents table, not in run directories.
+            await expect(fs.stat(getRepoDataPath(dataDir, WORKSPACE_ID, 'map-reduce-runs'))).rejects.toMatchObject({ code: 'ENOENT' });
             await expect(fs.stat(getRepoDataPath(dataDir, WORKSPACE_ID, 'for-each-runs'))).rejects.toMatchObject({ code: 'ENOENT' });
 
-            const restartedStore = new FileMapReduceRunStore({ dataDir });
+            const restartedStore = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const loaded = await restartedStore.getRun(WORKSPACE_ID, run.runId);
             expect(loaded).toMatchObject({
                 runId: run.runId,
@@ -89,9 +88,9 @@ describe('FileMapReduceRunStore', () => {
         });
     });
 
-    it('persists run, items, and reduce-step artifacts and round-trips them', async () => {
+    it('imports a legacy run directory (run, items, reduce step) once and deletes it', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const run = await store.createDraftRun({
                 workspaceId: WORKSPACE_ID,
                 originalRequest: 'Split this request',
@@ -104,21 +103,29 @@ describe('FileMapReduceRunStore', () => {
                 ],
             });
 
-            // The base store's artifact loop must write three files for Map Reduce:
-            // run.json + items.json + reduce-step.json (the extra reduce phase).
-            const runDir = path.join(getRepoDataPath(dataDir, WORKSPACE_ID, 'map-reduce-runs'), run.runId);
-            const files = (await fs.readdir(runDir)).sort();
-            expect(files).toEqual(['items.json', 'reduce-step.json', 'run.json']);
-
-            const reloaded = await new FileMapReduceRunStore({ dataDir }).getRun(WORKSPACE_ID, run.runId);
+            const reloaded = await new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) }).getRun(WORKSPACE_ID, run.runId);
             expect(reloaded).toEqual(run);
-            expect(reloaded?.reduceStep).toEqual({ status: 'pending' });
+
+            await withTempDir(async (legacyDir) => {
+                const runDir = path.join(getRepoDataPath(legacyDir, WORKSPACE_ID, 'map-reduce-runs'), run.runId);
+                const { items, reduceStep, ...metadata } = run;
+                await fs.mkdir(runDir, { recursive: true });
+                await fs.writeFile(path.join(runDir, 'run.json'), JSON.stringify(metadata));
+                await fs.writeFile(path.join(runDir, 'items.json'), JSON.stringify(items));
+                await fs.writeFile(path.join(runDir, 'reduce-step.json'), JSON.stringify(reduceStep));
+
+                const legacyStore = new MapReduceRunStore({ dataDir: legacyDir, db: sharedTestDatabase(legacyDir) });
+                const imported = await legacyStore.getRun(WORKSPACE_ID, run.runId);
+                expect(imported).toEqual(run);
+                expect(imported?.reduceStep).toEqual({ status: 'pending' });
+                await expect(fs.stat(path.dirname(runDir))).rejects.toMatchObject({ code: 'ENOENT' });
+            });
         });
     });
 
     it('updates reviewed draft plans including reduce controls and summaries', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const run = await store.createDraftRun({
                 workspaceId: WORKSPACE_ID,
                 originalRequest: 'Split this request',
@@ -161,7 +168,7 @@ describe('FileMapReduceRunStore', () => {
 
     it('claims runnable map items in parallel while respecting maxParallel and dependencies', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const runId = await createApprovedRun(store, [
                 item({ id: 'item-1', title: 'First' }),
                 item({ id: 'item-2', title: 'Second' }),
@@ -198,7 +205,7 @@ describe('FileMapReduceRunStore', () => {
 
     it('blocks new map claims after a failure until running items drain and the failed item is skipped', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const runId = await createApprovedRun(store, [
                 item({ id: 'item-1', title: 'First' }),
                 item({ id: 'item-2', title: 'Second' }),
@@ -232,7 +239,7 @@ describe('FileMapReduceRunStore', () => {
 
     it('retries failed map items and reduce steps before completing the run', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const runId = await createApprovedRun(store, [item()]);
 
             const claim = await store.claimRunnableItems(WORKSPACE_ID, runId);
@@ -269,7 +276,7 @@ describe('FileMapReduceRunStore', () => {
 
     it('cancels running map and reduce work with child task ids', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const mapRunId = await createApprovedRun(store, [item()]);
             await store.claimRunnableItems(WORKSPACE_ID, mapRunId);
             await store.linkRunningItemChild(WORKSPACE_ID, mapRunId, 'item-1', 'task-map', 'queue_task-map');
@@ -299,7 +306,7 @@ describe('FileMapReduceRunStore', () => {
     describe('item state-machine pins', () => {
         it('keeps status running while a sibling runs, then flips to reducing on the last drain', async () => {
             await withTempDir(async (dataDir) => {
-                const store = new FileMapReduceRunStore({ dataDir });
+                const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
                 const runId = await createApprovedRun(store, [
                     item({ id: 'item-1', title: 'First' }),
                     item({ id: 'item-2', title: 'Second' }),
@@ -325,7 +332,7 @@ describe('FileMapReduceRunStore', () => {
 
         it('retries a failed map item back to running after draining', async () => {
             await withTempDir(async (dataDir) => {
-                const store = new FileMapReduceRunStore({ dataDir });
+                const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
                 const runId = await createApprovedRun(store, [item()], 1);
                 await store.claimRunnableItems(WORKSPACE_ID, runId);
                 await store.linkRunningItemChild(WORKSPACE_ID, runId, 'item-1', 'task-1', 'queue_task-1');
@@ -341,7 +348,7 @@ describe('FileMapReduceRunStore', () => {
 
         it('collects running map child task ids when cancelled mid-flight', async () => {
             await withTempDir(async (dataDir) => {
-                const store = new FileMapReduceRunStore({ dataDir });
+                const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
                 const runId = await createApprovedRun(store, [
                     item({ id: 'item-1', title: 'First' }),
                     item({ id: 'item-2', title: 'Second' }),

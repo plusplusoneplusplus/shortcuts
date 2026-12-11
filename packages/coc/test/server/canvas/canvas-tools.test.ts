@@ -272,10 +272,10 @@ describe('canvas LLM tools', () => {
             expect(scene.elements[0].isDeleted).toBe(false);
         });
 
-        it('returns a canvas:// embed marker on create and update', async () => {
+        it('returns a artifact:// embed marker on create and update', async () => {
             const { write } = buildTools();
             const created = await write.handler({ title: 'Arch', content: SKELETON_SCENE, kind: 'excalidraw' }) as any;
-            expect(created.embed).toBe(`canvas://${created.artifactId}`);
+            expect(created.embed).toBe(`artifact://${created.artifactId}`);
 
             const updated = await write.handler({
                 artifactId: created.artifactId,
@@ -283,7 +283,7 @@ describe('canvas LLM tools', () => {
                 expectedRevision: 1,
             }) as any;
             expect(updated.success).toBe(true);
-            expect(updated.embed).toBe(`canvas://${created.artifactId}`);
+            expect(updated.embed).toBe(`artifact://${created.artifactId}`);
         });
 
         it('does not return an embed marker for non-excalidraw canvases', async () => {
