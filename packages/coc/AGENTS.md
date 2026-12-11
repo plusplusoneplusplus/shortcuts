@@ -95,7 +95,7 @@ Product names: **Refrains** (wire `jobs`), **Coda** (wire `scrubber`), **Overtur
 
 - Whole-repo listing and content search require Rust `RepoFiles`. One handle per workspace. Dispose it on root change, removal, or shutdown. Health reports `nativeFileIndex` and `nativeContentSearch` from that same capability.
 - Explorer deletion uses native `deleteEntry`, a physical workspace, and live default-on `features.explorerDelete`. Refresh indexes after any mutation. Never report success on failure. See `coc-dashboard/src/react/features/repo-detail/AGENTS.md`.
-- Workspace watches share `NativeWatchService`: one OS watch per real root. Workflow watchers share the workspace `.vscode` root and do not watch the repository root recursively.
+- Workspace watches share `NativeWatchService`: one OS watch per real root. Workflow watchers share the workspace `.vscode` root and do not watch the repository root recursively The repository root is watched recursively only on demand, by `ExplorerWatcher` while an Explorer socket watches it.
 - Quick Open uses the server index for the current root and `showIgnored` variant. Payload caps do not cap candidates. The fuzzy reference is `test/support/fuzzy-file-score.ts`.
 - Register persisted families in `src/server/storage/snapshot/` and pass `test/server/snapshot-domain-contract.test.ts`.
 - New per-workspace JSON-record stores use `DocumentCollection` (`src/server/storage/document-collection.ts`, the shared `documents` table) rather than their own JSON files.

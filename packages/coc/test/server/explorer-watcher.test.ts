@@ -1,0 +1,98 @@
+import { describe, expect, it, vi } from 'vitest';
+import * as path from 'path';
+import { ExplorerWatcher, explorerChangeFromBatch } from '../../src/server/repos/explorer-watcher';
+import { FakeNativeWatchService } from '../helpers/fake-native-watch-service';
+
+const ROOT = path.resolve('repo');
+
+function setup(roots: Record<string, string | undefined> = { ws: ROOT }) {
+    const service = new FakeNativeWatchService();
+    const changed = vi.fn();
+    const watcher = new ExplorerWatcher(async id => roots[id], changed, service);
+    return { service, changed, watcher };
+}
+
+describe('explorerChangeFromBatch', () => {
+    it('maps changed paths to their unique parent directories, root as empty string', () => {
+        expect(explorerChangeFromBatch({ paths: ['a.ts', 'src/b.ts', 'src/c.ts', 'src/lib/d.ts'], rescan: false }))
+            .toEqual({ dirs: ['', 'src', 'src/lib'], rescan: false });
+    });
+
+    it('normalizes backslashes and reports a rescan without directories', () => {
+        expect(explorerChangeFromBatch({ paths: ['src\\x.ts'], rescan: false }).dirs).toEqual(['src']);
+        expect(explorerChangeFromBatch({ paths: ['src/x.ts'], rescan: true })).toEqual({ dirs: [], rescan: true });
+    });
+});
+
+describe('ExplorerWatcher', () => {
+    it('subscribes once per workspace with gitignore-aware recursive options', async () => {
+        const { service, watcher } = setup();
+        await expect(watcher.acquire('ws')).resolves.toBe(true);
+        await expect(watcher.acquire('ws')).resolves.toBe(true);
+        expect(service.subscriptions.size).toBe(1);
+        expect(service.subscriptions.get(1)!.options).toMatchObject({
+            workspaceId: 'ws', root: ROOT, recursive: true, respectGitignore: true, extensions: [],
+            ignoreDirs: ['node_modules'],
+        });
+        expect(watcher.isWatching('ws')).toBe(true);
+    });
+
+    it('shares one start between concurrent acquires', async () => {
+        const { service, watcher } = setup();
+        const [a, b] = await Promise.all([watcher.acquire('ws'), watcher.acquire('ws')]);
+        expect([a, b]).toEqual([true, true]);
+        expect(service.subscriptions.size).toBe(1);
+    });
+
+    it('forwards batches as directory changes and drops empty batches', async () => {
+        const { service, changed, watcher } = setup();
+        await watcher.acquire('ws');
+        service.emit(1, ['src/a.ts']);
+        service.emit(1, []);
+        service.emit(1, [], true);
+        expect(changed.mock.calls).toEqual([
+            ['ws', { dirs: ['src'], rescan: false }],
+            ['ws', { dirs: [], rescan: true }],
+        ]);
+    });
+
+    it('unsubscribes only when the last reference is released', async () => {
+        const { service, watcher } = setup();
+        await watcher.acquire('ws');
+        await watcher.acquire('ws');
+        watcher.release('ws');
+        expect(service.subscriptions.size).toBe(1);
+        watcher.release('ws');
+        expect(service.subscriptions.size).toBe(0);
+        expect(watcher.isWatching('ws')).toBe(false);
+        watcher.release('ws');
+        await expect(watcher.acquire('ws')).resolves.toBe(true);
+        expect(service.subscriptions.size).toBe(1);
+    });
+
+    it('does not subscribe when released before the root resolves', async () => {
+        const { service, watcher } = setup();
+        const pending = watcher.acquire('ws');
+        watcher.release('ws');
+        await expect(pending).resolves.toBe(false);
+        expect(service.subscriptions.size).toBe(0);
+    });
+
+    it('reports not-live for unknown workspaces and native failures', async () => {
+        const { watcher } = setup({});
+        await expect(watcher.acquire('missing')).resolves.toBe(false);
+        const service = new FakeNativeWatchService();
+        service.dispose();
+        const broken = new ExplorerWatcher(async () => ROOT, vi.fn(), service);
+        await expect(broken.acquire('ws')).resolves.toBe(false);
+    });
+
+    it('dispose ends every subscription and refuses new ones', async () => {
+        const { service, watcher } = setup({ a: ROOT, b: path.resolve('other') });
+        await watcher.acquire('a');
+        await watcher.acquire('b');
+        watcher.dispose();
+        expect(service.subscriptions.size).toBe(0);
+        await expect(watcher.acquire('a')).resolves.toBe(false);
+    });
+});

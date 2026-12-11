@@ -62,6 +62,7 @@ import { createCleanupInfrastructure } from './infrastructure/cleanup-infrastruc
 import { createWebSocketInfrastructure } from './infrastructure/websocket-infrastructure';
 import { createWatcherInfrastructure } from './infrastructure/watcher-infrastructure';
 import { acquireNativeWatchService, type NativeWatchServiceLike } from './shared/native-watch-service';
+import { ExplorerWatcher } from './repos/explorer-watcher';
 import { createTerminalInfrastructure } from './infrastructure/terminal-infrastructure';
 import { createLanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 import { HeapMonitor } from './admin/heap-monitor';
@@ -1087,6 +1088,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     wsServer.browserControl.setCursorOverlayEnabledGetter(() => runtimeConfigService.config.browserControl.cursorOverlayEnabled !== false);
     wsServer.browserControl.setNavigationApprovals(browserNavigationApprovals);
     runtimeConfigService.onChange(() => wsServer.browserControl.syncPolicies());
+    const explorerWs = wsServer;
+    explorerWs.setExplorerWatcher(new ExplorerWatcher(
+        workspaceId => repoTreeService.resolveRepoRoot(workspaceId),
+        (workspaceId, change) => explorerWs.sendExplorerChanged(workspaceId, change),
+        watchService,
+    ));
     const { taskWatcher, pipelineWatcher, templateWatcher, notesWatcher } =
         await createWatcherInfrastructure(store, dataDir, wsServer, bridge, notesSearchService, watchService);
 
@@ -1277,7 +1284,7 @@ export { detectRemoteUrl, normalizeRemoteUrl } from './core/api-handler';
 
 // WebSocket
 export { ProcessWebSocketServer, toProcessSummary, toCommentSummary, attachWebSocketUpgradeHandler, isWebSocketOriginAllowed } from './streaming/websocket';
-export type { WSClient, ProcessSummary, MarkdownCommentSummary, QueueTaskSummary, ServerMessage, ClientMessage, QueueSnapshot } from './streaming/websocket';
+export type { WSClient, ExplorerWatchHandler, ProcessSummary, MarkdownCommentSummary, QueueTaskSummary, ServerMessage, ClientMessage, QueueSnapshot } from './streaming/websocket';
 
 // Terminal
 export { TerminalWebSocketServer } from './terminal/index';

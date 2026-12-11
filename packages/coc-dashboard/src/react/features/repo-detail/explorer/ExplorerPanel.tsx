@@ -30,6 +30,7 @@ import { useContainerWidth } from '../../chat/hooks/useContainerWidth';
 import { ContextMenu, type ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import type { TreeEntry } from './types';
 import { explorerApi } from './explorerApi';
+import { useExplorerLiveUpdates } from './useExplorerLiveUpdates';
 import {
     useExplorerContentFilters,
     useExplorerExpandedPaths,
@@ -241,6 +242,41 @@ function testIdSelector(path: string): string {
 /** True when `path` is `root` itself or nested below it. */
 function isAtOrUnder(path: string, root: string): boolean {
     return path === root || path.startsWith(`${root}/`);
+}
+
+/** True when two directory listings show the same rows (name, kind, path, size). */
+export function sameEntries(a: readonly TreeEntry[], b: readonly TreeEntry[]): boolean {
+    if (a === b) return true;
+    if (a.length !== b.length) return false;
+    return a.every((entry, i) => {
+        const other = b[i];
+        return entry.path === other.path && entry.name === other.name
+            && entry.type === other.type && entry.size === other.size;
+    });
+}
+
+/**
+ * `next` merged over `prev`, reusing `prev` (and its listings) wherever nothing
+ * changed, so a background refresh that finds nothing new re-renders nothing.
+ */
+export function mergeChildrenMap(
+    prev: Map<string, TreeEntry[]>,
+    updates: Map<string, TreeEntry[]>,
+    removedRoots: string[] = [],
+): Map<string, TreeEntry[]> {
+    let next: Map<string, TreeEntry[]> | null = null;
+    for (const [dir, entries] of updates) {
+        const current = prev.get(dir);
+        if (current && sameEntries(current, entries)) continue;
+        next ??= new Map(prev);
+        next.set(dir, entries);
+    }
+    for (const dir of prev.keys()) {
+        if (!removedRoots.some(root => isAtOrUnder(dir, root))) continue;
+        next ??= new Map(prev);
+        next.delete(dir);
+    }
+    return next ?? prev;
 }
 
 /** Returns `paths` without any entry at or under one of `removedRoots`. */
@@ -1190,13 +1226,15 @@ export function ExplorerPanel({
      * keeps rendering the previous data until fresh data for all of it has arrived,
      * which also means no open folder falls back to a loading spinner.
      */
-    const handleRefresh = useCallback(() => {
+    const refreshTree = useCallback((quiet: boolean): Promise<void> => {
         const runId = ++refreshRunIdRef.current;
         const generation = getExplorerTreeGeneration(ownerKey);
-        setRefreshing(true);
-        setError(null);
+        if (!quiet) {
+            setRefreshing(true);
+            setError(null);
+        }
         const targets = [...expandedPaths];
-        Promise.allSettled([
+        return Promise.allSettled([
             explorerApi.tree(workspaceId, { path: '/', depth: 2 }, routingRef),
             ...targets.map(dir => explorerApi.tree(workspaceId, { path: dir }, routingRef)),
         ]).then(results => {
@@ -1205,7 +1243,7 @@ export function ExplorerPanel({
 
             const [rootResult, ...childResults] = results;
             if (rootResult.status === 'rejected') {
-                setError(errorMessage(rootResult.reason));
+                if (!quiet) setError(errorMessage(rootResult.reason));
                 return;
             }
 
@@ -1219,7 +1257,7 @@ export function ExplorerPanel({
                     vanished.push(targets[i]);
                     continue;
                 }
-                setError(errorMessage(result.reason));
+                if (!quiet) setError(errorMessage(result.reason));
                 return;
             }
 
@@ -1232,9 +1270,20 @@ export function ExplorerPanel({
                 if (vanished.some(root => isAtOrUnder(dir, root))) nextMap.delete(dir);
             }
 
-            setRootEntries(rootResult.value.entries);
-            setChildrenMap(nextMap);
+            const nextRoot = rootResult.value.entries;
+            setRootEntries(prev => (sameEntries(prev, nextRoot) ? prev : nextRoot));
+            // The swap is atomic, but reuses the current map when every listing
+            // it would replace is unchanged (polling must not re-render the tree).
+            setChildrenMap(prev => {
+                const unchanged = prev.size === nextMap.size
+                    && [...nextMap].every(([dir, entries]) => {
+                        const current = prev.get(dir);
+                        return current !== undefined && sameEntries(current, entries);
+                    });
+                return unchanged ? prev : nextMap;
+            });
             setRootLoaded(true);
+            if (quiet) setError(null);
             if (vanished.length > 0) {
                 setExpandedPaths(prev => prunePaths(prev, vanished));
                 // Keep the pre-filter snapshot in sync so clearing an active filter
@@ -1244,9 +1293,57 @@ export function ExplorerPanel({
                 }
             }
         }).finally(() => {
-            if (runId === refreshRunIdRef.current) setRefreshing(false);
+            if (!quiet && runId === refreshRunIdRef.current) setRefreshing(false);
         });
     }, [workspaceId, routingRef, expandedPaths]);
+
+    const handleRefresh = useCallback(() => { void refreshTree(false); }, [refreshTree]);
+
+    /**
+     * Live update for named directories: re-read only those already loaded and
+     * merge them in. A full refresh started meanwhile supersedes this one.
+     */
+    const childrenMapRef = useRef(childrenMap);
+    childrenMapRef.current = childrenMap;
+    const refreshDirs = useCallback(async (dirs: string[]): Promise<void> => {
+        const loaded = childrenMapRef.current;
+        const targets = [...new Set(dirs)].filter(dir => dir === '' || loaded.has(dir));
+        if (targets.length === 0) return;
+        const runId = refreshRunIdRef.current;
+        const generation = getExplorerTreeGeneration(ownerKey);
+        const results = await Promise.allSettled(targets.map(dir =>
+            explorerApi.tree(workspaceId, { path: dir === '' ? '/' : dir }, routingRef)));
+        if (runId !== refreshRunIdRef.current || generation !== getExplorerTreeGeneration(ownerKey)) return;
+
+        const updates = new Map<string, TreeEntry[]>();
+        const vanished: string[] = [];
+        for (const [i, result] of results.entries()) {
+            const dir = targets[i];
+            if (result.status === 'fulfilled') {
+                if (dir === '') {
+                    const nextRoot = result.value.entries;
+                    setRootEntries(prev => (sameEntries(prev, nextRoot) ? prev : nextRoot));
+                } else {
+                    updates.set(dir, result.value.entries);
+                }
+            } else if (dir !== '' && isMissingDirError(result.reason)) {
+                vanished.push(dir);
+            }
+        }
+        setChildrenMap(prev => mergeChildrenMap(prev, updates, vanished));
+        if (vanished.length > 0) {
+            setExpandedPaths(prev => prunePaths(prev, vanished));
+            if (preFilterExpandedRef.current) {
+                preFilterExpandedRef.current = prunePaths(preFilterExpandedRef.current, vanished);
+            }
+        }
+    }, [workspaceId, routingRef, ownerKey]);
+
+    const refreshAllQuietly = useCallback(() => refreshTree(true), [refreshTree]);
+    const { live } = useExplorerLiveUpdates(workspaceId, routingRef, {
+        refreshAll: refreshAllQuietly,
+        refreshDirs,
+    }, hasRootSnapshot);
 
     useEffect(() => subscribeExplorerDeletion(event => {
         if (event.owner !== ownerKey) return;
@@ -1616,6 +1713,14 @@ export function ExplorerPanel({
                                 >
                                     ↻
                                 </button>
+                                <span
+                                    className={`inline-block w-1.5 h-1.5 rounded-full ${live ? 'bg-[#89d185]' : 'bg-[#848484]/60'}`}
+                                    title={live ? 'Live: the tree updates when files change' : 'Checking for file changes every few seconds'}
+                                    aria-label={live ? 'Live updates on' : 'Live updates unavailable, polling'}
+                                    role="status"
+                                    data-testid="explorer-live-indicator"
+                                    data-live={live ? 'true' : 'false'}
+                                />
                             </>
                         )}
                     </div>
