@@ -28,6 +28,8 @@ function renderSidebar(overrides: Partial<Parameters<typeof ProjectSidebar>[0]> 
         route: { kind: 'chat', selectionId: 'global-workspace-00', taskId: 'p2' } as const,
         activeSelectionId: null,
         inboxCount: 2,
+        pinned: [] as string[],
+        onTogglePin: vi.fn(),
         onNewProject: vi.fn(),
         onOpenSearch: vi.fn(),
         onOpenSettings: vi.fn(),
@@ -89,5 +91,24 @@ describe('ProjectSidebar', () => {
         expect(screen.getByText('Create your first project')).toBeTruthy();
         expect(screen.getByText('No chats yet.')).toBeTruthy();
         expect(screen.queryByTestId('projects-repos-toggle')).toBeNull();
+    });
+
+    it('links Artifacts and shows pinned projects and chats first, out of Recents', () => {
+        renderSidebar({ pinned: ['chat:p1', 'project:group-p', 'chat:gone'] });
+        expect(screen.getByTestId('projects-artifacts').getAttribute('href')).toBe('#artifacts');
+        const pinnedRows = screen.getAllByTestId('projects-pinned-row');
+        expect(pinnedRows.map(r => r.textContent)).toEqual(['Plan the week', 'Empty project']);
+        expect(pinnedRows[0].getAttribute('href')).toBe('#repos/global-workspace-00/chats/p1');
+        expect(pinnedRows[1].getAttribute('href')).toBe('#repos/group-p/project');
+        expect(screen.getAllByTestId('projects-recent-row').map(r => r.textContent)).toEqual(['Why is CI slow']);
+    });
+
+    it('pins and unpins from the row buttons', () => {
+        const props = renderSidebar({ pinned: ['project:group-p'] });
+        fireEvent.click(screen.getByRole('button', { name: 'Pin Why is CI slow' }));
+        expect(props.onTogglePin).toHaveBeenCalledWith('chat:p2');
+        fireEvent.click(within(screen.getByTestId('projects-pinned')).getByRole('button', { name: 'Unpin Empty project' }));
+        expect(props.onTogglePin).toHaveBeenLastCalledWith('project:group-p');
+        expect(screen.getAllByRole('button', { name: 'Unpin Empty project' })).toHaveLength(2);
     });
 });
