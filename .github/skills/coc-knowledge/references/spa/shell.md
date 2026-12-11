@@ -178,25 +178,27 @@ workspace is reopened. A new endpoint never silently replaces a draft's client.
 The live `features.projectsShell` flag (Admin > Appearance, "New look: Projects",
 off by default) makes `App` render `features/projects-shell/ProjectsShell`
 instead of TopBar, Router and GlobalStatusDock; BottomNav and MobileScopeBar are
-hidden. It is UI only and reuses existing storage:
+hidden. It is laid out like the Claude app and is UI only:
 
-- A project is any workspace: a single repo, a repo group (multi-repo), or a
-  repo group with no members (empty project). Remote servers' repos and groups
-  are listed in their own sidebar sections. New projects are created with
-  `createRepoGroup`; attach/detach edit the group members (`projectActions.ts`).
-  Attaching to a single-repo project creates a new multi-repo project holding it.
-- A thread is one chat session (`processes.summaries`); sessions it spawned
-  (`parentProcessId`) nest under it as sub-threads (`projectsModel.buildChats`).
-  Thread state (needs you, working, queued, done, failed, cancelled) is derived
-  from status and `pendingAskUserCount`.
-- Routes reuse `#repos/<selectionId>/…`: `/project` is the project home,
-  `/chats` a new thread (`NewChatArea`), `/chats/<id>` a thread (`ChatDetail`
-  plus a "Threads started by" panel). `#inbox` lists needs-you, recent failed
-  and working threads across local projects.
+- Sidebar (`ProjectSidebar`): New chat, Search (only with `features.quickSwitcher`),
+  Projects (`#projects` card grid), Inbox; then projects per server; Recents;
+  and a collapsed Repos section (open state in localStorage).
+- Chats are global by default: a new chat with no project runs in the built-in
+  Global workspace (`global-workspace-00`), and Recents lists its chats.
+- A project is a repo group (possibly empty); its chats get the member repos as
+  context. Single registered repos are not projects in this look; they stay
+  reachable from the Repos section. Create/attach/detach use the repo-group API
+  (`projectActions.ts`).
+- Main area (`ProjectView`): the open chat (`ChatDetail`), or a landing page with
+  a project chip ("No project" or a project; changing it re-targets the draft),
+  recent project chats and `NewChatArea`. The right panel has Threads (search,
+  grouped by state; a thread opens inside the panel with "Open in main") and
+  Context (repos with Attach/Detach). For a global chat, Threads lists only the
+  sessions it started (`parentProcessId`).
+- Routes reuse `#repos/<selectionId>/…`: `/project` and `/chats` show the landing
+  page, `/chats/<id>` a chat; `#inbox` and `#projects` are shell pages; any
+  other hash opens a new global chat.
 - "Back to classic look" in the sidebar footer turns the flag off.
-- Phones (`useBreakpoint().isMobile`): the sidebar becomes a drawer behind a
-  ☰ button in a slim top bar (`projects-mobile-bar`, with "+ New"); any route
-  change or a backdrop tap closes it.
 
 ## Pop-out windows
 

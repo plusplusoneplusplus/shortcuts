@@ -10,8 +10,10 @@ import {
     chatHash,
     findChatForTask,
     findProject,
+    NEW_GLOBAL_CHAT_HASH,
     newChatHash,
     parseShellRoute,
+    splitProjects,
     projectHash,
     threadState,
     type ProcessSummaryLike,
@@ -57,6 +59,17 @@ describe('buildProjectSections', () => {
         expect(buildProjectSections([])).toEqual([{ label: 'Local', remote: false, projects: [] }]);
         const dup = buildProjectSections([{ id: 'ws-a', name: 'a' }, { id: 'ws-a', name: 'a again' }]);
         expect(dup[0].projects).toHaveLength(1);
+    });
+});
+
+describe('splitProjects', () => {
+    it('keeps groups as projects per server and moves single repos to one flat list', () => {
+        const { projectSections, repos } = splitProjects(buildProjectSections(
+            [{ id: 'ws-a', name: 'alpha' }, { id: 'group-p', name: 'P', virtual: true }],
+            [{ id: 'ws-x', name: 'infra', baseUrl: 'http://devbox', remote: { serverId: 'd', serverLabel: 'devbox' } }],
+        ));
+        expect(projectSections.map(s => [s.label, s.projects.map(p => p.name)])).toEqual([['Local', ['P']], ['devbox', []]]);
+        expect(repos.map(r => r.name)).toEqual(['alpha', 'infra']);
     });
 });
 
@@ -127,6 +140,8 @@ describe('routes', () => {
         expect(parseShellRoute('#repos/ws-a/git')).toEqual({ kind: 'project', selectionId: 'ws-a' });
         expect(parseShellRoute('#repos/ws-a/activity/p1?x=1')).toEqual({ kind: 'chat', selectionId: 'ws-a', taskId: 'p1' });
         expect(parseShellRoute('#inbox')).toEqual({ kind: 'inbox' });
+        expect(parseShellRoute('#projects')).toEqual({ kind: 'projects' });
+        expect(parseShellRoute(NEW_GLOBAL_CHAT_HASH)).toEqual({ kind: 'new-chat', selectionId: 'global-workspace-00' });
         expect(parseShellRoute('')).toEqual({ kind: 'home' });
         expect(parseShellRoute('#admin')).toEqual({ kind: 'home' });
     });
