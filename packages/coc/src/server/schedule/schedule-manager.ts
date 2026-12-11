@@ -31,6 +31,7 @@ const SCHEDULE_JOB_PREFIX = 'schedule:';
 import { scheduleRuntimeKey, type ScheduleRuntimeKey } from './schedule-runtime-key';
 import { ScheduleRunHistory } from './schedule-run-history';
 import { RepoScheduleWatcher } from './repo-schedule-watcher';
+import type { ScheduleItemChats } from './schedule-item-chats';
 import { ScheduleExecutor } from './schedule-executor';
 import {
     EVENT_FIRES_PER_HOUR,
@@ -47,7 +48,7 @@ import type {
     ScheduleChangeEvent,
 } from './schedule-manager-types';
 
-type ScheduleMutableFields = Pick<ScheduleEntry, 'name' | 'target' | 'cron' | 'events' | 'params' | 'onFailure' | 'status' | 'targetType' | 'outputFolder' | 'model' | 'mode' | 'provider'>;
+type ScheduleMutableFields = Pick<ScheduleEntry, 'name' | 'target' | 'cron' | 'events' | 'params' | 'onFailure' | 'status' | 'targetType' | 'outputFolder' | 'model' | 'mode' | 'provider' | 'chatPolicy'>;
 /** `cron: null` / `events: null` remove those triggers. */
 type ScheduleUpdates = Partial<Omit<ScheduleMutableFields, 'cron' | 'events'>> & {
     cron?: string | null;
@@ -185,6 +186,11 @@ export class ScheduleManager extends EventEmitter {
      * Restore run history from persistence and inject into in-memory runHistory map.
      * Must be called after restore().
      */
+    /** Let `one-per-item` schedules continue each PR's or issue's chat. */
+    useItemChats(itemChats: ScheduleItemChats): void {
+        this.executor.setItemChats(itemChats);
+    }
+
     restoreRunHistory(persistence: SqliteScheduleRunPersistence): void {
         const restoredCount = this.history.restore(persistence);
         if (restoredCount > 0) {
@@ -618,6 +624,7 @@ export class ScheduleManager extends EventEmitter {
         if (entry.model) yamlObj.model = entry.model;
         if (entry.mode && entry.mode !== 'autopilot') yamlObj.mode = entry.mode;
         if (entry.provider) yamlObj.provider = entry.provider;
+        if (entry.chatPolicy) yamlObj.chatPolicy = entry.chatPolicy;
 
         // js-yaml quotes `on` (a YAML 1.1 boolean); write it bare, as GitHub Actions files do.
         const yamlContent = yaml.dump(yamlObj, { lineWidth: 120 }).replace(/^'on':/m, 'on:');
@@ -691,6 +698,7 @@ export class ScheduleManager extends EventEmitter {
             model: entry.model,
             mode: entry.mode,
             provider: entry.provider,
+            chatPolicy: entry.chatPolicy,
             api: entry.api,
         });
 

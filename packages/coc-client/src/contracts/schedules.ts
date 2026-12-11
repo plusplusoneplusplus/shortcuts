@@ -7,6 +7,13 @@ export type ScheduleMode = 'ask' | 'autopilot';
 export type ScheduleProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 export type ScheduleSource = 'user' | 'repo';
 export type ScheduleRunTrigger = 'cron' | 'api' | 'event' | 'manual';
+/**
+ * Which chat a run uses. `new-per-run` (the default) starts a fresh chat each
+ * time; `one-per-item` sends repo-event runs for the same PR or issue into the
+ * chat the first such run started.
+ */
+export type ScheduleChatPolicy = 'new-per-run' | 'one-per-item';
+export const SCHEDULE_CHAT_POLICIES: readonly ScheduleChatPolicy[] = ['new-per-run', 'one-per-item'];
 
 /** The API trigger, when on. The token itself is shown only when created. */
 export interface ScheduleApiTrigger {
@@ -35,6 +42,8 @@ export interface Schedule {
   model?: string;
   mode?: ScheduleMode;
   provider?: ScheduleProvider;
+  /** Absent means `new-per-run`. */
+  chatPolicy?: ScheduleChatPolicy;
   source?: ScheduleSource;
 }
 
@@ -92,6 +101,7 @@ export interface CreateScheduleRequest {
   model?: string;
   mode?: ScheduleMode;
   provider?: ScheduleProvider;
+  chatPolicy?: ScheduleChatPolicy;
 }
 
 export interface UpdateScheduleRequest {
@@ -109,6 +119,7 @@ export interface UpdateScheduleRequest {
   model?: string;
   mode?: ScheduleMode;
   provider?: ScheduleProvider;
+  chatPolicy?: ScheduleChatPolicy;
 }
 
 export interface RunScheduleRequest {

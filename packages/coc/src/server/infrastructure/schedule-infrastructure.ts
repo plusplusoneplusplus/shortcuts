@@ -13,6 +13,7 @@ import { ScheduleManager } from '../schedule/schedule-manager';
 import { RepoScheduleOverrideStore } from '../schedule/repo-schedule-overrides';
 import { BackgroundScheduler } from '../schedule/background-scheduler';
 import { RepoEventStore } from '../schedule/repo-events/repo-event-store';
+import { createScheduleItemChats } from '../schedule/schedule-item-chats';
 import { RepoEventPoller, type RepoResolution } from '../schedule/repo-events/repo-event-poller';
 import { parseGitHubRemoteUrl, readGitOriginRemote } from '../work-items/work-item-sync-github-repo';
 import { readProvidersConfig } from '../providers/providers-config';
@@ -69,6 +70,11 @@ export async function createScheduleInfrastructure(
     scheduleManager.restoreRunHistory(scheduleRunPersistence);
 
     const repoEventStore = new RepoEventStore(db);
+    scheduleManager.useItemChats(createScheduleItemChats({
+        map: repoEventStore,
+        processStore: store,
+        queueManager: queueFacade,
+    }));
     const repoEventPoller = new RepoEventPoller({
         scheduler: jobs,
         store: repoEventStore,

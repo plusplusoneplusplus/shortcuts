@@ -22,6 +22,7 @@
 
 import {
     matchesRepoEventTrigger,
+    repoEventItemKey,
     summarizeRepoEvent,
     type RepoEvent,
     type RepoEventKind,
@@ -273,8 +274,8 @@ export class RepoEventPoller {
     }
 
     private guardKey(repoId: string, scheduleId: string, event: RepoEvent): string | undefined {
-        if (event.event !== 'pull_request' && event.event !== 'issues') return undefined;
-        return `${repoId}|${scheduleId}|${event.event}:${event.number}`;
+        const item = repoEventItemKey(event);
+        return item ? `${repoId}|${scheduleId}|${item}` : undefined;
     }
 
     private isGuarded(key: string): boolean {

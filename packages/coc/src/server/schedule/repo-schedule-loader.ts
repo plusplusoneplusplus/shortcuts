@@ -101,6 +101,7 @@ export async function loadRepoSchedulesAsync(
                 model: parsed['model'] ? String(parsed['model']) : undefined,
                 mode: normalizeChatMode(parsed['mode']) ?? 'autopilot',
                 provider: resolveChatProvider(parsed['provider']),
+                ...(parsed['chatPolicy'] === 'one-per-item' ? { chatPolicy: 'one-per-item' as const } : {}),
                 source: 'repo',
             };
             result.push(entry);

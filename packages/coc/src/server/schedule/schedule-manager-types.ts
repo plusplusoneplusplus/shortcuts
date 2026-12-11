@@ -4,7 +4,7 @@
  * them without depending on the manager itself.
  */
 
-import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
+import type { RepoEventTrigger, ScheduleChatPolicy } from '@plusplusoneplusplus/coc-client';
 import type { TargetType, ChatMode, ChatProvider } from '../tasks/task-types';
 
 export type ScheduleStatus = 'active' | 'paused' | 'stopped';
@@ -45,6 +45,8 @@ export interface ScheduleEntry {
     model?: string;            // optional model override for prompt-type schedules
     mode?: ChatMode;           // chat mode for prompt-type schedules; defaults to 'autopilot'
     provider?: ChatProvider;   // optional AI provider override for prompt-type schedules; defaults to server default
+    /** `one-per-item`: repo-event runs for the same PR or issue continue one chat. Absent = a new chat per run. */
+    chatPolicy?: Exclude<ScheduleChatPolicy, 'new-per-run'>;
     /** 'user' = stored in schedules.json; 'repo' = loaded from .github/schedules/ */
     source?: 'user' | 'repo';
 }

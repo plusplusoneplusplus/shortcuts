@@ -234,6 +234,16 @@ export function describeRepoEventTrigger(trigger: RepoEventTrigger): string {
     return [`${KIND_LABELS[trigger.event]} ${actions}`, ...filters].join(' · ');
 }
 
+/**
+ * The PR or issue an event is about, as `owner/repo#number`. GitHub numbers
+ * PRs and issues from one sequence, so the key is unique per repo. Releases
+ * and workflow runs are not long-lived items and have none.
+ */
+export function repoEventItemKey(event: Pick<RepoEvent, 'event' | 'repo' | 'number'>): string | undefined {
+    if (event.event !== 'pull_request' && event.event !== 'issues') return undefined;
+    return `${event.repo}#${event.number}`;
+}
+
 /** One line for run history, e.g. "PR #12 opened by alice: Fix login". */
 export function summarizeRepoEvent(event: RepoEvent): string {
     const subject = event.event === 'workflow_run'

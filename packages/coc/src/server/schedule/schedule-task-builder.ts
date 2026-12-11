@@ -98,6 +98,35 @@ export function buildSchedulePromptTask(ctx: ScheduleTaskContext): CreateTaskInp
     };
 }
 
+/**
+ * Queue descriptor for a run that continues an earlier run's chat
+ * (`one-per-item`): the same prompt as a follow-up turn. The chat keeps its
+ * own provider and model.
+ */
+export function buildScheduleFollowUpTask(ctx: ScheduleTaskContext, processId: string): CreateTaskInput {
+    const { repoId, schedule, fire } = ctx;
+    return {
+        type: 'chat',
+        priority: 'normal',
+        processId,
+        payload: {
+            kind: 'chat',
+            mode: normalizeChatMode(schedule.mode) ?? 'autopilot',
+            workspaceId: repoId,
+            prompt: buildSchedulePrompt(repoId, schedule, fire),
+            processId,
+            context: {
+                files: [schedule.target],
+                scheduleId: schedule.id,
+                scheduleParams: schedule.params,
+            },
+        },
+        config: {},
+        displayName: `[Schedule] ${schedule.name}`,
+        repoId,
+    };
+}
+
 /** Queue descriptor for a Ralph-mode prompt schedule's first iteration. */
 export function buildScheduleRalphTask(
     ctx: ScheduleTaskContext,

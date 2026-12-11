@@ -2,14 +2,14 @@
  * Single place where an untrusted REST body becomes a typed schedule shape.
  * The POST (create) and PATCH (update) routes share the same field
  * vocabulary — `targetType`, `mode`, `provider`, `status`, `onFailure`,
- * `outputFolder`, `model` — so they share the same validators and coercions
+ * `outputFolder`, `model`, `chatPolicy` — so they share the same validators and coercions
  * here instead of each hand-copying `any` fields.
  *
  * Error messages are the API contract and must stay stable.
  */
 
 import type { ScheduleEntry, ScheduleOnFailure, ScheduleStatus } from './schedule-manager-types';
-import { parseCron, parseRepoEventTriggers, type RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
+import { parseCron, parseRepoEventTriggers, SCHEDULE_CHAT_POLICIES, type RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
 import type { ChatMode, ChatProvider, TargetType } from '../tasks/task-types';
 import { normalizeChatMode, resolveChatProvider } from '../tasks/task-types';
 
@@ -25,7 +25,7 @@ export type ScheduleUpdateInput = Partial<
     Pick<
         ScheduleEntry,
         'name' | 'target' | 'params' | 'onFailure' | 'status'
-        | 'targetType' | 'outputFolder' | 'model' | 'mode' | 'provider'
+        | 'targetType' | 'outputFolder' | 'model' | 'mode' | 'provider' | 'chatPolicy'
     >
 > & {
     /** `null` removes the recurring trigger. */
@@ -52,6 +52,20 @@ export function normalizeScheduleMode(mode: unknown): ChatMode | undefined {
 /** Coerce a raw provider value to a supported ChatProvider, else undefined. */
 export function normalizeScheduleProvider(provider: unknown): ChatProvider | undefined {
     return resolveChatProvider(provider);
+}
+
+/**
+ * Coerce a valid chat policy to what a schedule stores: `one-per-item`, or
+ * undefined for the default (`new-per-run`, null, absent).
+ */
+function normalizeChatPolicy(policy: unknown): ScheduleEntry['chatPolicy'] {
+    return policy === 'one-per-item' ? 'one-per-item' : undefined;
+}
+
+function chatPolicyError(policy: unknown): string | undefined {
+    if (policy === undefined || policy === null) return undefined;
+    if ((SCHEDULE_CHAT_POLICIES as readonly unknown[]).includes(policy)) return undefined;
+    return `Invalid chatPolicy: ${String(policy)}. Valid values: ${SCHEDULE_CHAT_POLICIES.join(', ')}`;
 }
 
 /** Trim a raw value to a non-empty string, else undefined. */
@@ -87,7 +101,7 @@ function validateSharedFields(body: Record<string, unknown>): string | undefined
     if (body.mode !== undefined && !normalizeScheduleMode(body.mode)) {
         return `Invalid mode: ${body.mode}. Valid values: ask, autopilot`;
     }
-    return undefined;
+    return chatPolicyError(body.chatPolicy);
 }
 
 /**
@@ -117,6 +131,8 @@ export function validateScheduleInput(body: any): { valid: boolean; error?: stri
     if (body.mode !== undefined && !normalizeScheduleMode(body.mode)) {
         return { valid: false, error: `Invalid mode: ${body.mode}. Valid values: ask, autopilot` };
     }
+    const policyError = chatPolicyError(body.chatPolicy);
+    if (policyError) return { valid: false, error: policyError };
     if (body.provider !== undefined && !normalizeScheduleProvider(body.provider)) {
         return { valid: false, error: `Invalid provider: ${body.provider}. Valid values: copilot, codex, claude, opencode` };
     }
@@ -145,6 +161,7 @@ export function parseScheduleCreateBody(body: any): ParseResult<ScheduleCreateIn
             model: optionalTrimmed(body.model),
             mode: normalizeScheduleMode(body.mode) || 'autopilot',
             provider: normalizeScheduleProvider(body.provider),
+            chatPolicy: normalizeChatPolicy(body.chatPolicy),
         },
     };
 }
@@ -184,6 +201,7 @@ export function parseScheduleUpdateBody(body: any): ParseResult<ScheduleUpdateIn
     if (body.model !== undefined) updates.model = optionalTrimmed(body.model);
     if (body.mode !== undefined) updates.mode = normalizeScheduleMode(body.mode);
     if (body.provider !== undefined) updates.provider = normalizeScheduleProvider(body.provider);
+    if (body.chatPolicy !== undefined) updates.chatPolicy = normalizeChatPolicy(body.chatPolicy);
 
     return { ok: true, value: updates };
 }

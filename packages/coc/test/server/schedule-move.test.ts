@@ -157,6 +157,28 @@ describe('ScheduleManager.moveSchedule', () => {
         expect(fs.existsSync(yamlPath)).toBe(false);
     });
 
+    it('carries chatPolicy through YAML both ways', async () => {
+        const repoId = 'repo1';
+        await manager.registerWorkspacePath(repoId, workspaceRoot);
+        const sched = await manager.addSchedule(repoId, {
+            name: 'Review PRs',
+            target: 'review.md',
+            events: [{ event: 'pull_request' }],
+            params: {},
+            onFailure: 'notify',
+            status: 'active',
+            chatPolicy: 'one-per-item',
+        });
+
+        const moved = await manager.moveSchedule(repoId, sched.id, 'repo');
+        expect(moved.chatPolicy).toBe('one-per-item');
+        const yamlText = fs.readFileSync(path.join(workspaceRoot, '.github', 'schedules', 'review-prs.yaml'), 'utf-8');
+        expect(yamlText).toContain('chatPolicy: one-per-item');
+
+        const back = await manager.moveSchedule(repoId, moved.id, 'user');
+        expect(back.chatPolicy).toBe('one-per-item');
+    });
+
     it('de-duplicates slug when YAML file already exists', async () => {
         const repoId = 'repo1';
         // Pre-create a repo schedule with the same slug
