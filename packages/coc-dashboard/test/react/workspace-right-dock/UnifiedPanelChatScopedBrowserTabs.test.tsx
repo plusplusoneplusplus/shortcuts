@@ -225,11 +225,11 @@ describe('conversation-owned browser tabs in the panel', () => {
         const view = render(<Shell chatId="chat-b" />);
         expect(stripLabels()).toEqual(['Notes', 'Results', 'Shared']);
         act(() => { applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: false }); });
-        // Four visible pages exceed the Web group's cap of three, so Shared folds.
-        expect(stripLabels()).toEqual(['Notes', 'Docs', 'Report', 'Results']);
+        // Every visible page shows; the strip has no per-section cap.
+        expect(stripLabels()).toEqual(['Notes', 'Docs', 'Report', 'Results', 'Shared']);
         expect(browserTabs().map(tab => tab.label)).toEqual(['Notes', 'Docs', 'Report', 'Results', 'Shared']);
         expect(browserTabs().every(tab => tab.browserChatId === undefined)).toBe(true);
         act(() => { view.rerender(<Shell chatId={SENTINEL} />); });
-        expect(stripLabels()).toEqual(['Notes', 'Docs', 'Report', 'Results']);
+        expect(stripLabels()).toEqual(['Notes', 'Docs', 'Report', 'Results', 'Shared']);
     });
 });

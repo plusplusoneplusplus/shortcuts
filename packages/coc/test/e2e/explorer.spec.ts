@@ -846,11 +846,9 @@ test.describe('ExplorerPanel – Editor tabs', () => {
             expect(focusedShadow).not.toBe(restingShadow);
             expect(focusedShadow).not.toBe('none');
 
-            // 4. Home lands on the first group label and End on the last tab,
+            // 4. Home lands on the first tab and End on the last tab,
             //    still by keyboard.
             await page.keyboard.press('Home');
-            await expect(page.locator('[data-testid="unified-panel-tab-list"] [data-strip-stop]').first()).toBeFocused();
-            await page.keyboard.press('ArrowRight');
             await expect(utilsTab).toBeFocused();
             await expect(utilsTab).toHaveAttribute('aria-selected', 'true');
             await page.keyboard.press('End');

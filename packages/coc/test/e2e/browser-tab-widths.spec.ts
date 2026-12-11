@@ -1,6 +1,6 @@
 /**
  * Browser tabs in the unified panel strip are sized by the strip, not by their
- * titles: one shared width inside their group block, and the row scrolls
+ * titles: one shared width inside their strip section, and the row scrolls
  * rather than squeezing them. Measured in a real browser because jsdom has no
  * layout.
  *
@@ -14,7 +14,7 @@ import tailwindcss from 'tailwindcss';
 import { readFile } from 'node:fs/promises';
 
 const STRIP = '../coc-dashboard/src/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip.tsx';
-// Three pages: the Web group shows at most three tabs.
+// Three pages, all in the same strip section.
 const TITLES = ['Google', 'Search - Microsoft Bing and a much longer page title', 'YouTube'];
 
 let script: string;

@@ -18,7 +18,7 @@ test.beforeAll(async () => {
             const scope = 'fixture-workspace', chat = 'fixture-chat';
             if (!localStorage.getItem(unifiedPanelStorageKey(scope))) {
                 let state = EMPTY_UNIFIED_PANEL;
-                state = openTab(state, { kind: 'work-items', ownerWorkspaceId: scope, chatId: chat, resourceId: 'work-items', label: 'Work items' });
+                state = openTab(state, { kind: 'browser', ownerWorkspaceId: scope, chatId: null, resourceId: 'coc-git', label: 'Git', browserUrl: 'coc://git' });
                 for (const name of ['a.ts', 'b.ts', 'c.ts']) {
                     state = openTab(state, { kind: 'file', ownerWorkspaceId: scope, chatId: chat, resourceId: 'src/' + name, label: name });
                 }
@@ -56,10 +56,10 @@ test.beforeAll(async () => {
     script = bundle.outputFiles[0].text;
 });
 
-const LABELS = ['Work items', 'a.ts', 'b.ts', 'c.ts'];
+const LABELS = ['Git', 'a.ts', 'b.ts', 'c.ts'];
 
 for (const dark of [false, true]) {
-    test(`grouped tab drag, keyboard/menu, content identity and restore (${dark ? 'dark' : 'light'})`, async ({ page }) => {
+    test(`sectioned tab drag, keyboard/menu, content identity and restore (${dark ? 'dark' : 'light'})`, async ({ page }) => {
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));
         page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -103,7 +103,7 @@ for (const dark of [false, true]) {
         await expect(page.getByTestId('unified-panel-tab-drop-indicator')).toHaveCount(0);
         expect(await labels()).toEqual(LABELS);
         await source.dragTo(target, { targetPosition: { x: 4, y: 15 } });
-        await expect.poll(labels).toEqual(['Work items', 'c.ts', 'a.ts', 'b.ts']);
+        await expect.poll(labels).toEqual(['Git', 'c.ts', 'a.ts', 'b.ts']);
         await expect(source).toBeFocused();
         for (const label of LABELS) {
             await expect(page.locator(`[data-content-label="${label}"]`)).toHaveValue('retained ' + label);
@@ -121,17 +121,17 @@ for (const dark of [false, true]) {
             };
         })).toEqual({ sameNodes: true, sameActive: true, mounts: [1, 1, 1, 1], unmounts: [], activates: 0, closes: 0 });
 
-        // Moves stay inside the Files group: the left edge stops at the group start.
+        // Moves stay inside the files' section: the left edge stops after the Git section.
         await source.press('Alt+ArrowLeft');
-        expect(await labels()).toEqual(['Work items', 'c.ts', 'a.ts', 'b.ts']);
+        expect(await labels()).toEqual(['Git', 'c.ts', 'a.ts', 'b.ts']);
         await source.press('Alt+ArrowRight');
-        await expect.poll(labels).toEqual(['Work items', 'a.ts', 'c.ts', 'b.ts']);
+        await expect.poll(labels).toEqual(['Git', 'a.ts', 'c.ts', 'b.ts']);
         await source.press('Shift+F10');
         await page.getByRole('menuitem', { name: 'Move right', exact: true }).click();
-        await expect.poll(labels).toEqual(['Work items', 'a.ts', 'b.ts', 'c.ts']);
+        await expect.poll(labels).toEqual(['Git', 'a.ts', 'b.ts', 'c.ts']);
         await expect(source).toBeFocused();
         await source.press('Alt+ArrowLeft');
-        await expect.poll(labels).toEqual(['Work items', 'a.ts', 'c.ts', 'b.ts']);
+        await expect.poll(labels).toEqual(['Git', 'a.ts', 'c.ts', 'b.ts']);
         await page.getByRole('button', { name: 'Narrow strip' }).click();
         const list = page.getByTestId('unified-panel-tab-list');
         expect(await list.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
@@ -140,7 +140,7 @@ for (const dark of [false, true]) {
         await page.addStyleTag({ content: css });
         await page.addScriptTag({ content: script });
         await expect(tabs).toHaveCount(4);
-        expect(await labels()).toEqual(['Work items', 'a.ts', 'c.ts', 'b.ts']);
+        expect(await labels()).toEqual(['Git', 'a.ts', 'c.ts', 'b.ts']);
         expect(errors).toEqual([]);
     });
 }

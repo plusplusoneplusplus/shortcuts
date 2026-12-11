@@ -117,7 +117,6 @@ import { UnifiedPanelOpenMenu } from './UnifiedPanelOpenMenu';
 import { UnifiedPanelRepoPicker } from './UnifiedPanelRepoPicker';
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
 import { UnifiedPanelTabStrip } from './UnifiedPanelTabStrip';
-import { moveTabGroup, toggleGroupFolded, useUnifiedTabGroupOrder, useUnifiedTabGroupState } from './unifiedPanelTabGroupStore';
 import { UnifiedPanelToolbar } from './UnifiedPanelToolbar';
 import { artifactIdOfAddress, canvasIdOfAddress, cocPageKindOf, formatCocAddress, type CocAddress, type CocPage } from './unifiedPanelAddresses';
 import { UnifiedFileHistory } from './UnifiedFileHistory';
@@ -270,8 +269,6 @@ export function UnifiedRightPanel({
     const {
         browserTabShortcutsEnabled, chatScopedBrowserTabs, browserFavoritesEnabled, fileHistoryEnabled, fileBlameEnabled,
     } = usePanelFeatureFlags();
-    const foldedGroups = useUnifiedTabGroupState(workspaceId);
-    const groupOrder = useUnifiedTabGroupOrder(workspaceId);
     const settingsOwner = useWorkspaceSettingsOwner();
     // Every hosted chat shows its Automation tab: crons, CI auto-fix and
     // Sentinel rules. The panel reads them so the tab label carries a count.
@@ -1064,8 +1061,6 @@ export function UnifiedRightPanel({
             || action === 'close-right'
             || action === 'close-saved'
             || action === 'close-all'
-            || action === 'close-group'
-            || action === 'close-others-in-group'
         ) {
             requestBulkClose(unifiedPanelBulkCloseTargets(tabs, tabId, action, dirtyIds));
             return;
@@ -2037,10 +2032,6 @@ export function UnifiedRightPanel({
                     onCloseMany={requestBulkClose}
                     onMove={move}
                     browserShortcuts={browserTabShortcutsEnabled ? { mac: browserTabShortcutsMac(), hintsVisible: tabHintsVisible } : null}
-                    foldedGroups={foldedGroups}
-                    onToggleGroup={group => toggleGroupFolded(workspaceId, group)}
-                    groupOrder={groupOrder}
-                    onMoveGroup={(group, beforeGroup) => moveTabGroup(workspaceId, group, beforeGroup)}
                     reorderScope={JSON.stringify([workspaceId, routingRef, chatId])}
                     pinnedId={pinnedId}
                     fixedId={automationId}
