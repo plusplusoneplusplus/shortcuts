@@ -68,6 +68,7 @@ const BASE_TAB_LABELS: Record<AdminSubTab, string> = {
     messaging: 'Messaging',
     whatsapp: 'WhatsApp',
     browser: 'Browser',
+    sandboxes: 'Sandboxes',
 };
 const BASE_TAB_ICONS: Record<AdminSubTab, string> = {
     settings: '⚙',
@@ -80,6 +81,7 @@ const BASE_TAB_ICONS: Record<AdminSubTab, string> = {
     messaging: '✉',
     whatsapp: '☏',
     browser: '◎',
+    sandboxes: '⧉',
 };
 const BASE_TAB_DESCRIPTIONS: Record<AdminSubTab, string> = {
     settings: 'Default model, execution limits, timeout, and output format for AI tasks.',
@@ -92,6 +94,7 @@ const BASE_TAB_DESCRIPTIONS: Record<AdminSubTab, string> = {
     messaging: 'Configure messaging connections.',
     whatsapp: 'Receive commands and chat messages in a selected WhatsApp group.',
     browser: 'Desktop browser engines, sign-ins and history, plus AI browser features.',
+    sandboxes: 'Where sandboxes and Git worktrees are made, and hosting sandboxes for other CoC servers.',
 };
 
 export function getAdminTabLabel(tab: AdminSubTab, isContainer: boolean): string {
@@ -165,6 +168,7 @@ export const ADMIN_TAB_GROUP_LABELS: Partial<Record<AdminSubTab, string>> = {
     database: 'Developer / Internals',
     agents: 'Configure',
     browser: 'Configure',
+    sandboxes: 'Configure',
 };
 
 export function settingsNavItem(subTab: SettingsSubTab): AdminNavItem {
@@ -238,6 +242,7 @@ export function buildAdminNavGroups({ isContainer, serversEnabled }: AdminNavCon
                 },
                 ...nonContainerAgentsNavItem,
                 adminNavItem('browser', isContainer),
+                adminNavItem('sandboxes', isContainer),
                 ...serversNavItems,
             ],
         },

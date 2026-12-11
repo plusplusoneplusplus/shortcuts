@@ -63,6 +63,7 @@ const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
     { tab: 'integrations', label: 'Integration features' },
     { tab: 'teams', label: 'Teams features' },
     { tab: 'browser', label: 'Browser features' },
+    { tab: 'sandboxes', label: 'Sandbox settings' },
 ];
 import { ChatStyleSettingsCard } from './ChatStyleSettingsCard';
 import { useAdminConfigForm } from './useAdminConfigForm';
@@ -286,7 +287,7 @@ export function AdminPanel() {
     const dreamsTarget: AdminSaveShortcutTarget = { dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, onSave: dreams.handleSaveDreams };
     const saveShortcutTargets: AdminSaveShortcutTarget[] | null = searching
         // Search results span every section, so Ctrl/Cmd+S saves them all.
-        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('teams'), dreamsTarget]
+        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('teams'), featureTarget('sandboxes'), dreamsTarget]
         : activeTab === 'settings' && !isToolEmbedded && settingsSubTab !== 'advanced'
             ? settingsSaveTargets[settingsSubTab]
             : activeTab === 'server' && !isToolEmbedded
@@ -298,6 +299,8 @@ export function AdminPanel() {
                     ? [featureTarget('teams')]
                     : activeTab === 'browser' && !isToolEmbedded
                         ? [featureTarget('browser')]
+                        : activeTab === 'sandboxes' && !isToolEmbedded
+                            ? [featureTarget('sandboxes')]
                         : activeToolItem?.tab === 'dreams-admin'
                             ? [dreamsTarget]
                             : null;
@@ -444,6 +447,11 @@ export function AdminPanel() {
         'browser',
         'Browser features',
         'AI browser control and in-app page behavior. Saved to this server\'s config, separately from the desktop preferences.',
+    );
+    const renderSandboxSettings = () => renderTabFeatures(
+        'sandboxes',
+        'Sandboxes',
+        'Where sandboxes and Git worktrees are made, and whether other CoC servers can run project chats here.',
     );
     const renderTeamsFeatures = () => renderTabFeatures(
         'teams',
@@ -868,6 +876,9 @@ export function AdminPanel() {
                                         <DesktopBrowserPreferences />
                                         {renderBrowserFeatures()}
                                     </AdminSearchSection>
+                                    <AdminSearchSection label={getAdminTabLabel('sandboxes', isContainerMode())} data-testid="admin-settings-search-section-sandboxes">
+                                        {renderSandboxSettings()}
+                                    </AdminSearchSection>
                                     <AdminSearchSection label={getAdminTabLabel('messaging', isContainerMode())} data-testid="admin-settings-search-section-teams">
                                         {renderTeamsFeatures()}
                                     </AdminSearchSection>
@@ -970,6 +981,9 @@ export function AdminPanel() {
                                     <BrowserApprovedSites />
                                 </>
                             )}
+
+                            {/* ── Sandboxes ── registry settings on tab 'sandboxes'. */}
+                            {activeTab === 'sandboxes' && !configLoading && !configError && renderSandboxSettings()}
 
                             {/* ── Data tab ── */}
                             {activeTab === 'data' && (

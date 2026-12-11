@@ -119,13 +119,13 @@ describe('buildAdminNavGroups', () => {
         const connections = groups.find(g => g.label === 'Connections')?.items ?? [];
         expect(connections.map(i => i.label)).toEqual(['Teams', 'WhatsApp']);
         expect(connections[1].testId).toBe('admin-tab-whatsapp');
-        expect(keys(groups, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser']);
+        expect(keys(groups, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'admin:sandboxes']);
         expect(keys(groups, 'Configure')).not.toContain('tool:servers');
     });
 
     it('non-container + servers enabled: adds the servers tool row to Configure', () => {
         const groups = buildAdminNavGroups({ isContainer: false, serversEnabled: true });
-        expect(keys(groups, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'tool:servers']);
+        expect(keys(groups, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'admin:sandboxes', 'tool:servers']);
     });
 
     it('container: Connections group holds messaging + agents, Configure has no agents', () => {
@@ -133,7 +133,7 @@ describe('buildAdminNavGroups', () => {
         expect(labels(groups)).toContain('Connections');
         expect(keys(groups, 'Connections')).toEqual(['admin:messaging', 'admin:agents']);
         expect(keys(groups, 'Connections')).not.toContain('admin:whatsapp');
-        expect(keys(groups, 'Configure')).toEqual(['settings:configure', 'admin:browser']);
+        expect(keys(groups, 'Configure')).toEqual(['settings:configure', 'admin:browser', 'admin:sandboxes']);
         const agents = groups.flatMap(g => g.items).find(i => i.key === 'admin:agents');
         expect(agents?.label).toBe('Agents');
     });
@@ -141,17 +141,24 @@ describe('buildAdminNavGroups', () => {
     it('Browser row follows AI Provider with its own label, icon, and test id', () => {
         const configure = buildAdminNavGroups({ isContainer: false, serversEnabled: true }).find(g => g.label === 'Configure')?.items ?? [];
         const browser = configure.find(i => i.key === 'admin:browser');
-        expect(configure.map(i => i.label)).toEqual(['Configure', 'AI Provider', 'Browser', 'Servers']);
+        expect(configure.map(i => i.label)).toEqual(['Configure', 'AI Provider', 'Browser', 'Sandboxes', 'Servers']);
         expect(browser).toMatchObject({ label: 'Browser', icon: '◎', testId: 'admin-tab-browser', action: { kind: 'admin', tab: 'browser' } });
+    });
+
+    it('Sandboxes row follows Browser with its own label, icon, and test id', () => {
+        const configure = buildAdminNavGroups({ isContainer: false, serversEnabled: false }).find(g => g.label === 'Configure')?.items ?? [];
+        expect(configure.find(i => i.key === 'admin:sandboxes')).toMatchObject({
+            label: 'Sandboxes', icon: '⧉', testId: 'admin-tab-sandboxes', action: { kind: 'admin', tab: 'sandboxes' },
+        });
     });
 
     // Browser hosts server-backed browser features too, so the row shows in
     // the web dashboard and container mode, not just the desktop shell.
     it('always shows the Browser row, including the web dashboard and container mode', () => {
         const web = buildAdminNavGroups({ isContainer: false, serversEnabled: true });
-        expect(keys(web, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'tool:servers']);
+        expect(keys(web, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'admin:sandboxes', 'tool:servers']);
         const container = buildAdminNavGroups({ isContainer: true, serversEnabled: false });
-        expect(keys(container, 'Configure')).toEqual(['settings:configure', 'admin:browser']);
+        expect(keys(container, 'Configure')).toEqual(['settings:configure', 'admin:browser', 'admin:sandboxes']);
         expect(web.flatMap(g => g.items).filter(i => i.key === 'admin:browser')).toHaveLength(1);
     });
 

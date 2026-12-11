@@ -145,6 +145,18 @@ Artifacts are the file-like records (`markdown`, `code`, `excalidraw`, `html`, `
 | POST | `/api/workspaces/:id/commit-chat-bindings/rebind` | Move `oldHash` → `newHash` and update process metadata; failed process update rolls binding back |
 | POST | `/api/workspaces/:id/commit-chat-bindings/:commitHash/fresh` | Archive + clear the bound commit chat |
 
+
+## Repo Sandboxes
+
+A server hosts sandboxes for other CoC servers' projects when `sandboxes.hostEnabled` is on (Admin → Sandboxes, default off). A sandbox is one worktree per requested repo URL under `<location>/<id>/<repo>/` (`sandboxes.location`, default `<dataDir>/sandboxes`), all on branch `coc/<slug>-<8hex>` (read-only repos detached), made from a shared bare clone per URL at `<location>/repos/<host>/<path>.git` cloned with this server's Git credentials. Only `https://`, `http://`, `ssh://` and scp-style URLs are accepted; local paths, `file://` and `ext::` are refused. The folder is registered as hidden virtual workspace `sandbox-<id>`; chats are queued into it with the normal `POST /api/queue`. Records: SQLite `documents` collection `sandboxes`. Code: `src/server/sandboxes/`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/sandboxes/capabilities` | `{enabled, maxSandboxes, activeSandboxes}`; answers even when off |
+| POST | `/api/sandboxes` | `{repos:[{url, baseRef?, readOnly?}], title?, origin?:{server, project?}}` → `202 {sandbox}` with status `preparing`; clone/fetch/worktrees run in the background to `ready` or `failed` (`error`). `400` bad URL/ref, `403` off, `429` at `maxSandboxes` |
+| GET | `/api/sandboxes?origin=<server>[:<project>]` | Sandboxes not removed, newest first, each with its `chats` |
+| GET | `/api/sandboxes/:id` | One sandbox with `chats` (`processId`, `title`, `status`) |
+| DELETE | `/api/sandboxes/:id?force=true` | Removes worktrees, branch, folder and workspace; `409` while preparing, while a chat runs, or (without `force`) with uncommitted changes |
 ## Git Worktrees
 
 Disabled-by-default `features.gitWorktreeExecution`. The target server creates isolated per-run worktrees from committed objects under workspace data: no network Git operations or source-branch switch; dirty source changes are excluded with a warning. See [ralph-launch.md](ralph-launch.md) and [spa/git-and-prs.md](spa/git-and-prs.md).
