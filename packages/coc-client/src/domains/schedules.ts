@@ -9,6 +9,7 @@ import type {
   RunScheduleRequest,
   RunScheduleResponse,
   Schedule,
+  ScheduleEventsResponse,
   ScheduleHistoryResponse,
   ScheduleMutationResponse,
   ScheduleStatus,
@@ -117,6 +118,11 @@ export class SchedulesClient {
   /** Path of the fire endpoint, relative to the server's `/api` root. */
   firePath(workspaceId: string, scheduleId: string): string {
     return schedulePath(workspaceId, scheduleId, '/fire');
+  }
+
+  /** Repo-event source status and recently skipped events. */
+  events(workspaceId: string, scheduleId: string): Promise<ScheduleEventsResponse> {
+    return this.transport.request<ScheduleEventsResponse>(schedulePath(workspaceId, scheduleId, '/events'));
   }
 
   async history(workspaceId: string, scheduleId: string): Promise<ScheduleHistoryResponse['history']> {
