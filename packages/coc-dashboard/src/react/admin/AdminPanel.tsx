@@ -50,6 +50,7 @@ import {
 import { useAdminFeatureSettings } from './useAdminFeatureSettings';
 import { useAdminChatStyleSettings } from './useAdminChatStyleSettings';
 import { TabFeatureSettingsCard } from './FeatureSettingsCard';
+import { AdminSubtabRow } from './AdminSubtabRow';
 import { TeamsIc3StatusCard } from './TeamsIc3StatusCard';
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 
@@ -948,7 +949,7 @@ export function AdminPanel() {
                                 <div className="space-y-3" data-testid="settings-cards">
                                     {/* Sub-tab bar — shown for the main settings sections (not advanced) */}
                                     {settingsSubTab !== 'advanced' && (
-                                        <nav className="ar-subtab-row" role="tablist" aria-label="Settings sections">
+                                        <AdminSubtabRow ariaLabel="Settings sections" testId="settings-subtab-row" activeKey={settingsSubTab}>
                                             {SETTINGS_SUBTABS.filter(t => t.id !== 'advanced').map(tab => (
                                                 <button
                                                     key={tab.id}
@@ -963,7 +964,7 @@ export function AdminPanel() {
                                                     {tab.label}
                                                 </button>
                                             ))}
-                                        </nav>
+                                        </AdminSubtabRow>
                                     )}
                                     {configLoading ? (
                                         <section className="ar-card">
