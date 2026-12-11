@@ -1,14 +1,11 @@
 /**
  * Eligibility is intentionally based on the persisted Team roster for the
- * requested workspace/repo. Transient SPA chip state is not stored and must not
- * affect automatic background work.
+ * requested workspace/repo (callers read it from `PullRequestCoworkerRosterStore`).
+ * Transient SPA chip state is not stored and must not affect automatic
+ * background work.
  */
 
-import {
-    listPullRequestCoworkerRoster,
-    type PullRequestCoworkerRosterEntry,
-} from './pr-coworker-roster-store';
-import type { PullRequestStorageScopeInput } from './pr-origin-scope';
+import type { PullRequestCoworkerRosterEntry } from './pr-coworker-roster-store';
 import {
     pullRequestMatchesPrTeamRoster,
     type PrTeamPullRequest,
@@ -16,11 +13,6 @@ import {
 
 export interface TeamEligiblePullRequest extends PrTeamPullRequest {
     status?: string;
-}
-
-export interface TeamPullRequestEligibilityResult<T extends TeamEligiblePullRequest> {
-    roster: PullRequestCoworkerRosterEntry[];
-    pullRequests: T[];
 }
 
 export function isOpenPullRequestForTeamEligibility(pr: TeamEligiblePullRequest): boolean {
@@ -36,18 +28,4 @@ export function filterTeamEligiblePullRequests<T extends TeamEligiblePullRequest
         isOpenPullRequestForTeamEligibility(pr) &&
         pullRequestMatchesPrTeamRoster(pr, roster),
     );
-}
-
-export function listTeamEligiblePullRequests<T extends TeamEligiblePullRequest>(
-    dataDir: string,
-    workspaceId: string,
-    repoId: string,
-    pullRequests: readonly T[],
-    storageScope?: PullRequestStorageScopeInput,
-): TeamPullRequestEligibilityResult<T> {
-    const roster = listPullRequestCoworkerRoster(dataDir, workspaceId, repoId, storageScope);
-    return {
-        roster,
-        pullRequests: filterTeamEligiblePullRequests(pullRequests, roster),
-    };
 }

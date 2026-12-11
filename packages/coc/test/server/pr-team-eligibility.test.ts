@@ -2,29 +2,11 @@
  * Tests for persisted Team roster pull-request eligibility.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
-import { addPullRequestCoworkerToRoster } from '../../src/server/repos/pr-coworker-roster-store';
+import { describe, it, expect } from 'vitest';
 import {
     filterTeamEligiblePullRequests,
-    listTeamEligiblePullRequests,
     type TeamEligiblePullRequest,
 } from '../../src/server/repos/pr-team-eligibility';
-import { getPrTeamIdentityKey } from '@plusplusoneplusplus/coc-client';
-
-let tmpDir: string;
-let dataDir: string;
-
-beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-team-eligibility-test-'));
-    dataDir = path.join(tmpDir, 'data');
-});
-
-afterEach(() => {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-});
 
 function pr(overrides: Partial<TeamEligiblePullRequest> & { number?: number } = {}): TeamEligiblePullRequest & { number: number } {
     return {
@@ -61,47 +43,5 @@ describe('filterTeamEligiblePullRequests', () => {
         expect(filterTeamEligiblePullRequests([
             pr({ number: 1, author: { id: '12345', displayName: 'Coworker One' } }),
         ], [])).toEqual([]);
-    });
-});
-
-describe('listTeamEligiblePullRequests', () => {
-    it('uses persisted roster membership and ignores transient inactive chip state', () => {
-        addPullRequestCoworkerToRoster(dataDir, 'ws-1', 'repo-1', {
-            id: 'coworker-1',
-            displayName: 'Coworker One',
-        });
-        const inactiveChipKeys = new Set([
-            getPrTeamIdentityKey({ id: 'coworker-1', displayName: 'Coworker One' }),
-        ]);
-
-        expect(inactiveChipKeys.has('coworker-1')).toBe(true);
-        expect(listTeamEligiblePullRequests(dataDir, 'ws-1', 'repo-1', [
-            pr({ number: 1, author: { id: 'coworker-1', displayName: 'Coworker One' } }),
-        ]).pullRequests.map(item => item.number)).toEqual([1]);
-    });
-
-    it('keeps workspace and repo roster eligibility isolated', () => {
-        addPullRequestCoworkerToRoster(dataDir, 'ws-a', 'repo-1', {
-            id: 'team-a-repo-1',
-            displayName: 'Workspace A Repo 1',
-        });
-        addPullRequestCoworkerToRoster(dataDir, 'ws-b', 'repo-1', {
-            id: 'team-b-repo-1',
-            displayName: 'Workspace B Repo 1',
-        });
-        addPullRequestCoworkerToRoster(dataDir, 'ws-a', 'repo-2', {
-            id: 'team-a-repo-2',
-            displayName: 'Workspace A Repo 2',
-        });
-
-        const pullRequests = [
-            pr({ number: 1, author: { id: 'team-a-repo-1', displayName: 'Workspace A Repo 1' } }),
-            pr({ number: 2, author: { id: 'team-b-repo-1', displayName: 'Workspace B Repo 1' } }),
-            pr({ number: 3, author: { id: 'team-a-repo-2', displayName: 'Workspace A Repo 2' } }),
-        ];
-
-        expect(listTeamEligiblePullRequests(dataDir, 'ws-a', 'repo-1', pullRequests).pullRequests.map(item => item.number)).toEqual([1]);
-        expect(listTeamEligiblePullRequests(dataDir, 'ws-b', 'repo-1', pullRequests).pullRequests.map(item => item.number)).toEqual([2]);
-        expect(listTeamEligiblePullRequests(dataDir, 'ws-a', 'repo-2', pullRequests).pullRequests.map(item => item.number)).toEqual([3]);
     });
 });

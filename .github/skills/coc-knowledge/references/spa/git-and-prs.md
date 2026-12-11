@@ -969,8 +969,7 @@ rather than mock data.
 The PR list route is backed by a server-side cache that can be proactively warmed for
 the active workspace. Background warming reuses the tab's provider list and diff-stat
 enrichment path, refreshes the default `open`/`mine` list without clearing stale data
-on failure, and reads the origin-scoped recently opened list, Team roster, and cached
-suggestions when PR suggestions are enabled.
+on failure, and reads cached suggestions when PR suggestions are enabled.
 
 ### Team auto-classification
 
