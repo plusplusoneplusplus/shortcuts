@@ -5,9 +5,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { createRouter } from '../../src/server/shared/router';
 import { registerPrRoutes } from '../../src/server/repos/pr-routes';
-import { recentOpenedPullRequestsPaths } from '../../src/server/repos/recent-opened-pr-store';
+import { legacyRecentOpenedPullRequestsPaths } from '../../src/server/repos/recent-opened-pr-store';
 import type { Route } from '../../src/server/types';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 vi.mock('../../src/server/providers/provider-factory', () => ({
     ProviderFactory: {
@@ -36,10 +36,19 @@ let dataDir: string;
 let server: http.Server;
 let baseUrl: string;
 let mockResolveRepo: ReturnType<typeof vi.fn>;
+let processStore: SqliteProcessStore;
+
+/** Stored recent-PR record ids under a PR storage id (the origin id when origin-scoped). */
+function storedRecentIds(storageId: string): string[] {
+    return processStore.getDatabase()
+        .prepare(`SELECT id FROM documents WHERE collection = 'recent-opened-prs' AND workspace_id = ? ORDER BY id`)
+        .all<{ id: string }>(storageId)
+        .map(row => row.id);
+}
 
 function makeServer(dir: string): http.Server {
     const routes: Route[] = [];
-    registerPrRoutes(routes, dir);
+    registerPrRoutes(routes, dir, undefined, processStore);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -122,6 +131,7 @@ beforeEach(async () => {
         };
     });
 
+    processStore = new SqliteProcessStore({ dbPath: ':memory:' });
     server = makeServer(dataDir);
     await startServer();
 });
@@ -129,6 +139,7 @@ beforeEach(async () => {
 afterEach(async () => {
     vi.clearAllMocks();
     await stopServer();
+    processStore.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
@@ -146,7 +157,7 @@ describe('GET /api/origins/:originId/pull-requests/recent-opened', () => {
 });
 
 describe('POST /api/origins/:originId/pull-requests/recent-opened', () => {
-    it('records and persists a recent PR entry under the origin-scoped data layout', async () => {
+    it('records and persists a recent PR entry under the origin id', async () => {
         const res = await recordRecent(42, '  Add feature X  ', 'ws-1', REPO_ID, {
             webUrl: 'https://github.com/org/repo/pull/42?notification_secret=drop#files',
         });
@@ -163,10 +174,8 @@ describe('POST /api/origins/:originId/pull-requests/recent-opened', () => {
         });
         expect(new Date(body.entries[0].openedAt).toString()).not.toBe('Invalid Date');
 
-        const paths = recentOpenedPullRequestsPaths(dataDir, 'ws-1', REPO_ID, originScopeForRepo());
-        expect(fs.existsSync(paths.filePath)).toBe(true);
-        expect(paths.filePath.endsWith(path.join('repos', originScopeForRepo(), 'recent-opened-pull-requests', 'index.json'))).toBe(true);
-        expect(fs.readdirSync(dataDir)).toEqual(['repos']);
+        expect(storedRecentIds(originScopeForRepo())).toEqual(['42']);
+        expect(fs.readdirSync(dataDir)).toEqual([]);
     });
 
     it('dedupes by PR number and moves reopened entries to the top', async () => {
@@ -200,8 +209,8 @@ describe('POST /api/origins/:originId/pull-requests/recent-opened', () => {
         expect(await listRecent('ws-a', OTHER_REPO_ID)).toMatchObject([{ title: 'Other repo' }]);
     });
 
-    it('migrates a legacy workspace/repo recent file into the origin list on access', async () => {
-        const legacyPaths = recentOpenedPullRequestsPaths(dataDir, 'ws-a', REPO_ID);
+    it('imports a legacy workspace/repo recent file into the origin list on access and deletes it', async () => {
+        const legacyPaths = legacyRecentOpenedPullRequestsPaths(dataDir, 'ws-a', REPO_ID);
         fs.mkdirSync(legacyPaths.dir, { recursive: true });
         fs.writeFileSync(legacyPaths.filePath, JSON.stringify({
             entries: [{
@@ -214,8 +223,8 @@ describe('POST /api/origins/:originId/pull-requests/recent-opened', () => {
         }), 'utf-8');
 
         expect(await listRecent('ws-a', REPO_ID)).toMatchObject([{ number: 99, title: 'Legacy recent PR' }]);
-        const originPaths = recentOpenedPullRequestsPaths(dataDir, 'ws-a', REPO_ID, originScopeForRepo());
-        expect(fs.existsSync(originPaths.filePath)).toBe(true);
+        expect(storedRecentIds(originScopeForRepo())).toEqual(['99']);
+        expect(fs.existsSync(legacyPaths.filePath)).toBe(false);
     });
 
     it('does not create entries for invalid bodies', async () => {
@@ -279,9 +288,7 @@ describe('origin-scoped recent-opened pull-request routes', () => {
             title: 'Origin recent PR',
         }]);
 
-        const paths = recentOpenedPullRequestsPaths(dataDir, originId, originId, { storageOriginId: originId });
-        expect(paths.filePath.endsWith(path.join('repos', originId, 'recent-opened-pull-requests', 'index.json'))).toBe(true);
-        expect(fs.existsSync(paths.filePath)).toBe(true);
+        expect(storedRecentIds(originId)).toEqual(['42']);
 
         const get = await fetch(originRecentUrl(originId));
         expect(get.status).toBe(200);
@@ -292,8 +299,8 @@ describe('origin-scoped recent-opened pull-request routes', () => {
         expect(await del.json()).toEqual({ entries: [] });
     });
 
-    it('uses optional workspace/repo metadata only to migrate legacy files into the origin list', async () => {
-        const legacyPaths = recentOpenedPullRequestsPaths(dataDir, 'ws-a', REPO_ID);
+    it('uses optional workspace/repo metadata only to import legacy files into the origin list', async () => {
+        const legacyPaths = legacyRecentOpenedPullRequestsPaths(dataDir, 'ws-a', REPO_ID);
         fs.mkdirSync(legacyPaths.dir, { recursive: true });
         fs.writeFileSync(legacyPaths.filePath, JSON.stringify({
             entries: [{

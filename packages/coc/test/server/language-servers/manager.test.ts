@@ -306,6 +306,22 @@ describe('LanguageServerManager workspace acquire', () => {
         expect(result).toMatchObject({ ok: false, reason: 'no-definition' });
     });
 
+    it('never starts a server that opts out of workspace symbols', () => {
+        const harness = createHarness([echoDefinition({ workspaceSymbols: false })]);
+        const result = harness.manager.acquireWorkspace({ workspaceId: 'ws-a', workspaceRoot: harness.workspaceRoot, editingSessionId: 'browser' });
+        expect(result).toMatchObject({ ok: false, reason: 'no-definition' });
+        expect(harness.created).toHaveLength(0);
+    });
+
+    it('still serves an opted-out server to an open document', () => {
+        const harness = createHarness([echoDefinition({ workspaceSymbols: false })]);
+        const document = acquireTxt(harness, 'browser-1');
+        expect(document.ok).toBe(true);
+        if (document.ok) {
+            document.handle.release();
+        }
+    });
+
     it('releases everything it did acquire when one definition hits the cap', () => {
         const harness = createHarness([
             echoDefinition({ id: 'one', priority: 100 }),

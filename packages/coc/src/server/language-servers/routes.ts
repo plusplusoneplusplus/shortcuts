@@ -30,6 +30,8 @@ interface LanguageServerConfigResponse {
     startable: LanguageServerDefinition[];
     /** Workspace executable folders placed before the inherited PATH. */
     searchPaths: string[];
+    /** Definition ids this workspace turned off. */
+    disabled: string[];
     status: 'ok' | 'missing' | 'invalid';
     warnings: { kind: string; message: string }[];
     runtimes: Array<{
@@ -56,6 +58,7 @@ async function buildResponse(
         effective: mergeWithBuiltIns(value.definitions),
         startable: resolveLanguageServerDefinitionsFromConfig(value),
         searchPaths: value.searchPaths ?? [],
+        disabled: value.disabled ?? [],
         status,
         // The on-disk path is a server detail and stays out of the browser payload.
         warnings: warnings.map(({ kind, message }) => ({ kind, message })),
@@ -185,12 +188,16 @@ async function save(
     if (patch.searchPaths !== undefined && !Array.isArray(patch.searchPaths)) {
         return fieldError('searchPaths', 'searchPaths must be an array');
     }
+    if (patch.disabled !== undefined && !Array.isArray(patch.disabled)) {
+        return fieldError('disabled', 'disabled must be an array');
+    }
 
     const stored = readLanguageServerConfigWithStatus(dataDir, workspaceId).value;
     const base: LanguageServerConfig = mode === 'patch' ? stored : { definitions: [] };
     const result = writeLanguageServerConfig(dataDir, workspaceId, {
         definitions: (patch.definitions as LanguageServerDefinition[] | undefined) ?? base.definitions,
         searchPaths: (patch.searchPaths as string[] | undefined) ?? base.searchPaths,
+        disabled: (patch.disabled as string[] | undefined) ?? base.disabled,
     });
     if (!result.ok) {
         return sendJSON(res, 400, {
@@ -199,7 +206,7 @@ async function save(
             // address the offending input directly.
             errors: result.errors,
             // Echo what remains on disk so the UI can restore the last valid state.
-            config: { definitions: stored.definitions, searchPaths: stored.searchPaths ?? [] },
+            config: { definitions: stored.definitions, searchPaths: stored.searchPaths ?? [], disabled: stored.disabled ?? [] },
         });
     }
     sendJSON(res, 200, await buildResponse(dataDir, workspaceId, manager));

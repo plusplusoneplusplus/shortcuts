@@ -40,6 +40,11 @@ export interface LanguageServerDefinition {
     requestTimeoutMs?: number;
     /** Stop an unreferenced process after this idle interval. */
     idleTimeoutMs?: number;
+    /**
+     * Whether a workspace-wide symbol query (Go To All) starts this server.
+     * Defaults to true. False for servers with no useful workspace symbols.
+     */
+    workspaceSymbols?: boolean;
     /** True for definitions shipped with CoC. Built-ins can be overridden, not deleted. */
     builtIn?: boolean;
 }

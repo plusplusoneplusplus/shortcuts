@@ -25,8 +25,11 @@ import {
     PYTHON_PRESET,
     RUST_PRESET,
     TYPESCRIPT_PRESET,
+    TOOLCHAIN_PRESETS,
     mergeWithBuiltIns,
 } from '../../../src/server/language-servers/presets';
+
+const TOOLCHAIN_IDS = TOOLCHAIN_PRESETS.map((preset) => preset.id);
 import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 
 function definition(overrides: Partial<LanguageServerDefinition>): LanguageServerDefinition {
@@ -249,6 +252,7 @@ describe('mergeWithBuiltIns', () => {
             'python',
             'clangd',
             'coc-symbols',
+            ...TOOLCHAIN_IDS,
         ]);
     });
 
@@ -296,6 +300,7 @@ describe('mergeWithBuiltIns', () => {
             'python',
             'clangd',
             'coc-symbols',
+            ...TOOLCHAIN_IDS,
             'custom',
         ]);
         expect(merged.find(d => d.id === 'custom')?.builtIn).toBeUndefined();

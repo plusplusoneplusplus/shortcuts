@@ -6,50 +6,89 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import {
-    addPullRequestCoworkerToRoster,
-    listPullRequestCoworkerRoster,
-    pullRequestCoworkerRosterPaths,
-    removePullRequestCoworkerFromRoster,
+    legacyPullRequestCoworkerRosterPaths,
+    PullRequestCoworkerRosterStore,
     validatePullRequestCoworkerRosterInput,
 } from '../../src/server/repos/pr-coworker-roster-store';
 
 let tmpDir: string;
 let dataDir: string;
+let db: SqliteProcessStore;
+let store: PullRequestCoworkerRosterStore;
 
 beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-coworker-roster-store-test-'));
     dataDir = path.join(tmpDir, 'data');
+    db = new SqliteProcessStore({ dbPath: ':memory:' });
+    store = new PullRequestCoworkerRosterStore(db.getDatabase(), dataDir);
 });
 
 afterEach(() => {
+    db.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-describe('listPullRequestCoworkerRoster', () => {
-    it('returns an empty roster when no file exists', () => {
-        expect(listPullRequestCoworkerRoster(dataDir, 'ws-1', 'repo-1')).toEqual([]);
+function writeLegacy(workspaceId: string, repoId: string, contents: unknown, scope?: string): string {
+    const paths = legacyPullRequestCoworkerRosterPaths(dataDir, workspaceId, repoId, scope);
+    fs.mkdirSync(paths.dir, { recursive: true });
+    fs.writeFileSync(paths.filePath, typeof contents === 'string' ? contents : JSON.stringify(contents), 'utf-8');
+    return paths.filePath;
+}
+
+describe('PullRequestCoworkerRosterStore.list', () => {
+    it('returns an empty roster when nothing is stored', () => {
+        expect(store.list('ws-1', 'repo-1')).toEqual([]);
     });
 
-    it('ignores corrupt or invalid entries', () => {
-        const paths = pullRequestCoworkerRosterPaths(dataDir, 'ws-1', 'repo-1');
-        fs.mkdirSync(paths.dir, { recursive: true });
-        fs.writeFileSync(paths.filePath, JSON.stringify({
+    it('imports a legacy file once, dropping invalid entries, and deletes it', () => {
+        const file = writeLegacy('ws-1', 'repo-1', {
             entries: [
                 { id: '1', displayName: 'Valid Dev', addedAt: '2026-06-05T00:00:00.000Z' },
                 { id: '2', addedAt: '2026-06-05T00:00:00.000Z' },
             ],
-        }), 'utf-8');
+        });
 
-        expect(listPullRequestCoworkerRoster(dataDir, 'ws-1', 'repo-1')).toEqual([
+        expect(store.list('ws-1', 'repo-1')).toEqual([
             { id: '1', displayName: 'Valid Dev', addedAt: '2026-06-05T00:00:00.000Z' },
         ]);
+        expect(fs.existsSync(file)).toBe(false);
+        expect(new PullRequestCoworkerRosterStore(db.getDatabase(), dataDir).list('ws-1', 'repo-1')).toHaveLength(1);
+    });
+
+    it('leaves an unreadable legacy file in place', () => {
+        const file = writeLegacy('ws-1', 'repo-1', '{ not json');
+        expect(store.list('ws-1', 'repo-1')).toEqual([]);
+        expect(fs.existsSync(file)).toBe(true);
+    });
+
+    it('merges legacy workspace files into an origin roster, newest addedAt per coworker wins', () => {
+        const originFile = writeLegacy('ws-1', 'repo-1', {
+            entries: [{ id: '1', displayName: 'Old Name', addedAt: '2026-06-05T00:00:00.000Z' }],
+        }, 'gh_org_repo');
+        const workspaceFile = writeLegacy('ws-1', 'repo-1', {
+            entries: [
+                { id: '1', displayName: 'New Name', addedAt: '2026-06-06T00:00:00.000Z' },
+                { id: '2', displayName: 'Other', addedAt: '2026-06-07T00:00:00.000Z' },
+            ],
+        });
+
+        expect(store.list('ws-1', 'repo-1', 'gh_org_repo').map(e => e.displayName)).toEqual(['New Name', 'Other']);
+        expect(fs.existsSync(originFile)).toBe(false);
+        expect(fs.existsSync(workspaceFile)).toBe(false);
+    });
+
+    it('lists oldest first', () => {
+        store.add('ws-1', 'repo-1', { id: 'b', displayName: 'Newer' }, { addedAt: '2026-06-06T00:00:00.000Z' });
+        store.add('ws-1', 'repo-1', { id: 'a', displayName: 'Older' }, { addedAt: '2026-06-05T00:00:00.000Z' });
+        expect(store.list('ws-1', 'repo-1').map(e => e.displayName)).toEqual(['Older', 'Newer']);
     });
 });
 
-describe('addPullRequestCoworkerToRoster', () => {
-    it('persists coworkers under the repo-scoped data layout', () => {
-        const entries = addPullRequestCoworkerToRoster(dataDir, 'ws-1', 'repo/one', {
+describe('PullRequestCoworkerRosterStore.add', () => {
+    it('persists coworkers in the database and writes no files', () => {
+        const entries = store.add('ws-1', 'repo/one', {
             id: '123',
             displayName: 'Mona Dev',
             email: 'mona@example.invalid',
@@ -65,19 +104,17 @@ describe('addPullRequestCoworkerToRoster', () => {
                 addedAt: '2026-06-05T00:00:00.000Z',
             },
         ]);
-        const paths = pullRequestCoworkerRosterPaths(dataDir, 'ws-1', 'repo/one');
-        expect(paths.filePath.endsWith(path.join('pr-coworker-roster', 'repo_one.json'))).toBe(true);
-        expect(JSON.parse(fs.readFileSync(paths.filePath, 'utf-8'))).toEqual({ entries });
-        expect(fs.readdirSync(dataDir)).toEqual(['repos']);
+        expect(new PullRequestCoworkerRosterStore(db.getDatabase(), dataDir).list('ws-1', 'repo/one')).toEqual(entries);
+        expect(fs.existsSync(dataDir)).toBe(false);
     });
 
     it('dedupes by provider id and preserves the original addedAt', () => {
-        addPullRequestCoworkerToRoster(dataDir, 'ws-1', 'repo-1', {
+        store.add('ws-1', 'repo-1', {
             id: 'ABC',
             displayName: 'Old Name',
         }, { addedAt: '2026-06-05T00:00:00.000Z' });
 
-        const entries = addPullRequestCoworkerToRoster(dataDir, 'ws-1', 'repo-1', {
+        const entries = store.add('ws-1', 'repo-1', {
             id: 'abc',
             displayName: 'New Name',
             email: 'new@example.invalid',
@@ -94,12 +131,12 @@ describe('addPullRequestCoworkerToRoster', () => {
     });
 
     it('dedupes displayName-keyed entries when id is empty', () => {
-        addPullRequestCoworkerToRoster(dataDir, 'ws-1', 'repo-1', {
+        store.add('ws-1', 'repo-1', {
             id: '',
             displayName: 'Pat Dev',
         }, { addedAt: '2026-06-05T00:00:00.000Z' });
 
-        const entries = addPullRequestCoworkerToRoster(dataDir, 'ws-1', 'repo-1', {
+        const entries = store.add('ws-1', 'repo-1', {
             id: '',
             displayName: 'pat dev',
             avatarUrl: 'https://avatars.example.invalid/pat',
@@ -116,25 +153,25 @@ describe('addPullRequestCoworkerToRoster', () => {
     });
 
     it('keeps workspace and repo rosters isolated', () => {
-        addPullRequestCoworkerToRoster(dataDir, 'ws-a', 'repo-1', { id: '1', displayName: 'Workspace A' });
-        addPullRequestCoworkerToRoster(dataDir, 'ws-b', 'repo-1', { id: '1', displayName: 'Workspace B' });
-        addPullRequestCoworkerToRoster(dataDir, 'ws-a', 'repo-2', { id: '1', displayName: 'Repo 2' });
+        store.add('ws-a', 'repo-1', { id: '1', displayName: 'Workspace A' });
+        store.add('ws-b', 'repo-1', { id: '1', displayName: 'Workspace B' });
+        store.add('ws-a', 'repo-2', { id: '1', displayName: 'Repo 2' });
 
-        expect(listPullRequestCoworkerRoster(dataDir, 'ws-a', 'repo-1')).toMatchObject([{ displayName: 'Workspace A' }]);
-        expect(listPullRequestCoworkerRoster(dataDir, 'ws-b', 'repo-1')).toMatchObject([{ displayName: 'Workspace B' }]);
-        expect(listPullRequestCoworkerRoster(dataDir, 'ws-a', 'repo-2')).toMatchObject([{ displayName: 'Repo 2' }]);
+        expect(store.list('ws-a', 'repo-1')).toMatchObject([{ displayName: 'Workspace A' }]);
+        expect(store.list('ws-b', 'repo-1')).toMatchObject([{ displayName: 'Workspace B' }]);
+        expect(store.list('ws-a', 'repo-2')).toMatchObject([{ displayName: 'Repo 2' }]);
     });
 });
 
-describe('removePullRequestCoworkerFromRoster', () => {
+describe('PullRequestCoworkerRosterStore.remove', () => {
     it('removes coworkers by provider id or displayName fallback key', () => {
-        addPullRequestCoworkerToRoster(dataDir, 'ws-1', 'repo-1', { id: '123', displayName: 'Mona Dev' });
-        addPullRequestCoworkerToRoster(dataDir, 'ws-1', 'repo-1', { id: '', displayName: 'Pat Dev' });
+        store.add('ws-1', 'repo-1', { id: '123', displayName: 'Mona Dev' });
+        store.add('ws-1', 'repo-1', { id: '', displayName: 'Pat Dev' });
 
-        expect(removePullRequestCoworkerFromRoster(dataDir, 'ws-1', 'repo-1', '123')).toMatchObject([
+        expect(store.remove('ws-1', 'repo-1', '123')).toMatchObject([
             { displayName: 'Pat Dev' },
         ]);
-        expect(removePullRequestCoworkerFromRoster(dataDir, 'ws-1', 'repo-1', 'pat dev')).toEqual([]);
+        expect(store.remove('ws-1', 'repo-1', 'pat dev')).toEqual([]);
     });
 });
 
