@@ -42,9 +42,8 @@ import {
     validateRecentOpenedPullRequestInput,
 } from './recent-opened-pr-store';
 import {
-    addPullRequestCoworkerToRoster,
-    listPullRequestCoworkerRoster,
-    removePullRequestCoworkerFromRoster,
+    PullRequestCoworkerRosterStore,
+    type PullRequestCoworkerRosterEntry,
     validatePullRequestCoworkerRosterInput,
 } from './pr-coworker-roster-store';
 import { authorMatchesPrTeamRosterEntry, filterPullRequestsByPrTeamRoster, getPrTeamIdentityKey } from '@plusplusoneplusplus/coc-client';
@@ -66,6 +65,7 @@ import {
     resolvePullRequestOriginStorageScope,
     resolvePullRequestStorageScope,
     type PullRequestStorageScope,
+    type PullRequestStorageScopeInput,
 } from './pr-origin-scope';
 import type { RepoInfo } from './types';
 import { loadPullRequestPatch } from './pr-patch';
@@ -512,12 +512,13 @@ export async function warmPullRequestWorkspaceCache(options: WarmPullRequestWork
     const repo = await svc.resolveRepo(options.repoId);
     const prStorageScope = await resolvePrStorageScopeForRoute(svc, options.store, options.repoId, options.workspaceId, repo);
     await refreshPullRequestListCache(options.dataDir, svc, options.repoId, options.workspaceId, prStorageScope.storageOriginId, 'open', 'mine');
-    listPullRequestCoworkerRoster(options.dataDir, options.workspaceId, options.repoId, prStorageScope);
     if (options.autoClassifyTeamEnabled === true && options.bridge && options.store) {
         const allOpen = await refreshPullRequestListCache(options.dataDir, svc, options.repoId, options.workspaceId, prStorageScope.storageOriginId, 'open', 'all');
         await triggerTeamAutoClassification({
             dataDir: options.dataDir,
             store: options.store,
+            roster: new PullRequestCoworkerRosterStore(options.store.getDatabase(), options.dataDir)
+                .list(options.workspaceId, options.repoId, prStorageScope),
             bridge: options.bridge,
             repoTreeService: svc,
             prepareTaskForEnqueue: options.prepareTaskForEnqueue,
@@ -1187,6 +1188,7 @@ export interface PullRequestFileContentOptions {
 interface TriggerTeamAutoClassificationOptions {
     dataDir: string;
     store: ProcessStore;
+    roster: readonly PullRequestCoworkerRosterEntry[];
     bridge: MultiRepoQueueRouter;
     repoTreeService?: RepoTreeService;
     prepareTaskForEnqueue?: (input: CreateTaskInput) => Promise<void>;
@@ -1244,6 +1246,9 @@ export function registerPrRoutes(
     const svc = service ?? new RepoTreeService(dataDir, undefined, store);
     const reviewProgress = store ? new ReviewProgressStore(store.getDatabase(), dataDir) : undefined;
     const recentOpened = store ? new RecentOpenedPullRequestStore(store.getDatabase(), dataDir) : undefined;
+    const coworkerRoster = store ? new PullRequestCoworkerRosterStore(store.getDatabase(), dataDir) : undefined;
+    const listRoster = (workspaceId: string, repoId: string, scope?: PullRequestStorageScopeInput) =>
+        coworkerRoster?.list(workspaceId, repoId, scope) ?? [];
 
     async function sendPullRequestList(
         req: Parameters<Route['handler']>[0],
@@ -1280,7 +1285,7 @@ export function registerPrRoutes(
 
         let pool = entry.data;
         if (isTeamScope) {
-            const roster = listPullRequestCoworkerRoster(dataDir, options.workspaceId, options.repoId, options.storageScope);
+            const roster = listRoster(options.workspaceId, options.repoId, options.storageScope);
             pool = await fetchTeamScopePullRequests(dataDir, svc, options.repoId, options.workspaceId, status, roster, entry.data);
         }
 
@@ -1306,6 +1311,7 @@ export function registerPrRoutes(
             await triggerTeamAutoClassification({
                 dataDir,
                 store: autoClassification!.store,
+                roster: listRoster(options.workspaceId, options.repoId, options.storageScope),
                 bridge: autoClassification!.bridge,
                 repoTreeService: svc,
                 prepareTaskForEnqueue: autoClassification!.prepareTaskForEnqueue,
@@ -1686,7 +1692,7 @@ export function registerPrRoutes(
                     scope,
                     prSvc,
                 );
-                const roster = listPullRequestCoworkerRoster(dataDir, workspaceId, repoId, storageScope);
+                const roster = listRoster(workspaceId, repoId, storageScope);
                 const candidates = cached.candidates
                     .map(candidate => ({
                         ...candidate,
@@ -1720,7 +1726,8 @@ export function registerPrRoutes(
                 const originId = parseOriginId(match![1]);
                 if (!originId) return send400(res, 'originId must be a non-empty string');
                 const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, undefined, originId, store);
-                const entries = listPullRequestCoworkerRoster(dataDir, workspaceId, repoId, storageScope);
+                if (!coworkerRoster) return send500(res, 'The Team roster is unavailable without a process store');
+                const entries = coworkerRoster.list(workspaceId, repoId, storageScope);
                 return sendJson(res, { entries });
             } catch (err) {
                 send500(res, err instanceof Error ? err.message : String(err));
@@ -1749,7 +1756,8 @@ export function registerPrRoutes(
                 }
 
                 const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, raw, originId, store);
-                const entries = addPullRequestCoworkerToRoster(dataDir, workspaceId, repoId, validation.entry, undefined, storageScope);
+                if (!coworkerRoster) return send500(res, 'The Team roster is unavailable without a process store');
+                const entries = coworkerRoster.add(workspaceId, repoId, validation.entry, undefined, storageScope);
                 return sendJson(res, { entries });
             } catch (err) {
                 send500(res, err instanceof Error ? err.message : String(err));
@@ -1770,7 +1778,8 @@ export function registerPrRoutes(
                 }
 
                 const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, undefined, originId, store);
-                const entries = removePullRequestCoworkerFromRoster(dataDir, workspaceId, repoId, coworkerKey, storageScope);
+                if (!coworkerRoster) return send500(res, 'The Team roster is unavailable without a process store');
+                const entries = coworkerRoster.remove(workspaceId, repoId, coworkerKey, storageScope);
                 return sendJson(res, { entries });
             } catch (err) {
                 send500(res, err instanceof Error ? err.message : String(err));
@@ -1988,6 +1997,7 @@ export function registerPrRoutes(
                 const result = await autoClassifyTeamPullRequests({
                     dataDir,
                     store: autoClassification!.store,
+                    roster: listRoster(workspaceId, repoId, storageScope),
                     bridge: autoClassification!.bridge,
                     repoTreeService: svc,
                     prepareTaskForEnqueue: autoClassification!.prepareTaskForEnqueue,

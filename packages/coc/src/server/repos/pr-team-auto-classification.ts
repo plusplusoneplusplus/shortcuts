@@ -12,10 +12,11 @@ import {
     type EnqueueGenericClassificationResult,
 } from './generic-classification-handler';
 import {
-    listTeamEligiblePullRequests,
+    filterTeamEligiblePullRequests,
     type TeamEligiblePullRequest,
 } from './pr-team-eligibility';
 import type { PullRequestStorageScopeInput } from './pr-origin-scope';
+import type { PullRequestCoworkerRosterEntry } from './pr-coworker-roster-store';
 
 export const TEAM_PR_AUTO_CLASSIFICATION_ENQUEUE_LIMIT = 10;
 
@@ -33,6 +34,8 @@ export interface TeamPrAutoClassificationOptions {
     workspaceId: string;
     repoId: string;
     pullRequests: readonly TeamAutoClassifiablePullRequest[];
+    /** The persisted Team roster for this workspace/repo. */
+    roster: readonly Pick<PullRequestCoworkerRosterEntry, 'id' | 'displayName'>[];
     maxEnqueues?: number;
     storageScope?: PullRequestStorageScopeInput;
 }
@@ -66,13 +69,7 @@ export async function autoClassifyTeamPullRequests(
     const maxEnqueues = Math.max(0, options.maxEnqueues ?? TEAM_PR_AUTO_CLASSIFICATION_ENQUEUE_LIMIT);
     if (maxEnqueues === 0) return result;
 
-    const { pullRequests } = listTeamEligiblePullRequests(
-        options.dataDir,
-        options.workspaceId,
-        options.repoId,
-        options.pullRequests,
-        options.storageScope,
-    );
+    const pullRequests = filterTeamEligiblePullRequests(options.pullRequests, options.roster);
     result.eligible = pullRequests.length;
 
     for (const pr of pullRequests) {

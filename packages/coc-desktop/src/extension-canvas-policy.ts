@@ -7,10 +7,16 @@ function httpUrl(value: unknown): URL | undefined {
     return url.username || url.password ? undefined : url;
 }
 
-/** Canvas runtimes serve HTTP on IPv4 loopback, never on a remote host. */
+/** Loopback names the Copilot app accepts too: `localhost`, `127.0.0.0/8` and `[::1]`. */
+function isLoopbackHost(hostname: string): boolean {
+    return hostname === 'localhost' || hostname === '[::1]'
+        || /^127(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(hostname);
+}
+
+/** Canvas runtimes serve HTTP on loopback, never on a remote host. */
 export function extensionCanvasUrl(value: unknown): string | undefined {
     const url = httpUrl(value);
-    return url?.protocol === 'http:' && url.hostname === '127.0.0.1' ? url.href : undefined;
+    return url?.protocol === 'http:' && isLoopbackHost(url.hostname) ? url.href : undefined;
 }
 
 export function classifyExtensionCanvasNavigation(
