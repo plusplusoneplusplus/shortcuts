@@ -14,8 +14,8 @@ import {
     syncRalphSessionToTaskGroup,
     toTaskGroupTitle,
 } from '../../src/server/task-groups/feature-sync';
-import { FileForEachRunStore } from '../../src/server/for-each/for-each-run-store';
-import { FileMapReduceRunStore } from '../../src/server/map-reduce/map-reduce-run-store';
+import { ForEachRunStore } from '../../src/server/for-each/for-each-run-store';
+import { MapReduceRunStore } from '../../src/server/map-reduce/map-reduce-run-store';
 import {
     RalphSessionStore,
     registerRalphSessionChangeListener,
@@ -24,6 +24,7 @@ import {
 import { FileDreamStore } from '../../src/server/dreams/dream-store';
 import type { ForEachItem } from '../../src/server/for-each/types';
 import type { MapReduceItem } from '../../src/server/map-reduce/types';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 const WS = 'ws-sync';
 
@@ -61,8 +62,9 @@ describe('task-group feature sync', () => {
 
     it('keeps the registry in sync across the For Each run lifecycle', async () => {
         const { service, db } = makeService();
-        const store = new FileForEachRunStore({
+        const store = new ForEachRunStore({
             dataDir: tmpDir,
+            db: sharedTestDatabase(tmpDir),
             onRunChanged: run => syncForEachRunToTaskGroup(service, run),
         });
 
@@ -115,8 +117,9 @@ describe('task-group feature sync', () => {
 
     it('records failure and cancellation statuses for For Each runs', async () => {
         const { service, db } = makeService();
-        const store = new FileForEachRunStore({
+        const store = new ForEachRunStore({
             dataDir: tmpDir,
+            db: sharedTestDatabase(tmpDir),
             onRunChanged: run => syncForEachRunToTaskGroup(service, run),
         });
 
@@ -143,8 +146,9 @@ describe('task-group feature sync', () => {
 
     it('keeps the registry in sync across the Map Reduce run lifecycle including reduce', async () => {
         const { service, db } = makeService();
-        const store = new FileMapReduceRunStore({
+        const store = new MapReduceRunStore({
             dataDir: tmpDir,
+            db: sharedTestDatabase(tmpDir),
             onRunChanged: run => syncMapReduceRunToTaskGroup(service, run),
         });
 
@@ -276,6 +280,7 @@ describe('task-group feature sync', () => {
         const { service, db } = makeService();
         const store = new FileDreamStore({
             dataDir: tmpDir,
+            db: sharedTestDatabase(tmpDir),
             onRunChanged: run => syncDreamRunToTaskGroup(service, run),
         });
 

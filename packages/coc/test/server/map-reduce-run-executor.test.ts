@@ -3,13 +3,14 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
-import { FileMapReduceRunStore } from '../../src/server/map-reduce/map-reduce-run-store';
+import { MapReduceRunStore } from '../../src/server/map-reduce/map-reduce-run-store';
 import {
     buildMapReduceMapChildPrompt,
     buildMapReduceReduceChildPrompt,
     MapReduceRunExecutor,
 } from '../../src/server/map-reduce/map-reduce-run-executor';
 import type { MapReduceItem, MapReduceRun } from '../../src/server/map-reduce/types';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 const WORKSPACE_ID = 'ws-map-reduce-executor-test';
 
@@ -48,7 +49,7 @@ async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
 }
 
 async function createApprovedRun(
-    store: FileMapReduceRunStore,
+    store: MapReduceRunStore,
     items: MapReduceItem[],
     options: Partial<Pick<MapReduceRun, 'childMode' | 'provider' | 'autoProviderRouting' | 'model' | 'reasoningEffort' | 'maxParallel'>> = {},
 ): Promise<MapReduceRun> {
@@ -71,7 +72,7 @@ async function createApprovedRun(
 describe('MapReduceRunExecutor', () => {
     it('enqueues claimed map items concurrently', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const startedTasks: string[] = [];
             const releases: Array<() => void> = [];
             const executor = new MapReduceRunExecutor({
@@ -104,7 +105,7 @@ describe('MapReduceRunExecutor', () => {
 
     it('starts map items in parallel up to maxParallel and chains reduce with all outputs', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const enqueuedTasks: CreateTaskInput[] = [];
             const executor = new MapReduceRunExecutor({
                 store,
@@ -217,7 +218,7 @@ describe('MapReduceRunExecutor', () => {
 
     it('does not launch new map items after failure until the run is manually skipped or retried', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const enqueuedTasks: CreateTaskInput[] = [];
             const executor = new MapReduceRunExecutor({
                 store,
@@ -251,7 +252,7 @@ describe('MapReduceRunExecutor', () => {
 
     it('carries auto-provider routing to map and reduce children without a concrete provider', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const enqueuedTasks: CreateTaskInput[] = [];
             const executor = new MapReduceRunExecutor({
                 store,
@@ -283,7 +284,7 @@ describe('MapReduceRunExecutor', () => {
 
     it('retries failed map and reduce steps and cancels active children', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const enqueuedTasks: CreateTaskInput[] = [];
             const cancelledTaskIds: string[] = [];
             const executor = new MapReduceRunExecutor({
@@ -326,7 +327,7 @@ describe('MapReduceRunExecutor', () => {
 
     it('builds a byte-identical CreateTaskInput for a map item', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const enqueued: CreateTaskInput[] = [];
             const executor = new MapReduceRunExecutor({
                 store,
@@ -383,7 +384,7 @@ describe('MapReduceRunExecutor', () => {
 
     it('builds a byte-identical CreateTaskInput for the reduce step', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileMapReduceRunStore({ dataDir });
+            const store = new MapReduceRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const enqueued: CreateTaskInput[] = [];
             const executor = new MapReduceRunExecutor({
                 store,

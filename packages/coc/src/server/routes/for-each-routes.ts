@@ -4,7 +4,7 @@ import { parseBody, sendJSON } from '../core/api-handler';
 import { APIError, badRequest, conflict, handleAPIError, notFound } from '../errors';
 import type { ChatProvider, ReasoningEffort } from '../tasks/task-types';
 import { parseAiSelection } from '../shared/ai-selection';
-import type { FileForEachRunStore } from '../for-each/for-each-run-store';
+import type { ForEachRunStore } from '../for-each/for-each-run-store';
 import type { ForEachRunExecutor } from '../for-each/for-each-run-executor';
 import type { ForEachChildMode, ForEachItem } from '../for-each/types';
 import { FOR_EACH_CHILD_MODES } from '../for-each/types';
@@ -13,7 +13,7 @@ import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-clie
 
 export interface ForEachRouteContext {
     routes: Route[];
-    store: FileForEachRunStore;
+    store: ForEachRunStore;
     getForEachEnabled: () => boolean;
     generateItemPlan: GenerateForEachItemPlanFn;
     executor: ForEachRunExecutor;
