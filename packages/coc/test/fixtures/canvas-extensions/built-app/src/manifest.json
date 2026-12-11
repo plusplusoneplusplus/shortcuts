@@ -1,0 +1,13 @@
+{
+  "canvases": [
+    {
+      "id": "built-app",
+      "displayName": "Built app",
+      "description": "Sample extension produced by an esbuild step.",
+      "actions": [
+        { "name": "node_checks", "description": "Report what the Node side could load." },
+        { "name": "page_report", "description": "Return the last report the page posted." }
+      ]
+    }
+  ]
+}

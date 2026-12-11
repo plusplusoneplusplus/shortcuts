@@ -131,7 +131,7 @@ describe('extension canvas guest boundary', () => {
         const h = await harness();
         const create = (url: string, extensionKey = 'workspace:counter', ownerId = 1) =>
             h.host.create({ url, extensionKey, ownerId }, { state: vi.fn(), closed: vi.fn() });
-        for (const url of ['https://127.0.0.1:8123/', 'http://localhost:8123/', 'file:///index.html', 'http://example.test/']) {
+        for (const url of ['https://127.0.0.1:8123/', 'http://localhost.example.test:8123/', 'file:///index.html', 'http://example.test/']) {
             expect(() => create(url)).toThrow('Invalid canvas');
         }
         for (const key of ['', ' ', 'bad\nkey', 'a'.repeat(1025)]) {
