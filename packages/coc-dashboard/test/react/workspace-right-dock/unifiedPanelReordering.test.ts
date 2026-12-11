@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupStripTabs } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabGroups';
+import { stripSections } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabSections';
 import {
     ALL_UNIFIED_TAB_KINDS, EMPTY_UNIFIED_PANEL, activateTab, activeTabId, closeTab, findTab, inheritDraftTabs,
     moveVisibleTab, openPreviewTab, openTab, parseUnifiedPanelState, serializeUnifiedPanelState,
@@ -22,7 +22,7 @@ function id(state: UnifiedPanelState, kind: UnifiedTabKind, chatId: string | nul
 }
 
 describe('mixed panel tab ordering', () => {
-    it('partitions saved mixed order after group-local moves without rehoming tabs', () => {
+    it('partitions saved mixed order after section-local moves without rehoming tabs', () => {
         let state = mixed();
         state = openTab(state, {
             kind: 'file', ownerWorkspaceId: 'member', chatId: 'chat-a',
@@ -31,9 +31,9 @@ describe('mixed panel tab ordering', () => {
         const before = visibleTabs(state, 'chat-a');
         const files = before.filter(tab => tab.kind === 'file');
         const next = moveVisibleTab(state, 'chat-a', files[1].id, files[0].id);
-        const groups = groupStripTabs(visibleTabs(next, 'chat-a'), { folded: new Set(), narrow: false });
-        expect(groups.map(group => group.group)).toEqual(['tools', 'files', 'web']);
-        expect(groups.find(group => group.group === 'files')?.tabs.filter(tab => tab.kind === 'file')).toEqual([files[1], files[0]]);
+        const sections = stripSections(visibleTabs(next, 'chat-a'));
+        expect(sections.map(entry => entry.section)).toEqual(['other']);
+        expect(sections[0].tabs.filter(tab => tab.kind === 'file')).toEqual([files[1], files[0]]);
         expect(next.workspaceTabs).toBe(state.workspaceTabs);
         expect(next.chatTabs).toBe(state.chatTabs);
         expect(next.activeByScope).toBe(state.activeByScope);

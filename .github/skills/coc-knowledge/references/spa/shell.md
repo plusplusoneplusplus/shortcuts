@@ -1169,33 +1169,23 @@ shared Explorer match-text splitter.
 
 The panel holds files, notes, canvases, chat diffs and web tabs as tabs.
 Terminal, Settings, To-do, Canvas and Notes have no tab kind: they are `coc://`
-pages in web tabs. Notes is `coc://notes` or `coc://notes/<path>` and stays in
-the Tools group. The add-menu Terminal action opens or focuses the dock-target-owned
+pages in web tabs. Notes is `coc://notes` or `coc://notes/<path>`. The add-menu Terminal action opens or focuses the dock-target-owned
 `coc://terminal` tab and passes an ephemeral request to `TerminalView`. Successful session hydration precedes empty-tab
 creation through the canonical PTY lifecycle; pending creates coalesce repeated
 requests. Existing sessions receive focus, and passive mounting/restoration only
 hydrates. Failed hydration surfaces a terminal notice and retries on a new request.
-The strip partitions saved order into Tools, Files, Web and Canvas group
-blocks in one Chrome-style strip row. `unifiedPanelTabs.css` owns the rounded active
-surface and inline colored group labels in both themes. The cap is three, with
-pinned, active and preview priority; the +N overflow lists the group's hidden
-tabs in a searchable native-view-overlay portal.
-A folded group keeps its active and pinned tabs, and a ▾ button beside its pill
-opens that portal over all the group's tabs with their strip icons; picking one
-activates it without unfolding the group.
+The strip is one Chrome-style row in fixed sections: the chat's Automation
+page, Git pages, Canvas and Artifact pages, then every other tab
+(`unifiedPanelTabSections.ts`); saved order applies within a section and a thin
+divider starts each non-empty section. Every tab is rendered (no cap, fold or
+overflow menu); the row scrolls sideways. `unifiedPanelTabs.css` owns the rounded
+active surface and the section dividers in both themes.
 File-backed tabs (`file`, `note`, `html-page`) show `unifiedTabFilePathLabel`,
 the repo-qualified path from the tab's own descriptor (exact trusted/preview
 paths and note task roots; no guessed workspace root): in the hover `title`, in
 a keyboard-focus tooltip (native-view passthrough, above the tab when there is
 room), and as menu row titles plus the highlighted row's detail line.
-Fold state and block order persist per panel scope at
-`unified-right-panel:<scope>:groups` as `{ folded, order }` (a legacy
-folded-only array still reads), independently of chats; saved orders are
-normalized, with unknown/repeated groups dropped and missing ones appended in
-default order. Dragging a group pill past 4px, or Alt+Arrow on it, moves the
-whole block without touching membership, member order, activation or keyed
-views; a shorter press folds, Escape cancels. Tab moves stay within the kind
-group and bulk closes retain the panel's guards.
+Tab moves stay within the tab's section and bulk closes retain the panel's guards.
 Native drag, Alt+Arrow and tab-menu moves share `moveVisibleTab`:
 per-chat `orderByScope` orders stable ids without changing ownership, activation or keyed views.
 The panel's owner-qualified storage prunes stale/ephemeral ids and retains

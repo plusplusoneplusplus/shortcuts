@@ -11,7 +11,7 @@ let css: string;
 // Exercise the actual strip and stylesheet without a running CoC server.
 test.beforeAll(async () => {
     css = (await postcss([tailwindcss({
-        content: [`${PANEL}/UnifiedPanelTabStrip.tsx`, `${PANEL}/UnifiedPanelTabGroupLabel.tsx`],
+        content: [`${PANEL}/UnifiedPanelTabStrip.tsx`],
         darkMode: 'class',
     })]).process('@tailwind base; @tailwind components; @tailwind utilities;', { from: undefined })).css;
     css += await readFile(`${PANEL}/unifiedPanelTabs.css`, 'utf8');
@@ -22,27 +22,28 @@ test.beforeAll(async () => {
             import { UnifiedPanelTabStrip } from '${PANEL}/UnifiedPanelTabStrip';
             import { EMPTY_UNIFIED_PANEL, openTab, visibleTabs } from '${PANEL}/unifiedPanelTabsModel';
             let initial = EMPTY_UNIFIED_PANEL;
-            for (const [kind, label] of [['terminal', 'Shell'], ['notes', 'Notes'],
-                ['file', 'a.ts'], ['file', 'b.ts'], ['file', 'c.ts'], ['file', 'active.ts'],
-                ['browser', 'Documentation'], ['canvas', 'Design']]) {
-                initial = openTab(initial, kind === 'canvas'
-                    ? { kind: 'browser', label, resourceId: 'coc-canvas:chat:design', ownerWorkspaceId: 'ws', chatId: 'chat', browserChatId: 'chat', browserUrl: 'coc://canvas/design' }
-                    : { kind, label, resourceId: label, ownerWorkspaceId: 'ws', chatId: 'chat' });
-            }
+            const page = (label, url) => ({ kind: 'browser', label, resourceId: label, ownerWorkspaceId: 'ws', chatId: 'chat', browserChatId: 'chat', browserUrl: url });
+            // Saved order mixes sections; the strip shows Automation, Git, Canvas, then the rest.
+            for (const input of [
+                { kind: 'file', label: 'a.ts', resourceId: 'a.ts', ownerWorkspaceId: 'ws', chatId: 'chat' },
+                page('Design', 'coc://canvas/design'),
+                { kind: 'file', label: 'b.ts', resourceId: 'b.ts', ownerWorkspaceId: 'ws', chatId: 'chat' },
+                page('Git', 'coc://git'),
+                { kind: 'browser', label: 'Documentation', resourceId: 'docs', ownerWorkspaceId: 'ws', chatId: 'chat' },
+                { kind: 'file', label: 'c.ts', resourceId: 'c.ts', ownerWorkspaceId: 'ws', chatId: 'chat' },
+                { kind: 'file', label: 'active.ts', resourceId: 'active.ts', ownerWorkspaceId: 'ws', chatId: 'chat' },
+                page('Plan', 'coc://artifact/plan'),
+                page('Automation (2)', 'coc://automation'),
+            ]) initial = openTab(initial, input);
             const initialTabs = visibleTabs(initial, 'chat');
+            const automationId = initialTabs.find(t => t.label === 'Automation (2)').id;
             function Fixture() {
                 const [tabs, setTabs] = React.useState(initialTabs);
                 const [activeId, setActive] = React.useState(initialTabs.find(t => t.label === 'active.ts').id);
-                const [folded, setFolded] = React.useState(new Set());
                 const [narrow, setNarrow] = React.useState(false);
                 return <>
                     <div style={{ width: narrow ? 320 : 1300 }}>
-                        <UnifiedPanelTabStrip tabs={tabs} activeId={activeId}
-                            foldedGroups={folded} onToggleGroup={group => setFolded(previous => {
-                                const next = new Set(previous);
-                                if (!next.delete(group)) next.add(group);
-                                return next;
-                            })}
+                        <UnifiedPanelTabStrip tabs={tabs} activeId={activeId} fixedId={automationId}
                             onActivate={setActive} onMove={() => {}} onOpenMenu={() => {}}
                             onClose={id => setTabs(previous => previous.filter(t => t.id !== id))}
                             onCloseMany={() => {}} />
@@ -61,7 +62,7 @@ test.beforeAll(async () => {
 });
 
 for (const dark of [false, true]) {
-    test(`Chrome tabs keep groups inline and controls reachable (${dark ? 'dark' : 'light'})`, async ({ page }, testInfo) => {
+    test(`Chrome tabs keep fixed sections inline and controls reachable (${dark ? 'dark' : 'light'})`, async ({ page }, testInfo) => {
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.setViewportSize({ width: 1400, height: 600 });
@@ -81,35 +82,33 @@ for (const dark of [false, true]) {
         expect(corner.background).toContain('radial-gradient');
         expect(corner.width).toBe('8px');
         expect(corner.pointerEvents).toBe('none');
-        const groups = page.locator('[data-strip-group]');
-        const tops = await groups.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+        // Everything else keeps its saved order (workspace pages ahead of chat files).
+        const labels = await page.locator('[data-testid^="unified-panel-tab-label-"]').allTextContents();
+        expect(labels).toEqual([
+            'Automation (2)', 'Git', 'Design', 'Plan', 'Documentation', 'a.ts', 'b.ts', 'c.ts', 'active.ts',
+        ]);
+        const sections = page.locator('[data-strip-section]');
+        const tops = await sections.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
         expect(new Set(tops).size).toBe(1);
         const listBox = (await list.boundingBox())!;
-        for (const group of await groups.all()) {
-            const groupBox = (await group.boundingBox())!;
-            const label = group.locator('.unified-panel-group-label');
-            const labelBox = (await label.boundingBox())!;
-            expect(groupBox.y).toBeGreaterThanOrEqual(listBox.y);
-            expect(groupBox.y + groupBox.height).toBeLessThanOrEqual(listBox.y + listBox.height);
-            expect(labelBox.y).toBeGreaterThanOrEqual(groupBox.y);
-            expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(groupBox.y + groupBox.height);
+        const dividers = page.getByTestId('unified-panel-section-divider');
+        await expect(dividers).toHaveCount(3);
+        for (const divider of await dividers.all()) {
+            const box = (await divider.boundingBox())!;
+            expect(box.width).toBe(1);
+            expect(box.y).toBeGreaterThanOrEqual(listBox.y);
+            expect(box.y + box.height).toBeLessThanOrEqual(listBox.y + listBox.height);
         }
+        await expect(page.locator('[data-testid^="unified-panel-group"]')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Close Automation (2)' })).toHaveCount(0);
         await page.screenshot({ path: testInfo.outputPath('tabs.png') });
 
-        const files = page.getByRole('button', { name: 'Files, 4 tabs', exact: true });
-        await files.click();
-        await expect(files).toHaveAttribute('aria-expanded', 'false');
-        await expect(page.locator('[data-strip-group="files"]').getByRole('tab')).toHaveCount(1);
-        await expect(active).toContainText('active.ts');
-        await files.click();
-        await expect(files).toHaveAttribute('aria-expanded', 'true');
         const a = page.getByRole('tab').filter({ hasText: 'a.ts' });
         await a.click();
         await expect(a).toHaveAttribute('aria-selected', 'true');
         await expect(a).toHaveCSS('background-color', dark ? 'rgb(30, 30, 30)' : 'rgb(255, 255, 255)');
         await page.emulateMedia({ forcedColors: 'active' });
         await expect(a).toHaveCSS('outline-style', 'solid');
-        await expect(files).toHaveCSS('outline-style', 'solid');
         await page.emulateMedia({ forcedColors: 'none' });
         await a.getByRole('button', { name: 'Close a.ts', exact: true }).click();
         await expect(a).toHaveCount(0);
