@@ -126,6 +126,7 @@ import { useDetectedPlanArtifacts } from './hooks/useDetectedPlanArtifacts';
 import { buildImplementTargets } from './implementTargets';
 import { getRalphContext } from '@plusplusoneplusplus/coc-client';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-client';
+import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
 import { useCrons } from './hooks/useCrons';
 import { CronManagementPanel } from './CronManagementPanel';
 import { RenameDialog } from '../../ui/RenameDialog';
@@ -143,6 +144,7 @@ import type { RalphGrillSetup } from '@plusplusoneplusplus/coc-client';
 import { popOutOpened } from '../../utils/popOutWindow';
 import { isConcreteChatProvider, resolveActiveChatProvider, type AgentSelectorProvider, type ConcreteChatProvider } from '../../utils/providerSelection';
 import { RestartWithProviderButton } from './RestartWithProviderButton';
+import { UsageLimitRetryBanner } from './UsageLimitRetryBanner';
 import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled';
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 
@@ -2608,6 +2610,15 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     );
     const restartAction = canRetryFailedTask ? restartButton : undefined;
 
+    const usageLimitRetry = readUsageLimitRetryState(metadataProcess?.metadata as Record<string, unknown> | undefined);
+    const usageLimitRetryBanner = usageLimitRetry && !readOnly ? (
+        <UsageLimitRetryBanner
+            state={usageLimitRetry}
+            onRetryNow={() => client.processes.retryUsageLimitNow(processId)}
+            onCancel={() => client.processes.cancelUsageLimitRetry(processId)}
+        />
+    ) : null;
+
     const restartedAs = metadataProcess?.metadata?.restartedAs as { processId?: string; provider?: string } | undefined;
     const restartedFrom = metadataProcess?.metadata?.restartedFrom as string | undefined;
     const restartLinks = (restartedAs?.processId || restartedFrom) ? (
@@ -2933,7 +2944,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         onCopySidenote={(note, text) => { try { void navigator.clipboard?.writeText(text ?? note.answer); } catch { /* ignore */ } }}
                         onFollowUpSidenote={quickAsk.followUpSidenote}
                         onRetrySidenoteTurn={quickAsk.retrySidenoteTurn}
-                        postConversationContent={restartLinks}
+                        postConversationContent={usageLimitRetryBanner || restartLinks ? <>{usageLimitRetryBanner}{restartLinks}</> : null}
                         restartAction={restartAction}
                         isCompacting={isCompacting}
                         compactionQueued={compactionQueued}

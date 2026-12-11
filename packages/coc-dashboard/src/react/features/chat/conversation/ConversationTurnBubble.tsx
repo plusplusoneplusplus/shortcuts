@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-client';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
 import { CONTEXT_TRIGGER_CLASS, formatTokenCount } from '../../../ui/ContextUsagePopover';
 import type { ClientConversationTurn, ClientTokenUsage, ToolCallApprovalOutcome } from '../../../types/dashboard';
@@ -2053,14 +2054,16 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                             title={turn.turnSource.source === 'cron'
                                 ? `Cron tick${turn.turnSource.cronId ? ` (${turn.turnSource.cronId})` : ''}`
                                 : turn.turnSource.source === 'wakeup'
-                                    ? `Scheduled wakeup${turn.turnSource.wakeupId ? ` (${turn.turnSource.wakeupId})` : ''}`
+                                    ? turn.turnSource.wakeupId?.startsWith(USAGE_LIMIT_RETRY_WAKEUP_PREFIX)
+                                        ? 'Automatic retry after the usage limit reset'
+                                        : `Scheduled wakeup${turn.turnSource.wakeupId ? ` (${turn.turnSource.wakeupId})` : ''}`
                                     : `Trigger${turn.turnSource.triggerId ? ` (${turn.turnSource.triggerId})` : ''}`
                             }
                             data-testid="turn-source-badge"
                         >
                             {turn.turnSource.source === 'cron' && <span aria-hidden="true"><CronIcon className="w-3 h-3 inline-block" /></span>}
                             {turn.turnSource.source === 'wakeup' && <span aria-hidden="true">⏰</span>}
-                            <span>{turn.turnSource.source}</span>
+                            <span>{turn.turnSource.source === 'wakeup' && turn.turnSource.wakeupId?.startsWith(USAGE_LIMIT_RETRY_WAKEUP_PREFIX) ? 'auto-retry' : turn.turnSource.source}</span>
                         </span>
                     )}
                     {isUser && !showRaw && !isSentinelReview && turnReferences.references.map((reference, index) => (

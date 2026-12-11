@@ -9,6 +9,37 @@
 
 import type { ProviderQuotaResult } from './contracts/admin';
 
+/** Id prefix of the wakeups that carry usage-limit auto-retries. */
+export const USAGE_LIMIT_RETRY_WAKEUP_PREFIX = 'usage-retry_';
+
+/** Key of the chat metadata entry that holds a pending usage-limit retry. */
+export const USAGE_LIMIT_RETRY_METADATA_KEY = 'usageLimitRetry';
+
+export type UsageLimitResetSource = 'error' | 'quota' | 'backoff';
+
+/** `metadata.usageLimitRetry` on a chat waiting for its provider's usage limit to reset. */
+export interface UsageLimitRetryState {
+    provider: string;
+    /** End time of the failed turn this retry answers. */
+    failedAt: string;
+    /** When the retry turn will be sent (ISO). */
+    firesAt: string;
+    /** The provider's stated reset time, when one was found (ISO). */
+    resetsAt?: string;
+    resetSource: UsageLimitResetSource;
+    /** 1 for the first retry, counting up while the limit keeps failing turns. */
+    attempt: number;
+    wakeupId: string;
+}
+
+/** The pending retry recorded on a chat's metadata, if any. */
+export function readUsageLimitRetryState(metadata: Record<string, unknown> | undefined | null): UsageLimitRetryState | undefined {
+    const raw = metadata?.[USAGE_LIMIT_RETRY_METADATA_KEY];
+    if (!raw || typeof raw !== 'object') return undefined;
+    const state = raw as Partial<UsageLimitRetryState>;
+    return typeof state.wakeupId === 'string' && typeof state.firesAt === 'string' ? state as UsageLimitRetryState : undefined;
+}
+
 const USAGE_LIMIT_PATTERNS: readonly RegExp[] = [
     // Codex: "You've hit your usage limit. Upgrade to Pro … or try again in 2 days."
     /hit your usage limit/i,

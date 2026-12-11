@@ -15,14 +15,19 @@
 
 import { randomUUID } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ProviderQuotaResult } from '@plusplusoneplusplus/coc-client';
-import { getExhaustedQuotaResetAt, isUsageLimitError, parseUsageLimitResetAt } from '@plusplusoneplusplus/coc-client';
+import type { ProviderQuotaResult, UsageLimitResetSource, UsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
+import {
+    getExhaustedQuotaResetAt,
+    isUsageLimitError,
+    parseUsageLimitResetAt,
+    readUsageLimitRetryState as readRetryStateFromMetadata,
+    USAGE_LIMIT_RETRY_METADATA_KEY,
+    USAGE_LIMIT_RETRY_WAKEUP_PREFIX,
+} from '@plusplusoneplusplus/coc-client';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { WakeupEnqueueOptions } from '../cron/enqueue-wakeup';
 import { resolveActiveProvider } from '../processes/active-provider-session';
 
-export const USAGE_LIMIT_RETRY_METADATA_KEY = 'usageLimitRetry';
-export const USAGE_LIMIT_RETRY_WAKEUP_PREFIX = 'usage-retry_';
 export const USAGE_LIMIT_RETRY_PROMPT =
     'Continue where you left off. Your last turn stopped because the usage limit was reached, and it has now reset.';
 
@@ -35,22 +40,6 @@ const BACKOFF_BASE_MS = 15 * 60_000;
 const BACKOFF_MAX_MS = 4 * 60 * 60_000;
 /** A pending retry further away than this was not what started the turn. */
 const OWN_FIRE_TOLERANCE_MS = 5_000;
-
-export type UsageLimitResetSource = 'error' | 'quota' | 'backoff';
-
-/** `metadata.usageLimitRetry` on a chat waiting for its provider's limit to reset. */
-export interface UsageLimitRetryState {
-    provider: string;
-    /** End time of the failed turn this retry answers (dedupes change events). */
-    failedAt: string;
-    firesAt: string;
-    /** The provider's stated reset time, when one was found. */
-    resetsAt?: string;
-    resetSource: UsageLimitResetSource;
-    /** 1 for the first retry, counting up while the limit keeps failing turns. */
-    attempt: number;
-    wakeupId: string;
-}
 
 export interface UsageLimitRetryWakeups {
     enqueue(opts: WakeupEnqueueOptions): void;
@@ -69,10 +58,7 @@ export interface UsageLimitRetryDeps {
 }
 
 export function readUsageLimitRetryState(process: Pick<AIProcess, 'metadata'> | undefined): UsageLimitRetryState | undefined {
-    const raw = process?.metadata?.[USAGE_LIMIT_RETRY_METADATA_KEY];
-    if (!raw || typeof raw !== 'object') return undefined;
-    const state = raw as Partial<UsageLimitRetryState>;
-    return typeof state.wakeupId === 'string' && typeof state.firesAt === 'string' ? state as UsageLimitRetryState : undefined;
+    return readRetryStateFromMetadata(process?.metadata);
 }
 
 function toIso(value: Date | string | undefined): string | undefined {

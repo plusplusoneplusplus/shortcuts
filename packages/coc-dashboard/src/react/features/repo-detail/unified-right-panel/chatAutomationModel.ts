@@ -11,7 +11,7 @@
  * `withChatAutomationTab`), the same way a To-do excursion pins its tab.
  */
 
-import type { CronEntry, Trigger } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry, Trigger, UsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
 import { isDeliveredSentinelOverture } from '@plusplusoneplusplus/coc-client';
 import { browserOpenInput } from './unifiedBrowserTabs';
 import { openTab, unifiedTabId, type OpenUnifiedTabInput, type UnifiedPanelState } from './unifiedPanelTabsModel';
@@ -44,7 +44,8 @@ export type ChatAutomationStatus = 'active' | 'paused' | 'finished';
 /** One row of the tab, whatever its source. */
 export type ChatAutomationItem =
     | { source: 'cron'; id: string; group: ChatAutomationGroup; status: ChatAutomationStatus; cron: CronEntry }
-    | { source: 'trigger'; id: string; group: ChatAutomationGroup; status: ChatAutomationStatus; trigger: Trigger };
+    | { source: 'trigger'; id: string; group: ChatAutomationGroup; status: ChatAutomationStatus; trigger: Trigger }
+    | { source: 'usage-limit-retry'; id: string; group: ChatAutomationGroup; status: ChatAutomationStatus; retry: UsageLimitRetryState };
 
 export interface ChatAutomationSummary {
     /** Rows that can still run: active or paused. */
@@ -73,7 +74,9 @@ function isListedSentinelRule(trigger: Trigger): boolean {
 const STATUS_RANK: Readonly<Record<ChatAutomationStatus, number>> = { active: 0, paused: 1, finished: 2 };
 
 function createdAtOf(item: ChatAutomationItem): string {
-    return item.source === 'cron' ? item.cron.createdAt : item.trigger.createdAt;
+    if (item.source === 'cron') return item.cron.createdAt;
+    if (item.source === 'trigger') return item.trigger.createdAt;
+    return item.retry.failedAt;
 }
 
 /**
@@ -86,6 +89,8 @@ export function buildChatAutomation(input: {
     crons: readonly CronEntry[];
     triggers: readonly Trigger[];
     sentinelRules: readonly Trigger[];
+    /** The chat's pending usage-limit auto-retry, from its metadata. */
+    usageLimitRetry?: UsageLimitRetryState | null;
 }): { group: ChatAutomationGroup; items: ChatAutomationItem[] }[] {
     const { owner } = input;
     const items: ChatAutomationItem[] = [];
@@ -93,6 +98,10 @@ export function buildChatAutomation(input: {
         if (cron.processId !== owner.processId) continue;
         const status = cronStatus(cron);
         items.push({ source: 'cron', id: `cron:${cron.id}`, group: status === 'finished' ? 'finished' : 'schedules', status, cron });
+    }
+    if (input.usageLimitRetry) {
+        const retry = input.usageLimitRetry;
+        items.push({ source: 'usage-limit-retry', id: `usage-limit-retry:${retry.wakeupId}`, group: 'schedules', status: 'active', retry });
     }
     const seen = new Set<string>();
     for (const trigger of input.triggers) {
