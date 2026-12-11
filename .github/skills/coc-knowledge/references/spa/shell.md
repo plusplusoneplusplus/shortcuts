@@ -1507,5 +1507,13 @@ commit/diff/branch helpers, operation history, the patch-transfer export/apply m
 behind cross-clone cherry-pick, and the worktree-execution `listWorktrees` /
 `cleanupWorktree` helpers — see [git-and-prs.md](git-and-prs.md).
 
+The SPA's clients set `shareSameTaskReads`: `HttpTransport` then shares a plain GET (no caller
+signal, no body) between callers that ask for the same URL, headers, timeout and priority in the
+same task, so components mounting together make one request; each caller gets its own `Response`
+copy. Clients that keep their own read cache and invalidation leave it off. They also send reads at
+`defaultReadPriority: 'low'` (Fetch Priority); the chat list and conversation reads pass
+`priority: 'high'` so they are not queued behind git, skills and quota reads when the browser's
+per-host connection cap is reached (remote servers).
+
 Local React hooks (`fetchApi`, `useWebSocket`, `seenStateApi`) wrap the client for React
 state. Which server a call reaches is [clone-routing.md](clone-routing.md).

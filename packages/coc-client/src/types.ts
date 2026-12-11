@@ -8,10 +8,24 @@ export interface CocClientOptions {
   fetch?: typeof fetch;
   defaultHeaders?: HeadersInit;
   timeoutMs?: number;
+  /**
+   * Fetch priority for GET reads that do not set their own. A page that issues
+   * many reads at once can default them to `'low'` and mark the reads the user
+   * is waiting on `'high'`, so those are sent first when connections are scarce.
+   */
+  defaultReadPriority?: CocRequestPriority;
+  /**
+   * Share identical plain GETs (no signal, no body) issued in the same task, so
+   * components mounting together make one request. Off by default: callers
+   * that keep their own read cache and invalidation should not opt in.
+   */
+  shareSameTaskReads?: boolean;
   WebSocket?: WebSocketConstructor;
   EventSource?: EventSourceConstructor;
   wsPath?: string;
 }
+
+export type CocRequestPriority = 'high' | 'low' | 'auto';
 
 export interface CocRequestOptions {
   method?: string;
@@ -21,6 +35,8 @@ export interface CocRequestOptions {
   headers?: HeadersInit;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Fetch priority hint (`RequestInit.priority`); browsers that lack it ignore it. */
+  priority?: CocRequestPriority;
 }
 
 export interface NormalizedCocClientOptions {
@@ -29,6 +45,8 @@ export interface NormalizedCocClientOptions {
   fetch: typeof fetch;
   defaultHeaders?: HeadersInit;
   timeoutMs?: number;
+  defaultReadPriority?: CocRequestPriority;
+  shareSameTaskReads?: boolean;
   WebSocket?: WebSocketConstructor;
   EventSource?: EventSourceConstructor;
   wsPath: string;
