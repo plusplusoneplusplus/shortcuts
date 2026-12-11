@@ -249,3 +249,90 @@ describe('POST /api/processes/:id/fork', () => {
         );
     });
 });
+
+describe('POST /api/processes/:id/move', () => {
+    let server: http.Server;
+    let baseUrl: string;
+    let store: MockProcessStore;
+    let broadcastSpy: ReturnType<typeof vi.fn>;
+    let forkSpy: ReturnType<typeof vi.fn>;
+
+    beforeAll(async () => {
+        store = createMockProcessStore();
+        forkSpy = vi.fn().mockImplementation(async (sourceId: string, newId: string, _upTo: unknown, options: any) => {
+            const source = store.processes.get(sourceId)!;
+            const moved = {
+                ...source,
+                id: newId,
+                sdkSessionId: undefined,
+                metadata: { ...source.metadata, forkSourceId: sourceId, workspaceId: options.workspaceId },
+                workingDirectory: options.workingDirectory,
+            };
+            store.processes.set(newId, moved as any);
+            return moved;
+        });
+        (store as any).forkProcess = forkSpy;
+        await store.registerWorkspace({ id: 'group-p', name: 'P', rootPath: '/tmp/data/repos/group-p' } as any);
+
+        broadcastSpy = vi.fn();
+        const routes: Route[] = [];
+        registerApiProcessRoutes({
+            routes,
+            store,
+            dataDir: '/tmp/test-coc',
+            gitOpsStore: {} as any,
+            getWsServer: (() => ({ broadcastProcessEvent: broadcastSpy })) as any,
+        });
+        server = http.createServer(createRouter({ routes }));
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+        baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    });
+
+    afterAll(async () => {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+
+    beforeEach(async () => {
+        store.processes.clear();
+        broadcastSpy.mockClear();
+        forkSpy.mockClear();
+        await store.addProcess({
+            id: 'chat-1', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'hello',
+            title: 'Global chat', sdkSessionId: 'sdk-1', workingDirectory: '/tmp/global',
+            metadata: { type: 'chat', workspaceId: 'global-workspace-00' },
+        } as any);
+    });
+
+    const move = (id: string, body: unknown) => request(baseUrl, `/api/processes/${id}/move`, { method: 'POST', body: JSON.stringify(body) });
+
+    it('copies the chat into the target workspace folder and archives the source', async () => {
+        const res = await move('chat-1', { workspaceId: 'group-p' });
+        expect(res.status).toBe(201);
+        const moved = res.json().process;
+        expect(moved.metadata.workspaceId).toBe('group-p');
+        expect(forkSpy).toHaveBeenCalledWith('chat-1', moved.id, undefined, {
+            workspaceId: 'group-p', workingDirectory: '/tmp/data/repos/group-p', keepTitle: true,
+        });
+        const source = store.processes.get('chat-1')!;
+        expect(source.archived).toBe(true);
+        expect(source.metadata?.movedToProcessId).toBe(moved.id);
+        expect(broadcastSpy).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'process-added',
+            process: expect.objectContaining({ id: moved.id, workspaceId: 'group-p' }),
+        }));
+    });
+
+    it('rejects a missing, unknown or same workspace', async () => {
+        expect((await move('chat-1', {})).status).toBe(400);
+        expect((await move('chat-1', { workspaceId: 'nope' })).status).toBe(404);
+        expect((await move('chat-1', { workspaceId: 'global-workspace-00' })).status).toBe(400);
+        expect((await move('missing', { workspaceId: 'group-p' })).status).toBe(404);
+        expect(forkSpy).not.toHaveBeenCalled();
+    });
+
+    it('refuses to move a running chat', async () => {
+        store.processes.get('chat-1')!.status = 'running';
+        expect((await move('chat-1', { workspaceId: 'group-p' })).status).toBe(409);
+        expect(forkSpy).not.toHaveBeenCalled();
+    });
+});

@@ -224,6 +224,13 @@ describe('ProcessesClient', () => {
     expect(adapter.calls[10].options).toMatchObject({ method: 'POST', query: { workspace: 'repo/a' }, body: {} });
   });
 
+  it('moves a chat to another workspace', async () => {
+    const adapter = createMockAdapter({});
+    const client = new ProcessesClient(adapter, new CocClient({ fetch: (() => Promise.resolve(new Response('{}'))) as typeof fetch }).options);
+    await client.move('proc/1', 'group-p');
+    expect(adapter.calls[0]).toMatchObject({ path: '/processes/proc%2F1/move', options: { method: 'POST', body: { workspaceId: 'group-p' } } });
+  });
+
   it('serializes chat-folder CRUD and membership requests', async () => {
     const adapter = createMockAdapter({});
     const client = new ProcessesClient(adapter, new CocClient({ fetch: (() => Promise.resolve(new Response('{}'))) as typeof fetch }).options);

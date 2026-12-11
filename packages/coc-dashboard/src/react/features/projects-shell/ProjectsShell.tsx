@@ -74,7 +74,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     );
     const sections = useMemo(() => buildProjectSections(state.workspaces, remoteWorkspaces), [state.workspaces, remoteWorkspaces]);
     const { projectSections, repos: singleRepos } = useMemo(() => splitProjects(sections), [sections]);
-    const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name })), [projectSections]);
+    const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl })), [projectSections]);
     const allProjects = useMemo(() => sections.flatMap(s => s.projects), [sections]);
 
     const routeSelection = route.kind === 'project' || route.kind === 'chat' || route.kind === 'new-chat' ? route.selectionId : null;

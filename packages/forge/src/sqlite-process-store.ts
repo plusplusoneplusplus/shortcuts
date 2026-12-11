@@ -24,6 +24,7 @@ import {
     PromptAutocompleteHistoryItem,
     ProcessHistoryOptions,
     ConversationTurnsPage,
+    ForkProcessOptions,
 } from './process-store';
 import { validateProcessHistoryOptions } from './process-history';
 import {
@@ -780,6 +781,7 @@ export class SqliteProcessStore implements ProcessStore {
         sourceId: string,
         newId: string,
         upToTurnIndex?: number,
+        options: ForkProcessOptions = {},
     ): Promise<AIProcess> {
         const forkTxn = this.db.transaction(() => {
             const sourceRow = this.getProcessStmt.get(sourceId) as ProcessRow | undefined;
@@ -787,11 +789,12 @@ export class SqliteProcessStore implements ProcessStore {
 
             const sourceProcess = rowToProcess(sourceRow);
             const sourceTitle = sourceProcess.title || sourceProcess.promptPreview || '';
-            const forkTitle = `[Fork] ${sourceTitle}`;
+            const forkTitle = options.keepTitle ? (sourceProcess.title ?? null) : `[Fork] ${sourceTitle}`;
 
             const metadata: Record<string, unknown> = {
                 ...(jsonParse<Record<string, unknown>>(sourceRow.metadata) ?? {}),
                 forkSourceId: sourceId,
+                ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}),
             };
             delete metadata.stoppedChatResume;
             delete metadata.rewindHistory;
@@ -802,10 +805,10 @@ export class SqliteProcessStore implements ProcessStore {
             const now = new Date();
             const newRow: Record<string, unknown> = {
                 id: newId,
-                workspace_id: sourceRow.workspace_id,
+                workspace_id: options.workspaceId ?? sourceRow.workspace_id,
                 type: sourceRow.type,
                 prompt_preview: sourceRow.prompt_preview
-                    ? `[Fork] ${sourceRow.prompt_preview}` : null,
+                    ? (options.keepTitle ? sourceRow.prompt_preview : `[Fork] ${sourceRow.prompt_preview}`) : null,
                 full_prompt: sourceRow.full_prompt,
                 status: 'completed',
                 start_time: now.toISOString(),
@@ -821,7 +824,7 @@ export class SqliteProcessStore implements ProcessStore {
                 sdk_session_id: null,
                 active_provider_session: null,
                 backend: sourceRow.backend,
-                working_directory: sourceRow.working_directory,
+                working_directory: options.workingDirectory ?? sourceRow.working_directory,
                 title: forkTitle,
                 custom_title: sourceRow.custom_title,
                 last_message_preview: sourceRow.last_message_preview,
