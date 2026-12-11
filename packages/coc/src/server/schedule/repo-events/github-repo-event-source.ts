@@ -8,30 +8,20 @@
 
 import type { RepoEventKind } from '@plusplusoneplusplus/coc-client';
 import type { RepoItem } from './repo-event-diff';
+import {
+    MAX_BODY_CHARS,
+    MAX_TITLE_CHARS,
+    rateLimitRetryAt,
+    RepoEventRateLimitError,
+    RepoEventSourceError,
+    str,
+    type ListOptions,
+    type ListPageResult,
+} from './repo-event-source';
 
 export interface GitHubRepoRef {
     owner: string;
     repo: string;
-}
-
-export type ListPageResult =
-    | { status: 'not-modified' }
-    | { status: 'ok'; etag?: string; items: RepoItem[] };
-
-/** GitHub refused for rate limiting; retry at `retryAt` (ms since epoch). */
-export class RepoEventRateLimitError extends Error {
-    constructor(readonly retryAt: number) {
-        super('GitHub rate limit reached');
-        this.name = 'RepoEventRateLimitError';
-    }
-}
-
-/** Any other failed list read. The message is safe to show. */
-export class RepoEventSourceError extends Error {
-    constructor(message: string, readonly status?: number) {
-        super(message);
-        this.name = 'RepoEventSourceError';
-    }
 }
 
 const PAGE_PATHS: Record<RepoEventKind, string> = {
@@ -41,21 +31,10 @@ const PAGE_PATHS: Record<RepoEventKind, string> = {
     workflow_run: 'actions/runs?per_page=30',
 };
 
-/** Longest body kept on an event; the rest is cut. */
-const MAX_BODY_CHARS = 8 * 1024;
-const MAX_TITLE_CHARS = 300;
-
-export interface GitHubListOptions {
-    token: string;
-    etag?: string;
-    fetch?: typeof fetch;
-    now?: () => number;
-}
-
 export async function fetchGitHubRepoItems(
     ref: GitHubRepoRef,
     kind: RepoEventKind,
-    options: GitHubListOptions,
+    options: ListOptions,
 ): Promise<ListPageResult> {
     const url = `https://api.github.com/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/${PAGE_PATHS[kind]}`;
     const headers: Record<string, string> = {
@@ -80,7 +59,7 @@ export async function fetchGitHubRepoItems(
 
     const now = (options.now ?? Date.now)();
     if (response.status === 429 || (response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0')) {
-        throw new RepoEventRateLimitError(rateLimitRetryAt(response.headers, now));
+        throw new RepoEventRateLimitError(rateLimitRetryAt(response.headers, now, 'x-ratelimit-reset'));
     }
     if (!response.ok) {
         const hint = response.status === 401 ? ' (check the GitHub token in Admin > Providers)'
@@ -100,14 +79,6 @@ export async function fetchGitHubRepoItems(
         .map(raw => toRepoItem(kind, raw as GitHubRaw))
         .filter((item): item is RepoItem => item !== undefined);
     return { status: 'ok', etag: response.headers.get('etag') ?? undefined, items };
-}
-
-function rateLimitRetryAt(headers: Headers, now: number): number {
-    const retryAfter = Number(headers.get('retry-after'));
-    if (Number.isFinite(retryAfter) && retryAfter > 0) return now + retryAfter * 1000;
-    const reset = Number(headers.get('x-ratelimit-reset'));
-    if (Number.isFinite(reset) && reset * 1000 > now) return reset * 1000;
-    return now + 60_000;
 }
 
 interface GitHubRaw {
@@ -136,10 +107,6 @@ interface GitHubRaw {
     tag_name?: unknown;
     published_at?: unknown;
     pull_request?: unknown;
-}
-
-function str(value: unknown, max = 500): string | undefined {
-    return typeof value === 'string' && value ? value.slice(0, max) : undefined;
 }
 
 function toRepoItem(kind: RepoEventKind, raw: GitHubRaw): RepoItem | undefined {

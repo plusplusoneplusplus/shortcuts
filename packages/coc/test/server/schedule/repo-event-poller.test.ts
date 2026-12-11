@@ -78,7 +78,7 @@ describe('RepoEventPoller', () => {
             fires.push({ repoId, scheduleId, fire });
             return { status: 'started', run: { id: `run_${fires.length}` } };
         });
-        resolution = { ok: true, ref: { owner: 'octo', repo: 'app' } };
+        resolution = { ok: true, source: { provider: 'github', owner: 'octo', repo: 'app' } };
         token = 'ghp_test';
         store = new RepoEventStore(createTestDatabase(), () => now);
         poller = new RepoEventPoller({
@@ -241,7 +241,7 @@ describe('RepoEventPoller', () => {
         await poller.pollAll();
         expect(poller.status(REPO_ID)).toEqual({ state: 'unavailable', reason: 'Repo events need a github.com origin remote' });
 
-        resolution = { ok: true, ref: { owner: 'octo', repo: 'app' } };
+        resolution = { ok: true, source: { provider: 'github', owner: 'octo', repo: 'app' } };
         token = undefined;
         await tick();
         expect(poller.status(REPO_ID)).toMatchObject({ state: 'unavailable', repo: 'octo/app', reason: expect.stringContaining('not signed in') });
@@ -260,6 +260,71 @@ describe('RepoEventPoller', () => {
         fetch.mockResolvedValueOnce(new Response('{}', { status: 401 }));
         await tick();
         expect(poller.status(REPO_ID)).toMatchObject({ state: 'error', reason: expect.stringContaining('HTTP 401') });
+    });
+
+    describe('Azure DevOps', () => {
+        let adoPrs: unknown[];
+        const adoPr = (id: number, over: Record<string, unknown> = {}) => ({
+            pullRequestId: id, status: 'active', creationDate: iso(now), title: `PR ${id}`, description: 'd',
+            isDraft: false, createdBy: { uniqueName: 'alice@contoso.com' }, sourceRefName: `refs/heads/feat-${id}`,
+            targetRefName: 'refs/heads/main', lastMergeSourceCommit: { commitId: 'c1' }, labels: [], ...over,
+        });
+
+        beforeEach(() => {
+            adoPrs = [];
+            resolution = { ok: true, source: { provider: 'ado', orgUrl: 'https://dev.azure.com/contoso', project: 'Web', repo: 'app' } };
+            token = 'aad-token';
+            fetch.mockImplementation(async (url: string) => {
+                expect(url).toContain('https://dev.azure.com/contoso/Web/_apis/git/repositories/app/pullrequests?');
+                return new Response(JSON.stringify({ value: adoPrs }), { status: 200 });
+            });
+            schedules = [{ repoId: REPO_ID, schedule: schedule('s1', [{ event: 'pull_request' }]) }];
+        });
+
+        it('turns pull request changes into GitHub-style events, dated when first seen', async () => {
+            await poller.pollAll(); // baseline
+            adoPrs = [adoPr(7, { isDraft: true })];
+            await tick();
+            expect(fires.map(f => f.fire.event?.action)).toEqual(['opened']);
+            expect(fires[0].fire.event).toMatchObject({
+                repo: 'Web/app', number: 7, url: 'https://dev.azure.com/contoso/Web/_git/app/pullrequest/7',
+                author: 'alice@contoso.com', base: 'main', head: 'feat-7', draft: true,
+            });
+
+            fires[0].fire.onSettled?.();
+            await tick(LOOP_GUARD_COOLDOWN_MS); // unchanged: nothing
+            expect(fires).toHaveLength(1);
+
+            // One change per poll: further events on the same PR in one poll hit the loop guard.
+            const step = async (over: Record<string, unknown>): Promise<string | undefined> => {
+                const before = fires.length;
+                adoPrs = [adoPr(7, over)];
+                await tick();
+                const fire = fires[before]?.fire;
+                fire?.onSettled?.();
+                now += LOOP_GUARD_COOLDOWN_MS;
+                return fire?.event?.action;
+            };
+            const seenAt = now + 60_000;
+            expect(await step({ isDraft: false })).toBe('ready_for_review');
+            expect(fires[1].fire.event?.occurredAt).toBe(iso(seenAt));
+            expect(await step({ labels: [{ name: 'urgent', active: true }] })).toBe('labeled');
+            expect(await step({ labels: [{ name: 'urgent', active: true }], lastMergeSourceCommit: { commitId: 'c2' } })).toBe('synchronize');
+            expect(await step({ status: 'completed', labels: [{ name: 'urgent', active: true }], lastMergeSourceCommit: { commitId: 'c2' } })).toBe('merged');
+            expect(poller.status(REPO_ID)).toMatchObject({ state: 'ok', repo: 'Web/app' });
+        });
+
+        it('reports kinds Azure DevOps cannot watch and a missing sign-in', async () => {
+            schedules = [{ repoId: REPO_ID, schedule: schedule('s1', [{ event: 'issues' }]) }];
+            await poller.pollAll();
+            expect(poller.status(REPO_ID)).toMatchObject({ state: 'unavailable', reason: 'Azure DevOps repos support pull request events only' });
+
+            schedules = [{ repoId: REPO_ID, schedule: schedule('s1', [{ event: 'pull_request' }]) }];
+            token = undefined;
+            await tick();
+            expect(poller.status(REPO_ID)).toMatchObject({ state: 'unavailable', reason: expect.stringContaining('Azure DevOps is not signed in') });
+            expect(fetch).not.toHaveBeenCalled();
+        });
     });
 
     it('drops cursors for lists and workspaces no longer watched', async () => {

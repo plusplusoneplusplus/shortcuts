@@ -17,7 +17,11 @@ export interface RepoItem {
     id: number;
     url: string;
     createdAt: string;
-    updatedAt: string;
+    /**
+     * When the item last changed. Absent when the provider does not say
+     * (Azure DevOps PRs): the diff then uses when a poll first saw the change.
+     */
+    updatedAt?: string;
     /** PR/issue: open | closed. Release: draft | published. Workflow run: its status. */
     state: string;
     author?: string;
@@ -58,7 +62,7 @@ export function snapshotItem(item: RepoItem): RepoItemSnapshot {
     const snap: RepoItemSnapshot = {
         state: item.state,
         createdAt: item.createdAt,
-        updatedAt: item.updatedAt,
+        updatedAt: item.updatedAt ?? item.createdAt,
         contentHash: crypto.createHash('sha1').update(`${item.title ?? ''}\0${item.body ?? ''}`).digest('hex'),
     };
     if (item.merged !== undefined) snap.merged = item.merged;
@@ -67,6 +71,19 @@ export function snapshotItem(item: RepoItem): RepoItemSnapshot {
     if (item.labels !== undefined) snap.labels = [...item.labels].sort();
     if (item.assignees !== undefined) snap.assignees = [...item.assignees].sort();
     return snap;
+}
+
+type DatedRepoItem = RepoItem & { updatedAt: string };
+
+/**
+ * Give an undated item a time: its creation when new, the previous time when
+ * nothing tracked changed, else now.
+ */
+function dated(item: RepoItem, before: RepoItemSnapshot | undefined, nowIso: string): DatedRepoItem {
+    if (item.updatedAt) return item as DatedRepoItem;
+    if (!before) return { ...item, updatedAt: item.createdAt };
+    const unchanged = { ...item, updatedAt: before.updatedAt };
+    return JSON.stringify(snapshotItem(unchanged)) === JSON.stringify(before) ? unchanged : { ...item, updatedAt: nowIso };
 }
 
 export interface DiffInput {
@@ -91,9 +108,11 @@ export function diffRepoItems(input: DiffInput): DiffResult {
     const events: RepoEvent[] = [];
     const snapshot: Record<string, RepoItemSnapshot> = { ...previous };
 
-    for (const item of page) {
-        const key = String(item.id);
+    const nowIso = new Date(input.nowMs).toISOString();
+    for (const raw of page) {
+        const key = String(raw.id);
         const before = previous[key];
+        const item = dated(raw, before, nowIso);
         const after = snapshotItem(item);
         snapshot[key] = after;
         const emit = (action: string, detail: Partial<RepoEvent> = {}, discriminator = item.updatedAt): void => {
@@ -137,7 +156,7 @@ export function diffRepoItems(input: DiffInput): DiffResult {
 
 type Emit = (action: string, detail?: Partial<RepoEvent>, discriminator?: string) => void;
 
-function emitNew(kind: RepoEventKind, item: RepoItem, emit: Emit): void {
+function emitNew(kind: RepoEventKind, item: DatedRepoItem, emit: Emit): void {
     switch (kind) {
         case 'pull_request':
         case 'issues':
@@ -153,7 +172,7 @@ function emitNew(kind: RepoEventKind, item: RepoItem, emit: Emit): void {
     }
 }
 
-function emitChanges(kind: RepoEventKind, item: RepoItem, before: RepoItemSnapshot, after: RepoItemSnapshot, emit: Emit): void {
+function emitChanges(kind: RepoEventKind, item: DatedRepoItem, before: RepoItemSnapshot, after: RepoItemSnapshot, emit: Emit): void {
     if (kind === 'workflow_run') {
         if (before.state !== 'completed' && after.state === 'completed') emit('completed');
         return;

@@ -6,6 +6,9 @@
  */
 
 import type { TaskQueueManager } from '@plusplusoneplusplus/forge';
+import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/forge';
+import { ProviderFactory } from '../providers/provider-factory';
+import { getServerLogger } from '../logging/server-logger';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { ScheduleYamlPersistence } from '../schedule/schedule-yaml-persistence';
 import { SqliteScheduleRunPersistence } from '../schedule/sqlite-schedule-run-persistence';
@@ -80,8 +83,8 @@ export async function createScheduleInfrastructure(
         store: repoEventStore,
         listSchedules: () => scheduleManager.listAllSchedules(),
         fireEvent: (repoId, scheduleId, fire) => scheduleManager.fireEvent(repoId, scheduleId, fire),
-        resolveRepo: repoId => resolveGitHubRepo(scheduleManager.getWorkspacePath(repoId)),
-        getToken: async () => (await readProvidersConfig(dataDir)).providers.github?.token,
+        resolveRepo: repoId => resolveRepoSource(scheduleManager.getWorkspacePath(repoId)),
+        getToken: provider => (provider === 'github' ? readGitHubToken(dataDir) : readAdoToken(dataDir)),
     });
     scheduleManager.on('change', event => {
         if (event.type === 'schedule-removed') repoEventStore.removeSchedule(event.repoId, event.scheduleId);
@@ -94,12 +97,28 @@ export async function createScheduleInfrastructure(
     return { scheduleManager, scheduleRunPersistence, repoEventPoller, dispose };
 }
 
-/** The GitHub repo behind a workspace's origin remote. */
-async function resolveGitHubRepo(rootPath: string | undefined): Promise<RepoResolution> {
+/** The GitHub or Azure DevOps repo behind a workspace's origin remote. */
+async function resolveRepoSource(rootPath: string | undefined): Promise<RepoResolution> {
     if (!rootPath) return { ok: false, reason: 'Workspace folder is not known yet' };
     const remote = await readGitOriginRemote(rootPath);
     if (!remote) return { ok: false, reason: 'This repo has no origin remote' };
-    const parsed = parseGitHubRemoteUrl(remote);
-    if (!parsed) return { ok: false, reason: 'Repo events need a github.com origin remote' };
-    return { ok: true, ref: { owner: parsed.owner, repo: parsed.repo } };
+    const github = parseGitHubRemoteUrl(remote);
+    if (github) return { ok: true, source: { provider: 'github', owner: github.owner, repo: github.repo } };
+    const ado = ProviderFactory.parseAdoRemote(remote);
+    if (ado) return { ok: true, source: { provider: 'ado', ...ado } };
+    return { ok: false, reason: 'Repo events need a github.com or Azure DevOps origin remote' };
+}
+
+async function readGitHubToken(dataDir: string): Promise<string | undefined> {
+    return (await readProvidersConfig(dataDir)).providers.github?.token;
+}
+
+/** The host's Azure DevOps sign-in; undefined when there is none. */
+async function readAdoToken(dataDir: string): Promise<string | undefined> {
+    try {
+        return await resolveAdoAccessTokenValue({ dataDir }) || undefined;
+    } catch (err) {
+        getServerLogger().debug({ err }, '[RepoEventPoller] No Azure DevOps token');
+        return undefined;
+    }
 }
