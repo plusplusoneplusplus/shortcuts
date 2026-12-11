@@ -1,6 +1,6 @@
 /**
  * Per-invocation `saveClassification` LLM tool. Persists a complete
- * `DiffClassificationResult` to the file-based classification store
+ * `DiffClassificationResult` to the SQLite classification store
  * (`packages/coc/src/server/repos/classification-store.ts`).
  *
  * Context (workspaceId, repoId, prId, headSha) is pre-bound at construction
@@ -16,6 +16,7 @@ import type { PullRequestStorageScopeInput } from '../repos/pr-origin-scope';
 import {
     validateClassificationResult,
     writeClassification,
+    type ClassificationStorage,
 } from '../repos/classification-store';
 
 export interface SaveClassificationArgs {
@@ -23,7 +24,8 @@ export interface SaveClassificationArgs {
 }
 
 export interface SaveClassificationDeps {
-    dataDir: string;
+    /** Classification storage (process store database + data dir). */
+    storage: ClassificationStorage;
     workspaceId: string;
     repoId: string;
     prId: string;
@@ -144,7 +146,7 @@ export function createSaveClassificationTool(deps: SaveClassificationDeps) {
 
             try {
                 const record = writeClassification(
-                    deps.dataDir,
+                    deps.storage,
                     deps.workspaceId,
                     deps.repoId,
                     deps.prId,

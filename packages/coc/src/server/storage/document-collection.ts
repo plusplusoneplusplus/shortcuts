@@ -85,6 +85,12 @@ export class DocumentCollection<T> {
         })();
     }
 
+    /** Delete records in every workspace last written before `cutoffMs`. Returns how many were removed. */
+    deleteOlderThan(cutoffMs: number): number {
+        return this.db.prepare(`DELETE FROM ${DOCUMENTS_TABLE} WHERE collection = ? AND updated_at < ?`)
+            .run(this.collection, cutoffMs).changes;
+    }
+
     /** Run several writes atomically. */
     transaction<R>(fn: () => R): R {
         return this.db.transaction(fn)();

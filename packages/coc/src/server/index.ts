@@ -1145,7 +1145,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
     cleanupAllStalePasteFiles(dataDir).catch(() => { /* best-effort */ });
     try {
-        pruneAllStaleClassifications(dataDir);
+        pruneAllStaleClassifications({ dataDir, db: store.getDatabase() });
     } catch {
         /* best-effort */
     }

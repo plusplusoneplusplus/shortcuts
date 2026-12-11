@@ -1,18 +1,21 @@
 /**
- * File-based persistence for PR diff classification results. One JSON file per
- * (origin, pr, headSha) tuple when an origin scope is supplied, with a sibling
- * `.pending` marker while a classification task is in flight. Legacy
- * (workspace, repo, pr, headSha) files are migrated into the origin directory
- * on access.
+ * Persistence for PR diff classification results in the SQLite `documents`
+ * table. One `pr-classifications` record per (storage scope, pr, headSha), and
+ * a `pr-classification-pending` marker while a classification task is in
+ * flight. The workspace id is the PR storage id (the origin id when
+ * origin-scoped); the record id is `<prId>_<headSha>` (prefixed with the repo
+ * id when not origin-scoped).
  *
- * Layout:
- *   ~/.coc/repos/<originId>/classifications/<prId>_<headSha>.json
- *   ~/.coc/repos/<originId>/classifications/<prId>_<headSha>.json.pending
+ * Legacy JSON files (`~/.coc/repos/<storageId>/classifications/<key>.json` and
+ * `.json.pending`, including pre-origin workspace files) are imported on first
+ * access to a PR head, newest wins, and then deleted.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
+import { DocumentCollection } from '../storage/document-collection';
 import {
     isPullRequestOriginScoped,
     resolvePullRequestLegacyScopes,
@@ -47,14 +50,23 @@ export interface ClassificationRecord {
     headSha: string;
 }
 
+/** Where classifications are stored: the process store's database plus the data dir holding legacy files. */
+export interface ClassificationStorage {
+    dataDir: string;
+    db: NativeDatabase;
+}
+
 export interface ClassificationPaths {
-    /** Absolute path to the completed `.json` file. */
+    /** Absolute path to the legacy completed `.json` file. */
     resultPath: string;
-    /** Absolute path to the `.pending` marker file. */
+    /** Absolute path to the legacy `.pending` marker file. */
     pendingPath: string;
-    /** Directory containing all classifications for this workspace. */
+    /** Directory containing the legacy classification files for this workspace. */
     dir: string;
 }
+
+export const CLASSIFICATIONS_COLLECTION = 'pr-classifications';
+export const CLASSIFICATION_PENDING_COLLECTION = 'pr-classification-pending';
 
 export interface ClassificationWriteOptions {
     processId?: string;
@@ -79,8 +91,8 @@ function sanitizeKeyPart(part: string): string {
     return part.replace(/[^A-Za-z0-9._-]/g, '_');
 }
 
-/** Resolve the storage paths for a single (workspace, repo, pr, headSha) tuple. */
-export function classificationPaths(
+/** Resolve the legacy file paths for a single (workspace, repo, pr, headSha) tuple. */
+export function legacyClassificationPaths(
     dataDir: string,
     workspaceId: string,
     repoId: string,
@@ -122,17 +134,9 @@ function readClassificationFile(filePath: string, headSha: string): Classificati
     }
 }
 
-function writeClassificationFile(resultPath: string, dir: string, record: ClassificationRecord): void {
-    fs.mkdirSync(dir, { recursive: true });
-    const tmpPath = `${resultPath}.tmp`;
-    fs.writeFileSync(tmpPath, JSON.stringify(record, null, 2), 'utf-8');
-    fs.renameSync(tmpPath, resultPath);
-}
-
 function readPendingFile(pendingPath: string): ClassificationPending | undefined {
     try {
-        const raw = fs.readFileSync(pendingPath, 'utf-8');
-        const parsed = JSON.parse(raw);
+        const parsed = JSON.parse(fs.readFileSync(pendingPath, 'utf-8'));
         if (parsed && typeof parsed.processId === 'string' && typeof parsed.startedAt === 'string') {
             return parsed as ClassificationPending;
         }
@@ -142,63 +146,126 @@ function readPendingFile(pendingPath: string): ClassificationPending | undefined
     return undefined;
 }
 
-function writePendingFile(pendingPath: string, dir: string, pending: ClassificationPending): void {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(pendingPath, JSON.stringify(pending, null, 2), 'utf-8');
-}
-
-function removePendingFile(pendingPath: string): void {
+function removeFile(filePath: string): void {
     try {
-        fs.unlinkSync(pendingPath);
+        fs.unlinkSync(filePath);
     } catch {
         /* ok */
     }
 }
 
-function migrateClassification(
+interface ClassificationKey {
+    storageId: string;
+    id: string;
+}
+
+function classificationKey(
+    workspaceId: string,
+    repoId: string,
+    prId: string,
+    headSha: string,
+    scope?: PullRequestStorageScopeInput,
+): ClassificationKey {
+    const storageId = resolvePullRequestStorageId(workspaceId, scope);
+    const id = isPullRequestOriginScoped(workspaceId, scope)
+        ? `${sanitizeKeyPart(prId)}_${sanitizeKeyPart(headSha)}`
+        : `${sanitizeKeyPart(repoId)}_${sanitizeKeyPart(prId)}_${sanitizeKeyPart(headSha)}`;
+    return { storageId, id };
+}
+
+function collections(storage: ClassificationStorage) {
+    return {
+        records: new DocumentCollection<ClassificationRecord>(storage.db, CLASSIFICATIONS_COLLECTION),
+        pending: new DocumentCollection<ClassificationPending>(storage.db, CLASSIFICATION_PENDING_COLLECTION),
+    };
+}
+
+/** Every legacy file location for a key: the scope's own, plus pre-origin scopes when origin-scoped. */
+function legacyPaths(
     dataDir: string,
     workspaceId: string,
     repoId: string,
     prId: string,
     headSha: string,
     scope?: PullRequestStorageScopeInput,
+): ClassificationPaths[] {
+    const own = legacyClassificationPaths(dataDir, workspaceId, repoId, prId, headSha, scope);
+    const paths = [own];
+    if (isPullRequestOriginScoped(workspaceId, scope)) {
+        for (const legacy of resolvePullRequestLegacyScopes(workspaceId, repoId, scope)) {
+            const candidate = legacyClassificationPaths(dataDir, legacy.workspaceId, legacy.repoId, prId, headSha);
+            if (!paths.some(p => p.resultPath === candidate.resultPath)) paths.push(candidate);
+        }
+    }
+    return paths;
+}
+
+/**
+ * Fold legacy state for one PR head into its storage key, newest wins: the
+ * legacy JSON files, and (when origin-scoped) records still stored under the
+ * pre-origin workspace/repo keys. Folded files and legacy records are deleted.
+ * A stored result supersedes any pending marker.
+ */
+function importLegacyClassification(
+    storage: ClassificationStorage,
+    workspaceId: string,
+    repoId: string,
+    prId: string,
+    headSha: string,
+    scope?: PullRequestStorageScopeInput,
 ): void {
-    if (!isPullRequestOriginScoped(workspaceId, scope)) return;
+    const paths = legacyPaths(storage.dataDir, workspaceId, repoId, prId, headSha, scope);
+    const target = classificationKey(workspaceId, repoId, prId, headSha, scope);
+    const legacyKeys = isPullRequestOriginScoped(workspaceId, scope)
+        ? resolvePullRequestLegacyScopes(workspaceId, repoId, scope)
+            .map(legacy => classificationKey(legacy.workspaceId, legacy.repoId, prId, headSha))
+            .filter(key => key.storageId !== target.storageId || key.id !== target.id)
+        : [];
+    const { records, pending } = collections(storage);
+    const hasFiles = paths.some(p => fs.existsSync(p.resultPath) || fs.existsSync(p.pendingPath));
+    const hasLegacyRecords = legacyKeys.some(key =>
+        records.get(key.storageId, key.id) !== undefined || pending.get(key.storageId, key.id) !== undefined);
+    if (!hasFiles && !hasLegacyRecords) return;
 
-    const target = classificationPaths(dataDir, workspaceId, repoId, prId, headSha, scope);
-    const targetRecord = readClassificationFile(target.resultPath, headSha);
-    let newestRecord = targetRecord;
-    for (const legacy of resolvePullRequestLegacyScopes(workspaceId, repoId, scope)) {
-        const legacyPath = classificationPaths(dataDir, legacy.workspaceId, legacy.repoId, prId, headSha);
-        if (legacyPath.resultPath === target.resultPath) continue;
-        const candidate = readClassificationFile(legacyPath.resultPath, headSha);
-        if (!candidate) continue;
-        if (!newestRecord || candidate.createdAt > newestRecord.createdAt) {
-            newestRecord = candidate;
+    const recordCandidates = [
+        ...paths.map(p => readClassificationFile(p.resultPath, headSha)),
+        ...legacyKeys.map(key => normalizeClassificationRecord(records.get(key.storageId, key.id), headSha)),
+    ];
+    const pendingCandidates = [
+        ...paths.map(p => readPendingFile(p.pendingPath)),
+        ...legacyKeys.map(key => pending.get(key.storageId, key.id)),
+    ];
+    records.transaction(() => {
+        let newestRecord = records.get(target.storageId, target.id);
+        let changedRecord = false;
+        for (const candidate of recordCandidates) {
+            if (candidate && (!newestRecord || candidate.createdAt > newestRecord.createdAt)) {
+                newestRecord = candidate;
+                changedRecord = true;
+            }
         }
-    }
-
-    if (newestRecord) {
-        if (JSON.stringify(newestRecord) !== JSON.stringify(targetRecord)) {
-            writeClassificationFile(target.resultPath, target.dir, newestRecord);
+        let newestPending = pending.get(target.storageId, target.id);
+        let changedPending = false;
+        for (const candidate of pendingCandidates) {
+            if (candidate && (!newestPending || candidate.startedAt > newestPending.startedAt)) {
+                newestPending = candidate;
+                changedPending = true;
+            }
         }
-        removePendingFile(target.pendingPath);
-        return;
-    }
-
-    const targetPending = readPendingFile(target.pendingPath);
-    let newestPending = targetPending;
-    for (const legacy of resolvePullRequestLegacyScopes(workspaceId, repoId, scope)) {
-        const legacyPath = classificationPaths(dataDir, legacy.workspaceId, legacy.repoId, prId, headSha);
-        if (legacyPath.pendingPath === target.pendingPath) continue;
-        const candidate = readPendingFile(legacyPath.pendingPath);
-        if (!candidate) continue;
-        if (!newestPending || candidate.startedAt > newestPending.startedAt) {
-            newestPending = candidate;
+        if (newestRecord) {
+            if (changedRecord) records.put(target.storageId, target.id, newestRecord);
+            pending.delete(target.storageId, target.id);
+        } else if (newestPending && changedPending) {
+            pending.put(target.storageId, target.id, newestPending);
         }
-    }
-    if (newestPending && JSON.stringify(newestPending) !== JSON.stringify(targetPending)) {
-        writePendingFile(target.pendingPath, target.dir, newestPending);
+        for (const key of legacyKeys) {
+            records.delete(key.storageId, key.id);
+            pending.delete(key.storageId, key.id);
+        }
+    });
+    for (const p of paths) {
+        removeFile(p.resultPath);
+        removeFile(p.pendingPath);
     }
 }
 
@@ -208,24 +275,24 @@ function migrateClassification(
 
 /** Read the completed classification record, if any. Returns undefined when missing or corrupt. */
 export function readClassification(
-    dataDir: string,
+    storage: ClassificationStorage,
     workspaceId: string,
     repoId: string,
     prId: string,
     headSha: string,
     scope?: PullRequestStorageScopeInput,
 ): ClassificationRecord | undefined {
-    migrateClassification(dataDir, workspaceId, repoId, prId, headSha, scope);
-    const { resultPath } = classificationPaths(dataDir, workspaceId, repoId, prId, headSha, scope);
-    return readClassificationFile(resultPath, headSha);
+    importLegacyClassification(storage, workspaceId, repoId, prId, headSha, scope);
+    const { storageId, id } = classificationKey(workspaceId, repoId, prId, headSha, scope);
+    return normalizeClassificationRecord(collections(storage).records.get(storageId, id), headSha);
 }
 
 /**
- * Write a completed classification atomically, then remove any `.pending` marker.
+ * Write a completed classification, then remove any pending marker.
  * Validates the result before writing — throws if invalid.
  */
 export function writeClassification(
-    dataDir: string,
+    storage: ClassificationStorage,
     workspaceId: string,
     repoId: string,
     prId: string,
@@ -238,8 +305,6 @@ export function writeClassification(
         throw new Error(validation.error);
     }
 
-    const { resultPath, pendingPath, dir } = classificationPaths(dataDir, workspaceId, repoId, prId, headSha, options?.storageScope);
-
     const record: ClassificationRecord = {
         result: { classifications: validation.classifications },
         processId: options?.processId,
@@ -247,17 +312,18 @@ export function writeClassification(
         headSha,
     };
 
-    writeClassificationFile(resultPath, dir, record);
-
-    // Best-effort cleanup of the pending marker.
-    removePendingFile(pendingPath);
-
+    const { storageId, id } = classificationKey(workspaceId, repoId, prId, headSha, options?.storageScope);
+    const { records, pending } = collections(storage);
+    records.transaction(() => {
+        records.put(storageId, id, record);
+        pending.delete(storageId, id);
+    });
     return record;
 }
 
-/** Write the `.pending` marker file. */
+/** Record that a classification task is in flight. */
 export function writePending(
-    dataDir: string,
+    storage: ClassificationStorage,
     workspaceId: string,
     repoId: string,
     prId: string,
@@ -265,47 +331,49 @@ export function writePending(
     processId: string,
     options?: ClassificationPendingOptions,
 ): ClassificationPending {
-    const { pendingPath, dir } = classificationPaths(dataDir, workspaceId, repoId, prId, headSha, options?.storageScope);
     const pending: ClassificationPending = {
         processId,
         startedAt: options?.startedAt ?? new Date().toISOString(),
     };
-    writePendingFile(pendingPath, dir, pending);
+    const { storageId, id } = classificationKey(workspaceId, repoId, prId, headSha, options?.storageScope);
+    collections(storage).pending.put(storageId, id, pending);
     return pending;
 }
 
-/** Read the `.pending` marker if present. */
+/** Read the pending marker if present. */
 export function readPending(
-    dataDir: string,
+    storage: ClassificationStorage,
     workspaceId: string,
     repoId: string,
     prId: string,
     headSha: string,
     scope?: PullRequestStorageScopeInput,
 ): ClassificationPending | undefined {
-    migrateClassification(dataDir, workspaceId, repoId, prId, headSha, scope);
-    const { pendingPath } = classificationPaths(dataDir, workspaceId, repoId, prId, headSha, scope);
-    return readPendingFile(pendingPath);
+    importLegacyClassification(storage, workspaceId, repoId, prId, headSha, scope);
+    const { storageId, id } = classificationKey(workspaceId, repoId, prId, headSha, scope);
+    return collections(storage).pending.get(storageId, id);
 }
 
-/** Best-effort removal of the `.pending` marker. */
+/** Remove the pending marker (and any legacy marker files). */
 export function clearPending(
-    dataDir: string,
+    storage: ClassificationStorage,
     workspaceId: string,
     repoId: string,
     prId: string,
     headSha: string,
     scope?: PullRequestStorageScopeInput,
 ): void {
-    const { pendingPath } = classificationPaths(dataDir, workspaceId, repoId, prId, headSha, scope);
-    removePendingFile(pendingPath);
+    const { storageId, id } = classificationKey(workspaceId, repoId, prId, headSha, scope);
+    const { pending } = collections(storage);
+    pending.delete(storageId, id);
     if (isPullRequestOriginScoped(workspaceId, scope)) {
         for (const legacy of resolvePullRequestLegacyScopes(workspaceId, repoId, scope)) {
-            const legacyPath = classificationPaths(dataDir, legacy.workspaceId, legacy.repoId, prId, headSha);
-            if (legacyPath.pendingPath !== pendingPath) {
-                removePendingFile(legacyPath.pendingPath);
-            }
+            const key = classificationKey(legacy.workspaceId, legacy.repoId, prId, headSha);
+            pending.delete(key.storageId, key.id);
         }
+    }
+    for (const p of legacyPaths(storage.dataDir, workspaceId, repoId, prId, headSha, scope)) {
+        removeFile(p.pendingPath);
     }
 }
 
@@ -545,20 +613,8 @@ function validateCriticalMetadata(raw: unknown, classificationIndex: number): Cr
 // Pruning
 // ============================================================================
 
-/**
- * Remove classification files older than `maxAgeDays` for a single storage
- * scope. Pass `scope` to prune the canonical origin directory rather than the
- * raw `workspaceId` directory. Returns the number of files removed.
- * Best-effort: errors are swallowed.
- */
-export function pruneStaleClassifications(
-    dataDir: string,
-    workspaceId: string,
-    maxAgeDays = 30,
-    scope?: PullRequestStorageScopeInput,
-): number {
-    if (maxAgeDays <= 0) return 0;
-    const storageId = resolvePullRequestStorageId(workspaceId, scope);
+/** Remove legacy classification files older than `maxAgeDays` in one storage directory. */
+function pruneLegacyClassificationFiles(dataDir: string, storageId: string, cutoffMs: number): number {
     const dir = getRepoDataPath(dataDir, storageId, 'classifications');
     let removed = 0;
     let entries: string[] = [];
@@ -567,14 +623,11 @@ export function pruneStaleClassifications(
     } catch {
         return 0;
     }
-
-    const cutoffMs = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
     for (const name of entries) {
         if (!name.endsWith('.json') && !name.endsWith('.pending')) continue;
         const full = path.join(dir, name);
         try {
-            const st = fs.statSync(full);
-            if (st.mtimeMs < cutoffMs) {
+            if (fs.statSync(full).mtimeMs < cutoffMs) {
                 fs.unlinkSync(full);
                 removed++;
             }
@@ -586,20 +639,29 @@ export function pruneStaleClassifications(
 }
 
 /**
- * Prune every workspace directory under `<dataDir>/repos`. Returns total files removed.
+ * Remove classification results and pending markers last written more than
+ * `maxAgeDays` ago, plus stale legacy files under `<dataDir>/repos/<id>/classifications`.
+ * Returns the number of records and files removed. Best-effort: errors are swallowed.
  */
-export function pruneAllStaleClassifications(dataDir: string, maxAgeDays = 30): number {
-    const reposRoot = path.join(dataDir, 'repos');
+export function pruneAllStaleClassifications(storage: ClassificationStorage, maxAgeDays = 30): number {
+    if (maxAgeDays <= 0) return 0;
+    const cutoffMs = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
     let total = 0;
+    try {
+        const { records, pending } = collections(storage);
+        total += records.deleteOlderThan(cutoffMs) + pending.deleteOlderThan(cutoffMs);
+    } catch {
+        /* best-effort */
+    }
     let entries: fs.Dirent[] = [];
     try {
-        entries = fs.readdirSync(reposRoot, { withFileTypes: true });
+        entries = fs.readdirSync(path.join(storage.dataDir, 'repos'), { withFileTypes: true });
     } catch {
-        return 0;
+        return total;
     }
     for (const entry of entries) {
         if (entry.isDirectory()) {
-            total += pruneStaleClassifications(dataDir, entry.name, maxAgeDays);
+            total += pruneLegacyClassificationFiles(storage.dataDir, entry.name, cutoffMs);
         }
     }
     return total;
