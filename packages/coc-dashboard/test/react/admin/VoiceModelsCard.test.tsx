@@ -1,0 +1,84 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import React from 'react';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import {
+    VoiceModelsCard,
+    downloadPercent,
+    formatModelSize,
+    pickAutoSelect,
+    type VoiceModelEntry,
+    type VoiceModelsResponse,
+} from '../../../src/react/admin/VoiceModelsCard';
+
+function model(id: string, extra: Partial<VoiceModelEntry> = {}): VoiceModelEntry {
+    return { id, sizeMB: 100, englishOnly: false, note: '', recommended: false, downloaded: false, ...extra };
+}
+
+function list(selected: string, models: VoiceModelEntry[], extra: Partial<VoiceModelsResponse> = {}): VoiceModelsResponse {
+    return { selected, engine: 'whisper-cpp', binary: '/usr/local/bin/whisper-cli', models, ...extra };
+}
+
+function json(status: number, body: unknown) {
+    return { ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body), headers: new Headers({ 'content-type': 'application/json' }), text: () => Promise.resolve(JSON.stringify(body)) };
+}
+
+describe('VoiceModelsCard helpers', () => {
+    it('formats sizes and download percentages', () => {
+        expect(formatModelSize(142)).toBe('142 MB');
+        expect(formatModelSize(1620)).toBe('1.6 GB');
+        expect(downloadPercent({ receivedBytes: 25, totalBytes: 100 })).toBe(25);
+        expect(downloadPercent({ receivedBytes: 1024 * 1024 }, 4)).toBe(25);
+        expect(downloadPercent({ receivedBytes: 5 })).toBeUndefined();
+    });
+
+    it('auto-selects a newly downloaded model only while the selected one is missing', () => {
+        const requested = new Set(['large-v3-turbo']);
+        expect(pickAutoSelect(list('base.en', [model('base.en'), model('large-v3-turbo', { downloaded: true })]), requested)).toBe('large-v3-turbo');
+        expect(pickAutoSelect(list('base.en', [model('base.en', { downloaded: true }), model('large-v3-turbo', { downloaded: true })]), requested)).toBeUndefined();
+        expect(pickAutoSelect(list('base.en', [model('base.en'), model('large-v3-turbo', { download: { receivedBytes: 1 } })]), requested)).toBeUndefined();
+    });
+});
+
+describe('VoiceModelsCard', () => {
+    const fetchMock = vi.fn();
+    const addToast = vi.fn();
+
+    beforeEach(() => {
+        fetchMock.mockReset();
+        addToast.mockReset();
+        global.fetch = fetchMock as unknown as typeof fetch;
+    });
+    afterEach(() => cleanup());
+
+    it('lists models with download, use and in-use states', async () => {
+        fetchMock.mockResolvedValueOnce(json(200, list('base.en', [
+            model('base.en', { downloaded: true, sizeBytes: 142 * 1024 * 1024 }),
+            model('small', { downloaded: true }),
+            model('large-v3-turbo', { recommended: true }),
+        ])));
+        render(<VoiceModelsCard addToast={addToast} />);
+        expect(await screen.findByTestId('voice-model-in-use-base.en')).toBeDefined();
+        expect(screen.getByTestId('voice-model-use-small')).toBeDefined();
+        expect(screen.getByTestId('voice-model-download-large-v3-turbo')).toBeDefined();
+        expect(screen.getByTestId('voice-models-binary')).toBeDefined();
+        expect(fetchMock).toHaveBeenCalledWith('/api/voice/models');
+    });
+
+    it('starts a download and shows its progress', async () => {
+        fetchMock
+            .mockResolvedValueOnce(json(200, list('base.en', [model('base.en', { downloaded: true }), model('large-v3-turbo')])))
+            .mockResolvedValueOnce(json(202, list('base.en', [model('base.en', { downloaded: true }), model('large-v3-turbo', { download: { receivedBytes: 30, totalBytes: 100 } })])));
+        render(<VoiceModelsCard addToast={addToast} />);
+        fireEvent.click(await screen.findByTestId('voice-model-download-large-v3-turbo'));
+        expect(await screen.findByTestId('voice-model-progress-large-v3-turbo')).toBeDefined();
+        expect(screen.getByText('30%')).toBeDefined();
+        expect(fetchMock).toHaveBeenCalledWith('/api/voice/models/download', expect.objectContaining({ method: 'POST', body: JSON.stringify({ model: 'large-v3-turbo' }) }));
+    });
+
+    it('shows the install hint when whisper.cpp is missing', async () => {
+        fetchMock.mockResolvedValueOnce(json(200, list('base.en', [model('base.en')], { binary: undefined, problem: 'whisper.cpp was not found.' })));
+        render(<VoiceModelsCard addToast={addToast} />);
+        expect(await screen.findByTestId('voice-models-binary-missing')).toBeDefined();
+        expect(screen.getByText('brew install whisper-cpp')).toBeDefined();
+    });
+});

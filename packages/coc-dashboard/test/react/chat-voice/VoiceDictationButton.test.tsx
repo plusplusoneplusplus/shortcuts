@@ -40,7 +40,7 @@ describe('VoiceDictationButton', () => {
 
     it('records, sends a WAV to the local server and hands back the transcript', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ text: ' hello world ' }), { status: 200 }));
+        const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => new Response(JSON.stringify(url.endsWith('/status') ? {} : { text: ' hello world ' }), { status: 200 }));
         vi.stubGlobal('fetch', fetchMock);
         const onTranscript = vi.fn();
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} />);
@@ -55,7 +55,7 @@ describe('VoiceDictationButton', () => {
 
         await waitFor(() => expect(onTranscript).toHaveBeenCalledWith('hello world'));
         expect(stopTrack).toHaveBeenCalled();
-        const [url, init] = fetchMock.mock.calls[0];
+        const [url, init] = fetchMock.mock.calls.find(([u]) => u.endsWith('/transcribe'))!;
         expect(url).toBe('/api/voice/transcribe');
         expect((init as RequestInit).headers).toEqual({ 'Content-Type': 'audio/wav' });
         expect(((init as RequestInit).body as ArrayBuffer).byteLength).toBe(44 + 4000 * 2);
@@ -64,7 +64,9 @@ describe('VoiceDictationButton', () => {
 
     it('shows the server error and does not insert text', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'whisper.cpp was not found.' }), { status: 503 })));
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/status')
+            ? new Response('{}', { status: 200 })
+            : new Response(JSON.stringify({ error: 'whisper.cpp was not found.' }), { status: 503 }))));
         const onTranscript = vi.fn();
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} />);
         const btn = screen.getByTestId('t-voice-btn');
@@ -73,5 +75,23 @@ describe('VoiceDictationButton', () => {
         await act(async () => { fireEvent.click(btn); });
         await waitFor(() => expect(screen.getByTestId('t-voice-error').textContent).toMatch(/whisper\.cpp was not found/));
         expect(onTranscript).not.toHaveBeenCalled();
+    });
+
+    it('shows model download progress while the first clip waits for the model', async () => {
+        applyRuntimeConfigPatch({ voiceDictationEnabled: true });
+        let finish!: (r: Response) => void;
+        vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/status')
+            ? Promise.resolve(new Response(JSON.stringify({ download: { receivedBytes: 42, totalBytes: 100 } }), { status: 200 }))
+            : new Promise<Response>(r => { finish = r; }))));
+        render(<VoiceDictationButton testIdPrefix="t" onTranscript={() => {}} />);
+        const btn = screen.getByTestId('t-voice-btn');
+        await act(async () => { fireEvent.click(btn); });
+        act(() => { processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4000) } }); });
+        await act(async () => { fireEvent.click(btn); });
+        await waitFor(() => expect(screen.getByTestId('t-voice-download').textContent).toBe('42%'));
+        expect(btn.getAttribute('aria-label')).toBe('Downloading speech model 42%…');
+        await act(async () => { finish(new Response(JSON.stringify({ text: 'ok' }), { status: 200 })); });
+        await waitFor(() => expect(btn.getAttribute('data-state')).toBe('idle'));
+        expect(screen.queryByTestId('t-voice-download')).toBeNull();
     });
 });

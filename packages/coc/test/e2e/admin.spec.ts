@@ -74,6 +74,7 @@ test.describe('Admin Panel (008)', () => {
             'Configure',
             'AI Provider',
             'Browser',
+            'Voice',
             'Servers',
         ]);
         expect(byLabel.Knowledge).toEqual(['Skills', 'Dreams']);

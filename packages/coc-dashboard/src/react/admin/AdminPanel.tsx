@@ -63,6 +63,7 @@ const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
     { tab: 'integrations', label: 'Integration features' },
     { tab: 'teams', label: 'Teams features' },
     { tab: 'browser', label: 'Browser features' },
+    { tab: 'voice', label: 'Voice settings' },
 ];
 import { ChatStyleSettingsCard } from './ChatStyleSettingsCard';
 import { useAdminConfigForm } from './useAdminConfigForm';
@@ -73,6 +74,7 @@ import { useDreamsAdminConfig } from './useDreamsAdminConfig';
 import { useServerRuntime } from './useServerRuntime';
 import { useAdminSaveShortcut, type AdminSaveShortcutTarget } from './useAdminSaveShortcut';
 import { DataOperationsPanel } from './DataOperationsPanel';
+import { VoiceModelsCard } from './VoiceModelsCard';
 import { ServerRuntimePanel } from './ServerRuntimePanel';
 
 // Re-exported so existing consumers (e.g. AdminPanel.nav.test) keep importing
@@ -286,7 +288,7 @@ export function AdminPanel() {
     const dreamsTarget: AdminSaveShortcutTarget = { dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, onSave: dreams.handleSaveDreams };
     const saveShortcutTargets: AdminSaveShortcutTarget[] | null = searching
         // Search results span every section, so Ctrl/Cmd+S saves them all.
-        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('teams'), dreamsTarget]
+        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('voice'), featureTarget('teams'), dreamsTarget]
         : activeTab === 'settings' && !isToolEmbedded && settingsSubTab !== 'advanced'
             ? settingsSaveTargets[settingsSubTab]
             : activeTab === 'server' && !isToolEmbedded
@@ -298,6 +300,8 @@ export function AdminPanel() {
                     ? [featureTarget('teams')]
                     : activeTab === 'browser' && !isToolEmbedded
                         ? [featureTarget('browser')]
+                        : activeTab === 'voice' && !isToolEmbedded
+                            ? [featureTarget('voice')]
                         : activeToolItem?.tab === 'dreams-admin'
                             ? [dreamsTarget]
                             : null;
@@ -444,6 +448,11 @@ export function AdminPanel() {
         'browser',
         'Browser features',
         'AI browser control and in-app page behavior. Saved to this server\'s config, separately from the desktop preferences.',
+    );
+    const renderVoiceFeatures = () => renderTabFeatures(
+        'voice',
+        'Voice dictation',
+        'Turn on the mic button and pick the transcription engine.',
     );
     const renderTeamsFeatures = () => renderTabFeatures(
         'teams',
@@ -868,6 +877,9 @@ export function AdminPanel() {
                                         <DesktopBrowserPreferences />
                                         {renderBrowserFeatures()}
                                     </AdminSearchSection>
+                                    <AdminSearchSection label={getAdminTabLabel('voice', isContainerMode())} data-testid="admin-settings-search-section-voice">
+                                        {renderVoiceFeatures()}
+                                    </AdminSearchSection>
                                     <AdminSearchSection label={getAdminTabLabel('messaging', isContainerMode())} data-testid="admin-settings-search-section-teams">
                                         {renderTeamsFeatures()}
                                     </AdminSearchSection>
@@ -968,6 +980,15 @@ export function AdminPanel() {
                                     {/* Hidden until the admin config loads so edits are never overwritten by hydration. */}
                                     {!configLoading && !configError && renderBrowserFeatures()}
                                     <BrowserApprovedSites />
+                                </>
+                            )}
+
+                            {/* ── Voice ── enable toggle + engine, then the
+                                one-click model downloads and picker. */}
+                            {activeTab === 'voice' && (
+                                <>
+                                    {!configLoading && !configError && renderVoiceFeatures()}
+                                    <VoiceModelsCard addToast={addToast} />
                                 </>
                             )}
 
