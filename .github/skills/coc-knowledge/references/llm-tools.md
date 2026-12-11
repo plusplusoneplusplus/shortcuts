@@ -634,7 +634,7 @@ terminal result returns as an ordinary delegated review; tracked posts still rej
 ### Canvas tools
 
 `write_artifact`, `save_artifact_file`, `read_artifact` and `read_canvas` use
-`canvas.enabled` independently of extensions. Artifacts are file-like records (see
+the Admin "Artifacts" setting (`canvas.enabled`, key name kept for existing configs) independently of extensions. Artifacts are file-like records (see
 [REST API](rest-api.md#canvases-and-artifacts)). `write_artifact` writes text: `kind`
 is `markdown` (default), `code` (+ `language`), `svg` (stored as code with language
 `svg`), `excalidraw` or `html`, with revision-checked updates, comments and version
