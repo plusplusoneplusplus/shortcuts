@@ -227,11 +227,21 @@ messages match by stored content), returning `{ response, aborted?, completionEv
 `responseSchema` is not enforced. Only the first of parallel tool starts is listed in
 `toolRequests`.
 
+`session-rpc.ts` (`SESSION_RPC_METHODS`) answers the read-only `session.*` methods public
+extensions call, from the conversation record and the registry: `model.getCurrent`/`list`
+(the conversation's model only), `metadata.snapshot`/`isProcessing`, `usage.getMetrics`
+(cumulative tokens; costs 0), `canvas.list`/`listOpen` (running runtimes of the owner only:
+listing never starts an extension), `extensions.list` (installed and generated, `running` or
+`dormant`), `mcp.listConfigured`, `mode.get` (`plan`, `autopilot`/`sentinel` → `autopilot`,
+otherwise `interactive`), `name.get`, `workspaces.getWorkspace`, and empty `skills.list`,
+`agent.list`, `agent.getCurrent` and `plan.read`. Results validate against the SDK's
+`api.schema.json`.
+
 `test/server/canvas-extensions/copilot-conformance.test.ts` compares CoC with a recording
 of the conformance probe (`test/fixtures/canvas-extensions/conformance-probe/`) under the
 pinned Copilot CLI (`copilot-cli-conformance.json`, re-recorded with
-`COC_CANVAS_COPILOT_RUNTIME=1 COC_COPILOT_CONFORMANCE_RECORD=1`), validates emitted events
-against the SDK's `session-events.schema.json`, and keeps an explicit, shrinking
+`COC_CANVAS_COPILOT_RUNTIME=1 COC_COPILOT_CONFORMANCE_RECORD=1`), runs CoC's side through the
+production registry, validates events and RPC results against the SDK schemas, and keeps an explicit, shrinking
 `EXPECTED_GAPS` list.
 
 ### Extension tools

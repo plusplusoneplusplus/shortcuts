@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { AIProcessStatus, ConversationTurn, ProcessOutputEvent } from '@plusplusoneplusplus/forge';
+import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 
 /** One `session.event` payload, in the Copilot SDK's SessionEvent envelope. */
 export interface CopilotSessionEvent {
@@ -15,6 +16,14 @@ export interface ConversationSnapshot {
     status?: AIProcessStatus;
     model?: string;
     turns: readonly ConversationTurn[];
+    /** CoC chat mode (`ask`, `plan`, `autopilot`, ...). */
+    mode?: string;
+    title?: string;
+    /** The title was set by the user rather than generated. */
+    userNamed?: boolean;
+    startTime?: Date | string;
+    modifiedTime?: Date | string;
+    usage?: TokenUsage;
 }
 
 export interface SessionEventSource {

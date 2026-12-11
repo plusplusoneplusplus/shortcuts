@@ -18,6 +18,7 @@ import type { CanvasToolMetadataResult } from './tool-metadata';
 import type { CanvasToolRequest, CanvasToolResult } from './tools';
 import { sessionWorkspacePath } from './session-workspace';
 import { SessionEventBridge, type SessionEventSource } from './session-events';
+import { SESSION_RPC_METHODS, type RpcCanvas, type RpcExtension, type RpcOpenCanvas, type SessionRpcContext } from './session-rpc';
 
 const bundledRequire = createRequire(__filename);
 const loggedUnknownMethods = new Set<string>();
@@ -33,6 +34,10 @@ export interface CanvasExtensionHostOptions {
     send: (prompt: string) => Promise<CanvasExtensionDelivery>;
     /** The owning conversation's live output, forwarded to the extension as session events. */
     events?: SessionEventSource;
+    /** Canvases and open instances of the owning conversation's running extension runtimes. */
+    listCanvases?: () => Promise<{ canvases: RpcCanvas[]; openCanvases: RpcOpenCanvas[] }>;
+    /** Extensions discovered for the owning conversation, with their runtime status. */
+    listExtensions?: () => Promise<RpcExtension[]>;
     ephemeralQuery: (question: string) => Promise<{ answer: string }>;
     runScript?: (request: OwnerToolScriptRequest, tools: readonly string[], signal: AbortSignal) => Promise<OwnerToolScriptOutcome>;
     /** Bound by the registry to the owning workspace's MCP configuration. */
@@ -75,6 +80,7 @@ export class CanvasExtensionHost {
     private readonly scripts = new Map<string, AbortController>();
     private stopPromise?: Promise<void>;
     private readonly events?: SessionEventBridge;
+    private workspacePath?: string;
     private rejectReady!: (error: Error) => void;
     private resolveReady!: (declarations: CanvasDeclaration[]) => void;
     private readonly ready = new Promise<CanvasDeclaration[]>((resolve, reject) => {
@@ -202,7 +208,7 @@ export class CanvasExtensionHost {
         }
         if (method.startsWith('coc.toolScripts.v1.')) return this.handleToolScript(method, raw);
         const supported = ['session.resume', 'session.log', 'session.send', 'session.ui.ephemeralQuery', 'session.mcp.list',
-            ...(this.events ? ['session.sendAndWait'] : []),
+            ...(this.events ? ['session.sendAndWait', ...Object.keys(SESSION_RPC_METHODS)] : []),
             'session.tools.getCurrentMetadata', 'session.tools.initializeAndValidate', 'session.tools.execute'];
         if (!supported.includes(method)) {
             const key = `${this.options.extension.extensionKey}\0${method}`;
@@ -231,12 +237,14 @@ export class CanvasExtensionHost {
                 await fs.mkdir(workspacePath, { recursive: true });
                 await fs.access(workspacePath, fsConstants.W_OK);
                 this.resolveReady(canvases);
+                this.workspacePath = workspacePath;
                 return { sessionId: this.options.processId, capabilities: {}, workspacePath };
             } catch (error) {
                 this.rejectReady(error instanceof Error ? error : new Error(String(error)));
                 throw error;
             }
         }
+        if (this.events && Object.prototype.hasOwnProperty.call(SESSION_RPC_METHODS, method)) return SESSION_RPC_METHODS[method](this.rpcContext());
         if (method === 'session.mcp.list') {
             if (!this.options.listMcpServers) throw new Error('Canvas extension MCP server list is unavailable');
             return this.options.listMcpServers();
@@ -273,6 +281,19 @@ export class CanvasExtensionHost {
             return this.events!.waitForReply(delivery, signal);
         }
         return this.options.ephemeralQuery(params.question as string);
+    }
+
+    private rpcContext(): SessionRpcContext {
+        const { options } = this;
+        return {
+            sessionId: options.processId,
+            workingDirectory: options.extension.cwd,
+            workspacePath: () => this.workspacePath,
+            read: () => options.events!.read(),
+            ...(options.listCanvases ? { listCanvases: options.listCanvases } : {}),
+            ...(options.listExtensions ? { listExtensions: options.listExtensions } : {}),
+            ...(options.listMcpServers ? { listMcpServers: options.listMcpServers } : {}),
+        };
     }
 
     private async toolRequest<T>(callback: (signal: AbortSignal) => Promise<T>, timeoutMs = 30_000): Promise<T> {
