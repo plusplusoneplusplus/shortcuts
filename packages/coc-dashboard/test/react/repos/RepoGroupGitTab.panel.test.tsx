@@ -170,11 +170,12 @@ describe('repo group desktop Git panel', () => {
         openFlyout();
         fireEvent.click(screen.getByTestId('unified-panel-git-switch-member-repo-b'));
         expect(screen.queryByTestId('unified-panel-tab-menu')).toBeNull();
-        expect(gitPage()?.browserUrl).toBe('coc://git/member/repo-b');
+        // The switch lands on the new member's Branch changes, never an empty detail.
+        expect(gitPage()?.browserUrl).toBe('coc://git/member/repo-b/branch-range');
         expect(dispatch).toHaveBeenCalledWith({ type: 'SET_REPO_GROUP_GIT_MEMBER', groupId: group, memberId: 'repo-b' });
         expect(screen.getByTestId('member-git').getAttribute('data-member')).toBe('repo-b');
         expect(lastGitProps?.workspaceId).toBe('repo-b');
-        expect(lastGitProps?.restoreView).toBeUndefined();
+        expect(lastGitProps?.restoreView).toEqual({ type: 'branch-range' });
         // The toolbar picker handed to the hosted panel names the new member.
         expect((lastGitProps?.repositorySelector as ReactElement<{ selectedId?: string }>).props.selectedId).toBe('repo-b');
     });

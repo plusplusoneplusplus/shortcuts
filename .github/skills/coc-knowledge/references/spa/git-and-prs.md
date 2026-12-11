@@ -57,7 +57,10 @@ shown member as a checked `menuitemradio`, and stale members disabled with
 their reason. `gitTabSwitchSource` (`UnifiedPanelGitSwitchSubmenu.tsx`) applies
 the same `repos/repoGroupGitMemberSelection.ts` rules as the toolbar picker: a
 pick of another healthy member updates `repoGroupGitMemberState` and rewrites
-the page's address to `coc://git/member/<id>` in place (`setGitPageMember`).
+the page's address to `coc://git/member/<id>/branch-range` in place
+(`setGitPageMember` with a view), so the page lands on Branch changes and its
+commit switcher rather than an empty "select a commit" detail. The toolbar
+picker and member canonicalization pass no view (plain history).
 
 Group previews read member repositories, never a group range; their
 compact cards skip history reads and empty subsections only when a successful,

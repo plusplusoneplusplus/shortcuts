@@ -46,14 +46,20 @@ export function useGitPageTabAddress(
 }
 
 /**
- * Point the workspace's open `coc://git` page at `memberId`'s plain history,
- * in place: no tab is created, focused or revealed. A no-op with no Git page
- * open, where the host's remembered member already decides what to show.
+ * Point the workspace's open `coc://git` page at `memberId` — its plain
+ * history, or `view` when given — in place: no tab is created, focused or
+ * revealed. A no-op with no Git page open, where the host's remembered member
+ * already decides what to show.
  */
-export function setGitPageMember(scopeWorkspaceId: string, ownerRoutingRef: string | null | undefined, memberId: string): void {
+export function setGitPageMember(
+    scopeWorkspaceId: string,
+    ownerRoutingRef: string | null | undefined,
+    memberId: string,
+    view?: PersistedGitView,
+): void {
     const id = gitPageTabId(scopeWorkspaceId, ownerRoutingRef);
     updateUnifiedPanelState(scopeWorkspaceId, prev => updateBrowserTab(prev, id, {
-        url: formatCocAddress({ kind: 'git', gitMemberId: memberId }),
+        url: formatCocAddress({ kind: 'git', gitMemberId: memberId, ...(view ? { view } : {}) }),
     }));
 }
 
