@@ -116,7 +116,7 @@ export async function executeWorkItemCommand(
         if (!sourceRepoRoot) {
             throw badRequest('Workspace root is not available for worktree execution');
         }
-        worktreeService = new GitWorktreeService({ dataDir });
+        worktreeService = new GitWorktreeService({ dataDir, db: ctx.processStore.getDatabase() });
     }
 
     const result = await executeWorkItem(input.workItemId, ctx.workItemStore, enqueue, {

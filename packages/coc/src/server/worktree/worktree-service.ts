@@ -22,6 +22,7 @@ import * as fs from 'fs';
 import * as crypto from 'crypto';
 import { execGitAsync } from '@plusplusoneplusplus/forge';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { WorktreeMetadataStore } from './worktree-metadata-store';
 
 export type { WorktreeMetadata };
@@ -32,6 +33,8 @@ export type GitRunner = (args: string[], repoRoot: string) => Promise<string>;
 export interface GitWorktreeServiceOptions {
     /** CoC data root (e.g. `~/.coc`). */
     dataDir: string;
+    /** The process store's database, which holds the worktree records. */
+    db: NativeDatabase;
     /** Injectable Git runner (defaults to forge `execGitAsync`); for testing. */
     git?: GitRunner;
     /** Injectable clock (ISO string); for deterministic tests. */
@@ -103,7 +106,7 @@ export class GitWorktreeService {
     private readonly now: () => string;
 
     constructor(private readonly options: GitWorktreeServiceOptions) {
-        this.store = new WorktreeMetadataStore({ dataDir: options.dataDir });
+        this.store = new WorktreeMetadataStore({ dataDir: options.dataDir, db: options.db });
         this.git = options.git ?? ((args, repoRoot) => execGitAsync(args, repoRoot));
         this.now = options.now ?? (() => new Date().toISOString());
     }

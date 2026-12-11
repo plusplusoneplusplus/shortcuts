@@ -9,6 +9,7 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
 import { registerWorkItemExecutionRoutes } from '../../../src/server/routes/work-item-execution-routes';
 import { createWorkItemStorageScopeResolver, FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { createTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
 let store: FileWorkItemStore;
@@ -19,7 +20,9 @@ const mockProcessStore = {
     getProcess: vi.fn(),
     getWorkspaces: vi.fn(),
     updateWorkspace: vi.fn(),
+    getDatabase: () => (testDb ??= createTestDatabase()),
 } as any;
+let testDb: ReturnType<typeof createTestDatabase> | undefined;
 let workspaces: any[] = [];
 
 /** Fake git/gh runner for the shared create-PR service's commits-mode happy path. */

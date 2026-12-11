@@ -151,7 +151,7 @@ Disabled-by-default `features.gitWorktreeExecution`. The target server creates i
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/workspaces/:workspaceId/worktrees` | Newest-first run worktree records; empty when flag off or data dir unavailable |
+| GET | `/api/workspaces/:workspaceId/worktrees` | Newest-first run worktree records (SQLite `documents` collection `git-worktrees`); empty when flag off or data dir unavailable |
 | POST | `/api/workspaces/:workspaceId/worktrees/:id/cleanup` | Idempotent non-force removal; retain branch. Flag off → `400`, unknown → `404`, active run/dirty Git refusal → `409`, record retained |
 
 ## Processes
