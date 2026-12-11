@@ -7,12 +7,16 @@ import { isFeatureEnabled } from '../../utils/config';
 export function BrowserHumanTakeoverStrip({ routingRef, viewId }: { routingRef: string; viewId: string }) {
     const state = useSyncExternalStore(subscribeBrowserTakeover,
         useCallback(() => getBrowserTakeover(routingRef, viewId), [routingRef, viewId]), () => null);
-    const control = desktopBrowserBridge()?.control;
+    const bridge = desktopBrowserBridge();
+    const control = bridge?.control;
+    // No bridge means a regular browser (e.g. a remote server's dashboard opened from Servers), not an old desktop.
+    const unavailable = bridge ? 'Human takeover is unavailable in this desktop version. Update CoC Desktop.'
+        : 'Human takeover works only in the CoC desktop app.';
     const [draft, setDraft] = useState<{ owner: string; text: string } | null>(null);
     const [error, setError] = useState<string | null>(null);
     if (!state) {
         return isFeatureEnabled('browserHumanTakeoverEnabled') && !control?.humanTakeoverSupported
-            ? <div className="w-full text-xs" role="status">Human takeover is unavailable in this desktop version.</div> : null;
+            ? <div className="w-full text-xs" role="status">{unavailable}</div> : null;
     }
     if (state.status === 'terminated') return <div className="w-full text-xs" role="status">Browser continuation stopped.</div>;
     const owner = JSON.stringify([state.routingRef, state.workspaceId, state.processId, state.turnId, viewId]);
@@ -23,7 +27,7 @@ export function BrowserHumanTakeoverStrip({ routingRef, viewId }: { routingRef: 
     const act = async (action: 'take' | 'return' | 'stop') => {
         setError(null);
         try {
-            if (!control?.takeover) throw new Error('Human takeover is unavailable in this desktop version.');
+            if (!control?.takeover) throw new Error(unavailable);
             await control.takeover(state, action, action === 'return' ? note : undefined);
             if (action === 'return' || action === 'stop') setDraft(current => current?.owner === owner ? null : current);
         } catch { setError('Could not change browser control. Retry or Stop.'); }
