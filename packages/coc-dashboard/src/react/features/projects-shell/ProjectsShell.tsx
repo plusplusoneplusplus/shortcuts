@@ -1,11 +1,14 @@
 /**
- * ProjectsShell — the "New look: Projects" dashboard shell (`features.projectsShell`).
+ * ProjectsShell — the "New look: Projects" dashboard shell (`features.projectsShell`),
+ * laid out like the Claude app.
  *
- * Replaces the classic top bar and router with a projects sidebar and one main
- * pane. A project is a registered repo or folder, a multi-repo project (a repo
- * group), or an empty project; each lists its threads, every thread being a
- * Copilot or Claude session. Routes reuse the classic `#repos/...` hashes, so
- * deep links and the composer's post-send navigation work in both looks.
+ * Replaces the classic top bar and router with a sidebar (New chat, Search,
+ * Projects, Inbox, the projects, Recents, a collapsed Repos section) and a main
+ * area with a Threads/Context panel. Chats are global by default: they live in
+ * CoC's built-in Global workspace. A project is a repo group (possibly empty)
+ * whose chats get its repos as context. Routes reuse the classic `#repos/...`
+ * hashes, so deep links and the composer's post-send navigation work in both
+ * looks.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -17,21 +20,23 @@ import { applyRuntimeConfigPatch } from '../../utils/config';
 import { useQuickSwitcherEnabled } from '../../hooks/feature-flags/useQuickSwitcherEnabled';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { ProjectSidebar } from './ProjectSidebar';
-import { ProjectHome } from './ProjectHome';
 import { NewProjectDialog } from './ProjectDialogs';
-import { NewThreadView, ThreadView } from './ThreadView';
+import { ProjectView, type ChatScope } from './ProjectView';
+import { ProjectsListView } from './ProjectsListView';
 import { InboxView, useInbox } from './InboxView';
 import { useProjectChats } from './useProjectChats';
 import {
+    GLOBAL_WORKSPACE_ID,
+    NEW_GLOBAL_CHAT_HASH,
     buildProjectSections,
     findProject,
+    isGlobalSelection,
     newChatHash,
     parseShellRoute,
     projectHash,
+    splitProjects,
     type ShellRoute,
 } from './projectsModel';
-
-export const LAST_PROJECT_KEY = 'coc-projects-shell-last-project';
 
 function useShellRoute(): ShellRoute {
     const [hash, setHash] = useState(() => window.location.hash);
@@ -41,10 +46,6 @@ function useShellRoute(): ShellRoute {
         return () => window.removeEventListener('hashchange', onChange);
     }, []);
     return useMemo(() => parseShellRoute(hash), [hash]);
-}
-
-function readLastProject(): string | null {
-    try { return window.localStorage.getItem(LAST_PROJECT_KEY); } catch { return null; }
 }
 
 /** Turn the new look off for this server and switch the page back at once. */
@@ -72,18 +73,19 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         [repos, remoteGroupWorkspaces],
     );
     const sections = useMemo(() => buildProjectSections(state.workspaces, remoteWorkspaces), [state.workspaces, remoteWorkspaces]);
+    const { projectSections, repos: singleRepos } = useMemo(() => splitProjects(sections), [sections]);
+    const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name })), [projectSections]);
     const allProjects = useMemo(() => sections.flatMap(s => s.projects), [sections]);
 
     const routeSelection = route.kind === 'project' || route.kind === 'chat' || route.kind === 'new-chat' ? route.selectionId : null;
-    const project = findProject(sections, routeSelection)
-        ?? (route.kind === 'home' ? findProject(sections, readLastProject()) ?? allProjects[0] ?? null : null);
+    // Home is a new global chat, like the Claude app's New.
+    const global = route.kind === 'home' || isGlobalSelection(routeSelection);
+    const project = global ? null : findProject(sections, routeSelection);
+    const scope: ChatScope | null = global ? { kind: 'global' } : project ? { kind: 'project', project } : null;
 
-    useEffect(() => {
-        if (!project) return;
-        try { window.localStorage.setItem(LAST_PROJECT_KEY, project.selectionId); } catch { /* private mode */ }
-    }, [project]);
-
-    const { chats } = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null);
+    const recentsState = useProjectChats(GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_ID);
+    const projectState = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null);
+    const chats = global ? recentsState.chats : projectState.chats;
     const inbox = useInbox();
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
 
@@ -103,27 +105,26 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     let main: JSX.Element;
     if (route.kind === 'inbox') {
         main = <InboxView items={inbox} projects={allProjects} />;
-    } else if (!project) {
+    } else if (route.kind === 'projects') {
+        main = <ProjectsListView projectSections={projectSections} onNewProject={() => setNewProjectOpen(true)} />;
+    } else if (!scope) {
         main = (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-[#616161]" data-testid="projects-empty">
-                <div>{routeSelection ? 'This project is not available.' : 'No projects yet.'}</div>
-                <button type="button" onClick={() => setNewProjectOpen(true)} className="rounded-lg bg-[#0078d4] px-3 py-1.5 font-semibold text-white">Create a project</button>
+                <div>This project is not available.</div>
+                <a href={NEW_GLOBAL_CHAT_HASH} className="rounded-lg bg-[#0078d4] px-3 py-1.5 font-semibold text-white no-underline">Start a new chat</a>
             </div>
         );
-    } else if (route.kind === 'chat') {
-        main = <ThreadView project={project} chats={chats} taskId={route.taskId} />;
-    } else if (route.kind === 'new-chat') {
-        main = <NewThreadView project={project} />;
     } else {
-        main = <ProjectHome project={project} chats={chats} />;
+        main = <ProjectView scope={scope} chats={chats} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices} />;
     }
 
     const sidebar = (
         <ProjectSidebar
-            sections={sections}
+            projectSections={projectSections}
+            repos={singleRepos}
+            recents={recentsState.chats}
             route={route}
-            activeProject={route.kind === 'inbox' ? null : project}
-            chats={chats}
+            activeSelectionId={project?.selectionId ?? null}
             inboxCount={inboxCount}
             onNewProject={() => setNewProjectOpen(true)}
             onOpenSearch={quickSwitcher ? openSearch : undefined}
@@ -132,7 +133,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             className={isMobile ? 'w-[min(320px,85vw)] shadow-xl' : undefined}
         />
     );
-    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : project?.name ?? 'CoC';
+    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : project?.name ?? 'CoC';
 
     return (
         <div className="flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]" data-testid="projects-shell">
@@ -154,8 +155,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                             {inboxCount > 0 && <span className="sr-only">{inboxCount} in inbox</span>}
                         </button>
                         <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{mobileTitle}</span>
-                        {project && route.kind !== 'inbox' && (
-                            <a href={newChatHash(project.selectionId)} data-testid="projects-mobile-new-thread"
+                        {(
+                            <a href={project ? newChatHash(project.selectionId) : NEW_GLOBAL_CHAT_HASH} data-testid="projects-mobile-new-thread"
                                 className="flex h-9 flex-none items-center rounded-lg px-3 text-[13px] font-semibold text-[#0078d4] no-underline hover:bg-[#e8e8e8] dark:text-[#3794ff] dark:hover:bg-[#2a2d2e]">
                                 + New
                             </a>

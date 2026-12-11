@@ -1,0 +1,408 @@
+/**
+ * ProjectView — the Projects shell's main area, laid out like the Claude app:
+ * the conversation in the middle and a side panel on the right with two tabs.
+ *
+ *   - Threads: the project's chats (or, for a global chat, the sessions it
+ *     started). A thread opens inside the panel, so the main chat stays put.
+ *   - Context: what the chats work on: the project's repos and folders, with
+ *     Attach/Detach for local projects.
+ *
+ * With no chat selected, a project shows its landing page: name, a composer to
+ * start a chat in it, and its recent chats. A new chat in no project is a
+ * global chat; the project chip above the composer moves the draft into a
+ * project before the first send.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import { ChatDetail } from '../chat/ChatDetail';
+import { NewChatArea } from '../chat/NewChatArea';
+import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { getRepoGroup, type RepoGroupMember } from '../../repos/repoGroupService';
+import { cn } from '../../ui';
+import { AttachDialog } from './ProjectDialogs';
+import { ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
+import { detachFromProject } from './projectActions';
+import {
+    GLOBAL_WORKSPACE_ID,
+    chatHash,
+    findChatForTask,
+    newChatHash,
+    projectHash,
+    type ShellChat,
+    type ShellProject,
+} from './projectsModel';
+
+export const SIDE_PANEL_OPEN_KEY = 'coc-projects-shell-panel-open';
+
+/** Where a view's chats live: a project or repo, or no project (the Global workspace). */
+export type ChatScope = { kind: 'project'; project: ShellProject } | { kind: 'global' };
+
+function scopeSelection(scope: ChatScope): string {
+    return scope.kind === 'project' ? scope.project.selectionId : GLOBAL_WORKSPACE_ID;
+}
+
+function scopeWorkspace(scope: ChatScope): string {
+    return scope.kind === 'project' ? scope.project.workspaceId : GLOBAL_WORKSPACE_ID;
+}
+
+export function timeAgo(iso: string | undefined, now = Date.now()): string {
+    const t = Date.parse(iso ?? '');
+    if (!Number.isFinite(t)) return '';
+    const minutes = Math.max(0, Math.round((now - t) / 60000));
+    if (minutes < 1) return 'now';
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.round(minutes / 60);
+    return hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`;
+}
+
+function useGroupMembers(project: ShellProject | null) {
+    const [members, setMembers] = useState<RepoGroupMember[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [tick, setTick] = useState(0);
+    const groupId = project?.kind === 'group' ? project.workspaceId : null;
+    const baseUrl = project?.baseUrl;
+    useEffect(() => {
+        setMembers(null);
+        if (!groupId) return;
+        let live = true;
+        getRepoGroup(groupId, baseUrl)
+            .then(details => { if (live) { setMembers(details.members); setError(null); } })
+            .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load attached repos.')); });
+        return () => { live = false; };
+    }, [groupId, baseUrl, tick]);
+    return { members, error, reload: useCallback(() => setTick(t => t + 1), []) };
+}
+
+// ── Side panel ───────────────────────────────────────────────────────────────
+
+function ContextTab({ scope }: { scope: ChatScope }) {
+    const project = scope.kind === 'project' ? scope.project : null;
+    const { members, error, reload } = useGroupMembers(project);
+    const [attachOpen, setAttachOpen] = useState(false);
+    const [actionError, setActionError] = useState<string | null>(null);
+
+    if (!project) {
+        return (
+            <div className="flex flex-col gap-2 p-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-context-global">
+                <div className="font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">No project</div>
+                <p className="m-0">This chat belongs to no project, so it has no repos attached. It runs in CoC's own folder.</p>
+                <p className="m-0">To work on repos, start the chat from a project, or pick one with the project chip before sending.</p>
+            </div>
+        );
+    }
+
+    const canEdit = !project.baseUrl;
+    const detach = async (workspaceId: string) => {
+        setActionError(null);
+        try {
+            await detachFromProject(project.workspaceId, workspaceId, project.baseUrl);
+            reload();
+        } catch (err) {
+            setActionError(getSpaCocClientErrorMessage(err, 'Could not detach.'));
+        }
+    };
+
+    return (
+        <div className="flex flex-col gap-2 p-3" data-testid="projects-context">
+            <div className="flex items-center justify-between">
+                <div className="text-[12.5px] font-semibold">Repos and folders</div>
+                {canEdit && (
+                    <button type="button" onClick={() => setAttachOpen(true)} data-testid="projects-attach-open"
+                        className="rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] dark:border-[#3c3c3c]">
+                        + Attach
+                    </button>
+                )}
+            </div>
+            <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">Every chat in this project gets these as context.</p>
+            {project.kind === 'repo' && (
+                <div className="flex flex-col rounded-lg bg-[#f3f3f3] px-3 py-2 text-[12.5px] dark:bg-[#252526]">
+                    <span className="font-medium">{project.name}</span>
+                    {project.rootPath && <span className="truncate text-[11.5px] text-[#616161]">{project.rootPath}</span>}
+                </div>
+            )}
+            {project.kind === 'group' && members === null && !error && <div className="text-[12px] text-[#616161]">Loading…</div>}
+            {project.kind === 'group' && members?.length === 0 && (
+                <div className="rounded-lg border border-dashed border-[#d4d4d4] px-3 py-3 text-[12px] text-[#616161] dark:border-[#3c3c3c]">
+                    Nothing attached yet. Chats here run in the project's own folder until you attach repos or folders.
+                </div>
+            )}
+            {members?.map(member => (
+                <div key={member.workspaceId} data-testid="projects-member" className="flex items-center gap-2 rounded-lg bg-[#f3f3f3] px-3 py-2 text-[12.5px] dark:bg-[#252526]">
+                    <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-medium">{member.name ?? member.workspaceId}{member.stale && <span className="ml-1 text-[#c2410c]">(missing)</span>}</span>
+                        {member.rootPath && <span className="truncate text-[11px] text-[#616161]">{member.rootPath}</span>}
+                    </span>
+                    {canEdit && (
+                        <button type="button" onClick={() => detach(member.workspaceId)} data-testid="projects-detach"
+                            className="text-[11.5px] text-[#616161] hover:text-[#dc2626]">Detach</button>
+                    )}
+                </div>
+            ))}
+            {(error || actionError) && <div role="alert" className="text-[12px] text-[#dc2626]">{error ?? actionError}</div>}
+            {canEdit && (
+                <AttachDialog
+                    open={attachOpen}
+                    project={project}
+                    members={members?.map(m => m.workspaceId) ?? []}
+                    onClose={() => setAttachOpen(false)}
+                    onAttached={selectionId => {
+                        setAttachOpen(false);
+                        if (selectionId === project.selectionId) reload();
+                        else window.location.hash = projectHash(selectionId);
+                    }}
+                />
+            )}
+        </div>
+    );
+}
+
+export interface ThreadItem {
+    id: string;
+    title: string;
+    /** Second line: the opening prompt, or which chat started this thread. */
+    subtitle: string;
+    state: ShellChat['state'];
+    activityAt?: string;
+}
+
+function subtitleFor(summary: ShellChat['summary'], title: string, parentTitle?: string): string {
+    if (parentTitle) return `Started by ${parentTitle}`;
+    const preview = (summary.promptPreview ?? '').trim();
+    return preview && preview !== title ? preview : '';
+}
+
+/** The panel's thread list: every chat in a project and the threads they started, or one global chat's started threads. */
+export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, taskId: string | null): ThreadItem[] {
+    const source = scope.kind === 'global'
+        ? (() => { const root = findChatForTask(chats, taskId)?.chat; return root ? [root] : []; })()
+        : chats;
+    const items: ThreadItem[] = [];
+    for (const chat of source) {
+        if (scope.kind === 'project') {
+            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary, chat.title), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime });
+        }
+        for (const t of chat.threads) {
+            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary, t.title, chat.title), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime });
+        }
+    }
+    return items;
+}
+
+export const THREAD_GROUPS: Array<{ label: string; states: ShellChat['state'][] }> = [
+    { label: 'Needs you', states: ['needs-you'] },
+    { label: 'Working', states: ['working', 'queued'] },
+    { label: 'Failed', states: ['failed'] },
+    { label: 'Done', states: ['done', 'cancelled'] },
+];
+
+/** Filter by a search query (title or subtitle) and group by state, newest first in each group. Empty groups are dropped. */
+export function groupThreads(items: readonly ThreadItem[], query: string): Array<{ label: string; items: ThreadItem[] }> {
+    const q = query.trim().toLowerCase();
+    const matched = q ? items.filter(i => i.title.toLowerCase().includes(q) || i.subtitle.toLowerCase().includes(q)) : items;
+    const time = (i: ThreadItem) => { const t = Date.parse(i.activityAt ?? ''); return Number.isFinite(t) ? t : 0; };
+    return THREAD_GROUPS
+        .map(g => ({ label: g.label, items: matched.filter(i => g.states.includes(i.state)).sort((a, b) => time(b) - time(a)) }))
+        .filter(g => g.items.length > 0);
+}
+
+function ThreadGroups({ items, taskId, onOpen }: { items: ThreadItem[]; taskId: string | null; onOpen: (id: string) => void }) {
+    const [query, setQuery] = useState('');
+    const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+    const groups = groupThreads(items, query);
+    const toggle = (label: string) => setCollapsed(prev => {
+        const next = new Set(prev);
+        if (next.has(label)) next.delete(label); else next.add(label);
+        return next;
+    });
+    return (
+        <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex-none p-2">
+                <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search threads" aria-label="Search threads"
+                    data-testid="projects-panel-search"
+                    className="w-full rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="projects-panel-threads">
+                {groups.length === 0 && (
+                    <div className="px-2 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{query ? 'No threads match.' : 'No threads yet.'}</div>
+                )}
+                {groups.map(group => (
+                    <div key={group.label} data-testid="projects-panel-group">
+                        <button type="button" onClick={() => toggle(group.label)} aria-expanded={!collapsed.has(group.label)}
+                            className="flex w-full items-center gap-1 px-2 pb-1 pt-2.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
+                            <span>{group.label} · {group.items.length}</span>
+                            <span aria-hidden="true" className="text-[10px]">{collapsed.has(group.label) ? '›' : '⌄'}</span>
+                        </button>
+                        {!collapsed.has(group.label) && group.items.map(item => (
+                            <button key={item.id} type="button" onClick={() => onOpen(item.id)} data-testid="projects-panel-thread-row"
+                                className={cn('flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]',
+                                    item.id === taskId && 'bg-[#e8e8e8] dark:bg-[#2f2f33]')}>
+                                <span className="mt-1"><ThreadStateDot state={item.state} /></span>
+                                <span className="flex min-w-0 flex-1 flex-col">
+                                    <span className="truncate text-[13px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{item.title}</span>
+                                    {item.subtitle && <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
+                                </span>
+                                <span className="flex-none text-[11px] text-[#8a8a8a]">{timeAgo(item.activityAt)}</span>
+                            </button>
+                        ))}
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+function SidePanel({ scope, chats, taskId, onClose }: { scope: ChatScope; chats: ShellChat[]; taskId: string | null; onClose: () => void }) {
+    const [tab, setTab] = useState<'threads' | 'context'>('threads');
+    const [openId, setOpenId] = useState<string | null>(null);
+    useEffect(() => { setOpenId(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
+    const items = panelThreads(chats, scope, taskId);
+    const open = openId ? items.find(i => i.id === openId) ?? null : null;
+    const selection = scopeSelection(scope);
+    const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
+
+    const tabButton = (id: 'threads' | 'context', label: string) => (
+        <button type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setOpenId(null); }} data-testid={`projects-panel-tab-${id}`}
+            className={cn('rounded-md px-2.5 py-1 text-[12.5px]', tab === id ? 'bg-[#e4e4e4] font-semibold dark:bg-[#37373d]' : 'text-[#616161] hover:bg-[#ececec] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]')}>
+            {label}
+        </button>
+    );
+
+    return (
+        <aside aria-label="Threads and context" data-testid="projects-side-panel"
+            className={cn('hidden flex-none flex-col border-l border-[#e0e0e0] bg-[#fafafa] lg:flex dark:border-[#2b2b2b] dark:bg-[#1b1b1b]', open ? 'w-[min(560px,45vw)]' : 'w-[320px]')}>
+            <div className="flex h-11 flex-none items-center gap-1 border-b border-[#e0e0e0] px-2 dark:border-[#2b2b2b]" role="tablist">
+                {tabButton('threads', 'Threads')}
+                {tabButton('context', 'Context')}
+                <button type="button" onClick={onClose} aria-label="Hide panel" data-testid="projects-panel-close"
+                    className="ml-auto rounded-md px-2 py-1 text-[14px] text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">×</button>
+            </div>
+            {tab === 'context' && <div className="min-h-0 flex-1 overflow-y-auto"><ContextTab scope={scope} /></div>}
+            {tab === 'threads' && open && (
+                <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-thread">
+                    <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
+                        <button type="button" onClick={() => setOpenId(null)} aria-label="Back to threads" data-testid="projects-panel-back"
+                            className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
+                        <span className="min-w-0 flex-1 truncate font-medium">{open.title}</span>
+                        <a href={chatHash(selection, open.id)} className="flex-none text-[12px] text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">Open in main</a>
+                    </div>
+                    <div className="flex min-h-0 flex-1 flex-col">
+                        <ChatDetail key={open.id} taskId={open.id} workspaceId={scopeWorkspace(scope)} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
+                    </div>
+                </div>
+            )}
+            {tab === 'threads' && !open && (
+                items.length === 0
+                    ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">
+                        {scope.kind === 'global' ? 'This chat has not started any threads.' : 'No threads in this project yet.'}
+                      </div>
+                    : <ThreadGroups items={items} taskId={taskId} onOpen={setOpenId} />
+            )}
+        </aside>
+    );
+}
+
+function readPanelOpen(): boolean {
+    try { return window.localStorage.getItem(SIDE_PANEL_OPEN_KEY) !== '0'; } catch { return true; }
+}
+
+function usePanelOpen(): [boolean, (open: boolean) => void] {
+    const [open, setOpen] = useState(readPanelOpen);
+    const set = useCallback((next: boolean) => {
+        setOpen(next);
+        try { window.localStorage.setItem(SIDE_PANEL_OPEN_KEY, next ? '1' : '0'); } catch { /* private mode */ }
+    }, []);
+    return [open, set];
+}
+
+// ── Main pane ────────────────────────────────────────────────────────────────
+
+export interface ProjectChoice { selectionId: string; name: string }
+
+/** "No project" or a project, shown above a new chat's composer. */
+function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectChoice[] }) {
+    const value = scopeSelection(scope);
+    return (
+        <label className="inline-flex items-center gap-1.5 rounded-full border border-[#d4d4d4] bg-white px-2.5 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]">
+            <span className="text-[#616161] dark:text-[#a0a0a0]">Project</span>
+            <select value={value} data-testid="projects-chip"
+                onChange={e => { window.location.hash = newChatHash(e.target.value); }}
+                className="max-w-[220px] truncate border-0 bg-transparent font-semibold text-[#1e1e1e] outline-none dark:text-[#e0e0e0]">
+                <option value={GLOBAL_WORKSPACE_ID}>No project</option>
+                {scope.kind === 'project' && !choices.some(c => c.selectionId === value) && <option value={value}>{scope.project.name}</option>}
+                {choices.map(c => <option key={c.selectionId} value={c.selectionId}>{c.name}</option>)}
+            </select>
+        </label>
+    );
+}
+
+function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: ShellChat[]; choices: ProjectChoice[] }) {
+    const project = scope.kind === 'project' ? scope.project : null;
+    const recent = chats.slice(0, 6);
+    return (
+        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
+            <div className="flex flex-none flex-col items-center gap-2 px-5 pb-3 pt-8 text-center">
+                <h1 className="m-0 text-[24px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">
+                    {project ? project.name : 'What should we work on?'}
+                </h1>
+                {project && (project.kind === 'repo' || project.serverLabel) && (
+                    <div className="text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{project.kind === 'repo' ? 'Repo' : 'Project'}{project.serverLabel ? ` on ${project.serverLabel}` : ''}</div>
+                )}
+                <ProjectChip scope={scope} choices={choices} />
+                {project && recent.length > 0 && (
+                    <div className="mt-2 flex w-full max-w-[640px] flex-col gap-1 text-left" data-testid="projects-landing-chats">
+                        <div className="px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">Recent chats in this project</div>
+                        {recent.map(chat => (
+                            <a key={chat.summary.id} href={chatHash(project.selectionId, chat.summary.id)} data-testid="projects-landing-chat"
+                                className="flex items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
+                                <span className="min-w-0 flex-1 truncate">{chat.title}</span>
+                                {chat.threads.length > 0 && <span className="text-[11px] text-[#8a8a8a]">{chat.threads.length} thread{chat.threads.length === 1 ? '' : 's'}</span>}
+                                <ThreadStateBadge state={chat.state} />
+                                <span className="w-8 text-right text-[11px] text-[#8a8a8a]">{timeAgo(chat.summary.activityAt ?? chat.summary.startTime)}</span>
+                            </a>
+                        ))}
+                    </div>
+                )}
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col">
+                <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)} />
+            </div>
+        </div>
+    );
+}
+
+export interface ProjectViewProps {
+    scope: ChatScope;
+    chats: ShellChat[];
+    /** Open chat, or null for the new-chat / project landing page. */
+    taskId: string | null;
+    /** Projects offered by the project chip on a new chat. */
+    choices: ProjectChoice[];
+}
+
+export function ProjectView({ scope, chats, taskId, choices }: ProjectViewProps) {
+    const [panelOpen, setPanelOpen] = usePanelOpen();
+    const selection = scopeSelection(scope);
+    const workspaceId = scopeWorkspace(scope);
+    const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
+    // A global chat's panel only lists what that chat started: skip it on a new global chat.
+    const showPanel = scope.kind === 'project' || taskId !== null;
+    return (
+        <ChatPreferencesProvider workspaceId={workspaceId}>
+            <div className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind}>
+                <div className="flex min-w-0 flex-1 flex-col">
+                    {taskId
+                        ? <ChatDetail key={`${selection}|${taskId}`} taskId={taskId} workspaceId={workspaceId} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
+                        : <NewChatPane scope={scope} chats={chats} choices={choices} />}
+                </div>
+                {showPanel && panelOpen && <SidePanel scope={scope} chats={chats} taskId={taskId} onClose={() => setPanelOpen(false)} />}
+                {showPanel && !panelOpen && (
+                    <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
+                        className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">
+                        Threads
+                    </button>
+                )}
+            </div>
+        </ChatPreferencesProvider>
+    );
+}

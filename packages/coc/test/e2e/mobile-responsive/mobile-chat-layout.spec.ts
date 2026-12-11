@@ -2,8 +2,9 @@
  * Chat pages at phone width (375×812, touch) — real-browser layout checks.
  *
  * jsdom has no layout, so these cover what unit tests cannot:
- *   1. Projects look: the sidebar becomes a drawer behind a menu button, so a
- *      thread gets the full width; the composer stays on screen (the thread
+ *   1. Projects look: the sidebar becomes a drawer behind a menu button (a
+ *      repo is reached through its Repos section), so a thread gets the full
+ *      width; the composer stays on screen (the thread
  *      pane is height-constrained, not pushed below the fold).
  *   2. Classic look: chat header buttons are finger-sized on touch, a chat
  *      table keeps short header words whole, and nothing scrolls the page
@@ -65,21 +66,28 @@ test.describe('Mobile chat layout', () => {
             });
             expect(res.status).toBe(200);
 
-            await page.goto(`${serverUrl}/#repos/${encodeURIComponent(wsId)}/project`);
+            await page.goto(`${serverUrl}/#projects`);
             await expect(page.getByTestId('projects-shell')).toBeVisible({ timeout: 10_000 });
             await expect(page.getByTestId('projects-sidebar')).toHaveCount(0);
 
+            // Single repos live in the drawer's collapsed Repos section.
             const menu = page.getByTestId('projects-menu-btn');
             await expect(menu).toBeVisible();
             await menu.tap();
             const drawer = page.getByTestId('projects-sidebar-drawer');
             await expect(drawer).toBeVisible();
-            const threadRow = drawer.getByTestId('projects-thread-row').first();
-            await expect(threadRow).toBeVisible({ timeout: 10_000 });
-            await threadRow.tap();
-
-            // Navigating closes the drawer and the thread takes the full width.
+            await drawer.getByTestId('projects-repos-toggle').tap();
+            const repoRow = drawer.locator(`[data-testid="projects-repo-row"][href*="${encodeURIComponent(wsId)}"]`);
+            await expect(repoRow).toBeVisible({ timeout: 10_000 });
+            await repoRow.tap();
             await expect(drawer).toHaveCount(0);
+
+            // The repo's landing page lists its chats.
+            const chatRow = page.getByTestId('projects-landing-chat').first();
+            await expect(chatRow).toBeVisible({ timeout: 10_000 });
+            await chatRow.tap();
+
+            // The thread takes the full width.
             await expect(page).toHaveURL(new RegExp(`chats/${processId}`));
             const detail = page.getByTestId('activity-chat-detail');
             await expect(detail).toBeVisible({ timeout: 10_000 });

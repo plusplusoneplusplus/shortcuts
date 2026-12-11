@@ -94,6 +94,27 @@ export function buildProjectSections(
     return sections;
 }
 
+/** CoC's built-in workspace for work tied to no repo: where global chats live. */
+export const GLOBAL_WORKSPACE_ID = 'global-workspace-00';
+
+export function isGlobalSelection(selectionId: string | null | undefined): boolean {
+    return selectionId === GLOBAL_WORKSPACE_ID;
+}
+
+/**
+ * Split sections into what the sidebar shows: projects (repo groups, which may
+ * be empty) per server, and every single repo in one flat list for the
+ * collapsed Repos section.
+ */
+export function splitProjects(sections: readonly ProjectSection[]): { projectSections: ProjectSection[]; repos: ShellProject[] } {
+    const repos: ShellProject[] = [];
+    const projectSections = sections.map(section => {
+        repos.push(...section.projects.filter(p => p.kind === 'repo'));
+        return { ...section, projects: section.projects.filter(p => p.kind === 'group') };
+    });
+    return { projectSections, repos };
+}
+
 export function findProject(sections: readonly ProjectSection[], selectionId: string | null | undefined): ShellProject | null {
     if (!selectionId) return null;
     for (const section of sections) {
@@ -245,6 +266,7 @@ export function findChatForTask(chats: readonly ShellChat[], taskId: string | nu
 export type ShellRoute =
     | { kind: 'home' }
     | { kind: 'inbox' }
+    | { kind: 'projects' }
     | { kind: 'project'; selectionId: string }
     | { kind: 'new-chat'; selectionId: string }
     | { kind: 'chat'; selectionId: string; taskId: string };
@@ -252,6 +274,7 @@ export type ShellRoute =
 export function parseShellRoute(hash: string): ShellRoute {
     const segments = hashSegments(hash.split('?')[0]);
     if (segments[0] === 'inbox') return { kind: 'inbox' };
+    if (segments[0] === 'projects') return { kind: 'projects' };
     if (segments[0] !== 'repos' || !segments[1]) return { kind: 'home' };
     const selectionId = decodeSegment(segments[1]);
     if (segments[2] === 'chats' || segments[2] === 'activity') {
@@ -275,3 +298,6 @@ export function chatHash(selectionId: string, taskId: string): string {
 }
 
 export const INBOX_HASH = '#inbox';
+export const PROJECTS_HASH = '#projects';
+/** A new chat in no project (the Global workspace). */
+export const NEW_GLOBAL_CHAT_HASH = newChatHash(GLOBAL_WORKSPACE_ID);

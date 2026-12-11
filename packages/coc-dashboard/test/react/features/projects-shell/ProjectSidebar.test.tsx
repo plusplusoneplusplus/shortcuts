@@ -1,28 +1,32 @@
 /**
- * Tests for the Projects shell sidebar: sections, the open project's threads
- * and sub-threads, and the footer actions.
+ * Tests for the Projects shell sidebar: top navigation, projects per server,
+ * Recents (global chats), the collapsed Repos section and the footer actions.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { ProjectSidebar } from '../../../../src/react/features/projects-shell/ProjectSidebar';
-import { buildChats, buildProjectSections } from '../../../../src/react/features/projects-shell/projectsModel';
+import { ProjectSidebar, REPOS_OPEN_KEY } from '../../../../src/react/features/projects-shell/ProjectSidebar';
+import { buildChats, buildProjectSections, splitProjects } from '../../../../src/react/features/projects-shell/projectsModel';
 
-const sections = buildProjectSections(
+const { projectSections, repos } = splitProjects(buildProjectSections(
     [{ id: 'ws-a', name: 'alpha' }, { id: 'group-p', name: 'Empty project', virtual: true }],
-    [{ id: 'ws-x', name: 'infra', baseUrl: 'http://devbox', remote: { serverId: 'd', serverLabel: 'devbox' } }],
-);
-const chats = buildChats([
+    [
+        { id: 'ws-x', name: 'infra', baseUrl: 'http://devbox', remote: { serverId: 'd', serverLabel: 'devbox' } },
+        { id: 'group-r', name: 'Remote project', virtual: true, baseUrl: 'http://devbox', remote: { serverId: 'd', serverLabel: 'devbox' } },
+    ],
+));
+const recents = buildChats([
     { id: 'p1', title: 'Plan the week', status: 'completed', startTime: '2026-12-10T10:00:00Z' },
-    { id: 'p2', title: 'Split ChatDetail', status: 'running', parentProcessId: 'p1', startTime: '2026-12-10T10:01:00Z', pendingAskUserCount: 1 },
+    { id: 'p2', title: 'Why is CI slow', status: 'running', startTime: '2026-12-10T11:00:00Z' },
 ]);
 
 function renderSidebar(overrides: Partial<Parameters<typeof ProjectSidebar>[0]> = {}) {
     const props = {
-        sections,
-        route: { kind: 'chat', selectionId: 'ws-a', taskId: 'p2' } as const,
-        activeProject: sections[0].projects.find(p => p.workspaceId === 'ws-a')!,
-        chats,
+        projectSections,
+        repos,
+        recents,
+        route: { kind: 'chat', selectionId: 'global-workspace-00', taskId: 'p2' } as const,
+        activeSelectionId: null,
         inboxCount: 2,
         onNewProject: vi.fn(),
         onOpenSearch: vi.fn(),
@@ -35,21 +39,36 @@ function renderSidebar(overrides: Partial<Parameters<typeof ProjectSidebar>[0]> 
 }
 
 describe('ProjectSidebar', () => {
-    it('groups projects by server and lists the open project threads with sub-threads', () => {
+    beforeEach(() => window.localStorage.clear());
+
+    it('links New chat to a global chat and lists projects per server', () => {
         renderSidebar();
+        expect(screen.getByTestId('projects-new-chat').getAttribute('href')).toBe('#repos/global-workspace-00/chats');
+        expect(screen.getByTestId('projects-all').getAttribute('href')).toBe('#projects');
+        expect(screen.getByTestId('projects-inbox').textContent).toContain('2');
         const sectionEls = screen.getAllByTestId('projects-section');
         expect(sectionEls).toHaveLength(2);
-        expect(within(sectionEls[1]).getByText('devbox (remote server)')).toBeTruthy();
-        expect(screen.getAllByTestId('projects-project-row').map(r => r.textContent)).toEqual(['Empty project', 'alpha', 'infra']);
-        const thread = screen.getByTestId('projects-thread-row');
-        expect(thread.textContent).toContain('Plan the week');
-        expect(thread.getAttribute('href')).toBe('#repos/ws-a/chats/p1');
-        const sub = screen.getByTestId('projects-subthread-row');
-        expect(sub.textContent).toContain('Split ChatDetail');
-        expect(sub.className).toContain('font-semibold');
-        expect(sub.querySelector('[data-thread-state]')?.getAttribute('data-thread-state')).toBe('needs-you');
-        expect(screen.getByTestId('projects-inbox').textContent).toContain('2');
-        expect(screen.getByTestId('projects-new-thread').getAttribute('href')).toBe('#repos/ws-a/chats');
+        expect(within(sectionEls[1]).getByText('devbox (remote)')).toBeTruthy();
+        expect(screen.getAllByTestId('projects-project-row').map(r => r.textContent)).toEqual(['Empty project', 'Remote project']);
+    });
+
+    it('lists global chats under Recents with a state dot for unfinished ones', () => {
+        renderSidebar();
+        const rows = screen.getAllByTestId('projects-recent-row');
+        expect(rows.map(r => r.textContent)).toEqual(['Why is CI slow', 'Plan the week']);
+        expect(rows[0].getAttribute('href')).toBe('#repos/global-workspace-00/chats/p2');
+        expect(rows[0].className).toContain('font-semibold');
+        expect(rows[0].querySelector('[data-thread-state]')?.getAttribute('data-thread-state')).toBe('working');
+        expect(rows[1].querySelector('[data-thread-state]')).toBeNull();
+    });
+
+    it('keeps single repos in a collapsed Repos section and remembers when it is opened', () => {
+        renderSidebar();
+        expect(screen.queryByTestId('projects-repos')).toBeNull();
+        fireEvent.click(screen.getByTestId('projects-repos-toggle'));
+        const rows = within(screen.getByTestId('projects-repos')).getAllByTestId('projects-repo-row');
+        expect(rows.map(r => r.textContent)).toEqual(['alpha', 'infradevbox']);
+        expect(window.localStorage.getItem(REPOS_OPEN_KEY)).toBe('1');
     });
 
     it('wires new project, search, settings and classic look', () => {
@@ -64,9 +83,11 @@ describe('ProjectSidebar', () => {
         expect(props.onClassicLook).toHaveBeenCalledOnce();
     });
 
-    it('hides search without the switcher and shows an empty thread list', () => {
-        renderSidebar({ onOpenSearch: undefined, chats: [] });
+    it('hides search without the switcher and offers a first project when there are none', () => {
+        renderSidebar({ onOpenSearch: undefined, recents: [], projectSections: [{ label: 'Local', remote: false, projects: [] }], repos: [] });
         expect(screen.queryByTestId('projects-search')).toBeNull();
-        expect(screen.getByText('No threads yet.')).toBeTruthy();
+        expect(screen.getByText('Create your first project')).toBeTruthy();
+        expect(screen.getByText('No chats yet.')).toBeTruthy();
+        expect(screen.queryByTestId('projects-repos-toggle')).toBeNull();
     });
 });
