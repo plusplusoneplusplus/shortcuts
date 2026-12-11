@@ -70,9 +70,11 @@ describe('subscribeExplorerLive', () => {
         socket.fire('message', { type: 'explorer-watch-status', workspaceId: 'ws', live: true });
         socket.fire('message', { type: 'explorer-changed', workspaceId: 'ws', dirs: ['src', 7], rescan: false });
         socket.fire('message', { type: 'explorer-changed', workspaceId: 'other', dirs: ['x'], rescan: false });
+        socket.fire('message', { type: 'git-changed', workspaceId: 'ws', trigger: 'commit' });
         expect(a.list).toEqual([
             { kind: 'status', live: true },
             { kind: 'changed', dirs: ['src'], rescan: false },
+            { kind: 'git' },
         ]);
         off();
     });

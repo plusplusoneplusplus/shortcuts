@@ -197,7 +197,8 @@ or joining remote ownership through the page-origin process index; see
 The File Explorer opens its own `/ws` socket per (owning server, workspace)
 (`explorer/explorerLiveSync.ts`, clone-routed, shared by every mounted Explorer
 for that workspace) and sends `watch-explorer`. Such a socket is Explorer-only:
-`broadcastProcessEvent` and `broadcastGitChanged` skip it. The server answers
+`broadcastProcessEvent` skips it, and `broadcastGitChanged` reaches it only for
+the workspaces it watches (the Explorer re-reads its Git decorations). The server answers
 `explorer-watch-status { live }` and pushes `explorer-changed { dirs, rescan }`
 to the sockets watching that workspace only (`sendExplorerChanged`).
 `repos/explorer-watcher.ts` reference-counts watches per workspace and holds one
