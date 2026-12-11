@@ -36,6 +36,7 @@ jobs:
       deps_changed: ${{ steps.platforms.outputs.deps_changed }}
       full: ${{ steps.platforms.outputs.full }}
       rust_changed: ${{ steps.platforms.outputs.rust_changed }}
+      monaco_kit: ${{ steps.platforms.outputs.monaco_kit }}
       skippable: ${{ steps.platforms.outputs.skippable }}
     steps:
       - uses: actions/checkout@v5
@@ -154,8 +155,18 @@ jobs:
       # own typecheck and suites run here.
       - name: Build and test tiptap packages
         run: |
-          npm run build -w packages/tiptap-kit -w packages/tiptap-react -w packages/tiptap-embeds -w packages/monaco-kit
-          npm run test:run -w packages/tiptap-kit -w packages/tiptap-react -w packages/tiptap-embeds -w packages/monaco-kit
+          npm run build -w packages/tiptap-kit -w packages/tiptap-react -w packages/tiptap-embeds
+          npm run test:run -w packages/tiptap-kit -w packages/tiptap-react -w packages/tiptap-embeds
+
+      # monaco-kit imports nothing from CoC, so pull requests run it only when
+      # it or the dependencies change, and off Linux only for Windows-sensitive
+      # changes (see scripts/ci/changes.sh). Its cold Monaco import is slow on
+      # Windows.
+      - name: Build and test monaco-kit
+        if: needs.changes.outputs.monaco_kit == 'all' || (needs.changes.outputs.monaco_kit == 'linux' && matrix.os == 'ubuntu-latest')
+        run: |
+          npm run build -w packages/monaco-kit
+          npm run test:run -w packages/monaco-kit
 
       - name: Generate diff coverage report
         if: matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request'
