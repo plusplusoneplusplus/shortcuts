@@ -168,9 +168,11 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
             data-testid="voice-models"
         >
             {data?.engine === 'foundry-local' && (
-                <p className="ar-muted" data-testid="voice-models-foundry-note">
-                    The engine is Foundry Local, so these models are not used. Switch the engine to whisper.cpp to use them.
-                </p>
+                <div className="ar-section">
+                    <p className="ar-muted" data-testid="voice-models-foundry-note">
+                        The engine is Foundry Local, so these models are not used. Switch the engine to whisper.cpp to use them.
+                    </p>
+                </div>
             )}
             {data?.problem && (
                 <div className="ar-section" data-testid="voice-models-binary-missing">
@@ -181,7 +183,9 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                 </div>
             )}
             {data?.binary && (
-                <p className="ar-muted" data-testid="voice-models-binary">whisper.cpp found at <code className="ar-mono">{data.binary}</code>.</p>
+                <div className="ar-section">
+                    <p className="ar-muted" data-testid="voice-models-binary">whisper.cpp found at <code className="ar-mono">{data.binary}</code>.</p>
+                </div>
             )}
             {data === null && !error && <p role="status" className="ar-muted">Loading speech models...</p>}
             {data?.models.map(m => {
