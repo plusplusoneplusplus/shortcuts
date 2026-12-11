@@ -39,6 +39,8 @@ import { SentinelTodoStore } from '../../src/server/sentinel-todos/sentinel-todo
 import { SentinelDependencyStore, type DependencyAdmissionRecord } from '../../src/server/sentinel-todos/sentinel-dependency-store';
 import { SentinelRefrainStore } from '../../src/server/sentinel-refrains/refrain-store';
 import { TEAMS_CHANNEL_BINDINGS_FILE } from '../../src/server/messaging/teams-channel-binding';
+import { createDocumentsDomain } from '../../src/server/storage/snapshot/documents-domain';
+import { DocumentCollection } from '../../src/server/storage/document-collection';
 
 // ============================================================================
 // Helpers
@@ -152,6 +154,7 @@ describe('snapshot domain contract harness', () => {
         expect(createSnapshotDomains().map(domain => domain.id)).toEqual([
             'core-store', 'queue', 'image-blobs', 'preferences', 'schedules', 'git-ops',
             'browser-screenshots', 'canvas-session-workspaces', 'delegated-jobs', 'sentinel-todos', 'sentinel-mirror-outbox', 'teams-channel-bindings',
+            'documents',
         ]);
     });
 
@@ -567,5 +570,30 @@ describe('snapshot domain behavior', () => {
         expect(fs.readFileSync(preserved, 'utf-8')).toBe('unrelated image');
         expect(fs.existsSync(path.join(dataDir, 'config.yaml'))).toBe(true);
         expect((await createBrowserScreenshotsDomain().planWipe(ctx)).plan).toEqual([]);
+    });
+});
+
+describe('documents domain', () => {
+    let dataDir: string;
+    let store: SqliteProcessStore;
+    beforeEach(() => {
+        dataDir = createTempDir();
+        store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+    });
+    afterEach(() => {
+        store.close();
+        fs.rmSync(dataDir, { recursive: true, force: true });
+    });
+
+    it('is not exported or imported, and wipe clears every collection', async () => {
+        const domain = createDocumentsDomain();
+        const pins = new DocumentCollection<{ v: number }>(store.getDatabase(), 'group-pins');
+        pins.put('ws1', 'a', { v: 1 });
+        expect((await domain.collect({ dataDir, store })).data).toEqual({});
+
+        const result = { errors: [] as string[] };
+        await domain.executeWipe({ dataDir, store }, (await domain.planWipe({ dataDir, store })).plan, result);
+        expect(result.errors).toEqual([]);
+        expect(pins.list('ws1')).toEqual([]);
     });
 });

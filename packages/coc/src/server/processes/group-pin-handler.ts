@@ -6,7 +6,7 @@ import type { Route } from '../types';
 import { GroupPinStore, normalizeGroupId, normalizeGroupPinType } from './group-pin-store';
 
 export function registerGroupPinRoutes(routes: Route[], store: ProcessStore, dataDir: string): void {
-    const groupPinStore = new GroupPinStore(dataDir);
+    const groupPinStore = new GroupPinStore(store.getDatabase(), dataDir);
 
     routes.push({
         method: 'GET',
@@ -53,7 +53,7 @@ export function registerGroupPinRoutes(routes: Route[], store: ProcessStore, dat
                 return;
             }
 
-            groupPinStore.clearPin(workspace.id, type, groupId, now);
+            groupPinStore.clearPin(workspace.id, type, groupId);
             sendJSON(res, 200, { pin: null });
         },
     });

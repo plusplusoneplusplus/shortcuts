@@ -31,6 +31,7 @@ import { createScheduleDomain } from './schedule-domain';
 import { createGitOpsDomain } from './git-ops-domain';
 import { createBrowserScreenshotsDomain } from './browser-screenshots-domain';
 import { createCanvasSessionWorkspacesDomain } from './canvas-session-workspaces-domain';
+import { createDocumentsDomain } from './documents-domain';
 import { createDelegatedJobsDomain, createSentinelTodosDomain, createSentinelMirrorOutboxDomain, createTeamsChannelBindingsDomain } from './delegated-jobs-domain';
 
 /** Build a fresh, ordered set of snapshot domains. */
@@ -48,6 +49,7 @@ export function createSnapshotDomains(): StorageSnapshotDomain[] {
         createSentinelTodosDomain(),
         createSentinelMirrorOutboxDomain(),
         createTeamsChannelBindingsDomain(),
+        createDocumentsDomain(),
     ];
 }
 

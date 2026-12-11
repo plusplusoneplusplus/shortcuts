@@ -1,6 +1,6 @@
-import * as fs from 'fs';
-import { atomicWriteJson } from '../shared/fs-utils';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
+import { DocumentCollection } from '../storage/document-collection';
 
 /** Legacy pin type names. The pin store is open: any task-group type pins under its own type string. */
 export const GROUP_PIN_TYPES = ['ralph-session', 'for-each-run', 'map-reduce-run'] as const;
@@ -13,14 +13,8 @@ export interface GroupPin {
     pinnedAt: string;
 }
 
-interface GroupPinState {
-    version: 1;
-    workspaceId: string;
-    updatedAt: string;
-    pins: GroupPin[];
-}
-
-const GROUP_PINS_FILE = 'group-pins.json';
+/** Legacy per-workspace JSON file, imported once into the `documents` table. */
+const LEGACY_GROUP_PINS_FILE = 'group-pins.json';
 
 /**
  * Any non-empty type string is a valid pin type — the legacy literal names
@@ -42,38 +36,34 @@ export function normalizeGroupId(groupId: unknown): string | undefined {
     return trimmed.length > 0 ? trimmed : undefined;
 }
 
+/**
+ * Per-workspace group pins, one `group-pins` record per (type, groupId) in the
+ * shared `documents` table. A workspace's legacy `group-pins.json` is imported
+ * once on first access and then deleted.
+ */
 export class GroupPinStore {
-    constructor(private readonly dataDir: string) {}
+    private readonly pins: DocumentCollection<GroupPin>;
+    private readonly imported = new Set<string>();
+
+    constructor(db: NativeDatabase, private readonly dataDir: string) {
+        this.pins = new DocumentCollection<GroupPin>(db, 'group-pins');
+    }
 
     listPins(workspaceId: string): GroupPin[] {
-        return sortPins(this.readState(workspaceId).pins);
+        this.importLegacy(workspaceId);
+        return sortPins(this.pins.list(workspaceId));
     }
 
     setPin(workspaceId: string, type: GroupPinType, groupId: string, pinnedAt: string): GroupPin {
-        const state = this.readState(workspaceId);
+        this.importLegacy(workspaceId);
         const pin: GroupPin = { type, groupId, pinnedAt };
-        const index = state.pins.findIndex(existing => existing.type === type && existing.groupId === groupId);
-        if (index >= 0) {
-            state.pins[index] = pin;
-        } else {
-            state.pins.push(pin);
-        }
-        this.writeState(workspaceId, {
-            ...state,
-            updatedAt: pinnedAt,
-            pins: sortPins(state.pins),
-        });
+        this.pins.put(workspaceId, groupPinStoreKey(type, groupId), pin);
         return pin;
     }
 
-    clearPin(workspaceId: string, type: GroupPinType, groupId: string, updatedAt: string): void {
-        const state = this.readState(workspaceId);
-        const pins = state.pins.filter(pin => pin.type !== type || pin.groupId !== groupId);
-        this.writeState(workspaceId, {
-            ...state,
-            updatedAt,
-            pins: sortPins(pins),
-        });
+    clearPin(workspaceId: string, type: GroupPinType, groupId: string): void {
+        this.importLegacy(workspaceId);
+        this.pins.delete(workspaceId, groupPinStoreKey(type, groupId));
     }
 
     /**
@@ -83,62 +73,29 @@ export class GroupPinStore {
     setPinOrder(
         workspaceId: string,
         entries: Array<{ type: GroupPinType; groupId: string; pinnedAt: string }>,
-        updatedAt: string,
     ): GroupPin[] {
-        const state = this.readState(workspaceId);
-        const stamps = new Map(entries.map(entry => [groupPinStoreKey(entry.type, entry.groupId), entry.pinnedAt]));
-        let changed = false;
-        const pins = state.pins.map(pin => {
-            const pinnedAt = stamps.get(groupPinStoreKey(pin.type, pin.groupId));
-            if (pinnedAt === undefined) return pin;
-            changed = true;
-            return { ...pin, pinnedAt };
+        this.importLegacy(workspaceId);
+        this.pins.transaction(() => {
+            for (const entry of entries) {
+                const key = groupPinStoreKey(entry.type, entry.groupId);
+                const pin = this.pins.get(workspaceId, key);
+                if (pin) this.pins.put(workspaceId, key, { ...pin, pinnedAt: entry.pinnedAt });
+            }
         });
-        const sorted = sortPins(pins);
-        if (changed) {
-            this.writeState(workspaceId, { ...state, updatedAt, pins: sorted });
-        }
-        return sorted;
+        return sortPins(this.pins.list(workspaceId));
     }
 
-    private statePath(workspaceId: string): string {
-        return getRepoDataPath(this.dataDir, workspaceId, GROUP_PINS_FILE);
+    private importLegacy(workspaceId: string): void {
+        if (this.imported.has(workspaceId)) return;
+        this.pins.importLegacyFile(workspaceId, getRepoDataPath(this.dataDir, workspaceId, LEGACY_GROUP_PINS_FILE), raw => {
+            const state = raw as { workspaceId?: unknown; pins?: unknown };
+            if (state.workspaceId !== workspaceId || !Array.isArray(state.pins)) {
+                throw new Error(`Invalid group pin state for ${workspaceId}`);
+            }
+            return state.pins.map(validatePin).map(pin => [groupPinStoreKey(pin.type, pin.groupId), pin]);
+        });
+        this.imported.add(workspaceId);
     }
-
-    private readState(workspaceId: string): GroupPinState {
-        const filePath = this.statePath(workspaceId);
-        if (!fs.existsSync(filePath)) {
-            return emptyState(workspaceId);
-        }
-
-        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Partial<GroupPinState>;
-        if (parsed.workspaceId !== workspaceId) {
-            throw new Error(`Group pin state workspace mismatch for ${workspaceId}`);
-        }
-        if (!Array.isArray(parsed.pins)) {
-            throw new Error(`Invalid group pin state for ${workspaceId}`);
-        }
-
-        return {
-            version: 1,
-            workspaceId,
-            updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
-            pins: parsed.pins.map(validatePin),
-        };
-    }
-
-    private writeState(workspaceId: string, state: GroupPinState): void {
-        atomicWriteJson(this.statePath(workspaceId), state);
-    }
-}
-
-function emptyState(workspaceId: string): GroupPinState {
-    return {
-        version: 1,
-        workspaceId,
-        updatedAt: '',
-        pins: [],
-    };
 }
 
 function validatePin(value: unknown): GroupPin {
@@ -164,7 +121,7 @@ function validatePin(value: unknown): GroupPin {
 }
 
 function groupPinStoreKey(type: string, groupId: string): string {
-    return `${type}\u0000${groupId}`;
+    return JSON.stringify([type, groupId]);
 }
 
 function sortPins(pins: GroupPin[]): GroupPin[] {
