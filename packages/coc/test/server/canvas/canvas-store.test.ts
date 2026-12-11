@@ -5,6 +5,7 @@ import * as path from 'path';
 import {
     CanvasStore,
     MAX_CANVAS_VERSIONS,
+    MAX_IMAGE_VERSIONS,
     generateCanvasId,
     isValidCanvasId,
     isSafeCanvasFilePath,
@@ -303,6 +304,19 @@ describe('version snapshots', () => {
         expect(store.getVersion(WS, c.id, 1)).toBeNull();
         expect(store.getVersion(WS, c.id, 3)).toBeNull();
         expect(store.getVersion(WS, c.id, 4)).not.toBeNull();
+    });
+
+    it('keeps fewer snapshots of image artifacts', () => {
+        const c = store.createCanvas({ workspaceId: WS, title: 'Shot', type: 'image', mimeType: 'image/png', content: 'AA==' });
+        expect(c).toMatchObject({ type: 'image', mimeType: 'image/png' });
+        for (let i = 2; i <= MAX_IMAGE_VERSIONS + 2; i++) {
+            store.updateCanvas(WS, c.id, { content: Buffer.from([i]).toString('base64'), editor: 'ai' });
+        }
+        const versions = store.listVersions(WS, c.id);
+        expect(MAX_IMAGE_VERSIONS).toBeLessThan(MAX_CANVAS_VERSIONS);
+        expect(versions).toHaveLength(MAX_IMAGE_VERSIONS);
+        expect(versions[0].revision).toBe(MAX_IMAGE_VERSIONS + 2);
+        expect(store.getCanvas(WS, c.id)?.mimeType).toBe('image/png');
     });
 
     it('returns empty version list for unknown canvases', () => {

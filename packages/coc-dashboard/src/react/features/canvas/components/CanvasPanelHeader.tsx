@@ -154,6 +154,11 @@ export function CanvasPanelHeader({
                     diagram
                 </span>
             )}
+            {(kind.isHtml || kind.isImage) && (
+                <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-amber-300 dark:border-amber-700 text-amber-600 dark:text-amber-300 shrink-0" data-testid="canvas-panel-kind-badge">
+                    {kind.isHtml ? 'html' : 'image'}
+                </span>
+            )}
             {kind.isKusto && (
                 <span className="text-[9px] uppercase px-1 py-0.5 rounded border border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-300 shrink-0" data-testid="canvas-panel-kusto-badge">
                     kusto
@@ -192,8 +197,8 @@ export function CanvasPanelHeader({
                     {statusLabel}
                 </span>
             )}
-            {/* Excalidraw + Kusto canvases have their own view — no md Edit affordance. */}
-            {!viewingVersion && !kind.isExcalidraw && !kind.isKusto && !isCopilotExtension && (
+            {/* Excalidraw, Kusto and image records have their own view — no Edit affordance. */}
+            {!viewingVersion && !kind.isExcalidraw && !kind.isKusto && !kind.isImage && !isCopilotExtension && (
                 <div className="flex rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden shrink-0">
                     <button
                         type="button"
@@ -229,13 +234,15 @@ export function CanvasPanelHeader({
                     )}
                     {exporter.exportOpen && (
                         <div className="absolute right-0 top-6 z-20 min-w-[150px] rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] shadow-md py-1" data-testid="canvas-panel-export-menu">
-                            <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]" onClick={() => void exporter.copyContent()} data-testid="canvas-panel-export-copy">
-                                Copy content
-                            </button>
+                            {!kind.isImage && (
+                                <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]" onClick={() => void exporter.copyContent()} data-testid="canvas-panel-export-copy">
+                                    Copy content
+                                </button>
+                            )}
                             <button type="button" className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]" onClick={exporter.download} data-testid="canvas-panel-export-download">
                                 Download file
                             </button>
-                            {canvas.type !== 'kusto' && (
+                            {canvas.type !== 'kusto' && !kind.isHtml && !kind.isImage && (
                                 <button
                                     type="button"
                                     className="block w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"

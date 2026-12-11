@@ -20,7 +20,7 @@ describe('canvas LLM tools', () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-canvas-tools-'));
         store = new CanvasStore(dataDir);
         emitProcessEvent = vi.fn();
-        processStore = { emitProcessEvent } as unknown as ProcessStore;
+        processStore = { emitProcessEvent, getWorkspaces: async () => [], getProcess: async () => undefined } as unknown as ProcessStore;
     });
 
     afterEach(() => {
@@ -38,8 +38,9 @@ describe('canvas LLM tools', () => {
     }
 
     it('registers artifact tools and the canvas reader independently of extensions', () => {
-        const { write, read, readCanvas } = buildTools();
+        const { write, read, readCanvas, saveFile } = buildTools();
         expect(write.name).toBe('write_artifact');
+        expect(saveFile.name).toBe('save_artifact_file');
         expect(read.name).toBe('read_artifact');
         expect(readCanvas.name).toBe('read_canvas');
     });
@@ -326,6 +327,95 @@ describe('canvas LLM tools', () => {
             const { read } = buildTools();
             const result = await read.handler({ artifactId: 'missing-000000' }) as any;
             expect(result.success).toBe(false);
+        });
+    });
+
+    describe('html artifacts', () => {
+        it('creates an html artifact with an inline embed marker', async () => {
+            const { write, read } = buildTools();
+            const created = await write.handler({ title: 'Page', content: '<h1>Hi</h1>', kind: 'html' }) as any;
+            expect(created).toMatchObject({ success: true, kind: 'html', embed: `artifact://${created.artifactId}` });
+            expect(store.getCanvas(WS, created.artifactId)?.type).toBe('html');
+            expect(await read.handler({ artifactId: created.artifactId })).toMatchObject({ kind: 'html', content: '<h1>Hi</h1>' });
+        });
+
+        it('sends images to save_artifact_file', async () => {
+            const { write } = buildTools();
+            const result = await write.handler({ title: 'Pic', content: 'x', kind: 'image' as any }) as any;
+            expect(result.success).toBe(false);
+            expect(result.error).toMatch(/save_artifact_file/);
+        });
+    });
+
+    describe('save_artifact_file', () => {
+        // One tiny valid PNG (1x1, transparent).
+        const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+        let workDir: string;
+
+        beforeEach(() => {
+            workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-artifact-file-'));
+        });
+        afterEach(() => fs.rmSync(workDir, { recursive: true, force: true }));
+
+        function writeFile(name: string, bytes: Buffer | string): string {
+            const file = path.join(workDir, name);
+            fs.writeFileSync(file, bytes);
+            return file;
+        }
+
+        it('saves a PNG as an image artifact, stored base64 with its type', async () => {
+            const { saveFile, read } = buildTools();
+            expect(saveFile.name).toBe('save_artifact_file');
+            const result = await saveFile.handler({ sourcePath: writeFile('chart.png', PNG) }) as any;
+            expect(result).toMatchObject({ success: true, kind: 'image', title: 'chart.png', created: true });
+            expect(result.embed).toBe(`artifact://${result.artifactId}`);
+            const record = store.getCanvas(WS, result.artifactId)!;
+            expect(record).toMatchObject({ type: 'image', mimeType: 'image/png', processId: PROCESS_ID });
+            expect(Buffer.from(record.content, 'base64').equals(PNG)).toBe(true);
+            expect(fs.existsSync(path.join(dataDir, 'repos', WS, 'artifacts', result.artifactId))).toBe(true);
+            // The model gets a description, never the base64 bytes.
+            const readBack = await read.handler({ artifactId: result.artifactId }) as any;
+            expect(readBack).toMatchObject({ kind: 'image', mimeType: 'image/png', byteSize: PNG.length });
+            expect(readBack).not.toHaveProperty('content');
+            expect(emitProcessEvent).toHaveBeenCalled();
+        });
+
+        it('saves HTML and SVG files as text artifacts', async () => {
+            const { saveFile } = buildTools();
+            const html = await saveFile.handler({ sourcePath: writeFile('report.HTML', '<p>ok</p>'), title: 'Report' }) as any;
+            expect(html).toMatchObject({ success: true, kind: 'html', title: 'Report' });
+            expect(store.getCanvas(WS, html.artifactId)?.content).toBe('<p>ok</p>');
+            const svg = await saveFile.handler({ sourcePath: writeFile('logo.svg', '<svg/>') }) as any;
+            expect(svg).toMatchObject({ success: true, kind: 'svg' });
+            expect(store.getCanvas(WS, svg.artifactId)).toMatchObject({ type: 'code', language: 'svg' });
+        });
+
+        it('replaces an artifact of the same kind and checks the revision', async () => {
+            const { saveFile, write } = buildTools();
+            const first = await saveFile.handler({ sourcePath: writeFile('a.png', PNG) }) as any;
+            const replaced = await saveFile.handler({ sourcePath: writeFile('b.png', PNG), artifactId: first.artifactId, expectedRevision: 1 }) as any;
+            expect(replaced).toMatchObject({ success: true, revision: 2 });
+            const stale = await saveFile.handler({ sourcePath: writeFile('c.png', PNG), artifactId: first.artifactId, expectedRevision: 1 }) as any;
+            expect(stale).toMatchObject({ success: false, currentRevision: 2 });
+            const wrongKind = await saveFile.handler({ sourcePath: writeFile('d.html', '<p/>'), artifactId: first.artifactId }) as any;
+            expect(wrongKind.success).toBe(false);
+            const wrongImage = await saveFile.handler({ sourcePath: writeFile('e.gif', PNG), artifactId: first.artifactId }) as any;
+            expect(wrongImage.success).toBe(false);
+            // Image bytes never change through text writes.
+            const text = await write.handler({ artifactId: first.artifactId, content: 'x' }) as any;
+            expect(text.success).toBe(false);
+            const rename = await write.handler({ artifactId: first.artifactId, title: 'Renamed' }) as any;
+            expect(rename.success).toBe(true);
+        });
+
+        it('refuses relative paths, unsupported types and files outside the read roots', async () => {
+            const { saveFile } = buildTools();
+            expect(await saveFile.handler({ sourcePath: 'chart.png' })).toMatchObject({ success: false });
+            expect(await saveFile.handler({ sourcePath: writeFile('notes.txt', 'x') })).toMatchObject({ success: false });
+            expect(await saveFile.handler({ sourcePath: path.join(workDir, 'missing.png') })).toMatchObject({ success: false });
+            // dataDir lives under the temp dir too, so pick a root that is neither temp nor workspace.
+            const outside = await saveFile.handler({ sourcePath: path.join(path.parse(workDir).root, 'etc', 'hostname.png') }) as any;
+            expect(outside.success).toBe(false);
         });
     });
 

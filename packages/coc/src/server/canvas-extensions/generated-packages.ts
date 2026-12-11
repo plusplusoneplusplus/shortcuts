@@ -139,7 +139,7 @@ export async function generatedSourceContext(dataDir: string, owner: SessionOwne
     if (!cwd || !realRoots.some(root => isWithinDirectory(cwd, root))) { throw new Error('Conversation working directory is unavailable'); }
     return { cwd, roots: [...roots.map(root => path.resolve(root)), ...TRUSTED_READ_ONLY_DIRS.filter(root => fs.existsSync(root))] };
 }
-function readSource(source: string, roots: string[], limit: number): Buffer {
+export function readSource(source: string, roots: string[], limit: number): Buffer {
     if (typeof source !== 'string' || !path.isAbsolute(source)) { throw new Error('sourcePath must be absolute'); }
     const real = fs.realpathSync(source);
     // Lexical and resolved ownership must agree; a symlink cannot grant a new read root.

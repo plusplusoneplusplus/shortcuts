@@ -4,11 +4,13 @@
  * Branch order matters and mirrors the panel's rules:
  *  1. loading / load error
  *  2. Installed Copilot extensions — unified desktop guest or a plain fallback
- *  3. Excalidraw scenes and Kusto canvases — host-rendered views, including
- *     history revisions, so their content never reaches the markdown pipeline
- *  4. Edit mode — Monaco for code canvases, a plain textarea otherwise
+ *  3. Excalidraw scenes, Kusto canvases and image artifacts — host-rendered
+ *     views, including history revisions, so their content never reaches the
+ *     markdown pipeline
+ *  4. Edit mode — Monaco for code and HTML artifacts, a plain textarea otherwise
  *  5. SVG code canvases — the isolated SVG render surface
- *  6. everything else — the chat markdown renderer
+ *  6. HTML artifacts — a sandboxed iframe (see HtmlArtifactView)
+ *  7. everything else — the chat markdown renderer
  *
  * History views are read-only: no edit branch is reachable while
  * `viewingVersion` is set.
@@ -26,6 +28,8 @@ import { MonacoFileEditor } from '../../repo-detail/explorer/MonacoFileEditor';
 import { ExcalidrawSceneView, parseSceneContent } from '../../diagrams';
 import { KustoView } from '../KustoView';
 import { SvgCanvasView } from '../SvgCanvasView';
+import { HtmlArtifactView } from '../HtmlArtifactView';
+import { ImageArtifactView } from '../ImageArtifactView';
 import { CopilotExtensionCanvasView, parseExtensionRuntimeReload } from '../CopilotExtensionCanvasView';
 import { monacoLanguageFor, previewMarkdownFor, type CanvasKind, type ViewMode } from '../canvas-panel-model';
 
@@ -69,7 +73,7 @@ export function CanvasBodyRenderer({
     // previews keep the editor-style forge renderer (useMarkdownPreview).
     // SVG fences only activate for markdown canvases; code canvases already
     // route to SvgCanvasView, and ordinary code canvases stay as source.
-    const svgFenceEnabled = !kind.isCode && !kind.isExcalidraw;
+    const svgFenceEnabled = !kind.isCode && !kind.isExcalidraw && !kind.isHtml;
     const previewHtml = useMemo(
         () => chatMarkdownToHtml(previewMarkdown, workspaceId, { svgFenceEnabled, canvasEmbedEnabled: canvas?.type === 'markdown' }),
         [previewMarkdown, workspaceId, svgFenceEnabled, canvas?.type],
@@ -157,6 +161,9 @@ export function CanvasBodyRenderer({
             />
         );
     }
+    if (kind.isImage && canvas) {
+        return <ImageArtifactView content={displayedContent} mimeType={canvas.mimeType} title={canvas.title} />;
+    }
     if (kind.isKusto && canvas) {
         return (
             <KustoView
@@ -170,12 +177,12 @@ export function CanvasBodyRenderer({
             />
         );
     }
-    if (!viewingVersion && mode === 'edit' && kind.isCode) {
+    if (!viewingVersion && mode === 'edit' && (kind.isCode || kind.isHtml)) {
         return (
             <div className="h-full min-h-[200px]" data-testid="canvas-panel-code-editor">
                 <MonacoFileEditor
                     value={draft}
-                    language={monacoLanguageFor(canvas?.language)}
+                    language={kind.isHtml ? 'html' : monacoLanguageFor(canvas?.language)}
                     onChange={onDraftChange}
                 />
             </div>
@@ -198,6 +205,16 @@ export function CanvasBodyRenderer({
                 key={`${canvasId}:${viewingRevision}`}
                 source={displayedContent}
                 sourceHtml={previewHtml}
+            />
+        );
+    }
+    if (kind.isHtml) {
+        return (
+            <HtmlArtifactView
+                key={`${canvasId}:${viewingRevision}`}
+                source={displayedContent}
+                sourceHtml={previewHtml}
+                title={canvas?.title ?? 'HTML artifact'}
             />
         );
     }

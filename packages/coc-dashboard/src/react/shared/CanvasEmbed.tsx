@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { Canvas } from '@plusplusoneplusplus/coc-client';
 import { KustoView, parseKustoContent } from '../features/canvas/KustoView';
+import { withArtifactCsp } from '../features/canvas/HtmlArtifactView';
+import { ImageArtifactView } from '../features/canvas/ImageArtifactView';
 import { useCocClient } from '../repos/cloneRouting';
 import { useChatRenderContext } from '../features/chat/conversation/ChatRenderContext';
 import { useUnifiedPanelHostForChat } from '../features/repo-detail/unified-right-panel/unifiedPanelHost';
@@ -197,6 +199,19 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
                     <div className="p-3 text-xs text-[#848484]">Open in the CoC desktop app</div>
                 ) : canvas.type === 'excalidraw' ? (
                     <ExcalidrawPreview workspaceId={workspaceId} canvasId={canvasId} canvas={canvas} />
+                ) : canvas.type === 'image' ? (
+                    <div className="h-[320px]" data-testid="canvas-embed-image">
+                        <ImageArtifactView content={canvas.content} mimeType={canvas.mimeType} title={canvas.title} />
+                    </div>
+                ) : canvas.type === 'html' ? (
+                    <iframe
+                        className="block h-[320px] w-full border-0 bg-white"
+                        title={canvas.title}
+                        sandbox="allow-scripts"
+                        referrerPolicy="no-referrer"
+                        srcDoc={withArtifactCsp(canvas.content)}
+                        data-testid="canvas-embed-html"
+                    />
                 ) : canvas.type === 'kusto' ? (
                     <div className="h-[420px] overflow-hidden">
                         <KustoView
