@@ -37,7 +37,7 @@ describe('Chat Pad process routes', () => {
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pad-routes-'));
         store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
-        padStore = new ChatPadStore(dataDir);
+        padStore = new ChatPadStore(store.getDatabase(), dataDir);
         enabled = true;
         await addChat('chat-a', 'ws-a');
         await addChat('chat-b', 'ws-b');
@@ -73,7 +73,7 @@ describe('Chat Pad process routes', () => {
         expect(pad.rows[0].id).toEqual(expect.any(String));
         expect(pad.rows[0].updatedAt).toEqual(expect.any(String));
         expect((await get()).body).toEqual(pad);
-        expect(new ChatPadStore(dataDir).getPad('ws-a', 'chat-a')).toEqual(pad);
+        expect(new ChatPadStore(store.getDatabase(), dataDir).getPad('ws-a', 'chat-a')).toEqual(pad);
         const edited = await put({ ...pad, rows: [{ ...pad.rows[0], key: 'Correlation ID', value: 'next' }], expectedRevision: 1 });
         expect(edited.status).toBe(200);
         expect(edited.body).toMatchObject({ revision: 2, rows: [{ id: pad.rows[0].id, key: 'Correlation ID', value: 'next' }] });

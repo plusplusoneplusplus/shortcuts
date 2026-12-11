@@ -233,7 +233,7 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
 
     // Pad ownership comes from the resolved process, never from a client-supplied
     // storage path. Use the canonical ID so queue_ aliases share one pad.
-    const padStore = dataDir ? new ChatPadStore(dataDir) : undefined;
+    const padStore = dataDir ? new ChatPadStore(store.getDatabase(), dataDir) : undefined;
     const resolvePadTarget = async (req: http.IncomingMessage, res: http.ServerResponse, rawId: string) => {
         if (!padStore || ctx.getLiveFeatureFlags?.().chatPadEnabled !== true) {
             handleAPIError(res, new APIError(404, 'Chat Pad is disabled.', 'CHAT_PAD_DISABLED'));

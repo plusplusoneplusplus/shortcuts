@@ -9,6 +9,7 @@ import {
     PadValidationError,
     normalizePadKey,
 } from '../../../src/server/pad/pad-store';
+import { createTestDatabase } from '../../helpers/test-database';
 
 const WS = 'ws-pad';
 const PID = 'queue_proc-1';
@@ -19,7 +20,7 @@ describe('ChatPadStore', () => {
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pad-store-'));
-        store = new ChatPadStore(dataDir);
+        store = new ChatPadStore(createTestDatabase(), dataDir);
     });
 
     afterEach(() => {
@@ -45,10 +46,32 @@ describe('ChatPadStore', () => {
         expect(pad.rows[0].id).toMatch(/^[0-9a-f]+$/);
     });
 
-    it('stores the pad under the workspace data dir', () => {
+    it('stores the pad in the database, not as a file', () => {
         store.setValue(WS, PID, 'Account', 'contoso');
-        const file = path.join(dataDir, 'repos', WS, 'chat-pads', `${encodeURIComponent(PID)}.json`);
-        expect(fs.existsSync(file)).toBe(true);
+        expect(fs.existsSync(path.join(dataDir, 'repos', WS, 'chat-pads'))).toBe(false);
+    });
+
+    it('imports a legacy pad file on first read and deletes it', () => {
+        const dir = path.join(dataDir, 'repos', WS, 'chat-pads');
+        fs.mkdirSync(dir, { recursive: true });
+        const file = path.join(dir, `${encodeURIComponent(PID)}.json`);
+        const legacy = {
+            rows: [{ id: 'abc', key: 'Account', value: 'contoso', updatedAt: '2026-01-01T00:00:00Z', updatedBy: 'user' }],
+            note: 'n',
+            revision: 4,
+        };
+        fs.writeFileSync(file, JSON.stringify(legacy));
+        expect(store.getPad(WS, PID)).toEqual(legacy);
+        expect(fs.existsSync(file)).toBe(false);
+        expect(store.setValue(WS, PID, 'Region', 'westus2').pad.revision).toBe(5);
+        expect(store.getPad(WS, PID).rows.map(r => r.key)).toEqual(['Account', 'Region']);
+    });
+
+    it('ignores an unreadable legacy pad file', () => {
+        const dir = path.join(dataDir, 'repos', WS, 'chat-pads');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, `${encodeURIComponent(PID)}.json`), '{not json');
+        expect(store.getPad(WS, PID)).toEqual({ rows: [], note: '', revision: 0 });
     });
 
     it('keeps pads separate per workspace and per process', () => {
@@ -165,9 +188,19 @@ describe('ChatPadStore', () => {
         expect(() => store.deletePad(WS, 'never-existed')).not.toThrow();
     });
 
-    it('encodes process ids so they cannot escape the pad directory', () => {
+    it('accepts process ids with path characters', () => {
         store.setValue(WS, '../escape', 'k', 'v');
         expect(fs.existsSync(path.join(dataDir, 'repos', WS, 'escape.json'))).toBe(false);
         expect(store.getPad(WS, '../escape').rows).toHaveLength(1);
+    });
+
+    it('deletes a legacy pad file with the pad', () => {
+        const dir = path.join(dataDir, 'repos', WS, 'chat-pads');
+        fs.mkdirSync(dir, { recursive: true });
+        const file = path.join(dir, `${encodeURIComponent('legacy-only')}.json`);
+        fs.writeFileSync(file, JSON.stringify({ rows: [], note: 'x', revision: 1 }));
+        store.deletePad(WS, 'legacy-only');
+        expect(fs.existsSync(file)).toBe(false);
+        expect(store.getPad(WS, 'legacy-only').revision).toBe(0);
     });
 });
