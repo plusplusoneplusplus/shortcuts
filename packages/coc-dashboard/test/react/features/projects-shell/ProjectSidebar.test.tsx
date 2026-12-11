@@ -96,6 +96,7 @@ describe('ProjectSidebar', () => {
     it('links Artifacts and shows pinned projects and chats first, out of Recents', () => {
         renderSidebar({ pinned: ['chat:p1', 'project:group-p', 'chat:gone'] });
         expect(screen.getByTestId('projects-artifacts').getAttribute('href')).toBe('#artifacts');
+        expect(screen.getByTestId('projects-scheduled').getAttribute('href')).toBe('#scheduled');
         const pinnedRows = screen.getAllByTestId('projects-pinned-row');
         expect(pinnedRows.map(r => r.textContent)).toEqual(['Plan the week', 'Empty project']);
         expect(pinnedRows[0].getAttribute('href')).toBe('#repos/global-workspace-00/chats/p1');

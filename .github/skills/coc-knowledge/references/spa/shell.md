@@ -183,7 +183,8 @@ hidden. It is laid out like the Claude app and is UI only:
 - Sidebar (`ProjectSidebar`): New chat, Search (only with `features.quickSwitcher`),
   Projects (`#projects` card grid), Artifacts (`#artifacts`: every local
   project's and global chat's artifacts, searchable, opened in `CanvasPanel`
-  beside the list), Inbox; then Pinned (projects and global chats pinned from
+  beside the list), Scheduled (`#scheduled`: the same sources' schedules, active
+  first by next run, with Run now and Pause/Resume), Inbox; then Pinned (projects and global chats pinned from
   their rows, kept in localStorage; pinned chats leave Recents); projects per
   server; Recents; and a collapsed Repos section (open state in localStorage).
 - Chats are global by default: a new chat with no project runs in the built-in

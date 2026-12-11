@@ -268,6 +268,7 @@ export type ShellRoute =
     | { kind: 'inbox' }
     | { kind: 'projects' }
     | { kind: 'artifacts' }
+    | { kind: 'scheduled' }
     | { kind: 'project'; selectionId: string }
     | { kind: 'new-chat'; selectionId: string }
     | { kind: 'chat'; selectionId: string; taskId: string };
@@ -277,6 +278,7 @@ export function parseShellRoute(hash: string): ShellRoute {
     if (segments[0] === 'inbox') return { kind: 'inbox' };
     if (segments[0] === 'projects') return { kind: 'projects' };
     if (segments[0] === 'artifacts') return { kind: 'artifacts' };
+    if (segments[0] === 'scheduled') return { kind: 'scheduled' };
     if (segments[0] !== 'repos' || !segments[1]) return { kind: 'home' };
     const selectionId = decodeSegment(segments[1]);
     if (segments[2] === 'chats' || segments[2] === 'activity') {
@@ -302,6 +304,7 @@ export function chatHash(selectionId: string, taskId: string): string {
 export const INBOX_HASH = '#inbox';
 export const PROJECTS_HASH = '#projects';
 export const ARTIFACTS_HASH = '#artifacts';
+export const SCHEDULED_HASH = '#scheduled';
 /** A new chat in no project (the Global workspace). */
 export const NEW_GLOBAL_CHAT_HASH = newChatHash(GLOBAL_WORKSPACE_ID);
 
