@@ -17,6 +17,7 @@ import type { CanvasMcpServerList } from './mcp-server-list';
 import type { CanvasToolMetadataResult } from './tool-metadata';
 import type { CanvasToolRequest, CanvasToolResult } from './tools';
 import { sessionWorkspacePath } from './session-workspace';
+import { FileCanvasServer } from './file-canvas-server';
 import { SessionEventBridge, type SessionEventSource } from './session-events';
 import { SESSION_RPC_METHODS, type RpcCanvas, type RpcExtension, type RpcOpenCanvas, type SessionRpcContext } from './session-rpc';
 
@@ -96,6 +97,7 @@ export class CanvasExtensionHost {
     private stopPromise?: Promise<void>;
     private readonly events: SessionEventBridge;
     private workspacePath?: string;
+    private readonly files: FileCanvasServer;
     private rejectReady!: (error: Error) => void;
     private resolveReady!: (declarations: CanvasDeclaration[]) => void;
     private readonly ready = new Promise<CanvasDeclaration[]>((resolve, reject) => {
@@ -125,6 +127,7 @@ export class CanvasExtensionHost {
     }
 
     private constructor(private readonly options: CanvasExtensionHostOptions) {
+        this.files = new FileCanvasServer(path.dirname(options.extension.extensionPath));
         this.child = spawn(process.execPath, [
             '--import', pathToFileURL(path.join(__dirname, 'coc-sdk-resolver.mjs')).href,
             options.extension.extensionPath,
@@ -176,8 +179,10 @@ export class CanvasExtensionHost {
 
     get running(): boolean { return !this.stopped; }
 
-    open(request: CanvasInstanceRequest): Promise<CanvasExtensionOpenResult> {
-        return this.request('canvas.open', request);
+    /** A `file://` page inside the extension folder is served on a private loopback port. */
+    async open(request: CanvasInstanceRequest): Promise<CanvasExtensionOpenResult> {
+        const result = await this.request<CanvasExtensionOpenResult>('canvas.open', request);
+        return result?.url ? { ...result, url: await this.files.resolve(result.url) } : result;
     }
 
     invoke(request: CanvasInstanceRequest & { actionName: string }): Promise<unknown> {
@@ -198,6 +203,7 @@ export class CanvasExtensionHost {
         if (this.stopPromise) return this.stopPromise;
         this.fail(new Error('Canvas extension stopped'));
         this.events.dispose();
+        this.files.dispose();
         for (const waiter of this.pending.values()) waiter.resolve({ error: 'Canvas extension stopped' });
         this.pending.clear();
         this.stopPromise = (async () => {
