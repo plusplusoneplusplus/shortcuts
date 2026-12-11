@@ -1,25 +1,30 @@
 /**
  * QuickSwitcher — Ctrl/Cmd+K search box that jumps to a workspace, a recent
- * chat on this server, or a dashboard page.
+ * chat on this server, or a dashboard page. Items the user opened recently
+ * (anywhere in the dashboard, see quickSwitcherRecents) are listed first.
  *
  * Gated by the live `features.quickSwitcher` flag (off by default). The
  * shortcut is ignored while focus is in an input, textarea, contenteditable,
  * Monaco or a terminal, because those editors bind Ctrl/Cmd+K themselves.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { cn } from '../../ui/cn';
 import { getSpaCocClient } from '../../api/cocClient';
 import { getDashboardTopology, subscribeDashboardTopology } from '../../shared/dashboard-discovery/topology';
 import { useQuickSwitcherEnabled } from '../../hooks/feature-flags/useQuickSwitcherEnabled';
+import { getHostname } from '../../utils/config';
+import { formatLastUsed, loadQuickSwitcherRecents, recordQuickSwitcherVisit } from './quickSwitcherRecents';
 import {
+    applyQuickSwitcherRecents,
     buildQuickSwitcherItems,
     isEditableTarget,
     isQuickSwitcherShortcut,
     rankQuickSwitcherItems,
     type QuickSwitcherChatInput,
     type QuickSwitcherItem,
+    type QuickSwitcherResult,
 } from './quickSwitcherModel';
 
 const RECENT_CHAT_LIMIT = 200;
@@ -48,6 +53,14 @@ export function QuickSwitcher() {
     const [open, setOpen] = useState(false);
 
     useEffect(() => {
+        if (!enabled) return;
+        const record = () => recordQuickSwitcherVisit(window.location.hash);
+        record();
+        window.addEventListener('hashchange', record);
+        return () => window.removeEventListener('hashchange', record);
+    }, [enabled]);
+
+    useEffect(() => {
         if (!enabled) { setOpen(false); return; }
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.defaultPrevented || !isQuickSwitcherShortcut(e) || isEditableTarget(e.target)) return;
@@ -66,6 +79,8 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
     const topology = useSyncExternalStore(subscribeDashboardTopology, getDashboardTopology);
     const [chats, setChats] = useState<QuickSwitcherChatInput[]>([]);
     const [query, setQuery] = useState('');
+    const [recents] = useState(loadQuickSwitcherRecents);
+    const [now] = useState(() => Date.now());
     const [active, setActive] = useState(0);
     const inputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLUListElement>(null);
@@ -87,9 +102,13 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
         serverLabel: r.row.serverLabel,
         serverKind: r.row.serverKind,
         online: r.row.online,
+        type: r.row.type,
     })), [topology]);
-    const items = useMemo(() => buildQuickSwitcherItems(workspaces, chats), [workspaces, chats]);
-    const results = useMemo(() => rankQuickSwitcherItems(items, query), [items, query]);
+    const items = useMemo(
+        () => applyQuickSwitcherRecents(buildQuickSwitcherItems(workspaces, chats, { localMachine: getHostname() }), recents),
+        [workspaces, chats, recents],
+    );
+    const results = useMemo(() => rankQuickSwitcherItems(items, query, undefined, now), [items, query, now]);
 
     useEffect(() => { setActive(0); }, [query]);
     useEffect(() => {
@@ -97,8 +116,9 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
         el?.scrollIntoView?.({ block: 'nearest' });
     }, [active]);
 
-    const choose = useCallback((item: QuickSwitcherItem | undefined) => {
-        if (!item) return;
+    const choose = useCallback((result: QuickSwitcherResult | undefined) => {
+        if (!result) return;
+        const item = result.item;
         onClose();
         window.location.hash = item.hash;
     }, [onClose]);
@@ -129,27 +149,46 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
                     {results.length === 0 && (
                         <li className="px-3 py-2 text-sm text-[#6e7781]" data-testid="quick-switcher-empty">No matches</li>
                     )}
-                    {results.map((item, i) => (
-                        <li
-                            key={item.key}
-                            id={`quick-switcher-item-${i}`}
-                            data-index={i}
-                            data-testid="quick-switcher-item"
-                            data-kind={item.kind}
-                            role="option"
-                            aria-selected={i === active}
-                            onMouseMove={() => setActive(i)}
-                            onClick={() => choose(item)}
-                            className={cn(
-                                'flex items-center gap-3 px-3 py-1.5 rounded cursor-pointer text-sm',
-                                i === active ? 'bg-[#0078d4] text-white' : 'hover:bg-[#f3f4f6] dark:hover:bg-[#2a2d2e]',
-                            )}
-                        >
-                            <span className={cn('w-20 shrink-0 text-xs', i === active ? 'text-white/80' : 'text-[#6e7781]')}>{KIND_LABEL[item.kind]}</span>
-                            <span className="truncate flex-1">{item.label}</span>
-                            {item.detail && <span className={cn('truncate text-xs max-w-[40%]', i === active ? 'text-white/80' : 'text-[#6e7781]')}>{item.detail}</span>}
-                        </li>
-                    ))}
+                    {results.map(({ item, section }, i) => {
+                        const on = i === active;
+                        const header = section && section !== results[i - 1]?.section ? section : null;
+                        return (
+                            <Fragment key={item.key}>
+                                {header && (
+                                    <li role="presentation" data-testid="quick-switcher-section" className="px-3 pt-2 pb-0.5 text-[11px] uppercase tracking-wide text-[#6e7781]">
+                                        {header}
+                                    </li>
+                                )}
+                                <li
+                                    id={`quick-switcher-item-${i}`}
+                                    data-index={i}
+                                    data-testid="quick-switcher-item"
+                                    data-kind={item.kind}
+                                    role="option"
+                                    aria-selected={on}
+                                    onMouseMove={() => setActive(i)}
+                                    onClick={() => choose(results[i])}
+                                    className={cn(
+                                        'flex items-center gap-3 px-3 py-1.5 rounded cursor-pointer text-sm',
+                                        on ? 'bg-[#0078d4] text-white' : 'hover:bg-[#f3f4f6] dark:hover:bg-[#2a2d2e]',
+                                    )}
+                                >
+                                    <span className={cn('w-16 shrink-0 text-xs', on ? 'text-white/80' : 'text-[#6e7781]')}>{item.kindLabel ?? KIND_LABEL[item.kind]}</span>
+                                    <span className="flex-1 min-w-0 flex flex-col">
+                                        <span className="truncate">{item.label}</span>
+                                        {item.detail && (
+                                            <span data-testid="quick-switcher-detail" className={cn('truncate text-xs', on ? 'text-white/80' : 'text-[#6e7781]')}>{item.detail}</span>
+                                        )}
+                                    </span>
+                                    {item.lastUsed !== undefined && (
+                                        <span data-testid="quick-switcher-last-used" className={cn('shrink-0 text-[11px]', on ? 'text-white/80' : 'text-[#8c959f]')}>
+                                            {formatLastUsed(item.lastUsed, now)}
+                                        </span>
+                                    )}
+                                </li>
+                            </Fragment>
+                        );
+                    })}
                 </ul>
             </div>
         </Dialog>
