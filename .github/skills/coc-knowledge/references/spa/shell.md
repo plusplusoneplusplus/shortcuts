@@ -180,10 +180,12 @@ off by default) makes `App` render `features/projects-shell/ProjectsShell`
 instead of TopBar, Router and GlobalStatusDock; BottomNav and MobileScopeBar are
 hidden. It is laid out like the Claude app and is UI only:
 
-- Sidebar (`ProjectSidebar`): New chat, Search (only with `features.quickSwitcher`),
-  Projects (`#projects` card grid), Artifacts (`#artifacts`: every local
+- Sidebar (`ProjectSidebar`): New chat, Search (`#search`: chats whose title or
+  opening prompt match, from `processes.summaries`, then full-text
+  `processes.search` hits with snippets; one row per chat), Projects (`#projects` card grid), Artifacts (`#artifacts`: every local
   project's and global chat's artifacts, searchable, opened in `CanvasPanel`
-  beside the list), Inbox; then Pinned (projects and global chats pinned from
+  beside the list), Scheduled (`#scheduled`: the same sources' schedules, active
+  first by next run, with Run now and Pause/Resume), Inbox; then Pinned (projects and global chats pinned from
   their rows, kept in localStorage; pinned chats leave Recents); projects per
   server; Recents; and a collapsed Repos section (open state in localStorage).
 - Chats are global by default: a new chat with no project runs in the built-in
@@ -1506,6 +1508,19 @@ skills, preferences, seen-state, work-items, agentProviders, git. The git domain
 commit/diff/branch helpers, operation history, the patch-transfer export/apply methods
 behind cross-clone cherry-pick, and the worktree-execution `listWorktrees` /
 `cleanupWorktree` helpers — see [git-and-prs.md](git-and-prs.md).
+
+The SPA's clients set `shareSameTaskReads`: `HttpTransport` then shares a plain GET (no caller
+signal, no body) between callers that ask for the same URL, headers, timeout and priority in the
+same task, so components mounting together make one request; each caller gets its own `Response`
+copy. Clients that keep their own read cache and invalidation leave it off. They also send reads at
+`defaultReadPriority: 'low'` (Fetch Priority); the chat list and conversation reads pass
+`priority: 'high'` so they are not queued behind git, skills and quota reads when the browser's
+per-host connection cap is reached (remote servers).
+
+Hovering or focusing a repo switcher entry (sidebar card, header pinned scope, clone pill) for
+150 ms prefetches its chat list and, for a local repo, the latest page of its last open settled
+chat into the same caches a visit fills (`repos/useHoverPrefetch.ts`, at most once per 30 s per
+entry). Visits still revalidate, so a prefetch only makes a switch faster.
 
 Local React hooks (`fetchApi`, `useWebSocket`, `seenStateApi`) wrap the client for React
 state. Which server a call reaches is [clone-routing.md](clone-routing.md).

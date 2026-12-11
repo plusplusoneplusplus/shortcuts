@@ -5,6 +5,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { AppProvider } from '../../../src/react/contexts/AppContext';
+import { QueueProvider } from '../../../src/react/contexts/QueueContext';
 
 // Mock useRepoQueueStats to return zeroes by default
 const mockQueueStats = vi.fn(() => ({ running: 0, queued: 0 }));
@@ -33,7 +35,7 @@ function renderCard(props: Partial<Parameters<typeof RepoCard>[0]> = {}) {
         isSelected: false,
         onClick: vi.fn(),
     };
-    return render(<RepoCard {...defaults} {...props} />);
+    return render(<AppProvider><QueueProvider><RepoCard {...defaults} {...props} /></QueueProvider></AppProvider>);
 }
 
 // ── Layout: 2 rows ────────────────────────────────────────────────────────────

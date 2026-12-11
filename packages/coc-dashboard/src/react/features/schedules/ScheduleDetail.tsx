@@ -6,6 +6,7 @@ import type { Schedule, RunRecord } from './scheduleTypes';
 import { describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
 import { CreateScheduleForm } from './CreateScheduleForm';
 import { PromptScheduleForm } from './PromptScheduleForm';
+import { ScheduleTriggersCard } from './ScheduleTriggersCard';
 import { useState, useCallback, useMemo } from 'react';
 
 export interface ScheduleDetailProps {
@@ -279,7 +280,7 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                                             : ''}
                             </span>
                             <span>
-                                <span className="text-[#656d76] dark:text-[#848484]">Cadence</span>{' '}
+                                <span className="text-[#656d76] dark:text-[#848484]">Triggers</span>{' '}
                                 <b className="text-[#1f2328] dark:text-[#cccccc] font-semibold">{describeScheduleTriggers(schedule)}</b>
                             </span>
                             <span>
@@ -372,6 +373,8 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
 
                     {/* ── Body cards ─────────────────────────────────────── */}
                     <div className="px-5 py-5 flex flex-col gap-4 bg-[#f6f8fa] dark:bg-[#181818]">
+                        <ScheduleTriggersCard schedule={schedule} workspaceId={workspaceId} onChanged={onSaved} />
+
                         {/* Configuration card */}
                         <section className="bg-white dark:bg-[#1e1e1e] border border-[#d0d7de] dark:border-[#3c3c3c] rounded-md overflow-hidden">
                             <header className="px-4 py-2.5 text-xs font-semibold text-[#1f2328] dark:text-[#cccccc] bg-[#f6f8fa] dark:bg-[#252526] border-b border-[#d0d7de] dark:border-[#3c3c3c]">
@@ -393,17 +396,6 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                                             <span className="text-[10px] text-[#656d76] dark:text-[#666] font-mono break-all block" title={schedule.target}>
                                                 {schedule.target}
                                             </span>
-                                        )}
-                                    </dd>
-
-                                    {/* Schedule */}
-                                    <dt className="text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium">Schedule</dt>
-                                    <dd className="text-[#1f2328] dark:text-[#cccccc] min-w-0 m-0">
-                                        <span className="block">{describeScheduleTriggers(schedule)}</span>
-                                        {schedule.cron && (
-                                            <code className="text-[10px] font-mono text-[#1f2328] dark:text-[#cccccc] bg-[#eaeef2] dark:bg-[#252526] px-1.5 py-0.5 rounded inline-block mt-0.5">
-                                                {schedule.cron}
-                                            </code>
                                         )}
                                     </dd>
 

@@ -61,7 +61,7 @@ export type AdminSettingValueSpec =
 
 // ── UI specs (admin Features card) ────────────────────────────────────────────
 
-export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'editorNotes' | 'devTools' | 'workItems' | 'aiModes' | 'review' | 'infrastructure' | 'sentinelMode' | 'sentinelTodos' | 'sentinelMessaging' | 'browserAutomation' | 'browserPages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes';
+export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'editorNotes' | 'devTools' | 'workItems' | 'aiModes' | 'review' | 'infrastructure' | 'sentinelMode' | 'sentinelTodos' | 'sentinelMessaging' | 'browserAutomation' | 'browserPages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';
 
 export interface FeatureGroupSpec {
     id: FeatureGroupId;
@@ -91,19 +91,20 @@ export const FEATURE_CARD_GROUPS: readonly FeatureGroupSpec[] = [
     { id: 'teamsReactionDelegation', heading: 'Reaction delegation', testId: 'feature-group-teams-reaction-delegation' },
     { id: 'teamsOutboundCompliance', heading: 'Outbound compliance', testId: 'feature-group-teams-outbound-compliance' },
     { id: 'sandboxes', heading: 'Sandboxes', testId: 'feature-group-sandboxes' },
+    { id: 'voice', heading: 'Voice dictation', testId: 'feature-group-voice' },
 ];
 
 export type AdminSettingBadge = 'restart' | 'experimental' | 'preview';
 
 /**
  * Admin page a registry toggle is rendered on. Every id except `'teams'`,
- * `'browser'` and `'sandboxes'` mirrors the matching SPA Configure → Settings `SettingsSubTab`;
- * `'teams'` is the Connectors → Teams page, `'browser'` the Admin → Browser
- * page and `'sandboxes'` the Admin → Sandboxes page. Kept local so this module stays free of SPA imports.
+ * `'browser'`, `'sandboxes'` and `'voice'` mirrors the matching SPA Configure → Settings
+ * `SettingsSubTab`; `'teams'` is the Connectors → Teams page, `'browser'` the Admin → Browser
+ * page, `'sandboxes'` the Admin → Sandboxes page and `'voice'` the Admin → Voice page. Kept local so this module stays free of SPA imports.
  */
-export type FeatureSettingTab = 'ai' | 'chat' | 'sentinel' | 'appearance' | 'editors' | 'features' | 'integrations' | 'teams' | 'browser' | 'sandboxes';
+export type FeatureSettingTab = 'ai' | 'chat' | 'sentinel' | 'appearance' | 'editors' | 'features' | 'integrations' | 'teams' | 'browser' | 'sandboxes' | 'voice';
 
-export const FEATURE_SETTING_TABS: readonly FeatureSettingTab[] = ['ai', 'chat', 'sentinel', 'appearance', 'editors', 'features', 'integrations', 'teams', 'browser', 'sandboxes'];
+export const FEATURE_SETTING_TABS: readonly FeatureSettingTab[] = ['ai', 'chat', 'sentinel', 'appearance', 'editors', 'features', 'integrations', 'teams', 'browser', 'sandboxes', 'voice'];
 
 export interface AdminSettingUiSpec {
     /** Settings tab the row renders on. Defaults to `'features'` when omitted. */

@@ -34,9 +34,24 @@ export async function transcribeWav(wav: ArrayBuffer, fetchImpl: typeof fetch = 
     return typeof body.text === 'string' ? body.text : '';
 }
 
+/** While a clip is transcribing, how often to check whether the model is still downloading. */
+const DOWNLOAD_POLL_MS = 1000;
+
+/** Percent of the selected model downloaded so far, or null when no download is running. */
+export async function fetchModelDownloadPercent(fetchImpl: typeof fetch = fetch): Promise<number | null> {
+    const res = await fetchImpl(`${getRawApiBase()}/voice/status`);
+    if (!res.ok) return null;
+    const body = await res.json().catch(() => ({})) as { download?: { receivedBytes?: number; totalBytes?: number } };
+    const d = body.download;
+    if (!d || typeof d.receivedBytes !== 'number') return null;
+    if (!d.totalBytes) return 0;
+    return Math.max(0, Math.min(100, Math.floor((d.receivedBytes / d.totalBytes) * 100)));
+}
+
 export function useVoiceDictation(onTranscript: (text: string) => void) {
     const [state, setState] = useState<VoiceDictationState>('idle');
     const [error, setError] = useState<string | null>(null);
+    const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
     const recorderRef = useRef<Recorder | null>(null);
     const onTranscriptRef = useRef(onTranscript);
     onTranscriptRef.current = onTranscript;
@@ -62,6 +77,17 @@ export function useVoiceDictation(onTranscript: (text: string) => void) {
             return;
         }
         setState('transcribing');
+        // The first clip after picking a model downloads it; show progress.
+        let polling = true;
+        const poll = async () => {
+            while (polling) {
+                const pct = await fetchModelDownloadPercent().catch(() => null);
+                if (!polling) break;
+                setDownloadPercent(pct);
+                await new Promise(r => setTimeout(r, DOWNLOAD_POLL_MS));
+            }
+        };
+        void poll();
         try {
             const text = await transcribeWav(encodeWav16(samples));
             if (text.trim()) onTranscriptRef.current(text.trim());
@@ -69,6 +95,8 @@ export function useVoiceDictation(onTranscript: (text: string) => void) {
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
         } finally {
+            polling = false;
+            setDownloadPercent(null);
             setState('idle');
         }
     }, [release]);
@@ -110,5 +138,5 @@ export function useVoiceDictation(onTranscript: (text: string) => void) {
         if (rec) release(rec);
     }, [release]);
 
-    return { state, error, start, stop, toggle, clearError: () => setError(null) };
+    return { state, error, downloadPercent, start, stop, toggle, clearError: () => setError(null) };
 }

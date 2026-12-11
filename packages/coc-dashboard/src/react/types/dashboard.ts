@@ -59,7 +59,7 @@ export type SettingsSection = typeof SETTINGS_SECTION_VALUES[number];
 export type CopilotSection = SettingsSection;
 
 export type SkillsSubTab = 'installed' | 'gallery' | 'config';
-export type AdminSubTab = 'settings' | 'providers' | 'data' | 'server' | 'prompts' | 'database' | 'agents' | 'messaging' | 'whatsapp' | 'browser' | 'sandboxes';
+export type AdminSubTab = 'settings' | 'providers' | 'data' | 'server' | 'prompts' | 'database' | 'agents' | 'messaging' | 'whatsapp' | 'browser' | 'sandboxes' | 'voice';
 
 export type PrDetailTab = 'overview' | 'files' | 'commits' | 'checks';
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { AppProvider } from '../../src/react/contexts/AppContext';
 import { QueueProvider } from '../../src/react/contexts/QueueContext';
@@ -489,7 +489,7 @@ describe('ScheduleDetail — info section', () => {
             </Wrap>,
         );
         expect(screen.queryByTestId('params-pills')).toBeNull();
-        expect(screen.getByText('None')).toBeTruthy();
+        expect(within(screen.getByTestId('schedule-info')).getByText('None')).toBeTruthy();
     });
 
     it('shows friendly onFailure label for continue', async () => {
@@ -524,16 +524,16 @@ describe('ScheduleDetail — info section', () => {
         expect(screen.queryByTestId('output-folder')).toBeNull();
     });
 
-    it('shows cron description and expression', async () => {
+    it('shows cron description and expression in the triggers card', async () => {
         const ScheduleDetail = await getScheduleDetail();
         render(
             <Wrap>
                 <ScheduleDetail {...renderDetail()} />
             </Wrap>,
         );
-        const info = screen.getByTestId('schedule-info');
-        expect(info.textContent).toContain('Every 2 hours');
-        expect(info.textContent).toContain('0 */2 * * *');
+        const timer = screen.getByTestId('trigger-timer');
+        expect(timer.textContent).toContain('Every 2 hours');
+        expect(timer.textContent).toContain('0 */2 * * *');
     });
 
     it('shows created time', async () => {

@@ -162,8 +162,8 @@ export function useChatHistoryPaging({
         try {
             const options = { ...(workspaceId ? { workspace: workspaceId } : {}), ...(enabled ? { turnsLimit: PAGE_TURNS } : {}) };
             data = enabled
-                ? await client.processes.get(id, options, { signal: controller.signal })
-                : workspaceId ? await client.processes.get(id, options) : await client.processes.get(id);
+                ? await client.processes.get(id, options, { signal: controller.signal, priority: 'high' })
+                : workspaceId ? await client.processes.get(id, options, { priority: 'high' }) : await client.processes.get(id, undefined, { priority: 'high' });
         } catch (error) {
             if (controller.signal.aborted || epoch !== generation.current || !accept()) throw new ObsoleteChatReadError();
             throw error;

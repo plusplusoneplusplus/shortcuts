@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -16,10 +16,10 @@ afterEach(async () => {
     if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-async function start(config: VoiceConfig, transcribe?: (wav: Buffer, cfg: VoiceConfig) => Promise<string>): Promise<string> {
+async function start(config: VoiceConfig, transcribe?: (wav: Buffer, cfg: VoiceConfig) => Promise<string>, fetchImpl?: typeof fetch): Promise<string> {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-voice-routes-'));
     const routes: Route[] = [];
-    registerVoiceRoutes(routes, { dataDir, getConfig: () => config, transcribe });
+    registerVoiceRoutes(routes, { dataDir, getConfig: () => config, transcribe, fetchImpl });
     server = http.createServer(createRouter({ routes, spaHtml: '' }));
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', () => resolve()));
     return `http://127.0.0.1:${(server!.address() as { port: number }).port}`;
@@ -73,5 +73,31 @@ describe('voice routes', () => {
         const body = await res.json();
         expect(body).toMatchObject({ enabled: true, engine: 'whisper-cpp', ready: false, model: 'tiny.en', modelDownloaded: false });
         expect(body.problem).toMatch(/whisper\.cpp was not found/);
+    });
+
+    it('lists models, downloads one in the background and deletes it', async () => {
+        const fakeFetch = (async () => new Response(new Uint8Array([1, 2, 3]))) as unknown as typeof fetch;
+        const base = await start({ enabled: true, model: 'large-v3-turbo', whisperPath: path.join(os.tmpdir(), 'no-such-whisper') }, undefined, fakeFetch);
+        const list = await (await fetch(`${base}/api/voice/models`)).json();
+        expect(list.selected).toBe('large-v3-turbo');
+        expect(list.problem).toMatch(/whisper\.cpp was not found/);
+        expect(list.models.find((m: { id: string }) => m.id === 'large-v3-turbo')).toMatchObject({ downloaded: false, recommended: true });
+
+        const started = await fetch(`${base}/api/voice/models/download`, { method: 'POST', body: JSON.stringify({ model: 'tiny' }) });
+        expect(started.status).toBe(202);
+        await vi.waitFor(async () => {
+            const now = await (await fetch(`${base}/api/voice/models`)).json();
+            expect(now.models.find((m: { id: string }) => m.id === 'tiny')).toMatchObject({ downloaded: true, sizeBytes: 3 });
+        });
+
+        const del = await fetch(`${base}/api/voice/models/tiny`, { method: 'DELETE' });
+        expect(del.status).toBe(200);
+        expect((await del.json()).models.find((m: { id: string }) => m.id === 'tiny').downloaded).toBe(false);
+    });
+
+    it('rejects unknown models', async () => {
+        const base = await start({ enabled: true });
+        expect((await fetch(`${base}/api/voice/models/download`, { method: 'POST', body: JSON.stringify({ model: 'huge' }) })).status).toBe(400);
+        expect((await fetch(`${base}/api/voice/models/huge`, { method: 'DELETE' })).status).toBe(400);
     });
 });

@@ -18,7 +18,7 @@ describe('Workspace tabs', () => {
         ]);
         expect(tabs[0].label).toBe('Workspace');
         expect(tabs.find(t => t.key === 'tasks')?.label).toBe('Plans (Dep.)');
-        expect(tabs.find(t => t.key === 'schedules')?.label).toBe('Schedules');
+        expect(tabs.find(t => t.key === 'schedules')?.label).toBe('Automations');
     });
     it('has no Notes or Settings page tab: both live only in the right panel', () => {
         expect(SUB_TABS.map(t => t.key)).not.toContain('notes');

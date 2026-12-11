@@ -8,12 +8,11 @@ import {
     presetToCron,
     inferPresetFromCron,
     describePromptSchedule,
-    MANUAL_PLACEHOLDER_CRON,
 } from '../../../src/react/features/schedules/schedulePresets';
 
 describe('presetToCron', () => {
-    it('returns placeholder cron for manual', () => {
-        expect(presetToCron('manual', 9, 0, '1')).toBe(MANUAL_PLACEHOLDER_CRON);
+    it('returns no cron for manual', () => {
+        expect(presetToCron('manual', 9, 0, '1')).toBeNull();
     });
 
     it('generates hourly cron with minute', () => {
@@ -85,7 +84,7 @@ describe('inferPresetFromCron', () => {
 
 describe('describePromptSchedule', () => {
     it('describes manual', () => {
-        expect(describePromptSchedule('manual', 9, 0, '1')).toBe('Runs only when triggered manually.');
+        expect(describePromptSchedule('manual', 9, 0, '1')).toBe('No timer: runs by hand, or from its repo-event or API triggers.');
     });
 
     it('describes hourly', () => {

@@ -263,7 +263,7 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
                 <ul
                     className="flex flex-col gap-0.5 py-0.5"
                     role="listbox"
-                    aria-label="Schedules"
+                    aria-label="Automations"
                     data-testid="scheduled-slide-schedules-list"
                 >
                     {sorted.map(schedule => (

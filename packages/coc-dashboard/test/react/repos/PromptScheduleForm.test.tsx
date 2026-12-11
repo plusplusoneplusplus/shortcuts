@@ -191,7 +191,7 @@ describe('PromptScheduleForm — schedule presets', () => {
         expect(screen.getByTestId('prompt-schedule-summary').textContent).toContain('Runs weekdays');
 
         await user.click(screen.getByTestId('prompt-preset-manual'));
-        expect(screen.getByTestId('prompt-schedule-summary').textContent).toContain('manually');
+        expect(screen.getByTestId('prompt-schedule-summary').textContent).toContain('No timer');
     });
 });
 
@@ -272,7 +272,7 @@ describe('PromptScheduleForm — payload generation', () => {
         expect(body.cron).toBe('0 9 * * 5');
     });
 
-    it('submits a manual prompt and pauses it', async () => {
+    it('creates a manual prompt with no cron and leaves it active', async () => {
         const user = userEvent.setup();
         const { onCreated } = await renderPromptForm();
 
@@ -282,8 +282,9 @@ describe('PromptScheduleForm — payload generation', () => {
         await user.click(screen.getByRole('button', { name: /create/i }));
 
         await waitFor(() => expect(onCreated).toHaveBeenCalled());
-        expect(mockSchedulesClient.create).toHaveBeenCalled();
-        expect(mockSchedulesClient.disable).toHaveBeenCalledWith('ws-test', 'new-sched-1');
+        const [, body] = mockSchedulesClient.create.mock.calls[0];
+        expect('cron' in body).toBe(false);
+        expect(mockSchedulesClient.disable).not.toHaveBeenCalled();
     });
 
     it('submits with Autopilot mode when selected', async () => {
@@ -420,6 +421,19 @@ describe('PromptScheduleForm — edit mode', () => {
             target: 'Do work',
         }));
         expect(mockSchedulesClient.create).not.toHaveBeenCalled();
+    });
+
+    it('opens a schedule without a cron as Manual and removes the cron when saved as Manual', async () => {
+        const user = userEvent.setup();
+        const { onCreated } = await renderPromptForm({
+            mode: 'edit',
+            scheduleId: 'sched-3',
+            initialValues: { name: 'On demand', target: 'Do work' },
+        });
+        expect(screen.getByTestId('prompt-preset-manual').className).toContain('border-[#0078d4]');
+        await user.click(screen.getByRole('button', { name: /save/i }));
+        await waitFor(() => expect(onCreated).toHaveBeenCalled());
+        expect(mockSchedulesClient.update).toHaveBeenCalledWith('ws-test', 'sched-3', expect.objectContaining({ cron: null }));
     });
 
     it('infers weekly preset from single-day cron', async () => {
