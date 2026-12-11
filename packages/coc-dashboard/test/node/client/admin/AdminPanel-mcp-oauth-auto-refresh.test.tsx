@@ -88,7 +88,6 @@ function mockConfigResponse(overrides: Record<string, any> = {}) {
                 notes: { enabled: false },
                 myWork: { enabled: false },
                 myLife: { enabled: false },
-                scratchpad: { enabled: false },
                 ...overrides,
             },
             sources: {},

@@ -57,10 +57,6 @@ export interface CLIConfig {
     myLife?: {
         enabled?: boolean;
     };
-    scratchpad?: {
-        enabled?: boolean;
-        layout?: 'horizontal' | 'vertical';
-    };
     workflows?: {
         enabled?: boolean;
     };

@@ -94,17 +94,10 @@ import { AgentCanvas, AgentTreeMenu, SubAgentDetailView } from './agent-canvas';
 import { useConversationSelection } from './hooks/useConversationSelection';
 import { snapshotConversation, embedMathCssForCopy } from '../../utils/snapshot-copy-utils';
 import { copyHtmlToClipboard, copyToClipboard, formatConversationAsText } from '../../utils/format';
-import { useScratchpadEnabled } from '../../hooks/feature-flags/useScratchpadEnabled';
 import { useChatPadEnabled } from '../../hooks/feature-flags/useChatPadEnabled';
 import { useChatPad } from './pad/useChatPad';
 import { useChatPadView } from './pad/chat-pad-view-state';
 import { ChatPadCard } from './pad/ChatPadCard';
-import { useDisplaySettings } from '../../hooks/preferences/useDisplaySettings';
-import { useScratchpadState } from './scratchpad/useScratchpadState';
-import { ScratchpadDivider } from './scratchpad/ScratchpadDivider';
-import { ScratchpadPanel } from './scratchpad/ScratchpadPanel';
-import { MobileScratchpadTabBar } from './scratchpad/MobileScratchpadTabBar';
-import { buildScratchpadCandidates } from './scratchpad/scratchpadCandidates';
 import { resolveLoadedTaskMode } from './chatMode';
 import { isJobManagedChat, useChatAutoCompact } from './AutoCompactPanel';
 import { normalizeChatMode } from '../../repos/modeConfig';
@@ -198,12 +191,6 @@ export interface ChatDetailProps {
     /** When true, hides the follow-up input area (read-only view). */
     readOnly?: boolean;
     /**
-     * When true, forces the scratchpad off regardless of the global display setting.
-     * Use in embedded chat contexts (e.g. NoteChatPanel) where the scratchpad is
-     * redundant or would conflict with the host UI.
-     */
-    disableScratchpad?: boolean;
-    /**
      * Text prefix to prepend to the next follow-up message (e.g. note reference text).
      * Automatically prepended when the user sends and then cleared via onClearPendingPrefix.
      */
@@ -247,7 +234,7 @@ export interface ChatDetailProps {
     hidePlanBanners?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, disableScratchpad = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -372,7 +359,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [sessionToolTokens, setSessionToolTokens] = useState<number | undefined>(undefined);
     const [sessionConversationTokens, setSessionConversationTokens] = useState<number | undefined>(undefined);
     const [pendingQueue, setPendingQueue] = useState<QueuedMessage[]>([]);
-    const [invalidScratchpadPaths, setInvalidScratchpadPaths] = useState<Set<string>>(() => new Set());
     const [backgroundTasks, setBackgroundTasks] = useState<import('./hooks/useChatSSE').BackgroundTasksState | null>(null);
     const [ralphGrillPlanningProgress, setRalphGrillPlanningProgress] = useState<RalphGrillPlanningProgress | null>(null);
     const [pendingAskUserBatch, setPendingAskUserBatch] = useState<import('./hooks/useChatSSE').AskUserBatch | null>(null);
@@ -417,7 +403,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [processDetails]);
     const conversationContainerRef = useRef<HTMLDivElement>(null);
     const turnsContainerRef = useRef<HTMLDivElement>(null);
-    const scratchpadContainerRef = useRef<HTMLDivElement>(null);
     const whisperSkillBoundaryRef = useRef<HTMLDivElement>(null);
     const isInitialLoadRef = useRef(true);
     /** Set to true the first time we initialise effortOverride from processDetails.config.
@@ -598,15 +583,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [cronPanelOpen, setCronPanelOpen] = useState(false);
     const [renameOpen, setRenameOpen] = useState(false);
 
-    const scratchpadEnabled = useScratchpadEnabled() && !disableScratchpad;
-    const { scratchpadLayout } = useDisplaySettings();
     const bareTaskId = isQueueProcessId(taskId) ? toTaskId(taskId) : taskId;
     // Conversation identity used to key the per-chat open-view memory and the
     // quick-ask sidenotes: `processId ?? bareTaskId`, so a chat is one identity
     // whether or not its process has resolved yet.
     const canvasPid = processId ?? bareTaskId;
     const quickAsk = useQuickAskSidenotes(canvasPid ?? undefined, workspaceId);
-    const scratchpad = useScratchpadState(scratchpadContainerRef, scratchpadLayout, bareTaskId);
     const workspaceRootPath = useMemo(() => {
         const workspace = appState.workspaces.find((ws: any) => ws.id === effectiveWorkspaceId);
         return typeof workspace?.rootPath === 'string' ? workspace.rootPath : '';
@@ -681,15 +663,11 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const canRetrieveConversations = useConversationRetrievalCapability(workspaceId);
 
     // ── Docked source-file canvas (right panel) ─────────────────────────────
-    // Mutually exclusive with the scratchpad and the whisper diff: opening it
-    // closes those, and opening either of those closes it (one chat-side view at
-    // a time). AI canvases are not in this set — they are tabs in the shared
+    // Mutually exclusive with the whisper diff: opening either closes the other
+    // (one chat-side view at a time). AI canvases are not in this set — they are tabs in the shared
     // right panel and never take width from the conversation.
     const sourceCanvas = useSourceCanvasState({
-        onOpen: () => {
-            scratchpad.close();
-            whisperDiff.close();
-        },
+        onOpen: () => whisperDiff.close(),
     });
     const sourceCanvasResize = useResizablePanel({
         initialWidth: 560,
@@ -702,13 +680,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // ── Transient read-only whisper diff panel (right panel) ────────────────
     // Opened when a user clicks an edited file in a whisper group's changed-file
     // popover (via the `coc-open-whisper-diff` window event). Mutually exclusive
-    // with the scratchpad and the source canvas — opening it closes those, and
-    // opening either of those closes it (one chat-side view at a time).
+    // with the source canvas (see above).
     const whisperDiff = useWhisperDiffPanelState({
-        onOpen: () => {
-            scratchpad.close();
-            sourceCanvas.close();
-        },
+        onOpen: () => sourceCanvas.close(),
     });
     const whisperDiffState = useWhisperDiffState(whisperDiff.ctx);
     const whisperDiffResize = useResizablePanel({
@@ -1061,19 +1035,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [selection]);
 
-    // Deduplicate: remove the detected plan file from the regular files list;
-    // also remove .md files already tracked in the scratchpad tabs so they
-    // don't appear in both the References dropdown AND the scratchpad divider.
-    const displayFiles = useMemo(() => {
-        let files = effectivePlanPath
+    // Deduplicate: remove the detected plan file from the regular files list.
+    const displayFiles = useMemo(() => (
+        effectivePlanPath
             ? createdFiles.filter(f => f.filePath !== effectivePlanPath)
-            : createdFiles;
-        if (scratchpadEnabled && scratchpad.knownFiles.length > 0) {
-            const tabPaths = new Set(scratchpad.knownFiles.map(p => p.toLowerCase()));
-            files = files.filter(f => !tabPaths.has(f.filePath.toLowerCase()));
-        }
-        return files;
-    }, [createdFiles, effectivePlanPath, scratchpadEnabled, scratchpad.knownFiles]);
+            : createdFiles
+    ), [createdFiles, effectivePlanPath]);
 
     // Persist detected plan path to process metadata (fire at most once per load)
     const planPatchedRef = useRef(false);
@@ -1139,7 +1106,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setChatStyleOverride(null);
         modelOverrideMountedRef.current = false;
         setEffortOverride(null);
-        setInvalidScratchpadPaths(new Set());
         setCompacting(false);
         setLocalCompactInstructions(undefined);
     }, [taskId]);
@@ -2317,18 +2283,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [turns, loading, isScrolledUp]);
 
-    // Register all .md files from created files into the scratchpad tab list,
-    // including the plan file so it appears as a scratchpad tab (AC-01, AC-03).
-    useEffect(() => {
-        if (!scratchpadEnabled) return;
-        const mdPaths = createdFiles
-            .map(f => f.filePath)
-            .filter(p => p.endsWith('.md'));
-        if (mdPaths.length > 0) {
-            scratchpad.registerFiles(mdPaths);
-        }
-    }, [createdFiles, scratchpadEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
-
     // Track scroll position
     useEffect(() => {
         const el = conversationContainerRef.current;
@@ -2654,27 +2608,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     };
 
-    const isVerticalScratchpad = scratchpadEnabled && scratchpad.isOpen && scratchpadLayout === 'vertical';
-    /** On mobile, when the scratchpad is open, switch to full-screen tab mode. */
-    const isMobileScratchpad = isMobile && scratchpadEnabled && scratchpad.isOpen;
-    const scratchpadCandidates = useMemo(() => buildScratchpadCandidates({
-        linkedNotePath: scratchpad.linkedNotePath,
-        knownFiles: scratchpad.knownFiles,
-        createdFiles,
-        effectivePlanPath,
-        invalidPaths: invalidScratchpadPaths,
-    }), [scratchpad.linkedNotePath, scratchpad.knownFiles, createdFiles, effectivePlanPath, invalidScratchpadPaths]);
-
-    const showScratchpadButton = scratchpadEnabled
-        && !scratchpad.isOpen
-        && scratchpadCandidates.length > 0;
-
-    const handleOpenScratchpad = useCallback(() => {
-        sourceCanvas.close();
-        whisperDiff.close();
-        scratchpad.open(scratchpadCandidates[0]);
-    }, [sourceCanvas, whisperDiff, scratchpad, scratchpadCandidates]);
-
     const handleOpenPlanFile = useCallback((filePath: string) => {
         if (!filePath.toLowerCase().endsWith('.md')) return;
         // Same routing as an in-chat plan link: a right side panel note tab when
@@ -2685,28 +2618,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             kind: 'note',
         });
     }, [openFileRef, workspaceId]);
-
-    const handleScratchpadNotFound = useCallback(() => {
-        const missingPath = scratchpad.linkedNotePath;
-        if (!missingPath) {
-            scratchpad.close();
-            return;
-        }
-
-        const missingKey = missingPath.toLowerCase();
-        const nextPath = scratchpadCandidates.find(path => path.toLowerCase() !== missingKey);
-        setInvalidScratchpadPaths(prev => {
-            const next = new Set(prev);
-            next.add(missingKey);
-            return next;
-        });
-        scratchpad.unregisterFile(missingPath);
-        if (nextPath) {
-            scratchpad.open(nextPath);
-        } else {
-            scratchpad.close();
-        }
-    }, [scratchpad, scratchpadCandidates]);
 
     // Notice shown when a terminal task has no resumable session. For *failed*
     // tasks (e.g. the first message failed before a session existed), offer a
@@ -2804,8 +2715,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     turnsContainerRef={turnsContainerRef}
                     isSelecting={selection.isSelecting}
                     onToggleSelecting={selection.toggleSelecting}
-                    showScratchpadButton={showScratchpadButton}
-                    onOpenScratchpad={handleOpenScratchpad}
                     onToggleExplorer={canOpenExplorer ? handleToggleExplorer : undefined}
                     explorerOpen={explorerOpen}
                     onFork={headerMetadata.onFork}
@@ -2852,15 +2761,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             <div ref={whisperSkillBoundaryRef} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
             <WhisperSkillDetailDialogProvider boundaryRef={whisperSkillBoundaryRef} scopeKey={`${workspaceId ?? ''}:${taskId}`}>
             <ChatCommitOpenerContext.Provider value={openCommitInPanel}>
-            <div ref={scratchpadContainerRef}className={`relative flex-1 min-h-0 flex ${isVerticalScratchpad ? 'flex-row' : 'flex-col'} overflow-x-hidden min-w-0`}>
-                {/* Chat column: in vertical split, also contains the follow-up input */}
-                <div
-                    className={`relative flex flex-col min-w-0 overflow-hidden ${isVerticalScratchpad ? 'min-h-0' : ''}${isMobileScratchpad && scratchpad.activeMobileTab !== 'chat' ? ' hidden' : ''}`}
-                    style={scratchpadEnabled && scratchpad.isOpen && !isMobileScratchpad
-                        ? { flex: `0 0 ${scratchpad.topHeightPct}%`, ...(isVerticalScratchpad ? { minWidth: 0 } : { minHeight: 0 }) }
-                        : { flex: '1 1 auto', minHeight: 0 }
-                    }
-                >
+            <div className="relative flex-1 min-h-0 flex flex-col overflow-x-hidden min-w-0">
+                <div className="relative flex flex-col min-w-0 overflow-hidden" style={{ flex: '1 1 auto', minHeight: 0 }}>
                     {/* Inner row: ConversationArea + MiniMap, or the Agents canvas */}
                     <div className="relative flex flex-1 min-h-0 overflow-hidden min-w-0">
                     {showAgentDetail && selectedAgentNode ? (
@@ -3087,172 +2989,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             }}
                         />
                     )}
-                    {isVerticalScratchpad && !isPending && noSessionForFollowUp && !readOnly && effectiveNav.kind !== 'agent' && (
-                        noSessionNotice
-                    )}
-                    {isVerticalScratchpad && !isPending && !noSessionForFollowUp && !readOnly && effectiveNav.kind !== 'agent' && (
-                        <FollowUpInputArea
-                            browserOwner={browserWorkspaceId && browserRoutingRef ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef } : undefined}
-                            browserModeActive={metadataProcess?.metadata?.browserMode === true}
-                            onBrowserModeChange={handleBrowserModeChange}
-                            getAttachedContext={attachedContext.getItems}
-                            sentinelTodoOwner={sentinelTodoOwner}
-                            attachmentDestinationId={sourceSelectionId}
-                            workspaceRoot={workspaceRootPath || undefined}
-                            richTextRef={richTextRef}
-                            inputDisabled={inputDisabled}
-                            sending={sending}
-                            isActiveGeneration={isActiveGeneration}
-                            isCancelling={isCancelling}
-                            error={displayedError}
-                            nonRetryableError={nonRetryableFollowUpError}
-                            onRetryTask={canRetryFailedTask ? handleRetrySameTask : undefined}
-                            retryingTask={retryingTask}
-                            disabledPlaceholder={nonRetryableFollowUpError ? 'Cannot continue this stopped chat.' : undefined}
-                            resumeFeedback={resumeFeedback}
-                            onDismissResumeFeedback={() => setResumeFeedback(null)}
-                            suggestions={suggestions}
-                            sentinelNextStepsEnabled={sentinelNextStepsEnabled}
-                            followUpInput={followUpInput}
-                            setFollowUpInput={setFollowUpInput}
-                            selectedMode={selectedMode}
-                            setSelectedMode={setSelectedModeFromUser}
-                            onSend={sendFollowUpWithPrefix}
-                            onRetry={retryError}
-                            retryLabel={retryLabel}
-                            retrying={!!currentReadError && readPending}
-                            onStop={handleStop}
-                            skills={augmentedSkills}
-                            attachments={attachments}
-                            onAttachmentPaste={addFromPaste}
-                            onAttachmentRemove={removeAttachment}
-                            onAttachmentFiles={addFromFileInput}
-                            attachmentError={attachmentError}
-                            pastePreview={{
-                                pastedContent: textPaste.pastedContent,
-                                charCount: textPaste.charCount,
-                                previewLines: textPaste.previewLines,
-                                onTextPaste: textPaste.addFromPaste,
-                                clearPaste: textPaste.clearPaste,
-                            }}
-                            attachedContext={attachedContext.items}
-                            onRemoveAttachedContext={attachedContext.remove}
-                            onAttachSessionContext={attachedContext.addSessionContext}
-                            prComposerChips={
-                                <ChatComposerPrChips
-                                    mode={effectiveConversationMode}
-                                    turns={turns}
-                                    workspaceId={effectiveWorkspaceId}
-                                    remoteUrl={workspaceRemoteUrl}
-                                    taskId={bareTaskId}
-                                    processId={processId ?? taskId}
-                                />
-                            }
-                            workspaceId={workspaceId}
-                            currentProcessId={processId ?? taskId}
-                            canRetrieveConversations={canRetrieveConversations}
-                            task={task}
-                            slashCommands={slashCommands}
-                            modelCommand={modelCommand}
-                            sessionModel={composerSessionModel}
-                            hideModeSelector={hideModeSelector}
-                            allowedModes={effectiveAllowedModes}
-                            workingDirectory={workingDirectory}
-                            sessionTokenLimit={sessionTokenLimit}
-                            sessionCurrentTokens={sessionCurrentTokens}
-                            sessionSystemTokens={sessionSystemTokens}
-                            sessionToolTokens={sessionToolTokens}
-                            sessionConversationTokens={sessionConversationTokens}
-                            contextAutoCompact={contextAutoCompact}
-                            activeProvider={conversationProvider}
-                            selectedProvider={composerProvider}
-                            providerOptions={followUpProviderOptions}
-                            providerOptionsLoading={followUpProvidersLoading}
-                            onProviderChange={handleFollowUpProviderChange}
-                            providerSwitchDisabledReason={providerSwitchDisabledReason}
-                            effortOverride={effortOverride}
-                            effortOptions={effortOptions}
-                            effortDisabled={effortPickerDisabled}
-                             onEffortChange={handleEffortChange}
-                            useEffortTierMode={useFollowUpEffortTierMode}
-                            effortTierMap={followUpEffortTierMap}
-                            selectedEffortTier={selectedFollowUpEffortTier}
-                            onEffortTierChange={handleFollowUpEffortTierChange}
-                            customModelEffort={activeFollowUpCustom}
-                            onCustomModelEffortChange={handleFollowUpCustomModelEffortChange}
-                            customModels={pickableModels}
-                            chatStyle={chatStyleSelectorEnabled ? followUpChatStyle : undefined}
-                            onChatStyleChange={chatStyleSelectorEnabled ? handleFollowUpChatStyleChange : undefined}
-                            ralphMultiAgentGrillEnabled={ralphMultiAgentGrillEnabled}
-                            ralphGrillSetup={ralphGrillSetup}
-                            onRalphGrillSetupChange={setRalphGrillSetup}
-                            ralphGrillDefaultProvider={sessionProvider}
-                            ralphGrillDefaultModel={chatEffectiveModelId}
-                            ralphGrillDefaultReasoningEffort={effectiveFollowUpEffort}
-                            ralphGrillDefaultEffortTier={selectedFollowUpEffortTier}
-                            ralphGrillEffortLevelsEnabled={isEffortLevelsEnabled()}
-                            ralphGrillComposerUsesEffortTierMode={useFollowUpEffortTierMode}
-                        />
-                    )}
                 </div>
-                {scratchpadEnabled && scratchpad.isOpen && (
-                    <>
-                        {/* Desktop only: resize divider / header bar */}
-                        {!isMobileScratchpad && (
-                        <ScratchpadDivider
-                            linkedNotePath={scratchpad.linkedNotePath}
-                            expandMode={scratchpad.expandMode}
-                            isDragging={scratchpad.isDragging}
-                            onMouseDown={scratchpad.handleDividerMouseDown}
-                            onOpenFilePicker={() => { /* no-op: files are discovered from conversation */ }}
-                            onExpandTop={() => scratchpad.setExpandMode('top')}
-                            onExpandBottom={() => scratchpad.setExpandMode('bottom')}
-                            onSplitReset={() => scratchpad.setExpandMode('split')}
-                            onClose={scratchpad.close}
-                            files={scratchpad.knownFiles}
-                            onSelectFile={scratchpad.setLinkedNotePath}
-                            workspaceRootPath={workspaceRootPath}
-                            layout={scratchpadLayout}
-                            renderMode={isVerticalScratchpad ? 'drag-handle' : 'header-bar'}
-                        />
-                        )}
-                        <div className={isMobileScratchpad && scratchpad.activeMobileTab !== 'scratchpad' ? 'hidden' : 'contents'}>
-                        <ScratchpadPanel
-                            notePath={scratchpad.linkedNotePath}
-                            workspaceId={workspaceId ?? ''}
-                            onClose={scratchpad.close}
-                            onNotFound={handleScratchpadNotFound}
-                            height="auto"
-                            headerBar={isVerticalScratchpad ? {
-                                expandMode: scratchpad.expandMode,
-                                isDragging: scratchpad.isDragging,
-                                onExpandTop: () => scratchpad.setExpandMode('top'),
-                                onExpandBottom: () => scratchpad.setExpandMode('bottom'),
-                                onSplitReset: () => scratchpad.setExpandMode('split'),
-                                files: scratchpad.knownFiles,
-                                onSelectFile: scratchpad.setLinkedNotePath,
-                                workspaceRootPath,
-                            } : isMobileScratchpad ? {
-                                expandMode: scratchpad.expandMode,
-                                isDragging: scratchpad.isDragging,
-                                onExpandTop: () => scratchpad.setExpandMode('top'),
-                                onExpandBottom: () => scratchpad.setExpandMode('bottom'),
-                                onSplitReset: () => scratchpad.setExpandMode('split'),
-                                files: scratchpad.knownFiles,
-                                onSelectFile: scratchpad.setLinkedNotePath,
-                                workspaceRootPath,
-                                hideModeControls: true,
-                            } : undefined}
-                        />
-                        </div>
-                    </>
-                )}
             </div>
-            {/* Mobile tab bar — shown when isMobileScratchpad, positioned below follow-up input */}
-            {!isVerticalScratchpad && !isPending && noSessionForFollowUp && !readOnly && effectiveNav.kind !== 'agent' && (!isMobileScratchpad || scratchpad.activeMobileTab === 'chat') && (
+            {!isPending && noSessionForFollowUp && !readOnly && effectiveNav.kind !== 'agent' && (
                 noSessionNotice
             )}
-            {!isVerticalScratchpad && !isPending && !noSessionForFollowUp && !readOnly && effectiveNav.kind !== 'agent' && (!isMobileScratchpad || scratchpad.activeMobileTab === 'chat') && (
+            {!isPending && !noSessionForFollowUp && !readOnly && effectiveNav.kind !== 'agent' && (
                 <FollowUpInputArea
                     browserOwner={browserWorkspaceId && browserRoutingRef ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef } : undefined}
                     browserModeActive={metadataProcess?.metadata?.browserMode === true}
@@ -3354,13 +3096,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     ralphGrillDefaultEffortTier={selectedFollowUpEffortTier}
                     ralphGrillEffortLevelsEnabled={isEffortLevelsEnabled()}
                     ralphGrillComposerUsesEffortTierMode={useFollowUpEffortTierMode}
-                />
-            )}
-            {isMobileScratchpad && (
-                <MobileScratchpadTabBar
-                    activeTab={scratchpad.activeMobileTab}
-                    onTabChange={scratchpad.setActiveMobileTab}
-                    onClose={scratchpad.close}
                 />
             )}
             </ChatCommitOpenerContext.Provider>

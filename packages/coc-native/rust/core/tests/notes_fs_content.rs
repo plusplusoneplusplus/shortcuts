@@ -133,7 +133,7 @@ fn read_refuses_to_escape_a_selected_root() {
 fn default_root_accepts_an_absolute_path_inside_an_allowed_prefix() {
     let allowed = TempDir::new("default-abs-allowed");
     let root = allowed.path().join("notes");
-    let target = allowed.path().join("state/scratchpad.md");
+    let target = allowed.path().join("state/plan.md");
     write_file(&target, "scratch");
     let prefixes = vec![allowed.path().to_path_buf()];
 

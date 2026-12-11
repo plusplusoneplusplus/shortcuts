@@ -31,7 +31,6 @@ export type ResolvedConfigNamespaceValues = Pick<
     | 'terminal'
     | 'myWork'
     | 'myLife'
-    | 'scratchpad'
     | 'workflows'
     | 'pullRequests'
     | 'servers'

@@ -5,7 +5,7 @@
  * Holds the single active `WhisperDiffOpenContext` (a new `open()` *replaces*
  * the previous one — single document, no tabs/history). `onOpen` fires
  * synchronously whenever the panel opens so the host can close the other
- * mutually-exclusive right-side panels (scratchpad / source canvas / agent
+ * mutually-exclusive right-side panels (source canvas / agent
  * canvas), keeping exactly one right panel visible at a time — mirroring
  * `useSourceCanvasState`.
  *

@@ -166,7 +166,7 @@ describe('Notes Write Handler — PUT /notes/content security', { timeout: 30_00
     });
 
     // -------------------------------------------------------------------------
-    // Happy path — tasks directory (scratchpad uses absolute paths)
+    // Happy path — tasks directory (absolute paths)
     // -------------------------------------------------------------------------
 
     it('returns 200 when saving a .plan.md file inside the tasks directory (absolute path)', async () => {

@@ -87,10 +87,6 @@ export interface ChatHeaderProps {
     isSelecting?: boolean;
     /** Toggle selection mode on/off */
     onToggleSelecting?: () => void;
-    /** Whether to show the "Open Scratchpad" button */
-    showScratchpadButton?: boolean;
-    /** Called when the user clicks the "Open Scratchpad" button */
-    onOpenScratchpad?: () => void;
     /** Toggle Explorer in the hosted right panel, or the source-canvas tree when no panel hosts this chat. */
     onToggleExplorer?: () => void;
     /** Whether the explorer dock is currently open (for the toggle's active state). */
@@ -157,8 +153,6 @@ export function buildOverflowItems(
         onOpenRefs?: () => void;
         onToggleSelecting?: () => void;
         isSelecting?: boolean;
-        showScratchpadButton?: boolean;
-        onOpenScratchpad?: () => void;
         onFork?: () => void;
         forking?: boolean;
         onStartFreshSameContext?: () => Promise<boolean> | boolean | void;
@@ -251,16 +245,6 @@ export function buildOverflowItems(
                     ),
                 });
             }
-        }
-
-        // Open Scratchpad — in overflow at non-wide tiers
-        if (props.showScratchpadButton && props.onOpenScratchpad) {
-            conversation.push({
-                key: 'open-scratchpad',
-                label: 'Open scratchpad',
-                icon: <NoteIcon />,
-                onClick: props.onOpenScratchpad,
-            });
         }
 
         if (props.onStartFreshSameContext) {
@@ -375,8 +359,6 @@ export function ChatHeader({
     turnsContainerRef,
     isSelecting,
     onToggleSelecting,
-    showScratchpadButton,
-    onOpenScratchpad,
     onToggleExplorer,
     explorerOpen = false,
     onFork,
@@ -474,8 +456,6 @@ export function ChatHeader({
         onOpenRefs: () => setRefsSheetOpen(true),
         onToggleSelecting,
         isSelecting,
-        showScratchpadButton,
-        onOpenScratchpad,
         onFork,
         forking,
         onStartFreshSameContext,
@@ -484,7 +464,7 @@ export function ChatHeader({
         pinPending,
         onTogglePin,
         onShowPad,
-    }), [isPinned, pinPending, onTogglePin, onShowPad, tier, task, loading, turns, isPending, resumeSessionId, planPath, createdFiles, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, onLaunchInteractiveResume, onCopyResumeCommand, isFloating, wsId, onToggleSelecting, isSelecting, showScratchpadButton, onOpenScratchpad, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
+    }), [isPinned, pinPending, onTogglePin, onShowPad, tier, task, loading, turns, isPending, resumeSessionId, planPath, createdFiles, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, onLaunchInteractiveResume, onCopyResumeCommand, isFloating, wsId, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <div
@@ -619,21 +599,6 @@ export function ChatHeader({
                     >
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M1.5 4a1 1 0 0 1 1-1h3l1.2 1.4H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H2.5a1 1 0 0 1-1-1V4z" />
-                        </svg>
-                    </button>
-                )}
-                {/* Open Scratchpad — inline in wide tier, overflow in narrower tiers */}
-                {isWide && showScratchpadButton && onOpenScratchpad && (
-                    <button
-                        title="Open scratchpad"
-                        data-testid="open-scratchpad-btn"
-                        onClick={onOpenScratchpad}
-                        className={ICON_BTN_CLASS}
-                    >
-                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-                            <line x1="3" y1="4" x2="13" y2="4" />
-                            <line x1="3" y1="8" x2="13" y2="8" />
-                            <line x1="3" y1="12" x2="9" y2="12" />
                         </svg>
                     </button>
                 )}

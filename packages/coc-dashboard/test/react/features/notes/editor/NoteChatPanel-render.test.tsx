@@ -369,7 +369,6 @@ describe('NoteChatPanel — rendered behavior', () => {
             // into it — the active-chat follow-up now uses the same stacked
             // composer (with responsive collapse) as every other embedded chat.
             expect(hoisted.chatDetailProps.compactModeSelector).toBeUndefined();
-            expect(hoisted.chatDetailProps.disableScratchpad).toBe(true);
             expect(hoisted.chatDetailProps.allowedModes).toEqual(['ask', 'autopilot']);
         });
     });

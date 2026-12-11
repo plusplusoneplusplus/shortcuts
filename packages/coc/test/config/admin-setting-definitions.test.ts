@@ -1079,7 +1079,6 @@ describe('feature toggle settings-tab placement', () => {
         'features.chatScopedBrowserTabs': 'browser',
         'features.browserFavorites': 'browser',
         'features.browserSearchEngine': 'browser',
-        'scratchpad.layout': 'appearance',
         // Editors (functional editor behavior only)
         'features.arxivPaperIngest': 'editors',
         // Connectors → Teams
@@ -1105,7 +1104,6 @@ describe('feature toggle settings-tab placement', () => {
         'myWork.enabled': 'features',
         'myWork.todayView': 'features',
         'myLife.enabled': 'features',
-        'scratchpad.enabled': 'features',
         'terminal.enabled': 'features',
         'workflows.enabled': 'features',
         'pullRequests.enabled': 'features',

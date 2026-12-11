@@ -23,8 +23,6 @@ interface DashboardConfig {
     myWorkEnabled?: boolean;
     myWorkTodayViewEnabled?: boolean;
     myLifeEnabled?: boolean;
-    scratchpadEnabled?: boolean;
-    scratchpadLayout?: 'horizontal' | 'vertical';
     workflowsEnabled?: boolean;
     pullRequestsEnabled?: boolean;
     pullRequestsSuggestionsEnabled?: boolean;
@@ -208,7 +206,7 @@ export function isFeatureEnabled(flag: string): boolean {
     return (getConfig() as unknown as Record<string, unknown>)[flag] === true;
 }
 
-/** Generic read of a non-boolean runtime feature value (e.g. 'scratchpadLayout'). */
+/** Generic read of a non-boolean runtime feature value (e.g. 'defaultChatStyle'). */
 export function getFeatureValue(flag: string): unknown {
     return (getConfig() as unknown as Record<string, unknown>)[flag];
 }
@@ -426,14 +424,6 @@ export function isMyWorkTodayViewEnabled(): boolean {
 
 export function isMyLifeEnabled(): boolean {
     return getConfig().myLifeEnabled === true;
-}
-
-export function isScratchpadEnabled(): boolean {
-    return getConfig().scratchpadEnabled === true;
-}
-
-export function getScratchpadLayout(): 'horizontal' | 'vertical' {
-    return getConfig().scratchpadLayout === 'horizontal' ? 'horizontal' : 'vertical';
 }
 
 /**

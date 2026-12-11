@@ -24,7 +24,7 @@ test.beforeAll(async () => {
                 <AppProvider><QueueProvider><TaskProvider><NotificationProvider>
                     <ToastProvider value={{ toasts: [], addToast: () => {}, removeToast: () => {} }}>
                         <ChatPreferencesProvider workspaceId="ws-fixture">
-                            <ChatDetail key={id} taskId={id} workspaceId="ws-fixture" disableScratchpad />
+                            <ChatDetail key={id} taskId={id} workspaceId="ws-fixture" />
                         </ChatPreferencesProvider>
                     </ToastProvider>
                 </NotificationProvider></TaskProvider></QueueProvider></AppProvider>

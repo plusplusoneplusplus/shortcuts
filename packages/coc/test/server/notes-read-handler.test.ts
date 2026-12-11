@@ -154,7 +154,7 @@ describe('Notes Read Handler — GET /notes/content security', { timeout: 30_000
     });
 
     // -------------------------------------------------------------------------
-    // Happy path — tasks directory (scratchpad uses absolute paths)
+    // Happy path — tasks directory (absolute paths)
     // -------------------------------------------------------------------------
 
     it('returns 200 for a .plan.md file inside the tasks directory (absolute path)', async () => {

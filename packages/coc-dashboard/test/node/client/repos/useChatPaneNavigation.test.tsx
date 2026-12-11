@@ -22,8 +22,6 @@ vi.mock('../../../../src/react/hooks/preferences/useDisplaySettings', () => ({
         terminalEnabled: true,
         myWorkEnabled: false,
         myLifeEnabled: false,
-        scratchpadEnabled: false,
-        scratchpadLayout: 'vertical' as const,
         workflowsEnabled: false,
         pullRequestsEnabled: false,
         vimNavigationEnabled: mockVimEnabled,

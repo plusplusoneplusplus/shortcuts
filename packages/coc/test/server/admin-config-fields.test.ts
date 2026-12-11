@@ -36,7 +36,6 @@ describe('ADMIN_EDITABLE_KEYS', () => {
             'chat.followUpSuggestions.enabled', 'chat.followUpSuggestions.count',
             'chat.askUser.enabled',
             'terminal.enabled', 'myWork.enabled', 'myLife.enabled',
-            'scratchpad.enabled', 'scratchpad.layout',
             'workflows.enabled', 'pullRequests.enabled', 'pullRequests.autoClassifyTeam', 'servers.enabled',
             'ralph.enabled', 'vimNavigation.enabled', 'cron.enabled', 'dreams.enabled',
             'dreams.idleCheckIntervalMs',
@@ -204,18 +203,6 @@ describe('validate()', () => {
         });
     });
 
-    describe('scratchpad.layout', () => {
-        it('accepts "horizontal"', () => {
-            expect(fieldFor('scratchpad.layout').validate('horizontal')).toBeUndefined();
-        });
-        it('accepts "vertical"', () => {
-            expect(fieldFor('scratchpad.layout').validate('vertical')).toBeUndefined();
-        });
-        it('rejects other strings', () => {
-            expect(fieldFor('scratchpad.layout').validate('diagonal')).toMatch(/horizontal.*vertical/);
-        });
-    });
-
     describe('features.commitChatLensDormantMode validation', () => {
         it('accepts ghost', () => {
             expect(fieldFor('features.commitChatLensDormantMode').validate('ghost')).toBeUndefined();
@@ -290,7 +277,7 @@ describe('validate()', () => {
         'showReportIntent', 'groupSingleLineMessages',
         'chat.followUpSuggestions.enabled', 'chat.askUser.enabled',
         'terminal.enabled', 'myWork.enabled', 'myLife.enabled',
-        'scratchpad.enabled', 'workflows.enabled', 'pullRequests.enabled', 'pullRequests.autoClassifyTeam',
+        'workflows.enabled', 'pullRequests.enabled', 'pullRequests.autoClassifyTeam',
         'servers.enabled', 'ralph.enabled', 'vimNavigation.enabled', 'cron.enabled', 'dreams.enabled',
         'excalidraw.enabled',
         'mcpOauth.enabled',
@@ -431,7 +418,6 @@ describe('apply()', () => {
         ['terminal.enabled', (c) => c.terminal?.enabled],
         ['myWork.enabled', (c) => c.myWork?.enabled],
         ['myLife.enabled', (c) => c.myLife?.enabled],
-        ['scratchpad.enabled', (c) => c.scratchpad?.enabled],
         ['workflows.enabled', (c) => c.workflows?.enabled],
         ['pullRequests.enabled', (c) => c.pullRequests?.enabled],
         ['pullRequests.autoClassifyTeam', (c) => c.pullRequests?.autoClassifyTeam],
@@ -465,14 +451,6 @@ describe('apply()', () => {
             });
         });
     }
-
-    describe('scratchpad.layout', () => {
-        it('sets layout', () => {
-            const cfg: CLIConfig = {};
-            fieldFor('scratchpad.layout').apply(cfg, 'vertical');
-            expect(cfg.scratchpad?.layout).toBe('vertical');
-        });
-    });
 
     describe('dreams.idleCheckIntervalMs', () => {
         it('sets the interval, initializing the dreams namespace', () => {
@@ -560,7 +538,7 @@ describe('runtime classification', () => {
 
     const liveFeatures = [
         'myWork.enabled', 'myLife.enabled',
-        'scratchpad.enabled', 'workflows.enabled', 'pullRequests.enabled', 'pullRequests.autoClassifyTeam',
+        'workflows.enabled', 'pullRequests.enabled', 'pullRequests.autoClassifyTeam',
         'servers.enabled', 'ralph.enabled', 'vimNavigation.enabled', 'dreams.enabled',
         'excalidraw.enabled', 'features.focusedDiff',
         'features.ralphMultiAgentGrill',

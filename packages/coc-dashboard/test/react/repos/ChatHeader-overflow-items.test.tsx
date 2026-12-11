@@ -35,8 +35,6 @@ function props(overrides: Partial<BuildProps> = {}): BuildProps {
         onExportPdf: vi.fn(),
         onToggleSelecting: vi.fn(),
         isSelecting: false,
-        showScratchpadButton: true,
-        onOpenScratchpad: vi.fn(),
         onFork: vi.fn(),
         forking: false,
         onTogglePin: vi.fn(),
@@ -49,7 +47,7 @@ describe('buildOverflowItems', () => {
     it('orders medium-tier rows by group with info last', () => {
         const items = buildOverflowItems('medium', props());
         expect(items.map(i => i.key)).toEqual([
-            'pin-conversation', 'open-scratchpad', 'fork',
+            'pin-conversation', 'fork',
             'copy-html', 'select-turns', 'export-pdf',
             'resume-cli', 'copy-resume-cli',
             'duration',
@@ -109,7 +107,7 @@ describe('overflow menu rendering with real header items', () => {
 
         const rows = screen.getAllByRole('menuitem');
         expect(rows.map(r => r.textContent)).toEqual([
-            'Pin conversation', 'Open scratchpad', 'Fork conversation',
+            'Pin conversation', 'Fork conversation',
             'Copy as HTML', 'Select turns', 'Export as PDF',
             'Resume in CLI', 'Copy resume command',
         ]);

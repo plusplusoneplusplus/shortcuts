@@ -312,36 +312,6 @@ export const CONFIG_SPEC = {
             },
         }),
     },
-    /** Scratchpad configuration */
-    scratchpad: {
-        enabled: bool({
-            default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'scratchpadEnabled',
-            ui: {
-                group: 'dashboard', order: 40, label: 'Scratchpad panel',
-                hint: 'Bottom-split note editor inside the chat detail view.',
-                testId: 'toggle-scratchpad-enabled',
-            },
-        }),
-        layout: enumOf({
-            values: ['horizontal', 'vertical'], message: 'scratchpad.layout must be "horizontal" or "vertical"',
-            default: 'vertical',
-            absentFallback: 'horizontal',
-            runtime: 'live',
-            runtimeFlag: 'scratchpadLayout',
-            ui: {
-                tab: 'appearance', group: 'uiGeneral', order: 50, label: 'Layout', dependsOn: 'scratchpad.enabled',
-                hint: 'Split direction for conversation and scratchpad.',
-                control: {
-                    type: 'select',
-                    options: [
-                        { value: 'horizontal', label: 'Horizontal (top/bottom)' },
-                        { value: 'vertical', label: 'Vertical (left/right)' },
-                    ],
-                },
-                testId: 'select-scratchpad-layout',
-            },
-        }),
-    },
     /** Workflows configuration */
     workflows: {
         enabled: bool({

@@ -236,7 +236,7 @@ fn collect_markdown_paths(
 
 /// Accept only paths the incremental refresh can act on: root-relative, with
 /// no escaping or empty component. A default-root write to an absolute path
-/// outside the notes tree (the scratchpad files) arrives here as `..`-prefixed
+/// outside the notes tree (a file a chat created) arrives here as `..`-prefixed
 /// and is simply not indexed, which is correct — it never was.
 fn normalize(path: &str) -> Option<String> {
     let normalized = path.replace('\\', "/");

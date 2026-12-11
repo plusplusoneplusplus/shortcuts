@@ -71,10 +71,6 @@ export interface AdminResolvedConfig {
   notes?: { enabled?: boolean };
   myWork?: { enabled?: boolean };
   myLife?: { enabled?: boolean };
-  scratchpad?: {
-    enabled?: boolean;
-    layout?: 'horizontal' | 'vertical';
-  };
   workflows?: { enabled?: boolean };
   pullRequests?: { enabled?: boolean; suggestions?: boolean; autoClassifyTeam?: boolean };
   servers?: { enabled?: boolean };
@@ -189,8 +185,6 @@ export interface AdminConfigUpdate {
   'terminal.enabled'?: boolean;
   'myWork.enabled'?: boolean;
   'myLife.enabled'?: boolean;
-  'scratchpad.enabled'?: boolean;
-  'scratchpad.layout'?: 'horizontal' | 'vertical';
   'workflows.enabled'?: boolean;
   'pullRequests.enabled'?: boolean;
   'pullRequests.suggestions'?: boolean;
@@ -258,8 +252,6 @@ export interface RuntimeDashboardConfig {
     terminalEnabled: boolean;
     myWorkEnabled: boolean;
     myLifeEnabled: boolean;
-    scratchpadEnabled: boolean;
-    scratchpadLayout: 'horizontal' | 'vertical';
     workflowsEnabled: boolean;
     pullRequestsEnabled: boolean;
     pullRequestsSuggestionsEnabled: boolean;

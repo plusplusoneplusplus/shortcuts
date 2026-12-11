@@ -125,7 +125,7 @@ export interface RalphGrillSuffixOptions {
  * `notes/Plans` root for ask mode), an explicit goal-file save-location
  * directive is appended so the model persists the final spec as a
  * `*.goal.md` file under `~/.coc/.../notes/Plans/`. This keeps the goal file
- * out of the repository working tree and lets the Notes/scratchpad UI open and
+ * out of the repository working tree and lets the Notes UI open and
  * manually edit it. The directive lives here in CoC so the generic `grill-me`
  * skill stays host-agnostic.
  */

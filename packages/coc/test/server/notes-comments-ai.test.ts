@@ -399,7 +399,7 @@ describe('buildNotesBatchResolvePrompt', () => {
         });
     });
 
-    // ── Resolve context the scratchpad follow-up used to drop ──────────────
+    // ── Resolve context ────────────────────────────────────────────────────
 
     it('carries thread IDs, anchor context, replies and resolve instructions', () => {
         const threads: CommentThread[] = [

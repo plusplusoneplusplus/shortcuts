@@ -14,8 +14,8 @@ export interface SegmentedControlProps<T extends string> {
     label?: string;
     /**
      * `'sm'` (default) is the compact 10px pill row used across the schedule
-     * forms. `'touch'` grows the buttons to a full-width 44px bar for mobile,
-     * matching `MobileScratchpadTabBar`'s tap-target sizing.
+     * forms. `'touch'` grows the buttons to a full-width 44px bar for mobile
+     * tap targets.
      */
     size?: 'sm' | 'touch';
     'data-testid'?: string;

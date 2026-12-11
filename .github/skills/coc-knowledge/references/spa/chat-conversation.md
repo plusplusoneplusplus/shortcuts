@@ -208,7 +208,7 @@ group. The `ConversationMetadataPopover` trigger stays inline at every tier.
 `ChatArtifactsMenu` ("Artifacts (N)") sits after the bot badge at every tier once the
 chat has written an artifact; it is derived from the transcript (see Artifact cards).
 
-`buildOverflowItems` emits grouped rows — conversation (Pin/Unpin, Show pad, References, scratchpad,
+`buildOverflowItems` emits grouped rows — conversation (Pin/Unpin, Show pad, References,
 same-context chat, Fork) → export (HTML, Select turns, PDF) → CLI (Resume, copy command)
 → window (narrow-tier Float/Pop out) — with `ChatMenuIcons` SVG glyphs. Duration and
 model/context usage are `info` items rendered as a muted, non-actionable footer.
