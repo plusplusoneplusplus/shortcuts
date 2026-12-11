@@ -1,5 +1,5 @@
 /**
- * Group → chat-folder membership, stored as a per-workspace JSON sidecar.
+ * Group → chat-folder membership, stored per workspace in the `documents` table.
  *
  * A chat *group* (a Ralph session, a spawned tree, a for-each run, a
  * map-reduce run) is not a process, so it has no row to hang a
@@ -14,9 +14,9 @@
  * addresses rendered parent rows rather than processes.
  */
 
-import * as fs from 'fs';
-import { atomicWriteJson } from '../shared/fs-utils';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
+import { DocumentCollection } from '../storage/document-collection';
 
 /**
  * The group types a folder can hold. Unlike the pin store's open namespace,
@@ -40,15 +40,8 @@ export interface GroupFolderAssignment {
     updatedAt: string;
 }
 
-interface GroupFolderState {
-    version: 1;
-    workspaceId: string;
-    updatedAt: string;
-    /** `"<type>:<groupId>" -> folderId`. */
-    groups: Record<string, string>;
-}
-
-const GROUP_FOLDERS_FILE = 'group-folders.json';
+/** Legacy per-workspace JSON file, imported once into the `documents` table. */
+const LEGACY_GROUP_FOLDERS_FILE = 'group-folders.json';
 
 export function getGroupFolderKey(type: GroupFolderType, groupId: string): string {
     return `${type}:${groupId}`;
@@ -78,28 +71,33 @@ export function normalizeGroupFolderId(groupId: unknown): string | undefined {
     return trimmed.length > 0 ? trimmed : undefined;
 }
 
+/**
+ * Group → folder assignments, one `group-folders` record per filed group in
+ * the shared `documents` table, keyed `"<type>:<groupId>"`. A workspace's
+ * legacy `group-folders.json` is imported once on first access, then deleted.
+ */
 export class GroupFolderStore {
-    constructor(private readonly dataDir: string) {}
+    private readonly records: DocumentCollection<GroupFolderAssignment>;
+    private readonly imported = new Set<string>();
 
-    /** Every filed group in the workspace, newest assignment first. */
+    constructor(db: NativeDatabase, private readonly dataDir: string) {
+        this.records = new DocumentCollection<GroupFolderAssignment>(db, 'group-folders');
+    }
+
+    /** Every filed group in the workspace, ordered by key. */
     listAssignments(workspaceId: string): GroupFolderAssignment[] {
-        const state = this.readState(workspaceId);
-        const assignments: GroupFolderAssignment[] = [];
-        for (const [key, folderId] of Object.entries(state.groups)) {
-            const parsed = parseGroupFolderKey(key);
-            if (!parsed) continue;
-            assignments.push({ ...parsed, folderId, updatedAt: state.updatedAt });
-        }
-        return assignments.sort((a, b) => getGroupFolderKey(a.type, a.groupId).localeCompare(getGroupFolderKey(b.type, b.groupId)));
+        return this.read(workspaceId)
+            .sort((a, b) => getGroupFolderKey(a.type, a.groupId).localeCompare(getGroupFolderKey(b.type, b.groupId)));
     }
 
     /** The raw `"<type>:<groupId>" -> folderId` map, as the SPA consumes it. */
     getFolderMap(workspaceId: string): Record<string, string> {
-        return { ...this.readState(workspaceId).groups };
+        return Object.fromEntries(this.read(workspaceId).map(a => [getGroupFolderKey(a.type, a.groupId), a.folderId]));
     }
 
     getFolderId(workspaceId: string, type: GroupFolderType, groupId: string): string | undefined {
-        return this.readState(workspaceId).groups[getGroupFolderKey(type, groupId)];
+        this.importLegacy(workspaceId);
+        return this.records.get(workspaceId, getGroupFolderKey(type, groupId))?.folderId;
     }
 
     setFolder(
@@ -109,18 +107,15 @@ export class GroupFolderStore {
         folderId: string,
         updatedAt: string,
     ): GroupFolderAssignment {
-        const state = this.readState(workspaceId);
-        state.groups[getGroupFolderKey(type, groupId)] = folderId;
-        this.writeState(workspaceId, { ...state, updatedAt });
-        return { type, groupId, folderId, updatedAt };
+        this.importLegacy(workspaceId);
+        const assignment: GroupFolderAssignment = { type, groupId, folderId, updatedAt };
+        this.records.put(workspaceId, getGroupFolderKey(type, groupId), assignment);
+        return assignment;
     }
 
-    clearFolder(workspaceId: string, type: GroupFolderType, groupId: string, updatedAt: string): void {
-        const state = this.readState(workspaceId);
-        const key = getGroupFolderKey(type, groupId);
-        if (!(key in state.groups)) return;
-        delete state.groups[key];
-        this.writeState(workspaceId, { ...state, updatedAt });
+    clearFolder(workspaceId: string, type: GroupFolderType, groupId: string): void {
+        this.importLegacy(workspaceId);
+        this.records.delete(workspaceId, getGroupFolderKey(type, groupId));
     }
 
     /**
@@ -128,57 +123,39 @@ export class GroupFolderStore {
      * when the folder itself is deleted, so a deleted folder never leaves
      * groups stranded in an id that resolves to nothing.
      */
-    clearFolderEverywhere(workspaceId: string, folderId: string, updatedAt: string): string[] {
-        const state = this.readState(workspaceId);
-        const removed = Object.entries(state.groups)
-            .filter(([, value]) => value === folderId)
-            .map(([key]) => key);
-        if (removed.length === 0) return [];
-        for (const key of removed) delete state.groups[key];
-        this.writeState(workspaceId, { ...state, updatedAt });
-        return removed;
+    clearFolderEverywhere(workspaceId: string, folderId: string): string[] {
+        return this.records.transaction(() => {
+            const removed = this.read(workspaceId)
+                .filter(a => a.folderId === folderId)
+                .map(a => getGroupFolderKey(a.type, a.groupId));
+            for (const key of removed) this.records.delete(workspaceId, key);
+            return removed;
+        });
     }
 
-    private statePath(workspaceId: string): string {
-        return getRepoDataPath(this.dataDir, workspaceId, GROUP_FOLDERS_FILE);
+    private read(workspaceId: string): GroupFolderAssignment[] {
+        this.importLegacy(workspaceId);
+        return this.records.list(workspaceId);
     }
 
-    private readState(workspaceId: string): GroupFolderState {
-        const filePath = this.statePath(workspaceId);
-        if (!fs.existsSync(filePath)) {
-            return emptyState(workspaceId);
-        }
-
-        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Partial<GroupFolderState>;
-        if (parsed.workspaceId !== workspaceId) {
-            throw new Error(`Group folder state workspace mismatch for ${workspaceId}`);
-        }
-        if (!parsed.groups || typeof parsed.groups !== 'object' || Array.isArray(parsed.groups)) {
-            throw new Error(`Invalid group folder state for ${workspaceId}`);
-        }
-
-        // Entries whose key or value no longer parses are dropped rather than
-        // thrown on: a rename of a group type must not brick the sidebar.
-        const groups: Record<string, string> = {};
-        for (const [key, value] of Object.entries(parsed.groups)) {
-            if (typeof value !== 'string' || value.length === 0) continue;
-            if (!parseGroupFolderKey(key)) continue;
-            groups[key] = value;
-        }
-
-        return {
-            version: 1,
-            workspaceId,
-            updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
-            groups,
-        };
+    private importLegacy(workspaceId: string): void {
+        if (this.imported.has(workspaceId)) return;
+        this.records.importLegacyFile(workspaceId, getRepoDataPath(this.dataDir, workspaceId, LEGACY_GROUP_FOLDERS_FILE), raw => {
+            const state = raw as { workspaceId?: unknown; updatedAt?: unknown; groups?: unknown };
+            if (state.workspaceId !== workspaceId || !state.groups || typeof state.groups !== 'object' || Array.isArray(state.groups)) {
+                throw new Error(`Invalid group folder state for ${workspaceId}`);
+            }
+            const updatedAt = typeof state.updatedAt === 'string' ? state.updatedAt : '';
+            // Entries whose key or value no longer parses are dropped rather than
+            // thrown on: a rename of a group type must not brick the sidebar.
+            const records: Array<[string, GroupFolderAssignment]> = [];
+            for (const [key, folderId] of Object.entries(state.groups as Record<string, unknown>)) {
+                const parsed = parseGroupFolderKey(key);
+                if (!parsed || typeof folderId !== 'string' || folderId.length === 0) continue;
+                records.push([getGroupFolderKey(parsed.type, parsed.groupId), { ...parsed, folderId, updatedAt }]);
+            }
+            return records;
+        });
+        this.imported.add(workspaceId);
     }
-
-    private writeState(workspaceId: string, state: GroupFolderState): void {
-        atomicWriteJson(this.statePath(workspaceId), state);
-    }
-}
-
-function emptyState(workspaceId: string): GroupFolderState {
-    return { version: 1, workspaceId, updatedAt: '', groups: {} };
 }

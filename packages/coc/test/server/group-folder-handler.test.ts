@@ -1,6 +1,6 @@
 /**
  * Tests the REST API for filing whole chat *groups* into chat folders, plus
- * the JSON sidecar behind it, against a real SqliteProcessStore through the
+ * the documents-table store behind it, against a real SqliteProcessStore through the
  * actual server.
  */
 
@@ -95,16 +95,20 @@ describe('group folder keys', () => {
 
 describe('GroupFolderStore', () => {
     let tmpDir: string;
+    let db: SqliteProcessStore;
+    const open = () => new GroupFolderStore(db.getDatabase(), tmpDir);
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-group-folder-store-'));
+        db = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'folders.db') });
     });
     afterEach(() => {
+        db.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
     it('sets, reads, overwrites and clears an assignment', () => {
-        const store = new GroupFolderStore(tmpDir);
+        const store = open();
         expect(store.getFolderMap('ws-1')).toEqual({});
 
         store.setFolder('ws-1', 'ralph-session', 'sess-1', 'folder-a', '2026-01-01T00:00:00.000Z');
@@ -113,42 +117,54 @@ describe('GroupFolderStore', () => {
         store.setFolder('ws-1', 'ralph-session', 'sess-1', 'folder-b', '2026-01-02T00:00:00.000Z');
         expect(store.getFolderMap('ws-1')).toEqual({ 'ralph-session:sess-1': 'folder-b' });
 
-        store.clearFolder('ws-1', 'ralph-session', 'sess-1', '2026-01-03T00:00:00.000Z');
+        store.clearFolder('ws-1', 'ralph-session', 'sess-1');
         expect(store.getFolderMap('ws-1')).toEqual({});
     });
 
     it('keeps workspaces isolated', () => {
-        const store = new GroupFolderStore(tmpDir);
+        const store = open();
         store.setFolder('ws-1', 'for-each-run', 'run-1', 'folder-a', '2026-01-01T00:00:00.000Z');
         expect(store.getFolderMap('ws-2')).toEqual({});
     });
 
     it('clearFolderEverywhere unfiles only the groups in that folder', () => {
-        const store = new GroupFolderStore(tmpDir);
+        const store = open();
         const at = '2026-01-01T00:00:00.000Z';
         store.setFolder('ws-1', 'ralph-session', 'sess-1', 'folder-a', at);
         store.setFolder('ws-1', 'spawned-tree', 'root-1', 'folder-a', at);
         store.setFolder('ws-1', 'map-reduce-run', 'run-9', 'folder-b', at);
 
-        const removed = store.clearFolderEverywhere('ws-1', 'folder-a', '2026-01-02T00:00:00.000Z');
+        const removed = store.clearFolderEverywhere('ws-1', 'folder-a');
         expect(removed.sort()).toEqual(['ralph-session:sess-1', 'spawned-tree:root-1']);
         expect(store.getFolderMap('ws-1')).toEqual({ 'map-reduce-run:run-9': 'folder-b' });
 
         // Nothing left pointing at folder-a — a second delete is a no-op.
-        expect(store.clearFolderEverywhere('ws-1', 'folder-a', '2026-01-03T00:00:00.000Z')).toEqual([]);
+        expect(store.clearFolderEverywhere('ws-1', 'folder-a')).toEqual([]);
     });
 
-    it('drops entries whose key no longer parses instead of throwing', () => {
-        const store = new GroupFolderStore(tmpDir);
-        store.setFolder('ws-1', 'ralph-session', 'sess-1', 'folder-a', '2026-01-01T00:00:00.000Z');
+    it('imports a legacy group-folders.json once, dropping entries that no longer parse', () => {
+        const legacy = path.join(tmpDir, 'repos', 'ws-1', 'group-folders.json');
+        fs.mkdirSync(path.dirname(legacy), { recursive: true });
+        fs.writeFileSync(legacy, JSON.stringify({
+            version: 1, workspaceId: 'ws-1', updatedAt: '2026-01-01T00:00:00.000Z',
+            groups: {
+                'ralph-session:sess-1': 'folder-a',
+                'retired-group-type:x': 'folder-a',
+                'ralph-session:ok-but-blank': '',
+            },
+        }));
 
-        const statePath = (store as unknown as { statePath(ws: string): string })['statePath']('ws-1');
-        const state = JSON.parse(fs.readFileSync(statePath, 'utf-8'));
-        state.groups['retired-group-type:x'] = 'folder-a';
-        state.groups['ralph-session:ok-but-blank'] = '';
-        fs.writeFileSync(statePath, JSON.stringify(state));
-
+        const store = open();
         expect(store.getFolderMap('ws-1')).toEqual({ 'ralph-session:sess-1': 'folder-a' });
+        expect(store.listAssignments('ws-1')).toEqual([{
+            type: 'ralph-session', groupId: 'sess-1', folderId: 'folder-a', updatedAt: '2026-01-01T00:00:00.000Z',
+        }]);
+        expect(fs.existsSync(legacy)).toBe(false);
+    });
+
+    it('keeps assignments across a restart', () => {
+        open().setFolder('ws-1', 'spawned-tree', 'root:1', 'folder-a', '2026-01-01T00:00:00.000Z');
+        expect(open().getFolderId('ws-1', 'spawned-tree', 'root:1')).toBe('folder-a');
     });
 });
 

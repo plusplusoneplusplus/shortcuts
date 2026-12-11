@@ -360,7 +360,7 @@ export function registerChatFolderRoutes(
             // Filed groups live in a sidecar the cascade cannot reach, so they
             // are unfiled explicitly; their keys join `unfiled` so the client
             // can drop them from its optimistic map in the same round trip.
-            const unfiledGroups = groupFolders?.clearFolderEverywhere(ws.id, folderId, new Date().toISOString()) ?? [];
+            const unfiledGroups = groupFolders?.clearFolderEverywhere(ws.id, folderId) ?? [];
 
             groups.removeGroup(ws.id, folderId);
             sendJSON(res, 200, { deleted: true, unfiled, unfiledGroups });
