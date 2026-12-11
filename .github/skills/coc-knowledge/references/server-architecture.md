@@ -73,6 +73,14 @@ Workflow/template consumers share a recursive `.vscode` subscription and filter
 its relative paths; missing/replaced configuration roots recover through native
 health checks. Repository-wide recursive subscriptions would force Windows UNC
 polling to scan unrelated source/build trees before startup can complete.
+
+Server background timers share one `BackgroundScheduler`
+(`schedule/background-scheduler.ts`) created in `createExecutionServer` and shut down
+once on close (it aborts and awaits in-flight runs). Jobs are namespaced
+`<family>:<id>`: `cron:`, `trigger:`, `coda:`, `refrain:`, plus the singleton
+`dreams:idle`, `heap-monitor` and `stale-tasks` loops. Recurring jobs re-arm after a run
+settles, skip overlapping firings unless they opt in, and back off on failure when asked.
+Connection-scoped timers (WebSocket/SSE heartbeats, terminals) stay local.
 Consumer tests inject batches.
 See the [native watch contract](../../../../packages/coc-native/AGENTS.md#filesystem-watch-batching).
 Startup migrations reconcile workspace registration,

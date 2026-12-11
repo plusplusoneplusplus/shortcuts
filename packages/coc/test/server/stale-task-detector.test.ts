@@ -6,6 +6,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { StaleTaskDetector } from '../../src/server/processes/stale-task-detector';
 import { TaskQueueManager, createTaskQueueManager } from '@plusplusoneplusplus/forge';
 import type { CreateTaskInput, TaskPriority, ProcessStore, AIProcess } from '@plusplusoneplusplus/forge';
+import { BackgroundScheduler } from '../../src/server/schedule/background-scheduler';
+
+const jobs = new BackgroundScheduler();
 
 // ============================================================================
 // Helpers
@@ -301,7 +304,7 @@ describe('StaleTaskDetector', () => {
                 queueManager.markStarted(id);
                 queueManager.getTask(id)!.startedAt = Date.now() - 10000;
 
-                detector.start();
+                detector.start(jobs);
 
                 // Advance past the check interval
                 await vi.advanceTimersByTimeAsync(150);
@@ -320,7 +323,7 @@ describe('StaleTaskDetector', () => {
                     gracePeriodMs: 1000,
                 });
 
-                detector.start();
+                detector.start(jobs);
                 detector.stop();
 
                 const id = queueManager.enqueue(createTestTask({ config: { timeoutMs: 1000 } }));
@@ -341,7 +344,7 @@ describe('StaleTaskDetector', () => {
                 checkIntervalMs: 100,
             });
 
-            detector.start();
+            detector.start(jobs);
             detector.dispose();
 
             // Should not throw or leave dangling timers
@@ -352,8 +355,8 @@ describe('StaleTaskDetector', () => {
                 checkIntervalMs: 100,
             });
 
-            detector.start();
-            detector.start(); // Should not start a second timer
+            detector.start(jobs);
+            detector.start(jobs); // Should not start a second timer
             detector.dispose();
         });
     });

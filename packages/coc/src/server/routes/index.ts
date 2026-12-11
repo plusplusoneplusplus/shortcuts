@@ -226,7 +226,7 @@ import { registerDreamArea } from './dream-wiring';
 
 export interface RegisterRoutesOptions {
     store: ProcessStore;
-    /** Server-wide owner for background timers (Sentinel Coda and Refrains schedules). */
+    /** Server-wide owner for background timers (Sentinel schedules, idle dreams, ...). */
     backgroundScheduler: BackgroundScheduler;
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
@@ -1789,6 +1789,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         resolveAiServiceForProvider: opts.resolveAiServiceForProvider,
         taskGroupService,
         prepareEnqueueTask,
+        backgroundScheduler: opts.backgroundScheduler,
     });
 
     // Decision API — explicitly Copilot-backed, never the workspace's default chat provider.

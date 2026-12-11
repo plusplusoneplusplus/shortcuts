@@ -1,7 +1,9 @@
 import { getServerLogger } from '../logging/server-logger';
+import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import type { DreamIdleCheckResult, DreamRunRequestOptions } from './dream-runner';
 
 export const DEFAULT_DREAM_IDLE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+export const DREAM_IDLE_JOB_ID = 'dreams:idle';
 
 export type DreamIdleSchedulerReason = 'startup' | 'interval';
 
@@ -17,8 +19,8 @@ export interface DreamIdleSchedulerOptions {
     enqueueIdleRun: (workspaceId: string, options: DreamRunRequestOptions) => Promise<Record<string, unknown>>;
     getRunOptions?: () => DreamRunRequestOptions;
     intervalMs?: number;
-    setIntervalFn?: typeof setInterval;
-    clearIntervalFn?: typeof clearInterval;
+    /** Shared background scheduler; the periodic check is the `dreams:idle` job. */
+    scheduler: BackgroundScheduler;
     onRunResult?: (workspaceId: string, reason: DreamIdleSchedulerReason, result: DreamIdleSchedulerRunResult) => void;
     onRunError?: (workspaceId: string, reason: DreamIdleSchedulerReason, error: unknown) => void;
 }
@@ -31,12 +33,10 @@ export class DreamIdleScheduler {
     private readonly enqueueIdleRun: (workspaceId: string, options: DreamRunRequestOptions) => Promise<Record<string, unknown>>;
     private readonly getRunOptions?: () => DreamRunRequestOptions;
     private readonly intervalMs: number;
-    private readonly setIntervalFn: typeof setInterval;
-    private readonly clearIntervalFn: typeof clearInterval;
+    private readonly scheduler: BackgroundScheduler;
     private readonly onRunResult?: (workspaceId: string, reason: DreamIdleSchedulerReason, result: DreamIdleSchedulerRunResult) => void;
     private readonly onRunError?: (workspaceId: string, reason: DreamIdleSchedulerReason, error: unknown) => void;
     private readonly inFlightWorkspaceIds = new Set<string>();
-    private intervalHandle: ReturnType<typeof setInterval> | undefined;
 
     constructor(options: DreamIdleSchedulerOptions) {
         this.getWorkspaceIds = options.getWorkspaceIds;
@@ -46,26 +46,25 @@ export class DreamIdleScheduler {
         this.enqueueIdleRun = options.enqueueIdleRun;
         this.getRunOptions = options.getRunOptions;
         this.intervalMs = normalizeIntervalMs(options.intervalMs);
-        this.setIntervalFn = options.setIntervalFn ?? setInterval;
-        this.clearIntervalFn = options.clearIntervalFn ?? clearInterval;
+        this.scheduler = options.scheduler;
         this.onRunResult = options.onRunResult;
         this.onRunError = options.onRunError;
     }
 
     start(): void {
-        if (this.intervalHandle) return;
-        this.intervalHandle = this.setIntervalFn(() => {
-            void this.runAll('interval');
-        }, this.intervalMs);
-        (this.intervalHandle as { unref?: () => void }).unref?.();
+        if (this.scheduler.has(DREAM_IDLE_JOB_ID)) return;
+        this.scheduler.register({
+            id: DREAM_IDLE_JOB_ID,
+            when: { every: this.intervalMs },
+            // Per-workspace in-flight tracking already skips overlapping checks.
+            overlap: 'allow',
+            run: () => this.runAll('interval'),
+        });
         void this.runAll('startup');
     }
 
     dispose(): void {
-        if (this.intervalHandle) {
-            this.clearIntervalFn(this.intervalHandle);
-            this.intervalHandle = undefined;
-        }
+        this.scheduler.cancel(DREAM_IDLE_JOB_ID);
         this.inFlightWorkspaceIds.clear();
     }
 
