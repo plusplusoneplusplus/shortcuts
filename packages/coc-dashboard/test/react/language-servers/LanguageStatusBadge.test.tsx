@@ -127,4 +127,34 @@ describe('LanguageStatusBadge', () => {
         expect(badge.classList.contains('hover:opacity-100')).toBe(fades);
         expect(badge.classList.contains('focus-within:opacity-100')).toBe(fades);
     });
+
+    describe('one-click install', () => {
+        const missing = () => snapshot('detached', { status: 'unavailable', definitionId: 'go', displayName: 'Go', detail: 'Executable not found: gopls' });
+
+        it('installs, then restarts the server', async () => {
+            const onRestart = vi.fn();
+            const install = vi.fn(async () => true);
+            render(<LanguageStatusBadge snapshot={missing()} onRestart={onRestart} install={{ installable: true, installing: false, error: null, install }} />);
+            fireEvent.click(screen.getByTestId('language-status-summary'));
+            fireEvent.click(screen.getByTestId('language-install-btn'));
+            expect(install).toHaveBeenCalledTimes(1);
+            await vi.waitFor(() => expect(onRestart).toHaveBeenCalledTimes(1));
+        });
+
+        it('does not restart after a failed install and shows the error', async () => {
+            const onRestart = vi.fn();
+            render(<LanguageStatusBadge snapshot={missing()} onRestart={onRestart} install={{ installable: true, installing: false, error: 'no network', install: async () => false }} />);
+            fireEvent.click(screen.getByTestId('language-status-summary'));
+            fireEvent.click(screen.getByTestId('language-install-btn'));
+            expect(screen.getByTestId('language-install-error').textContent).toBe('no network');
+            await Promise.resolve();
+            expect(onRestart).not.toHaveBeenCalled();
+        });
+
+        it('offers no install when the host cannot install the server', () => {
+            render(<LanguageStatusBadge snapshot={missing()} onRestart={() => {}} install={{ installable: false, installing: false, error: null, install: async () => true }} />);
+            fireEvent.click(screen.getByTestId('language-status-summary'));
+            expect(screen.queryByTestId('language-install-btn')).toBeNull();
+        });
+    });
 });

@@ -7,7 +7,8 @@ Language-neutral LSP host. Language behavior stays inside a definition and its a
 - `types.ts`, `definition-schema.ts`, `file-match.ts`, `file-identity.ts`, `selection.ts`, `presets.ts`, `detection.ts`, `prime-document.ts` — definition, globs, filesystem identity, ordering, presets, detection, priming search.
 - `adapters.ts` plus `typescript-adapter.ts`, `rust-adapter.ts`, `python-adapter.ts`, `clangd-adapter.ts`, `symbols-adapter.ts`, `toolchain-adapter.ts` — the only language branches. Each may rewrite `command`, `args`, and `initializationOptions` and returns `runtimeLabel` plus `commandLabel`.
 - `jsonrpc.ts`, `connection.ts`, `session.ts`, `manager.ts`, `client-requests.ts` — framing, stdio session, process manager, server-to-client answers.
-- `routes.ts`, `repository.ts` — `GET`/`PUT`/`PATCH /api/workspaces/:id/language-servers`. Config is `language-servers.json` under `getRepoDataPath`.
+- `installer.ts` — one-click install of toolchain servers into `<dataDir>/language-servers/<id>/`.
+- `routes.ts`, `repository.ts` — `GET`/`PUT`/`PATCH /api/workspaces/:id/language-servers`, `POST …/retry`, `POST …/install`. Config is `language-servers.json` under `getRepoDataPath`.
 - `search-paths.ts` — validates workspace `searchPaths` and builds the effective environment (`buildLanguageServerEnv`).
 - `uri-mapping.ts`, `ws-bridge.ts`, `external-sources.ts` — browser `coc-file://` mapping, `/ws/language-server`, and `coc-lsp-external://` grants.
 - SPA client: `features/language-servers/`. Settings UI: `LanguageServersPanel.tsx`. coc-client: `client.languageServers`.
@@ -15,7 +16,8 @@ Language-neutral LSP host. Language behavior stays inside a definition and its a
 ## Rules
 
 - Definitions have no enable flag. Reads strip saved enable fields. A preset override keeps `builtIn: true` and cannot delete the preset. A workspace turns servers off only through the config-level `disabled` id list, which removes them from `startable`.
-- Toolchain presets (`TOOLCHAIN_PRESETS`: Go, C#, Java, Kotlin, Swift, Ruby, PHP, shell, YAML, Lua, Terraform, Zig) are not bundled. `toolchain-adapter.ts` searches PATH, then the toolchain's install folders, and otherwise reports `unavailable` with an install command or link. CoC never runs the install. No JSON/CSS/HTML presets: Monaco's workers serve those.
+- Toolchain presets (`TOOLCHAIN_PRESETS`: Go, C#, Java, Kotlin, Swift, Ruby, PHP, shell, YAML, Lua, Terraform, Zig) are not bundled. `toolchain-adapter.ts` searches PATH, then CoC's managed install, then the toolchain's install folders, and otherwise reports `unavailable` with an install command or link.
+- One-click install runs only from `POST /api/workspaces/:id/language-servers/install`, for ids in the GET response's `installable` (Go via `go install` with `GOBIN`, C# via `dotnet tool install --tool-path`, Ruby via `gem install --install-dir`, PHP/shell/YAML via `npm install --prefix`; package manager on PATH, preset still on its own command). It installs into `<dataDir>/language-servers/<id>/`, never globally, with fixed `shell: false` argument vectors and a 10-minute limit. Windows npm runs `node npm-cli.js`; Windows gem is not offered. Concurrent installs of one id share a run. Success retries the workspace's sessions of that definition. No JSON/CSS/HTML presets: Monaco's workers serve those.
 - `workspaceSymbols: false` keeps Go To All from starting a definition; open documents still attach it.
 - `command` is an executable and `args` is a vector. Validation rejects shell metacharacters. Ids are slug-safe.
 - `coc-symbols` shares clangd's C-family patterns at lower priority. Both attach. Clangd locations win. The index answers only when clangd is unavailable, fails, or returns nothing.

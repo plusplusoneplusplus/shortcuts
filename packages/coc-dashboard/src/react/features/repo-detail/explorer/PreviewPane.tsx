@@ -34,6 +34,7 @@ import { UnifiedPanelCloseConfirm } from '../unified-right-panel/UnifiedPanelClo
 import { useMarkdownPreview } from '../../../hooks/ui/useMarkdownPreview';
 import { MarkdownSelectionAttachPill } from '../../../shared/markdown-document/MarkdownSelectionAttachPill';
 import { LanguageStatusBadge } from '../../language-servers/LanguageStatusBadge';
+import { useLanguageServerInstall } from '../../language-servers/useLanguageServerInstall';
 import { supportsFeature } from '../../language-servers/languageProviders';
 import { BinaryRevealAction } from './BinaryRevealAction';
 import { MarkdownFileLinkScope } from '../../../shared/file-path/MarkdownFileLinkScope';
@@ -195,6 +196,11 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
     } = session;
 
     const languageView = languageDocument.view;
+    const serverInstall = useLanguageServerInstall(
+        repoId,
+        languageDocument.snapshot?.state?.definitionId,
+        languageDocument.snapshot?.state?.status === 'unavailable',
+    );
     const definitionSupported = supportsFeature(languageDocument.snapshot?.state, 'definition')
         || languageView?.getServerInfos().some(info => supportsFeature(info.state, 'definition')) === true;
     const { mountModel: mountLanguageModel, identityFailure } = usePreviewModelAttachment({
@@ -446,6 +452,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                         snapshot={languageDocument.snapshot}
                         onRestart={languageDocument.restart}
                         variant="corner"
+                        install={serverInstall}
                     />
                 </div>
             )}

@@ -10,8 +10,9 @@ import { sendJSON } from '../core/api-handler';
 import { parseBodyOrReject } from '../shared/handler-utils';
 import type { Route } from '../types';
 import { getActiveLanguageServerManager } from './active';
+import { installableDefinitionIds, installLanguageServer } from './installer';
 import type { LanguageServerManager } from './manager';
-import { mergeWithBuiltIns } from './presets';
+import { builtInLanguageServerDefinitions, mergeWithBuiltIns } from './presets';
 import type { LanguageServerConfig } from './repository';
 import {
     readLanguageServerConfigWithStatus,
@@ -32,6 +33,8 @@ interface LanguageServerConfigResponse {
     searchPaths: string[];
     /** Definition ids this workspace turned off. */
     disabled: string[];
+    /** Definition ids CoC can install on this host with one click. */
+    installable: string[];
     status: 'ok' | 'missing' | 'invalid';
     warnings: { kind: string; message: string }[];
     runtimes: Array<{
@@ -53,12 +56,18 @@ async function buildResponse(
     manager = getActiveLanguageServerManager(),
 ): Promise<LanguageServerConfigResponse> {
     const { value, status, warnings } = readLanguageServerConfigWithStatus(dataDir, workspaceId);
+    const effective = mergeWithBuiltIns(value.definitions);
+    const presetCommands = new Map(builtInLanguageServerDefinitions().map((preset) => [preset.id, preset.command]));
+    // Only a preset that still runs its own command can use CoC's install.
+    const installable = installableDefinitionIds().filter((id) =>
+        effective.some((definition) => definition.id === id && definition.command === presetCommands.get(id)));
     return {
         definitions: value.definitions,
-        effective: mergeWithBuiltIns(value.definitions),
+        effective,
         startable: resolveLanguageServerDefinitionsFromConfig(value),
         searchPaths: value.searchPaths ?? [],
         disabled: value.disabled ?? [],
+        installable,
         status,
         // The on-disk path is a server detail and stays out of the browser payload.
         warnings: warnings.map(({ kind, message }) => ({ kind, message })),
@@ -120,6 +129,46 @@ export function registerLanguageServerRoutes(
             }
             if (!await manager.retry(workspaceId, sessionId)) {
                 return sendJSON(res, 404, { error: 'Language-server session was not found' });
+            }
+            sendJSON(res, 200, await buildResponse(dataDir, workspaceId, manager));
+        },
+    });
+
+    // ------------------------------------------------------------------
+    // POST /api/workspaces/:id/language-servers/install — Install a missing
+    // toolchain server into CoC's data folder, then retry this workspace's
+    // sessions of it. Runs only on a person's request.
+    // ------------------------------------------------------------------
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/workspaces\/([^/]+)\/language-servers\/install$/,
+        handler: async (req, res, match) => {
+            const body = await parseBodyOrReject(req, res);
+            if (body === null) {
+                return;
+            }
+            const workspaceId = decodeURIComponent(match![1]);
+            const definitionId = typeof body === 'object' && body !== null && !Array.isArray(body)
+                ? (body as { definitionId?: unknown }).definitionId
+                : undefined;
+            if (typeof definitionId !== 'string' || !definitionId) {
+                return sendJSON(res, 400, { error: 'definitionId is required' });
+            }
+            const before = await buildResponse(dataDir, workspaceId, getManager());
+            if (!before.installable.includes(definitionId)) {
+                return sendJSON(res, 400, { error: 'CoC cannot install this language server on this machine' });
+            }
+            const result = await installLanguageServer(dataDir, definitionId);
+            if (!result.ok) {
+                return sendJSON(res, 500, { error: result.message });
+            }
+            const manager = getManager();
+            if (manager) {
+                for (const state of manager.listStates(workspaceId)) {
+                    if (state.definitionId === definitionId && state.status !== 'ready' && state.status !== 'indexing') {
+                        await manager.retry(workspaceId, state.sessionId);
+                    }
+                }
             }
             sendJSON(res, 200, await buildResponse(dataDir, workspaceId, manager));
         },

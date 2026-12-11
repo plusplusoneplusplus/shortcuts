@@ -29,6 +29,10 @@ export const languageServersApi = {
         return getCocClientForWorkspace(workspaceId).languageServers.update(workspaceId, config);
     },
 
+    install(workspaceId: string, definitionId: string): Promise<LanguageServerConfigResponse> {
+        return getCocClientForWorkspace(workspaceId).languageServers.install(workspaceId, definitionId);
+    },
+
     retry(workspaceId: string, sessionId: string): Promise<LanguageServerConfigResponse> {
         return getCocClientForWorkspace(workspaceId).languageServers.retry(workspaceId, sessionId);
     },
