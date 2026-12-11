@@ -24,7 +24,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { readMcpServerAccessToken } from '../mcp-oauth/mcp-oauth-token-cache';
+import { readMcpServerAccessToken } from '@plusplusoneplusplus/coc-mcp-oauth';
 import { withSdkMcpSession, isSdkToolArguments } from './sdk-mcp-client';
 
 export const MCP_LIST_TOOLS_TOOL_NAME = 'mcp_list_tools';
