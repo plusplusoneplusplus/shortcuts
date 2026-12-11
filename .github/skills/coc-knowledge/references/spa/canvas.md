@@ -17,6 +17,15 @@ With no panel hosting the chat, every kind only refreshes mounted views. The pan
 supplies `liveEvent` through its `useSyncExternalStore` relay. See
 `features/repo-detail/unified-right-panel/AGENTS.md`.
 
+Artifact cards: `scanTurnsForArtifacts` (`utils/conversationScan.ts`) reads successful
+`write_artifact`/`save_artifact_file` results (bridged `mcp__coc_llm_tools__` and
+`coc_llm_tools-` names included; results carry `artifactId`, `title`, `kind`, `revision`).
+`ConversationTurnBubble` shows `TurnArtifactCards` (`shared/ArtifactCard.tsx`) under the
+assistant turn that wrote them, skipping ids the turn text already embeds as
+`artifact://<id>`; the chat header's `ChatArtifactsMenu` lists each artifact once. Both open
+the `coc://artifact/<id>` tab through `canvasEmbedTabInput` only when the panel shows this
+chat (`useUnifiedPanelHostForChat`); otherwise the cards are informational. No API call.
+
 The initial and follow-up composers expose `/artifact` and `/canvas` while
 `canvas.enabled` is on. Each is a skill-backed prompt directive: the composer
 removes the token, selects the bundled skill of the same name, and sends the

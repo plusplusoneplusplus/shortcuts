@@ -434,7 +434,7 @@ export function scanTurnsForPlanCanvas(
             const rawName = resolveToolName(tc) !== 'unknown'
                 ? resolveToolName(tc)
                 : (tc.id && toolStartNames.get(tc.id)) || resolveToolName(tc);
-            if (!PLAN_WRITER_TOOLS.has(normalizeToolName(rawName))) continue;
+            if (!PLAN_WRITER_TOOLS.has(bareCocToolName(normalizeToolName(rawName)))) continue;
 
             // Resolve args: tc.args > tool-start args (by toolCallId).
             let rawArgs = typeof tc.args === 'object' ? tc.args ?? {} : {};
@@ -454,4 +454,90 @@ export function scanTurnsForPlanCanvas(
     }
 
     return null;
+}
+
+/**
+ * A CoC LLM tool name without the MCP bridge prefix providers add
+ * (`mcp__coc_llm_tools__write_artifact` from Claude/Codex,
+ * `coc_llm_tools-write_artifact` from Copilot).
+ */
+export function bareCocToolName(name: string): string {
+    return name.replace(/^mcp__coc_llm_tools__/, '').replace(/^coc_llm_tools-/, '');
+}
+
+/** Tools whose successful result names an artifact the chat created or updated. */
+const ARTIFACT_WRITER_TOOLS = new Set(['write_artifact', 'save_artifact_file']);
+
+/** An artifact a chat wrote, as recorded by its writer tool call. */
+export interface ChatArtifactRef {
+    artifactId: string;
+    title: string;
+    /** `markdown`, `code`, `svg`, `excalidraw`, `html` or `image`; '' when the result did not say. */
+    kind: string;
+    revision: number;
+}
+
+function parseJsonObject(text: string | undefined): Record<string, unknown> | null {
+    if (!text) return null;
+    try {
+        const parsed = JSON.parse(text);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Successful artifact writes in one turn, in call order (an artifact written twice appears twice). */
+export function scanTurnForArtifacts(turn: ClientConversationTurn): ChatArtifactRef[] {
+    const startArgs = buildToolStartArgsMap(turn.timeline);
+    const startNames = new Map<string, string>();
+    const calls: ClientToolCall[] = [];
+    for (const item of turn.timeline ?? []) {
+        if (!item.toolCall) continue;
+        if (item.type === 'tool-start' && item.toolCall.id) startNames.set(item.toolCall.id, resolveToolName(item.toolCall));
+        if (item.type === 'tool-complete') calls.push(item.toolCall);
+    }
+    if (calls.length === 0 && turn.toolCalls?.length) calls.push(...turn.toolCalls);
+
+    const refs: ChatArtifactRef[] = [];
+    for (const tc of calls) {
+        const rawName = resolveToolName(tc) || (tc.id ? startNames.get(tc.id) : '') || '';
+        if (!ARTIFACT_WRITER_TOOLS.has(bareCocToolName(normalizeToolName(rawName)))) continue;
+        const result = parseJsonObject(typeof tc.result === 'string' ? tc.result : undefined);
+        if (!result || result.success !== true || typeof result.artifactId !== 'string') continue;
+        let args: Record<string, any> = typeof tc.args === 'object' && tc.args ? tc.args : {};
+        if (Object.keys(args).length === 0 && tc.id && startArgs.has(tc.id)) args = startArgs.get(tc.id)!;
+        const title = typeof result.title === 'string' && result.title.trim() ? result.title.trim()
+            : typeof args.title === 'string' && args.title.trim() ? args.title.trim()
+                : result.artifactId;
+        const kind = typeof result.kind === 'string' ? result.kind
+            : typeof args.kind === 'string' ? args.kind : '';
+        refs.push({
+            artifactId: result.artifactId,
+            title,
+            kind,
+            revision: typeof result.revision === 'number' ? result.revision : 0,
+        });
+    }
+    return refs;
+}
+
+/**
+ * Every artifact the conversation wrote, once each, in order of first write,
+ * carrying its latest title, kind and revision.
+ */
+export function scanTurnsForArtifacts(turns: ClientConversationTurn[]): ChatArtifactRef[] {
+    const byId = new Map<string, ChatArtifactRef>();
+    for (const turn of turns) {
+        for (const ref of scanTurnForArtifacts(turn)) {
+            const previous = byId.get(ref.artifactId);
+            byId.set(ref.artifactId, previous ? {
+                ...ref,
+                // Updates omit what didn't change; keep what an earlier write told us.
+                title: ref.title === ref.artifactId ? previous.title : ref.title,
+                kind: ref.kind || previous.kind,
+            } : ref);
+        }
+    }
+    return [...byId.values()];
 }

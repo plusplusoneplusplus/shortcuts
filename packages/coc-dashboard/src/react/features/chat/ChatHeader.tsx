@@ -17,6 +17,7 @@ import { CronBadge } from './CronBadge';
 import { ProviderBadge, getTaskProviderBadgeProvider } from './ProviderBadge';
 import { isCronEnabled } from '../../utils/config';
 import { BotManagementBadge } from './BotManagementBadge';
+import { ChatArtifactsMenu } from './ChatArtifactsMenu';
 import {
     CodeIcon, CopyIcon, ExportIcon, FloatIcon, ForkIcon, NewChatIcon, NoteIcon,
     PinIcon, PopOutIcon, ReferencesIcon, SelectIcon, TerminalIcon, UnpinIcon,
@@ -564,6 +565,7 @@ export function ChatHeader({
                     <ProviderBadge provider={providerBadgeProvider} />
                 )}
                 <BotManagementBadge control={metadataProcess?.botControl} compact={!isWide} />
+                <ChatArtifactsMenu turns={turns} workspaceId={wsId} chatId={taskId} />
                 {/* References — only in wide tier (live ctx + duration moved into pill / composer) */}
                 {isWide && (
                     <ReferencesDropdown planPath={planPath} files={createdFiles} wsId={wsId} />

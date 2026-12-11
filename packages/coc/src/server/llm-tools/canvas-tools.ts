@@ -215,6 +215,8 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
                     return {
                         success: true,
                         artifactId: result.canvas.id,
+                        title: result.canvas.title,
+                        kind: artifactKindOf(result.canvas),
                         revision: result.canvas.revision,
                         ...embedFor(result.canvas),
                     };
@@ -448,7 +450,10 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
                         return { success: false, error: result.reason === 'not-found' ? `Artifact not found: ${args.artifactId}` : result.error };
                     }
                     emitUpdate(result.canvas);
-                    return { success: true, artifactId: result.canvas.id, revision: result.canvas.revision, ...embedFor(result.canvas) };
+                    return {
+                        success: true, artifactId: result.canvas.id, title: result.canvas.title,
+                        kind: artifactKindOf(result.canvas), revision: result.canvas.revision, ...embedFor(result.canvas),
+                    };
                 }
 
                 const artifact = store.createCanvas({

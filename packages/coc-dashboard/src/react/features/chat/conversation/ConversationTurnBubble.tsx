@@ -37,6 +37,8 @@ import { dispatchOpenWhisperDiff } from '../whisper-diff/whisperDiffEvent';
 import { detectCommitsByToolCallId, type DetectedCommit } from './commitDetection';
 import { CommitStrip } from './CommitStrip';
 import { NoteEditCard } from './NoteEditCard';
+import { TurnArtifactCards } from '../../../shared/ArtifactCard';
+import { scanTurnForArtifacts } from '../../../utils/conversationScan';
 import { ScriptTerminalBlock } from './ScriptTerminalBlock';
 import { CompactionSummaryDisclosure } from './CompactionSummaryDisclosure';
 import { InjectedBlockChips } from './InjectedBlockChips';
@@ -1381,6 +1383,7 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
     const sidenoteContentRef = useRef<HTMLDivElement>(null);
     const quickAskSidenotesEnabled = useQuickAskSidenotesEnabled();
     const sentinelResultCardsEnabled = useSentinelResultCardsEnabled();
+    const turnArtifacts = useMemo(() => (isUser ? [] : scanTurnForArtifacts(turn)), [isUser, turn]);
     const isScript = !isUser && processType === TaskDefs.runScript.kind;
     const { showReportIntent, toolCompactness, groupSingleLineMessages } = useDisplaySettings();
     const htmlEmbedEnabled = useHtmlEmbedPreference(wsId) && !turn.streaming;
@@ -2253,6 +2256,9 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                     })()}
                     {!isUser && turn.compactionSummary && (
                         <CompactionSummaryDisclosure summary={turn.compactionSummary} wsId={wsId} />
+                    )}
+                    {turnArtifacts.length > 0 && (
+                        <TurnArtifactCards artifacts={turnArtifacts} content={turn.content ?? ''} workspaceId={wsId} chatId={taskId} />
                     )}
                     {/* Note edit cards for AI turns that modified a note */}
                     {!isUser && noteEdits && processId && wsId && (() => {
