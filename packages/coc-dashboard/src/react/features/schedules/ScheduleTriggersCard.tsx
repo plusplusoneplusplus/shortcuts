@@ -61,6 +61,21 @@ export function ScheduleTriggersCard({ schedule, workspaceId, onChanged }: Sched
         return () => { cancelled = true; };
     }, [client, workspaceId, schedule.id, hasEvents]);
 
+    const [policyBusy, setPolicyBusy] = useState(false);
+    const onePerItem = schedule.chatPolicy === 'one-per-item';
+    // Only PR and issue events have an item whose chat a later run can continue.
+    const canReuseChats = schedule.targetType !== 'script'
+        && events.some(t => t.event === 'pull_request' || t.event === 'issues');
+    const toggleChatPolicy = useCallback(async () => {
+        setPolicyBusy(true);
+        try {
+            await client.schedules.update(workspaceId, schedule.id, { chatPolicy: onePerItem ? 'new-per-run' : 'one-per-item' });
+            onChanged();
+        } finally {
+            setPolicyBusy(false);
+        }
+    }, [client, workspaceId, schedule.id, onePerItem, onChanged]);
+
     const saveEvents = useCallback(async (next: RepoEventTrigger[]) => {
         await client.schedules.update(workspaceId, schedule.id, { events: next });
         setEditingEvents(false);
@@ -149,6 +164,19 @@ export function ScheduleTriggersCard({ schedule, workspaceId, onChanged }: Sched
                                         {events.length ? 'Edit' : 'Add'}
                                     </button>
                                 </div>
+                                {canReuseChats && (
+                                    <label className="flex items-center gap-1.5 cursor-pointer" data-testid="chat-policy">
+                                        <input
+                                            type="checkbox"
+                                            checked={onePerItem}
+                                            disabled={policyBusy}
+                                            onChange={() => { void toggleChatPolicy(); }}
+                                            data-testid="chat-policy-toggle"
+                                        />
+                                        <span>Continue one chat per PR or issue</span>
+                                        <span className={mutedClass}>(later events on it go into the chat the first run started)</span>
+                                    </label>
+                                )}
                                 {source && (
                                     <span className={source.state === 'ok' ? mutedClass : 'text-[#9a6700] dark:text-amber-300'} data-testid="event-source-status">
                                         {source.state === 'ok' && `Watching ${source.repo ?? 'repo'}${source.lastPolledAt ? `, checked ${formatRelativeTime(source.lastPolledAt)}` : ''}`}

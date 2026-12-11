@@ -102,6 +102,16 @@ describe('parseScheduleCreateBody', () => {
     });
 });
 
+describe('parseScheduleCreateBody chatPolicy', () => {
+    it('stores one-per-item, drops the default and rejects unknown values', () => {
+        const kept = parseScheduleCreateBody(validBody({ chatPolicy: 'one-per-item' }));
+        expect(kept.ok && kept.value.chatPolicy).toBe('one-per-item');
+        const dflt = parseScheduleCreateBody(validBody({ chatPolicy: 'new-per-run' }));
+        expect(dflt.ok && dflt.value.chatPolicy).toBeUndefined();
+        expectError(parseScheduleCreateBody(validBody({ chatPolicy: 'reuse' })), 'Invalid chatPolicy: reuse. Valid values: new-per-run, one-per-item');
+    });
+});
+
 describe('parseScheduleCreateBody events', () => {
     it('keeps valid events and omits an empty list', () => {
         const result = parseScheduleCreateBody(validBody({ events: [{ event: 'release', actions: ['published'] }] }));
@@ -156,6 +166,16 @@ describe('parseScheduleUpdateBody', () => {
         expect(parseScheduleUpdateBody({ events: null })).toEqual({ ok: true, value: { events: null } });
         expect(parseScheduleUpdateBody({ events: [] })).toEqual({ ok: true, value: { events: null } });
         expectError(parseScheduleUpdateBody({ events: [{ event: 'push' }] }), 'events[0].event must be one of: pull_request, issues, release, workflow_run');
+    });
+
+    it('parses chatPolicy: one-per-item is stored, new-per-run or null clears it', () => {
+        expect(parseScheduleUpdateBody({ chatPolicy: 'one-per-item' })).toEqual({ ok: true, value: { chatPolicy: 'one-per-item' } });
+        for (const chatPolicy of ['new-per-run', null]) {
+            const result = parseScheduleUpdateBody({ chatPolicy });
+            expect(result.ok && 'chatPolicy' in result.value && result.value.chatPolicy).toBeUndefined();
+        }
+        expect(parseScheduleUpdateBody({})).toEqual({ ok: true, value: {} });
+        expectError(parseScheduleUpdateBody({ chatPolicy: 'reuse' }), 'Invalid chatPolicy: reuse. Valid values: new-per-run, one-per-item');
     });
 
     it('preserves params set to an empty object', () => {

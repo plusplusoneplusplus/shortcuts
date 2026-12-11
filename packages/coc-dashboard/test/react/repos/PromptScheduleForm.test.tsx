@@ -683,7 +683,23 @@ describe('PromptScheduleForm — starter templates', () => {
         await waitFor(() => expect(onCreated).toHaveBeenCalled());
         const [, body] = mockSchedulesClient.create.mock.calls[0];
         expect(body.events).toEqual([{ event: 'pull_request', actions: ['opened', 'ready_for_review'] }]);
+        expect(body.chatPolicy).toBe('one-per-item');
         expect(body).not.toHaveProperty('cron');
+    });
+
+    it('drops the template chat policy when its events are removed', async () => {
+        const user = userEvent.setup();
+        const { onCreated } = await renderPromptForm();
+
+        await user.click(screen.getByTestId('automation-template-triage-issues'));
+        expect(screen.getByTestId('template-chat-policy')).toBeTruthy();
+        await user.click(screen.getByTestId('template-events-clear'));
+        await user.click(screen.getByRole('button', { name: /create/i }));
+
+        await waitFor(() => expect(onCreated).toHaveBeenCalled());
+        const [, body] = mockSchedulesClient.create.mock.calls[0];
+        expect(body).not.toHaveProperty('events');
+        expect(body).not.toHaveProperty('chatPolicy');
     });
 
     it('fills a timer template and lets the user drop template events', async () => {
@@ -701,6 +717,7 @@ describe('PromptScheduleForm — starter templates', () => {
         const [, body] = mockSchedulesClient.create.mock.calls[0];
         expect(body.cron).toBe('0 9 * * 1');
         expect(body).not.toHaveProperty('events');
+        expect(body).not.toHaveProperty('chatPolicy');
     });
 
     it('is not offered when editing', async () => {

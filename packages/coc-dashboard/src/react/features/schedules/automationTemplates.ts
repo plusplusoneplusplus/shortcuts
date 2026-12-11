@@ -1,4 +1,4 @@
-import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
+import type { RepoEventTrigger, ScheduleChatPolicy } from '@plusplusoneplusplus/coc-client';
 import type { PromptSchedulePreset } from './schedulePresets';
 
 /** A starter for the New automation form: name, instructions and triggers. */
@@ -11,6 +11,8 @@ export interface AutomationTemplate {
     hour?: number;
     dayOfWeek?: string;
     events: RepoEventTrigger[];
+    /** `one-per-item`: later events on the same PR or issue continue its chat. */
+    chatPolicy?: ScheduleChatPolicy;
 }
 
 export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
@@ -22,6 +24,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
             + 'and post a short review with concrete findings. Do not push changes.',
         preset: 'manual',
         events: [{ event: 'pull_request', actions: ['opened', 'ready_for_review'] }],
+        chatPolicy: 'one-per-item',
     },
     {
         id: 'triage-issues',
@@ -31,6 +34,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
             + 'or a question, suggest labels, and note any duplicates you find.',
         preset: 'manual',
         events: [{ event: 'issues', actions: ['opened'] }],
+        chatPolicy: 'one-per-item',
     },
     {
         id: 'failed-ci',

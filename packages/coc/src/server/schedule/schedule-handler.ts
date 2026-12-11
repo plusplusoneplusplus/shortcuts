@@ -79,6 +79,7 @@ function serializeSchedule(
         model: entry.model,
         mode: normalizeScheduleMode(entry.mode) ?? entry.mode ?? 'autopilot',
         provider: entry.provider,
+        chatPolicy: entry.chatPolicy ?? 'new-per-run',
         source: entry.source ?? 'user',
     };
 }

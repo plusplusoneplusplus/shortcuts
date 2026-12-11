@@ -6,7 +6,7 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
-import { describeRepoEventTrigger, type RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
+import { describeRepoEventTrigger, type RepoEventTrigger, type ScheduleChatPolicy } from '@plusplusoneplusplus/coc-client';
 import { AUTOMATION_TEMPLATES, type AutomationTemplate } from './automationTemplates';
 import { Button, cn } from '../../ui';
 import { SegmentedControl } from '../../ui/SegmentedControl';
@@ -112,6 +112,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
     // Repo-event triggers from a starter template (create only; edit them in the Triggers card).
     const [events, setEvents] = useState<RepoEventTrigger[]>([]);
     const [templateId, setTemplateId] = useState<string | null>(null);
+    const [chatPolicy, setChatPolicy] = useState<ScheduleChatPolicy | undefined>(undefined);
     const [hour, setHour] = useState(inferred?.hour ?? 9);
     const [minute, setMinute] = useState(inferred?.minute ?? 0);
     const [dayOfWeek, setDayOfWeek] = useState(inferred?.dayOfWeek ?? '1');
@@ -239,6 +240,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
         setMinute(0);
         if (template.dayOfWeek !== undefined) setDayOfWeek(template.dayOfWeek);
         setEvents(template.events.map(e => ({ ...e })));
+        setChatPolicy(template.chatPolicy);
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -286,6 +288,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                     ...payload,
                     ...(cronExpr ? { cron: cronExpr } : {}),
                     ...(events.length ? { events } : {}),
+                    ...(events.length && chatPolicy ? { chatPolicy } : {}),
                 });
                 // `create` resolves to `{ schedule }`, so the new id lives at
                 // `result.schedule.id` (not `result.id`).
@@ -381,6 +384,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                                     {describeRepoEventTrigger(e)}
                                 </span>
                             ))}
+                            {chatPolicy === 'one-per-item' && <span data-testid="template-chat-policy">· one chat per PR or issue</span>}
                             <button type="button" className="text-[#0078d4] hover:underline" onClick={() => setEvents([])} data-testid="template-events-clear">
                                 Remove
                             </button>

@@ -119,6 +119,33 @@ describe('ScheduleTriggersCard', () => {
         await waitFor(() => expect(schedulesApi.update).toHaveBeenCalledWith('ws1', 's1', { events: [] }));
     });
 
+    it('offers one chat per PR or issue only for PR or issue events on prompt automations', () => {
+        renderCard({ events: [{ event: 'release' }] });
+        expect(screen.queryByTestId('chat-policy')).toBeNull();
+    });
+
+    it('hides the chat policy for script automations', () => {
+        renderCard({ targetType: 'script', events: [{ event: 'pull_request' }] });
+        expect(screen.queryByTestId('chat-policy')).toBeNull();
+    });
+
+    it('turns one chat per PR on and off', async () => {
+        const onChanged = renderCard({ events: [{ event: 'pull_request' }] });
+        const toggle = screen.getByTestId('chat-policy-toggle') as HTMLInputElement;
+        expect(toggle.checked).toBe(false);
+        fireEvent.click(toggle);
+        await waitFor(() => expect(schedulesApi.update).toHaveBeenCalledWith('ws1', 's1', { chatPolicy: 'one-per-item' }));
+        await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    });
+
+    it('shows the policy on and turns it back to a new chat per run', async () => {
+        renderCard({ events: [{ event: 'issues' }], chatPolicy: 'one-per-item' });
+        const toggle = screen.getByTestId('chat-policy-toggle') as HTMLInputElement;
+        expect(toggle.checked).toBe(true);
+        fireEvent.click(toggle);
+        await waitFor(() => expect(schedulesApi.update).toHaveBeenCalledWith('ws1', 's1', { chatPolicy: 'new-per-run' }));
+    });
+
     it('generates an API token and shows it once with a curl snippet', async () => {
         schedulesApi.createApiToken.mockResolvedValue({ token: 'tok-123', schedule: BASE });
         const onChanged = renderCard();

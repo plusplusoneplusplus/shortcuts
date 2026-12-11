@@ -8,6 +8,8 @@
  *   restart never fires the same event twice. Kept 7 days.
  * - `repo-event-skips`: events that matched a schedule's event kind but
  *   started no run, with the reason. Kept 7 days, newest 200 per schedule.
+ * - `repo-event-item-chats`: for `one-per-item` schedules, the chat each PR or
+ *   issue uses. Kept 30 days after its last run.
  */
 
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
@@ -28,18 +30,21 @@ interface StoredSkip extends RepoEventSkip {
 }
 
 export const REPO_EVENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+export const ITEM_CHAT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_SKIPS_PER_SCHEDULE = 200;
 
 export class RepoEventStore {
     private readonly cursors: DocumentCollection<RepoEventCursor>;
     private readonly receipts: DocumentCollection<{ at: string }>;
     private readonly skips: DocumentCollection<StoredSkip>;
+    private readonly itemChats: DocumentCollection<{ processId: string }>;
     private skipSeq = 0;
 
     constructor(db: NativeDatabase, private readonly now: () => number = Date.now) {
         this.cursors = new DocumentCollection(db, 'repo-event-cursors', now);
         this.receipts = new DocumentCollection(db, 'repo-event-receipts', now);
         this.skips = new DocumentCollection(db, 'repo-event-skips', now);
+        this.itemChats = new DocumentCollection(db, 'repo-event-item-chats', now);
     }
 
     getCursor(workspaceId: string, key: string): RepoEventCursor | undefined {
@@ -65,6 +70,14 @@ export class RepoEventStore {
         this.receipts.put(workspaceId, `${scheduleId}|${dedupeKey}`, { at: new Date(this.now()).toISOString() });
     }
 
+    getItemChat(workspaceId: string, scheduleId: string, itemKey: string): string | undefined {
+        return this.itemChats.get(workspaceId, `${scheduleId}|${itemKey}`)?.processId;
+    }
+
+    putItemChat(workspaceId: string, scheduleId: string, itemKey: string, processId: string): void {
+        this.itemChats.put(workspaceId, `${scheduleId}|${itemKey}`, { processId });
+    }
+
     addSkip(workspaceId: string, scheduleId: string, skip: RepoEventSkip): void {
         const seq = String(this.skipSeq++ % 1_000_000).padStart(6, '0');
         this.skips.put(workspaceId, `${scheduleId}|${skip.at}|${seq}`, { ...skip, scheduleId });
@@ -82,12 +95,14 @@ export class RepoEventStore {
             .map(({ scheduleId: _id, ...skip }) => skip);
     }
 
-    /** Forget a deleted schedule's receipts and skips. */
+    /** Forget a deleted schedule's receipts, skips and item chats. */
     removeSchedule(workspaceId: string, scheduleId: string): void {
         for (const id of this.skipIds(workspaceId, scheduleId)) this.skips.delete(workspaceId, id);
         const prefix = `${scheduleId}|`;
-        for (const id of this.receipts.listIds(workspaceId)) {
-            if (id.startsWith(prefix)) this.receipts.delete(workspaceId, id);
+        for (const collection of [this.receipts, this.itemChats]) {
+            for (const id of collection.listIds(workspaceId)) {
+                if (id.startsWith(prefix)) collection.delete(workspaceId, id);
+            }
         }
     }
 
@@ -96,6 +111,7 @@ export class RepoEventStore {
         const cutoff = this.now() - REPO_EVENT_RETENTION_MS;
         this.receipts.deleteOlderThan(cutoff);
         this.skips.deleteOlderThan(cutoff);
+        this.itemChats.deleteOlderThan(this.now() - ITEM_CHAT_RETENTION_MS);
     }
 
     private cursorKeys(workspaceId: string): string[] {

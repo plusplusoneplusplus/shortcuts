@@ -13,6 +13,7 @@
 import * as crypto from 'crypto';
 import type { QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { repoEventItemKey } from '@plusplusoneplusplus/coc-client';
 import type { ChatPayload } from '../tasks/task-types';
 import { getErrorMessage } from '../shared/fs-utils';
 import {
@@ -37,6 +38,7 @@ import {
 } from './schedule-runtime-key';
 import {
     buildSchedulePrompt,
+    buildScheduleFollowUpTask,
     buildSchedulePromptTask,
     buildScheduleRalphTask,
     buildScheduleScriptTask,
@@ -53,6 +55,7 @@ import {
     taskFailedSignal,
     type QueueTerminalOutcome,
 } from './schedule-queue-await';
+import type { ScheduleItemChats } from './schedule-item-chats';
 
 export type ScheduleEventEmit = (event: ScheduleChangeEvent) => void;
 
@@ -62,6 +65,7 @@ export type ScheduleFailureStopHandler = (repoId: string, scheduleId: string) =>
 export class ScheduleExecutor {
     private readonly runningSchedules = new Set<ScheduleRuntimeKey>();
     private readonly runningRunPromises = new Map<ScheduleRuntimeKey, Promise<ScheduleRunRecord>>();
+    private itemChats: ScheduleItemChats | null = null;
 
     constructor(
         private readonly queueManager: TaskQueueManager | null,
@@ -70,6 +74,11 @@ export class ScheduleExecutor {
         private readonly onFailureStop: ScheduleFailureStopHandler,
         private readonly dataDir?: string,
     ) {}
+
+    /** Where `one-per-item` schedules keep each PR's or issue's chat. Without it every run starts a chat. */
+    setItemChats(itemChats: ScheduleItemChats | null): void {
+        this.itemChats = itemChats;
+    }
 
     /** True when this schedule has an in-flight run *in this workspace*. */
     isRunning(scheduleId: string, repoId: string): boolean {
@@ -325,11 +334,23 @@ export class ScheduleExecutor {
             return;
         }
 
+        if (kind === 'script') {
+            const taskId = this.queueManager.enqueue(buildScheduleScriptTask(ctx));
+            run.taskId = taskId;
+            run.processId = toQueueProcessId(taskId);
+            return;
+        }
+
+        const itemKey = schedule.chatPolicy === 'one-per-item' && fire.event && this.itemChats
+            ? repoEventItemKey(fire.event)
+            : undefined;
+        const chatId = itemKey ? await this.itemChats!.find(repoId, schedule.id, itemKey) : undefined;
         const taskId = this.queueManager.enqueue(
-            kind === 'script' ? buildScheduleScriptTask(ctx) : buildSchedulePromptTask(ctx),
+            chatId ? buildScheduleFollowUpTask(ctx, chatId) : buildSchedulePromptTask(ctx),
         );
         run.taskId = taskId;
-        run.processId = toQueueProcessId(taskId);
+        run.processId = chatId ?? toQueueProcessId(taskId);
+        if (itemKey) this.itemChats!.remember(repoId, schedule.id, itemKey, run.processId);
     }
 
     /** The schedule's pinned model, else the workspace's schedule default. */
