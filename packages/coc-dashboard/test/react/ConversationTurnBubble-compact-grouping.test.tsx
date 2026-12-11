@@ -481,6 +481,50 @@ describe('ConversationTurnBubble — compact tool grouping', () => {
         expect(container.querySelector('[data-testid="whisper-collapsed-group"]')).toBeNull();
     });
 
+    it('renders a finished task_complete as reply text, not a tool card', () => {
+        mockToolCompactness = 3;
+        const { container } = render(
+            <ConversationTurnBubble
+                turn={makeTurn({
+                    content: 'Final answer text',
+                    timeline: [
+                        {
+                            type: 'tool-start' as const,
+                            toolCall: { id: 'tc', toolName: 'task_complete', args: { summary: 'Different **summary**' }, status: 'completed' },
+                        },
+                    ],
+                })}
+            />
+        );
+        expect(container.querySelector('[data-tool-name="task_complete"]')).toBeNull();
+        const message = container.querySelector('[data-testid="task-complete-message"]');
+        expect(message).not.toBeNull();
+        expect(message!.querySelector('[data-testid="task-complete-divider"]')!.textContent).toContain('Task complete');
+        // Shown in full even though the turn already ends with assistant text.
+        expect(message!.textContent).toContain('Different');
+        expect(message!.querySelector('strong')?.textContent).toBe('summary');
+        expect(container.textContent).toContain('Final answer text');
+    });
+
+    it('keeps the tool card for a task_complete that is still running', () => {
+        mockToolCompactness = 0;
+        const { container } = render(
+            <ConversationTurnBubble
+                turn={makeTurn({
+                    content: 'Working',
+                    timeline: [
+                        {
+                            type: 'tool-start' as const,
+                            toolCall: { id: 'tc', toolName: 'task_complete', args: { summary: 'Done' }, status: 'running' },
+                        },
+                    ],
+                })}
+            />
+        );
+        expect(container.querySelector('[data-tool-name="task_complete"]')).not.toBeNull();
+        expect(container.querySelector('[data-testid="task-complete-message"]')).toBeNull();
+    });
+
     it('whisper summary includes commitCount when shell tools produce git commits', () => {
         mockToolCompactness = 3;
         const { container } = render(
