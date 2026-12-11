@@ -205,4 +205,10 @@ describe('remote project chats', () => {
         expect(await chats.list(groupId)).toEqual([]);
         expect((await host.get(created.sandboxId))?.status).toBe('ready');
     });
+
+    it('reports nothing pending once the database is closed instead of throwing', async () => {
+        localStore.getDatabase().close();
+        expect(() => chats.hasPending()).not.toThrow();
+        expect(chats.hasPending()).toBe(false);
+    });
 });

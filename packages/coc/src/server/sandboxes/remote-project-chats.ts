@@ -186,8 +186,13 @@ export class RemoteProjectChats {
         return this.advancing;
     }
 
-    private hasPending(): boolean {
-        return this.links.listWorkspaceIds().some(projectId => this.links.list(projectId).some(link => link.state === 'preparing'));
+    /** Whether any link is still preparing. False when the store can't be read (e.g. the database closed on shutdown). */
+    hasPending(): boolean {
+        try {
+            return this.links.listWorkspaceIds().some(projectId => this.links.list(projectId).some(link => link.state === 'preparing'));
+        } catch {
+            return false;
+        }
     }
 
     private async advanceOnce(): Promise<void> {
