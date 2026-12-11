@@ -6,7 +6,7 @@ import type { WorkItemSyncStatusResponse } from '@plusplusoneplusplus/coc-client
 import { warmWorkItemWorkspaceCache } from '../../../src/server/routes/work-item-cache-warming';
 import type { WorkItemGroupedRouteResponse, WorkItemListRouteResponse } from '../../../src/server/routes/work-item-routes';
 import type { WorkItemTreeRouteResponse } from '../../../src/server/routes/work-item-hierarchy-routes';
-import { createWorkItemStorageScopeResolver, FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { createWorkItemStorageScopeResolver, SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItemSyncProviderAdapter } from '../../../src/server/work-items/work-item-sync-provider';
 import {
     clearWorkItemResponseCache,
@@ -17,12 +17,13 @@ import {
     makeWorkItemTreeResponseCacheKey,
     refreshWorkItemResponseCacheEntry,
 } from '../../../src/server/work-items/work-item-response-cache';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'cache-warm-repo';
 const ORIGIN_ID = 'gh_plusplusoneplusplus_shortcuts';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 
 function makeProcessStore() {
     return {
@@ -59,8 +60,8 @@ function makeGitHubProvider(): WorkItemSyncProviderAdapter {
 beforeEach(async () => {
     clearWorkItemResponseCache();
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-cache-'));
-    store = new FileWorkItemStore({
-        dataDir: tmpDir,
+    store = new SqliteWorkItemStore({
+        dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
         scopeResolver: createWorkItemStorageScopeResolver(makeProcessStore()),
     });
 });

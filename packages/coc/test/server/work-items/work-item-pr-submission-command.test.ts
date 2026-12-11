@@ -5,7 +5,7 @@ import * as path from 'path';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase, resolveCanonicalOriginId } from '@plusplusoneplusplus/forge';
 import { APIError } from '../../../src/server/errors';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
 import type {
     WorkItemCommandRunner,
@@ -15,12 +15,13 @@ import {
     findSubmitPrChange,
     submitWorkItemPrCommand,
 } from '../../../src/server/work-items/work-item-pr-submission-command';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'pr-command-repo';
 const WORK_ITEM_ID = 'wi-pr-command';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let runCommand: ReturnType<typeof vi.fn>;
 let broadcast: ReturnType<typeof vi.fn>;
 let ctx: WorkItemExecutionCommandContext;
@@ -119,7 +120,7 @@ async function expectFailure(promise: Promise<unknown>, messageFragment: string,
 describe('submitWorkItemPrCommand', () => {
     beforeEach(async () => {
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-pr-command-'));
-        store = new FileWorkItemStore({ dataDir: tmpDir });
+        store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         runCommand = makeRunner();
         broadcast = vi.fn();
         ctx = {
@@ -352,7 +353,7 @@ describe('submitWorkItemPrCommand', () => {
 
     it('uses the storage scope for persistence and the command scope for git', async () => {
         const originId = 'gh_example_repo';
-        store = new FileWorkItemStore({ dataDir: tmpDir });
+        store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         ctx.workItemStore = store;
         (ctx.processStore.getWorkspaces as any).mockResolvedValue([
             { id: 'clone-a', rootPath: path.join(tmpDir, 'clone-a') },

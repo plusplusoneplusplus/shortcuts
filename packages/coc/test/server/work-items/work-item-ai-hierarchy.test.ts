@@ -28,14 +28,15 @@ import type {
     AiDraftResponse,
     NewItemDraftContext,
 } from '../../../src/server/routes/work-item-ai-routes';
-import { FileWorkItemStore, createWorkItemStorageScopeResolver } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore, createWorkItemStorageScopeResolver } from '../../../src/server/work-items/work-item-store';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 // ============================================================================
 // Helpers
 // ============================================================================
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let server: http.Server;
 let baseUrl: string;
 let hierarchyEnabled = true;
@@ -158,8 +159,8 @@ describe('AI Authoring — hierarchy-enabled route acceptance', () => {
     beforeEach(async () => {
         hierarchyEnabled = true;
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-ai-hierarchy-'));
-        store = new FileWorkItemStore({
-            dataDir: tmpDir,
+        store = new SqliteWorkItemStore({
+            dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
             scopeResolver: createWorkItemStorageScopeResolver(testProcessStore()),
         });
         server = makeServer(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
@@ -280,8 +281,8 @@ describe('AI Authoring — full hierarchy-enabled approval round-trip (AC-04 DoD
     beforeEach(async () => {
         hierarchyEnabled = true;
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-ai-roundtrip-'));
-        store = new FileWorkItemStore({
-            dataDir: tmpDir,
+        store = new SqliteWorkItemStore({
+            dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
             scopeResolver: createWorkItemStorageScopeResolver(testProcessStore()),
         });
         server = makeServer(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
@@ -445,8 +446,8 @@ describe('AI Authoring — hierarchy-disabled checklist fallback (AC-04 DoD 2)',
     beforeEach(async () => {
         hierarchyEnabled = false;
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-ai-checklist-'));
-        store = new FileWorkItemStore({
-            dataDir: tmpDir,
+        store = new SqliteWorkItemStore({
+            dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
             scopeResolver: createWorkItemStorageScopeResolver(testProcessStore()),
         });
         server = makeServer(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);

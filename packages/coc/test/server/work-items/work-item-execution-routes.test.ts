@@ -8,11 +8,12 @@ import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
 import { registerWorkItemExecutionRoutes } from '../../../src/server/routes/work-item-execution-routes';
-import { createWorkItemStorageScopeResolver, FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { createWorkItemStorageScopeResolver, SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { createTestDatabase } from '../../helpers/test-database';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let server: http.Server;
 let baseUrl: string;
 
@@ -127,7 +128,7 @@ describe('Work Item Execution Routes', () => {
     describe('POST /execute', () => {
         beforeEach(async () => {
             tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-exec-routes-'));
-            store = new FileWorkItemStore({ dataDir: tmpDir });
+            store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             const enqueue = vi.fn().mockResolvedValue('task-abc');
             server = makeServer(enqueue);
             await startServer();
@@ -297,8 +298,8 @@ describe('Work Item Execution Routes', () => {
 
         beforeEach(async () => {
             tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-exec-wt-'));
-            store = new FileWorkItemStore({
-                dataDir: tmpDir,
+            store = new SqliteWorkItemStore({
+                dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
                 scopeResolver: createWorkItemStorageScopeResolver(mockProcessStore),
             });
             sourceRepo = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-exec-wt-src-'));
@@ -423,7 +424,7 @@ describe('Work Item Execution Routes', () => {
 
         beforeEach(async () => {
             tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-exec-skill-'));
-            store = new FileWorkItemStore({ dataDir: tmpDir });
+            store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             enqueueMock = vi.fn().mockResolvedValue('task-skill');
             server = makeServer(enqueueMock);
             await startServer();
@@ -612,8 +613,8 @@ describe('Work Item Execution Routes', () => {
                     remoteUrl: 'https://github.com/plusplusoneplusplus/other.git',
                 },
             ];
-            store = new FileWorkItemStore({
-                dataDir: tmpDir,
+            store = new SqliteWorkItemStore({
+                dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
                 scopeResolver: createWorkItemStorageScopeResolver(mockProcessStore),
             });
             enqueueMock = vi.fn().mockResolvedValue('task-origin');
@@ -809,7 +810,7 @@ describe('Work Item Execution Routes', () => {
     describe('POST /from-chat', () => {
         beforeEach(async () => {
             tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-fromchat-'));
-            store = new FileWorkItemStore({ dataDir: tmpDir });
+            store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             server = makeServer();
             await startServer();
         });
@@ -935,8 +936,8 @@ describe('Work Item Execution Routes', () => {
         beforeEach(async () => {
             tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-submit-pr-'));
             mockProcessStore.getWorkspaces.mockResolvedValue([{ id: REPO_ID, rootPath: path.join(tmpDir, 'repo') }]);
-            store = new FileWorkItemStore({
-                dataDir: tmpDir,
+            store = new SqliteWorkItemStore({
+                dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
                 scopeResolver: createWorkItemStorageScopeResolver(mockProcessStore),
             });
             runCommand = fakePrServiceRunner('https://github.com/example/repo/pull/123');
@@ -1105,7 +1106,7 @@ describe('Work Item Execution Routes', () => {
 
         beforeEach(async () => {
             tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-ai-review-'));
-            store = new FileWorkItemStore({ dataDir: tmpDir });
+            store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             enqueue = vi.fn().mockResolvedValue('task-ai-review');
             server = makeServer(enqueue, { workflowEnabled: true });
             await startServer();
@@ -1242,7 +1243,7 @@ describe('Work Item Execution Routes', () => {
 
         beforeEach(async () => {
             tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-taskfile-'));
-            store = new FileWorkItemStore({ dataDir: tmpDir });
+            store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             capturedEnqueuePayload = undefined;
             enqueue = vi.fn().mockImplementation(async (task: any) => {
                 capturedEnqueuePayload = task;
@@ -1332,7 +1333,7 @@ describe('Work Item Execution Routes', () => {
 
         beforeEach(async () => {
             tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-resolve-'));
-            store = new FileWorkItemStore({ dataDir: tmpDir });
+            store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
             capturedEnqueuePayload = undefined;
             enqueue = vi.fn().mockImplementation(async (task: any) => {
                 capturedEnqueuePayload = task;

@@ -6,7 +6,7 @@ import * as path from 'path';
 import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
 import {
     createAzureBoardsWorkItemSyncProviderAdapter,
@@ -18,6 +18,7 @@ import {
 } from '../../../src/server/work-items/work-item-sync-azure-boards-provider';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { writeProvidersConfig } from '../../../src/server/providers/providers-config';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'azure-edit-test-repo';
 const NOW = '2026-06-03T04:00:00.000Z';
@@ -138,7 +139,7 @@ function makeWorkItem(overrides: Partial<WorkItem>): WorkItem {
 }
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let server: http.Server | undefined;
 let baseUrl: string;
 
@@ -230,7 +231,7 @@ async function request(method: string, urlPath: string, body?: unknown): Promise
 
 beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'azure-boards-edit-'));
-    store = new FileWorkItemStore({ dataDir: tmpDir });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
     await configureAzureBoards();
 });
 

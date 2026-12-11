@@ -12,14 +12,15 @@ import type {
     GenerateImproveItemDraftFn,
     AiDraftResponse,
 } from '../../../src/server/routes/work-item-ai-routes';
-import { FileWorkItemStore, createWorkItemStorageScopeResolver } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore, createWorkItemStorageScopeResolver } from '../../../src/server/work-items/work-item-store';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 // ============================================================================
 // Test helpers
 // ============================================================================
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let server: http.Server;
 let baseUrl: string;
 let aiAuthoringEnabled = false;
@@ -149,8 +150,8 @@ describe('Work Item AI Routes', () => {
         aiAuthoringEnabled = false;
         workflowEnabled = false;
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-ai-routes-'));
-        store = new FileWorkItemStore({
-            dataDir: tmpDir,
+        store = new SqliteWorkItemStore({
+            dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
             scopeResolver: createWorkItemStorageScopeResolver(testProcessStore()),
         });
         server = makeServer(

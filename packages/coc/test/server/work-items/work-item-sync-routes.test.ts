@@ -8,7 +8,7 @@ import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemSyncRoutes } from '../../../src/server/routes/work-item-sync-routes';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { clearWorkItemResponseCache } from '../../../src/server/work-items/work-item-response-cache';
 import {
     createAzureBoardsWorkItemSyncProviderAdapter,
@@ -26,13 +26,14 @@ import {
     createGitHubWorkItemSyncProviderAdapter,
     type GitHubWorkItemIssueTransport,
 } from '../../../src/server/work-items/work-item-sync-github-provider';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'sync-test-repo';
 const SECOND_REPO_ID = 'sync-test-repo-2';
 const ORIGIN_ID = 'gh_plusplusoneplusplus_shortcuts';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let server: http.Server | undefined;
 let baseUrl: string;
 let hierarchyEnabled = true;
@@ -239,7 +240,7 @@ async function request(method: string, urlPath: string, body?: unknown): Promise
 beforeEach(async () => {
     clearWorkItemResponseCache();
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-sync-'));
-    store = new FileWorkItemStore({ dataDir: tmpDir });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
     hierarchyEnabled = true;
     syncEnabled = true;
 });

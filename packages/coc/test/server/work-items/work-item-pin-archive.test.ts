@@ -10,11 +10,12 @@ import * as path from 'path';
 import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
-import { FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let server: http.Server;
 let baseUrl: string;
 
@@ -88,7 +89,7 @@ const REPO_ID = 'test-repo';
 
 beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-pin-archive-'));
-    store = new FileWorkItemStore({ dataDir: tmpDir });
+    store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
     server = makeServer();
     await startServer();
 });
@@ -102,7 +103,7 @@ afterEach(async () => {
 // Store-level tests
 // ============================================================================
 
-describe('FileWorkItemStore — pin/archive', () => {
+describe('SqliteWorkItemStore — pin/archive', () => {
     describe('pinWorkItem / unpinWorkItem', () => {
         it('pins a work item', async () => {
             const item = makeWorkItem({ id: 'wi-pin' });

@@ -1,17 +1,21 @@
 /**
- * Storage layout (per origin when a scope resolver is configured):
- *   <dataDir>/repos/<originId>/work-items/
- *     index.json              — WorkItemIndexEntry[] (lightweight listing)
- *     <workItemId>.json       — Full WorkItem data
- *     plans/<workItemId>/
- *       v1.md                 — Plan version 1
- *       v2.md                 — Plan version 2
+ * Work Item storage, scoped per origin when a scope resolver is configured.
  *
- * Uses atomic tmp→rename writes and a write-queue for safe concurrency.
+ * Work item records live in the `work-items` collection of the SQLite
+ * `documents` table (workspace id = storage scope, id = work item id), and the
+ * next work item number in `work-item-counters`. The listing index is derived
+ * from the records. Plan versions stay Markdown files:
+ *   <dataDir>/repos/<originId>/work-items/plans/<workItemId>/v<N>.md
+ *
+ * Legacy `<dataDir>/repos/<scope>/work-items/{index,counter,<id>}.json` files
+ * (including those of legacy workspace scopes) are imported on first access to
+ * the scope and deleted. Writes go through a queue so read-modify-write steps
+ * do not interleave.
  */
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import {
     getRepoDataPath,
     type ProcessStore,
@@ -39,14 +43,21 @@ import type {
     WorkItemSyncRemoteIdentity,
 } from './types';
 import { deriveWorkItemOriginProvider, getOwnWorkItemTrackerKind, toIndexEntry, WORK_ITEM_STATUSES } from './types';
+import { DocumentCollection } from '../storage/document-collection';
+
+/** Documents collections holding work item records and per-scope number counters. */
+export const WORK_ITEMS_COLLECTION = 'work-items';
+export const WORK_ITEM_COUNTERS_COLLECTION = 'work-item-counters';
 
 // ============================================================================
 // Store Implementation
 // ============================================================================
 
-export interface FileWorkItemStoreOptions {
-    /** Base data directory (default: ~/.coc). */
+export interface SqliteWorkItemStoreOptions {
+    /** Base data directory (default: ~/.coc); plan files and legacy JSON live under it. */
     dataDir: string;
+    /** The shared process database (`processes.db`). */
+    db: NativeDatabase;
     /**
      * Resolve a caller-facing workspace/repo ID to the storage scope used for
      * Work Item persistence. Server wiring uses canonical git origin IDs so
@@ -85,7 +96,7 @@ export function createWorkItemStorageScopeResolver(
 }
 
 /**
- * Create a correctly workspace-scoped `FileWorkItemStore`.
+ * Create a correctly workspace-scoped `SqliteWorkItemStore`.
  *
  * When `processStore` is provided, the store resolves workspace IDs to their
  * canonical git-origin IDs (e.g. `ws-xyz` → `gh_owner_repo`) before reading or
@@ -95,10 +106,12 @@ export function createWorkItemStorageScopeResolver(
  */
 export function createWorkItemStore(opts: {
     dataDir: string;
+    db: NativeDatabase;
     processStore?: Pick<ProcessStore, 'getWorkspaces' | 'updateWorkspace'>;
-}): FileWorkItemStore {
-    return new FileWorkItemStore({
+}): SqliteWorkItemStore {
+    return new SqliteWorkItemStore({
         dataDir: opts.dataDir,
+        db: opts.db,
         scopeResolver: opts.processStore
             ? createWorkItemStorageScopeResolver(opts.processStore)
             : undefined,
@@ -116,7 +129,6 @@ interface LegacyWorkItemSyncLink {
 }
 
 type LegacyStoredWorkItem = WorkItem & { syncLinks?: LegacyWorkItemSyncLink[] };
-type LegacyWorkItemIndexEntry = WorkItemIndexEntry & { syncLinks?: LegacyWorkItemSyncLink[] };
 
 function getLegacyGitHubSyncLink(item: Pick<LegacyStoredWorkItem, 'syncLinks'>): LegacyWorkItemSyncLink | undefined {
     return item.syncLinks?.find(link => link.provider === 'github');
@@ -156,16 +168,83 @@ function githubMirrorFromLegacySyncLink(link: LegacyWorkItemSyncLink): WorkItemG
     };
 }
 
-export class FileWorkItemStore implements WorkItemStore {
+type WorkItemTreeNode = Pick<WorkItemIndexEntry, 'id' | 'parentId' | 'type'>;
+
+/** Walk up `parentId` links to the topmost ancestor present in `byId`. */
+function findTopAncestor<T extends WorkItemTreeNode>(entry: T, byId: Map<string, T>): T {
+    let current = entry;
+    const visited = new Set<string>();
+    while (current.parentId && !visited.has(current.id)) {
+        visited.add(current.id);
+        const parent = byId.get(current.parentId);
+        if (!parent) break;
+        current = parent;
+    }
+    return current;
+}
+
+/** Root epic of an item, when its topmost ancestor is a parentless epic. */
+function findRootEpic<T extends WorkItemTreeNode>(entry: T, byId: Map<string, T>): T | undefined {
+    const top = findTopAncestor(entry, byId);
+    return (top.type ?? 'work-item') === 'epic' && !top.parentId ? top : undefined;
+}
+
+/**
+ * Convert legacy `syncLinks` to the GitHub tracker (on root epics) and the
+ * GitHub mirror metadata (on items under a GitHub-backed root epic).
+ */
+function migrateLegacySyncLinks(items: LegacyStoredWorkItem[]): WorkItem[] {
+    if (!items.some(item => item.syncLinks?.length)) return items;
+
+    const itemsById = new Map(items.map(item => [item.id, item]));
+    const githubRootTrackers = new Map<string, WorkItemTrackerMetadata & { kind: 'github-backed' }>();
+    for (const item of items) {
+        if ((item.type ?? 'work-item') !== 'epic' || item.parentId) continue;
+        if (item.tracker?.kind === 'github-backed') {
+            githubRootTrackers.set(item.id, item.tracker);
+            continue;
+        }
+        const legacyLink = getLegacyGitHubSyncLink(item);
+        const tracker = legacyLink ? githubTrackerFromLegacySyncLink(legacyLink) : undefined;
+        if (tracker) githubRootTrackers.set(item.id, tracker);
+    }
+
+    return items.map(item => {
+        if (!item.syncLinks?.length) return item;
+        const updated: LegacyStoredWorkItem = { ...item };
+        const rootEpic = findRootEpic(item, itemsById);
+        const rootTracker = rootEpic ? githubRootTrackers.get(rootEpic.id) : undefined;
+        const legacyLink = getLegacyGitHubSyncLink(item);
+        if (rootEpic?.id === item.id && rootTracker) {
+            updated.tracker = rootTracker;
+        }
+        if (rootTracker && legacyLink) {
+            const mirror = githubMirrorFromLegacySyncLink(legacyLink);
+            if (mirror && !updated.githubMirror) updated.githubMirror = mirror;
+        }
+        delete updated.syncLinks;
+        return updated;
+    });
+}
+
+function byCreatedAt(a: WorkItemIndexEntry, b: WorkItemIndexEntry): number {
+    return (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id);
+}
+
+export class SqliteWorkItemStore implements WorkItemStore {
     private readonly dataDir: string;
     private readonly scopeResolver?: WorkItemStorageScopeResolver;
+    private readonly items: DocumentCollection<WorkItem>;
+    private readonly counters: DocumentCollection<{ next: number }>;
     private writeQueue: Promise<void> = Promise.resolve();
-    private repairedRepos = new Set<string>();
-    private migratedLegacyScopes = new Set<string>();
+    private importedLegacyDirs = new Set<string>();
+    private importedAllLegacy = false;
 
-    constructor(options: FileWorkItemStoreOptions) {
+    constructor(options: SqliteWorkItemStoreOptions) {
         this.dataDir = options.dataDir;
         this.scopeResolver = options.scopeResolver;
+        this.items = new DocumentCollection(options.db, WORK_ITEMS_COLLECTION);
+        this.counters = new DocumentCollection(options.db, WORK_ITEM_COUNTERS_COLLECTION);
     }
 
     /** Wait for all queued writes to settle. Useful in tests before cleaning up temp dirs. */
@@ -179,14 +258,6 @@ export class FileWorkItemStore implements WorkItemStore {
         return getRepoDataPath(this.dataDir, repoId, 'work-items');
     }
 
-    private indexPath(repoId: string): string {
-        return path.join(this.workItemsDir(repoId), 'index.json');
-    }
-
-    private itemPath(repoId: string, id: string): string {
-        return path.join(this.workItemsDir(repoId), `${this.sanitize(id)}.json`);
-    }
-
     private planDir(repoId: string, id: string): string {
         return path.join(this.workItemsDir(repoId), 'plans', this.sanitize(id));
     }
@@ -195,17 +266,8 @@ export class FileWorkItemStore implements WorkItemStore {
         return path.join(this.planDir(repoId, id), `v${version}.md`);
     }
 
-    private counterPath(repoId: string): string {
-        return path.join(this.workItemsDir(repoId), 'counter.json');
-    }
-
-    private async exists(targetPath: string): Promise<boolean> {
-        try {
-            await fs.access(targetPath);
-            return true;
-        } catch {
-            return false;
-        }
+    private sanitize(id: string): string {
+        return id.replace(/[^a-zA-Z0-9_-]/g, '_');
     }
 
     private async resolveStorageScope(repoId: string): Promise<WorkItemStorageScope> {
@@ -215,15 +277,16 @@ export class FileWorkItemStore implements WorkItemStore {
             : resolved;
         const storageRepoId = baseScope?.storageRepoId?.trim() || repoId;
         const legacyRepoIds = new Set<string>([repoId, ...(baseScope?.legacyRepoIds ?? [])]);
+        await this.importLegacyDir(storageRepoId, storageRepoId);
         for (const legacyRepoId of legacyRepoIds) {
-            await this.migrateLegacyWorkspaceScope(legacyRepoId, storageRepoId);
+            await this.importLegacyDir(legacyRepoId, storageRepoId);
         }
         return { storageRepoId, legacyRepoIds: [...legacyRepoIds] };
     }
 
     /**
      * Resolve a caller-facing repoId to its canonical storage scope id without
-     * triggering legacy-scope migration. Reuses the configured scope resolver so
+     * importing legacy files. Reuses the configured scope resolver so
      * a per-clone `ws-*` workspace id and the `gh_<owner>_<repo>` mirror of the
      * same upstream repo resolve to one id. Falls back to the input when no
      * resolver is configured or the id resolves to nothing.
@@ -236,86 +299,109 @@ export class FileWorkItemStore implements WorkItemStore {
         return baseScope?.storageRepoId?.trim() || repoId;
     }
 
-    private async readRawIndex(repoId: string): Promise<LegacyWorkItemIndexEntry[]> {
-        const raw = await this.readJSON<unknown>(this.indexPath(repoId), []);
-        if (raw && !Array.isArray(raw)) {
-            return [raw as LegacyWorkItemIndexEntry];
+    // ── Legacy JSON import ──────────────────────────────────────
+
+    private async readJSON<T>(filePath: string, defaultValue: T): Promise<T> {
+        try {
+            let data = await fs.readFile(filePath, 'utf-8');
+            // Strip UTF-8 BOM if present
+            if (data.charCodeAt(0) === 0xFEFF) data = data.slice(1);
+            return JSON.parse(data) as T;
+        } catch {
+            return defaultValue;
         }
-        return raw as LegacyWorkItemIndexEntry[];
     }
 
-    private async migrateLegacyWorkspaceScope(legacyRepoId: string, storageRepoId: string): Promise<void> {
-        if (legacyRepoId === storageRepoId) return;
-        const migrationKey = `${legacyRepoId}\u0000${storageRepoId}`;
-        if (this.migratedLegacyScopes.has(migrationKey)) return;
+    /**
+     * Import `<dataDir>/repos/<dirId>/work-items/*.json` into `scope` once per
+     * process, then delete the JSON files. Records already in the database win.
+     * A legacy scope's plan folders move into the storage scope's folder.
+     */
+    private async importLegacyDir(dirId: string, scope: string): Promise<void> {
+        const key = `${dirId}\u0000${scope}`;
+        if (this.importedLegacyDirs.has(key)) return;
+        this.importedLegacyDirs.add(key);
 
-        const legacyDir = this.workItemsDir(legacyRepoId);
-        if (!await this.exists(this.indexPath(legacyRepoId))) {
-            this.migratedLegacyScopes.add(migrationKey);
+        const dir = this.workItemsDir(dirId);
+        let files: string[];
+        try {
+            files = await fs.readdir(dir);
+        } catch {
             return;
         }
+        const jsonFiles = files.filter(file => file.endsWith('.json') || file.endsWith('.json.tmp'));
+        if (dirId === scope && jsonFiles.length === 0) return;
 
-        const storageDir = this.workItemsDir(storageRepoId);
-        if (!await this.exists(storageDir)) {
-            await fs.mkdir(path.dirname(storageDir), { recursive: true });
-            await fs.rename(legacyDir, storageDir);
-            this.repairedRepos.delete(storageRepoId);
-            this.migratedLegacyScopes.add(migrationKey);
-            return;
-        }
-
-        await fs.mkdir(storageDir, { recursive: true });
-        const targetIndex = await this.readRawIndex(storageRepoId);
-        const legacyIndex = await this.readRawIndex(legacyRepoId);
-        const targetIds = new Set(targetIndex.map(entry => entry.id));
-        const mergedIndex = [...targetIndex];
-        for (const entry of legacyIndex) {
-            if (targetIds.has(entry.id)) continue;
-            mergedIndex.push(entry);
-            targetIds.add(entry.id);
-        }
-
-        const legacyFiles = await fs.readdir(legacyDir);
-        for (const file of legacyFiles) {
+        const legacyItems: LegacyStoredWorkItem[] = [];
+        for (const file of jsonFiles) {
             if (!file.endsWith('.json') || file === 'index.json' || file === 'counter.json') continue;
-            const targetFile = path.join(storageDir, file);
-            if (await this.exists(targetFile)) continue;
-            await fs.copyFile(path.join(legacyDir, file), targetFile);
+            const item = await this.readJSON<LegacyStoredWorkItem | null>(path.join(dir, file), null);
+            if (item && typeof item === 'object' && typeof item.id === 'string' && item.id) legacyItems.push(item);
         }
+        const legacyCounter = (await this.readJSON<{ next?: unknown }>(path.join(dir, 'counter.json'), {})).next;
 
-        const legacyPlansDir = path.join(legacyDir, 'plans');
-        if (await this.exists(legacyPlansDir)) {
-            await fs.cp(legacyPlansDir, path.join(storageDir, 'plans'), {
+        const existing = this.items.list(scope);
+        const existingIds = new Set(existing.map(item => item.id));
+        const originProvider = deriveWorkItemOriginProvider(scope);
+        const incoming = legacyItems.filter(item => !existingIds.has(item.id)).map(item => ({
+            ...item,
+            repoId: item.repoId || dirId,
+            originId: item.originId || scope,
+            originProvider: item.originId ? item.originProvider : originProvider,
+        }));
+        const migrated = migrateLegacySyncLinks([...existing, ...incoming]).slice(existing.length);
+
+        // Number items that predate work item numbers, oldest first, after the highest number in use.
+        let maxNumber = 0;
+        for (const item of [...existing, ...migrated]) maxNumber = Math.max(maxNumber, item.workItemNumber ?? 0);
+        let nextNumber = maxNumber + 1;
+        for (const item of [...migrated].sort(byCreatedAt)) {
+            if (item.workItemNumber == null) item.workItemNumber = nextNumber++;
+        }
+        const counter = Math.max(
+            this.counters.get(scope, '')?.next ?? 0,
+            typeof legacyCounter === 'number' ? legacyCounter : 0,
+            nextNumber,
+        );
+
+        this.items.transaction(() => {
+            for (const item of migrated) this.writeItem(scope, item);
+            if (migrated.length > 0 || typeof legacyCounter === 'number') this.counters.put(scope, '', { next: counter });
+        });
+
+        if (dirId === scope) {
+            await Promise.all(jsonFiles.map(file => fs.rm(path.join(dir, file), { force: true })));
+            return;
+        }
+        const legacyPlansDir = path.join(dir, 'plans');
+        if (files.includes('plans')) {
+            await fs.cp(legacyPlansDir, path.join(this.workItemsDir(scope), 'plans'), {
                 recursive: true,
                 force: false,
                 errorOnExist: false,
             });
         }
-
-        if (mergedIndex.length !== targetIndex.length) {
-            await this.writeIndex(storageRepoId, mergedIndex);
-        }
-
-        const maxWorkItemNumber = mergedIndex.reduce(
-            (max, entry) => Math.max(max, entry.workItemNumber ?? 0),
-            0,
-        );
-        const nextCounter = Math.max(
-            await this.readCounter(storageRepoId),
-            await this.readCounter(legacyRepoId),
-            maxWorkItemNumber > 0 ? maxWorkItemNumber + 1 : 0,
-        );
-        if (nextCounter > 0) {
-            await this.writeCounter(storageRepoId, nextCounter);
-        }
-
-        await fs.rm(legacyDir, { recursive: true, force: true });
-        this.repairedRepos.delete(storageRepoId);
-        this.migratedLegacyScopes.add(migrationKey);
+        await fs.rm(dir, { recursive: true, force: true });
     }
 
-    private sanitize(id: string): string {
-        return id.replace(/[^a-zA-Z0-9_-]/g, '_');
+    /** Import every legacy work item folder under `<dataDir>/repos/`, once per process. */
+    private async importAllLegacy(): Promise<void> {
+        if (this.importedAllLegacy) return;
+        this.importedAllLegacy = true;
+        let entries: import('fs').Dirent[];
+        try {
+            entries = await fs.readdir(path.join(this.dataDir, 'repos'), { withFileTypes: true });
+        } catch {
+            return;
+        }
+        for (const entry of entries) {
+            if (!entry.isDirectory()) continue;
+            try {
+                await this.resolveStorageScope(entry.name);
+            } catch {
+                // Non-fatal: the scope imports again on direct access.
+            }
+        }
     }
 
     // ── Low-level I/O ───────────────────────────────────────────
@@ -333,180 +419,29 @@ export class FileWorkItemStore implements WorkItemStore {
         await fs.rename(tmpPath, filePath);
     }
 
-    private async readJSON<T>(filePath: string, defaultValue: T): Promise<T> {
-        try {
-            let data = await fs.readFile(filePath, 'utf-8');
-            // Strip UTF-8 BOM if present
-            if (data.charCodeAt(0) === 0xFEFF) data = data.slice(1);
-            return JSON.parse(data) as T;
-        } catch {
-            return defaultValue;
-        }
+    /** Index entries for a scope, oldest first. */
+    private readIndex(repoId: string): WorkItemIndexEntry[] {
+        return this.items.list(repoId).map(toIndexEntry).sort(byCreatedAt);
     }
 
-    private async readIndex(repoId: string): Promise<WorkItemIndexEntry[]> {
-        const raw = await this.readJSON<unknown>(this.indexPath(repoId), []);
-        // Handle corrupted index: single object instead of array
-        let entries: LegacyWorkItemIndexEntry[];
-        if (raw && !Array.isArray(raw)) {
-            entries = [raw as unknown as LegacyWorkItemIndexEntry];
-        } else {
-            entries = raw as LegacyWorkItemIndexEntry[];
-        }
-
-        // Repair once per repo per process lifetime: scan for orphaned .json item files
-        if (!this.repairedRepos.has(repoId)) {
-            this.repairedRepos.add(repoId);
-            try {
-                const dir = this.workItemsDir(repoId);
-                const files = await fs.readdir(dir);
-                const indexedIds = new Set(entries.map(e => e.id));
-                let repaired = false;
-                for (const file of files) {
-                    if (!file.endsWith('.json') || file === 'index.json' || file === 'counter.json') continue;
-                    const itemId = file.replace(/\.json$/, '');
-                    if (indexedIds.has(itemId)) continue;
-                    const item = await this.readItem(repoId, itemId);
-                    if (item) {
-                        // Fix missing repoId
-                        if (!item.repoId) item.repoId = repoId;
-                        entries.push(toIndexEntry(item));
-                        repaired = true;
-                    }
-                }
-                // Also fix existing entries that have corrupted/missing repoId
-                if (!repaired && !Array.isArray(raw)) {
-                    repaired = true; // corrupted format needs rewrite
-                }
-                for (const entry of entries) {
-                    if (!entry.repoId) {
-                        entry.repoId = repoId;
-                        repaired = true;
-                    }
-                }
-                if (repaired) {
-                    await this.atomicWrite(this.indexPath(repoId), JSON.stringify(entries, null, 2));
-                }
-            } catch {
-                // Non-fatal
-            }
-        }
-
-        const withSyncLinksMigrated = await this.migrateLegacySyncLinks(repoId, entries);
-        return this.migrateOriginIds(repoId, withSyncLinksMigrated);
+    private readItem(repoId: string, id: string): WorkItem | undefined {
+        return this.items.get(repoId, id);
     }
 
-    /**
-     * Backfill the stable `originId`/`originProvider` scope identity on items that
-     * pre-date the field. An item physically stored under `<dataDir>/repos/<repoId>/`
-     * lives in that canonical origin scope by construction, so the directory key is
-     * the authoritative origin id. Runs once per repo: after the first pass (or for
-     * fresh repos where `addWorkItem` stamps the field) the `every` check short-circuits.
-     */
-    private async migrateOriginIds(
-        repoId: string,
-        entries: WorkItemIndexEntry[],
-    ): Promise<WorkItemIndexEntry[]> {
-        if (entries.every(entry => entry.originId)) return entries;
-
-        const originProvider = deriveWorkItemOriginProvider(repoId);
-        let changed = false;
-        for (const entry of entries) {
-            if (entry.originId) continue;
-            entry.originId = repoId;
-            entry.originProvider = originProvider;
-            changed = true;
-
-            const item = await this.readItem(repoId, entry.id);
-            if (item && !item.originId) {
-                item.originId = repoId;
-                item.originProvider = originProvider;
-                await this.writeItem(repoId, item);
-            }
-        }
-
-        if (changed) {
-            await this.writeIndex(repoId, entries);
-        }
-        return entries;
-    }
-
-    private async writeIndex(repoId: string, entries: WorkItemIndexEntry[]): Promise<void> {
-        await this.atomicWrite(this.indexPath(repoId), JSON.stringify(entries, null, 2));
-    }
-
-    private async readItem(repoId: string, id: string): Promise<LegacyStoredWorkItem | undefined> {
-        const result = await this.readJSON<LegacyStoredWorkItem | null>(this.itemPath(repoId, id), null);
-        return result ?? undefined;
-    }
-
-    private async writeItem(repoId: string, item: WorkItem): Promise<void> {
+    private writeItem(repoId: string, item: WorkItem): void {
         const { syncLinks: _legacySyncLinks, ...cleanItem } = item as LegacyStoredWorkItem;
-        await this.atomicWrite(this.itemPath(repoId, item.id), JSON.stringify(cleanItem, null, 2));
+        this.items.put(repoId, item.id, cleanItem);
     }
 
-    private async readCounter(repoId: string): Promise<number> {
-        const data = await this.readJSON<{ next: number }>(this.counterPath(repoId), { next: 0 });
-        return data.next;
-    }
-
-    private async writeCounter(repoId: string, next: number): Promise<void> {
-        await this.atomicWrite(this.counterPath(repoId), JSON.stringify({ next }, null, 2));
-    }
-
-    /**
-     * Assign workItemNumber to all existing items that lack one (ordered by createdAt),
-     * then initialize the counter. Called once per repo when the counter file is missing.
-     */
-    private async migrateWorkItemNumbers(repoId: string): Promise<void> {
-        const index = await this.readIndex(repoId);
-        // Collect items that already have numbers to find the max
-        let maxNumber = 0;
-        const needsMigration: WorkItemIndexEntry[] = [];
-        for (const entry of index) {
-            if (entry.workItemNumber != null) {
-                maxNumber = Math.max(maxNumber, entry.workItemNumber);
-            } else {
-                needsMigration.push(entry);
-            }
-        }
-
-        // Sort by createdAt ascending so earlier items get lower numbers
-        needsMigration.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-
-        let nextNumber = maxNumber + 1;
-        for (const entry of needsMigration) {
-            const item = await this.readItem(repoId, entry.id);
-            if (item && item.workItemNumber == null) {
-                item.workItemNumber = nextNumber;
-                await this.writeItem(repoId, item);
-            }
-            entry.workItemNumber = nextNumber;
-            nextNumber++;
-        }
-
-        if (needsMigration.length > 0) {
-            await this.writeIndex(repoId, index);
-        }
-        await this.writeCounter(repoId, nextNumber);
-    }
-
-    /**
-     * Get the next work item number for a repo, initializing/migrating if needed.
-     * Must be called inside enqueueWrite to ensure atomicity.
-     */
-    private async nextWorkItemNumber(repoId: string): Promise<number> {
-        const counterFile = this.counterPath(repoId);
-        try {
-            await fs.access(counterFile);
-        } catch {
-            // Counter file doesn't exist — run migration
-            await this.migrateWorkItemNumbers(repoId);
-        }
-        const current = await this.readCounter(repoId);
-        const next = current === 0 ? 1 : current;
-        await this.writeCounter(repoId, next + 1);
-        return next;
+    /** Next work item number for a scope; never reuses a number handed out before. */
+    private nextWorkItemNumber(repoId: string): number {
+        return this.counters.transaction(() => {
+            let maxNumber = 0;
+            for (const item of this.items.list(repoId)) maxNumber = Math.max(maxNumber, item.workItemNumber ?? 0);
+            const next = Math.max(this.counters.get(repoId, '')?.next ?? 0, maxNumber + 1, 1);
+            this.counters.put(repoId, '', { next: next + 1 });
+            return next;
+        });
     }
 
     // ── CRUD ────────────────────────────────────────────────────
@@ -518,19 +453,18 @@ export class FileWorkItemStore implements WorkItemStore {
             // URL family stamped repoId) plus its derived provider.
             item.originId = storageRepoId;
             item.originProvider = deriveWorkItemOriginProvider(storageRepoId);
-            const index = await this.readIndex(storageRepoId);
-            if (index.some(e => e.id === item.id)) {
+            if (this.readItem(storageRepoId, item.id)) {
                 throw new Error(`Work item already exists: ${item.id}`);
             }
             if (item.workItemNumber == null) {
-                item.workItemNumber = await this.nextWorkItemNumber(storageRepoId);
+                item.workItemNumber = this.nextWorkItemNumber(storageRepoId);
             }
             if (item.plan) {
                 const currentVersion = item.plan.currentVersion ?? item.plan.version;
                 item.plan = { ...item.plan, currentVersion };
                 item.currentContentVersion = item.currentContentVersion ?? currentVersion;
             }
-            await this.writeItem(storageRepoId, item);
+            this.writeItem(storageRepoId, item);
             // Save initial plan version if present
             if (item.plan) {
                 const source = item.plan.source ?? item.plan.resolvedBy ?? 'user';
@@ -546,25 +480,16 @@ export class FileWorkItemStore implements WorkItemStore {
                 };
                 await this.writePlanVersionFile(storageRepoId, item.id, planVersion);
             }
-            index.push(toIndexEntry(item));
-            await this.writeIndex(storageRepoId, index);
         });
     }
 
     async getWorkItem(id: string, repoId?: string): Promise<WorkItem | undefined> {
         if (repoId) {
             const { storageRepoId } = await this.resolveStorageScope(repoId);
-            await this.readIndex(storageRepoId);
             return this.readItem(storageRepoId, id);
         }
-        // Scan all repos (expensive but needed for cross-repo lookup)
-        const repos = await this.listRepoIds();
-        for (const repo of repos) {
-            await this.readIndex(repo);
-            const item = await this.readItem(repo, id);
-            if (item) return item;
-        }
-        return undefined;
+        const storageRepoId = await this.findRepoForItem(id);
+        return storageRepoId ? this.readItem(storageRepoId, id) : undefined;
     }
 
     async updateWorkItem(
@@ -577,7 +502,7 @@ export class FileWorkItemStore implements WorkItemStore {
             const repos = await this.findRepoForItem(id, repoId);
             if (!repos) return;
 
-            const item = await this.readItem(repos, id);
+            const item = this.readItem(repos, id);
             if (!item) return;
 
             const now = new Date().toISOString();
@@ -589,14 +514,7 @@ export class FileWorkItemStore implements WorkItemStore {
             }
             updated = { ...item, ...normalizedUpdates, updatedAt: now };
 
-            await this.writeItem(repos, updated);
-
-            const index = await this.readIndex(repos);
-            const idx = index.findIndex(e => e.id === id);
-            if (idx !== -1) {
-                index[idx] = toIndexEntry(updated);
-            }
-            await this.writeIndex(repos, index);
+            this.writeItem(repos, updated);
         });
         return updated;
     }
@@ -607,10 +525,8 @@ export class FileWorkItemStore implements WorkItemStore {
             const storageRepoId = await this.findRepoForItem(id, repoId);
             if (!storageRepoId) return;
 
-            const index = await this.readIndex(storageRepoId);
-
             // Block deletion if children exist
-            const childCount = index.filter(e => e.parentId === id).length;
+            const childCount = this.readIndex(storageRepoId).filter(e => e.parentId === id).length;
             if (childCount > 0) {
                 throw new Error(
                     `Cannot delete work item: it has ${childCount} child item(s). ` +
@@ -618,20 +534,12 @@ export class FileWorkItemStore implements WorkItemStore {
                 );
             }
 
-            // Remove item file
-            try {
-                await fs.unlink(this.itemPath(storageRepoId, id));
-            } catch { /* ignore */ }
+            removed = this.items.delete(storageRepoId, id);
 
             // Remove plan versions directory
             try {
                 await fs.rm(this.planDir(storageRepoId, id), { recursive: true, force: true });
             } catch { /* ignore */ }
-
-            const filtered = index.filter(e => e.id !== id);
-            await this.writeIndex(storageRepoId, filtered);
-
-            removed = index.length !== filtered.length;
         });
         return removed;
     }
@@ -642,14 +550,9 @@ export class FileWorkItemStore implements WorkItemStore {
 
         if (repoId) {
             const { storageRepoId } = await this.resolveStorageScope(repoId);
-            entries = await this.readIndex(storageRepoId);
+            entries = this.readIndex(storageRepoId);
         } else {
-            // Aggregate across all repos
-            const repos = await this.listRepoIds();
-            entries = [];
-            for (const repo of repos) {
-                entries.push(...await this.readIndex(repo));
-            }
+            entries = await this.readAllIndexes();
         }
 
         let filtered = this.applyFilter(entries, filter);
@@ -683,13 +586,9 @@ export class FileWorkItemStore implements WorkItemStore {
 
         if (repoId) {
             const { storageRepoId } = await this.resolveStorageScope(repoId);
-            entries = await this.readIndex(storageRepoId);
+            entries = this.readIndex(storageRepoId);
         } else {
-            const repos = await this.listRepoIds();
-            entries = [];
-            for (const repo of repos) {
-                entries.push(...await this.readIndex(repo));
-            }
+            entries = await this.readAllIndexes();
         }
 
         // Apply non-status filters (source, priority, type, tags)
@@ -783,7 +682,7 @@ export class FileWorkItemStore implements WorkItemStore {
             const storageRepoId = await this.findRepoForItem(workItemId, repoId);
             if (!storageRepoId) return;
 
-            const item = await this.readItem(storageRepoId, workItemId);
+            const item = this.readItem(storageRepoId, workItemId);
             if (!item) return;
 
             const history = item.executionHistory ?? [];
@@ -793,10 +692,7 @@ export class FileWorkItemStore implements WorkItemStore {
             item.processId = execution.processId;
             item.updatedAt = new Date().toISOString();
 
-            await this.writeItem(storageRepoId, item);
-
-            // Keep index in sync (lastRunAt, updatedAt)
-            await this.refreshIndexEntry(storageRepoId, item);
+            this.writeItem(storageRepoId, item);
         });
     }
 
@@ -810,7 +706,7 @@ export class FileWorkItemStore implements WorkItemStore {
             const storageRepoId = await this.findRepoForItem(workItemId, repoId);
             if (!storageRepoId) return;
 
-            const item = await this.readItem(storageRepoId, workItemId);
+            const item = this.readItem(storageRepoId, workItemId);
             if (!item?.executionHistory) return;
 
             const execIdx = item.executionHistory.findIndex(e => e.taskId === taskId);
@@ -819,10 +715,7 @@ export class FileWorkItemStore implements WorkItemStore {
             item.executionHistory[execIdx] = { ...item.executionHistory[execIdx], ...updates };
             item.updatedAt = new Date().toISOString();
 
-            await this.writeItem(storageRepoId, item);
-
-            // Keep index in sync (lastRunAt, updatedAt)
-            await this.refreshIndexEntry(storageRepoId, item);
+            this.writeItem(storageRepoId, item);
         });
     }
 
@@ -832,11 +725,11 @@ export class FileWorkItemStore implements WorkItemStore {
         return this.enqueueWrite(async () => {
             const storageRepoId = await this.findRepoForItem(workItemId, repoId);
             if (!storageRepoId) return;
-            const item = await this.readItem(storageRepoId, workItemId);
+            const item = this.readItem(storageRepoId, workItemId);
             if (!item) return;
             item.changes = [...(item.changes ?? []), change];
             item.updatedAt = new Date().toISOString();
-            await this.writeItem(storageRepoId, item);
+            this.writeItem(storageRepoId, item);
         });
     }
 
@@ -844,20 +737,20 @@ export class FileWorkItemStore implements WorkItemStore {
         return this.enqueueWrite(async () => {
             const storageRepoId = await this.findRepoForItem(workItemId, repoId);
             if (!storageRepoId) return;
-            const item = await this.readItem(storageRepoId, workItemId);
+            const item = this.readItem(storageRepoId, workItemId);
             if (!item?.changes) return;
             const idx = item.changes.findIndex(c => c.id === changeId);
             if (idx === -1) return;
             item.changes[idx] = { ...item.changes[idx], ...updates };
             item.updatedAt = new Date().toISOString();
-            await this.writeItem(storageRepoId, item);
+            this.writeItem(storageRepoId, item);
         });
     }
 
     async getChanges(workItemId: string, repoId?: string): Promise<WorkItemChange[]> {
         const storageRepoId = await this.findRepoForItem(workItemId, repoId);
         if (!storageRepoId) return [];
-        const item = await this.readItem(storageRepoId, workItemId);
+        const item = this.readItem(storageRepoId, workItemId);
         return item?.changes ?? [];
     }
 
@@ -867,8 +760,7 @@ export class FileWorkItemStore implements WorkItemStore {
      */
     async listChildren(parentId: string, repoId: string): Promise<WorkItemIndexEntry[]> {
         const { storageRepoId } = await this.resolveStorageScope(repoId);
-        const index = await this.readIndex(storageRepoId);
-        return index.filter(e => e.parentId === parentId);
+        return this.readIndex(storageRepoId).filter(e => e.parentId === parentId);
     }
 
     // ── Internal helpers ────────────────────────────────────────
@@ -953,149 +845,23 @@ export class FileWorkItemStore implements WorkItemStore {
         entry: WorkItemIndexEntry,
         entriesById: Map<string, WorkItemIndexEntry>,
     ): ReturnType<typeof getOwnWorkItemTrackerKind> {
-        let current = entry;
-        const visited = new Set<string>();
-        while (current.parentId && !visited.has(current.id)) {
-            visited.add(current.id);
-            const parent = entriesById.get(current.parentId);
-            if (!parent) break;
-            current = parent;
-        }
-        return getOwnWorkItemTrackerKind(current);
-    }
-
-    private findRootEpicEntry(
-        entry: WorkItemIndexEntry,
-        entriesById: Map<string, WorkItemIndexEntry>,
-    ): WorkItemIndexEntry | undefined {
-        let current = entry;
-        const visited = new Set<string>();
-        while (current.parentId && !visited.has(current.id)) {
-            visited.add(current.id);
-            const parent = entriesById.get(current.parentId);
-            if (!parent) break;
-            current = parent;
-        }
-        return (current.type ?? 'work-item') === 'epic' && !current.parentId ? current : undefined;
-    }
-
-    private async migrateLegacySyncLinks(repoId: string, entries: LegacyWorkItemIndexEntry[]): Promise<WorkItemIndexEntry[]> {
-        if (!entries.some(entry => entry.syncLinks?.length)) return entries;
-
-        const entriesById = new Map(entries.map(entry => [entry.id, entry]));
-        const itemsById = new Map<string, LegacyStoredWorkItem>();
-        for (const entry of entries) {
-            const item = await this.readItem(repoId, entry.id);
-            if (item) itemsById.set(entry.id, item);
-        }
-
-        const githubRootTrackers = new Map<string, WorkItemTrackerMetadata & { kind: 'github-backed' }>();
-        for (const entry of entries) {
-            if ((entry.type ?? 'work-item') !== 'epic' || entry.parentId) continue;
-            const rootItem = itemsById.get(entry.id);
-            if (rootItem?.tracker?.kind === 'github-backed') {
-                githubRootTrackers.set(entry.id, rootItem.tracker);
-                continue;
-            }
-            const legacyLink = rootItem ? getLegacyGitHubSyncLink(rootItem) : undefined;
-            const tracker = legacyLink ? githubTrackerFromLegacySyncLink(legacyLink) : undefined;
-            if (tracker) githubRootTrackers.set(entry.id, tracker);
-        }
-
-        let changed = false;
-        const nextEntries: WorkItemIndexEntry[] = [];
-
-        for (const entry of entries) {
-            const item = itemsById.get(entry.id);
-            const hasLegacyEntryLinks = (entry.syncLinks?.length ?? 0) > 0;
-            if (!item) {
-                if (hasLegacyEntryLinks) {
-                    const { syncLinks: _legacySyncLinks, ...entryWithoutLegacyLinks } = entry;
-                    nextEntries.push(entryWithoutLegacyLinks);
-                    changed = true;
-                } else {
-                    nextEntries.push(entry);
-                }
-                continue;
-            }
-
-            const hasLegacyItemLinks = (item.syncLinks?.length ?? 0) > 0;
-            if (!hasLegacyItemLinks && !hasLegacyEntryLinks) {
-                nextEntries.push(entry);
-                continue;
-            }
-
-            const updated: LegacyStoredWorkItem = { ...item };
-            const rootEntry = this.findRootEpicEntry(entry, entriesById);
-            const rootTracker = rootEntry ? githubRootTrackers.get(rootEntry.id) : undefined;
-            const legacyLink = getLegacyGitHubSyncLink(item);
-
-            if (rootEntry?.id === entry.id && rootTracker) {
-                updated.tracker = rootTracker;
-            }
-
-            if (rootTracker && legacyLink) {
-                const mirror = githubMirrorFromLegacySyncLink(legacyLink);
-                if (mirror && !updated.githubMirror) {
-                    updated.githubMirror = mirror;
-                }
-            }
-
-            delete updated.syncLinks;
-            await this.writeItem(repoId, updated);
-            nextEntries.push(toIndexEntry(updated));
-            changed = true;
-        }
-
-        if (changed) {
-            await this.writeIndex(repoId, nextEntries);
-        }
-        return nextEntries;
+        return getOwnWorkItemTrackerKind(findTopAncestor(entry, entriesById));
     }
 
     private async findRepoForItem(id: string, repoId?: string): Promise<string | undefined> {
         if (repoId) {
             const { storageRepoId } = await this.resolveStorageScope(repoId);
-            const index = await this.readIndex(storageRepoId);
-            return index.some(e => e.id === id) ? storageRepoId : undefined;
+            return this.readItem(storageRepoId, id) ? storageRepoId : undefined;
         }
 
-        const repos = await this.listRepoIds();
-        for (const repo of repos) {
-            const index = await this.readIndex(repo);
-            if (index.some(e => e.id === id)) return repo;
-        }
-        return undefined;
+        await this.importAllLegacy();
+        return this.items.listWorkspaceIds().find(scope => this.readItem(scope, id) !== undefined);
     }
 
-    private async refreshIndexEntry(repoId: string, item: WorkItem): Promise<void> {
-        const index = await this.readIndex(repoId);
-        const idx = index.findIndex(e => e.id === item.id);
-        if (idx !== -1) {
-            index[idx] = toIndexEntry(item);
-            await this.writeIndex(repoId, index);
-        }
-    }
-
-    private async listRepoIds(): Promise<string[]> {
-        const reposDir = path.join(this.dataDir, 'repos');
-        try {
-            const entries = await fs.readdir(reposDir, { withFileTypes: true });
-            const repoIds: string[] = [];
-            for (const entry of entries) {
-                if (!entry.isDirectory()) continue;
-                // Only include repos that have a work-items directory
-                try {
-                    await fs.access(path.join(reposDir, entry.name, 'work-items', 'index.json'));
-                    repoIds.push(entry.name);
-                } catch {
-                    // No work-items in this repo — skip
-                }
-            }
-            return repoIds;
-        } catch {
-            return [];
-        }
+    /** Index entries across every scope, oldest first within each scope. */
+    private async readAllIndexes(): Promise<WorkItemIndexEntry[]> {
+        await this.importAllLegacy();
+        return this.items.listWorkspaceIds().flatMap(scope => this.readIndex(scope));
     }
 
     // ── Pin/archive ─────────────────────────────────────────────

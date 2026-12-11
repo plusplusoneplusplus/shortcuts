@@ -66,6 +66,12 @@ export class DocumentCollection<T> {
         return this.stmtList.all<{ json: string }>(this.collection, workspaceId).map(row => JSON.parse(row.json) as T);
     }
 
+    /** Every workspace id that holds at least one record, sorted. */
+    listWorkspaceIds(): string[] {
+        return this.db.prepare(`SELECT DISTINCT workspace_id FROM ${DOCUMENTS_TABLE} WHERE collection = ? ORDER BY workspace_id`)
+            .all<{ workspace_id: string }>(this.collection).map(row => row.workspace_id);
+    }
+
     put(workspaceId: string, id: string, value: T): void {
         this.stmtPut.run(this.collection, workspaceId, id, JSON.stringify(value), this.now());
     }

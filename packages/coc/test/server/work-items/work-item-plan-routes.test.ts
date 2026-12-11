@@ -7,11 +7,12 @@ import type { Route } from '../../../src/server/types';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
 import { registerWorkItemPlanRoutes } from '../../../src/server/routes/work-item-plan-routes';
-import { createWorkItemStorageScopeResolver, FileWorkItemStore } from '../../../src/server/work-items/work-item-store';
+import { createWorkItemStorageScopeResolver, SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import { safeRm } from '../../helpers/safe-rm';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
-let store: FileWorkItemStore;
+let store: SqliteWorkItemStore;
 let server: http.Server;
 let baseUrl: string;
 let workspaces: any[] = [];
@@ -88,7 +89,7 @@ describe('Work Item Plan Routes', () => {
     beforeEach(async () => {
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-plan-routes-'));
         workspaces = [];
-        store = new FileWorkItemStore({ dataDir: tmpDir, scopeResolver: createWorkItemStorageScopeResolver(processStore) });
+        store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir), scopeResolver: createWorkItemStorageScopeResolver(processStore) });
         server = makeServer(async (plan, desc, title) => {
             return `# Refined Plan for: ${title}\n\n${plan}\n\n## AI Additions\n- Error handling\n- Tests`;
         });
