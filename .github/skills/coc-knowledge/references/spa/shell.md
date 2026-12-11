@@ -1406,17 +1406,17 @@ external, oversized or rendered Markdown). Lines edited in the live buffer show
 `Not committed yet`; clicking a label or the hover's short hash opens the
 owner-routed Git commit detail.
 
-Terminal, Settings, To-do and Canvas exist only as `coc://settings`, `coc://terminal`,
-`coc://todo[/<itemId>]` and `coc://canvas/<canvasId>` pages in web tabs, like `chrome://` pages: the same
+Terminal, Settings, To-do, Canvas and Artifact exist only as `coc://settings`, `coc://terminal`,
+`coc://todo[/<itemId>]`, `coc://canvas/<canvasId>` and `coc://artifact/<id>` pages in web tabs, like `chrome://` pages: the same
 toolbar, the existing view in place of the web content, and back/forward across
 web and `coc://` steps. Toolbar reload remounts Terminal; Settings rebuilds its
 form and re-reads git info, To-do refreshes its ledger, Canvas re-reads its record, and
 Git runs its detail owner's `refreshAll`. The owner comes from the panel (the text never names
 one); the `+` menu and outside links open or focus a web tab at the address.
-A typed `canvas://<id>` (address bar or `+` menu) is an alias that opens and shows as
-`coc://canvas/<id>`; a malformed id is rejected inline. Canvas load failures name a
+A typed `canvas://<id>` or `artifact://<id>` (address bar or `+` menu) is an alias that opens and
+shows as `coc://canvas/<id>` or `coc://artifact/<id>`; a malformed id is rejected inline. Canvas load failures name a
 missing (404) or forbidden (401/403) canvas.
-Web tabs persist only while they show a `coc://` page. `coc://` and `canvas://` never reach
+Web tabs persist only while they show a `coc://` page. `coc://`, `canvas://` and `artifact://` never reach
 the engine; see `unified-right-panel/AGENTS.md`.
 
 Explorer editor tabs render the same filename-classified badge or generic

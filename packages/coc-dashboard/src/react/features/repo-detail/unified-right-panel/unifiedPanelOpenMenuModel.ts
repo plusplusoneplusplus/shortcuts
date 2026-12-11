@@ -191,9 +191,9 @@ export function openMenuActions(input: OpenMenuActionsInput): OpenMenuAction[] {
     actions.push({ id: 'browser', label: 'Browser' });
     actions.push({
         id: 'canvas',
-        label: 'New Canvas',
+        label: 'New Artifact',
         ...(input.chatId === null
-            ? { disabled: true, disabledReason: 'Select a chat first — a canvas belongs to a chat.' }
+            ? { disabled: true, disabledReason: 'Select a chat first — an artifact belongs to a chat.' }
             : {}),
     });
     // An extension opens as a canvas, so it needs a chat for the same reason.
@@ -206,7 +206,7 @@ export function openMenuActions(input: OpenMenuActionsInput): OpenMenuAction[] {
                 : {}),
         });
     }
-    // Listed after New Canvas, and only for a chat that actually changed
+    // Listed after New Artifact, and only for a chat that actually changed
     // files — with no chat selected there is nothing to show either.
     if (input.chatId !== null && input.chatHasChanges === true) {
         actions.push({ id: 'changes', label: 'Changes' });
@@ -229,6 +229,8 @@ export interface OpenMenuFileResult {
 export interface OpenMenuCanvasResult {
     id: string;
     title: string;
+    /** Record type; static types open as an Artifact page. */
+    type?: string;
 }
 
 /** One discovered Copilot canvas extension. */
@@ -402,12 +404,12 @@ export function fileOpenInput(path: string, context: OpenMenuTargetContext): Ope
 }
 
 /**
- * The web tab a chat-linked canvas opens: `coc://canvas/<id>` inside the
- * browser chrome. A canvas stays with the chat it is linked to, so this is
+ * The web tab a chat-linked record opens: `coc://canvas/<id>`, or
+ * `coc://artifact/<id>` for static output, inside the browser chrome. A canvas stays with the chat it is linked to, so this is
  * only ever called with a chat selected. The same canvas in that chat focuses
  * the existing page.
  */
-export function canvasOpenInput(canvas: OpenMenuCanvasResult, context: OpenMenuTargetContext): OpenUnifiedTabInput {
+export function canvasOpenInput(canvas: OpenMenuCanvasResult & { artifact?: boolean }, context: OpenMenuTargetContext): OpenUnifiedTabInput {
     const repoLabel = repoLabelFor(context)?.repoLabel;
     return canvasPageInput(canvas, {
         ownerWorkspaceId: context.ownerWorkspaceId,

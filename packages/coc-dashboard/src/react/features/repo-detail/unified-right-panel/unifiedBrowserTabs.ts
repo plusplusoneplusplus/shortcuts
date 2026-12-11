@@ -12,10 +12,10 @@
  * its view; a tab opened with no conversation stays workspace-global. Copies
  * of a tab (duplicate, popup, reopen) keep the source's owner exactly.
  *
- * A tab may also show a `coc://` page (Terminal, Settings, To-do, Canvas, Notes, Git, Ralph).
+ * A tab may also show a `coc://` page (Terminal, Settings, To-do, Canvas, Artifact, Notes, Git, Ralph).
  * Such a tab is persisted, and opening a page focuses a visible tab already
- * showing it for the same owner (`openCocPageTab`). Canvas pages match by
- * canvas id and Ralph pages by session id, so each keeps its own tab.
+ * showing it for the same owner (`openCocPageTab`). Canvas and Artifact pages
+ * match by record id and Ralph pages by session id, so each keeps its own tab.
  *
  * URL handling is deliberately narrow: only http(s) is accepted, a bare domain
  * gets `https://` (loopback hosts get `http://`), and arbitrary text is rejected.
@@ -26,7 +26,8 @@
 
 import { isChatScopedBrowserTabsEnabled, type BrowserSearchEngine } from '../../../utils/config';
 import { activateTab, openTab, visibleTabs, type OpenUnifiedTabInput, type UnifiedPanelState, type UnifiedPanelTab } from './unifiedPanelTabsModel';
-import { canvasIdOfAddress, canvasPageResourceId, cocAddressLabel, cocPageKindOf, formatCocAddress, isCocAddressText, parseCocAddress, ralphSessionIdOfAddress } from './unifiedPanelAddresses';
+import { isArtifactCanvasType } from '../../../shared/canvasLink';
+import { artifactIdOfAddress, artifactPageResourceId, canvasIdOfAddress, canvasPageResourceId, cocAddressLabel, cocPageKindOf, formatCocAddress, isCocAddressText, parseCocAddress, ralphSessionIdOfAddress } from './unifiedPanelAddresses';
 import type { PersistedGitView } from '../../git/repoGitTab/types';
 
 export type BrowserUrlResult =
@@ -235,20 +236,35 @@ export function duplicateBrowserTabInput(tab: UnifiedPanelTab, chatId: string | 
     };
 }
 
+/** A record to open on a Canvas or Artifact page. */
+export interface CanvasPageRecord {
+    id: string;
+    title?: string;
+    /** The record type, when known; static types open as an Artifact. */
+    type?: string;
+    /** Open as an Artifact even without a type (an `artifact://` link). */
+    artifact?: boolean;
+}
+
 /**
- * The web tab a canvas opens in: `coc://canvas/<id>`, kept with the chat that
- * linked it. The resource id is stable, so opening that canvas again focuses
- * this tab instead of stacking another.
+ * The web tab a record opens in, kept with the chat that linked it: static
+ * output (Markdown, code, SVG, Excalidraw) at `coc://artifact/<id>`, anything
+ * else at `coc://canvas/<id>`. The resource id is stable, so opening that
+ * record again focuses this tab instead of stacking another.
  */
 export function canvasPageInput(
-    canvas: { id: string; title?: string },
+    canvas: CanvasPageRecord,
     context: BrowserOpenContext & { repoLabel?: string },
 ): OpenUnifiedTabInput {
     const title = canvas.title?.trim() ?? '';
+    const chatId = context.browserChatId !== undefined ? context.browserChatId : context.chatId;
+    const artifact = canvas.artifact === true || isArtifactCanvasType(canvas.type);
     return {
-        ...browserOpenInput(context, formatCocAddress({ kind: 'canvas', canvasId: canvas.id })),
-        resourceId: canvasPageResourceId(context.browserChatId !== undefined ? context.browserChatId : context.chatId, canvas.id),
-        label: title === '' ? 'Untitled canvas' : title,
+        ...browserOpenInput(context, formatCocAddress(artifact
+            ? { kind: 'artifact', artifactId: canvas.id }
+            : { kind: 'canvas', canvasId: canvas.id })),
+        resourceId: artifact ? artifactPageResourceId(chatId, canvas.id) : canvasPageResourceId(chatId, canvas.id),
+        label: title !== '' ? title : artifact ? 'Untitled artifact' : 'Untitled canvas',
     };
 }
 
@@ -300,6 +316,7 @@ export function isSameCocPageTab(tab: UnifiedPanelTab, input: OpenUnifiedTabInpu
     if (tab.ownerWorkspaceId !== input.ownerWorkspaceId) return false;
     if ((tab.ownerRoutingRef ?? null) !== (input.ownerRoutingRef ?? null)) return false;
     if (kind === 'canvas') return canvasIdOfAddress(tab.browserUrl) === canvasIdOfAddress(input.browserUrl);
+    if (kind === 'artifact') return artifactIdOfAddress(tab.browserUrl) === artifactIdOfAddress(input.browserUrl);
     if (kind === 'ralph') return ralphSessionIdOfAddress(tab.browserUrl) === ralphSessionIdOfAddress(input.browserUrl);
     return true;
 }

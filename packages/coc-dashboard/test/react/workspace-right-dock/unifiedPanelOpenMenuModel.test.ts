@@ -76,7 +76,7 @@ describe('openMenuActions', () => {
         expect(byId.canvas.disabled).toBeUndefined();
     });
 
-    it('lists Changes right after New Canvas for a chat that changed files', () => {
+    it('lists Changes right after New Artifact for a chat that changed files', () => {
         const actions = openMenuActions({ targetWorkspaceId: REPO, chatId: 'chat-1', chatHasChanges: true });
         expect(ids(actions)).toEqual(['terminal', 'explorer', 'work-items', 'pull-requests', 'notes', 'browser', 'canvas', 'changes', 'coc-work-items', 'coc-pull-requests']);
         expect(actions.find(action => action.id === 'changes')?.disabled).toBeUndefined();
@@ -224,7 +224,7 @@ describe('cursor movement', () => {
     const disabledAction: OpenMenuItem = {
         key: 'action:canvas',
         type: 'action',
-        action: { id: 'canvas', label: 'New Canvas', disabled: true, disabledReason: 'no chat' },
+        action: { id: 'canvas', label: 'New Artifact', disabled: true, disabledReason: 'no chat' },
     };
     const enabled = (key: string): OpenMenuItem => ({
         key: `action:${key}`,
@@ -309,7 +309,7 @@ describe('Extensions entry and drill-in', () => {
     const logs = { extensionKey: 'ws-repo:coc-log-tail', name: 'coc-log-tail', description: 'Live CoC logs' };
     const actions = openMenuActions({ targetWorkspaceId: REPO, chatId: 'chat-1', extensionsAvailable: true });
 
-    it('is listed right after New Canvas only when extensions were discovered', () => {
+    it('is listed right after New Artifact only when extensions were discovered', () => {
         expect(ids(actions).slice(ids(actions).indexOf('canvas'), ids(actions).indexOf('canvas') + 2))
             .toEqual(['canvas', 'extensions']);
         expect(ids(openMenuActions({ targetWorkspaceId: REPO, chatId: 'chat-1' }))).not.toContain('extensions');

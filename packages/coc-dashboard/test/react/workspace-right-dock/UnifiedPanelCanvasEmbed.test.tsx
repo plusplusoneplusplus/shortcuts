@@ -127,7 +127,7 @@ describe('canvas embed → unified panel canvas tab', () => {
         expect(tabs).toHaveLength(1);
         expect(tabs[0]).toMatchObject({
             kind: 'browser',
-            browserUrl: 'coc://canvas/canvas-9',
+            browserUrl: 'coc://artifact/canvas-9',
             browserChatId: 'task-A',
             ownerWorkspaceId: 'ws-1',
             label: 'Release plan',
@@ -161,7 +161,7 @@ describe('canvas embed → unified panel canvas tab', () => {
         // Stored under the panel's scope, but read from the member clone.
         expect(visibleTabs(readUnifiedPanelState('group-acme'), 'task-A')).toHaveLength(1);
         expect(visibleTabs(readUnifiedPanelState('group-acme'), 'task-A')[0])
-            .toMatchObject({ ownerWorkspaceId: 'ws-member', browserUrl: 'coc://canvas/canvas-9' });
+            .toMatchObject({ ownerWorkspaceId: 'ws-member', browserUrl: 'coc://artifact/canvas-9' });
         expect(visibleTabs(readUnifiedPanelState('ws-member'), 'task-A')).toHaveLength(0);
     });
 

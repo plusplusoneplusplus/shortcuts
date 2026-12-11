@@ -3,7 +3,7 @@ import { cn } from '../../../ui/cn';
 import type { UnifiedTabStripGroup } from './unifiedPanelTabGroups';
 
 export const TAB_GROUP_LABELS: Record<UnifiedTabStripGroup, string> = {
-    tools: 'Tools', files: 'Files', web: 'Web', canvas: 'Canvas',
+    tools: 'Tools', files: 'Files', web: 'Web', artifacts: 'Artifacts', canvas: 'Canvas',
 };
 
 /**

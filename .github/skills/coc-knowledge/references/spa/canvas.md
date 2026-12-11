@@ -5,7 +5,9 @@ read-only **source canvas** (`features/chat/source-canvas/`). Chat list and lens
 [chat.md](chat.md); conversation rendering: [chat-conversation.md](chat-conversation.md).
 
 The AI canvas has **no chat-side column**. It lives in the unified right panel as a
-`coc://canvas/<canvasId>` page inside a web tab (`UnifiedCanvasTab`), in the standalone pop-out window, or as an inline
+`coc://canvas/<canvasId>` page inside a web tab (`UnifiedCanvasTab`), or a
+`coc://artifact/<canvasId>` page for static records (markdown, code, SVG, Excalidraw) in the
+strip's own Artifacts block, in the standalone pop-out window, or as an inline
 embed; the chat itself renders no rail, resize handle, or reserved width for it. An AI
 `canvas-updated` event activates that tab and reveals the panel for non-Kusto kinds.
 Kusto events carry `canvasType: 'kusto'`; events with `refreshOnly: true` and Kusto
@@ -535,7 +537,8 @@ which would cost a parse of up to `MAX_KUSTO_ROWS` (10,000) rows per revision sw
 
 ### Inline embeds
 
-Bare `canvas://<canvasId>` and `[label](canvas://<canvasId>)` references in chat and
+Bare `canvas://<canvasId>` and `[label](canvas://<canvasId>)` references (or the same with
+`artifact://`, which `write_artifact` returns for Excalidraw) in chat and
 Markdown canvas previews render through `shared/CanvasEmbed.tsx`. IDs contain 1–128
 letters, digits or hyphens and start with a letter or digit. Inline/fenced code
 and Edit text stay literal. The owning workspace routes descriptor reads and
@@ -618,10 +621,12 @@ link opens as a one-line highlight range. The tab store activates and reveals re
 links and ranges without replacing buffers. Non-hosted source
 docks use their existing navigation callback; standalone canvas previews show
 `PreviewPane` in a floating, read-only workspace preview. Errors stay in that surface.
-A clicked `.md-link` with a `canvas://<id>` href fires `coc-open-canvas-reference`
+A clicked `.md-link` with a `canvas://<id>` or `artifact://<id>` href fires `coc-open-canvas-reference`
 instead of the file event; the scope opens the same tab as the embed's "Open in
 panel" through `openCanvasLink` (owner = the displayed clone, or its remote clone
-key). Notes Ctrl/Cmd+click does the same with `Link` allowing the `canvas` protocol.
+key). The embed passes the loaded record type, so static records open on the Artifact
+page; a clicked `artifact://` link always does. Notes Ctrl/Cmd+click does the same with
+`Link` allowing the `canvas` and `artifact` protocols.
 Without a hosting panel showing a chat, the click declines (scope shows an error,
 Notes is a no-op); it never resolves a file or calls `window.open`.
 

@@ -35,9 +35,9 @@ export function parseExcalidrawLink(url: string): { workspaceId: string; diagram
 }
 
 /**
- * Parse a `canvas://<canvasId>` reference marker.
+ * Parse a `canvas://<id>` or `artifact://<id>` reference marker.
  *
- * The canvas type is resolved from its persisted descriptor before rendering,
+ * The record type is resolved from its persisted descriptor before rendering,
  * so the same marker supports diagram, extension, markdown, and code canvases.
  */
 export const parseCanvasEmbedLink = parseCanvasLink;
@@ -147,7 +147,7 @@ function createChatMarked(
                         return `<div class="md-excalidraw-embed" data-ws-id="${escapeAttr(parsed.workspaceId)}" data-diagram-path="${escapeAttr(parsed.diagramPath)}"></div>`;
                     }
                 }
-                if (canvasEmbedEnabled && href && /^canvas:\/\//i.test(href)) {
+                if (canvasEmbedEnabled && href && /^(canvas|artifact):\/\//i.test(href)) {
                     const parsed = parseCanvasEmbedLink(href);
                     if (parsed) {
                         return `<div class="md-canvas-embed" data-canvas-id="${escapeAttr(parsed.canvasId)}"></div>`;
@@ -185,9 +185,9 @@ function createChatMarked(
         marked.use({ extensions: [{
             name: 'canvasEmbed',
             level: 'inline',
-            start: (source) => source.search(/canvas:\/\//i),
+            start: (source) => source.search(/(canvas|artifact):\/\//i),
             tokenizer(source) {
-                const match = source.match(/^canvas:\/\/([a-z0-9][a-z0-9-]{0,127})(?=$|[\s<>"'`*\[\](),.!?;:])/i);
+                const match = source.match(/^(?:canvas|artifact):\/\/([a-z0-9][a-z0-9-]{0,127})(?=$|[\s<>"'`*\[\](),.!?;:])/i);
                 if (!match) return;
                 const parsed = parseCanvasEmbedLink(match[0]);
                 if (parsed) return { type: 'canvasEmbed', raw: match[0], canvasId: parsed.canvasId };

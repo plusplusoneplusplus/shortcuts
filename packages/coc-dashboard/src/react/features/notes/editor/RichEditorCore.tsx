@@ -155,7 +155,7 @@ export function RichEditorCore({
         return fn(info);
     }, []);
 
-    // A `canvas://<id>` link opens the canvas as a panel tab; with no panel or
+    // A `canvas://<id>` or `artifact://<id>` link opens as a panel tab; with no panel or
     // owning workspace it is a no-op, never a window.open. Anything else goes
     // through the user's link-handler settings.
     const openNoteLink = useCallback((href: string): boolean => {
@@ -163,7 +163,7 @@ export function RichEditorCore({
         const canvasLink = parseCanvasLink(href);
         if (canvasLink) {
             if (ownerWorkspaceId) {
-                openCanvasLink({ canvasId: canvasLink.canvasId, ownerWorkspaceId, host });
+                openCanvasLink({ canvasId: canvasLink.canvasId, artifact: canvasLink.artifact, ownerWorkspaceId, host });
             }
             return true;
         }
@@ -232,8 +232,8 @@ export function RichEditorCore({
                     ]
                     : []),
             ]}
-            // Keep `canvas://<id>` hrefs through parse, render and save.
-            linkProtocols={['canvas']}
+            // Keep `canvas://<id>` and `artifact://<id>` hrefs through parse, render and save.
+            linkProtocols={['canvas', 'artifact']}
             onOpenLink={openNoteLink}
             onChange={onChange}
             onEditorReady={onEditorReady}

@@ -87,7 +87,7 @@ existing reload guards; tree readers also refresh on workspace invalidation.
 
 `RichEditorCore` is CoC's wrapper around tiptap-react's `RichEditor` shell (see
 [Tiptap packages](#tiptap-packages)). It adds the CoC nodes, opens Ctrl/Cmd-clicked
-links through `onOpenLink` (`canvas://` → panel canvas tab, else the user's
+links through `onOpenLink` (`canvas://`/`artifact://` → panel canvas or artifact tab, else the user's
 link-handler settings) and renders the YouTube/PDF/paper dialogs as the shell's
 children. `readOnly` (default false) sets Tiptap editability and suppresses change
 callbacks and paste/drop overrides. Code-block language

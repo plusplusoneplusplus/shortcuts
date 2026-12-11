@@ -117,7 +117,8 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
         };
         const handleCanvas = (event: Event) => {
             if (event.defaultPrevented) return;
-            const canvasId = (event as CustomEvent<{ canvasId?: string }>).detail?.canvasId;
+            const detail = (event as CustomEvent<{ canvasId?: string; artifact?: boolean }>).detail;
+            const canvasId = detail?.canvasId;
             if (!canvasId) return;
             event.preventDefault();
             event.stopPropagation();
@@ -126,6 +127,7 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
             // clone key routes the tab's requests there.
             const result = openCanvasLink({
                 canvasId,
+                ...(detail?.artifact ? { artifact: true } : {}),
                 ownerWorkspaceId: parseRemoteCloneKey(ownerRoute) ? ownerRoute! : rawWorkspaceId,
                 host,
                 workspaces: workspacesRef.current,

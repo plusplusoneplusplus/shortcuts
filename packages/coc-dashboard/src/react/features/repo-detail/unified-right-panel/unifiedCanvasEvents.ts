@@ -130,7 +130,7 @@ export function canvasEventTabInput(args: UnifiedCanvasUpdateArgs): OpenUnifiedT
     const ownerLabel = args.workspaces?.find(ws => ws.id === args.ownerWorkspaceId)?.name;
 
     return canvasOpenInput(
-        { id: canvasId, title: args.event.title ?? '' },
+        { id: canvasId, title: args.event.title ?? '', ...(args.event.canvasType ? { type: args.event.canvasType } : {}) },
         {
             ownerWorkspaceId: args.ownerWorkspaceId,
             scopeWorkspaceId: args.scopeWorkspaceId,

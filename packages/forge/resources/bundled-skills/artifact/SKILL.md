@@ -37,4 +37,4 @@ If the requested format is unsupported, use the nearest supported kind and brief
 - An artifact keeps its kind. To change kind, create a new artifact.
 - Set `purpose` when the request gives the artifact a clear role such as `plan`, `notes`, or `goal`.
 
-Keep the complete result in the artifact. End with a short chat summary that references the created or updated artifact instead of duplicating its content. For Excalidraw, include the returned `canvas://<id>` marker verbatim so the drawing renders inline.
+Keep the complete result in the artifact. End with a short chat summary that references the created or updated artifact instead of duplicating its content. For Excalidraw, include the returned `artifact://<id>` marker verbatim so the drawing renders inline.

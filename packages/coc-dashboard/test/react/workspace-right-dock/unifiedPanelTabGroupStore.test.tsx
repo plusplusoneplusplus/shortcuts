@@ -41,7 +41,7 @@ describe('unifiedPanelTabGroupStore', () => {
         toggleGroupFolded('host-a:workspace', 'files');
         toggleGroupFolded('host-a:workspace', 'tools');
         expect(JSON.parse(localStorage.getItem('unified-right-panel:host-a:workspace:groups')!)).toEqual({
-            folded: ['tools', 'files'], order: ['tools', 'files', 'web', 'canvas'],
+            folded: ['tools', 'files'], order: ['tools', 'files', 'web', 'artifacts', 'canvas'],
         });
         expect([...readUnifiedTabGroupState('host-b:workspace')]).toEqual([]);
         const first = readUnifiedTabGroupState('host-a:workspace');
@@ -150,7 +150,7 @@ describe('unifiedPanelTabGroupStore', () => {
     describe('group order', () => {
         it('defaults to the fixed order with a stable snapshot', () => {
             const first = readUnifiedTabGroupOrder('one');
-            expect(first).toEqual(['tools', 'files', 'web', 'canvas']);
+            expect(first).toEqual(['tools', 'files', 'web', 'artifacts', 'canvas']);
             expect(readUnifiedTabGroupOrder('one')).toBe(first);
         });
 
@@ -158,36 +158,36 @@ describe('unifiedPanelTabGroupStore', () => {
             toggleGroupFolded('one', 'tools');
             moveTabGroup('one', 'web', 'tools');
             expect(JSON.parse(localStorage.getItem(key('one'))!)).toEqual({
-                folded: ['tools'], order: ['web', 'tools', 'files', 'canvas'],
+                folded: ['tools'], order: ['web', 'tools', 'files', 'artifacts', 'canvas'],
             });
             toggleGroupFolded('one', 'files');
-            expect(readUnifiedTabGroupOrder('one')).toEqual(['web', 'tools', 'files', 'canvas']);
+            expect(readUnifiedTabGroupOrder('one')).toEqual(['web', 'tools', 'files', 'artifacts', 'canvas']);
             expect([...readUnifiedTabGroupState('one')]).toEqual(['tools', 'files']);
         });
 
         it('isolates workspaces and equal workspace ids on different hosts', () => {
             moveTabGroup('host-a:workspace', 'canvas', 'tools');
-            expect(readUnifiedTabGroupOrder('host-a:workspace')).toEqual(['canvas', 'tools', 'files', 'web']);
-            expect(readUnifiedTabGroupOrder('host-b:workspace')).toEqual(['tools', 'files', 'web', 'canvas']);
-            expect(readUnifiedTabGroupOrder('other')).toEqual(['tools', 'files', 'web', 'canvas']);
+            expect(readUnifiedTabGroupOrder('host-a:workspace')).toEqual(['canvas', 'tools', 'files', 'web', 'artifacts']);
+            expect(readUnifiedTabGroupOrder('host-b:workspace')).toEqual(['tools', 'files', 'web', 'artifacts', 'canvas']);
+            expect(readUnifiedTabGroupOrder('other')).toEqual(['tools', 'files', 'web', 'artifacts', 'canvas']);
         });
 
         it('reads legacy folded-only arrays with the default order', () => {
             localStorage.setItem(key('legacy'), '["files"]');
             expect([...readUnifiedTabGroupState('legacy')]).toEqual(['files']);
-            expect(readUnifiedTabGroupOrder('legacy')).toEqual(['tools', 'files', 'web', 'canvas']);
+            expect(readUnifiedTabGroupOrder('legacy')).toEqual(['tools', 'files', 'web', 'artifacts', 'canvas']);
             moveTabGroup('legacy', 'files', null);
             expect(JSON.parse(localStorage.getItem(key('legacy'))!)).toEqual({
-                folded: ['files'], order: ['tools', 'web', 'canvas', 'files'],
+                folded: ['files'], order: ['tools', 'web', 'artifacts', 'canvas', 'files'],
             });
         });
 
         it('validates saved orders: unknown, repeated and missing groups reconcile', () => {
             localStorage.setItem(key('saved'), JSON.stringify({ folded: 'bad', order: ['web', 'nope', 'web', 'canvas'] }));
-            expect(readUnifiedTabGroupOrder('saved')).toEqual(['web', 'canvas', 'tools', 'files']);
+            expect(readUnifiedTabGroupOrder('saved')).toEqual(['web', 'canvas', 'tools', 'files', 'artifacts']);
             expect([...readUnifiedTabGroupState('saved')]).toEqual([]);
             localStorage.setItem(key('saved'), JSON.stringify({ order: 7 }));
-            expect(readUnifiedTabGroupOrder('saved')).toEqual(['tools', 'files', 'web', 'canvas']);
+            expect(readUnifiedTabGroupOrder('saved')).toEqual(['tools', 'files', 'web', 'artifacts', 'canvas']);
         });
 
         it('skips no-op moves without writing', () => {
@@ -197,11 +197,11 @@ describe('unifiedPanelTabGroupStore', () => {
 
         it('notifies subscribers and resets on clear', () => {
             const { result } = renderHook(() => useUnifiedTabGroupOrder('hook'));
-            expect(result.current).toEqual(['tools', 'files', 'web', 'canvas']);
+            expect(result.current).toEqual(['tools', 'files', 'web', 'artifacts', 'canvas']);
             act(() => moveTabGroup('hook', 'web', null));
-            expect(result.current).toEqual(['tools', 'files', 'canvas', 'web']);
+            expect(result.current).toEqual(['tools', 'files', 'artifacts', 'canvas', 'web']);
             act(() => clearUnifiedTabGroupState('hook'));
-            expect(result.current).toEqual(['tools', 'files', 'web', 'canvas']);
+            expect(result.current).toEqual(['tools', 'files', 'web', 'artifacts', 'canvas']);
         });
     });
 });

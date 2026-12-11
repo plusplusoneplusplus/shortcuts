@@ -1009,7 +1009,7 @@ function initFilePathPreviewDelegation(): void {
             return;
         }
 
-        // Canvas links open as a canvas tab through the enclosing markdown
+        // Canvas and artifact links open as a panel tab through the enclosing markdown
         // scope. Never fall back to the file resolver.
         const canvasLink = parseCanvasLink(href);
         if (canvasLink) {

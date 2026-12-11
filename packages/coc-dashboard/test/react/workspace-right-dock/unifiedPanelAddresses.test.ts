@@ -5,7 +5,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+    ARTIFACT_ADDRESS_INVALID,
+    artifactIdOfAddress,
     CANVAS_ADDRESS_INVALID,
+    canvasIdOfAddress,
     COC_ADDRESS_INVALID,
     COC_ADDRESS_UNSUPPORTED,
     cocAddressLabel,
@@ -29,6 +32,8 @@ describe('parseCocAddress', () => {
         ['coc://todo/a%20b', { kind: 'todo', itemId: 'a b' }],
         ['coc://canvas/plan-1', { kind: 'canvas', canvasId: 'plan-1' }],
         ['COC://Canvas/Plan-1/', { kind: 'canvas', canvasId: 'Plan-1' }],
+        ['coc://artifact/plan-1', { kind: 'artifact', artifactId: 'plan-1' }],
+        ['COC://Artifact/Plan-1/', { kind: 'artifact', artifactId: 'Plan-1' }],
         ['coc://notes', { kind: 'notes' }],
         ['coc://ralph/ralph-1-abc', { kind: 'ralph', sessionId: 'ralph-1-abc' }],
         ['COC://Ralph/ralph%201/', { kind: 'ralph', sessionId: 'ralph 1' }],
@@ -60,6 +65,7 @@ describe('parseCocAddress', () => {
         'coc://settings?tab=ai', 'coc://todo#x', 'coc://todo/a?b', 'coc://', 'coc:///settings', 'coc://settings/extra',
         'coc://todo/a/b', 'coc://todo//a', 'coc://todo/%E0%A4%A', 'https://settings', 'settings', 'coc:settings',
         'coc://canvas', 'coc://canvas/', 'coc://canvas/plan/extra', 'coc://canvas/bad id', 'coc://canvas/_no',
+        'coc://artifact', 'coc://artifact/plan/extra', 'coc://artifact/bad id',
         'coc://notes/../secret', 'coc://notes//Plans', 'coc://notes/./here',
         'coc://git/abc123/path/extra', 'coc://git/member/repo-2/abc123/path/extra',
         'coc://git/member//abc123', 'coc://git/%E0%A4%A',
@@ -85,6 +91,26 @@ describe('parseCocAddress', () => {
         expect(parseCocAddress(text)).toEqual({ error: CANVAS_ADDRESS_INVALID });
     });
 
+    it.each([
+        ['artifact://plan-1', 'plan-1'],
+        ['ARTIFACT://Plan-1/', 'Plan-1'],
+    ])('parses the artifact:// alias %j as the coc://artifact page', (text, artifactId) => {
+        expect(parseCocAddress(text)).toEqual({ kind: 'artifact', artifactId });
+        expect(formatCocAddress({ kind: 'artifact', artifactId })).toBe(`coc://artifact/${artifactId}`);
+    });
+
+    it.each(['artifact://', 'artifact://bad id', 'artifact://plan/extra'])('rejects malformed artifact:// alias %j', text => {
+        expect(isCocAddressText(text)).toBe(true);
+        expect(parseCocAddress(text)).toEqual({ error: ARTIFACT_ADDRESS_INVALID });
+    });
+
+    it('reads the record id of canvas and artifact pages only from their own address', () => {
+        expect(artifactIdOfAddress('coc://artifact/plan-1')).toBe('plan-1');
+        expect(artifactIdOfAddress('coc://canvas/plan-1')).toBeNull();
+        expect(canvasIdOfAddress('coc://artifact/plan-1')).toBeNull();
+        expect(artifactIdOfAddress(undefined)).toBeNull();
+    });
+
     it('detects coc:// text regardless of validity', () => {
         expect(isCocAddressText('Canvas://x')).toBe(true);
         expect(isCocAddressText('canvas:x')).toBe(false);
@@ -95,7 +121,7 @@ describe('parseCocAddress', () => {
 
     it('round-trips through formatCocAddress', () => {
         for (const text of [
-            'coc://settings', 'coc://terminal', 'coc://todo', 'coc://todo/item-1', 'coc://todo/a%20b', 'coc://canvas/plan-1',
+            'coc://settings', 'coc://terminal', 'coc://todo', 'coc://todo/item-1', 'coc://todo/a%20b', 'coc://canvas/plan-1', 'coc://artifact/plan-1',
             'coc://notes', 'coc://notes/Plans/Release.md', 'coc://notes/My%20Note.md',
             'coc://git', 'coc://git/member/repo-2', 'coc://git/abc123', 'coc://git/abc123/src%2Findex.ts',
             'coc://git/branch-range', 'coc://git/branch-range/src%2Findex.ts', 'coc://git/working-changes',
@@ -116,6 +142,8 @@ describe('coc:// labels', () => {
         expect(cocAddressLabel({ kind: 'todo', itemId: 'x' })).toBe('To-do');
         expect(cocAddressLabel({ kind: 'canvas', canvasId: 'plan-1' })).toBe('Canvas');
         expect(browserLabelForUrl('coc://canvas/plan-1')).toBe('Canvas');
+        expect(cocAddressLabel({ kind: 'artifact', artifactId: 'plan-1' })).toBe('Artifact');
+        expect(browserLabelForUrl('coc://artifact/plan-1')).toBe('Artifact');
         expect(cocAddressLabel({ kind: 'notes', notePath: 'Plans/Release.md' })).toBe('Notes');
         expect(browserLabelForUrl('coc://notes/Plans/Release.md')).toBe('Notes');
         expect(browserLabelForUrl('coc://todo/item-1')).toBe('To-do');

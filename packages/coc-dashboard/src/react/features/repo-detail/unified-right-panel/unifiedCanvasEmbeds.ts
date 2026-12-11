@@ -32,6 +32,10 @@ export interface CanvasEmbedTabInputArgs {
     canvasId: string;
     /** The canvas title; blank falls back to the shared "Untitled canvas" label. */
     title?: string;
+    /** The record type, when the embed loaded it; static types open as an Artifact. */
+    type?: string;
+    /** Open as an Artifact without a known type (an `artifact://` link). */
+    artifact?: boolean;
     /** The clone the canvas lives on — where its content requests must route. */
     ownerWorkspaceId: string;
     /** The panel's own workspace (a group id inside a repo group). */
@@ -55,7 +59,11 @@ export function canvasEmbedTabInput(args: CanvasEmbedTabInputArgs): OpenUnifiedT
     const ownerLabel = args.workspaces?.find(ws => ws.id === args.ownerWorkspaceId)?.name;
 
     return canvasOpenInput(
-        { id: canvasId, title: args.title ?? '' },
+        {
+            id: canvasId, title: args.title ?? '',
+            ...(args.type ? { type: args.type } : {}),
+            ...(args.artifact ? { artifact: true } : {}),
+        },
         {
             ownerWorkspaceId: args.ownerWorkspaceId,
             scopeWorkspaceId: args.scopeWorkspaceId,
