@@ -459,8 +459,9 @@ Small per-workspace JSON-record stores keep their records in the generic `docume
 table (`storage/document-collection.ts`: collection, workspace id, id, JSON) instead of
 their own JSON files. Group pins (`group-pins`), group folder assignments (`group-folders`)
 and the machine-global remote server registry (`remote-servers`) and Teams bridge attempt
-history (`teams-attempts`, one record per attempt) use it, with workspace id `''` for global records;
-each store imports its legacy JSON once on first access and deletes it. The
+history (`teams-attempts`, one record per attempt) use it, with workspace id `''` for global records.
+PR review progress (`review-progress`) keys records by PR storage id (origin id) and PR id.
+Each store imports its legacy JSON once on first access and deletes it. The
 `documents` snapshot domain is machine-local: not exported, cleared by wipe.
 
 Global files include `config.yaml`, `preferences.json`, `skills/`, and bounded system memory.

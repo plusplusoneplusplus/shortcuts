@@ -1,20 +1,23 @@
 /**
- * File-based persistence for PR popout reviewer progress (AC-04).
+ * PR popout reviewer progress (AC-04).
  *
- * One JSON file per (origin, pr) tuple when an origin scope is supplied. Legacy
- * (workspace, repo, pr) files are migrated into the origin file on access. The headSha is stored
- * inside the payload — when the caller asks for a different headSha than
- * what is on disk, the stale record is ignored (the reviewer starts fresh
- * for the new head commit), so PR head churn never causes "phantom
- * reviewed" rows.
+ * One record per (storage scope, pr) in the `review-progress` collection of the
+ * SQLite `documents` table. The workspace id is the PR storage id (the origin
+ * id when origin-scoped). The headSha is stored inside the record; when the
+ * caller asks for a different headSha the stale record is ignored (the reviewer
+ * starts fresh for the new head commit), so PR head churn never causes
+ * "phantom reviewed" rows.
  *
- * Layout:
- *   ~/.coc/repos/<originId>/review-progress/<prId>.json
+ * Legacy JSON files (`~/.coc/repos/<storageId>/review-progress/<key>.json`,
+ * including pre-origin workspace files) are imported on first access to a PR,
+ * newest `updatedAt` wins, and then deleted.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
+import { DocumentCollection } from '../storage/document-collection';
 import {
     isPullRequestOriginScoped,
     resolvePullRequestLegacyScopes,
@@ -38,9 +41,9 @@ export interface ReviewProgressRecord {
 }
 
 export interface ReviewProgressPaths {
-    /** Absolute path to the JSON file. */
+    /** Absolute path to the legacy JSON file. */
     filePath: string;
-    /** Directory containing all review-progress files for this workspace. */
+    /** Directory containing the legacy review-progress files for this workspace. */
     dir: string;
 }
 
@@ -54,7 +57,7 @@ export const MAX_FILES_PER_SET = 5000;
 export const MAX_FILE_PATH_LENGTH = 4096;
 
 // ============================================================================
-// Path helpers
+// Legacy file paths
 // ============================================================================
 
 /** Replace filesystem-unsafe characters with `_`. Mirrors classification-store. */
@@ -62,8 +65,8 @@ function sanitizeKeyPart(part: string): string {
     return part.replace(/[^A-Za-z0-9._-]/g, '_');
 }
 
-/** Resolve the storage paths for a single (workspace, repo, pr) tuple. */
-export function reviewProgressPaths(
+/** Where the pre-SQLite JSON file for a (workspace, repo, pr) tuple lived. */
+export function legacyReviewProgressPaths(
     dataDir: string,
     workspaceId: string,
     repoId: string,
@@ -155,10 +158,10 @@ export function validateReviewProgressInput(input: unknown): ReviewProgressValid
 }
 
 // ============================================================================
-// Read / Write
+// Store
 // ============================================================================
 
-/** Empty record shape returned when no on-disk progress exists or stale-head. */
+/** Empty record shape returned when no progress is stored or the head moved. */
 export function emptyReviewProgress(repoId: string, prId: string, headSha: string): ReviewProgressRecord {
     return {
         repoId,
@@ -171,15 +174,9 @@ export function emptyReviewProgress(repoId: string, prId: string, headSha: strin
     };
 }
 
-function readReviewProgressFile(filePath: string): Partial<ReviewProgressRecord> | undefined {
-    let raw: string;
+function readLegacyFile(filePath: string): Partial<ReviewProgressRecord> | undefined {
     try {
-        raw = fs.readFileSync(filePath, 'utf-8');
-    } catch {
-        return undefined;
-    }
-    try {
-        return JSON.parse(raw) as Partial<ReviewProgressRecord>;
+        return JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Partial<ReviewProgressRecord>;
     } catch {
         return undefined;
     }
@@ -212,108 +209,98 @@ function normalizeStoredReviewProgress(
     };
 }
 
-function writeReviewProgressFile(filePath: string, dir: string, record: ReviewProgressRecord): void {
-    fs.mkdirSync(dir, { recursive: true });
-    const tmpPath = `${filePath}.tmp`;
-    fs.writeFileSync(tmpPath, JSON.stringify(record, null, 2), 'utf-8');
-    fs.renameSync(tmpPath, filePath);
-}
+const COLLECTION = 'review-progress';
 
-function migrateReviewProgress(
-    dataDir: string,
-    workspaceId: string,
-    repoId: string,
-    prId: string,
-    scope?: PullRequestStorageScopeInput,
-): void {
-    if (!isPullRequestOriginScoped(workspaceId, scope)) return;
-    const target = reviewProgressPaths(dataDir, workspaceId, repoId, prId, scope);
-    let newest = normalizeStoredReviewProgress(readReviewProgressFile(target.filePath), repoId, prId);
-    for (const legacy of resolvePullRequestLegacyScopes(workspaceId, repoId, scope)) {
-        const legacyPath = reviewProgressPaths(dataDir, legacy.workspaceId, legacy.repoId, prId);
-        if (legacyPath.filePath === target.filePath) continue;
-        const candidate = normalizeStoredReviewProgress(readReviewProgressFile(legacyPath.filePath), repoId, prId);
-        if (!candidate) continue;
-        if (!newest || candidate.updatedAt > newest.updatedAt) {
-            newest = candidate;
+export class ReviewProgressStore {
+    private readonly docs: DocumentCollection<ReviewProgressRecord>;
+    private readonly imported = new Set<string>();
+
+    constructor(db: NativeDatabase, private readonly dataDir: string) {
+        this.docs = new DocumentCollection<ReviewProgressRecord>(db, COLLECTION);
+    }
+
+    /**
+     * The progress for a PR when its stored headSha matches `headSha`;
+     * otherwise an empty record (stale-head reset).
+     */
+    read(
+        workspaceId: string,
+        repoId: string,
+        prId: string,
+        headSha: string,
+        scope?: PullRequestStorageScopeInput,
+    ): ReviewProgressRecord {
+        const { storageId, id } = this.key(workspaceId, repoId, prId, scope);
+        const record = this.docs.get(storageId, id);
+        if (!record || record.headSha !== headSha) {
+            return emptyReviewProgress(repoId, prId, headSha);
         }
+        return record;
     }
-    if (newest) {
-        writeReviewProgressFile(target.filePath, target.dir, newest);
-    }
-}
 
-/**
- * Read the progress record for a (workspace, repo, pr) tuple. Returns the
- * stored record only when its headSha matches the supplied `headSha`;
- * otherwise an empty record is returned (stale-head reset).
- *
- * Returns `undefined` only if the dataDir/workspaceId itself is invalid.
- */
-export function readReviewProgress(
-    dataDir: string,
-    workspaceId: string,
-    repoId: string,
-    prId: string,
-    headSha: string,
-    scope?: PullRequestStorageScopeInput,
-): ReviewProgressRecord {
-    migrateReviewProgress(dataDir, workspaceId, repoId, prId, scope);
-    const { filePath } = reviewProgressPaths(dataDir, workspaceId, repoId, prId, scope);
-    const record = normalizeStoredReviewProgress(readReviewProgressFile(filePath), repoId, prId);
-    if (!record) {
-        return emptyReviewProgress(repoId, prId, headSha);
+    write(
+        workspaceId: string,
+        repoId: string,
+        prId: string,
+        record: {
+            headSha: string;
+            reviewedFiles: string[];
+            visitedFiles: string[];
+            lastSelectedFile: string | null;
+        },
+        options?: { updatedAt?: string },
+        scope?: PullRequestStorageScopeInput,
+    ): ReviewProgressRecord {
+        const { storageId, id } = this.key(workspaceId, repoId, prId, scope);
+        const out: ReviewProgressRecord = {
+            repoId,
+            prId,
+            headSha: record.headSha,
+            reviewedFiles: dedupeClampPaths(record.reviewedFiles),
+            visitedFiles: dedupeClampPaths(record.visitedFiles),
+            lastSelectedFile: record.lastSelectedFile,
+            updatedAt: options?.updatedAt ?? new Date().toISOString(),
+        };
+        this.docs.put(storageId, id, out);
+        return out;
     }
-    // Stale-head reset: never serve progress for a different head.
-    if (record.headSha !== headSha) {
-        return emptyReviewProgress(repoId, prId, headSha);
+
+    /** Resolve the record key, importing any legacy files for it first. */
+    private key(workspaceId: string, repoId: string, prId: string, scope?: PullRequestStorageScopeInput) {
+        const storageId = resolvePullRequestStorageId(workspaceId, scope);
+        const originScoped = isPullRequestOriginScoped(workspaceId, scope);
+        const id = originScoped ? prId : JSON.stringify([repoId, prId]);
+        const importKey = JSON.stringify([storageId, id]);
+        if (!this.imported.has(importKey)) {
+            this.imported.add(importKey);
+            const files = [legacyReviewProgressPaths(this.dataDir, workspaceId, repoId, prId, scope).filePath];
+            if (originScoped) {
+                for (const legacy of resolvePullRequestLegacyScopes(workspaceId, repoId, scope)) {
+                    files.push(legacyReviewProgressPaths(this.dataDir, legacy.workspaceId, legacy.repoId, prId).filePath);
+                }
+            }
+            this.importLegacyFiles(storageId, id, repoId, prId, [...new Set(files)]);
+        }
+        return { storageId, id };
     }
-    return record;
-}
 
-/** Write a progress record atomically. */
-export function writeReviewProgress(
-    dataDir: string,
-    workspaceId: string,
-    repoId: string,
-    prId: string,
-    record: {
-        headSha: string;
-        reviewedFiles: string[];
-        visitedFiles: string[];
-        lastSelectedFile: string | null;
-    },
-    options?: { updatedAt?: string },
-    scope?: PullRequestStorageScopeInput,
-): ReviewProgressRecord {
-    migrateReviewProgress(dataDir, workspaceId, repoId, prId, scope);
-    const { filePath, dir } = reviewProgressPaths(dataDir, workspaceId, repoId, prId, scope);
-    const out: ReviewProgressRecord = {
-        repoId,
-        prId,
-        headSha: record.headSha,
-        reviewedFiles: dedupeClampPaths(record.reviewedFiles),
-        visitedFiles: dedupeClampPaths(record.visitedFiles),
-        lastSelectedFile: record.lastSelectedFile,
-        updatedAt: options?.updatedAt ?? new Date().toISOString(),
-    };
-    writeReviewProgressFile(filePath, dir, out);
-    return out;
-}
-
-/** Best-effort delete of the progress file for a (workspace, repo, pr) tuple. */
-export function clearReviewProgress(
-    dataDir: string,
-    workspaceId: string,
-    repoId: string,
-    prId: string,
-    scope?: PullRequestStorageScopeInput,
-): void {
-    migrateReviewProgress(dataDir, workspaceId, repoId, prId, scope);
-    const { filePath } = reviewProgressPaths(dataDir, workspaceId, repoId, prId, scope);
-    try {
-        fs.unlinkSync(filePath);
-    } catch {
-        /* missing — ok */
+    /**
+     * Keep the newest of the stored record and the readable legacy files, then
+     * delete those files. Unreadable files are left in place.
+     */
+    private importLegacyFiles(storageId: string, id: string, repoId: string, prId: string, files: string[]): void {
+        const legacy = files.flatMap(file => {
+            const record = fs.existsSync(file) ? normalizeStoredReviewProgress(readLegacyFile(file), repoId, prId) : undefined;
+            return record ? [{ file, record }] : [];
+        });
+        if (legacy.length === 0) return;
+        this.docs.update(storageId, id, current => {
+            let newest = current;
+            for (const { record } of legacy) {
+                if (!newest || record.updatedAt > newest.updatedAt) newest = record;
+            }
+            return newest;
+        });
+        for (const { file } of legacy) fs.rmSync(file, { force: true });
     }
 }
