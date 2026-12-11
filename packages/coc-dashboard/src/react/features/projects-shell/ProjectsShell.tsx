@@ -24,6 +24,7 @@ import { NewProjectDialog } from './ProjectDialogs';
 import { ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, useInbox } from './InboxView';
+import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats } from './useProjectChats';
 import {
     GLOBAL_WORKSPACE_ID,
@@ -34,7 +35,10 @@ import {
     newChatHash,
     parseShellRoute,
     projectHash,
+    readPinned,
     splitProjects,
+    togglePinned,
+    writePinned,
     type ShellRoute,
 } from './projectsModel';
 
@@ -76,6 +80,14 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { projectSections, repos: singleRepos } = useMemo(() => splitProjects(sections), [sections]);
     const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl })), [projectSections]);
     const allProjects = useMemo(() => sections.flatMap(s => s.projects), [sections]);
+    const artifactSources = useMemo<ArtifactSource[]>(() => [
+        GLOBAL_ARTIFACT_SOURCE,
+        ...allProjects.filter(p => !p.baseUrl).map(p => ({ workspaceId: p.workspaceId, selectionId: p.selectionId, name: p.name })),
+    ], [allProjects]);
+    const [pinned, setPinned] = useState<string[]>(() => readPinned());
+    const togglePin = useCallback((key: string) => {
+        setPinned(prev => { const next = togglePinned(prev, key); writePinned(next); return next; });
+    }, []);
 
     const routeSelection = route.kind === 'project' || route.kind === 'chat' || route.kind === 'new-chat' ? route.selectionId : null;
     // Home is a new global chat, like the Claude app's New.
@@ -105,6 +117,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     let main: JSX.Element;
     if (route.kind === 'inbox') {
         main = <InboxView items={inbox} projects={allProjects} />;
+    } else if (route.kind === 'artifacts') {
+        main = <ArtifactsView sources={artifactSources} />;
     } else if (route.kind === 'projects') {
         main = <ProjectsListView projectSections={projectSections} onNewProject={() => setNewProjectOpen(true)} />;
     } else if (!scope) {
@@ -126,6 +140,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             route={route}
             activeSelectionId={project?.selectionId ?? null}
             inboxCount={inboxCount}
+            pinned={pinned}
+            onTogglePin={togglePin}
             onNewProject={() => setNewProjectOpen(true)}
             onOpenSearch={quickSwitcher ? openSearch : undefined}
             onOpenSettings={onAdminOpen}
@@ -133,7 +149,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             className={isMobile ? 'w-[min(320px,85vw)] shadow-xl' : undefined}
         />
     );
-    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : project?.name ?? 'CoC';
+    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : project?.name ?? 'CoC';
 
     return (
         <div className="flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]" data-testid="projects-shell">

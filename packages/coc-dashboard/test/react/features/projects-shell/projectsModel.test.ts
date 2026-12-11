@@ -15,7 +15,11 @@ import {
     parseShellRoute,
     splitProjects,
     projectHash,
+    readPinned,
+    resolvePinned,
     threadState,
+    togglePinned,
+    writePinned,
     type ProcessSummaryLike,
 } from '../../../../src/react/features/projects-shell/projectsModel';
 import { buildInbox } from '../../../../src/react/features/projects-shell/InboxView';
@@ -141,6 +145,7 @@ describe('routes', () => {
         expect(parseShellRoute('#repos/ws-a/activity/p1?x=1')).toEqual({ kind: 'chat', selectionId: 'ws-a', taskId: 'p1' });
         expect(parseShellRoute('#inbox')).toEqual({ kind: 'inbox' });
         expect(parseShellRoute('#projects')).toEqual({ kind: 'projects' });
+        expect(parseShellRoute('#artifacts')).toEqual({ kind: 'artifacts' });
         expect(parseShellRoute(NEW_GLOBAL_CHAT_HASH)).toEqual({ kind: 'new-chat', selectionId: 'global-workspace-00' });
         expect(parseShellRoute('')).toEqual({ kind: 'home' });
         expect(parseShellRoute('#admin')).toEqual({ kind: 'home' });
@@ -167,5 +172,30 @@ describe('folderName', () => {
         expect(folderName('/home/me/src/app/')).toBe('app');
         expect(folderName('C:\\work\\repo')).toBe('repo');
         expect(folderName('  notes ')).toBe('notes');
+    });
+});
+
+describe('pinned', () => {
+    it('toggles newest first and survives storage round trips and bad data', () => {
+        const store = new Map<string, string>();
+        const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } };
+        expect(readPinned(storage)).toEqual([]);
+        let pins = togglePinned([], 'chat:a');
+        pins = togglePinned(pins, 'project:p');
+        expect(pins).toEqual(['project:p', 'chat:a']);
+        writePinned(pins, storage);
+        expect(readPinned(storage)).toEqual(['project:p', 'chat:a']);
+        expect(togglePinned(pins, 'chat:a')).toEqual(['project:p']);
+        store.set('coc-projects-shell-pinned', '{bad');
+        expect(readPinned(storage)).toEqual([]);
+        store.set('coc-projects-shell-pinned', '["x", 3]');
+        expect(readPinned(storage)).toEqual(['x']);
+    });
+
+    it('resolves keys in pin order and skips unknown ones', () => {
+        const projects = buildProjectSections([{ id: 'group-a', name: 'A', virtual: true }])[0].projects;
+        const chats = buildChats([{ id: 'c1', title: 'One', status: 'completed' }]);
+        const entries = resolvePinned(['chat:c1', 'project:missing', 'project:group-a', 'other'], projects, chats);
+        expect(entries.map(e => e.kind === 'project' ? e.project.name : e.chat.title)).toEqual(['One', 'A']);
     });
 });

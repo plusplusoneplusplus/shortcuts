@@ -1,7 +1,7 @@
 /**
  * ProjectSidebar — the Projects shell's left column, laid out like the Claude
- * app: New, Search, Projects and Inbox at the top, then the projects (repo
- * groups) per server, then Recents (global chats, which belong to no project),
+ * app: New, Search, Projects, Artifacts and Inbox at the top, then Pinned
+ * projects and chats, the projects (repo groups) per server, then Recents (global chats, which belong to no project),
  * and a collapsed Repos section that keeps single repos and their chats
  * reachable.
  */
@@ -11,11 +11,14 @@ import { cn } from '../../ui';
 import { ThreadStateDot } from './ThreadStateDot';
 import {
     GLOBAL_WORKSPACE_ID,
+    ARTIFACTS_HASH,
     INBOX_HASH,
     NEW_GLOBAL_CHAT_HASH,
     PROJECTS_HASH,
     chatHash,
+    pinKey,
     projectHash,
+    resolvePinned,
     type ProjectSection,
     type ShellChat,
     type ShellProject,
@@ -35,6 +38,9 @@ export interface ProjectSidebarProps {
     /** Selection id of the project or repo the main pane shows, if any. */
     activeSelectionId: string | null;
     inboxCount: number;
+    /** Pin keys (see `pinKey`), newest pin first. */
+    pinned: string[];
+    onTogglePin: (key: string) => void;
     onNewProject: () => void;
     /** Opens the Ctrl/Cmd+K switcher; omitted when that flag is off. */
     onOpenSearch?: () => void;
@@ -48,11 +54,13 @@ const ROW = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 [@media(poi
 const ACTIVE = 'bg-[#e4e4e4] dark:bg-[#37373d] font-semibold';
 const HEADING = 'flex w-full items-center gap-1 px-2 pb-1 pt-3 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]';
 
-function Icon({ name }: { name: 'new' | 'search' | 'projects' | 'inbox' | 'group' | 'repo' }) {
+function Icon({ name }: { name: 'new' | 'search' | 'projects' | 'artifacts' | 'inbox' | 'group' | 'repo' | 'chat' }) {
     const paths: Record<typeof name, JSX.Element> = {
         new: <path d="M8 3v10M3 8h10" />,
         search: <><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></>,
         projects: <><rect x="2" y="3" width="12" height="3" rx="1" /><rect x="2.5" y="6" width="11" height="7" rx="1" /></>,
+        artifacts: <><path d="M4 2h5.5L12 4.5V14H4z" /><path d="M9.5 2v2.5H12M6 8h4M6 10.5h4" /></>,
+        chat: <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />,
         inbox: <><path d="M2 9.5 3.8 3.5h8.4L14 9.5V13H2z" /><path d="M2 9.5h3.5l1 1.5h3l1-1.5H14" /></>,
         group: <><rect x="1.5" y="3" width="13" height="10" rx="1.5" /><path d="M1.5 6h13" /></>,
         repo: <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3H6l1.5 1.5h5A1.5 1.5 0 0 1 14 6v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z" />,
@@ -72,12 +80,24 @@ function Chevron({ open }: { open: boolean }) {
     );
 }
 
+function PinButton({ pinned, label, onClick }: { pinned: boolean; label: string; onClick: () => void }) {
+    return (
+        <button type="button" onClick={onClick} aria-label={`${pinned ? 'Unpin' : 'Pin'} ${label}`} aria-pressed={pinned} title={pinned ? 'Unpin' : 'Pin'}
+            data-testid="projects-pin-toggle"
+            className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-[#616161] opacity-0 hover:bg-[#dcdcdc] focus-visible:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:hidden dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]">
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill={pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+                <path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14" />
+            </svg>
+        </button>
+    );
+}
+
 function readReposOpen(): boolean {
     try { return window.localStorage.getItem(REPOS_OPEN_KEY) === '1'; } catch { return false; }
 }
 
 export function ProjectSidebar({
-    projectSections, repos, recents, route, activeSelectionId, inboxCount,
+    projectSections, repos, recents, route, activeSelectionId, inboxCount, pinned, onTogglePin,
     onNewProject, onOpenSearch, onOpenSettings, onClassicLook, className,
 }: ProjectSidebarProps) {
     const [reposOpen, setReposOpen] = useState(readReposOpen);
@@ -86,6 +106,9 @@ export function ProjectSidebar({
     const newGlobal = route.kind === 'new-chat' && route.selectionId === GLOBAL_WORKSPACE_ID;
     const showServerLabels = projectSections.length > 1;
     const projectCount = projectSections.reduce((n, s) => n + s.projects.length, 0);
+    const pinnedEntries = resolvePinned(pinned, projectSections.flatMap(s => s.projects), recents);
+    const isPinned = (key: string) => pinned.includes(key);
+    const unpinnedRecents = recents.filter(chat => !isPinned(pinKey({ kind: 'chat', taskId: chat.summary.id })));
 
     const toggleRepos = () => {
         setReposOpen(open => {
@@ -111,6 +134,9 @@ export function ProjectSidebar({
                 <a href={PROJECTS_HASH} data-testid="projects-all" className={cn(ROW, route.kind === 'projects' && ACTIVE)}>
                     <Icon name="projects" /><span>Projects</span>
                 </a>
+                <a href={ARTIFACTS_HASH} data-testid="projects-artifacts" className={cn(ROW, route.kind === 'artifacts' && ACTIVE)}>
+                    <Icon name="artifacts" /><span>Artifacts</span>
+                </a>
                 <a href={INBOX_HASH} data-testid="projects-inbox" className={cn(ROW, route.kind === 'inbox' && ACTIVE)}>
                     <Icon name="inbox" /><span className="flex-1">Inbox</span>
                     {inboxCount > 0 && <span className="rounded-full bg-[#c2410c] px-1.5 text-[11px] font-semibold text-white">{inboxCount}</span>}
@@ -118,6 +144,28 @@ export function ProjectSidebar({
             </div>
 
             <div className="mt-1 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+                {pinnedEntries.length > 0 && (
+                    <div data-testid="projects-pinned">
+                        <div className={HEADING}><span>Pinned</span></div>
+                        {pinnedEntries.map(entry => (
+                            <div key={entry.key} className="group relative">
+                                {entry.kind === 'project' ? (
+                                    <a href={projectHash(entry.project.selectionId)} data-testid="projects-pinned-row"
+                                        className={cn(ROW, 'pr-8', activeSelectionId === entry.project.selectionId && ACTIVE)}>
+                                        <Icon name="group" /><span className="truncate">{entry.project.name}</span>
+                                    </a>
+                                ) : (
+                                    <a href={chatHash(GLOBAL_WORKSPACE_ID, entry.chat.summary.id)} data-testid="projects-pinned-row"
+                                        className={cn(ROW, 'pr-8', taskId === entry.chat.summary.id && ACTIVE)}>
+                                        <Icon name="chat" /><span className="min-w-0 flex-1 truncate">{entry.chat.title}</span>
+                                        {entry.chat.state !== 'done' && <ThreadStateDot state={entry.chat.state} />}
+                                    </a>
+                                )}
+                                <PinButton pinned label={entry.kind === 'project' ? entry.project.name : entry.chat.title} onClick={() => onTogglePin(entry.key)} />
+                            </div>
+                        ))}
+                    </div>
+                )}
                 <div className={HEADING}>
                     <span className="flex-1">Projects</span>
                     <button type="button" onClick={onNewProject} data-testid="projects-new-project" aria-label="New project"
@@ -138,15 +186,21 @@ export function ProjectSidebar({
                                     {section.remote ? `${section.label} (remote)` : section.label}
                                 </div>
                             )}
-                            {section.projects.map(project => (
-                                <a key={project.selectionId} href={projectHash(project.selectionId)}
-                                    data-testid="projects-project-row" data-project-id={project.selectionId}
-                                    className={cn(ROW, activeSelectionId === project.selectionId && ACTIVE, project.offline && 'opacity-60')}>
-                                    <Icon name="group" />
-                                    <span className="truncate">{project.name}</span>
-                                    {project.offline && <span className="ml-auto text-[11px] text-[#616161]">offline</span>}
-                                </a>
-                            ))}
+                            {section.projects.map(project => {
+                                const key = pinKey({ kind: 'project', selectionId: project.selectionId });
+                                return (
+                                    <div key={project.selectionId} className="group relative">
+                                        <a href={projectHash(project.selectionId)}
+                                            data-testid="projects-project-row" data-project-id={project.selectionId}
+                                            className={cn(ROW, 'pr-8', activeSelectionId === project.selectionId && ACTIVE, project.offline && 'opacity-60')}>
+                                            <Icon name="group" />
+                                            <span className="truncate">{project.name}</span>
+                                            {project.offline && <span className="ml-auto text-[11px] text-[#616161]">offline</span>}
+                                        </a>
+                                        <PinButton pinned={isPinned(key)} label={project.name} onClick={() => onTogglePin(key)} />
+                                    </div>
+                                );
+                            })}
                         </div>
                     )
                 ))}
@@ -156,13 +210,16 @@ export function ProjectSidebar({
                 </button>
                 {recentsOpen && (
                     <div data-testid="projects-recents">
-                        {recents.length === 0 && <div className="px-2 py-1 text-[12px] text-[#8a8a8a]">No chats yet.</div>}
-                        {recents.slice(0, 40).map(chat => (
-                            <a key={chat.summary.id} href={chatHash(GLOBAL_WORKSPACE_ID, chat.summary.id)} data-testid="projects-recent-row"
-                                className={cn(ROW, 'py-1', taskId === chat.summary.id && ACTIVE)}>
-                                <span className="min-w-0 flex-1 truncate">{chat.title}</span>
-                                {chat.state !== 'done' && <ThreadStateDot state={chat.state} />}
-                            </a>
+                        {unpinnedRecents.length === 0 && <div className="px-2 py-1 text-[12px] text-[#8a8a8a]">No chats yet.</div>}
+                        {unpinnedRecents.slice(0, 40).map(chat => (
+                            <div key={chat.summary.id} className="group relative">
+                                <a href={chatHash(GLOBAL_WORKSPACE_ID, chat.summary.id)} data-testid="projects-recent-row"
+                                    className={cn(ROW, 'py-1 pr-8', taskId === chat.summary.id && ACTIVE)}>
+                                    <span className="min-w-0 flex-1 truncate">{chat.title}</span>
+                                    {chat.state !== 'done' && <ThreadStateDot state={chat.state} />}
+                                </a>
+                                <PinButton pinned={false} label={chat.title} onClick={() => onTogglePin(pinKey({ kind: 'chat', taskId: chat.summary.id }))} />
+                            </div>
                         ))}
                     </div>
                 )}
