@@ -3,6 +3,7 @@
  * Mirrors the queue-handler.ts pattern.
  */
 
+import { repoOnBlockError } from './repo-schedule-on';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { denyAllPermissions } from '@plusplusoneplusplus/coc-agent-sdk';
 import { sendJSON, sendError } from '../core/api-handler';
@@ -287,6 +288,10 @@ export function registerScheduleRoutes(
                 return sendError(res, 400, parsed.error);
             }
             const updates = parsed.value;
+            if (updates.events !== undefined && manager.getSchedule(repoId, scheduleId)?.source === 'repo') {
+                const onError = repoOnBlockError(updates.events ?? []);
+                if (onError) return sendError(res, 400, onError);
+            }
 
             const schedule = await manager.updateSchedule(repoId, scheduleId, updates);
             if (!schedule) {
@@ -349,6 +354,10 @@ export function registerScheduleRoutes(
             const destination = body.destination;
             if (destination !== 'user' && destination !== 'repo') {
                 return sendError(res, 400, 'Invalid destination. Must be "user" or "repo".');
+            }
+            if (destination === 'repo') {
+                const onError = repoOnBlockError(manager.getSchedule(repoId, scheduleId)?.events);
+                if (onError) return sendError(res, 400, onError);
             }
 
             try {

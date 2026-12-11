@@ -80,7 +80,7 @@ Execution routes (`/execute`, `/api/ralph-launch`, `/api/processes/:id/ralph-sta
 | GET | `/api/repo-groups/:id/search` | Search live member indexes by `q`; ranked cross-repo results and completeness status, `limit` 1–200 |
 | GET | `/api/repo-groups/:id/chats` | Read-only owning-server group/member feed with `ownerWorkspaceId` rows; non-search returns first-page active rows/pins and activity-ordered history; body FTS `q` paginates one global activity-ordered sequence across all statuses with owner/canonical ties and plain `snippets`; `limit` 1–200, `owners`, `statuses`, `archived`, `type`; cursor binds membership, filters and activity snapshot (409 `STALE_CURSOR` on changes); exact counts/unread, partial for unavailable sources |
 | POST | `/api/repo-groups/:id/git/pull-all` | Unattended `pull --rebase` (current branch) of every live member, 3 at a time, via the shared `safe-pull` rules (skip in-flight/dirty/mid-operation, abort conflicted rebase; same job record/broadcast as manual Pull); waits, then returns `results[]` in member order with `outcome` (auto-pull outcomes + `skipped-stale`), `message`, `updated` |
-| PATCH | `/api/repo-groups/:id` | Rename/replace members; partially patch descriptions/read-only flags, pruning removed members |
+| PATCH | `/api/repo-groups/:id` | Rename/replace members; partially patch descriptions/read-only flags, pruning removed members; `runOn: {serverId} \| null` sets or clears where new project chats run (GET/PATCH echo `runOn` when set) |
 | DELETE | `/api/repo-groups/:id` | Deregister group, retain its data |
 
 ## Canvases and artifacts
@@ -145,6 +145,29 @@ Artifacts are the file-like records (`markdown`, `code`, `excalidraw`, `html`, `
 | POST | `/api/workspaces/:id/commit-chat-bindings/rebind` | Move `oldHash` → `newHash` and update process metadata; failed process update rolls binding back |
 | POST | `/api/workspaces/:id/commit-chat-bindings/:commitHash/fresh` | Archive + clear the bound commit chat |
 
+
+## Repo Sandboxes
+
+A server hosts sandboxes for other CoC servers' projects when `sandboxes.hostEnabled` is on (Admin → Sandboxes, default off). A sandbox is one worktree per requested repo URL under `<location>/<id>/<repo>/` (`sandboxes.location`, default `<dataDir>/sandboxes`), all on branch `coc/<slug>-<8hex>` (read-only repos detached), made from a shared bare clone per URL at `<location>/repos/<host>/<path>.git` cloned with this server's Git credentials. Only `https://`, `http://`, `ssh://` and scp-style URLs are accepted; local paths, `file://` and `ext::` are refused. The folder is registered as hidden virtual workspace `sandbox-<id>`; chats are queued into it with the normal `POST /api/queue`. Records: SQLite `documents` collection `sandboxes`. Code: `src/server/sandboxes/`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/sandboxes/capabilities` | `{enabled, maxSandboxes, activeSandboxes}`; answers even when off |
+| POST | `/api/sandboxes` | `{repos:[{url, baseRef?, readOnly?}], title?, origin?:{server, project?}}` → `202 {sandbox}` with status `preparing`; clone/fetch/worktrees run in the background to `ready` or `failed` (`error`). `400` bad URL/ref, `403` off, `429` at `maxSandboxes` |
+| GET | `/api/sandboxes?origin=<server>[:<project>]` | Sandboxes not removed, newest first, each with its `chats` |
+| GET | `/api/sandboxes/:id` | One sandbox with `chats` (`processId`, `title`, `status`) |
+| POST | `/api/sandboxes/:id/pr` | `{title?, body?, draft?}` → `{sandbox, results[]}`: per writable repo, push the sandbox branch and open a PR against its `baseRef` or default branch via `createPullRequest` with this server's `gh`/`az` login (`created`/`existing` with `url`, stored as `repos[].pullRequest`), or report `no-changes`, `uncommitted`, `failed` (`error`). `409` unless `ready` |
+| DELETE | `/api/sandboxes/:id?force=true` | Removes worktrees, branch, folder and workspace; `409` while preparing, while a chat runs, or (without `force`) with uncommitted changes |
+
+The hourly job `sandboxes:idle-sweep` removes sandboxes with no chat activity for `sandboxes.idleDays` days (default 7, 0 = never), keeping any with a running chat, uncommitted changes, or commits in no pull request.
+
+A local project (repo group) whose `runOn` names a registered remote server starts its chats in a sandbox on that server. Every member must have a `remoteUrl`. The local server asks the remote for a sandbox (`origin` = this server's identity and the group id), keeps a link (SQLite `documents` collection `remote-project-chats`, keyed by group), and once the sandbox is `ready` queues the first message on the remote through the guarded remote-chat admission (`startRemoteChat`). The background job `remote-project-chats:advance` polls preparing links every 3 s and gives up after 1 h. Link `state`: `preparing`, `started` (`processId`), `failed` (`error`), `uncertain` (the remote did not confirm admission).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/repo-groups/:id/remote-chats` | Links newest first, merged with the remote's `GET /api/sandboxes?origin=`: `online`, `baseUrl` (the remote's URL, while online), `branch`, `sandboxStatus`, `chatStatus`, `pullRequests` (`{name, url}` per repo); an offline remote returns the last known link with `online: false` |
+| POST | `/api/repo-groups/:id/remote-chats` | `{content, mode?, provider?, model?, title?}` → `202 {chat}` in `preparing`. `400` empty content, no `runOn`, or members without a URL; `404` unknown server; `409` offline server |
+| DELETE | `/api/repo-groups/:id/remote-chats/:chatId` | Forget the link; the remote sandbox is left as is |
 ## Git Worktrees
 
 Disabled-by-default `features.gitWorktreeExecution`. The target server creates isolated per-run worktrees from committed objects under workspace data: no network Git operations or source-branch switch; dirty source changes are excluded with a warning. See [ralph-launch.md](ralph-launch.md) and [spa/git-and-prs.md](spa/git-and-prs.md).
@@ -439,6 +462,8 @@ Prompt schedules use Ask/Autopilot (`plan` aliases Ask). Optional provider persi
 The fire route checks the token (SHA-256 hash, constant-time) before reading the body: bad or missing token → `401`, paused schedule → `409`, over 30 fires an hour or more than 3 fires waiting behind a running run → `429`, body too large → `413`. Only the hash is stored: in the user schedule's YAML, or for repo schedules in the machine-local `repo-schedule-overrides.json`, never in `.github/schedules/`. Fire and Run now `text` reaches the agent inside an `<automation-fire-payload>` block marked as untrusted data, so the instruction file must say what to do with it.
 
 Repo `events` are `{ event, actions?, filters? }` triggers (shape and validation in `coc-client` `repo-events.ts`): `pull_request`, `issues`, `release` and `workflow_run`, with GitHub's action names and `field`/`op`/`value` filters (`equals`, `contains`, `starts_with`, `one_of`, `not_one_of`, `matches`). `RepoEventPoller` (`server/schedule/repo-events/`) polls the workspace's github.com origin every 60 s with ETags, using the GitHub token from the providers config, and only for workspaces with an active schedule that has events. The first read records a baseline. Each (schedule, event) fires once (receipts in the `documents` table). Event fires cap at 20 an hour per schedule and share the API trigger's queue. While a run fired for a PR or issue is going, and 2 minutes after, more events on that item are skipped (loop guard). The event JSON goes in the untrusted payload block; the prompt also names the event, repo, number and URL.
+
+Repo automation files (`.github/schedules/*.yaml`) hold their timer and events in a GitHub Actions style `on:` block (`server/schedule/repo-schedule-on.ts`): `schedule: "<cron>"` plus one map per event kind with `types: [...]` (the actions) and filter fields, where a value is `equals`, a list is `one_of`, and `{ <op>: value }` names any other operator. A file with top-level `cron`/`events`, an unknown key or an invalid filter is skipped with a warning. A YAML map holds one entry per event kind, so PATCH or a move to the repo with two triggers of one kind → `400`.
 
 ## Tasks
 

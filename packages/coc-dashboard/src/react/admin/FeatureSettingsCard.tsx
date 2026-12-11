@@ -121,6 +121,35 @@ function FeatureSettingRow({ def, groupHeading, featureValues, setFeatureValues,
                         </p>
                     )}
                 </div>
+            ) : ui.control?.type === 'text' ? (
+                <input
+                    type="text"
+                    className="ar-input"
+                    value={String(featureValues[def.key] ?? '')}
+                    placeholder={ui.control.placeholder}
+                    onChange={e => setFeatureValues(prev => ({ ...prev, [def.key]: e.target.value }))}
+                    data-testid={ui.testId}
+                    aria-label={ui.label}
+                    aria-describedby={hintId}
+                    spellCheck={false}
+                    style={{ width: '100%' }}
+                />
+            ) : ui.control?.type === 'number' ? (
+                <input
+                    type="number"
+                    className="ar-input ar-short"
+                    value={featureValues[def.key] === undefined ? '' : String(featureValues[def.key])}
+                    min={ui.control.min}
+                    step={1}
+                    onChange={e => {
+                        const raw = e.target.value;
+                        const next = raw === '' ? undefined : Number(raw);
+                        setFeatureValues(prev => ({ ...prev, [def.key]: next !== undefined && Number.isFinite(next) ? next : prev[def.key] }));
+                    }}
+                    data-testid={ui.testId}
+                    aria-label={ui.label}
+                    aria-describedby={hintId}
+                />
             ) : ui.control?.type === 'workspace' ? (
                 <AdminWorkspaceSelect
                     includeRepoGroups={ui.control.includeRepoGroups}

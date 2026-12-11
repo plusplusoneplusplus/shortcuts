@@ -30,6 +30,7 @@ describe('QuickSwitcher', () => {
     beforeEach(() => {
         mockEnabled = true;
         window.location.hash = '';
+        localStorage.clear();
         summaries.mockResolvedValue({
             summaries: [{ id: 'p1', workspaceId: 'ws-a', customTitle: 'Fix flaky test', activityAt: '2026-12-01T00:00:00Z' }],
             total: 1, limit: 200, offset: 0,
@@ -91,6 +92,29 @@ describe('QuickSwitcher', () => {
         render(<QuickSwitcher />);
         pressCtrlK();
         expect(screen.queryByTestId('quick-switcher-input')).toBeNull();
+    });
+
+    it('records visited hashes and lists them first under Recent with machine and time', async () => {
+        render(<QuickSwitcher />);
+        act(() => {
+            window.location.hash = '#repos/ws-b/git';
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+        });
+        pressCtrlK();
+        await waitFor(() => expect(screen.getByText('Fix flaky test')).toBeTruthy());
+        const sections = screen.getAllByTestId('quick-switcher-section').map(s => s.textContent);
+        expect(sections[0]).toBe('Recent');
+        const first = screen.getAllByTestId('quick-switcher-item')[0];
+        expect(first.textContent).toContain('beta');
+        expect(first.getAttribute('aria-selected')).toBe('true');
+        expect(first.querySelector('[data-testid="quick-switcher-last-used"]')?.textContent).toBe('just now');
+        expect(first.querySelector('[data-testid="quick-switcher-detail"]')?.textContent).toBeTruthy();
+        // The chat row names its workspace on the second line.
+        const chat = screen.getAllByTestId('quick-switcher-item').find(el => el.textContent?.includes('Fix flaky test'))!;
+        expect(chat.querySelector('[data-testid="quick-switcher-detail"]')?.textContent).toContain('alpha');
+        // Enter on the empty query reopens the last used item.
+        fireEvent.keyDown(screen.getByTestId('quick-switcher-input'), { key: 'Enter' });
+        expect(window.location.hash).toBe('#repos/ws-b');
     });
 
     it('still shows workspaces when the chat fetch fails', async () => {

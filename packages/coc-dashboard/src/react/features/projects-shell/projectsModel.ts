@@ -272,7 +272,9 @@ export type ShellRoute =
     | { kind: 'search' }
     | { kind: 'project'; selectionId: string }
     | { kind: 'new-chat'; selectionId: string }
-    | { kind: 'chat'; selectionId: string; taskId: string };
+    | { kind: 'chat'; selectionId: string; taskId: string }
+    /** A chat this local project runs in a remote sandbox (by link id). */
+    | { kind: 'remote-chat'; selectionId: string; linkId: string };
 
 export function parseShellRoute(hash: string): ShellRoute {
     const segments = hashSegments(hash.split('?')[0]);
@@ -283,6 +285,9 @@ export function parseShellRoute(hash: string): ShellRoute {
     if (segments[0] === 'search') return { kind: 'search' };
     if (segments[0] !== 'repos' || !segments[1]) return { kind: 'home' };
     const selectionId = decodeSegment(segments[1]);
+    if (segments[2] === 'remote-chats' && segments[3]) {
+        return { kind: 'remote-chat', selectionId, linkId: decodeSegment(segments[3]) };
+    }
     if (segments[2] === 'chats' || segments[2] === 'activity') {
         return segments[3]
             ? { kind: 'chat', selectionId, taskId: decodeSegment(segments[3]) }
@@ -301,6 +306,10 @@ export function newChatHash(selectionId: string): string {
 
 export function chatHash(selectionId: string, taskId: string): string {
     return `#repos/${encodeSegment(selectionId)}/chats/${encodeSegment(taskId)}`;
+}
+
+export function remoteChatHash(selectionId: string, linkId: string): string {
+    return `#repos/${encodeSegment(selectionId)}/remote-chats/${encodeSegment(linkId)}`;
 }
 
 export const INBOX_HASH = '#inbox';

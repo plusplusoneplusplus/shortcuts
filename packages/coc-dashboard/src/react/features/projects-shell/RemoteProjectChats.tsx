@@ -1,0 +1,309 @@
+/**
+ * Remote sandboxes for local projects: a project can run its new chats on a
+ * remote CoC server ("Run chats on"). The local server asks the remote for a
+ * sandbox (a worktree of each repo's URL) and starts the chat there; this file
+ * holds the UI for that:
+ *
+ *   - RunOnPicker: the Context tab's "Run chats on" select.
+ *   - RemoteComposer: replaces the local composer while the project runs remotely.
+ *   - RemoteChatRows: the project's remote chats on its landing page.
+ *   - RemoteChatPane: one remote chat, read straight from the remote server,
+ *     with the sandbox's results: Create PRs and Discard (sent to the remote).
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import type { ProjectRunOn, RemoteProjectChat, RemoteServer, SandboxPullRequestResult, SandboxPullRequestsResponse } from '@plusplusoneplusplus/coc-client';
+import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
+import {
+    forgetRemoteProjectChat,
+    listRemoteProjectChats,
+    startRemoteProjectChat,
+    updateRepoGroup,
+} from '../../repos/repoGroupService';
+import { ChatDetail } from '../chat/ChatDetail';
+import { remoteChatHash, type ShellProject } from './projectsModel';
+
+export const REMOTE_CHATS_REFRESH_MS = 5000;
+
+/** The project's remote chats, refreshed while the page is visible. Null project skips fetching. */
+export function useRemoteProjectChats(projectId: string | null) {
+    const [chats, setChats] = useState<RemoteProjectChat[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [tick, setTick] = useState(0);
+    useEffect(() => { setChats(null); setError(null); }, [projectId]);
+    useEffect(() => {
+        if (!projectId) return;
+        let live = true;
+        listRemoteProjectChats(projectId)
+            .then(list => { if (live) { setChats(list); setError(null); } })
+            .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load remote chats.')); });
+        return () => { live = false; };
+    }, [projectId, tick]);
+    useEffect(() => {
+        if (!projectId) return;
+        const timer = window.setInterval(() => {
+            if (document.visibilityState !== 'hidden') setTick(t => t + 1);
+        }, REMOTE_CHATS_REFRESH_MS);
+        return () => window.clearInterval(timer);
+    }, [projectId]);
+    return { chats, error, reload: useCallback(() => setTick(t => t + 1), []) };
+}
+
+function useRemoteServers(): RemoteServer[] | null {
+    const [servers, setServers] = useState<RemoteServer[] | null>(null);
+    useEffect(() => {
+        let live = true;
+        getSpaCocClient().servers.list()
+            .then(list => { if (live) setServers(list); })
+            .catch(() => { if (live) setServers([]); });
+        return () => { live = false; };
+    }, []);
+    return servers;
+}
+
+/** One line on a remote chat's progress, or null once it is plainly running. */
+export function remoteChatNote(chat: RemoteProjectChat): string | null {
+    const where = chat.serverLabel ?? chat.serverId;
+    if (chat.state === 'preparing') return `Making the sandbox on ${where}…`;
+    if (chat.state === 'failed') return chat.error ? `Could not start: ${chat.error}` : 'Could not start.';
+    if (chat.state === 'uncertain') return `${where} did not confirm the chat. Check it there before trying again.`;
+    if (chat.online === false) return `${where} is offline.`;
+    if (chat.sandboxStatus === 'removed') return 'The sandbox was removed.';
+    return null;
+}
+
+/** Short state for a row: the link state until started, then the remote chat's status. */
+export function remoteChatLabel(chat: RemoteProjectChat): string {
+    if (chat.state !== 'started') return chat.state;
+    if (chat.online === false) return 'offline';
+    return chat.chatStatus ?? 'started';
+}
+
+const SELECT = 'min-w-0 flex-1 rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]';
+
+/** "Run chats on": this computer, or one of the remote servers. Local projects only. */
+export function RunOnPicker({ project, runOn, onChanged }: { project: ShellProject; runOn: ProjectRunOn | undefined; onChanged: () => void }) {
+    const servers = useRemoteServers();
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const value = runOn?.serverId ?? '';
+    const change = async (serverId: string) => {
+        setBusy(true);
+        setError(null);
+        try {
+            await updateRepoGroup(project.workspaceId, { runOn: serverId ? { serverId } : null });
+            onChanged();
+        } catch (err) {
+            setError(getSpaCocClientErrorMessage(err, 'Could not change where chats run.'));
+        } finally {
+            setBusy(false);
+        }
+    };
+    const known = !value || (servers?.some(s => s.id === value) ?? true);
+    return (
+        <div className="flex flex-col gap-1.5 border-t border-[#e0e0e0] pt-3 dark:border-[#2b2b2b]" data-testid="projects-run-on">
+            <div className="text-[12.5px] font-semibold">Run chats on</div>
+            <select value={value} disabled={busy || servers === null} onChange={e => void change(e.target.value)} aria-label="Run chats on"
+                data-testid="projects-run-on-select" className={SELECT}>
+                <option value="">This computer</option>
+                {!known && <option value={value}>{value} (not connected)</option>}
+                {servers?.map(s => <option key={s.id} value={s.id}>{s.label || s.id}{s.status === 'online' ? '' : ' (offline)'}</option>)}
+            </select>
+            <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">
+                {value
+                    ? 'New chats run in a sandbox on that server: it clones each repo from its URL and works on a new branch. The server must have Admin > Sandboxes turned on.'
+                    : 'New chats run here, in the attached folders.'}
+            </p>
+            {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
+        </div>
+    );
+}
+
+/** Composer for a project that runs its chats remotely: sends the first message to the remote's new sandbox. */
+export function RemoteComposer({ project, serverLabel, onStarted }: { project: ShellProject; serverLabel: string; onStarted?: (chat: RemoteProjectChat) => void }) {
+    const [content, setContent] = useState('');
+    const [mode, setMode] = useState<'ask' | 'autopilot'>('autopilot');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const send = async () => {
+        const text = content.trim();
+        if (!text || busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+            const chat = await startRemoteProjectChat(project.workspaceId, { content: text, mode });
+            setContent('');
+            onStarted?.(chat);
+            window.location.hash = remoteChatHash(project.selectionId, chat.id);
+        } catch (err) {
+            setError(getSpaCocClientErrorMessage(err, 'Could not start the chat.'));
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <div className="mx-auto flex w-full max-w-[720px] flex-col gap-2 px-5 pb-6" data-testid="projects-remote-composer">
+            <div className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">Runs on {serverLabel}, in a new sandbox</div>
+            <textarea value={content} onChange={e => setContent(e.target.value)} rows={4} placeholder="What should we work on?" aria-label="Message"
+                data-testid="projects-remote-input"
+                onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }}
+                className="w-full resize-y rounded-xl border border-[#d4d4d4] bg-white px-3 py-2 text-[13.5px] outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+            <div className="flex items-center gap-2">
+                <select value={mode} onChange={e => setMode(e.target.value as 'ask' | 'autopilot')} aria-label="Mode" data-testid="projects-remote-mode"
+                    className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]">
+                    <option value="autopilot">Autopilot</option>
+                    <option value="ask">Ask</option>
+                </select>
+                <button type="button" onClick={() => void send()} disabled={!content.trim() || busy} data-testid="projects-remote-send"
+                    className="ml-auto rounded-lg bg-[#1e1e1e] px-3 py-1.5 text-[12.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
+                    {busy ? 'Starting…' : 'Send'}
+                </button>
+            </div>
+            {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
+        </div>
+    );
+}
+
+/** The project's remote chats, newest first, as links to their pane. */
+export function RemoteChatRows({ project, chats }: { project: ShellProject; chats: RemoteProjectChat[] }) {
+    if (chats.length === 0) return null;
+    return (
+        <div className="mt-2 flex w-full max-w-[640px] flex-col gap-1 text-left" data-testid="projects-remote-chats">
+            <div className="px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">Chats on remote servers</div>
+            {chats.map(chat => (
+                <a key={chat.id} href={remoteChatHash(project.selectionId, chat.id)} data-testid="projects-remote-chat"
+                    className="flex items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
+                    <span className="min-w-0 flex-1 truncate">{chat.title}</span>
+                    <span className="flex-none rounded-full bg-[#eef4fb] px-2 py-0.5 text-[11px] text-[#0b5cad] dark:bg-[#1f2a36] dark:text-[#7ab8ff]">on {chat.serverLabel ?? chat.serverId}</span>
+                    <span className="flex-none text-[11px] text-[#8a8a8a]">{remoteChatLabel(chat)}</span>
+                </a>
+            ))}
+        </div>
+    );
+}
+
+/** What a PR request did to one repo, in a few words. */
+export function pullRequestOutcome(result: SandboxPullRequestResult): string {
+    switch (result.outcome) {
+        case 'created': return 'pull request opened';
+        case 'existing': return 'pull request already open';
+        case 'no-changes': return 'no commits, skipped';
+        case 'uncommitted': return 'has uncommitted changes; ask the chat to commit them';
+        default: return result.error ? `failed: ${result.error}` : 'failed';
+    }
+}
+
+/** Create PRs / Discard for a ready sandbox, sent straight to the remote server. */
+function SandboxActions({ project, chat, onChanged }: { project: ShellProject; chat: RemoteProjectChat; onChanged: () => void }) {
+    const [busy, setBusy] = useState<'pr' | 'discard' | null>(null);
+    const [results, setResults] = useState<SandboxPullRequestResult[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [forceOffer, setForceOffer] = useState(false);
+    const remote = getCocClientFor(chat.baseUrl);
+    const sandboxPath = `/sandboxes/${encodeURIComponent(chat.sandboxId)}`;
+    const createPrs = async () => {
+        setBusy('pr');
+        setError(null);
+        try {
+            const res = await remote.request<SandboxPullRequestsResponse>(`${sandboxPath}/pr`, { method: 'POST', body: { title: chat.title } });
+            setResults(res.results);
+            onChanged();
+        } catch (err) {
+            setError(getSpaCocClientErrorMessage(err, 'Could not open pull requests.'));
+        } finally {
+            setBusy(null);
+        }
+    };
+    const discard = async (force: boolean) => {
+        setBusy('discard');
+        setError(null);
+        try {
+            await remote.request(`${sandboxPath}${force ? '?force=true' : ''}`, { method: 'DELETE' });
+            await forgetRemoteProjectChat(project.workspaceId, chat.id);
+            window.location.hash = `#repos/${encodeURIComponent(project.selectionId)}/chats`;
+        } catch (err) {
+            const message = getSpaCocClientErrorMessage(err, 'Could not discard the sandbox.');
+            setError(message);
+            setForceOffer(!force && /uncommitted/i.test(message));
+        } finally {
+            setBusy(null);
+        }
+    };
+    return (
+        <div className="flex flex-none flex-col gap-1 border-b border-[#e0e0e0] px-4 py-2 text-[12.5px] dark:border-[#2b2b2b]" data-testid="projects-sandbox-actions">
+            <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => void createPrs()} disabled={busy !== null} data-testid="projects-sandbox-pr"
+                    className="rounded-md bg-[#1e1e1e] px-2.5 py-1 font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
+                    {busy === 'pr' ? 'Opening…' : chat.pullRequests?.length ? 'Update PRs' : 'Create PRs'}
+                </button>
+                <button type="button" onClick={() => void discard(false)} disabled={busy !== null} data-testid="projects-sandbox-discard"
+                    className="rounded-md border border-[#d4d4d4] px-2.5 py-1 hover:border-[#dc2626] hover:text-[#dc2626] disabled:opacity-40 dark:border-[#3c3c3c]">
+                    {busy === 'discard' ? 'Discarding…' : 'Discard sandbox'}
+                </button>
+                {chat.pullRequests?.map(pr => (
+                    <a key={pr.url} href={pr.url} target="_blank" rel="noreferrer" data-testid="projects-sandbox-pr-link"
+                        className="text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">{pr.name} PR</a>
+                ))}
+            </div>
+            {results && (
+                <ul className="m-0 list-none p-0 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-sandbox-pr-results">
+                    {results.map(r => <li key={r.name}>{r.name}: {pullRequestOutcome(r)}</li>)}
+                </ul>
+            )}
+            {error && (
+                <div role="alert" className="flex items-center gap-2 text-[12px] text-[#dc2626]">
+                    <span>{error}</span>
+                    {forceOffer && <button type="button" onClick={() => void discard(true)} data-testid="projects-sandbox-discard-force" className="underline">Discard anyway</button>}
+                </div>
+            )}
+        </div>
+    );
+}
+
+/** One remote chat: its status line, then the transcript read from the remote server. */
+export function RemoteChatPane({ project, linkId }: { project: ShellProject; linkId: string }) {
+    const { chats, error, reload } = useRemoteProjectChats(project.workspaceId);
+    const chat = chats?.find(c => c.id === linkId) ?? null;
+    const [forgetError, setForgetError] = useState<string | null>(null);
+    if (chats === null && !error) return <div className="p-6 text-[13px] text-[#616161]" data-testid="projects-remote-chat-view">Loading…</div>;
+    if (!chat) {
+        return (
+            <div className="p-6 text-[13px] text-[#616161]" data-testid="projects-remote-chat-view">
+                {error ?? 'This remote chat is not linked to the project any more.'}
+            </div>
+        );
+    }
+    const note = remoteChatNote(chat);
+    const forget = async () => {
+        setForgetError(null);
+        try {
+            await forgetRemoteProjectChat(project.workspaceId, chat.id);
+            window.location.hash = `#repos/${encodeURIComponent(project.selectionId)}/chats`;
+        } catch (err) {
+            setForgetError(getSpaCocClientErrorMessage(err, 'Could not remove the link.'));
+            reload();
+        }
+    };
+    const canShow = chat.state === 'started' && chat.processId && chat.baseUrl;
+    return (
+        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-remote-chat-view">
+            <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
+                <span className="rounded-full bg-[#eef4fb] px-2 py-0.5 text-[#0b5cad] dark:bg-[#1f2a36] dark:text-[#7ab8ff]">on {chat.serverLabel ?? chat.serverId}</span>
+                {chat.branch && <span className="truncate font-mono">{chat.branch}</span>}
+                {(chat.state === 'failed' || chat.sandboxStatus === 'removed') && (
+                    <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="ml-auto hover:text-[#dc2626]">Remove from project</button>
+                )}
+            </div>
+            {chat.state === 'started' && chat.online && chat.baseUrl && chat.sandboxStatus === 'ready' && <SandboxActions project={project} chat={chat} onChanged={reload} />}
+            {note && <div role="status" data-testid="projects-remote-note" className="flex-none px-4 py-2 text-[12.5px]">{note}</div>}
+            {forgetError && <div role="alert" className="px-4 text-[12px] text-[#dc2626]">{forgetError}</div>}
+            {canShow && (
+                <div className="flex min-h-0 flex-1 flex-col">
+                    <ChatDetail key={`${chat.baseUrl}|${chat.processId}`} taskId={chat.processId!} workspaceId={chat.workspaceId}
+                        sourceBaseUrl={chat.baseUrl} sourceSelectionId={buildRemoteCloneKey(chat.serverId, chat.workspaceId)} />
+                </div>
+            )}
+        </div>
+    );
+}

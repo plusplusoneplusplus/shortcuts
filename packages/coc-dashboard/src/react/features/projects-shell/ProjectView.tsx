@@ -18,7 +18,9 @@ import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import type { ProjectRunOn } from '@plusplusoneplusplus/coc-client';
 import { getRepoGroup, type RepoGroupMember } from '../../repos/repoGroupService';
+import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, useRemoteProjectChats } from './RemoteProjectChats';
 import { cn } from '../../ui';
 import { CanvasPanel } from '../canvas/CanvasPanel';
 import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
@@ -60,20 +62,22 @@ export function timeAgo(iso: string | undefined, now = Date.now()): string {
 
 function useGroupMembers(project: ShellProject | null) {
     const [members, setMembers] = useState<RepoGroupMember[] | null>(null);
+    const [runOn, setRunOn] = useState<ProjectRunOn | undefined>(undefined);
     const [error, setError] = useState<string | null>(null);
     const [tick, setTick] = useState(0);
     const groupId = project?.kind === 'group' ? project.workspaceId : null;
     const baseUrl = project?.baseUrl;
     useEffect(() => {
         setMembers(null);
+        setRunOn(undefined);
         if (!groupId) return;
         let live = true;
         getRepoGroup(groupId, baseUrl)
-            .then(details => { if (live) { setMembers(details.members); setError(null); } })
+            .then(details => { if (live) { setMembers(details.members); setRunOn(details.runOn); setError(null); } })
             .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load attached repos.')); });
         return () => { live = false; };
     }, [groupId, baseUrl, tick]);
-    return { members, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    return { members, runOn, error, reload: useCallback(() => setTick(t => t + 1), []) };
 }
 
 // ── Side panel ───────────────────────────────────────────────────────────────
@@ -124,7 +128,7 @@ export function MoveChat({ scope, taskId, choices }: { scope: ChatScope; taskId:
 
 function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[] }) {
     const project = scope.kind === 'project' ? scope.project : null;
-    const { members, error, reload } = useGroupMembers(project);
+    const { members, runOn, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
 
@@ -187,6 +191,7 @@ function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: stri
                 </div>
             ))}
             {(error || actionError) && <div role="alert" className="text-[12px] text-[#dc2626]">{error ?? actionError}</div>}
+            {canEdit && project.kind === 'group' && members !== null && <RunOnPicker project={project} runOn={runOn} onChanged={reload} />}
             {taskId && canEdit && <MoveChat scope={scope} taskId={taskId} choices={choices} />}
             {canEdit && (
                 <AttachDialog
@@ -405,6 +410,10 @@ function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectCho
 function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: ShellChat[]; choices: ProjectChoice[] }) {
     const project = scope.kind === 'project' ? scope.project : null;
     const recent = chats.slice(0, 6);
+    // A local project set to run its chats on a remote server gets the remote composer.
+    const localGroup = project && project.kind === 'group' && !project.baseUrl ? project : null;
+    const { runOn } = useGroupMembers(localGroup);
+    const remote = useRemoteProjectChats(localGroup ? localGroup.workspaceId : null);
     return (
         <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
             <div className="flex flex-none flex-col items-center gap-2 px-5 pb-3 pt-8 text-center">
@@ -429,9 +438,12 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                         ))}
                     </div>
                 )}
+                {localGroup && remote.chats && <RemoteChatRows project={localGroup} chats={remote.chats} />}
             </div>
             <div className="flex min-h-0 flex-1 flex-col">
-                <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)} />
+                {localGroup && runOn
+                    ? <RemoteComposer project={localGroup} serverLabel={remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
+                    : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)} />}
             </div>
         </div>
     );
@@ -444,9 +456,11 @@ export interface ProjectViewProps {
     taskId: string | null;
     /** Projects offered by the project chip on a new chat. */
     choices: ProjectChoice[];
+    /** Open remote chat link (local projects that run chats on a remote server). */
+    remoteChatId?: string | null;
 }
 
-export function ProjectView({ scope, chats, taskId, choices }: ProjectViewProps) {
+export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null }: ProjectViewProps) {
     const [panelOpen, setPanelOpen] = usePanelOpen();
     const selection = scopeSelection(scope);
     const workspaceId = scopeWorkspace(scope);
@@ -457,7 +471,9 @@ export function ProjectView({ scope, chats, taskId, choices }: ProjectViewProps)
         <ChatPreferencesProvider workspaceId={workspaceId}>
             <div className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind}>
                 <div className="flex min-w-0 flex-1 flex-col">
-                    {taskId
+                    {remoteChatId && scope.kind === 'project'
+                        ? <RemoteChatPane project={scope.project} linkId={remoteChatId} />
+                        : taskId
                         ? <ChatDetail key={`${selection}|${taskId}`} taskId={taskId} workspaceId={workspaceId} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>

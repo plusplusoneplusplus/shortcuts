@@ -1,0 +1,184 @@
+/**
+ * Repo sandboxes: a CoC server hosting throwaway worktree sets for repo URLs
+ * on behalf of another CoC server's project.
+ *
+ * The host keeps one shared clone per repo URL and, per sandbox, one worktree
+ * per repo on a fresh `coc/<slug>-<8hex>` branch under a single sandbox folder.
+ * The sandbox folder is registered as a hidden workspace, so chats queued with
+ * its `workspaceId` run there with the normal queue and process store.
+ */
+
+/** Lifecycle of a sandbox on the host. */
+export type SandboxStatus = 'preparing' | 'ready' | 'failed' | 'removed';
+
+/** One repo requested for a sandbox. */
+export interface SandboxRepoRequest {
+    /** Clone URL: `https://`, `ssh://` or scp-style `git@host:owner/repo`. */
+    url: string;
+    /** Branch, tag or commit to start from. Defaults to the remote's default branch. */
+    baseRef?: string;
+    /** Check out detached for reading only; no branch is created. */
+    readOnly?: boolean;
+}
+
+/** Who asked for a sandbox. Informational: used to list a project's sandboxes, grants nothing. */
+export interface SandboxOrigin {
+    /** Durable identity of the requesting CoC server. */
+    server: string;
+    /** Requesting project (repo group) id on that server. */
+    project?: string;
+}
+
+export interface CreateSandboxRequest {
+    repos: SandboxRepoRequest[];
+    /** Chat or task title; used for the branch slug and the workspace name. */
+    title?: string;
+    origin?: SandboxOrigin;
+}
+
+/** One repo inside a sandbox. */
+export interface SandboxRepo {
+    url: string;
+    /** Folder name inside the sandbox root. */
+    name: string;
+    /** Absolute worktree path on the host. */
+    path: string;
+    readOnly: boolean;
+    baseRef?: string;
+    /** Commit the worktree started from (set once prepared). */
+    baseSha?: string;
+    /** Pull request opened from this repo's sandbox branch. */
+    pullRequest?: { url: string; id: number };
+}
+
+/** `POST /api/sandboxes/:id/pr`: open a pull request for each writable repo with commits. */
+export interface CreateSandboxPullRequestsRequest {
+    /** Defaults to the sandbox title. */
+    title?: string;
+    body?: string;
+    draft?: boolean;
+}
+
+/**
+ * One repo's result:
+ * - `created` / `existing`: `url` is the pull request.
+ * - `no-changes`: no commits on the sandbox branch.
+ * - `uncommitted`: the worktree has uncommitted changes; commit them first.
+ * - `failed`: pushing or opening the PR failed (`error`).
+ */
+export interface SandboxPullRequestResult {
+    name: string;
+    outcome: 'created' | 'existing' | 'no-changes' | 'uncommitted' | 'failed';
+    url?: string;
+    error?: string;
+}
+
+export interface SandboxPullRequestsResponse {
+    sandbox: SandboxInfo;
+    results: SandboxPullRequestResult[];
+}
+
+/** A sandbox chat, as listed by the host. */
+export interface SandboxChat {
+    processId: string;
+    title?: string;
+    status: string;
+}
+
+export interface SandboxInfo {
+    id: string;
+    title: string;
+    status: SandboxStatus;
+    /** Hidden workspace id to queue chats into (`sandbox-<id>`). */
+    workspaceId: string;
+    /** Absolute sandbox folder on the host; the chat's working directory. */
+    rootPath: string;
+    /** Branch shared by every writable repo. */
+    branch: string;
+    repos: SandboxRepo[];
+    origin?: SandboxOrigin;
+    createdAt: string;
+    updatedAt: string;
+    /** Why preparing failed (status `failed`). */
+    error?: string;
+    /** Chats in this sandbox; present on list and get responses. */
+    chats?: SandboxChat[];
+}
+
+export interface SandboxCapabilities {
+    /** Whether this server hosts sandboxes (`sandboxes.hostEnabled`). */
+    enabled: boolean;
+    /** Maximum sandboxes that may exist at once. */
+    maxSandboxes: number;
+    /** Sandboxes that exist now (not removed). */
+    activeSandboxes: number;
+}
+
+export interface SandboxListResponse {
+    sandboxes: SandboxInfo[];
+}
+
+export interface SandboxResponse {
+    sandbox: SandboxInfo;
+}
+
+// ── Local side: a project whose chats run on a remote ─────────────────────────
+
+/** Where a local project's new chats run (`group.json` `runOn`). Absent = this server. */
+export interface ProjectRunOn {
+    /** Remote server registry id on this server. */
+    serverId: string;
+}
+
+/**
+ * State of a project chat started on a remote:
+ * - `preparing`: the remote is making the sandbox; the first message waits here.
+ * - `started`: the chat was queued on the remote (`processId` set).
+ * - `failed`: the sandbox or the chat could not be started (`error`).
+ * - `uncertain`: the remote did not confirm the chat; check it before retrying.
+ */
+export type RemoteProjectChatState = 'preparing' | 'started' | 'failed' | 'uncertain';
+
+/** A local project's link to a chat it started in a remote sandbox. */
+export interface RemoteProjectChat {
+    id: string;
+    projectId: string;
+    serverId: string;
+    /** Remote server's display name when listed. */
+    serverLabel?: string;
+    sandboxId: string;
+    /** Remote workspace (`sandbox-<id>`) the chat runs in. */
+    workspaceId: string;
+    title: string;
+    state: RemoteProjectChatState;
+    /** Remote process id once started. */
+    processId?: string;
+    error?: string;
+    createdAt: string;
+    updatedAt: string;
+    /** Live fields from the remote when it answered the last listing. */
+    online?: boolean;
+    /** Remote server's URL as this server reaches it; set while online. */
+    baseUrl?: string;
+    branch?: string;
+    /** Pull requests opened from the sandbox, per repo. */
+    pullRequests?: Array<{ name: string; url: string }>;
+    sandboxStatus?: SandboxStatus;
+    chatStatus?: string;
+}
+
+export interface StartRemoteProjectChatRequest {
+    content: string;
+    mode?: 'ask' | 'autopilot';
+    provider?: string;
+    model?: string;
+    title?: string;
+}
+
+export interface RemoteProjectChatsResponse {
+    chats: RemoteProjectChat[];
+}
+
+export interface RemoteProjectChatResponse {
+    chat: RemoteProjectChat;
+}

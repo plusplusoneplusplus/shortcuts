@@ -30,6 +30,7 @@ import {
     getUnlimitedQuotaTypes,
 } from '../shared/quotaUtils';
 import { PROVIDER_LABELS, ProviderAvatar } from '../shared/providerVisuals';
+import { AdminSubtabRow } from './AdminSubtabRow';
 
 const ProviderModelsSection = lazy(() => import('../features/models/ProviderModelsSection').then(m => ({ default: m.ProviderModelsSection })));
 const ProviderEffortTiersSection = lazy(() => import('../features/models/ProviderEffortTiersSection').then(m => ({ default: m.ProviderEffortTiersSection })));
@@ -553,7 +554,7 @@ export function AIProviderPage(props: AIProviderPageProps) {
             </div>
 
             {/* Sub-tab bar */}
-            <nav className="ar-subtab-row" role="tablist" aria-label="AI Provider sections" data-testid="aip-subtab-row">
+            <AdminSubtabRow ariaLabel="AI Provider sections" testId="aip-subtab-row" activeKey={activeSubTab}>
                 {AI_PROVIDER_SUBTABS.map(tab => (
                     <button
                         key={tab.id}
@@ -568,7 +569,7 @@ export function AIProviderPage(props: AIProviderPageProps) {
                         {tab.label}
                     </button>
                 ))}
-            </nav>
+            </AdminSubtabRow>
 
             {activeSubTab === 'routing' && (
             <>

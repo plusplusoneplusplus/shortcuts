@@ -959,7 +959,7 @@ async function withTracking(
 }
 
 /** The `POST /api/queue` chat task body, shared by local and remote create mode. */
-function buildChatTaskSpec(params: {
+export function buildChatTaskSpec(params: {
     workspaceId: string;
     mode: SendToConversationChatMode;
     content: string;

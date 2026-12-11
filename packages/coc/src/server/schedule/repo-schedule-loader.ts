@@ -10,7 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ScheduleEntry, ScheduleStatus, ScheduleOnFailure } from './schedule-manager';
-import { parseRepoEventTriggers } from '@plusplusoneplusplus/coc-client';
+import { parseOnBlock } from './repo-schedule-on';
 import type { TargetType, ChatMode } from '../tasks/task-types';
 import { normalizeChatMode, resolveChatProvider } from '../tasks/task-types';
 import type { RepoScheduleOverrides } from './repo-schedule-overrides';
@@ -66,9 +66,13 @@ export async function loadRepoSchedulesAsync(
             if (!parsed || typeof parsed !== 'object') continue;
             if (!parsed['name']) continue;
 
-            const events = parseRepoEventTriggers(parsed['events']);
-            if (!events.ok) {
-                getServerLogger().warn({ filePath, error: events.error }, '[RepoScheduleLoader] Skipping schedule with invalid events');
+            if ('cron' in parsed || 'events' in parsed) {
+                getServerLogger().warn({ filePath }, '[RepoScheduleLoader] Skipping schedule with top-level cron/events; move them under on: (schedule, pull_request, ...)');
+                continue;
+            }
+            const triggers = parseOnBlock(parsed['on']);
+            if (!triggers.ok) {
+                getServerLogger().warn({ filePath, error: triggers.error }, '[RepoScheduleLoader] Skipping schedule with an invalid on: block');
                 continue;
             }
 
@@ -82,9 +86,9 @@ export async function loadRepoSchedulesAsync(
                 id,
                 name: String(parsed['name']),
                 target: parsed['target'] ? String(parsed['target']) : '',
-                cron: parsed['cron'] ? String(parsed['cron']) : undefined,
+                cron: triggers.value.cron,
                 api: override?.api,
-                ...(events.value.length > 0 ? { events: events.value } : {}),
+                ...(triggers.value.events.length > 0 ? { events: triggers.value.events } : {}),
                 params:
                     parsed['params'] && typeof parsed['params'] === 'object' && !Array.isArray(parsed['params'])
                         ? (parsed['params'] as Record<string, string>)

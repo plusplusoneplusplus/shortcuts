@@ -153,6 +153,9 @@ import { registerRalphResumeRoutes } from './ralph-resume-routes';
 import { registerRalphInputRoutes } from './ralph-input-routes';
 import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
+import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
+import { RemoteProjectChats } from '../sandboxes/remote-project-chats';
+import { SandboxService } from '../sandboxes/sandbox-service';
 import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
 import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
 import { createNativeCliSessionProviders } from '../native-copilot-sessions/native-cli-provider-registry';
@@ -1648,6 +1651,36 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Git worktree management routes (AC-06 cleanup): list + non-destructive
     // cleanup of CoC-created worktrees, scoped per workspace.
     registerWorktreeRoutes(routes, { store, dataDir, getGitWorktreeExecutionEnabled });
+
+    // Repo sandbox host: other CoC servers' projects run chats here in fresh
+    // worktree sets cloned from repo URLs (sandboxes.hostEnabled, default off).
+    if (dataDir && store) {
+        const sandboxesConfig = () => opts.runtimeConfigService?.config.sandboxes ?? opts.resolvedConfig?.sandboxes;
+        const sandboxService = new SandboxService({
+            dataDir,
+            store,
+            isEnabled: () => sandboxesConfig()?.hostEnabled === true,
+            maxSandboxes: () => sandboxesConfig()?.maxSandboxes ?? DEFAULT_CONFIG.sandboxes.maxSandboxes,
+            location: () => sandboxesConfig()?.location,
+        });
+        registerSandboxRoutes(routes, sandboxService);
+        const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;
+        opts.backgroundScheduler?.register({
+            id: 'sandboxes:idle-sweep',
+            when: { every: 60 * 60 * 1000 },
+            enabled: () => sandboxesConfig()?.hostEnabled === true && idleDays() > 0,
+            run: async () => { await sandboxService.sweepIdle(idleDays()); },
+        });
+        // Local projects whose chats run in a sandbox on a remote server (group.json runOn).
+        registerRemoteProjectChatRoutes(routes, new RemoteProjectChats({
+            dataDir,
+            store,
+            remoteServers: remoteServerRuntime,
+            directory: workspaceDirectory,
+            serverIdentity: getOrCreateServerIdentity(dataDir),
+            scheduler: opts.backgroundScheduler,
+        }));
+    }
 
     // Legacy Native Copilot CLI session routes: read-only compatibility aliases
     // over the server user's native Copilot store. They share the unified

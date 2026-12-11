@@ -1,29 +1,41 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from 'vitest';
 import {
+    applyQuickSwitcherRecents,
     buildQuickSwitcherItems,
+    QUICK_SWITCHER_RECENT_LIMIT,
+    recentBoost,
     isEditableTarget,
     isQuickSwitcherShortcut,
     rankQuickSwitcherItems,
     scoreMatch,
 } from '../../../src/react/layout/quick-switcher/quickSwitcherModel';
 
-const ws = (selectionId: string, label: string, extra: Partial<{ serverKind: string; serverLabel: string; online: boolean; workspaceId: string }> = {}) => ({
+const ws = (selectionId: string, label: string, extra: Partial<{ serverKind: string; serverLabel: string; online: boolean; workspaceId: string; type: 'repo' | 'group' }> = {}) => ({
     selectionId, workspaceId: extra.workspaceId ?? selectionId, label,
     serverLabel: extra.serverLabel ?? 'Local server', serverKind: extra.serverKind ?? 'local', online: extra.online ?? true,
+    ...(extra.type ? { type: extra.type } : {}),
 });
+const HOUR = 60 * 60 * 1000;
 
 describe('buildQuickSwitcherItems', () => {
     it('builds workspace, chat and page items with their hashes', () => {
         const items = buildQuickSwitcherItems(
             [ws('ws-1', 'shortcuts'), ws('remote:abc', 'api', { serverKind: 'url', serverLabel: 'Box', online: false, workspaceId: 'w9' })],
             [{ id: 'p 1', workspaceId: 'ws-1', customTitle: 'Fix login', title: 'raw' }],
+            { localMachine: 'MBP' },
         );
         const byKey = new Map(items.map(i => [i.key, i]));
-        expect(byKey.get('workspace:ws-1')).toMatchObject({ hash: '#repos/ws-1', detail: 'Workspace' });
-        expect(byKey.get('workspace:remote:abc')).toMatchObject({ detail: 'Workspace on Box (offline)' });
-        expect(byKey.get('chat:p 1')).toMatchObject({ label: 'Fix login', detail: 'shortcuts', hash: '#repos/ws-1/chats/p%201' });
+        expect(byKey.get('workspace:ws-1')).toMatchObject({ hash: '#repos/ws-1', detail: 'MBP' });
+        expect(byKey.get('workspace:remote:abc')).toMatchObject({ detail: 'Box · remote · offline' });
+        expect(byKey.get('chat:p 1')).toMatchObject({ label: 'Fix login', detail: 'shortcuts · MBP', hash: '#repos/ws-1/chats/p%201' });
         expect(byKey.get('page:admin')).toMatchObject({ label: 'Settings', hash: '#admin' });
+    });
+
+    it('labels repo groups as projects and falls back to "This machine"', () => {
+        const items = buildQuickSwitcherItems([ws('g1', 'Team', { type: 'group' })], [{ id: 'c', workspaceId: 'unknown' }]);
+        expect(items.find(i => i.key === 'workspace:g1')).toMatchObject({ kindLabel: 'Project', detail: 'This machine' });
+        expect(items.find(i => i.key === 'chat:c')).toMatchObject({ detail: 'This machine' });
     });
 
     it('skips archived, child and malformed chats and falls back to a title', () => {
@@ -61,13 +73,62 @@ describe('rankQuickSwitcherItems', () => {
     ]);
 
     it('orders an empty query as workspaces, recent chats, then pages', () => {
-        const keys = rankQuickSwitcherItems(items, '').map(i => i.key);
+        const results = rankQuickSwitcherItems(items, '');
+        const keys = results.map(r => r.item.key);
         expect(keys.slice(0, 4)).toEqual(['workspace:w1', 'workspace:w2', 'chat:new', 'chat:old']);
         expect(keys[4]).toMatch(/^page:/);
+        expect(results.map(r => r.section).slice(0, 5)).toEqual(['Workspaces', 'Workspaces', 'Chats', 'Chats', 'Pages']);
+    });
+
+    it('puts recently used items first in a Recent section, newest first, without duplicates', () => {
+        const now = Date.parse('2026-12-11T12:00:00Z');
+        const used = applyQuickSwitcherRecents(items, [
+            { hash: '#admin/server', at: now - 3 * HOUR },
+            { hash: '#repos/w1/chats/old', at: now - HOUR },
+            { hash: '#repos/w2/git', at: now - 2 * HOUR },
+        ]);
+        const results = rankQuickSwitcherItems(used, '', undefined, now);
+        expect(results.slice(0, 3).map(r => [r.item.key, r.section])).toEqual([
+            ['chat:old', 'Recent'], ['workspace:w2', 'Recent'], ['page:admin', 'Recent'],
+        ]);
+        expect(results.slice(3, 5).map(r => [r.item.key, r.section])).toEqual([['workspace:w1', 'Workspaces'], ['chat:new', 'Chats']]);
+        expect(results.filter(r => r.item.key === 'workspace:w2')).toHaveLength(1);
+        // Visiting a chat does not count as using its workspace.
+        expect(used.find(i => i.key === 'workspace:w1')?.lastUsed).toBeUndefined();
+    });
+
+    it('caps the Recent section', () => {
+        const many = buildQuickSwitcherItems(Array.from({ length: 12 }, (_, i) => ws(`w${i}`, `ws ${i}`)), []);
+        const used = applyQuickSwitcherRecents(many, many.filter(i => i.kind === 'workspace').map((i, n) => ({ hash: i.hash, at: 1000 + n })));
+        const results = rankQuickSwitcherItems(used, '');
+        expect(results.filter(r => r.section === 'Recent')).toHaveLength(QUICK_SWITCHER_RECENT_LIMIT);
+        expect(results[0].item.key).toBe('workspace:w11');
+    });
+
+    it('boosts a recently used item over a near tie while typing, but not over a much better match', () => {
+        const now = Date.parse('2026-12-11T12:00:00Z');
+        const list = buildQuickSwitcherItems([ws('a', 'tiptap-react'), ws('b', 'tiptap-kit'), ws('c', 'kit')], []);
+        expect(rankQuickSwitcherItems(list, 'tip', undefined, now)[0].item.key).toBe('workspace:b');
+        const used = applyQuickSwitcherRecents(list, [{ hash: '#repos/a', at: now - HOUR }]);
+        expect(rankQuickSwitcherItems(used, 'tip', undefined, now)[0].item.key).toBe('workspace:a');
+        // Exact match "kit" still beats a recent substring match.
+        const usedB = applyQuickSwitcherRecents(list, [{ hash: '#repos/b', at: now }]);
+        expect(rankQuickSwitcherItems(usedB, 'kit', undefined, now)[0].item.key).toBe('workspace:c');
+    });
+
+    it('fades the recency boost by half each day', () => {
+        const now = 10 * 24 * HOUR;
+        expect(recentBoost(undefined, now)).toBe(0);
+        expect(recentBoost(now - 24 * HOUR, now)).toBeCloseTo(recentBoost(now, now) / 2);
+    });
+
+    it('matches the machine name in the detail line', () => {
+        const list = buildQuickSwitcherItems([ws('r', 'api', { serverKind: 'url', serverLabel: 'build-vm' }), ws('l', 'web')], []);
+        expect(rankQuickSwitcherItems(list, 'build-vm').map(r => r.item.key)).toEqual(['workspace:r']);
     });
 
     it('filters and ranks by label', () => {
-        const keys = rankQuickSwitcherItems(items, 'alp').map(i => i.key);
+        const keys = rankQuickSwitcherItems(items, 'alp').map(r => r.item.key);
         expect(keys[0]).toBe('workspace:w1');
         expect(keys).toContain('chat:old');
         expect(keys).not.toContain('workspace:w2');

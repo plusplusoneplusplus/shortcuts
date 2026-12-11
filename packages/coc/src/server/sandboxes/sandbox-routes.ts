@@ -1,0 +1,162 @@
+/**
+ * Repo sandbox host routes (see `sandbox-service.ts`).
+ *
+ *   GET    /api/sandboxes/capabilities   always answers; `enabled` is the flag
+ *   POST   /api/sandboxes                 202 + the `preparing` sandbox
+ *   GET    /api/sandboxes?origin=<key>    sandboxes that still exist
+ *   GET    /api/sandboxes/:id             one sandbox, with its chats
+ *   POST   /api/sandboxes/:id/pr          push + open a PR per writable repo
+ *   DELETE /api/sandboxes/:id?force=true  remove worktrees, branch, folder
+ *
+ * Everything but capabilities answers 403 while `sandboxes.hostEnabled` is off.
+ * Chats are started with the normal `POST /api/queue` using the sandbox's
+ * `workspaceId` once its status is `ready`.
+ */
+
+import type { CreateSandboxPullRequestsRequest, CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChats } from './remote-project-chats';
+import { readJsonBody } from '../shared/router';
+import { sendJSON, sendError } from '../core/api-handler';
+import type { Route } from '../types';
+import { SandboxError, type SandboxService } from './sandbox-service';
+
+const MAX_BODY_BYTES = 256 * 1024;
+
+function fail(res: Parameters<Route['handler']>[1], error: unknown): void {
+    if (error instanceof SandboxError) {
+        sendError(res, error.status, error.message);
+        return;
+    }
+    sendError(res, 500, error instanceof Error ? error.message : String(error));
+}
+
+export function registerSandboxRoutes(routes: Route[], service: SandboxService): void {
+    routes.push({
+        method: 'GET',
+        pattern: '/api/sandboxes/capabilities',
+        handler: async (_req, res) => sendJSON(res, 200, service.capabilities()),
+    });
+
+    routes.push({
+        method: 'POST',
+        pattern: '/api/sandboxes',
+        handler: async (req, res) => {
+            let body: CreateSandboxRequest;
+            try {
+                body = await readJsonBody<CreateSandboxRequest>(req, MAX_BODY_BYTES);
+            } catch {
+                return sendError(res, 400, 'Invalid JSON body');
+            }
+            try {
+                const sandbox = await service.create(body ?? ({} as CreateSandboxRequest));
+                sendJSON(res, 202, { sandbox });
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'GET',
+        pattern: '/api/sandboxes',
+        handler: async (req, res) => {
+            if (!service.capabilities().enabled) {return sendError(res, 403, 'This server does not host sandboxes');}
+            const origin = new URL(req.url ?? '/', 'http://localhost').searchParams.get('origin') ?? undefined;
+            try {
+                sendJSON(res, 200, { sandboxes: await service.list(origin || undefined) });
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'GET',
+        pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)$/,
+        handler: async (_req, res, match) => {
+            if (!service.capabilities().enabled) {return sendError(res, 403, 'This server does not host sandboxes');}
+            const sandbox = await service.get(match![1]);
+            if (!sandbox || sandbox.status === 'removed') {return sendError(res, 404, 'Sandbox not found');}
+            sendJSON(res, 200, { sandbox });
+        },
+    });
+
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)\/pr$/,
+        handler: async (req, res, match) => {
+            let body: CreateSandboxPullRequestsRequest;
+            try {
+                body = await readJsonBody<CreateSandboxPullRequestsRequest>(req, MAX_BODY_BYTES);
+            } catch {
+                return sendError(res, 400, 'Invalid JSON body');
+            }
+            try {
+                sendJSON(res, 200, await service.createPullRequests(match![1], body ?? {}));
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'DELETE',
+        pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)$/,
+        handler: async (req, res, match) => {
+            const force = new URL(req.url ?? '/', 'http://localhost').searchParams.get('force') === 'true';
+            try {
+                sendJSON(res, 200, { sandbox: await service.remove(match![1], { force }) });
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+}
+
+/**
+ * Local project chats that run in a remote sandbox (see `remote-project-chats.ts`):
+ *
+ *   GET    /api/repo-groups/:id/remote-chats           links + live remote state
+ *   POST   /api/repo-groups/:id/remote-chats           {content, mode?, provider?, model?, title?} → 202
+ *   DELETE /api/repo-groups/:id/remote-chats/:chatId   forget a link (remote sandbox untouched)
+ */
+export function registerRemoteProjectChatRoutes(routes: Route[], chats: RemoteProjectChats): void {
+    routes.push({
+        method: 'GET',
+        pattern: /^\/api\/repo-groups\/([^/]+)\/remote-chats$/,
+        handler: async (_req, res, match) => {
+            try {
+                sendJSON(res, 200, { chats: await chats.list(decodeURIComponent(match![1])) });
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/repo-groups\/([^/]+)\/remote-chats$/,
+        handler: async (req, res, match) => {
+            let body: StartRemoteProjectChatRequest;
+            try {
+                body = await readJsonBody<StartRemoteProjectChatRequest>(req, MAX_BODY_BYTES);
+            } catch {
+                return sendError(res, 400, 'Invalid JSON body');
+            }
+            try {
+                sendJSON(res, 202, { chat: await chats.start(decodeURIComponent(match![1]), body ?? ({} as StartRemoteProjectChatRequest)) });
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'DELETE',
+        pattern: /^\/api\/repo-groups\/([^/]+)\/remote-chats\/([A-Za-z0-9]+)$/,
+        handler: async (_req, res, match) => {
+            if (!chats.remove(decodeURIComponent(match![1]), match![2])) return sendError(res, 404, 'Remote chat not found');
+            sendJSON(res, 200, { removed: true });
+        },
+    });
+}

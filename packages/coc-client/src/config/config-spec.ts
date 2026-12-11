@@ -393,6 +393,48 @@ export const CONFIG_SPEC = {
             },
         }),
     },
+    /**
+     * Sandboxes: where worktree sets are made, and hosting them for other CoC
+     * servers' projects (Admin > Sandboxes).
+     */
+    sandboxes: {
+        /** Folder for sandboxes and their shared clones. Empty = `<dataDir>/sandboxes`. */
+        location: setting({
+            value: { kind: 'string' }, default: '', runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 10, label: 'Sandbox location',
+                hint: 'Folder where sandboxes and Git worktrees are made, with one shared clone per repo URL under its repos folder. Leave empty to use the sandboxes folder in the CoC data directory (~/.coc/sandboxes). Existing sandboxes stay where they were made.',
+                control: { type: 'text', placeholder: '~/.coc/sandboxes' }, testId: 'input-sandboxes-location',
+            },
+        }),
+        /** Host repo sandboxes for other CoC servers' projects. Disabled by default. */
+        hostEnabled: bool({
+            default: false, runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 20, label: 'Host sandboxes for other servers', badge: 'experimental',
+                hint: 'Lets other CoC servers that can reach this one run project chats here. For each chat this server clones the repo URLs with its own Git credentials (once per URL) and makes a fresh worktree set on a new branch. Any URL its Git can clone is accepted; local paths and file:// are refused.',
+                testId: 'toggle-sandboxes-host-enabled',
+            },
+        }),
+        /** Maximum sandboxes that may exist at once on this server. Default: 10. */
+        maxSandboxes: setting({
+            value: { kind: 'number', integer: true, min: 1 }, default: 10, runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 30, label: 'Maximum sandboxes', dependsOn: 'sandboxes.hostEnabled',
+                hint: 'How many hosted sandboxes may exist at once. New requests are refused until one is discarded.',
+                control: { type: 'number', min: 1 }, testId: 'input-sandboxes-max',
+            },
+        }),
+        /** Remove hosted sandboxes idle this many days. 0 = never. Default: 7. */
+        idleDays: setting({
+            value: { kind: 'number', integer: true, min: 0 }, default: 7, runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 40, label: 'Remove idle sandboxes after (days)', dependsOn: 'sandboxes.hostEnabled',
+                hint: 'Hosted sandboxes with no chat activity for this many days are removed. A sandbox with uncommitted changes, or commits that are in no pull request, is kept. 0 keeps them until discarded.',
+                control: { type: 'number', min: 0 }, testId: 'input-sandboxes-idle-days',
+            },
+        }),
+    },
     /** Language-server process limits. Each live session is a real OS process. */
     languageServers: {
         /** Maximum live language-server processes across all workspaces. Default: 24. */

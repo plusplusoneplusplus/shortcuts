@@ -50,6 +50,7 @@ import {
 import { useAdminFeatureSettings } from './useAdminFeatureSettings';
 import { useAdminChatStyleSettings } from './useAdminChatStyleSettings';
 import { TabFeatureSettingsCard } from './FeatureSettingsCard';
+import { AdminSubtabRow } from './AdminSubtabRow';
 import { TeamsIc3StatusCard } from './TeamsIc3StatusCard';
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 
@@ -63,6 +64,7 @@ const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
     { tab: 'integrations', label: 'Integration features' },
     { tab: 'teams', label: 'Teams features' },
     { tab: 'browser', label: 'Browser features' },
+    { tab: 'sandboxes', label: 'Sandbox settings' },
     { tab: 'voice', label: 'Voice settings' },
 ];
 import { ChatStyleSettingsCard } from './ChatStyleSettingsCard';
@@ -288,7 +290,7 @@ export function AdminPanel() {
     const dreamsTarget: AdminSaveShortcutTarget = { dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, onSave: dreams.handleSaveDreams };
     const saveShortcutTargets: AdminSaveShortcutTarget[] | null = searching
         // Search results span every section, so Ctrl/Cmd+S saves them all.
-        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('voice'), featureTarget('teams'), dreamsTarget]
+        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teams'), dreamsTarget]
         : activeTab === 'settings' && !isToolEmbedded && settingsSubTab !== 'advanced'
             ? settingsSaveTargets[settingsSubTab]
             : activeTab === 'server' && !isToolEmbedded
@@ -300,6 +302,8 @@ export function AdminPanel() {
                     ? [featureTarget('teams')]
                     : activeTab === 'browser' && !isToolEmbedded
                         ? [featureTarget('browser')]
+                        : activeTab === 'sandboxes' && !isToolEmbedded
+                            ? [featureTarget('sandboxes')]
                         : activeTab === 'voice' && !isToolEmbedded
                             ? [featureTarget('voice')]
                         : activeToolItem?.tab === 'dreams-admin'
@@ -448,6 +452,11 @@ export function AdminPanel() {
         'browser',
         'Browser features',
         'AI browser control and in-app page behavior. Saved to this server\'s config, separately from the desktop preferences.',
+    );
+    const renderSandboxSettings = () => renderTabFeatures(
+        'sandboxes',
+        'Sandboxes',
+        'Where sandboxes and Git worktrees are made, and whether other CoC servers can run project chats here.',
     );
     const renderVoiceFeatures = () => renderTabFeatures(
         'voice',
@@ -877,6 +886,9 @@ export function AdminPanel() {
                                         <DesktopBrowserPreferences />
                                         {renderBrowserFeatures()}
                                     </AdminSearchSection>
+                                    <AdminSearchSection label={getAdminTabLabel('sandboxes', isContainerMode())} data-testid="admin-settings-search-section-sandboxes">
+                                        {renderSandboxSettings()}
+                                    </AdminSearchSection>
                                     <AdminSearchSection label={getAdminTabLabel('voice', isContainerMode())} data-testid="admin-settings-search-section-voice">
                                         {renderVoiceFeatures()}
                                     </AdminSearchSection>
@@ -937,7 +949,7 @@ export function AdminPanel() {
                                 <div className="space-y-3" data-testid="settings-cards">
                                     {/* Sub-tab bar — shown for the main settings sections (not advanced) */}
                                     {settingsSubTab !== 'advanced' && (
-                                        <nav className="ar-subtab-row" role="tablist" aria-label="Settings sections">
+                                        <AdminSubtabRow ariaLabel="Settings sections" testId="settings-subtab-row" activeKey={settingsSubTab}>
                                             {SETTINGS_SUBTABS.filter(t => t.id !== 'advanced').map(tab => (
                                                 <button
                                                     key={tab.id}
@@ -952,7 +964,7 @@ export function AdminPanel() {
                                                     {tab.label}
                                                 </button>
                                             ))}
-                                        </nav>
+                                        </AdminSubtabRow>
                                     )}
                                     {configLoading ? (
                                         <section className="ar-card">
@@ -983,6 +995,8 @@ export function AdminPanel() {
                                 </>
                             )}
 
+                            {/* ── Sandboxes ── registry settings on tab 'sandboxes'. */}
+                            {activeTab === 'sandboxes' && !configLoading && !configError && renderSandboxSettings()}
                             {/* ── Voice ── enable toggle + engine, then the
                                 one-click model downloads and picker. */}
                             {activeTab === 'voice' && (

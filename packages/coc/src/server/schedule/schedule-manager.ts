@@ -22,6 +22,7 @@ import { getServerLogger } from '../logging/server-logger';
 import { ScheduleYamlPersistence } from './schedule-yaml-persistence';
 import type { SqliteScheduleRunPersistence } from './sqlite-schedule-run-persistence';
 import { loadRepoSchedulesAsync, getRepoScheduleDir } from './repo-schedule-loader';
+import { repoOnBlockError, toOnBlock } from './repo-schedule-on';
 import type { RepoScheduleOverrideStore } from './repo-schedule-overrides';
 import { parseCron, nextCronTime, slugifyName } from '@plusplusoneplusplus/coc-client';
 import { BackgroundScheduler } from './background-scheduler';
@@ -309,6 +310,8 @@ export class ScheduleManager extends EventEmitter {
             const { status: _status, ...fieldUpdates } = normalizedUpdates;
             if (Object.keys(fieldUpdates).length > 0) {
                 if (fieldUpdates.cron) parseCron(fieldUpdates.cron);
+                const onError = fieldUpdates.events !== undefined ? repoOnBlockError(fieldUpdates.events ?? []) : null;
+                if (onError) throw new Error(onError);
                 applyScheduleUpdates(repoSchedule, fieldUpdates);
                 const rootPath = this.workspacePaths.get(repoId);
                 if (!rootPath) {
@@ -600,10 +603,11 @@ export class ScheduleManager extends EventEmitter {
         const scheduleDir = getRepoScheduleDir(rootPath);
         await fs.promises.mkdir(scheduleDir, { recursive: true });
 
+        const onError = repoOnBlockError(entry.events);
+        if (onError) throw new Error(onError);
         const yamlObj: Record<string, unknown> = {
             name: entry.name,
-            cron: entry.cron,
-            events: entry.events,
+            on: toOnBlock(entry),
             target: entry.target,
             params: entry.params,
             onFailure: entry.onFailure,
@@ -615,7 +619,8 @@ export class ScheduleManager extends EventEmitter {
         if (entry.mode && entry.mode !== 'autopilot') yamlObj.mode = entry.mode;
         if (entry.provider) yamlObj.provider = entry.provider;
 
-        const yamlContent = yaml.dump(yamlObj, { lineWidth: 120 });
+        // js-yaml quotes `on` (a YAML 1.1 boolean); write it bare, as GitHub Actions files do.
+        const yamlContent = yaml.dump(yamlObj, { lineWidth: 120 }).replace(/^'on':/m, 'on:');
         await fs.promises.writeFile(path.join(scheduleDir, `${stem}.yaml`), yamlContent, 'utf-8');
     }
 

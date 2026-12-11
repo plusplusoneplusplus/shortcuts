@@ -605,7 +605,8 @@ describe('Features card UI metadata', () => {
         for (const def of uiDefs) {
             expect(def.ui!.label.length, def.key).toBeGreaterThan(0);
             expect(def.ui!.hint.length, def.key).toBeGreaterThan(0);
-            const prefix = def.ui!.control?.type === 'textarea' ? 'textarea-' : def.ui!.control ? 'select-' : 'toggle-';
+            const control = def.ui!.control?.type;
+            const prefix = control === 'textarea' ? 'textarea-' : control === 'text' || control === 'number' ? 'input-' : control ? 'select-' : 'toggle-';
             expect(def.ui!.testId.startsWith(prefix), `${def.key} testId should start with '${prefix}'`).toBe(true);
         }
     });
@@ -1134,6 +1135,10 @@ describe('feature toggle settings-tab placement', () => {
         'features.toolScriptingMcp': 'features',
         'features.queryPullRequestTool': 'features',
         'features.sensitiveInput': 'browser',
+        'sandboxes.location': 'sandboxes',
+        'sandboxes.hostEnabled': 'sandboxes',
+        'sandboxes.maxSandboxes': 'sandboxes',
+        'sandboxes.idleDays': 'sandboxes',
         // Voice — its own Admin page
         'voice.enabled': 'voice',
         'voice.engine': 'voice',

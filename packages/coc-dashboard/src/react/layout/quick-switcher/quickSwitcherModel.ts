@@ -6,6 +6,7 @@
  */
 
 import { repoHashBase } from '../routePath';
+import { resolveLastUsed, type QuickSwitcherRecentEntry } from './quickSwitcherRecents';
 
 export type QuickSwitcherItemKind = 'workspace' | 'chat' | 'page';
 
@@ -14,12 +15,22 @@ export interface QuickSwitcherItem {
     key: string;
     kind: QuickSwitcherItemKind;
     label: string;
-    /** Secondary text: server, workspace name, or a page hint. */
+    /** Overrides the kind column, e.g. `Project` for a repo group. */
+    kindLabel?: string;
+    /** Secondary line, e.g. `shortcuts · MBP` for a chat. Also searched. */
     detail?: string;
     /** Location hash the item navigates to. */
     hash: string;
     /** Recency for chats (epoch ms); used to break ties and order the empty query. */
     recency?: number;
+    /** When the user last opened this item (epoch ms), from the recents list. */
+    lastUsed?: number;
+}
+
+export interface QuickSwitcherResult {
+    item: QuickSwitcherItem;
+    /** Section header the row sits under; set for the empty query only. */
+    section?: string;
 }
 
 export interface QuickSwitcherWorkspaceInput {
@@ -29,6 +40,12 @@ export interface QuickSwitcherWorkspaceInput {
     serverLabel: string;
     serverKind: string;
     online: boolean;
+    type?: 'repo' | 'group';
+}
+
+export interface QuickSwitcherBuildOptions {
+    /** Name of the machine this dashboard's server runs on; defaults to `This machine`. */
+    localMachine?: string;
 }
 
 export interface QuickSwitcherChatInput {
@@ -55,6 +72,13 @@ export const QUICK_SWITCHER_PAGES: readonly { id: string; label: string; detail:
 
 /** Max items shown for one query. */
 export const QUICK_SWITCHER_LIMIT = 50;
+/** Max rows in the empty query's Recent section. */
+export const QUICK_SWITCHER_RECENT_LIMIT = 8;
+/** Largest score bonus for a just-used item while typing; it fades by half every day. */
+export const QUICK_SWITCHER_RECENT_BOOST = 150;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const joinDetail = (...parts: (string | undefined | false)[]) => parts.filter(Boolean).join(' · ');
 
 function toMs(value: string | number | undefined): number | undefined {
     if (value === undefined || value === null || value === '') return undefined;
@@ -70,7 +94,9 @@ export function chatHash(workspaceId: string, processId: string): string {
 export function buildQuickSwitcherItems(
     workspaces: readonly QuickSwitcherWorkspaceInput[],
     chats: readonly QuickSwitcherChatInput[],
+    options: QuickSwitcherBuildOptions = {},
 ): QuickSwitcherItem[] {
+    const localMachine = options.localMachine?.trim() || 'This machine';
     const items: QuickSwitcherItem[] = [];
     const seen = new Set<string>();
     const add = (item: QuickSwitcherItem) => {
@@ -82,8 +108,15 @@ export function buildQuickSwitcherItems(
     for (const ws of workspaces) {
         if (!ws.selectionId) continue;
         if (ws.serverKind === 'local') localNames.set(ws.workspaceId, ws.label);
-        const detail = ws.serverKind === 'local' ? 'Workspace' : `Workspace on ${ws.serverLabel}${ws.online ? '' : ' (offline)'}`;
-        add({ key: `workspace:${ws.selectionId}`, kind: 'workspace', label: ws.label || ws.workspaceId, detail, hash: repoHashBase(ws.selectionId) });
+        const machine = ws.serverKind === 'local' ? localMachine : (ws.serverLabel || 'Remote server');
+        add({
+            key: `workspace:${ws.selectionId}`,
+            kind: 'workspace',
+            ...(ws.type === 'group' ? { kindLabel: 'Project' } : {}),
+            label: ws.label || ws.workspaceId,
+            detail: joinDetail(machine, ws.serverKind !== 'local' && 'remote', !ws.online && 'offline'),
+            hash: repoHashBase(ws.selectionId),
+        });
     }
     for (const chat of chats) {
         if (!chat || !chat.id || !chat.workspaceId || chat.archived || chat.parentProcessId) continue;
@@ -92,7 +125,7 @@ export function buildQuickSwitcherItems(
             key: `chat:${chat.id}`,
             kind: 'chat',
             label,
-            detail: localNames.get(chat.workspaceId) ?? 'Chat',
+            detail: joinDetail(localNames.get(chat.workspaceId), localMachine),
             hash: chatHash(chat.workspaceId, chat.id),
             recency: toMs(chat.activityAt) ?? toMs(chat.lastEventAt),
         });
@@ -101,6 +134,22 @@ export function buildQuickSwitcherItems(
         add({ key: `page:${page.id}`, kind: 'page', label: page.label, detail: page.detail, hash: '#' + page.id });
     }
     return items;
+}
+
+/** Copy `items` with `lastUsed` set from the recents list. */
+export function applyQuickSwitcherRecents(items: readonly QuickSwitcherItem[], entries: readonly QuickSwitcherRecentEntry[]): QuickSwitcherItem[] {
+    const lastUsed = resolveLastUsed(items.map(i => i.hash), entries);
+    return items.map(item => {
+        const at = lastUsed.get(item.hash);
+        return at === undefined ? item : { ...item, lastUsed: at };
+    });
+}
+
+/** Typing bonus for a recently used item: full at use, halving every day. */
+export function recentBoost(lastUsed: number | undefined, now: number): number {
+    if (lastUsed === undefined) return 0;
+    const age = Math.max(0, now - lastUsed);
+    return QUICK_SWITCHER_RECENT_BOOST * Math.pow(0.5, age / DAY_MS);
 }
 
 /**
@@ -132,19 +181,36 @@ export function scoreMatch(query: string, text: string): number | null {
 }
 
 const KIND_ORDER: Record<QuickSwitcherItemKind, number> = { workspace: 0, chat: 1, page: 2 };
+const KIND_SECTION: Record<QuickSwitcherItemKind, string> = { workspace: 'Workspaces', chat: 'Chats', page: 'Pages' };
 
 /**
- * Filter and rank items for a query. Empty query: workspaces, then the most
- * recent chats, then pages.
+ * Filter and rank items for a query.
+ *
+ * Empty query: a Recent section (the last used items, newest first), then
+ * workspaces, chats by server recency, and pages, each without the items
+ * already under Recent. Typing: match quality first, plus a small fading
+ * bonus for recently used items so they win near ties.
  */
-export function rankQuickSwitcherItems(items: readonly QuickSwitcherItem[], query: string, limit = QUICK_SWITCHER_LIMIT): QuickSwitcherItem[] {
+export function rankQuickSwitcherItems(
+    items: readonly QuickSwitcherItem[],
+    query: string,
+    limit = QUICK_SWITCHER_LIMIT,
+    now = Date.now(),
+): QuickSwitcherResult[] {
     const q = query.trim();
     if (!q) {
-        return [...items]
+        const recent = items.filter(i => i.lastUsed !== undefined)
+            .sort((a, b) => b.lastUsed! - a.lastUsed! || a.label.localeCompare(b.label))
+            .slice(0, QUICK_SWITCHER_RECENT_LIMIT);
+        const recentKeys = new Set(recent.map(i => i.key));
+        const rest = items.filter(i => !recentKeys.has(i.key))
             .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
                 || (b.recency ?? 0) - (a.recency ?? 0)
-                || a.label.localeCompare(b.label))
-            .slice(0, limit);
+                || a.label.localeCompare(b.label));
+        return [
+            ...recent.map(item => ({ item, section: 'Recent' })),
+            ...rest.map(item => ({ item, section: KIND_SECTION[item.kind] })),
+        ].slice(0, limit);
     }
     const scored: { item: QuickSwitcherItem; score: number }[] = [];
     for (const item of items) {
@@ -152,13 +218,13 @@ export function rankQuickSwitcherItems(items: readonly QuickSwitcherItem[], quer
         const detail = item.detail ? scoreMatch(q, item.detail) : null;
         const best = Math.max(main ?? -1, detail === null ? -1 : detail / 2);
         if (best < 0) continue;
-        scored.push({ item, score: best });
+        scored.push({ item, score: best + recentBoost(item.lastUsed, now) });
     }
     scored.sort((a, b) => b.score - a.score
         || KIND_ORDER[a.item.kind] - KIND_ORDER[b.item.kind]
         || (b.item.recency ?? 0) - (a.item.recency ?? 0)
         || a.item.label.localeCompare(b.item.label));
-    return scored.slice(0, limit).map(s => s.item);
+    return scored.slice(0, limit).map(s => ({ item: s.item }));
 }
 
 /** True when a keydown target is somewhere the user types (Ctrl+K belongs to the editor there). */
