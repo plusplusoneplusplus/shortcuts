@@ -22,18 +22,18 @@ function decide(event, files = [], lines = [], env = {}) {
 
 test("main covers every platform and suite", () => {
     for (const event of ["push", "schedule", "workflow_dispatch"]) {
-        assert.deepEqual(decide(event), { exclude: "[]", coc_test_exclude: "[]", docs_only: "false", deps_changed: "true", full: "true", rust_changed: "true", skippable: "[]" });
+        assert.deepEqual(decide(event), { exclude: "[]", coc_test_exclude: "[]", docs_only: "false", deps_changed: "true", full: "true", rust_changed: "true", monaco_kit: "all", skippable: "[]" });
     }
 });
 
 test("a pull request outside the native and desktop packages skips macOS", () => {
     assert.deepEqual(decide("pull_request", ["packages/coc/src/server.ts", "packages/forge/src/index.ts"]),
-        { exclude: MACOS, coc_test_exclude: MACOS_WINDOWS, docs_only: "false", deps_changed: "false", full: "true", rust_changed: "false", skippable: '["dependency-security","native-rust-checks"]' });
+        { exclude: MACOS, coc_test_exclude: MACOS_WINDOWS, docs_only: "false", deps_changed: "false", full: "true", rust_changed: "false", monaco_kit: "none", skippable: '["dependency-security","native-rust-checks"]' });
 });
 
 test("native, desktop and workflow changes run macOS, but leave the coc-test shards to main", () => {
     for (const file of ["packages/coc-native/rust/core/src/lib.rs", "packages/coc-desktop/src/main.ts", "packages/devtunnel/src/host.ts", ".github/workflows/ci.yml"]) {
-        const { deps_changed: _deps, full: _full, rust_changed: _rust, skippable: _skip, ...platforms } = decide("pull_request", ["packages/coc/src/a.ts", file]);
+        const { deps_changed: _deps, full: _full, rust_changed: _rust, monaco_kit: _monaco, skippable: _skip, ...platforms } = decide("pull_request", ["packages/coc/src/a.ts", file]);
         assert.deepEqual(platforms, { exclude: "[]", coc_test_exclude: file === ".github/workflows/ci.yml" || file.startsWith("packages/coc-") ? MACOS : MACOS_WINDOWS, docs_only: "false" }, file);
     }
 });
@@ -96,4 +96,18 @@ test("a pull request runs the Rust suites only when it changes the Rust sources"
         assert.equal(out.rust_changed, "false", files.join());
         assert.ok(JSON.parse(out.skippable).includes("native-rust-checks"), files.join());
     }
+});
+
+test("a pull request runs monaco-kit only when it or the dependencies change, off Linux only when Windows-sensitive", () => {
+    for (const files of [["packages/coc/src/a.ts"], ["packages/coc-dashboard/src/react/shared/file-viewer/MonacoFileEditor.tsx"], ["packages/monaco-kit/AGENTS.md"]]) {
+        assert.equal(decide("pull_request", files, ["+const p = path.join(a, b);"]).monaco_kit, "none", files.join());
+    }
+    for (const file of ["packages/monaco-kit/src/CodeEditor.tsx", "packages/monaco-kit/test/leanLanguage.test.ts", "packages/monaco-kit/vitest.config.ts"]) {
+        assert.equal(decide("pull_request", [file], ["+const total = a + b;"]).monaco_kit, "linux", file);
+        assert.equal(decide("pull_request", [file], ["+if (process.platform === 'win32') {"]).monaco_kit, "all", file);
+    }
+    for (const file of ["package-lock.json", "packages/monaco-kit/package.json", ".github/workflows/ci.yml"]) {
+        assert.equal(decide("pull_request", ["packages/coc/src/a.ts", file]).monaco_kit, "all", file);
+    }
+    assert.equal(decide("pull_request", ["scripts/ci/changes.sh"], ["+x=1"]).monaco_kit, "linux");
 });

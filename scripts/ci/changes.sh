@@ -23,7 +23,11 @@
 #   - skips every build and test suite when it changes only Markdown or docs/;
 #   - audits dependencies only when it changes a dependency manifest or lockfile;
 #   - runs the Rust lint and crate suites only when it changes the Rust
-#     sources, their script or this workflow.
+#     sources, their script or this workflow;
+#   - runs monaco-kit's typecheck and suite only when it changes monaco-kit,
+#     a dependency manifest, this script or this workflow (nothing in CoC is
+#     imported by monaco-kit), and off Linux only when the change is also
+#     Windows-sensitive as above. monaco_kit is all, linux or none.
 #
 # skippable lists the jobs a pull request may leave out on those grounds.
 set -euo pipefail
@@ -36,6 +40,7 @@ docs_only=false
 deps_changed=true
 full=true
 rust_changed=true
+monaco_kit=all
 if [ "${1:-}" = pull_request ]; then
     files="$(cat)"
     coc_test_macos=false
@@ -58,6 +63,11 @@ if [ "${1:-}" = pull_request ]; then
     if ! grep -qE '^(packages/coc-native/rust/|scripts/ci/native-rust-checks\.sh$|\.github/workflows/ci\.yml$)' <<<"$code"; then
         rust_changed=false
     fi
+    if ! grep -qE '^(packages/monaco-kit/|scripts/ci/changes\.sh$|\.github/workflows/ci\.yml$)|(^|/)(package\.json|package-lock\.json)$' <<<"$code"; then
+        monaco_kit=none
+    elif [ "$coc_test_windows" = false ]; then
+        monaco_kit=linux
+    fi
 fi
 
 if [ "${1:-}" = pull_request ] && [ "${DRAFT:-false}" = true ]; then
@@ -78,6 +88,7 @@ echo "docs_only=$docs_only"
 echo "deps_changed=$deps_changed"
 echo "full=$full"
 echo "rust_changed=$rust_changed"
+echo "monaco_kit=$monaco_kit"
 skippable=()
 [ "$deps_changed" = true ] || skippable+=('"dependency-security"')
 [ "$rust_changed" = true ] || skippable+=('"native-rust-checks"')
