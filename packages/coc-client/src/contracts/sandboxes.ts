@@ -92,3 +92,62 @@ export interface SandboxListResponse {
 export interface SandboxResponse {
     sandbox: SandboxInfo;
 }
+
+// ── Local side: a project whose chats run on a remote ─────────────────────────
+
+/** Where a local project's new chats run (`group.json` `runOn`). Absent = this server. */
+export interface ProjectRunOn {
+    /** Remote server registry id on this server. */
+    serverId: string;
+}
+
+/**
+ * State of a project chat started on a remote:
+ * - `preparing`: the remote is making the sandbox; the first message waits here.
+ * - `started`: the chat was queued on the remote (`processId` set).
+ * - `failed`: the sandbox or the chat could not be started (`error`).
+ * - `uncertain`: the remote did not confirm the chat; check it before retrying.
+ */
+export type RemoteProjectChatState = 'preparing' | 'started' | 'failed' | 'uncertain';
+
+/** A local project's link to a chat it started in a remote sandbox. */
+export interface RemoteProjectChat {
+    id: string;
+    projectId: string;
+    serverId: string;
+    /** Remote server's display name when listed. */
+    serverLabel?: string;
+    sandboxId: string;
+    /** Remote workspace (`sandbox-<id>`) the chat runs in. */
+    workspaceId: string;
+    title: string;
+    state: RemoteProjectChatState;
+    /** Remote process id once started. */
+    processId?: string;
+    error?: string;
+    createdAt: string;
+    updatedAt: string;
+    /** Live fields from the remote when it answered the last listing. */
+    online?: boolean;
+    /** Remote server's URL as this server reaches it; set while online. */
+    baseUrl?: string;
+    branch?: string;
+    sandboxStatus?: SandboxStatus;
+    chatStatus?: string;
+}
+
+export interface StartRemoteProjectChatRequest {
+    content: string;
+    mode?: 'ask' | 'autopilot';
+    provider?: string;
+    model?: string;
+    title?: string;
+}
+
+export interface RemoteProjectChatsResponse {
+    chats: RemoteProjectChat[];
+}
+
+export interface RemoteProjectChatResponse {
+    chat: RemoteProjectChat;
+}

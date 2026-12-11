@@ -1,0 +1,170 @@
+/**
+ * Tests for running a local project's chats in remote sandboxes: the
+ * "Run chats on" picker, the remote composer, the landing rows, the remote
+ * chat pane, and the remote-chat route.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+
+const serversList = vi.fn();
+const request = vi.fn();
+vi.mock('../../../../src/react/api/cocClient', () => ({
+    getSpaCocClient: () => ({ servers: { list: serversList }, request }),
+    getCocClientFor: () => ({ request }),
+    getSpaCocClientErrorMessage: (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback),
+}));
+vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
+    ChatDetail: (props: { taskId: string; workspaceId: string; sourceBaseUrl?: string; sourceSelectionId?: string }) => (
+        <div data-testid="chat-detail" data-task={props.taskId} data-ws={props.workspaceId} data-base={props.sourceBaseUrl} data-sel={props.sourceSelectionId} />
+    ),
+}));
+
+import {
+    RemoteChatPane,
+    RemoteChatRows,
+    RemoteComposer,
+    RunOnPicker,
+    remoteChatLabel,
+    remoteChatNote,
+} from '../../../../src/react/features/projects-shell/RemoteProjectChats';
+import { buildProjectSections, parseShellRoute, remoteChatHash } from '../../../../src/react/features/projects-shell/projectsModel';
+
+const project = buildProjectSections([{ id: 'group-a', name: 'A', virtual: true }])[0].projects[0];
+
+function chat(over: Partial<RemoteProjectChat> = {}): RemoteProjectChat {
+    return {
+        id: 'rc1', projectId: 'group-a', serverId: 'srv', serverLabel: 'Build box', sandboxId: 'sb1',
+        workspaceId: 'sandbox-sb1', title: 'Fix login', state: 'started', processId: 'queue_1',
+        createdAt: '2026-12-11T00:00:00Z', updatedAt: '2026-12-11T00:00:00Z', online: true,
+        baseUrl: 'http://remote:4000', branch: 'coc/fix-login-sb1', sandboxStatus: 'ready', chatStatus: 'running',
+        ...over,
+    };
+}
+
+describe('remote chat routes', () => {
+    it('round-trips the remote chat hash', () => {
+        expect(parseShellRoute(remoteChatHash('group-a', 'rc1'))).toEqual({ kind: 'remote-chat', selectionId: 'group-a', linkId: 'rc1' });
+    });
+});
+
+describe('remoteChatNote / remoteChatLabel', () => {
+    it('explains each state', () => {
+        expect(remoteChatNote(chat({ state: 'preparing' }))).toBe('Making the sandbox on Build box…');
+        expect(remoteChatNote(chat({ state: 'failed', error: 'clone failed' }))).toBe('Could not start: clone failed');
+        expect(remoteChatNote(chat({ state: 'uncertain' }))).toMatch(/did not confirm/);
+        expect(remoteChatNote(chat({ online: false }))).toBe('Build box is offline.');
+        expect(remoteChatNote(chat({ sandboxStatus: 'removed' }))).toBe('The sandbox was removed.');
+        expect(remoteChatNote(chat())).toBeNull();
+        expect(remoteChatLabel(chat({ state: 'preparing' }))).toBe('preparing');
+        expect(remoteChatLabel(chat({ online: false }))).toBe('offline');
+        expect(remoteChatLabel(chat())).toBe('running');
+    });
+});
+
+describe('RunOnPicker', () => {
+    beforeEach(() => { serversList.mockReset(); request.mockReset(); });
+
+    it('lists this computer and remote servers, and saves the choice', async () => {
+        serversList.mockResolvedValue([{ id: 'srv', label: 'Build box', status: 'online' }, { id: 'old', label: 'Old', status: 'offline' }]);
+        request.mockResolvedValue({ id: 'group-a', name: 'A', members: [] });
+        const onChanged = vi.fn();
+        render(<RunOnPicker project={project} runOn={undefined} onChanged={onChanged} />);
+        const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
+        await waitFor(() => expect(select.disabled).toBe(false));
+        expect([...select.options].map(o => o.textContent)).toEqual(['This computer', 'Build box', 'Old (offline)']);
+        fireEvent.change(select, { target: { value: 'srv' } });
+        await waitFor(() => expect(onChanged).toHaveBeenCalled());
+        expect(request).toHaveBeenCalledWith('/repo-groups/group-a', { method: 'PATCH', body: { runOn: { serverId: 'srv' } } });
+    });
+
+    it('clears the choice and keeps an unknown server visible', async () => {
+        serversList.mockResolvedValue([]);
+        request.mockResolvedValue({});
+        render(<RunOnPicker project={project} runOn={{ serverId: 'gone' }} onChanged={() => {}} />);
+        const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
+        await waitFor(() => expect(select.disabled).toBe(false));
+        expect(select.value).toBe('gone');
+        expect([...select.options].map(o => o.textContent)).toContain('gone (not connected)');
+        fireEvent.change(select, { target: { value: '' } });
+        await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a', { method: 'PATCH', body: { runOn: null } }));
+    });
+});
+
+describe('RemoteComposer', () => {
+    beforeEach(() => { request.mockReset(); window.location.hash = ''; });
+
+    it('starts a remote chat and opens it', async () => {
+        request.mockResolvedValue({ chat: chat({ state: 'preparing', id: 'rc9' }) });
+        render(<RemoteComposer project={project} serverLabel="Build box" />);
+        expect(screen.getByText('Runs on Build box, in a new sandbox')).toBeInTheDocument();
+        fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: '  fix it  ' } });
+        fireEvent.change(screen.getByTestId('projects-remote-mode'), { target: { value: 'ask' } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-a/remote-chats/rc9'));
+        expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats', { method: 'POST', body: { content: 'fix it', mode: 'ask' } });
+    });
+
+    it('shows the server error', async () => {
+        request.mockRejectedValue(new Error('These repos have no URL: notes'));
+        render(<RemoteComposer project={project} serverLabel="Build box" />);
+        fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: 'go' } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        expect(await screen.findByRole('alert')).toHaveTextContent('These repos have no URL: notes');
+    });
+});
+
+describe('RemoteChatRows', () => {
+    it('links each chat with its server badge', () => {
+        render(<RemoteChatRows project={project} chats={[chat(), chat({ id: 'rc2', title: 'Other', state: 'preparing' })]} />);
+        const rows = screen.getAllByTestId('projects-remote-chat');
+        expect(rows).toHaveLength(2);
+        expect(rows[0]).toHaveAttribute('href', '#repos/group-a/remote-chats/rc1');
+        expect(rows[0]).toHaveTextContent('on Build box');
+        expect(rows[1]).toHaveTextContent('preparing');
+    });
+
+    it('renders nothing with no chats', () => {
+        const { container } = render(<RemoteChatRows project={project} chats={[]} />);
+        expect(container).toBeEmptyDOMElement();
+    });
+});
+
+describe('RemoteChatPane', () => {
+    beforeEach(() => { request.mockReset(); window.location.hash = ''; });
+
+    it('shows a started chat from the remote server', async () => {
+        request.mockResolvedValue({ chats: [chat()] });
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        const detail = await screen.findByTestId('chat-detail');
+        expect(detail).toHaveAttribute('data-task', 'queue_1');
+        expect(detail).toHaveAttribute('data-ws', 'sandbox-sb1');
+        expect(detail).toHaveAttribute('data-base', 'http://remote:4000');
+        expect(detail).toHaveAttribute('data-sel', 'remote:srv:sandbox-sb1');
+        expect(screen.getByText('coc/fix-login-sb1')).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats');
+    });
+
+    it('shows progress while the sandbox is prepared', async () => {
+        request.mockResolvedValue({ chats: [chat({ state: 'preparing', processId: undefined })] });
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        expect(await screen.findByTestId('projects-remote-note')).toHaveTextContent('Making the sandbox on Build box…');
+        expect(screen.queryByTestId('chat-detail')).toBeNull();
+    });
+
+    it('lets a failed chat be removed from the project', async () => {
+        request.mockImplementation((_path: string, opts?: { method?: string }) =>
+            Promise.resolve(opts?.method === 'DELETE' ? undefined : { chats: [chat({ state: 'failed', error: 'no access' })] }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        fireEvent.click(await screen.findByTestId('projects-remote-forget'));
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-a/chats'));
+        expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats/rc1', { method: 'DELETE' });
+    });
+
+    it('says when the link is gone', async () => {
+        request.mockResolvedValue({ chats: [] });
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        expect(await screen.findByText('This remote chat is not linked to the project any more.')).toBeInTheDocument();
+    });
+});

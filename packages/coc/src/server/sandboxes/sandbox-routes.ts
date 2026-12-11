@@ -12,7 +12,8 @@
  * `workspaceId` once its status is `ready`.
  */
 
-import type { CreateSandboxRequest } from '@plusplusoneplusplus/coc-client';
+import type { CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChats } from './remote-project-chats';
 import { readJsonBody } from '../shared/router';
 import { sendJSON, sendError } from '../core/api-handler';
 import type { Route } from '../types';
@@ -89,6 +90,54 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
             } catch (error) {
                 fail(res, error);
             }
+        },
+    });
+}
+
+/**
+ * Local project chats that run in a remote sandbox (see `remote-project-chats.ts`):
+ *
+ *   GET    /api/repo-groups/:id/remote-chats           links + live remote state
+ *   POST   /api/repo-groups/:id/remote-chats           {content, mode?, provider?, model?, title?} → 202
+ *   DELETE /api/repo-groups/:id/remote-chats/:chatId   forget a link (remote sandbox untouched)
+ */
+export function registerRemoteProjectChatRoutes(routes: Route[], chats: RemoteProjectChats): void {
+    routes.push({
+        method: 'GET',
+        pattern: /^\/api\/repo-groups\/([^/]+)\/remote-chats$/,
+        handler: async (_req, res, match) => {
+            try {
+                sendJSON(res, 200, { chats: await chats.list(decodeURIComponent(match![1])) });
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/repo-groups\/([^/]+)\/remote-chats$/,
+        handler: async (req, res, match) => {
+            let body: StartRemoteProjectChatRequest;
+            try {
+                body = await readJsonBody<StartRemoteProjectChatRequest>(req, MAX_BODY_BYTES);
+            } catch {
+                return sendError(res, 400, 'Invalid JSON body');
+            }
+            try {
+                sendJSON(res, 202, { chat: await chats.start(decodeURIComponent(match![1]), body ?? ({} as StartRemoteProjectChatRequest)) });
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'DELETE',
+        pattern: /^\/api\/repo-groups\/([^/]+)\/remote-chats\/([A-Za-z0-9]+)$/,
+        handler: async (_req, res, match) => {
+            if (!chats.remove(decodeURIComponent(match![1]), match![2])) return sendError(res, 404, 'Remote chat not found');
+            sendJSON(res, 200, { removed: true });
         },
     });
 }

@@ -1,0 +1,276 @@
+/**
+ * Local side of repo sandboxes: a project (repo group) whose `runOn` names a
+ * remote CoC server starts each new chat in a fresh sandbox on that server.
+ *
+ * Starting a chat:
+ *   1. collect the members' repo URLs (`WorkspaceInfo.remoteUrl`) and read-only flags,
+ *   2. `POST <remote>/api/sandboxes` with `origin = {server: <this server's identity>, project}`,
+ *   3. record a link here (`documents` collection `remote-project-chats`, keyed by project),
+ *   4. once the remote reports the sandbox `ready`, queue the first message there through
+ *      the workspace directory's guarded `startRemoteChat` (identity checks, no blind retry).
+ *
+ * Step 4 runs from one background job (`remote-project-chats:advance`) that
+ * polls every preparing link, so it survives restarts. The first message stays
+ * in the link only until it is queued. Listing merges the links with the
+ * remote's live `GET /api/sandboxes?origin=` answer; an unreachable remote
+ * leaves the links as last known, flagged offline.
+ */
+
+import { randomBytes } from 'crypto';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type {
+    RemoteProjectChat,
+    SandboxInfo,
+    StartRemoteProjectChatRequest,
+} from '@plusplusoneplusplus/coc-client';
+import { DocumentCollection } from '../storage/document-collection';
+import type { BackgroundScheduler } from '../schedule/background-scheduler';
+import { readRepoGroup } from '../workspaces/repo-group-workspace';
+import { RemoteChatAdmissionError, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
+import { buildChatTaskSpec } from '../llm-tools/send-to-conversation-tool';
+import type { ChatProvider } from '../tasks/task-types';
+import { SandboxError } from './sandbox-service';
+
+const COLLECTION = 'remote-project-chats';
+const ADVANCE_JOB_ID = 'remote-project-chats:advance';
+const ADVANCE_EVERY_MS = 3_000;
+const REQUEST_TIMEOUT_MS = 10_000;
+/** A sandbox still preparing after this long is marked failed. */
+const PREPARE_DEADLINE_MS = 60 * 60 * 1000;
+
+interface PendingStart {
+    content: string;
+    mode: 'ask' | 'autopilot';
+    provider?: string;
+    model?: string;
+}
+
+/** Stored link: the public shape plus the first message while it waits. */
+interface StoredLink extends RemoteProjectChat {
+    pending?: PendingStart;
+}
+
+export interface RemoteProjectChatsOptions {
+    dataDir: string;
+    store: ProcessStore;
+    remoteServers: RemoteServerSource;
+    directory: Pick<WorkspaceDirectory, 'startRemoteChat'>;
+    /** This server's durable identity, sent as the sandbox origin. */
+    serverIdentity: string;
+    scheduler?: BackgroundScheduler;
+    fetchImpl?: typeof fetch;
+    now?: () => Date;
+}
+
+export class RemoteProjectChats {
+    private readonly links: DocumentCollection<StoredLink>;
+    private readonly fetchImpl: typeof fetch;
+    private readonly now: () => Date;
+    private advancing?: Promise<void>;
+
+    constructor(private readonly options: RemoteProjectChatsOptions) {
+        this.links = new DocumentCollection<StoredLink>(options.store.getDatabase(), COLLECTION);
+        this.fetchImpl = options.fetchImpl ?? fetch;
+        this.now = options.now ?? (() => new Date());
+        options.scheduler?.register({
+            id: ADVANCE_JOB_ID,
+            when: { every: ADVANCE_EVERY_MS },
+            enabled: () => this.hasPending(),
+            run: () => this.advance(),
+        });
+    }
+
+    /** Create the remote sandbox and record the chat; the first message is queued once it is ready. */
+    async start(projectId: string, request: StartRemoteProjectChatRequest): Promise<RemoteProjectChat> {
+        const content = typeof request?.content === 'string' ? request.content.trim() : '';
+        if (!content) throw new SandboxError(400, 'content is required');
+        const mode = request.mode === 'ask' ? 'ask' : 'autopilot';
+
+        const group = readRepoGroup(this.options.dataDir, projectId);
+        if (!group) throw new SandboxError(404, 'Project not found');
+        if (!group.runOn) throw new SandboxError(400, 'This project runs its chats on this computer');
+        const server = this.server(group.runOn.serverId);
+        if (!server) throw new SandboxError(409, 'The remote server this project runs on is not registered any more');
+        if (!server.effectiveUrl) throw new SandboxError(409, `${server.label} is offline`);
+
+        const workspaces = new Map((await this.options.store.getWorkspaces()).map(ws => [ws.id, ws]));
+        const repos: { url: string; readOnly?: boolean }[] = [];
+        const missing: string[] = [];
+        for (const memberId of group.members) {
+            const ws = workspaces.get(memberId);
+            const url = ws?.remoteUrl?.trim();
+            if (!url) {
+                missing.push(ws?.name ?? memberId);
+                continue;
+            }
+            repos.push({ url, ...(group.readOnlyMembers?.includes(memberId) ? { readOnly: true } : {}) });
+        }
+        if (missing.length > 0) throw new SandboxError(400, `These repos have no remote URL, so they can't run on ${server.label}: ${missing.join(', ')}`);
+        if (repos.length === 0) throw new SandboxError(400, 'Add a repo to the project first');
+
+        const title = (request.title?.trim() || content.split('\n')[0]).slice(0, 80);
+        let sandbox: SandboxInfo;
+        try {
+            const body = await this.request(server.effectiveUrl, '/api/sandboxes', {
+                method: 'POST',
+                body: { repos, title, origin: { server: this.options.serverIdentity, project: projectId } },
+            });
+            sandbox = body?.sandbox;
+        } catch (error) {
+            throw new SandboxError(502, `${server.label} did not create a sandbox: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        if (!sandbox?.id || !sandbox.workspaceId) throw new SandboxError(502, `${server.label} returned no sandbox`);
+
+        const stamp = this.now().toISOString();
+        const link: StoredLink = {
+            id: `rc${randomBytes(6).toString('hex')}`,
+            projectId,
+            serverId: server.id,
+            sandboxId: sandbox.id,
+            workspaceId: sandbox.workspaceId,
+            title,
+            state: 'preparing',
+            branch: sandbox.branch,
+            sandboxStatus: sandbox.status,
+            createdAt: stamp,
+            updatedAt: stamp,
+            pending: { content, mode, ...(request.provider ? { provider: request.provider } : {}), ...(request.model ? { model: request.model } : {}) },
+        };
+        this.links.put(projectId, link.id, link);
+        void this.advance();
+        return publicLink(link, server.label);
+    }
+
+    /** The project's remote chats, newest first, refreshed from each reachable remote. */
+    async list(projectId: string): Promise<RemoteProjectChat[]> {
+        const links = this.links.list(projectId);
+        const byServer = new Map<string, StoredLink[]>();
+        for (const link of links) byServer.set(link.serverId, [...(byServer.get(link.serverId) ?? []), link]);
+
+        const out: RemoteProjectChat[] = [];
+        for (const [serverId, serverLinks] of byServer) {
+            const server = this.server(serverId);
+            let live: Map<string, SandboxInfo> | undefined;
+            if (server?.effectiveUrl) {
+                try {
+                    const origin = encodeURIComponent(`${this.options.serverIdentity}:${projectId}`);
+                    const body = await this.request(server.effectiveUrl, `/api/sandboxes?origin=${origin}`);
+                    live = new Map((body?.sandboxes as SandboxInfo[] ?? []).map(sb => [sb.id, sb]));
+                } catch {
+                    live = undefined;
+                }
+            }
+            for (const link of serverLinks) {
+                const sandbox = live?.get(link.sandboxId);
+                const chat = sandbox?.chats?.find(c => c.processId === link.processId);
+                out.push({
+                    ...publicLink(link, server?.label),
+                    online: live !== undefined,
+                    ...(live && server?.effectiveUrl ? { baseUrl: server.effectiveUrl } : {}),
+                    ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch } : live ? { sandboxStatus: 'removed' as const } : {}),
+                    ...(chat ? { chatStatus: chat.status, ...(chat.title ? { title: chat.title } : {}) } : {}),
+                });
+            }
+        }
+        return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    }
+
+    /** Forget a link (the remote sandbox is left alone). */
+    remove(projectId: string, id: string): boolean {
+        return this.links.delete(projectId, id);
+    }
+
+    /** Move every preparing link forward once. Safe to call concurrently. */
+    advance(): Promise<void> {
+        this.advancing ??= this.advanceOnce().finally(() => { this.advancing = undefined; });
+        return this.advancing;
+    }
+
+    private hasPending(): boolean {
+        return this.links.listWorkspaceIds().some(projectId => this.links.list(projectId).some(link => link.state === 'preparing'));
+    }
+
+    private async advanceOnce(): Promise<void> {
+        for (const projectId of this.links.listWorkspaceIds()) {
+            for (const link of this.links.list(projectId)) {
+                if (link.state !== 'preparing') continue;
+                await this.advanceLink(link).catch(() => undefined);
+            }
+        }
+    }
+
+    private async advanceLink(link: StoredLink): Promise<void> {
+        const server = this.server(link.serverId);
+        const expired = this.now().getTime() - Date.parse(link.createdAt) > PREPARE_DEADLINE_MS;
+        if (!server) return this.finish(link, { state: 'failed', error: 'The remote server is not registered any more' });
+        if (!server.effectiveUrl) {
+            if (expired) await this.finish(link, { state: 'failed', error: `${server.label} stayed offline while the sandbox was prepared` });
+            return;
+        }
+        let sandbox: SandboxInfo | undefined;
+        try {
+            sandbox = (await this.request(server.effectiveUrl, `/api/sandboxes/${encodeURIComponent(link.sandboxId)}`))?.sandbox;
+        } catch {
+            if (expired) await this.finish(link, { state: 'failed', error: `${server.label} did not report the sandbox` });
+            return;
+        }
+        if (!sandbox || sandbox.status === 'failed' || sandbox.status === 'removed') {
+            return this.finish(link, { state: 'failed', sandboxStatus: sandbox?.status, error: sandbox?.error ?? 'The sandbox could not be prepared' });
+        }
+        if (sandbox.status !== 'ready') {
+            if (expired) await this.finish(link, { state: 'failed', error: 'The sandbox took too long to prepare' });
+            return;
+        }
+        const pending = link.pending;
+        if (!pending) return this.finish(link, { state: 'failed', error: 'The first message was lost' });
+        try {
+            const result = await this.options.directory.startRemoteChat({
+                serverId: server.id,
+                kind: 'queue',
+                body: buildChatTaskSpec({
+                    workspaceId: sandbox.workspaceId,
+                    mode: pending.mode,
+                    content: pending.content,
+                    priority: 'normal',
+                    title: link.title,
+                    ...(pending.provider ? { provider: pending.provider as ChatProvider } : {}),
+                    ...(pending.model ? { model: pending.model } : {}),
+                }),
+            });
+            await this.finish(link, { state: 'started', processId: result.processId, sandboxStatus: 'ready', branch: sandbox.branch });
+        } catch (error) {
+            const uncertain = error instanceof RemoteChatAdmissionError && error.dispatchState === 'uncertain';
+            await this.finish(link, {
+                state: uncertain ? 'uncertain' : 'failed',
+                sandboxStatus: 'ready',
+                error: error instanceof Error ? error.message : String(error),
+            });
+        }
+    }
+
+    private async finish(link: StoredLink, update: Partial<RemoteProjectChat>): Promise<void> {
+        const { pending: _pending, ...rest } = link;
+        this.links.put(link.projectId, link.id, { ...rest, ...update, updatedAt: this.now().toISOString() });
+    }
+
+    private server(serverId: string) {
+        return this.options.remoteServers.list().find(server => server.id === serverId);
+    }
+
+    private async request(baseUrl: string, path: string, init?: { method: 'POST'; body: unknown }): Promise<any> {
+        const res = await this.fetchImpl(`${baseUrl}${path}`, {
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            ...(init ? { method: init.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body) } : {}),
+        });
+        const text = await res.text();
+        let body: any;
+        try { body = text ? JSON.parse(text) : undefined; } catch { body = undefined; }
+        if (!res.ok) throw new Error(typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`);
+        return body;
+    }
+}
+
+function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
+    const { pending: _pending, ...rest } = link;
+    return { ...rest, ...(serverLabel ? { serverLabel } : {}) };
+}

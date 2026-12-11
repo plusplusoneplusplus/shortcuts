@@ -18,6 +18,11 @@ import type {
     ExplorerRepoGroupContentSearchResponse,
     ExplorerRepoGroupSearchResponse,
     ExplorerSearchOptions,
+    ProjectRunOn,
+    RemoteProjectChat,
+    RemoteProjectChatResponse,
+    RemoteProjectChatsResponse,
+    StartRemoteProjectChatRequest,
     RemoteServer,
     RepoGroupChatFeedQuery,
     RepoGroupChatFeedResponse,
@@ -53,6 +58,8 @@ export interface RepoGroupDetails {
     id: string;
     name: string;
     members: RepoGroupMember[];
+    /** Where this project's new chats run; absent = this computer. */
+    runOn?: ProjectRunOn;
 }
 
 /** Sentinel server id for the dashboard's own (local) registry. */
@@ -194,10 +201,29 @@ export function updateRepoGroup(groupId: string, updates: {
     members?: string[];
     descriptions?: Record<string, string>;
     readOnly?: Record<string, boolean>;
+    /** `null` clears it (chats run on this computer again). */
+    runOn?: ProjectRunOn | null;
 }, baseUrl?: string, client = getCocClientFor(baseUrl)): Promise<RepoGroupDetails> {
     return client.request(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: updates });
 }
 
 export function deleteRepoGroup(groupId: string, baseUrl?: string): Promise<void> {
     return getCocClientFor(baseUrl).request<void>(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
+}
+
+/** Chats this local project runs in remote sandboxes (local server only). */
+export async function listRemoteProjectChats(groupId: string): Promise<RemoteProjectChat[]> {
+    const res = await getSpaCocClient().request<RemoteProjectChatsResponse>(`/repo-groups/${encodeURIComponent(groupId)}/remote-chats`);
+    return res.chats ?? [];
+}
+
+/** Ask the project's remote to make a sandbox and start a chat in it. */
+export async function startRemoteProjectChat(groupId: string, body: StartRemoteProjectChatRequest): Promise<RemoteProjectChat> {
+    const res = await getSpaCocClient().request<RemoteProjectChatResponse>(`/repo-groups/${encodeURIComponent(groupId)}/remote-chats`, { method: 'POST', body });
+    return res.chat;
+}
+
+/** Forget a remote chat link (the remote sandbox is left as is). */
+export function forgetRemoteProjectChat(groupId: string, chatId: string): Promise<void> {
+    return getSpaCocClient().request<void>(`/repo-groups/${encodeURIComponent(groupId)}/remote-chats/${encodeURIComponent(chatId)}`, { method: 'DELETE' });
 }

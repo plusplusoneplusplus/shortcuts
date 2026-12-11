@@ -203,6 +203,13 @@ hidden. It is laid out like the Claude app and is UI only:
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
   `processes.move`). For a global chat, Threads lists only the sessions it
   started (`parentProcessId`).
+- Remote sandboxes (`RemoteProjectChats.tsx`): Context's "Run chats on" picks
+  this computer or a remote server (repo-group `runOn`). With a remote set, the
+  local project's landing page swaps `NewChatArea` for `RemoteComposer` (POST
+  `/api/repo-groups/:id/remote-chats`) and lists the remote chats with an
+  "on <server>" badge. `#repos/<sel>/remote-chats/<linkId>` opens
+  `RemoteChatPane`: progress notes until the sandbox is ready, then `ChatDetail`
+  read straight from the remote (`sourceBaseUrl` = the link's `baseUrl`).
 - Routes reuse `#repos/<selectionId>/…`: `/project` and `/chats` show the landing
   page, `/chats/<id>` a chat; `#inbox` and `#projects` are shell pages; any
   other hash opens a new global chat.

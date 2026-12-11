@@ -89,7 +89,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         setPinned(prev => { const next = togglePinned(prev, key); writePinned(next); return next; });
     }, []);
 
-    const routeSelection = route.kind === 'project' || route.kind === 'chat' || route.kind === 'new-chat' ? route.selectionId : null;
+    const routeSelection = route.kind === 'project' || route.kind === 'chat' || route.kind === 'new-chat' || route.kind === 'remote-chat' ? route.selectionId : null;
     // Home is a new global chat, like the Claude app's New.
     const global = route.kind === 'home' || isGlobalSelection(routeSelection);
     const project = global ? null : findProject(sections, routeSelection);
@@ -129,7 +129,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             </div>
         );
     } else {
-        main = <ProjectView scope={scope} chats={chats} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices} />;
+        main = <ProjectView scope={scope} chats={chats} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
+            remoteChatId={route.kind === 'remote-chat' ? route.linkId : null} />;
     }
 
     const sidebar = (
