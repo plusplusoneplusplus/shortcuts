@@ -6,7 +6,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { addPullRequestCoworkerToRoster } from '../../src/server/repos/pr-coworker-roster-store';
 import { readPending, writeClassification, writePending } from '../../src/server/repos/classification-store';
 import {
     autoClassifyTeamPullRequests,
@@ -37,11 +36,10 @@ let dataDir: string;
 beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-team-auto-classification-test-'));
     dataDir = path.join(tmpDir, 'data');
-    addPullRequestCoworkerToRoster(dataDir, WORKSPACE_ID, REPO_ID, {
-        id: 'coworker-1',
-        displayName: 'Coworker One',
-    });
 });
+
+/** The persisted Team roster the caller reads and passes in. */
+const ROSTER = [{ id: 'coworker-1', displayName: 'Coworker One' }];
 
 afterEach(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -97,6 +95,7 @@ describe('autoClassifyTeamPullRequests', () => {
         const result = await autoClassifyTeamPullRequests({
             dataDir,
             store: {} as any,
+            roster: ROSTER,
             bridge,
             repoTreeService: service,
             workspaceId: WORKSPACE_ID,
@@ -143,6 +142,7 @@ describe('autoClassifyTeamPullRequests', () => {
         const options = {
             dataDir,
             store: {} as any,
+            roster: ROSTER,
             bridge,
             repoTreeService: service,
             workspaceId: WORKSPACE_ID,
@@ -166,6 +166,7 @@ describe('autoClassifyTeamPullRequests', () => {
         const result = await autoClassifyTeamPullRequests({
             dataDir,
             store: {} as any,
+            roster: ROSTER,
             bridge,
             repoTreeService: service,
             workspaceId: WORKSPACE_ID,
@@ -187,6 +188,7 @@ describe('autoClassifyTeamPullRequests', () => {
         const result = await autoClassifyTeamPullRequests({
             dataDir,
             store: {} as any,
+            roster: ROSTER,
             bridge,
             repoTreeService: service,
             workspaceId: WORKSPACE_ID,
@@ -213,6 +215,7 @@ describe('autoClassifyTeamPullRequests', () => {
         const result = await autoClassifyTeamPullRequests({
             dataDir,
             store: {} as any,
+            roster: ROSTER,
             bridge,
             repoTreeService: service,
             workspaceId: cloneWorkspaceId,

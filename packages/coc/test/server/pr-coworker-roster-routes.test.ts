@@ -9,9 +9,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { createRouter } from '../../src/server/shared/router';
 import { registerPrRoutes } from '../../src/server/repos/pr-routes';
-import { pullRequestCoworkerRosterPaths } from '../../src/server/repos/pr-coworker-roster-store';
+import { legacyPullRequestCoworkerRosterPaths } from '../../src/server/repos/pr-coworker-roster-store';
 import type { Route } from '../../src/server/types';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 vi.mock('../../src/server/providers/provider-factory', () => ({
     ProviderFactory: {
@@ -40,10 +40,19 @@ let dataDir: string;
 let server: http.Server;
 let baseUrl: string;
 let mockResolveRepo: ReturnType<typeof vi.fn>;
+let processStore: SqliteProcessStore;
+
+/** Stored roster record ids under a PR storage id (the origin id when origin-scoped). */
+function storedRosterIds(storageId: string): string[] {
+    return processStore.getDatabase()
+        .prepare(`SELECT id FROM documents WHERE collection = 'pr-coworker-roster' AND workspace_id = ? ORDER BY id`)
+        .all<{ id: string }>(storageId)
+        .map(row => row.id);
+}
 
 function makeServer(dir: string): http.Server {
     const routes: Route[] = [];
-    registerPrRoutes(routes, dir);
+    registerPrRoutes(routes, dir, undefined, processStore);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -124,6 +133,7 @@ beforeEach(async () => {
         };
     });
 
+    processStore = new SqliteProcessStore({ dbPath: ':memory:' });
     server = makeServer(dataDir);
     await startServer();
 });
@@ -131,6 +141,7 @@ beforeEach(async () => {
 afterEach(async () => {
     vi.clearAllMocks();
     await stopServer();
+    processStore.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
@@ -147,7 +158,7 @@ describe('GET /api/origins/:originId/pull-requests/coworker-roster', () => {
 });
 
 describe('POST /api/origins/:originId/pull-requests/coworker-roster', () => {
-    it('round-trips add, list, and delete while updating the roster file', async () => {
+    it('round-trips add, list, and delete in the stored roster', async () => {
         const add = await addCoworker({
             id: '123',
             displayName: '  Mona Dev  ',
@@ -166,16 +177,14 @@ describe('POST /api/origins/:originId/pull-requests/coworker-roster', () => {
         });
         expect(new Date(addBody.entries[0].addedAt).toString()).not.toBe('Invalid Date');
 
-        const paths = pullRequestCoworkerRosterPaths(dataDir, 'ws-1', REPO_ID, originScopeForRepo());
-        expect(fs.existsSync(paths.filePath)).toBe(true);
-        expect(paths.filePath.endsWith(path.join('repos', originScopeForRepo(), 'pr-coworker-roster', 'index.json'))).toBe(true);
-        expect(fs.readdirSync(dataDir)).toEqual(['repos']);
+        expect(storedRosterIds(originScopeForRepo())).toEqual(['123']);
+        expect(fs.readdirSync(dataDir)).toEqual([]);
         expect(await listRoster()).toMatchObject([{ id: '123', displayName: 'Mona Dev' }]);
 
         const remove = await fetch(originRosterDeleteUrl(originScopeForRepo(), '123', 'ws-1', REPO_ID), { method: 'DELETE' });
         expect(remove.status).toBe(200);
         expect(await remove.json()).toEqual({ entries: [] });
-        expect(JSON.parse(fs.readFileSync(paths.filePath, 'utf-8'))).toEqual({ entries: [] });
+        expect(storedRosterIds(originScopeForRepo())).toEqual([]);
     });
 
     it('dedupes provider-id and displayName-keyed adds', async () => {
@@ -204,8 +213,8 @@ describe('POST /api/origins/:originId/pull-requests/coworker-roster', () => {
         expect(await listRoster('ws-a', OTHER_REPO_ID)).toMatchObject([{ displayName: 'Other Repo' }]);
     });
 
-    it('migrates a legacy workspace/repo roster file into the origin roster on access', async () => {
-        const legacyPaths = pullRequestCoworkerRosterPaths(dataDir, 'ws-a', REPO_ID);
+    it('imports a legacy workspace/repo roster file into the origin roster on access and deletes it', async () => {
+        const legacyPaths = legacyPullRequestCoworkerRosterPaths(dataDir, 'ws-a', REPO_ID);
         fs.mkdirSync(legacyPaths.dir, { recursive: true });
         fs.writeFileSync(legacyPaths.filePath, JSON.stringify({
             entries: [{
@@ -216,8 +225,8 @@ describe('POST /api/origins/:originId/pull-requests/coworker-roster', () => {
         }), 'utf-8');
 
         expect(await listRoster('ws-a', REPO_ID)).toMatchObject([{ id: 'legacy', displayName: 'Legacy Teammate' }]);
-        const originPaths = pullRequestCoworkerRosterPaths(dataDir, 'ws-a', REPO_ID, originScopeForRepo());
-        expect(fs.existsSync(originPaths.filePath)).toBe(true);
+        expect(storedRosterIds(originScopeForRepo())).toEqual(['legacy']);
+        expect(fs.existsSync(legacyPaths.filePath)).toBe(false);
     });
 
     it('does not create entries for invalid bodies', async () => {
@@ -262,9 +271,7 @@ describe('origin-scoped Team coworker roster routes', () => {
         expect(mockResolveRepo).not.toHaveBeenCalled();
         expect(await add.json()).toMatchObject({ entries: [{ id: '123', displayName: 'Origin Teammate' }] });
 
-        const paths = pullRequestCoworkerRosterPaths(dataDir, originId, originId, { storageOriginId: originId });
-        expect(paths.filePath.endsWith(path.join('repos', originId, 'pr-coworker-roster', 'index.json'))).toBe(true);
-        expect(fs.existsSync(paths.filePath)).toBe(true);
+        expect(storedRosterIds(originId)).toEqual(['123']);
 
         const list = await fetch(originRosterUrl(originId));
         expect(list.status).toBe(200);
@@ -275,8 +282,8 @@ describe('origin-scoped Team coworker roster routes', () => {
         expect(await remove.json()).toEqual({ entries: [] });
     });
 
-    it('uses optional workspace/repo metadata only to migrate legacy rosters into the origin roster', async () => {
-        const legacyPaths = pullRequestCoworkerRosterPaths(dataDir, 'ws-a', REPO_ID);
+    it('uses optional workspace/repo metadata only to import legacy rosters into the origin roster', async () => {
+        const legacyPaths = legacyPullRequestCoworkerRosterPaths(dataDir, 'ws-a', REPO_ID);
         fs.mkdirSync(legacyPaths.dir, { recursive: true });
         fs.writeFileSync(legacyPaths.filePath, JSON.stringify({
             entries: [{

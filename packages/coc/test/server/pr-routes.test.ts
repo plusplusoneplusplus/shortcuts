@@ -12,9 +12,9 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { createRouter } from '../../src/server/shared/router';
 import { registerPrRoutes, clearPrListCache, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
-import { addPullRequestCoworkerToRoster } from '../../src/server/repos/pr-coworker-roster-store';
+import { legacyPullRequestCoworkerRosterPaths } from '../../src/server/repos/pr-coworker-roster-store';
 import type { Route } from '../../src/server/types';
-import { resolveCanonicalOriginId, type IPullRequestsService } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId, SqliteProcessStore, type IPullRequestsService } from '@plusplusoneplusplus/forge';
 import type { ProviderPullRequest, CommentThread, Reviewer } from '@plusplusoneplusplus/forge';
 import type { ProviderPullRequestCheck, ProviderPullRequestCommit } from '@plusplusoneplusplus/forge';
 import { safeRm } from '../helpers/safe-rm';
@@ -165,7 +165,7 @@ function makeServer(
     fileContent?: Parameters<typeof registerPrRoutes>[6],
 ): http.Server {
     const routes: Route[] = [];
-    registerPrRoutes(routes, dir, undefined, undefined, aiService, autoClassification, fileContent);
+    registerPrRoutes(routes, dir, undefined, processStore, aiService, autoClassification, fileContent);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -230,7 +230,27 @@ function makeAutoClassificationBridge(options?: { throwOnEnqueue?: boolean }) {
     return { bridge, queue };
 }
 
+let processStore: SqliteProcessStore;
+
+/**
+ * Seed the Team roster for a workspace/repo the way a pre-SQLite install held
+ * it: as a legacy file, which the server imports on first access.
+ */
+function seedLegacyRoster(
+    dir: string,
+    workspaceId: string,
+    repoId: string,
+    entry: { id: string; displayName: string; login?: string; email?: string; avatarUrl?: string },
+): void {
+    const { dir: rosterDir, filePath } = legacyPullRequestCoworkerRosterPaths(dir, workspaceId, repoId);
+    const entries = fs.existsSync(filePath) ? JSON.parse(fs.readFileSync(filePath, 'utf-8')).entries : [];
+    entries.push({ ...entry, addedAt: new Date(Date.UTC(2026, 0, 1, 0, entries.length)).toISOString() });
+    fs.mkdirSync(rosterDir, { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify({ entries }), 'utf-8');
+}
+
 beforeEach(async () => {
+    processStore = new SqliteProcessStore({ dbPath: ':memory:' });
     clearPrListCache();
     clearPrDetailCache();
     clearPrThreadsCache();
@@ -266,6 +286,7 @@ beforeEach(async () => {
 afterEach(async () => {
     vi.clearAllMocks();
     await stopServer();
+    processStore.close();
     await safeRm(tmpDir);
 });
 
@@ -921,7 +942,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
 
     it('does not auto-enqueue Team PR classification from list loads when the auto flag is disabled', async () => {
         const { bridge, queue } = makeAutoClassificationBridge();
-        addPullRequestCoworkerToRoster(dataDir, REPO_ID, REPO_ID, {
+        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
             id: 'user1',
             displayName: 'Alice',
         });
@@ -942,7 +963,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
 
     it('auto-enqueues missing Team PR classifications from list loads when enabled', async () => {
         const { bridge, queue } = makeAutoClassificationBridge();
-        addPullRequestCoworkerToRoster(dataDir, REPO_ID, REPO_ID, {
+        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
             id: 'user1',
             displayName: 'Alice',
         });
@@ -973,7 +994,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
 
     it('keeps PR list loading non-blocking when auto-classification enqueue fails', async () => {
         const { bridge, queue } = makeAutoClassificationBridge({ throwOnEnqueue: true });
-        addPullRequestCoworkerToRoster(dataDir, REPO_ID, REPO_ID, {
+        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
             id: 'user1',
             displayName: 'Alice',
         });
@@ -1016,7 +1037,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
 
     it('manual Team auto-classification trigger reuses the bounded low-priority enqueue helper', async () => {
         const { bridge, queue } = makeAutoClassificationBridge();
-        addPullRequestCoworkerToRoster(dataDir, REPO_ID, REPO_ID, {
+        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
             id: 'user1',
             displayName: 'Alice',
         });
@@ -1052,7 +1073,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
 
     it('manual Team auto-classification can target the canonical origin with an explicit workspace', async () => {
         const { bridge, queue } = makeAutoClassificationBridge();
-        addPullRequestCoworkerToRoster(dataDir, REPO_ID, REPO_ID, {
+        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
             id: 'user1',
             displayName: 'Alice',
         });
@@ -1105,7 +1126,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
 
     it('background warm can request Team auto-classification only when enabled', async () => {
         const { bridge, queue } = makeAutoClassificationBridge();
-        addPullRequestCoworkerToRoster(dataDir, REPO_ID, REPO_ID, {
+        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
             id: 'user1',
             displayName: 'Alice',
         });
@@ -1118,7 +1139,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
             workspaceId: REPO_ID,
             repoId: REPO_ID,
             service: new RepoTreeService(dataDir),
-            store: {} as any,
+            store: processStore,
             bridge,
             autoClassifyTeamEnabled: false,
         });
@@ -1131,7 +1152,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
             workspaceId: REPO_ID,
             repoId: REPO_ID,
             service: new RepoTreeService(dataDir),
-            store: {} as any,
+            store: processStore,
             bridge,
             autoClassifyTeamEnabled: true,
         });
@@ -1143,11 +1164,11 @@ describe('GET /api/origins/:originId/pull-requests', () => {
     it('background warm uses the explicit workspace id for Team roster matching and classification state', async () => {
         const workspaceId = 'workspace-other-than-repo';
         const { bridge, queue } = makeAutoClassificationBridge();
-        addPullRequestCoworkerToRoster(dataDir, workspaceId, REPO_ID, {
+        seedLegacyRoster(dataDir, workspaceId, REPO_ID, {
             id: 'user1',
             displayName: 'Alice',
         });
-        addPullRequestCoworkerToRoster(dataDir, REPO_ID, REPO_ID, {
+        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
             id: 'other-user',
             displayName: 'Other User',
         });
@@ -1160,7 +1181,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
             workspaceId,
             repoId: REPO_ID,
             service: new RepoTreeService(dataDir),
-            store: {} as any,
+            store: processStore,
             bridge,
             autoClassifyTeamEnabled: true,
         });
@@ -1248,8 +1269,8 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         });
 
         // Add only Alice and Charlie to the roster
-        addPullRequestCoworkerToRoster(dataDir, REPO_ID, REPO_ID, { id: 'user1', displayName: 'Alice' });
-        addPullRequestCoworkerToRoster(dataDir, REPO_ID, REPO_ID, { id: 'user3', displayName: 'Charlie' });
+        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, { id: 'user1', displayName: 'Alice' });
+        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, { id: 'user3', displayName: 'Charlie' });
 
         const res = await fetch(originPullRequestsUrl(`?scope=team`, REPO_ID));
         expect(res.status).toBe(200);
@@ -1282,7 +1303,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
             }
             return Promise.resolve([prAlice]);
         });
-        addPullRequestCoworkerToRoster(dataDir, REPO_ID, REPO_ID, { id: 'user1', displayName: 'Alice' });
+        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, { id: 'user1', displayName: 'Alice' });
 
         // First call with scope=all populates cache
         await fetch(originPullRequestsUrl(`?scope=all`, REPO_ID));
@@ -1326,7 +1347,7 @@ describe('GET /api/origins/:originId/pull-requests', () => {
             }
             return Promise.resolve(allPrs);
         });
-        addPullRequestCoworkerToRoster(dataDir, REPO_ID, REPO_ID, { id: 'team-user', displayName: 'TeamUser' });
+        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, { id: 'team-user', displayName: 'TeamUser' });
 
         // Request page of 3
         const res = await fetch(originPullRequestsUrl(`?scope=team&top=3&skip=0`, REPO_ID));
@@ -1376,7 +1397,7 @@ describe('GET /api/origins/:originId/pull-requests/coworker-candidates', () => {
     });
 
     it('dedupes matching authors, reports PR counts, and excludes existing roster entries by workspace', async () => {
-        addPullRequestCoworkerToRoster(dataDir, 'ws-a', REPO_ID, {
+        seedLegacyRoster(dataDir, 'ws-a', REPO_ID, {
             id: 'alice-id',
             displayName: 'Alice Old',
         });
