@@ -246,6 +246,7 @@ export function registerApiRoutes(
     getSentinelMirror?: ApiRouteContext['getSentinelMirror'],
     toolInventoryStore?: ApiRouteContext['toolInventoryStore'],
     createCopilotMcpClient?: ApiRouteContext['createCopilotMcpClient'],
+    mcpTokenStore?: ApiRouteContext['mcpTokenStore'],
 ): void {
     // Wrap routes.push to automatically log API mutations (POST/PATCH/DELETE).
     const MUTATION_METHODS = new Set(['POST', 'PATCH', 'DELETE']);
@@ -292,6 +293,7 @@ export function registerApiRoutes(
             getSentinelMirror,
             toolInventoryStore,
             createCopilotMcpClient,
+            mcpTokenStore,
             gitOpsStore,
             db: resolvedDb,
             cronEnabled,

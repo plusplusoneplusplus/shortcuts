@@ -53,7 +53,7 @@ import { discoverWorkspaceMcpTools } from './mcp-tools-discovery';
 import { resolveWorkspaceMcp, mcpConnectionFingerprint, type EffectiveMcpServer, type McpDefinitionSource, type McpMemberRef } from '../workspaces/workspace-mcp-resolver';
 import { createCache } from '../cache/in-memory-cache';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
-import { readMcpServerAuthInfo, type McpServerAuthStatus } from '../mcp-oauth';
+import { readMcpServerAuthInfo, type McpOAuthTokenStore, type McpServerAuthStatus } from '../mcp-oauth';
 import { getServerLogger } from '../logging/server-logger';
 import { isTeamsMcpServer, teamsNativeAuthStatus } from '../messaging/teams-native-auth';
 
@@ -163,6 +163,7 @@ async function buildMcpConfigResponse(
     forceReload: boolean,
     dataDir: string | undefined,
     copilot: boolean,
+    tokenStore: McpOAuthTokenStore | undefined,
     observedStatus: (name: string, server: EffectiveMcpServer) => ProbeObservation['status'] | undefined,
 ) {
     const resolution = await resolveWorkspaceMcp({ store, dataDir, workspace: ws, forceReload });
@@ -193,7 +194,10 @@ async function buildMcpConfigResponse(
         const remote = type === 'http' || type === 'sse';
         const auth = dataDir && url && isTeamsMcpServer(name, config)
             ? { status: teamsNativeAuthStatus(dataDir, url) }
-            : remote && !copilot ? { status: 'unknown' as const } : readMcpServerAuthInfo(url, type);
+            : remote && !copilot
+                ? tokenStore?.getAuthInfo(url, type, { name, headers: 'headers' in config ? config.headers : undefined })
+                    ?? { status: 'unknown' as const }
+                : readMcpServerAuthInfo(url, type);
         const observed = remote && isEnabled ? observedStatus(name, server) : undefined;
         entry.authStatus = auth.status;
         if (observed === 'auth') entry.authStatus = 'required';
@@ -621,7 +625,7 @@ export function registerApiWorkspaceRoutes(ctx: Omit<ApiRouteContext, 'gitOpsSto
                 ? readRepoPreferences(ctx.dataDir, ws.id).enabledMcpTools ?? null
                 : null;
             sendJSON(res, 200, { ...(await buildMcpConfigResponse(store, ws, forceReload, ctx.dataDir,
-                !!ctx.createCopilotMcpClient, (name, server) => observations.get(probeKey(ws.id, name, server))?.status)), enabledMcpTools });
+                !!ctx.createCopilotMcpClient, ctx.mcpTokenStore, (name, server) => observations.get(probeKey(ws.id, name, server))?.status)), enabledMcpTools });
         },
     });
 
