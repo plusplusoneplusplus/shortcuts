@@ -10,6 +10,7 @@ import { DelegatedJobReviews } from '../../../src/server/delegation/delegated-jo
 import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
 import { sentinelTodoDisplayStatus } from '@plusplusoneplusplus/coc-client';
 import { createTodoTestDatabase, createTodoTestDirectory, failTodoWrites } from './test-db';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const owner = { workspaceId: 'ws-parent', processId: 'queue_parent' };
 const childId = 'queue_child';
@@ -58,7 +59,7 @@ describe('Sentinel to-do reviewed outcomes', () => {
         });
         deliverOnce = vi.fn(async () => ({ path: 'queued', events: [] }));
         deliverNoticeOnce = vi.fn(async () => 'delivered');
-        jobs = new DelegatedJobStore(dataDir);
+        jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
         todos = new SentinelTodoStore(database.db);
         onChange = vi.fn();
         service = new SentinelTodoService({ todos, store, jobs, onChange, getTask: queue.getTask as any });

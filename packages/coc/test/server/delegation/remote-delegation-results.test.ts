@@ -11,6 +11,7 @@ import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-client';
 import { RalphGrillingStore } from '../../../src/server/ralph/grilling-state';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const workspaceId = 'destination-repo';
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -81,8 +82,8 @@ describe('durable destination remote results', () => {
             links: [`#chat-references/${admissions.serverIdentity}/${workspaceId}/${child(row).processId}`] });
         if (status === 'completed') expect(saved(row).terminal?.result.summary).toBe('Exact initial answer');
         if (status === 'cancelled') expect(saved(row).terminal?.result.summary).toContain('cancelled');
-        expect(new DelegatedJobStore(dataDir).list(workspaceId)).toEqual([]);
-        expect(new DelegatedJobStore(dataDir).list('origin-repo')).toEqual([]);
+        expect(new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(workspaceId)).toEqual([]);
+        expect(new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list('origin-repo')).toEqual([]);
         expect(queue.getQueued()).toEqual([]);
         expect(store.appendConversationTurn).not.toHaveBeenCalled();
         expect(store.appendPendingMessage).not.toHaveBeenCalled();

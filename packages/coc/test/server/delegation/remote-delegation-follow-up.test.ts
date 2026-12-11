@@ -16,6 +16,8 @@ import type { RemoteDelegationClaim } from '../../../src/server/delegation/remot
 import { REMOTE_DELEGATION_FOLLOW_UP_PATH, REMOTE_DELEGATION_RECEIPT_PATH,
     registerRemoteDelegationRoutes } from '../../../src/server/delegation/remote-delegation-routes';
 import { createRouter, type Route } from '../../../src/server/shared/router';
+import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const workspaceId = 'destination-repo';
 const processId = 'queue_exact-chat';
@@ -83,7 +85,7 @@ describe('sender-only destination follow-up HTTP admission', () => {
     beforeEach(async () => {
         directory = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-follow-up-'));
         fs.mkdirSync(destinationDir());
-        requests = new RemoteDelegationRequestStore(originDir());
+        requests = new RemoteDelegationRequestStore(originDir(), new DelegatedJobStore(sharedTestDatabase(originDir()), originDir()));
         // The destination has no registration for, or route to, any origin.
         openDestination();
         await store.registerWorkspace({ id: workspaceId, rootPath: path.join(directory, 'repo'), name: 'Destination' });
@@ -135,7 +137,7 @@ describe('sender-only destination follow-up HTTP admission', () => {
         ]);
         expect(messages[0].id).not.toBe(messages[1].id);
         closeDestination(); openDestination();
-        requests = new RemoteDelegationRequestStore(originDir());
+        requests = new RemoteDelegationRequestStore(originDir(), new DelegatedJobStore(sharedTestDatabase(originDir()), originDir()));
         expect(requests.beginDispatch(first.parent.workspaceId, first.requestId)).toBe(false);
         expect((await reconcile(first)).body.admission.state).toBe('accepted');
         expect((await admit(second, secondIntent)).body.admission.state).toBe('accepted');
@@ -340,7 +342,7 @@ describe('sender-only destination follow-up HTTP admission', () => {
     it('keeps colliding origin request IDs independent across installations', async () => {
         const shared = randomUUID();
         const first = reserve(intent, requests, shared);
-        const other = new RemoteDelegationRequestStore(path.join(directory, 'other-origin'));
+        const other = new RemoteDelegationRequestStore(path.join(directory, 'other-origin'), new DelegatedJobStore(sharedTestDatabase(path.join(directory, 'other-origin')), path.join(directory, 'other-origin')));
         const second = reserve(intent, other, shared);
         expect((await admit(first)).body.admission.state).toBe('accepted');
         expect((await admit(second)).body.admission.state).toBe('accepted');

@@ -118,6 +118,7 @@ vi.mock('../../src/server/queue/image-blob-store', async (importOriginal) => {
 // ============================================================================
 
 import { EventEmitter } from 'events';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 interface FakeChild extends EventEmitter {
     stdout: EventEmitter;
@@ -8562,7 +8563,7 @@ describe('interrupted delegated Ralph iteration settlement', () => {
 
     it('persists failure before publication and returns one result to the original cross-workspace parent', async () => {
         store.getWorkspaces = vi.fn().mockResolvedValue([{ id: 'parent-workspace' }, { id: workspaceId }]);
-        const jobs = new DelegatedJobStore(dataDir);
+        const jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
         jobs.register({ id: 'job', title: 'Delegated goal',
             parent: { workspaceId: 'parent-workspace', processId: 'queue_parent' },
             child: { workspaceId, processId: 'queue_interrupted-iteration', sessionId } });
@@ -8615,7 +8616,7 @@ describe('interrupted delegated Ralph iteration settlement', () => {
         const bridge = new CLITaskExecutor(store, { dataDir, onRalphSessionComplete: publish });
         await bridge.execute(task());
         store.getWorkspaces = vi.fn().mockResolvedValue([{ id: 'parent-workspace' }, { id: workspaceId }]);
-        const jobs = new DelegatedJobStore(dataDir);
+        const jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
         jobs.register({ id: 'job', title: 'Delegated goal',
             parent: { workspaceId: 'parent-workspace', processId: 'queue_parent' },
             child: { workspaceId, processId: 'queue_interrupted-iteration', sessionId } });
@@ -8747,7 +8748,7 @@ describe('interrupted delegated Ralph iteration settlement', () => {
         const publish = vi.fn(() => { throw new Error('Publication failed'); });
         await new CLITaskExecutor(store, { dataDir, onRalphSessionComplete: publish }).execute(running);
         store.getWorkspaces = vi.fn().mockResolvedValue([{ id: 'parent-workspace' }, { id: workspaceId }]);
-        const jobs = new DelegatedJobStore(dataDir);
+        const jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
         jobs.register({ id: 'job', title: 'Delegated goal',
             parent: { workspaceId: 'parent-workspace', processId: 'queue_parent' },
             child: { workspaceId, processId: 'queue_first-iteration', sessionId } });

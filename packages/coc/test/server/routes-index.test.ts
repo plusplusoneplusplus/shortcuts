@@ -815,7 +815,7 @@ describe('registerAllRoutes', () => {
             id: owner.processId, type: 'chat', status: 'completed', startTime: new Date(),
             metadata: { workspaceId: owner.workspaceId, mode: 'sentinel' },
         });
-        const delegatedJobs = new DelegatedJobStore(tmpDir);
+        const delegatedJobs = new DelegatedJobStore(store.getDatabase(), tmpDir);
         delegatedJobs.register({
             id: 'child', title: 'Existing job', parent: owner,
             child: { workspaceId: 'ws-child', processId: 'child' },
@@ -1081,11 +1081,11 @@ describe('registerAllRoutes', () => {
             payload: { kind: 'chat', mode: 'autopilot', prompt: 'Fix it', workspaceId: 'ws-child',
                 context: { spawnedFromProcessId: 'queue_parent' } } });
         await new Promise(resolve => setTimeout(resolve, 0));
-        expect(new DelegatedJobStore(tmpDir).list('ws-parent')).toEqual([]);
+        expect(new DelegatedJobStore(store.getDatabase(), tmpDir).list('ws-parent')).toEqual([]);
         expect(queue.enqueue).not.toHaveBeenCalled();
         finishRestore();
         await expect(admitted).resolves.toBe('child');
-        expect(new DelegatedJobStore(tmpDir).list('ws-parent')).toHaveLength(1);
+        expect(new DelegatedJobStore(store.getDatabase(), tmpDir).list('ws-parent')).toHaveLength(1);
         expect(queue.enqueue).toHaveBeenCalledOnce();
     });
 
@@ -1102,7 +1102,7 @@ describe('registerAllRoutes', () => {
         await bindTeamsSentinel(tmpDir, store, 'ws-parent', 'queue_parent');
         const bridge = makeBridge();
         bridge.enqueue.mockImplementation(async (input: CreateTaskInput) => {
-            expect(new DelegatedJobStore(tmpDir).list('ws-parent')[0]).toMatchObject({
+            expect(new DelegatedJobStore(store.getDatabase(), tmpDir).list('ws-parent')[0]).toMatchObject({
                 parent: { workspaceId: 'ws-parent', processId: 'queue_parent' },
                 child: { workspaceId: 'ws-parent', processId: toQueueProcessId(input.id!) },
             });
@@ -1116,7 +1116,7 @@ describe('registerAllRoutes', () => {
         const admitted = inbound!({ text: '/autopilot inspect', senderAadId: 'sender', messageId: 'command', channelId: 'channel' }, () => {});
         await new Promise(resolve => setTimeout(resolve, 0));
         expect(bridge.enqueue).not.toHaveBeenCalled();
-        expect(new DelegatedJobStore(tmpDir).list('ws-parent')).toEqual([]);
+        expect(new DelegatedJobStore(store.getDatabase(), tmpDir).list('ws-parent')).toEqual([]);
         finishRestore();
         await admitted;
         expect(bridge.enqueue).toHaveBeenCalledOnce();
@@ -1153,7 +1153,7 @@ describe('registerAllRoutes', () => {
         expect(bridge.enqueue.mock.calls[0][0].payload.context).toMatchObject({
             spawnedFromProcessId: 'queue_parent', messagingOrigin: { connector: 'teams', threadId: 'command' },
         });
-        expect(new DelegatedJobStore(tmpDir).list('ws-parent')).toHaveLength(1);
+        expect(new DelegatedJobStore(store.getDatabase(), tmpDir).list('ws-parent')).toHaveLength(1);
     });
 
     it('routes authorized Notes searches through the required scoped service', async () => {

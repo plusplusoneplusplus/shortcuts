@@ -14,6 +14,7 @@ import { orchestrateFinalCheck } from '../../../src/server/ralph/orchestrate-fin
 import type { RalphSessionRecord } from '../../../src/server/ralph/types';
 import type { RalphSessionCompleteEvent } from '../../../src/server/queue/queue-executor-bridge';
 import { getRepoDataPath } from '../../../src/server/paths';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const parentWorkspace = 'ws-parent';
 const childWorkspace = 'ws-child';
@@ -30,7 +31,7 @@ describe('ordinary delegated job result recording', () => {
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'delegated-results-'));
-        jobs = new DelegatedJobStore(dataDir);
+        jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
         queue = new TaskQueueManager();
         store = createMockProcessStore();
         store.getWorkspaces = vi.fn().mockResolvedValue([{ id: parentWorkspace }, { id: childWorkspace }]);
@@ -65,7 +66,7 @@ describe('ordinary delegated job result recording', () => {
     }
 
     function persisted() {
-        return new DelegatedJobStore(dataDir).list(parentWorkspace)[0];
+        return new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(parentWorkspace)[0];
     }
 
     async function child(overrides: Partial<AIProcess> = {}) {
@@ -513,7 +514,7 @@ describe('ordinary delegated job result recording', () => {
             saveResult.mockRestore();
             results.dispose();
             queue = new TaskQueueManager(); // no task/process survived; only session.json remains
-            const restarted = new DelegatedJobResults({ jobs: new DelegatedJobStore(dataDir), store, queue,
+            const restarted = new DelegatedJobResults({ jobs: new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir), store, queue,
                 sessions: new RalphSessionStore({ dataDir }), onResult });
             services.push(restarted);
             await restarted.restore();
@@ -537,7 +538,7 @@ describe('ordinary delegated job result recording', () => {
                 reason: 'user-stopped', processId: 'queue_checker', totalIterations: 3 });
             expect(onResult).not.toHaveBeenCalled();
             saveResult.mockRestore(); results.dispose(); queue = new TaskQueueManager();
-            const restarted = new DelegatedJobResults({ jobs: new DelegatedJobStore(dataDir), store, queue,
+            const restarted = new DelegatedJobResults({ jobs: new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir), store, queue,
                 sessions: new RalphSessionStore({ dataDir }), onResult });
             services.push(restarted); await restarted.restore();
             expect(persisted().terminal?.result.outcome).toBe('cancelled');

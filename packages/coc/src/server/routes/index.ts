@@ -504,7 +504,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // can offer the `send_to_conversation` tool. Reuses the exact machinery
     // `POST /api/queue` uses: provider/effort defaults resolution, then route +
     // enqueue via the per-repo queue manager.
-    const delegatedJobs = new DelegatedJobStore(dataDir);
+    const delegatedJobs = new DelegatedJobStore(store.getDatabase(), dataDir);
     const remoteDelegationRequests = new RemoteDelegationRequestStore(dataDir, delegatedJobs);
     // Sentinel to-do ledger: always available for Sentinel bookkeeping, never
     // job control. It borrows the process-store connection.

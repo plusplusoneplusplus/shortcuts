@@ -265,7 +265,7 @@ describe('createQueueInfrastructure', () => {
         await store.registerWorkspace({ id: workspaceId, name: 'Origin', rootPath });
         await store.addProcess({ id: parentId, type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'Sentinel',
             workingDirectory: rootPath, metadata: { workspaceId, mode: 'sentinel', provider: 'copilot' } });
-        const jobs = new DelegatedJobStore(dataDir);
+        let jobs = new DelegatedJobStore(store.getDatabase(), dataDir);
         jobs.register({ id: 'remote-request', title: 'Remote result', parent: { workspaceId, processId: parentId },
             child: { workspaceId: 'remote-repo', processId: 'queue_child', serverId: 'alias' },
             remote: { originServerIdentity: jobs.serverIdentity, serverIdentity: 'destination', requestId: 'request', kind: 'launch' } });
@@ -290,6 +290,7 @@ describe('createQueueInfrastructure', () => {
         first.bridge.dispose();
         store.close();
         store = createTempSqliteStore(dataDir);
+        jobs = new DelegatedJobStore(store.getDatabase(), dataDir);
         const restored = createQueueInfrastructure(store, dataDir, { queue: { autoStart: false, historyLimit: 1 } },
             DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer);
         const relay = vi.fn();

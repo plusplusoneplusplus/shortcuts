@@ -13,6 +13,7 @@ import { RemoteDelegationRequestStore } from '../../../src/server/delegation/rem
 import { RemoteDelegationRefusedError, type RemoteDelegationClaim } from '../../../src/server/delegation/remote-delegation-auth';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { getRepoDataPath } from '../../../src/server/paths';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 const launch: RemoteDelegationIntent = { version: 1, kind: 'launch', workspaceId: 'destination-repo',
     body: { prompt: 'Fix the login', config: { model: 'model-1', effortTier: 'medium' }, mode: 'autopilot' } };
@@ -94,7 +95,7 @@ describe('sender-only destination admission gateway', () => {
     }
     beforeEach(() => {
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-admission-service-'));
-        origin = new RemoteDelegationRequestStore(path.join(root, 'origin'));
+        origin = new RemoteDelegationRequestStore(path.join(root, 'origin'), new DelegatedJobStore(sharedTestDatabase(path.join(root, 'origin')), path.join(root, 'origin')));
         destination = restart();
         reserve();
         // The destination has no origin registration and must never call out.
@@ -117,7 +118,7 @@ describe('sender-only destination admission gateway', () => {
         const accepted = await service().admit(claim, launch, dispatch);
         // The response is lost: origin records uncertainty, never re-dispatches work.
         origin.settleDispatch('origin-repo', claim.requestId, 'uncertain', 'Reply lost');
-        origin = new RemoteDelegationRequestStore(path.join(root, 'origin'));
+        origin = new RemoteDelegationRequestStore(path.join(root, 'origin'), new DelegatedJobStore(sharedTestDatabase(path.join(root, 'origin')), path.join(root, 'origin')));
         expect(origin.beginDispatch('origin-repo', claim.requestId)).toBe(false);
         const receipt = await service().reconcile(claim);
         expect(receipt).toEqual(accepted);
@@ -129,7 +130,7 @@ describe('sender-only destination admission gateway', () => {
         expect((await service().admit(claim, launch, dispatch)).admission.state).toBe('accepted');
         expect(await service().reconcile(claim)).toEqual(accepted);
         expect(dispatch).toHaveBeenCalledTimes(1);
-        expect(new DelegatedJobStore(path.join(root, 'origin')).list('origin-repo')).toHaveLength(1);
+        expect(new DelegatedJobStore(sharedTestDatabase(path.join(root, 'origin')), path.join(root, 'origin')).list('origin-repo')).toHaveLength(1);
         const bytes = fs.readFileSync(getRepoDataPath(path.join(root, 'destination'), launch.workspaceId,
             REMOTE_DELEGATION_ADMISSIONS_FILE), 'utf8');
         for (const privateValue of [claim.proofToken, 'Fix the login', 'model-1', 'destination-alias']) {

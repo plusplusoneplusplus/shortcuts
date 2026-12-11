@@ -11,3 +11,15 @@ export function createTestDatabase(): NativeDatabase {
     initializeDatabase(db);
     return db;
 }
+
+const sharedDatabases = new Map<string, NativeDatabase>();
+
+/**
+ * One in-memory database per key (usually a test data dir), so a store
+ * re-created for the same key, as after a server restart, sees earlier writes.
+ */
+export function sharedTestDatabase(key: string): NativeDatabase {
+    let db = sharedDatabases.get(key);
+    if (!db) sharedDatabases.set(key, db = createTestDatabase());
+    return db;
+}

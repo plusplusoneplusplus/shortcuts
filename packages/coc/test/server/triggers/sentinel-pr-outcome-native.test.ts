@@ -56,7 +56,7 @@ describe('native delegated PR outcomes across observation, admission and restart
         });
         const todos = new SentinelTodoStore(store.getDatabase());
         itemId = todos.create(owner, { title: 'Ship', completionCondition: 'Merged AND deployed AND accepted' }, { actor: 'user' }).item.id;
-        const jobs = new DelegatedJobStore(dataDir);
+        const jobs = new DelegatedJobStore(store.getDatabase(), dataDir);
         jobs.register({ id: child.processId, parent: owner, child, title: 'Implementation' });
         todos.linkJob(owner, itemId, { ...child, kind: 'local', openLink: '/chat/child' });
         infra = await start();
@@ -246,7 +246,7 @@ describe('native delegated PR outcomes across observation, admission and restart
         await infra.sentinelPrOutcomes.control(owner, itemId, 'pause', { expectedRevision: 0 });
         const capacity = vi.spyOn(infra.triggerStore, 'getActive').mockReturnValue(Array(MAX_ACTIVE_TRIGGERS).fill({}));
         await expect(infra.sentinelPrOutcomes.registerSubmission(child.workspaceId, child.processId, url)).rejects.toThrow('capacity');
-        const receipt = new DelegatedJobStore(dataDir).list(owner.workspaceId)[0].pullRequests![0];
+        const receipt = new DelegatedJobStore(store.getDatabase(), dataDir).list(owner.workspaceId)[0].pullRequests![0];
         const failed = await infra.sentinelPrOutcomes.list(owner, itemId);
         expect(failed).toMatchObject({
             paused: true, outcomes: [{ receiptId: receipt.id, pr: receipt.pr, delivery: 'error', error: expect.stringContaining('capacity') }],
@@ -257,7 +257,7 @@ describe('native delegated PR outcomes across observation, admission and restart
         const checked = await infra.sentinelPrOutcomes.control(owner, itemId, 'check', { expectedRevision: 1 });
         expect(checked).toMatchObject({ paused: true, outcomes: [{ id: failed.outcomes[0].id, receiptId: receipt.id, status: 'closed', delivery: 'pending' }] });
         expect(queue.getAll()).toHaveLength(0);
-        expect(new DelegatedJobStore(dataDir).list(owner.workspaceId)[0].pullRequests![0].outcomeWatchError).toBeUndefined();
+        expect(new DelegatedJobStore(store.getDatabase(), dataDir).list(owner.workspaceId)[0].pullRequests![0].outcomeWatchError).toBeUndefined();
         await infra.sentinelPrOutcomes.control(owner, itemId, 'resume', { expectedRevision: 1 });
         expect(queue.getAll()).toHaveLength(1);
     });
@@ -267,7 +267,7 @@ describe('native delegated PR outcomes across observation, admission and restart
         await expect(infra.sentinelPrOutcomes.registerSubmission(child.workspaceId, child.processId, url)).rejects.toThrow('insert failed');
         const before = await infra.sentinelPrOutcomes.list(owner, itemId);
         expect(before.outcomes[0]).toMatchObject({ delivery: 'error', error: 'Native insert failed' });
-        new DelegatedJobStore(dataDir).recordPullRequest(owner.workspaceId, child.processId, itemId, url.replace('/42', '/41'));
+        new DelegatedJobStore(store.getDatabase(), dataDir).recordPullRequest(owner.workspaceId, child.processId, itemId, url.replace('/42', '/41'));
         infra.dispose();
         infra = await start();
         const after = await infra.sentinelPrOutcomes.list(owner, itemId);
@@ -309,7 +309,7 @@ describe('native delegated PR outcomes across observation, admission and restart
         await expect(infra.sentinelPrOutcomes.registerSubmission(child.workspaceId, child.processId, url)).rejects.toThrow('insert failed');
         await store.removeProcess(owner.processId);
         await infra.sentinelPrOutcomes.restore();
-        const receipt = new DelegatedJobStore(dataDir).list(owner.workspaceId)[0].pullRequests![0];
+        const receipt = new DelegatedJobStore(store.getDatabase(), dataDir).list(owner.workspaceId)[0].pullRequests![0];
         expect(receipt.outcomeWatchError).toMatchObject({ permanent: true });
         expect(infra.sentinelPrOutcomes.registrationPolling.entries()).toHaveLength(0);
         expect(infra.triggerStore.getAll()).toHaveLength(0);

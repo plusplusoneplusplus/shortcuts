@@ -147,7 +147,8 @@ Sentinel request, including existing/native-resumed, provider-switched and post-
 turns; it never depends on stored initial prompts, summaries or child output. Non-Sentinel
 review recipients receive the same contract inline. Cancellation remains display-only.
 
-`delegation/delegated-job-store.ts` owns `delegated-jobs.json` in the parent workspace.
+`delegation/delegated-job-store.ts` owns the parent workspace's delegated-job ledger (one
+`delegated-jobs` record in the `documents` table).
 Optional `remote` registration metadata binds originating/destination server identities,
 request ID and launch/follow-up/Ralph kind. Follow-ups require the matching child request;
 Ralph requires a whole-session child. Reads and registration reject foreign origins and
@@ -462,7 +463,11 @@ and the machine-global remote server registry (`remote-servers`) and Teams bridg
 history (`teams-attempts`, one record per attempt) use it, with workspace id `''` for global records.
 PR review progress (`review-progress`), recently opened PRs (`recent-opened-prs`, newest 10 per
 scope) and the PR Team roster (`pr-coworker-roster`) key records by PR storage id (origin id); PR
-route handlers build these stores from the process store's database.
+route handlers build these stores from the process store's database. The delegated-job ledger
+(`delegated-jobs`) keeps each parent workspace's whole ledger in one record so every read
+re-validates all rows; its legacy file is imported only when valid, otherwise reads fail closed.
+The remote delegation request and admission journals stay `0o600` JSON files because they hold
+proof secrets.
 Each store imports its legacy JSON once on first access and deletes it. The
 `documents` snapshot domain is machine-local: not exported, cleared by wipe.
 
@@ -1142,7 +1147,7 @@ is undelivered, and the answer relay's `onSettled` wakes them. Mirror origins us
 `authorizeCapturedOrigin(origin, owner)` instead.
 
 Parent Sentinel results use `MessagingJobNotices.queueResult` with the stable review receipt
-and the connector origin captured in `delegated-jobs.json` before admission. The owning
+and the connector origin captured in the delegated-job ledger before admission. The owning
 parent workspace persists the bounded review answer or fixed cancellation notice before
 acknowledging result delivery. Completed review answers come from the matching parent user
 turn, bounded by the next user turn; failed/cancelled reviews do not forward partial output.

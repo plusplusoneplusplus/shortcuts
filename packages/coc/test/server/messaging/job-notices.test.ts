@@ -17,6 +17,7 @@ import { TeamsMessageNotSentError } from '../../../src/server/messaging/teams-me
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { atomicWriteJsonUnique } from '../../../src/server/shared/fs-utils';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 vi.mock('../../../src/server/shared/fs-utils', async importOriginal => {
     const actual = await importOriginal<typeof import('../../../src/server/shared/fs-utils')>();
@@ -94,7 +95,7 @@ describe('MessagingJobNotices', () => {
     });
 
     function registerDelegation(origin: MessagingJobOrigin = { connector: 'whatsapp', chatKey: GROUP }) {
-        delegatedJobs = new DelegatedJobStore(dataDir);
+        delegatedJobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
         vi.mocked(store.getWorkspaces).mockResolvedValue([{ id: 'ws-parent', name: 'Parent' }, { id: WS, name: 'Alpha' }] as never);
         delegatedJobs.register({ id: JOB, title: 'Fix login', parent: { workspaceId: 'ws-parent', processId: 'sentinel' },
             child: { workspaceId: WS, processId: JOB }, messagingOrigin: origin });

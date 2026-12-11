@@ -35,6 +35,7 @@ import { registerApiProcessRoutes } from '../../../src/server/routes/api-process
 import { registerQueueEnqueueRoutes } from '../../../src/server/routes/queue-enqueue';
 import type { Route } from '../../../src/server/types';
 import type { QueueRouteContext } from '../../../src/server/routes/queue-shared';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 vi.mock('node:fs', async importOriginal => {
     const actual = await importOriginal<typeof import('node:fs')>();
@@ -654,7 +655,7 @@ describe.each(['whatsapp', 'teams'] as const)('durable Sentinel mirror runtime (
         const user = f.mirror.outbox.list('workspace-a').find(row => row.role === 'user')!;
         const hub = new AskUserQuestionRelayHub({ store: f.store,
             capturedOrigin: request => f.mirror.locateCapturedOrigin(request) });
-        const jobs = new DelegatedJobStore(f.directory);
+        const jobs = new DelegatedJobStore(sharedTestDatabase(f.directory), f.directory);
         const authorizeDesktopOrigin = f.mirror.authorizeCapturedOrigin.bind(f.mirror);
         let notices = new MessagingJobNotices({
             dataDir: f.directory, store: f.store, queue: f.queue, delegatedJobs: jobs, authorizeDesktopOrigin,

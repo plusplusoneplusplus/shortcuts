@@ -29,6 +29,7 @@ import { createSendToConversationTool, type SendToConversationArgs } from '../..
 import { createWorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 import { getServerLogger } from '../../../src/server/logging/server-logger';
 import { getRepoDataPath } from '../../../src/server/paths';
+import { sharedTestDatabase } from '../../helpers/test-database';
 
 vi.mock('node:fs', async importOriginal => {
     const actual = await importOriginal<typeof import('node:fs')>();
@@ -125,7 +126,7 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         origin = new SqliteProcessStore({ dbPath: path.join(originDir, 'processes.db') });
         originInfra = infrastructure(origin, originDir);
         originInfra.bridge.registerRepoId(workspaceId, repo);
-        jobs = new DelegatedJobStore(originDir);
+        jobs = new DelegatedJobStore(sharedTestDatabase(originDir), originDir);
         requests = new RemoteDelegationRequestStore(originDir, jobs);
         notices = new MessagingJobNotices({ dataDir: originDir, store: origin, queue: originInfra.queueFacade, delegatedJobs: jobs });
         notices.register({ platform: 'teams', connected: chatKey => chatKey === 'origin-channel', post: relay });
