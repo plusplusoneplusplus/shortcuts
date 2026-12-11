@@ -13,7 +13,7 @@ import { parseBodyOrReject } from '../shared/handler-utils';
 import { handleAPIError, notFound, badRequest } from '../errors';
 import { loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
 import { type CLIConfig } from '@plusplusoneplusplus/coc-client';
-import { sortSkillsByUsage, listInstalledSkills, getSkillDetail, skillCache, loadSkillsForWorkspace, filterVisibleSkillsForWorkspace } from './skill-handler';
+import { sortSkillsByUsage, listInstalledSkills, getSkillDetail, skillCache, loadSkillsForWorkspace, filterVisibleSkillsForWorkspace, toSkillSummaries } from './skill-handler';
 import { createSkillRouteHandlers } from './skill-route-handlers';
 import { resolveEffectiveSkillPaths, resolveRepoGroupMemberSkillRoots } from '../executors/skill-config-resolver';
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
@@ -152,7 +152,7 @@ export function registerGlobalSkillRoutes(
                 skills = sortSkillsByUsage(skills, usageMap);
             }
 
-            sendJSON(res, 200, { skills });
+            sendJSON(res, 200, { skills: toSkillSummaries(skills) });
         },
     });
 
@@ -367,7 +367,11 @@ export function registerGlobalSkillRoutes(
             const repoSkills = visibleSkills.filter(s => s.source === 'repo');
             const merged = visibleSkills;
 
-            sendJSON(res, 200, { global: globalSkills, repo: repoSkills, merged });
+            sendJSON(res, 200, {
+                global: toSkillSummaries(globalSkills),
+                repo: toSkillSummaries(repoSkills),
+                merged: toSkillSummaries(merged),
+            });
         },
     });
 }
