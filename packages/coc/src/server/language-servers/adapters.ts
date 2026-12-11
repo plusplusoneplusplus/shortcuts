@@ -22,6 +22,8 @@ import type { RustRuntimeDeps } from './rust-adapter';
 import { resolveServerRoot } from './selection';
 import { applySymbolsRuntime, resolveSymbolsRuntime } from './symbols-adapter';
 import type { SymbolsRuntimeDeps } from './symbols-adapter';
+import { applyToolchainRuntime, claimsToolchain, resolveToolchainRuntime } from './toolchain-adapter';
+import type { ToolchainRuntimeDeps } from './toolchain-adapter';
 import { applyTypeScriptRuntime, resolveTypeScriptRuntime } from './typescript-adapter';
 import type { TypeScriptRuntimeDeps } from './typescript-adapter';
 import type { LanguageServerDefinition, LanguageServerPrimeDocument } from './types';
@@ -54,7 +56,8 @@ export type PrepareDefinitionDeps =
     & RustRuntimeDeps
     & PythonRuntimeDeps
     & ClangdRuntimeDeps
-    & SymbolsRuntimeDeps;
+    & SymbolsRuntimeDeps
+    & ToolchainRuntimeDeps;
 
 export function resolveDefinitionRoot(
     definition: LanguageServerDefinition,
@@ -141,6 +144,16 @@ function prepareRuntime(
             definition: applyClangdRuntime(definition, runtime),
             runtimeLabel: runtime.label,
             commandLabel: CLANGD_PRESET.command,
+            notes: runtime.notes,
+            recoveryCommand: runtime.recoveryCommand,
+        };
+    }
+    if (claimsToolchain(definition)) {
+        const runtime = resolveToolchainRuntime(definition, deps);
+        return {
+            definition: applyToolchainRuntime(definition, runtime),
+            runtimeLabel: runtime.label,
+            commandLabel: definition.command,
             notes: runtime.notes,
             recoveryCommand: runtime.recoveryCommand,
         };

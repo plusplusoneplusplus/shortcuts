@@ -3,8 +3,7 @@
  * WebSocket bridge, and publishes the manager for the rest of the server.
  *
  * Construction is cheap: no process starts until a browser attaches a document
- * to a workspace whose language-server configuration is enabled, and that
- * configuration ships disabled. Composing the infrastructure unconditionally
+ * that a definition claims. Composing the infrastructure unconditionally
  * therefore costs one object and one config subscription.
  *
  * Follows the same factory pattern as terminal-infrastructure.

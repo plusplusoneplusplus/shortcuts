@@ -14,9 +14,11 @@ an isolated process so its unsaved buffer and diagnostics remain independent.
 
 All built-ins and valid custom definitions are available by default in every
 workspace. Configuration retains executable, arguments, project matching,
-initialization/settings and process limits, without enable controls. Reads strip
-saved master/per-definition enable fields, including false values, without
-rewriting the file. Missing or corrupt files use built-in defaults; corrupt files
+initialization/settings and process limits. Definitions carry no enable field:
+reads strip saved master/per-definition enable fields, including false values,
+without rewriting the file. A workspace turns servers off with a config-level
+`disabled` list of definition ids; those are left out of `startable` (still
+listed in `effective`), and saving the list closes their running sessions. Missing or corrupt files use built-in defaults; corrupt files
 retain warnings. Acquisition and settings GET never seed configuration.
 
 File paths preserve spelling through normalization and URI mapping. Browser
@@ -93,6 +95,25 @@ roots use only `compile_commands.json`, `.clangd`, and `compile_flags.txt`, keep
 large repositories sharded when component-local markers exist. Missing discovery
 surfaces a platform-specific apt, Homebrew, or winget install command through the
 existing runtime error state.
+
+Twelve toolchain presets (`TOOLCHAIN_PRESETS`) cover Go (gopls), C#
+(csharp-ls), Java (jdtls), Kotlin, Swift (sourcekit-lsp), Ruby (ruby-lsp), PHP
+(intelephense), shell (bash-language-server), YAML, Lua, Terraform (terraform-ls)
+and Zig (zls). CoC bundles none of them. `toolchain-adapter.ts` looks on the
+effective PATH, then toolchain folders (`GOBIN`, `GOPATH/bin`, `~/go/bin`,
+`~/.dotnet/tools`, `~/.rbenv/shims`, the npm global folder, Homebrew on macOS).
+A Windows npm `.cmd` shim runs as `node <package bin entry>`. A missing server
+stays `unavailable` with a copyable install command where one exists (for
+example `go install golang.org/x/tools/gopls@latest`, `npm install -g …`) or an
+install-instructions link. Go, C#, Ruby, PHP, shell and YAML also offer a
+one-click Install (editor badge details and settings runtime rows) when the
+owning host has the package manager: `installer.ts` installs into
+`<dataDir>/language-servers/<id>/` through
+`POST /api/workspaces/:id/language-servers/install` (the GET response lists
+`installable` ids), discovery searches that folder right after PATH, and success
+retries the workspace's sessions. JVM, .NET, shell, YAML and Terraform servers share one
+workspace-rooted process. JSON, CSS and HTML have no preset because Monaco's own
+workers already serve them.
 
 Workspace definitions pass no-database compiler options through
 `initializationOptions.fallbackFlags`. clangd gives an in-tree compilation
@@ -182,8 +203,9 @@ unrelated settings.
 
 A symbol palette needs a live session with no file open. `acquireWorkspace`
 detects applicable effective definitions from project markers and a bounded
-file scan on each request, including custom file patterns, and roots each session
-at the workspace root; the browser
+file scan on each request, including custom file patterns, skips definitions
+with `workspaceSymbols: false` (YAML), and roots each session at the workspace
+root; the browser
 reaches it through the `lsp-attach-workspace` client message, which returns the
 same `lsp-attached` stream and uses the same request, cancel, and detach
 framing as a document attach. No sentinel document path is involved.
@@ -231,7 +253,9 @@ word spelling, and caps each list at 200 items with incomplete retriggering.
 Cancelled requests and disposed providers publish neither server nor word items.
 
 Language Servers settings provides definition editing, custom definition removal,
-executable search paths, and status/retry without enable controls. Search paths
+a per-server on/off checkbox for this workspace (`PATCH` with `disabled`; an off
+row shows `Off`), executable search paths, and status/retry. There is no master
+enable switch. Search paths
 save through `PATCH` with `searchPaths`; errors anchor on `searchPaths.<index>`.
 Paths are in every session fingerprint, so a save replaces the workspace's
 sessions and open editors reattach; unavailable rows point at the setting. It reads live runtime rows from

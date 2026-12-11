@@ -14,6 +14,7 @@ import type { LanguageServerDefinition } from '@plusplusoneplusplus/coc-client';
 const get = vi.fn();
 const update = vi.fn();
 const retry = vi.fn();
+const install = vi.fn();
 const parseLanguageServerRejection = vi.fn();
 
 vi.mock('../../../src/react/features/language-servers/languageServersApi', () => ({
@@ -21,6 +22,7 @@ vi.mock('../../../src/react/features/language-servers/languageServersApi', () =>
         get: (...args: unknown[]) => get(...args),
         update: (...args: unknown[]) => update(...args),
         retry: (...args: unknown[]) => retry(...args),
+        install: (...args: unknown[]) => install(...args),
         replace: vi.fn(),
     },
     parseLanguageServerRejection: (...args: unknown[]) => parseLanguageServerRejection(...args),
@@ -117,14 +119,36 @@ describe('LanguageServersPanel', () => {
         expect((await screen.findByTestId('language-servers-error')).textContent).toBe('host offline');
     });
 
-    it('offers configuration and diagnostics without enable controls, even for stale responses', async () => {
+    it('ignores stale enable flags: no master switch, every server on unless this workspace turned it off', async () => {
         await renderPanel(response({ enabled: false, effective: [{ ...def(), enabled: false }, def({ id: 'python', displayName: 'Python' })] }));
-        expect(screen.queryByRole('checkbox')).toBeNull();
         expect(screen.queryByTestId('language-support-toggle')).toBeNull();
         expect(screen.queryByTestId('language-server-enabled')).toBeNull();
+        const toggles = screen.getAllByTestId('language-server-toggle') as HTMLInputElement[];
+        expect(toggles.map(toggle => toggle.checked)).toEqual([true, true]);
         expect(screen.getAllByTestId('edit-server-btn')).toHaveLength(2);
         expect(screen.getAllByTestId('language-server-runtime-status')).toHaveLength(2);
         expect(update).not.toHaveBeenCalled();
+    });
+
+    it('shows a server this workspace turned off as Off', async () => {
+        await renderPanel(response({ effective: [def(), def({ id: 'go', displayName: 'Go' })], disabled: ['go'] }));
+        const toggles = screen.getAllByTestId('language-server-toggle') as HTMLInputElement[];
+        expect(toggles.map(toggle => toggle.checked)).toEqual([true, false]);
+        expect(screen.getAllByTestId('language-server-runtime-status')[1].textContent).toBe('Off');
+    });
+
+    it('turns a server off and back on for this workspace', async () => {
+        const effective = [def(), def({ id: 'go', displayName: 'Go' })];
+        await renderPanel(response({ effective }));
+        update.mockResolvedValueOnce(response({ effective, disabled: ['go'] }));
+        fireEvent.click(screen.getAllByTestId('language-server-toggle')[1]);
+        await waitFor(() => expect(update).toHaveBeenCalledWith(WS, { disabled: ['go'] }));
+        await waitFor(() => expect((screen.getAllByTestId('language-server-toggle')[1] as HTMLInputElement).checked).toBe(false));
+
+        update.mockResolvedValueOnce(response({ effective, disabled: [] }));
+        fireEvent.click(screen.getAllByTestId('language-server-toggle')[1]);
+        await waitFor(() => expect(update).toHaveBeenLastCalledWith(WS, { disabled: [] }));
+        await waitFor(() => expect((screen.getAllByTestId('language-server-toggle')[1] as HTMLInputElement).checked).toBe(true));
     });
 
     it('renders an empty state when no definitions are effective', async () => {
@@ -203,6 +227,44 @@ describe('LanguageServersPanel', () => {
         expect(details).toContain(`Executable not found: clangd. Install with: ${installCommand}`);
         expect(details).not.toContain('/opt/private/clangd');
         expect(details).not.toContain('C:\\private\\clangd.exe');
+    });
+
+    describe('one-click install', () => {
+        const goDef = def({ id: 'go', displayName: 'Go', command: 'gopls', args: [] });
+        const missing = {
+            sessionId: 'go-root',
+            workspaceId: WS,
+            definitionId: 'go',
+            displayName: 'Go',
+            projectRoot: '.',
+            status: 'unavailable' as const,
+            detail: 'Executable not found: gopls',
+            recoveryCommand: 'go install golang.org/x/tools/gopls@latest',
+        };
+
+        it('installs a missing server the host can install and shows it ready', async () => {
+            await renderPanel(response({ effective: [goDef], runtimes: [missing], installable: ['go'] }));
+            install.mockResolvedValue(response({ effective: [goDef], runtimes: [{ ...missing, status: 'ready' }], installable: ['go'] }));
+            fireEvent.click(screen.getByTestId('language-server-runtime-status'));
+            fireEvent.click(screen.getByTestId('language-server-install'));
+            await waitFor(() => expect(install).toHaveBeenCalledWith(WS, 'go'));
+            await waitFor(() => expect(screen.getByTestId('language-server-runtime-status').textContent).toBe('Ready in 1 root'));
+        });
+
+        it('shows why an install failed', async () => {
+            await renderPanel(response({ effective: [goDef], runtimes: [missing], installable: ['go'] }));
+            install.mockRejectedValue(new Error('Install exited with code 1'));
+            fireEvent.click(screen.getByTestId('language-server-runtime-status'));
+            fireEvent.click(screen.getByTestId('language-server-install'));
+            expect((await screen.findByTestId('language-server-install-error')).textContent).toBe('Install exited with code 1');
+        });
+
+        it('offers no install when the host cannot install the server', async () => {
+            await renderPanel(response({ effective: [goDef], runtimes: [missing], installable: [] }));
+            fireEvent.click(screen.getByTestId('language-server-runtime-status'));
+            expect(screen.queryByTestId('language-server-install')).toBeNull();
+            expect(screen.getByTestId('language-server-copy-command')).toBeDefined();
+        });
     });
 
     it('retries the failed root and replaces the runtime summary', async () => {

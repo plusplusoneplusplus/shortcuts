@@ -215,7 +215,8 @@ export class LanguageServerManager {
         const withRoot: AcquireRequest = { ...request, relativePath: '' };
         const { startable, searchPaths } = this.readWorkspace(request.workspaceId);
         const detected = new Set(detectWorkspaceLanguages(request.workspaceRoot, { definitions: startable }));
-        const definitions = selectDefinitionsForWorkspace(startable.filter(definition => detected.has(definition.id)));
+        const definitions = selectDefinitionsForWorkspace(startable.filter(definition =>
+            detected.has(definition.id) && definition.workspaceSymbols !== false));
         if (definitions.length === 0) {
             return { ok: false, reason: 'no-definition', detail: 'No language server serves this workspace.' };
         }

@@ -44,6 +44,18 @@ export class LanguageServersClient {
     });
   }
 
+  /**
+   * Install a missing server into the owning host's CoC data folder and retry
+   * this workspace's sessions of it. Installs can take minutes.
+   */
+  install(workspaceId: string, definitionId: string): Promise<LanguageServerConfigResponse> {
+    return this.transport.request<LanguageServerConfigResponse>(`${configPath(workspaceId)}/install`, {
+      method: 'POST',
+      body: { definitionId },
+      timeoutMs: 11 * 60_000,
+    });
+  }
+
   retry(workspaceId: string, sessionId: string): Promise<LanguageServerConfigResponse> {
     return this.transport.request<LanguageServerConfigResponse>(retryPath(workspaceId), {
       method: 'POST',

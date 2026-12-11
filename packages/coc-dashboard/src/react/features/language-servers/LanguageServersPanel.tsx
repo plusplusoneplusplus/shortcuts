@@ -1,9 +1,9 @@
 /**
  * LanguageServersPanel — workspace settings for language support.
  *
- * Renders the master enable toggle, the effective definition list (presets
- * layered with workspace overrides), and an editor for custom standard LSP
- * definitions. Nothing here is TypeScript-specific: presets arrive from the
+ * Renders the effective definition list (presets layered with workspace
+ * overrides) with a per-server on/off switch for this workspace, and an
+ * editor for custom standard LSP definitions. Nothing here is TypeScript-specific: presets arrive from the
  * server like any other definition.
  *
  * The executable search paths section edits folders the owning server puts
@@ -18,7 +18,11 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { LanguageServerDefinition, LanguageServerRuntimeState } from '@plusplusoneplusplus/coc-client';
+import type {
+    LanguageServerConfigUpdate,
+    LanguageServerDefinition,
+    LanguageServerRuntimeState,
+} from '@plusplusoneplusplus/coc-client';
 import { languageServersApi, parseLanguageServerRejection } from './languageServersApi';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 
@@ -165,6 +169,10 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
     const api = useWorkspaceOwner(workspaceId)?.client?.languageServers ?? languageServersApi;
     const [stored, setStored] = useState<LanguageServerDefinition[]>([]);
     const [effective, setEffective] = useState<LanguageServerDefinition[]>([]);
+    const [disabled, setDisabled] = useState<string[]>([]);
+    const [installable, setInstallable] = useState<string[]>([]);
+    const [installing, setInstalling] = useState<string | null>(null);
+    const [installError, setInstallError] = useState<{ id: string; message: string } | null>(null);
     const [warnings, setWarnings] = useState<string[]>([]);
     const [runtimes, setRuntimes] = useState<LanguageServerRuntimeState[]>([]);
     const [loading, setLoading] = useState(true);
@@ -183,6 +191,8 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
     const applyResponse = useCallback((res: Awaited<ReturnType<typeof languageServersApi.get>>) => {
         setStored(res.definitions);
         setEffective(res.effective);
+        setDisabled(res.disabled ?? []);
+        setInstallable(res.installable ?? []);
         setWarnings(res.warnings.map(w => w.message));
         setRuntimes(res.runtimes ?? []);
         setSearchPaths(res.searchPaths ?? []);
@@ -213,7 +223,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
      * server rejects the body. Returns true when the write landed.
      */
     const save = useCallback(async (
-        next: { definitions?: LanguageServerDefinition[] },
+        next: Pick<LanguageServerConfigUpdate, 'definitions' | 'disabled'>,
         draftIndex = -1,
     ): Promise<boolean> => {
         setSaving(true);
@@ -245,6 +255,11 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
     const removeDefinition = useCallback((def: LanguageServerDefinition) => {
         save({ definitions: stored.filter(d => d.id !== def.id) });
     }, [stored, save]);
+
+    const toggleServer = useCallback((def: LanguageServerDefinition, on: boolean) => {
+        const next = on ? disabled.filter(id => id !== def.id) : [...disabled, def.id];
+        void save({ disabled: next });
+    }, [disabled, save]);
 
     const startEdit = useCallback((def: LanguageServerDefinition) => {
         setFieldErrors({});
@@ -297,6 +312,18 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
         }
     }, [applyResponse, workspaceId, api]);
 
+    const installServer = useCallback(async (definitionId: string) => {
+        setInstalling(definitionId);
+        setInstallError(null);
+        try {
+            applyResponse(await api.install(workspaceId, definitionId));
+        } catch (err) {
+            setInstallError({ id: definitionId, message: err instanceof Error ? err.message : 'Install failed' });
+        } finally {
+            setInstalling(null);
+        }
+    }, [api, workspaceId, applyResponse]);
+
     const savePaths = useCallback(async () => {
         const rowIndexes: number[] = [];
         const submitted: string[] = [];
@@ -341,7 +368,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
     return (
         <div data-testid="language-servers-section">
             <div className="text-[10px] text-[#848484] mb-4">
-                Language servers start on demand after you open a matching file in this workspace.
+                Language servers start on demand after you open a matching file in this workspace. Turn one off to keep it from starting here.
             </div>
 
             {warnings.map(message => (
@@ -359,6 +386,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                             runtime.status === 'unavailable' || runtime.status === 'failed' || runtime.status === 'timeout'
                         );
                         const expanded = expandedServer === def.id;
+                        const off = disabled.includes(def.id);
                         return (
                         <div
                             key={def.id}
@@ -367,7 +395,15 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                             data-server-id={def.id}
                         >
                             <div className="flex items-center gap-2">
-                                <span className="flex-1 min-w-0">
+                                <input
+                                    type="checkbox"
+                                    checked={!off}
+                                    disabled={saving}
+                                    onChange={e => toggleServer(def, e.target.checked)}
+                                    aria-label={`Use ${def.displayName} in this workspace`}
+                                    data-testid="language-server-toggle"
+                                />
+                                <span className={`flex-1 min-w-0${off ? ' opacity-50' : ''}`}>
                                     <span className="text-[#1e1e1e] dark:text-[#cccccc]">{def.displayName}</span>
                                     <span className="block truncate font-mono text-[10px] text-[#848484]">
                                         {[def.command, ...def.args].join(' ')} · {def.filePatterns.join(' ')}
@@ -380,7 +416,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                     data-testid="language-server-runtime-status"
                                     aria-expanded={hasFailure ? expanded : undefined}
                                 >
-                                    {runtimeSummary(serverRuntimes)}
+                                    {off ? 'Off' : runtimeSummary(serverRuntimes)}
                                 </button>
                                 {def.builtIn && (
                                     <span className="text-[10px] bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#848484] rounded px-1" data-testid="built-in-badge">preset</span>
@@ -414,6 +450,20 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                             {runtime.status === 'unavailable' && (
                                                 <div className="text-[10px] text-[#848484] mb-1" data-testid="language-server-search-path-hint">
                                                     Installed in a folder this server cannot see? Add that folder under Executable search paths, save, then Retry.
+                                                </div>
+                                            )}
+                                            {runtime.status === 'unavailable' && installable.includes(def.id) && (
+                                                <div className="mb-1">
+                                                    <button
+                                                        type="button"
+                                                        className="px-2 py-0.5 rounded border border-[#0078d4] text-[#0078d4] hover:bg-[#0078d4] hover:text-white disabled:opacity-50"
+                                                        disabled={installing !== null}
+                                                        onClick={() => { void installServer(def.id); }}
+                                                        data-testid="language-server-install"
+                                                    >{installing === def.id ? 'Installing… (this can take a few minutes)' : 'Install'}</button>
+                                                    {installError?.id === def.id && (
+                                                        <div className="text-[10px] text-[#cc3333] mt-0.5 whitespace-pre-wrap" data-testid="language-server-install-error">{installError.message}</div>
+                                                    )}
                                                 </div>
                                             )}
                                             {runtime.recoveryCommand && (

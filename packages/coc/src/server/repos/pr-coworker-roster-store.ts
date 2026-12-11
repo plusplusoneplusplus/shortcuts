@@ -1,16 +1,21 @@
 /**
- * File-based persistence for the Pull Requests tab's Team roster.
+ * The Pull Requests tab's Team roster.
  *
- * Layout:
- *   ~/.coc/repos/<originId>/pr-coworker-roster/index.json
+ * One record per coworker in the `pr-coworker-roster` collection of the SQLite
+ * `documents` table, keyed by {@link pullRequestCoworkerRosterEntryKey}. The
+ * workspace id is the PR storage id (the origin id when origin-scoped), or
+ * `[storageId, repoId]` as JSON for a pre-origin workspace/repo scope.
  *
- * Legacy workspace/repo tuple files are migrated into the origin file on access
- * when an origin storage scope is supplied.
+ * Legacy JSON files (`~/.coc/repos/<storageId>/pr-coworker-roster/*.json`,
+ * including pre-origin workspace/repo files) are merged in on first access to
+ * a scope, newest `addedAt` winning per coworker, and then deleted.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
+import { DocumentCollection } from '../storage/document-collection';
 import {
     isPullRequestOriginScoped,
     resolvePullRequestLegacyScopes,
@@ -34,6 +39,7 @@ export interface PullRequestCoworkerRosterEntry {
 }
 
 export interface PullRequestCoworkerRosterPaths {
+    /** Absolute path to the legacy JSON file. */
     filePath: string;
     dir: string;
 }
@@ -55,7 +61,8 @@ function sanitizeKeyPart(part: string): string {
     return part.replace(/[^A-Za-z0-9._-]/g, '_');
 }
 
-export function pullRequestCoworkerRosterPaths(
+/** Where the pre-SQLite JSON file for a scope lived. */
+export function legacyPullRequestCoworkerRosterPaths(
     dataDir: string,
     workspaceId: string,
     repoId: string,
@@ -173,21 +180,14 @@ export function pullRequestCoworkerRosterEntryKey(
     return (id || entry.displayName).trim().toLowerCase();
 }
 
-function readPullRequestCoworkerRosterFile(filePath: string): PullRequestCoworkerRosterEntry[] {
-    let raw: string;
-    try {
-        raw = fs.readFileSync(filePath, 'utf-8');
-    } catch {
-        return [];
-    }
-
+/** Entries of a legacy file, or `undefined` when it is missing or unreadable. */
+function readLegacyFile(filePath: string): PullRequestCoworkerRosterEntry[] | undefined {
     let parsed: unknown;
     try {
-        parsed = JSON.parse(raw);
+        parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
     } catch {
-        return [];
+        return undefined;
     }
-
     const entries = (
         parsed &&
         typeof parsed === 'object' &&
@@ -195,132 +195,105 @@ function readPullRequestCoworkerRosterFile(filePath: string): PullRequestCoworke
     )
         ? (parsed as { entries: unknown[] }).entries
         : [];
-
     return entries.filter(isCoworkerRosterEntry);
 }
 
-function mergePullRequestCoworkerRosterEntries(
-    current: readonly PullRequestCoworkerRosterEntry[],
-    incoming: readonly PullRequestCoworkerRosterEntry[],
-): PullRequestCoworkerRosterEntry[] {
-    const byKey = new Map<string, PullRequestCoworkerRosterEntry>();
-    for (const entry of [...current, ...incoming]) {
-        const key = pullRequestCoworkerRosterEntryKey(entry);
-        const existing = byKey.get(key);
-        if (!existing || entry.addedAt > existing.addedAt) {
-            byKey.set(key, entry);
-        }
+const COLLECTION = 'pr-coworker-roster';
+
+function oldestFirst(a: PullRequestCoworkerRosterEntry, b: PullRequestCoworkerRosterEntry): number {
+    return a.addedAt.localeCompare(b.addedAt)
+        || pullRequestCoworkerRosterEntryKey(a).localeCompare(pullRequestCoworkerRosterEntryKey(b));
+}
+
+export class PullRequestCoworkerRosterStore {
+    private readonly docs: DocumentCollection<PullRequestCoworkerRosterEntry>;
+    private readonly imported = new Set<string>();
+
+    constructor(db: NativeDatabase, private readonly dataDir: string) {
+        this.docs = new DocumentCollection<PullRequestCoworkerRosterEntry>(db, COLLECTION);
     }
-    return [...byKey.values()].sort((a, b) => a.addedAt.localeCompare(b.addedAt));
-}
 
-function persistPullRequestCoworkerRoster(filePath: string, dir: string, entries: PullRequestCoworkerRosterEntry[]): void {
-    fs.mkdirSync(dir, { recursive: true });
-    const tmpPath = `${filePath}.tmp`;
-    fs.writeFileSync(tmpPath, JSON.stringify({ entries }, null, 2), 'utf-8');
-    fs.renameSync(tmpPath, filePath);
-}
-
-function migratePullRequestCoworkerRoster(
-    dataDir: string,
-    workspaceId: string,
-    repoId: string,
-    scope?: PullRequestStorageScopeInput,
-): void {
-    if (!isPullRequestOriginScoped(workspaceId, scope)) return;
-    const target = pullRequestCoworkerRosterPaths(dataDir, workspaceId, repoId, scope);
-    let merged = readPullRequestCoworkerRosterFile(target.filePath);
-    const before = JSON.stringify(merged);
-    for (const legacy of resolvePullRequestLegacyScopes(workspaceId, repoId, scope)) {
-        const legacyPath = pullRequestCoworkerRosterPaths(dataDir, legacy.workspaceId, legacy.repoId);
-        if (legacyPath.filePath === target.filePath) continue;
-        merged = mergePullRequestCoworkerRosterEntries(merged, readPullRequestCoworkerRosterFile(legacyPath.filePath));
+    /** The roster for a scope, oldest first. */
+    list(workspaceId: string, repoId: string, scope?: PullRequestStorageScopeInput): PullRequestCoworkerRosterEntry[] {
+        return this.docs.list(this.scope(workspaceId, repoId, scope)).sort(oldestFirst);
     }
-    if (merged.length > 0 && JSON.stringify(merged) !== before) {
-        persistPullRequestCoworkerRoster(target.filePath, target.dir, merged);
-    }
-}
 
-export function listPullRequestCoworkerRoster(
-    dataDir: string,
-    workspaceId: string,
-    repoId: string,
-    scope?: PullRequestStorageScopeInput,
-): PullRequestCoworkerRosterEntry[] {
-    migratePullRequestCoworkerRoster(dataDir, workspaceId, repoId, scope);
-    const { filePath } = pullRequestCoworkerRosterPaths(dataDir, workspaceId, repoId, scope);
-    return readPullRequestCoworkerRosterFile(filePath);
-}
-
-function writePullRequestCoworkerRoster(
-    dataDir: string,
-    workspaceId: string,
-    repoId: string,
-    entries: PullRequestCoworkerRosterEntry[],
-    scope?: PullRequestStorageScopeInput,
-): PullRequestCoworkerRosterEntry[] {
-    const { filePath, dir } = pullRequestCoworkerRosterPaths(dataDir, workspaceId, repoId, scope);
-    persistPullRequestCoworkerRoster(filePath, dir, entries);
-    return entries;
-}
-
-export function addPullRequestCoworkerToRoster(
-    dataDir: string,
-    workspaceId: string,
-    repoId: string,
-    entry: {
-        id: string;
-        displayName: string;
-        login?: string;
-        email?: string;
-        avatarUrl?: string;
-    },
-    options?: { addedAt?: string },
-    scope?: PullRequestStorageScopeInput,
-): PullRequestCoworkerRosterEntry[] {
-    const existing = listPullRequestCoworkerRoster(dataDir, workspaceId, repoId, scope);
-    const addedAt = options?.addedAt ?? new Date().toISOString();
-    const nextEntry: PullRequestCoworkerRosterEntry = {
-        id: entry.id,
-        displayName: entry.displayName,
-        ...(entry.login ? { login: entry.login } : {}),
-        ...(entry.email ? { email: entry.email } : {}),
-        ...(entry.avatarUrl ? { avatarUrl: entry.avatarUrl } : {}),
-        addedAt,
-    };
-    const nextKey = pullRequestCoworkerRosterEntryKey(nextEntry);
-
-    let replaced = false;
-    const next = existing.map(candidate => {
-        if (pullRequestCoworkerRosterEntryKey(candidate) !== nextKey) return candidate;
-        replaced = true;
-        return {
-            ...nextEntry,
-            addedAt: candidate.addedAt,
+    /** Add a coworker, or update one with the same key while keeping its `addedAt`. */
+    add(
+        workspaceId: string,
+        repoId: string,
+        entry: {
+            id: string;
+            displayName: string;
+            login?: string;
+            email?: string;
+            avatarUrl?: string;
+        },
+        options?: { addedAt?: string },
+        scope?: PullRequestStorageScopeInput,
+    ): PullRequestCoworkerRosterEntry[] {
+        const rosterScope = this.scope(workspaceId, repoId, scope);
+        const nextEntry: PullRequestCoworkerRosterEntry = {
+            id: entry.id,
+            displayName: entry.displayName,
+            ...(entry.login ? { login: entry.login } : {}),
+            ...(entry.email ? { email: entry.email } : {}),
+            ...(entry.avatarUrl ? { avatarUrl: entry.avatarUrl } : {}),
+            addedAt: options?.addedAt ?? new Date().toISOString(),
         };
-    });
-
-    if (!replaced) {
-        next.push(nextEntry);
+        this.docs.update(rosterScope, pullRequestCoworkerRosterEntryKey(nextEntry), current =>
+            current ? { ...nextEntry, addedAt: current.addedAt } : nextEntry);
+        return this.list(workspaceId, repoId, scope);
     }
 
-    return writePullRequestCoworkerRoster(dataDir, workspaceId, repoId, next, scope);
-}
+    /** Remove the coworker with this key (case-insensitive); returns the remaining roster. */
+    remove(
+        workspaceId: string,
+        repoId: string,
+        coworkerKey: string,
+        scope?: PullRequestStorageScopeInput,
+    ): PullRequestCoworkerRosterEntry[] {
+        this.docs.delete(this.scope(workspaceId, repoId, scope), coworkerKey.trim().toLowerCase());
+        return this.list(workspaceId, repoId, scope);
+    }
 
-export function removePullRequestCoworkerFromRoster(
-    dataDir: string,
-    workspaceId: string,
-    repoId: string,
-    coworkerKey: string,
-    scope?: PullRequestStorageScopeInput,
-): PullRequestCoworkerRosterEntry[] {
-    const normalizedKey = coworkerKey.trim().toLowerCase();
-    const existing = listPullRequestCoworkerRoster(dataDir, workspaceId, repoId, scope);
-    return writePullRequestCoworkerRoster(
-        dataDir,
-        workspaceId,
-        repoId,
-        existing.filter(entry => pullRequestCoworkerRosterEntryKey(entry) !== normalizedKey),
-        scope,
-    );
+    /** Resolve the collection workspace id for a scope, importing its legacy files first. */
+    private scope(workspaceId: string, repoId: string, scope?: PullRequestStorageScopeInput): string {
+        const storageId = resolvePullRequestStorageId(workspaceId, scope);
+        const originScoped = isPullRequestOriginScoped(workspaceId, scope);
+        const rosterScope = originScoped ? storageId : JSON.stringify([storageId, repoId]);
+        if (!this.imported.has(rosterScope)) {
+            this.imported.add(rosterScope);
+            const files = [legacyPullRequestCoworkerRosterPaths(this.dataDir, workspaceId, repoId, scope).filePath];
+            if (originScoped) {
+                for (const legacy of resolvePullRequestLegacyScopes(workspaceId, repoId, scope)) {
+                    files.push(legacyPullRequestCoworkerRosterPaths(this.dataDir, legacy.workspaceId, legacy.repoId).filePath);
+                }
+            }
+            this.importLegacyFiles(rosterScope, [...new Set(files)]);
+        }
+        return rosterScope;
+    }
+
+    /**
+     * Merge readable legacy files into the scope (newest `addedAt` per
+     * coworker wins), then delete those files. Unreadable files stay.
+     */
+    private importLegacyFiles(rosterScope: string, files: string[]): void {
+        const legacy = files.flatMap(file => {
+            const entries = fs.existsSync(file) ? readLegacyFile(file) : undefined;
+            return entries ? [{ file, entries }] : [];
+        });
+        if (legacy.length === 0) return;
+        this.docs.transaction(() => {
+            for (const { entries } of legacy) {
+                for (const entry of entries) {
+                    const key = pullRequestCoworkerRosterEntryKey(entry);
+                    const current = this.docs.get(rosterScope, key);
+                    if (!current || entry.addedAt > current.addedAt) this.docs.put(rosterScope, key, entry);
+                }
+            }
+        });
+        for (const { file } of legacy) fs.rmSync(file, { force: true });
+    }
 }

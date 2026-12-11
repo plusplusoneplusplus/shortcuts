@@ -18,6 +18,10 @@ import {
 } from '../../../src/server/language-servers/repository';
 import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import type { LanguageServerManager } from '../../../src/server/language-servers/manager';
+import { TOOLCHAIN_PRESETS } from '../../../src/server/language-servers/presets';
+
+const TOOLCHAIN_IDS = TOOLCHAIN_PRESETS.map((preset) => preset.id);
+
 import type { Route } from '../../../src/server/types';
 
 const WORKSPACE = 'ws-lang';
@@ -91,8 +95,8 @@ describe('registerLanguageServerRoutes', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    async function call(method: string, workspaceId: string, body?: unknown) {
-        const url = `/api/workspaces/${encodeURIComponent(workspaceId)}/language-servers`;
+    async function call(method: string, workspaceId: string, body?: unknown, suffix = '') {
+        const url = `/api/workspaces/${encodeURIComponent(workspaceId)}/language-servers${suffix}`;
         const found = findRoute(routes, method, url);
         const res = fakeRes();
         await found.route.handler(fakeReq(method, body ?? {}), res, found.match);
@@ -112,6 +116,7 @@ describe('registerLanguageServerRoutes', () => {
             'python',
             'clangd',
             'coc-symbols',
+            ...TOOLCHAIN_IDS,
         ]);
         // Nothing may start while support is off, preset included.
         expect(json.startable).toEqual(json.effective);
@@ -167,7 +172,7 @@ describe('registerLanguageServerRoutes', () => {
         expect(put.status).toBe(200);
         expect(put.json).not.toHaveProperty('enabled');
         expect(put.json.startable.map((d: LanguageServerDefinition) => d.id)).toEqual([
-            'typescript', 'rust', 'python', 'clangd', 'coc-symbols', 'fixture',
+            'typescript', 'rust', 'python', 'clangd', 'coc-symbols', ...TOOLCHAIN_IDS, 'fixture',
         ]);
 
         // Reopening settings shows the saved definition.
@@ -210,7 +215,7 @@ describe('registerLanguageServerRoutes', () => {
 
         expect(patched.status).toBe(200);
         const startable = patched.json.startable as LanguageServerDefinition[];
-        expect(startable.map((d) => d.id)).toEqual(['typescript', 'rust', 'python', 'clangd', 'coc-symbols']);
+        expect(startable.map((d) => d.id)).toEqual(['typescript', 'rust', 'python', 'clangd', 'coc-symbols', ...TOOLCHAIN_IDS]);
         // Overriding a preset keeps it marked as built-in and repoints the command.
         expect(startable[0].builtIn).toBe(true);
         expect(startable[0].command).toBe('node');
@@ -224,7 +229,7 @@ describe('registerLanguageServerRoutes', () => {
         fs.writeFileSync(configPath, saved);
         const { json } = await call('GET', WORKSPACE);
         expect(json.startable.map((d: LanguageServerDefinition) => d.id)).toEqual([
-            'typescript', 'rust', 'python', 'clangd', 'coc-symbols', 'fixture',
+            'typescript', 'rust', 'python', 'clangd', 'coc-symbols', ...TOOLCHAIN_IDS, 'fixture',
         ]);
         expect(json.definitions[0].settings).toEqual(definitions[0].settings);
         expect(json.definitions[0]).not.toHaveProperty('enabled');
@@ -244,6 +249,44 @@ describe('registerLanguageServerRoutes', () => {
         expect(rejected.json.config.definitions[0].command).toBe('node');
         // Disk still holds the previous valid configuration.
         expect(readLanguageServerConfig(dataDir, WORKSPACE).definitions[0].command).toBe('node');
+    });
+
+    it('PATCH turns a server off for one workspace and back on', async () => {
+        const off = await call('PATCH', WORKSPACE, { disabled: ['go'] });
+        expect(off.status).toBe(200);
+        expect(off.json.disabled).toEqual(['go']);
+        expect(off.json.effective.map((d: LanguageServerDefinition) => d.id)).toContain('go');
+        expect(off.json.startable.map((d: LanguageServerDefinition) => d.id)).not.toContain('go');
+
+        const on = await call('PATCH', WORKSPACE, { disabled: [] });
+        expect(on.json.disabled).toEqual([]);
+        expect(on.json.startable.map((d: LanguageServerDefinition) => d.id)).toContain('go');
+    });
+
+    it('GET lists which servers this host can install', async () => {
+        const { json } = await call('GET', WORKSPACE);
+        expect(Array.isArray(json.installable)).toBe(true);
+        // Java has no package-manager install, whatever is on this machine.
+        expect(json.installable).not.toContain('java');
+    });
+
+    it('install refuses a server CoC cannot install and a missing id', async () => {
+        const java = await call('POST', WORKSPACE, { definitionId: 'java' }, '/install');
+        expect(java.status).toBe(400);
+        const missing = await call('POST', WORKSPACE, {}, '/install');
+        expect(missing.status).toBe(400);
+    });
+
+    it('install refuses a preset the workspace repointed at its own command', async () => {
+        await call('PUT', WORKSPACE, { definitions: [{ ...customDefinition(), id: 'yaml', command: 'my-yaml-ls' }] });
+        const { json } = await call('GET', WORKSPACE);
+        expect(json.installable).not.toContain('yaml');
+    });
+
+    it('PATCH rejects a disabled value that is not a list', async () => {
+        const rejected = await call('PATCH', WORKSPACE, { disabled: 'go' });
+        expect(rejected.status).toBe(400);
+        expect(rejected.json.errors).toEqual([{ field: 'disabled', message: expect.any(String) }]);
     });
 
     it('PATCH saves search paths without touching definitions and rejects invalid ones by index', async () => {
