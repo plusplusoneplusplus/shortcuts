@@ -60,7 +60,7 @@ export function parsePinOrderEntries(value: unknown): ParsedEntry[] | string {
 }
 
 export function registerPinOrderRoutes(routes: Route[], store: ProcessStore, dataDir: string): void {
-    const groupPinStore = new GroupPinStore(dataDir);
+    const groupPinStore = new GroupPinStore(store.getDatabase(), dataDir);
 
     routes.push({
         method: 'PUT',
@@ -94,7 +94,7 @@ export function registerPinOrderRoutes(routes: Route[], store: ProcessStore, dat
                 chatStamps.length > 0 ? (store as unknown as PinOrderStore).setPinOrder(workspace.id, chatStamps) : [],
             );
             const groups = groupStamps.length > 0
-                ? groupPinStore.setPinOrder(workspace.id, groupStamps, stamp(0))
+                ? groupPinStore.setPinOrder(workspace.id, groupStamps)
                 : groupPinStore.listPins(workspace.id);
 
             sendJSON(res, 200, {

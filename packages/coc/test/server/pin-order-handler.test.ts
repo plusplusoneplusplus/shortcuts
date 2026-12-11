@@ -173,24 +173,66 @@ describe('Pin order REST API', () => {
     });
 });
 
-describe('GroupPinStore.setPinOrder', () => {
+describe('GroupPinStore', () => {
     let tmpDir: string;
-    beforeEach(() => { tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-group-pin-order-')); });
-    afterEach(() => { fs.rmSync(tmpDir, { recursive: true, force: true }); });
+    let db: SqliteProcessStore;
+    beforeEach(() => {
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-group-pin-order-'));
+        db = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'pins.db') });
+    });
+    afterEach(() => {
+        db.close();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
 
     it('restamps existing pins only and keeps state repo-scoped', () => {
-        const pinStore = new GroupPinStore(tmpDir);
+        const pinStore = new GroupPinStore(db.getDatabase(), tmpDir);
         pinStore.setPin('ws1', 'ralph-session', 'r1', '2026-01-01T00:00:00.000Z');
         pinStore.setPin('ws1', 'for-each-run', 'f1', '2026-01-02T00:00:00.000Z');
 
         const pins = pinStore.setPinOrder('ws1', [
             { type: 'ralph-session', groupId: 'r1', pinnedAt: '2026-02-01T00:00:00.001Z' },
             { type: 'map-reduce-run', groupId: 'missing', pinnedAt: '2026-02-01T00:00:00.000Z' },
-        ], '2026-02-01T00:00:00.001Z');
+        ]);
 
         expect(pins.map(p => p.groupId)).toEqual(['r1', 'f1']);
         expect(pinStore.listPins('ws1').map(p => p.groupId)).toEqual(['r1', 'f1']);
         expect(pinStore.listPins('ws2')).toEqual([]);
-        expect(fs.existsSync(path.join(tmpDir, 'repos', 'ws1', 'group-pins.json'))).toBe(true);
+        expect(fs.existsSync(path.join(tmpDir, 'repos', 'ws1', 'group-pins.json'))).toBe(false);
+    });
+
+    it('survives a restart and clears a pin', () => {
+        new GroupPinStore(db.getDatabase(), tmpDir).setPin('ws1', 'ralph-session', 'r:1', '2026-01-01T00:00:00.000Z');
+        const reopened = new GroupPinStore(db.getDatabase(), tmpDir);
+        expect(reopened.listPins('ws1')).toEqual([{ type: 'ralph-session', groupId: 'r:1', pinnedAt: '2026-01-01T00:00:00.000Z' }]);
+        reopened.clearPin('ws1', 'ralph-session', 'r:1');
+        expect(reopened.listPins('ws1')).toEqual([]);
+    });
+
+    it('imports a legacy group-pins.json once and deletes it', () => {
+        const legacy = path.join(tmpDir, 'repos', 'ws1', 'group-pins.json');
+        fs.mkdirSync(path.dirname(legacy), { recursive: true });
+        fs.writeFileSync(legacy, JSON.stringify({
+            version: 1, workspaceId: 'ws1', updatedAt: '2026-01-02T00:00:00.000Z',
+            pins: [
+                { type: 'ralph-session', groupId: 'r1', pinnedAt: '2026-01-01T00:00:00.000Z' },
+                { type: 'for-each-run', groupId: 'f1', pinnedAt: '2026-01-02T00:00:00.000Z' },
+            ],
+        }));
+
+        const pinStore = new GroupPinStore(db.getDatabase(), tmpDir);
+        expect(pinStore.listPins('ws1').map(p => p.groupId)).toEqual(['f1', 'r1']);
+        expect(fs.existsSync(legacy)).toBe(false);
+        expect(pinStore.listPins('ws2')).toEqual([]);
+    });
+
+    it('leaves an unreadable legacy file in place and starts empty', () => {
+        const legacy = path.join(tmpDir, 'repos', 'ws1', 'group-pins.json');
+        fs.mkdirSync(path.dirname(legacy), { recursive: true });
+        fs.writeFileSync(legacy, JSON.stringify({ version: 1, workspaceId: 'other', pins: [] }));
+
+        const pinStore = new GroupPinStore(db.getDatabase(), tmpDir);
+        expect(pinStore.listPins('ws1')).toEqual([]);
+        expect(fs.existsSync(legacy)).toBe(true);
     });
 });
