@@ -1,0 +1,2198 @@
+{
+  "cli": "1.0.112",
+  "records": [
+    {
+      "kind": "joined",
+      "workspacePath": "string"
+    },
+    {
+      "kind": "event",
+      "type": "commands.changed",
+      "ephemeral": true,
+      "data": {
+        "commands": [
+          {
+            "description": "string",
+            "name": "string"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "event",
+      "type": "session.canvas.registry_changed",
+      "ephemeral": true,
+      "data": {
+        "canvases": [
+          {
+            "actions": [
+              "object"
+            ],
+            "canvasId": "string",
+            "description": "string",
+            "displayName": "string",
+            "extensionId": "string",
+            "extensionName": "string"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "event",
+      "type": "session.extensions_loaded",
+      "ephemeral": true,
+      "data": {
+        "extensions": [
+          {
+            "id": "string",
+            "name": "string",
+            "source": "string",
+            "status": "string"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "event",
+      "type": "pending_messages.modified",
+      "ephemeral": true,
+      "data": {}
+    },
+    {
+      "kind": "event",
+      "type": "pending_messages.modified",
+      "ephemeral": true,
+      "data": {}
+    },
+    {
+      "kind": "event",
+      "type": "hook.start",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "input": {
+          "cwd": "string",
+          "initialPrompt": "string",
+          "sessionId": "string",
+          "source": "string",
+          "timestamp": "number"
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "session.mcp_servers_loaded",
+      "ephemeral": true,
+      "data": {
+        "servers": []
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.end",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "success": "boolean"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "session.title_changed",
+      "ephemeral": true,
+      "data": {
+        "title": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "session.tools_updated",
+      "ephemeral": true,
+      "data": {
+        "model": "string"
+      }
+    },
+    {
+      "kind": "hook",
+      "name": "onUserPromptSubmitted",
+      "input": {
+        "prompt": "string",
+        "sessionId": "string",
+        "timestamp": {},
+        "workingDirectory": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.start",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "input": {
+          "cwd": "string",
+          "prompt": "string",
+          "sessionId": "string",
+          "timestamp": "number"
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.end",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "success": "boolean"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.start",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "input": {
+          "cwd": "string",
+          "prompt": "string",
+          "sessionId": "string",
+          "timestamp": "number",
+          "transformedPrompt": "string"
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.end",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "success": "boolean"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "instruction.update",
+      "data": {
+        "authority": "string",
+        "boundary": "string",
+        "content": "string",
+        "fallback": "string",
+        "lifetime": "string",
+        "name": "string",
+        "postInitial": "boolean"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "user.message",
+      "data": {
+        "content": "string",
+        "delivery": "string",
+        "hasSubmittedTask": "boolean",
+        "interactionId": "string",
+        "messageId": "string",
+        "parentAgentTaskId": "string",
+        "supportedNativeDocumentMimeTypes": [],
+        "transformedContent": "string",
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "system.message",
+      "data": {
+        "content": "string",
+        "contentBlocks": [
+          {
+            "content": "string",
+            "isStatic": "boolean"
+          }
+        ],
+        "interactionId": "string",
+        "metadata": {
+          "variables": {
+            "gitCommitTrailer": {
+              "clientName": "string",
+              "coauthorEnabled": "boolean",
+              "sessionId": "null"
+            }
+          }
+        },
+        "role": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.turn_started",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "model": "string",
+        "modelInfo": {
+          "capabilities": {
+            "limits": {
+              "max_prompt_tokens": "number",
+              "vision": "object"
+            },
+            "supports": {
+              "adaptive_thinking": "string",
+              "vision": "boolean"
+            }
+          },
+          "id": "string",
+          "name": "string",
+          "supported_endpoints": [
+            "string"
+          ]
+        },
+        "timestampMs": "number",
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.turn_start",
+      "data": {
+        "agentMode": "string",
+        "interactionId": "string",
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "session.usage_info",
+      "ephemeral": true,
+      "data": {
+        "conversationTokens": "number",
+        "currentTokens": "number",
+        "isInitial": "boolean",
+        "messagesLength": "number",
+        "systemTokens": "number",
+        "tokenLimit": "number",
+        "toolDefinitionsTokens": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.log",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "level": "string",
+        "message": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.call_start",
+      "ephemeral": true,
+      "data": {
+        "model": "string",
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.model_call_started",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "model": "string",
+        "modelInfo": {
+          "capabilities": {
+            "limits": {
+              "max_prompt_tokens": "number",
+              "vision": "object"
+            },
+            "supports": {
+              "adaptive_thinking": "string",
+              "vision": "boolean"
+            }
+          },
+          "id": "string",
+          "name": "string",
+          "supported_endpoints": [
+            "string"
+          ]
+        },
+        "timestampMs": "number",
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.usage",
+      "ephemeral": true,
+      "data": {
+        "accounting": {
+          "sequence": "number",
+          "sourceSessionId": "string",
+          "usageId": "string"
+        },
+        "aiCreditsStatus": "string",
+        "apiCallId": "string",
+        "apiEndpoint": "string",
+        "availableToolCount": "number",
+        "byokKind": "string",
+        "cacheDetailsReported": "boolean",
+        "cacheReadTokens": "number",
+        "cacheWriteTokens": "number",
+        "contentFilterTriggered": "boolean",
+        "cost": "number",
+        "customToolCallCount": "number",
+        "duration": "number",
+        "finishReason": "string",
+        "frontierSource": "string",
+        "inferenceGateway": "boolean",
+        "initiator": "string",
+        "inputTokens": "number",
+        "interactionType": "string",
+        "isAuto": "boolean",
+        "isByok": "boolean",
+        "maxPromptTokens": "number",
+        "model": "string",
+        "modelDisplayName": "string",
+        "modelProvider": "string",
+        "numToolCalls": "number",
+        "orphanToolCallCount": "number",
+        "outputTokens": "number",
+        "providerType": "string",
+        "quotaSnapshots": {},
+        "requestBodyBytes": "number",
+        "requestBodyEncoding": "string",
+        "requestBodyWireBytes": "number",
+        "responseModel": "string",
+        "rte": "boolean",
+        "toolCounts": {
+          "probe_tool": "number"
+        },
+        "toolTokenCount": "number",
+        "transport": "string",
+        "unmatchedToolResultCount": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.model_call_success",
+      "ephemeral": true,
+      "data": {
+        "customToolCallCount": "number",
+        "deferredToolCount": "number",
+        "kind": "string",
+        "maxPromptTokens": "number",
+        "modelCall": {
+          "api_endpoint": "string",
+          "api_id": "string",
+          "client_request_id": "null",
+          "inference_gateway": "boolean",
+          "initiator": "string",
+          "model": "string",
+          "request_body_bytes": "number",
+          "request_body_encoding": "string",
+          "request_body_wire_bytes": "number",
+          "request_id": "null",
+          "response_model": "string",
+          "rte": "boolean",
+          "service_request_id": "null",
+          "transport": "string"
+        },
+        "modelCallDurationMs": "number",
+        "modelDisplayName": "string",
+        "orphanToolCallCount": "number",
+        "quotaSnapshots": {},
+        "responseChunk": {
+          "choices": [
+            {
+              "delta": "object",
+              "finish_reason": "string",
+              "index": "number"
+            }
+          ],
+          "created": "number",
+          "id": "string",
+          "model": "string",
+          "object": "string",
+          "usage": {
+            "completion_tokens": "number",
+            "prompt_tokens": "number",
+            "total_tokens": "number"
+          }
+        },
+        "responseUsage": {
+          "completion_tokens": "number",
+          "prompt_cache_details_reported": "boolean",
+          "prompt_cache_frontier_source": "string",
+          "prompt_tokens": "number",
+          "total_tokens": "number"
+        },
+        "rte": "boolean",
+        "toolCount": "number",
+        "toolTokenCount": "number",
+        "turn": "number",
+        "unmatchedToolResultCount": "number",
+        "visibleToolCount": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.telemetry",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "telemetry": {
+          "event": "string",
+          "metrics": {
+            "anchored_tokens": "number",
+            "estimated_tokens": "number",
+            "prompt_token_limit": "number",
+            "provider_prompt_tokens": "number",
+            "request_only_tokens": "number",
+            "retry": "number",
+            "turn": "number"
+          },
+          "properties": {
+            "aggregate_usage": "string",
+            "anchor": "string",
+            "api_call_id": "string",
+            "fallback_reason": "string",
+            "usage_anchored": "string"
+          },
+          "restrictedProperties": {}
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.call_finished",
+      "ephemeral": true,
+      "data": {
+        "containsBuiltInFileEditRequest": "boolean",
+        "dispatchDurationMs": "number",
+        "editClassifierVersion": "number",
+        "interactionId": "string",
+        "outcome": "string",
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.message",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "message": {
+          "apiCallId": "string",
+          "content": "null",
+          "outputTokens": "number",
+          "role": "string",
+          "tool_calls": [
+            {
+              "function": "object",
+              "id": "string",
+              "type": "string"
+            }
+          ]
+        },
+        "modelCall": {
+          "api_endpoint": "string",
+          "api_id": "string",
+          "client_request_id": "null",
+          "initiator": "string",
+          "model": "string",
+          "request_id": "null",
+          "response_model": "string",
+          "rte": "boolean",
+          "service_request_id": "null",
+          "transport": "string"
+        },
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.message",
+      "data": {
+        "apiCallId": "string",
+        "content": "string",
+        "interactionId": "string",
+        "messageId": "string",
+        "model": "string",
+        "originatingMessageId": "string",
+        "rte": "boolean",
+        "toolRequests": [
+          {
+            "arguments": {
+              "text": "string"
+            },
+            "name": "string",
+            "toolCallId": "string",
+            "type": "string"
+          }
+        ],
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "tool.execution_start",
+      "data": {
+        "arguments": {
+          "text": "string"
+        },
+        "model": "string",
+        "toolCallId": "string",
+        "toolName": "string",
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.call_final_result",
+      "ephemeral": true,
+      "data": {
+        "isByok": "boolean",
+        "model": "string",
+        "result": "string"
+      }
+    },
+    {
+      "kind": "hook",
+      "name": "onPreToolUse",
+      "tool": "probe_tool"
+    },
+    {
+      "kind": "event",
+      "type": "hook.start",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "input": {
+          "cwd": "string",
+          "sessionId": "string",
+          "toolCalls": [
+            {
+              "args": "object",
+              "id": "string",
+              "name": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.end",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "success": "boolean"
+      }
+    },
+    {
+      "kind": "tool",
+      "name": "probe_tool",
+      "args": {
+        "text": "one"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "external_tool.requested",
+      "data": {
+        "arguments": {
+          "text": "string"
+        },
+        "hasHandler": "boolean",
+        "requestId": "string",
+        "sessionId": "string",
+        "toolCallId": "string",
+        "toolName": "string",
+        "workingDirectory": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "external_tool.completed",
+      "data": {
+        "requestId": "string"
+      }
+    },
+    {
+      "kind": "hook",
+      "name": "onPostToolUse",
+      "tool": "probe_tool"
+    },
+    {
+      "kind": "event",
+      "type": "hook.start",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "input": {
+          "cwd": "string",
+          "sessionId": "string",
+          "timestamp": "number",
+          "toolArgs": {
+            "text": "string"
+          },
+          "toolCallId": "string",
+          "toolName": "string",
+          "toolResult": {
+            "resultType": "string",
+            "textResultForLlm": "string",
+            "toolTelemetry": {
+              "metrics": "object"
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.end",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "success": "boolean"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.message",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "message": {
+          "content": "string",
+          "role": "string",
+          "tool_call_id": "string"
+        },
+        "modelCall": {
+          "api_endpoint": "string",
+          "api_id": "string",
+          "client_request_id": "null",
+          "initiator": "string",
+          "model": "string",
+          "request_id": "null",
+          "response_model": "string",
+          "rte": "boolean",
+          "service_request_id": "null",
+          "transport": "string"
+        },
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "tool.execution_complete",
+      "data": {
+        "interactionId": "string",
+        "model": "string",
+        "result": {
+          "content": "string",
+          "detailedContent": "string"
+        },
+        "rte": "boolean",
+        "success": "boolean",
+        "toolCallId": "string",
+        "toolTelemetry": {
+          "metrics": {
+            "context_current_tokens": "number",
+            "context_token_limit": "number",
+            "large_output_threshold_bytes": "number",
+            "result_token_count": "number"
+          }
+        },
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.tool_execution",
+      "ephemeral": true,
+      "data": {
+        "durationMs": "number",
+        "kind": "string",
+        "rte": "boolean",
+        "toolCallId": "string",
+        "toolResult": {
+          "resultType": "string",
+          "textResultForLlm": "string",
+          "toolTelemetry": {
+            "metrics": {
+              "context_current_tokens": "number",
+              "context_token_limit": "number",
+              "large_output_threshold_bytes": "number"
+            }
+          }
+        },
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.turn_ended",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "model": "string",
+        "modelInfo": {
+          "capabilities": {
+            "limits": {
+              "max_prompt_tokens": "number",
+              "vision": "object"
+            },
+            "supports": {
+              "adaptive_thinking": "string",
+              "vision": "boolean"
+            }
+          },
+          "id": "string",
+          "name": "string",
+          "supported_endpoints": [
+            "string"
+          ]
+        },
+        "timestampMs": "number",
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.turn_end",
+      "data": {
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.turn_started",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "model": "string",
+        "modelInfo": {
+          "capabilities": {
+            "limits": {
+              "max_prompt_tokens": "number",
+              "vision": "object"
+            },
+            "supports": {
+              "adaptive_thinking": "string",
+              "vision": "boolean"
+            }
+          },
+          "id": "string",
+          "name": "string",
+          "supported_endpoints": [
+            "string"
+          ]
+        },
+        "timestampMs": "number",
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.turn_start",
+      "data": {
+        "agentMode": "string",
+        "interactionId": "string",
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "session.usage_info",
+      "ephemeral": true,
+      "data": {
+        "conversationTokens": "number",
+        "currentTokens": "number",
+        "isInitial": "boolean",
+        "messagesLength": "number",
+        "systemTokens": "number",
+        "tokenLimit": "number",
+        "toolDefinitionsTokens": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.call_start",
+      "ephemeral": true,
+      "data": {
+        "model": "string",
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.log",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "level": "string",
+        "message": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.model_call_started",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "model": "string",
+        "modelInfo": {
+          "capabilities": {
+            "limits": {
+              "max_prompt_tokens": "number",
+              "vision": "object"
+            },
+            "supports": {
+              "adaptive_thinking": "string",
+              "vision": "boolean"
+            }
+          },
+          "id": "string",
+          "name": "string",
+          "supported_endpoints": [
+            "string"
+          ]
+        },
+        "timestampMs": "number",
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.usage",
+      "ephemeral": true,
+      "data": {
+        "accounting": {
+          "sequence": "number",
+          "sourceSessionId": "string",
+          "usageId": "string"
+        },
+        "aiCreditsStatus": "string",
+        "apiCallId": "string",
+        "apiEndpoint": "string",
+        "availableToolCount": "number",
+        "byokKind": "string",
+        "cacheDetailsReported": "boolean",
+        "cacheReadTokens": "number",
+        "cacheWriteTokens": "number",
+        "contentFilterTriggered": "boolean",
+        "cost": "number",
+        "customToolCallCount": "number",
+        "duration": "number",
+        "finishReason": "string",
+        "frontierSource": "string",
+        "inferenceGateway": "boolean",
+        "initiator": "string",
+        "inputTokens": "number",
+        "interactionType": "string",
+        "isAuto": "boolean",
+        "isByok": "boolean",
+        "maxPromptTokens": "number",
+        "model": "string",
+        "modelDisplayName": "string",
+        "modelProvider": "string",
+        "numToolCalls": "number",
+        "orphanToolCallCount": "number",
+        "outputTokens": "number",
+        "providerType": "string",
+        "quotaSnapshots": {},
+        "requestBodyBytes": "number",
+        "requestBodyEncoding": "string",
+        "requestBodyWireBytes": "number",
+        "responseModel": "string",
+        "rte": "boolean",
+        "toolCounts": {},
+        "toolTokenCount": "number",
+        "transport": "string",
+        "unmatchedToolResultCount": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.model_call_success",
+      "ephemeral": true,
+      "data": {
+        "customToolCallCount": "number",
+        "deferredToolCount": "number",
+        "kind": "string",
+        "maxPromptTokens": "number",
+        "modelCall": {
+          "api_endpoint": "string",
+          "api_id": "string",
+          "client_request_id": "null",
+          "inference_gateway": "boolean",
+          "initiator": "string",
+          "model": "string",
+          "request_body_bytes": "number",
+          "request_body_encoding": "string",
+          "request_body_wire_bytes": "number",
+          "request_id": "null",
+          "response_model": "string",
+          "rte": "boolean",
+          "service_request_id": "null",
+          "transport": "string"
+        },
+        "modelCallDurationMs": "number",
+        "modelDisplayName": "string",
+        "orphanToolCallCount": "number",
+        "quotaSnapshots": {},
+        "responseChunk": {
+          "choices": [
+            {
+              "delta": "object",
+              "finish_reason": "string",
+              "index": "number"
+            }
+          ],
+          "created": "number",
+          "id": "string",
+          "model": "string",
+          "object": "string",
+          "usage": {
+            "completion_tokens": "number",
+            "prompt_tokens": "number",
+            "total_tokens": "number"
+          }
+        },
+        "responseUsage": {
+          "completion_tokens": "number",
+          "prompt_cache_details_reported": "boolean",
+          "prompt_cache_frontier_source": "string",
+          "prompt_tokens": "number",
+          "total_tokens": "number"
+        },
+        "rte": "boolean",
+        "toolCount": "number",
+        "toolTokenCount": "number",
+        "turn": "number",
+        "unmatchedToolResultCount": "number",
+        "visibleToolCount": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.telemetry",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "telemetry": {
+          "event": "string",
+          "metrics": {
+            "anchor_growth_tokens": "number",
+            "anchored_tokens": "number",
+            "estimated_tokens": "number",
+            "prompt_token_limit": "number",
+            "provider_adjusted_tokens": "number",
+            "provider_prompt_tokens": "number",
+            "request_only_tokens": "number",
+            "retry": "number",
+            "turn": "number"
+          },
+          "properties": {
+            "aggregate_usage": "string",
+            "anchor": "string",
+            "api_call_id": "string",
+            "fallback_reason": "string",
+            "usage_anchored": "string"
+          },
+          "restrictedProperties": {}
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.call_finished",
+      "ephemeral": true,
+      "data": {
+        "containsBuiltInFileEditRequest": "boolean",
+        "dispatchDurationMs": "number",
+        "editClassifierVersion": "number",
+        "interactionId": "string",
+        "outcome": "string",
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.message",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "message": {
+          "apiCallId": "string",
+          "content": "string",
+          "outputTokens": "number",
+          "role": "string"
+        },
+        "modelCall": {
+          "api_endpoint": "string",
+          "api_id": "string",
+          "client_request_id": "null",
+          "initiator": "string",
+          "model": "string",
+          "request_id": "null",
+          "response_model": "string",
+          "rte": "boolean",
+          "service_request_id": "null",
+          "transport": "string"
+        },
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.message",
+      "data": {
+        "apiCallId": "string",
+        "content": "string",
+        "interactionId": "string",
+        "messageId": "string",
+        "model": "string",
+        "originatingMessageId": "string",
+        "rte": "boolean",
+        "toolRequests": [],
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.response",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "modelCall": {
+          "api_id": "string",
+          "model": "string"
+        },
+        "response": {
+          "content": "string",
+          "role": "string"
+        },
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.call_final_result",
+      "ephemeral": true,
+      "data": {
+        "isByok": "boolean",
+        "model": "string",
+        "result": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.turn_ended",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "model": "string",
+        "modelInfo": {
+          "capabilities": {
+            "limits": {
+              "max_prompt_tokens": "number",
+              "vision": "object"
+            },
+            "supports": {
+              "adaptive_thinking": "string",
+              "vision": "boolean"
+            }
+          },
+          "id": "string",
+          "name": "string",
+          "supported_endpoints": [
+            "string"
+          ]
+        },
+        "timestampMs": "number",
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.turn_end",
+      "data": {
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.messages_snapshot",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "messages": [
+          {
+            "content": "string",
+            "role": "string"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.start",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "input": {
+          "cwd": "string",
+          "sessionId": "string",
+          "stopReason": "string",
+          "stop_hook_active": "boolean",
+          "timestamp": "number",
+          "transcriptPath": "string"
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.end",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "success": "boolean"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.idle",
+      "ephemeral": true,
+      "data": {}
+    },
+    {
+      "kind": "event",
+      "type": "session.idle",
+      "ephemeral": true,
+      "data": {
+        "mode": "string"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "probe",
+      "args": "x"
+    },
+    {
+      "kind": "event",
+      "type": "command.execute",
+      "ephemeral": true,
+      "data": {
+        "args": "string",
+        "command": "string",
+        "commandName": "string",
+        "requestId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "command.completed",
+      "ephemeral": true,
+      "data": {
+        "requestId": "string"
+      }
+    },
+    {
+      "kind": "canvas.open",
+      "request": {
+        "canvasId": "string",
+        "extensionId": "string",
+        "instanceId": "string",
+        "session": {
+          "workingDirectory": "string"
+        },
+        "sessionId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "session.canvas.opened",
+      "ephemeral": true,
+      "data": {
+        "canvasId": "string",
+        "extensionId": "string",
+        "extensionName": "string",
+        "instanceId": "string",
+        "title": "string",
+        "url": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "session.canvas.recorded",
+      "data": {
+        "canvasId": "string",
+        "extensionId": "string",
+        "instanceId": "string",
+        "title": "string"
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "mcp.list",
+      "ok": true,
+      "result": {
+        "host": {
+          "clients": [],
+          "disabledServers": [],
+          "failedServers": {},
+          "filteredServers": [],
+          "mcp3pEnabled": "boolean",
+          "needsAuthServers": {},
+          "pendingConnections": []
+        },
+        "servers": []
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "tools.getCurrentMetadata",
+      "ok": true,
+      "result": {
+        "tools": [
+          {
+            "description": "string",
+            "input_schema": {
+              "properties": "object",
+              "required": "array",
+              "type": "string"
+            },
+            "name": "string"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "model.list",
+      "ok": true,
+      "result": {
+        "list": [
+          {
+            "capabilities": {
+              "limits": "object",
+              "supports": "object"
+            },
+            "id": "string",
+            "name": "string"
+          }
+        ],
+        "modelPriceCategories": [],
+        "quotaSnapshots": {}
+      }
+    },
+    {
+      "kind": "event",
+      "type": "commands.changed",
+      "ephemeral": true,
+      "data": {
+        "commands": [
+          {
+            "description": "string",
+            "name": "string"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "model.getCurrent",
+      "ok": true,
+      "result": {
+        "modelId": "string"
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "metadata.snapshot",
+      "ok": true,
+      "result": {
+        "alreadyInUse": "boolean",
+        "clientName": "string",
+        "currentMode": "string",
+        "indexedSearch": "string",
+        "isRemote": "boolean",
+        "modifiedTime": "string",
+        "selectedModel": "string",
+        "sessionId": "string",
+        "sessionLimits": "null",
+        "startTime": "string",
+        "workingDirectory": "string",
+        "workspace": {
+          "created_at": "string",
+          "cwd": "string",
+          "id": "string",
+          "name": "string",
+          "updated_at": "string",
+          "user_named": "boolean"
+        },
+        "workspacePath": "string"
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "metadata.isProcessing",
+      "ok": true,
+      "result": {
+        "processing": "boolean"
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "usage.getMetrics",
+      "ok": true,
+      "result": {
+        "agentMetrics": {
+          "main": {
+            "modelMetrics": {
+              "fixture-model": "object"
+            },
+            "totalApiDurationMs": "number",
+            "totalNanoAiu": "number"
+          }
+        },
+        "aiCreditsStatus": "string",
+        "codeChanges": {
+          "filesModified": [],
+          "filesModifiedCount": "number",
+          "linesAdded": "number",
+          "linesRemoved": "number"
+        },
+        "currentModel": "string",
+        "lastCallInputTokens": "number",
+        "lastCallOutputTokens": "number",
+        "modelMetrics": {
+          "fixture-model": {
+            "aiCreditsStatus": "string",
+            "requests": {
+              "cost": "number",
+              "count": "number"
+            },
+            "totalNanoAiu": "number",
+            "usage": {
+              "cacheReadTokens": "number",
+              "cacheWriteTokens": "number",
+              "inputTokens": "number",
+              "outputTokens": "number"
+            }
+          }
+        },
+        "providerModelMetrics": [
+          {
+            "metrics": {
+              "aiCreditsStatus": "string",
+              "requests": "object",
+              "totalNanoAiu": "number",
+              "usage": "object"
+            },
+            "modelDisplayName": "string",
+            "modelId": "string",
+            "provider": "null"
+          }
+        ],
+        "sessionStartTime": "string",
+        "totalApiDurationMs": "number",
+        "totalNanoAiu": "number",
+        "totalPremiumRequestCost": "number",
+        "totalUserRequests": "number"
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "canvas.list",
+      "ok": true,
+      "result": {
+        "canvases": [
+          {
+            "actions": [
+              "object"
+            ],
+            "canvasId": "string",
+            "description": "string",
+            "displayName": "string",
+            "extensionId": "string",
+            "extensionName": "string"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "canvas.listOpen",
+      "ok": true,
+      "result": {
+        "openCanvases": [
+          {
+            "canvasId": "string",
+            "extensionId": "string",
+            "extensionName": "string",
+            "instanceId": "string",
+            "title": "string",
+            "url": "string"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "skills.list",
+      "ok": true,
+      "result": {
+        "skills": []
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "extensions.list",
+      "ok": true,
+      "result": {
+        "extensions": [
+          {
+            "id": "string",
+            "name": "string",
+            "pid": "number",
+            "source": "string",
+            "status": "string"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "mcp.listConfigured",
+      "ok": true,
+      "result": {
+        "servers": []
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "agent.getCurrent",
+      "ok": true,
+      "result": {
+        "agent": "null"
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "agent.list",
+      "ok": true,
+      "result": {
+        "agents": []
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "mode.get",
+      "ok": true,
+      "result": "string"
+    },
+    {
+      "kind": "rpc",
+      "method": "name.get",
+      "ok": true,
+      "result": {
+        "name": "string"
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "plan.read",
+      "ok": true,
+      "result": {
+        "content": "null",
+        "exists": "boolean",
+        "path": "string"
+      }
+    },
+    {
+      "kind": "rpc",
+      "method": "workspaces.getWorkspace",
+      "ok": true,
+      "result": {
+        "path": "string",
+        "workspace": {
+          "client_name": "string",
+          "created_at": "string",
+          "cwd": "string",
+          "fork_count": "number",
+          "id": "string",
+          "last_client_name": "string",
+          "name": "string",
+          "summary_count": "number",
+          "updated_at": "string",
+          "user_named": "boolean"
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "pending_messages.modified",
+      "ephemeral": true,
+      "data": {}
+    },
+    {
+      "kind": "event",
+      "type": "pending_messages.modified",
+      "ephemeral": true,
+      "data": {}
+    },
+    {
+      "kind": "event",
+      "type": "session.mcp_servers_loaded",
+      "ephemeral": true,
+      "data": {
+        "servers": []
+      }
+    },
+    {
+      "kind": "event",
+      "type": "session.tools_updated",
+      "ephemeral": true,
+      "data": {
+        "model": "string"
+      }
+    },
+    {
+      "kind": "hook",
+      "name": "onUserPromptSubmitted",
+      "input": {
+        "prompt": "string",
+        "sessionId": "string",
+        "timestamp": {},
+        "workingDirectory": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.start",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "input": {
+          "cwd": "string",
+          "prompt": "string",
+          "sessionId": "string",
+          "timestamp": "number"
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.end",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "success": "boolean"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.start",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "input": {
+          "cwd": "string",
+          "prompt": "string",
+          "sessionId": "string",
+          "timestamp": "number",
+          "transformedPrompt": "string"
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.end",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "success": "boolean"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "user.message",
+      "data": {
+        "content": "string",
+        "delivery": "string",
+        "hasSubmittedTask": "boolean",
+        "interactionId": "string",
+        "messageId": "string",
+        "parentAgentTaskId": "string",
+        "supportedNativeDocumentMimeTypes": [],
+        "transformedContent": "string",
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "system.message",
+      "data": {
+        "content": "string",
+        "contentBlocks": [
+          {
+            "content": "string",
+            "isStatic": "boolean"
+          }
+        ],
+        "interactionId": "string",
+        "metadata": {
+          "variables": {
+            "gitCommitTrailer": {
+              "clientName": "string",
+              "coauthorEnabled": "boolean",
+              "sessionId": "null"
+            }
+          }
+        },
+        "role": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.turn_started",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "model": "string",
+        "modelInfo": {
+          "capabilities": {
+            "limits": {
+              "max_prompt_tokens": "number",
+              "vision": "object"
+            },
+            "supports": {
+              "adaptive_thinking": "string",
+              "vision": "boolean"
+            }
+          },
+          "id": "string",
+          "name": "string",
+          "supported_endpoints": [
+            "string"
+          ]
+        },
+        "timestampMs": "number",
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.turn_start",
+      "data": {
+        "agentMode": "string",
+        "interactionId": "string",
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "session.usage_info",
+      "ephemeral": true,
+      "data": {
+        "conversationTokens": "number",
+        "currentTokens": "number",
+        "isInitial": "boolean",
+        "messagesLength": "number",
+        "systemTokens": "number",
+        "tokenLimit": "number",
+        "toolDefinitionsTokens": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.log",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "level": "string",
+        "message": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.call_start",
+      "ephemeral": true,
+      "data": {
+        "model": "string",
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.model_call_started",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "model": "string",
+        "modelInfo": {
+          "capabilities": {
+            "limits": {
+              "max_prompt_tokens": "number",
+              "vision": "object"
+            },
+            "supports": {
+              "adaptive_thinking": "string",
+              "vision": "boolean"
+            }
+          },
+          "id": "string",
+          "name": "string",
+          "supported_endpoints": [
+            "string"
+          ]
+        },
+        "timestampMs": "number",
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.usage",
+      "ephemeral": true,
+      "data": {
+        "accounting": {
+          "sequence": "number",
+          "sourceSessionId": "string",
+          "usageId": "string"
+        },
+        "aiCreditsStatus": "string",
+        "apiCallId": "string",
+        "apiEndpoint": "string",
+        "availableToolCount": "number",
+        "byokKind": "string",
+        "cacheDetailsReported": "boolean",
+        "cacheReadTokens": "number",
+        "cacheWriteTokens": "number",
+        "contentFilterTriggered": "boolean",
+        "cost": "number",
+        "customToolCallCount": "number",
+        "duration": "number",
+        "finishReason": "string",
+        "frontierSource": "string",
+        "inferenceGateway": "boolean",
+        "initiator": "string",
+        "inputTokens": "number",
+        "interactionType": "string",
+        "isAuto": "boolean",
+        "isByok": "boolean",
+        "maxPromptTokens": "number",
+        "model": "string",
+        "modelDisplayName": "string",
+        "modelProvider": "string",
+        "numToolCalls": "number",
+        "orphanToolCallCount": "number",
+        "outputTokens": "number",
+        "providerType": "string",
+        "quotaSnapshots": {},
+        "requestBodyBytes": "number",
+        "requestBodyEncoding": "string",
+        "requestBodyWireBytes": "number",
+        "responseModel": "string",
+        "rte": "boolean",
+        "toolCounts": {},
+        "toolTokenCount": "number",
+        "transport": "string",
+        "unmatchedToolResultCount": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.model_call_success",
+      "ephemeral": true,
+      "data": {
+        "customToolCallCount": "number",
+        "deferredToolCount": "number",
+        "kind": "string",
+        "maxPromptTokens": "number",
+        "modelCall": {
+          "api_endpoint": "string",
+          "api_id": "string",
+          "client_request_id": "null",
+          "inference_gateway": "boolean",
+          "initiator": "string",
+          "model": "string",
+          "request_body_bytes": "number",
+          "request_body_encoding": "string",
+          "request_body_wire_bytes": "number",
+          "request_id": "null",
+          "response_model": "string",
+          "rte": "boolean",
+          "service_request_id": "null",
+          "transport": "string"
+        },
+        "modelCallDurationMs": "number",
+        "modelDisplayName": "string",
+        "orphanToolCallCount": "number",
+        "quotaSnapshots": {},
+        "responseChunk": {
+          "choices": [
+            {
+              "delta": "object",
+              "finish_reason": "string",
+              "index": "number"
+            }
+          ],
+          "created": "number",
+          "id": "string",
+          "model": "string",
+          "object": "string",
+          "usage": {
+            "completion_tokens": "number",
+            "prompt_tokens": "number",
+            "total_tokens": "number"
+          }
+        },
+        "responseUsage": {
+          "completion_tokens": "number",
+          "prompt_cache_details_reported": "boolean",
+          "prompt_cache_frontier_source": "string",
+          "prompt_tokens": "number",
+          "total_tokens": "number"
+        },
+        "rte": "boolean",
+        "toolCount": "number",
+        "toolTokenCount": "number",
+        "turn": "number",
+        "unmatchedToolResultCount": "number",
+        "visibleToolCount": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.telemetry",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "telemetry": {
+          "event": "string",
+          "metrics": {
+            "anchored_tokens": "number",
+            "estimated_tokens": "number",
+            "prompt_token_limit": "number",
+            "provider_prompt_tokens": "number",
+            "request_only_tokens": "number",
+            "retry": "number",
+            "turn": "number"
+          },
+          "properties": {
+            "aggregate_usage": "string",
+            "anchor": "string",
+            "api_call_id": "string",
+            "fallback_reason": "string",
+            "usage_anchored": "string"
+          },
+          "restrictedProperties": {}
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.call_finished",
+      "ephemeral": true,
+      "data": {
+        "containsBuiltInFileEditRequest": "boolean",
+        "dispatchDurationMs": "number",
+        "editClassifierVersion": "number",
+        "interactionId": "string",
+        "outcome": "string",
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.message",
+      "data": {
+        "apiCallId": "string",
+        "content": "string",
+        "interactionId": "string",
+        "messageId": "string",
+        "model": "string",
+        "originatingMessageId": "string",
+        "rte": "boolean",
+        "toolRequests": [],
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.call_final_result",
+      "ephemeral": true,
+      "data": {
+        "isByok": "boolean",
+        "model": "string",
+        "result": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.turn_end",
+      "data": {
+        "turnId": "string"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.message",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "message": {
+          "apiCallId": "string",
+          "content": "string",
+          "outputTokens": "number",
+          "role": "string"
+        },
+        "modelCall": {
+          "api_endpoint": "string",
+          "api_id": "string",
+          "client_request_id": "null",
+          "initiator": "string",
+          "model": "string",
+          "request_id": "null",
+          "response_model": "string",
+          "rte": "boolean",
+          "service_request_id": "null",
+          "transport": "string"
+        },
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.response",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "modelCall": {
+          "api_id": "string",
+          "model": "string"
+        },
+        "response": {
+          "content": "string",
+          "role": "string"
+        },
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.turn_ended",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "model": "string",
+        "modelInfo": {
+          "capabilities": {
+            "limits": {
+              "max_prompt_tokens": "number",
+              "vision": "object"
+            },
+            "supports": {
+              "adaptive_thinking": "string",
+              "vision": "boolean"
+            }
+          },
+          "id": "string",
+          "name": "string",
+          "supported_endpoints": [
+            "string"
+          ]
+        },
+        "timestampMs": "number",
+        "turn": "number"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "model.messages_snapshot",
+      "ephemeral": true,
+      "data": {
+        "kind": "string",
+        "messages": [
+          {
+            "content": "string",
+            "role": "string"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.start",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "input": {
+          "cwd": "string",
+          "sessionId": "string",
+          "stopReason": "string",
+          "stop_hook_active": "boolean",
+          "timestamp": "number",
+          "transcriptPath": "string"
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.end",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "success": "boolean"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "assistant.idle",
+      "ephemeral": true,
+      "data": {}
+    },
+    {
+      "kind": "event",
+      "type": "session.idle",
+      "ephemeral": true,
+      "data": {
+        "mode": "string"
+      }
+    },
+    {
+      "kind": "sendAndWait",
+      "ok": true,
+      "type": "assistant.message",
+      "content": "pong"
+    },
+    {
+      "kind": "event",
+      "type": "hook.start",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "input": {
+          "cwd": "string",
+          "reason": "string",
+          "sessionId": "string",
+          "timestamp": "number"
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "type": "hook.end",
+      "data": {
+        "hookInvocationId": "string",
+        "hookType": "string",
+        "success": "boolean"
+      }
+    },
+    {
+      "kind": "event",
+      "type": "session.shutdown",
+      "data": {
+        "accountingSnapshot": {
+          "agentMetrics": {
+            "main": {
+              "modelMetrics": "object",
+              "totalApiDurationMs": "number",
+              "totalNanoAiu": "number"
+            }
+          },
+          "aiCreditsStatus": "string",
+          "codeChanges": {
+            "filesModified": [],
+            "filesModifiedCount": "number",
+            "linesAdded": "number",
+            "linesRemoved": "number"
+          },
+          "currentModel": "string",
+          "lastCallInputTokens": "number",
+          "lastCallOutputTokens": "number",
+          "modelMetrics": {
+            "fixture-model": {
+              "aiCreditsStatus": "string",
+              "requests": "object",
+              "totalNanoAiu": "number",
+              "usage": "object"
+            }
+          },
+          "providerModelMetrics": [
+            {
+              "metrics": "object",
+              "modelDisplayName": "string",
+              "modelId": "string",
+              "provider": "null"
+            }
+          ],
+          "sessionStartTime": "string",
+          "totalApiDurationMs": "number",
+          "totalNanoAiu": "number",
+          "totalPremiumRequestCost": "number",
+          "totalUserRequests": "number"
+        },
+        "agentMetrics": {
+          "main": {
+            "modelMetrics": {
+              "fixture-model": "object"
+            },
+            "totalApiDurationMs": "number",
+            "totalNanoAiu": "number"
+          }
+        },
+        "codeChanges": {
+          "filesModified": [],
+          "linesAdded": "number",
+          "linesRemoved": "number"
+        },
+        "conversationTokens": "number",
+        "currentModel": "string",
+        "currentTokens": "number",
+        "eventsFileSizeBytes": "number",
+        "modelMetrics": {
+          "fixture-model": {
+            "requests": {
+              "cost": "number",
+              "count": "number"
+            },
+            "totalNanoAiu": "number",
+            "usage": {
+              "cacheReadTokens": "number",
+              "cacheWriteTokens": "number",
+              "inputTokens": "number",
+              "outputTokens": "number"
+            }
+          }
+        },
+        "providerModelMetrics": [
+          {
+            "metrics": {
+              "aiCreditsStatus": "string",
+              "requests": "object",
+              "totalNanoAiu": "number",
+              "usage": "object"
+            },
+            "modelDisplayName": "string",
+            "modelId": "string",
+            "provider": "null"
+          }
+        ],
+        "sessionStartTime": "number",
+        "shutdownType": "string",
+        "systemTokens": "number",
+        "toolDefinitionsTokens": "number",
+        "totalApiDurationMs": "number",
+        "totalNanoAiu": "number",
+        "totalPremiumRequests": "number",
+        "usageAccountingWatermarks": {
+          "83f9ab0d-5436-4fe7-b468-5dbb8635473a": "number"
+        }
+      }
+    }
+  ]
+}

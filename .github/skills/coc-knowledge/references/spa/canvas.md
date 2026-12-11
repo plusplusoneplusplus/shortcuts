@@ -208,6 +208,32 @@ discovery records `connected` or `failed` per extension runtime. Failed discover
 logged and exposed with a safe error on the server row; other servers remain usable.
 No config, env, headers or Copilot `host` field is returned.
 
+### Session events and sendAndWait
+
+While an extension runtime is alive, `session-events.ts` (`SessionEventBridge`) follows the
+owning conversation's process output and sends Copilot `session.event` notifications in the
+CLI's order and envelope (`id`, `timestamp`, `parentId` chaining persisted events,
+`ephemeral`): `message-queued` becomes `user.message`; chunks become ephemeral
+`assistant.message_delta`; the first top-level tool start of a model call emits
+`assistant.message` with `toolRequests`, then `tool.execution_start`/`complete`; model
+output after settled tools starts a new `assistant.turn_start`; per-turn usage becomes
+ephemeral `assistant.usage`; `complete` emits the final `assistant.message`,
+`assistant.turn_end`, `session.error` for failed turns, then ephemeral `assistant.idle`
+and `session.idle` (`aborted` for cancelled turns). The bridge re-subscribes after each
+`complete`, because the process event bus releases a channel when a turn completes.
+`session.sendAndWait` registers a waiter before the enqueue-only send and resolves at the
+first settled turn that has an assistant turn after the delivered user turn (buffered
+messages match by stored content), returning `{ response, aborted?, completionEventId }`.
+`responseSchema` is not enforced. Only the first of parallel tool starts is listed in
+`toolRequests`.
+
+`test/server/canvas-extensions/copilot-conformance.test.ts` compares CoC with a recording
+of the conformance probe (`test/fixtures/canvas-extensions/conformance-probe/`) under the
+pinned Copilot CLI (`copilot-cli-conformance.json`, re-recorded with
+`COC_CANVAS_COPILOT_RUNTIME=1 COC_COPILOT_CONFORMANCE_RECORD=1`), validates emitted events
+against the SDK's `session-events.schema.json`, and keeps an explicit, shrinking
+`EXPECTED_GAPS` list.
+
 ### Extension tools
 
 `tools.ts` exposes `getCanvasTools` and `executeCanvasTool` through standard `session.tools.getCurrentMetadata`,
