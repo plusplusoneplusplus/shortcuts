@@ -3,7 +3,7 @@ import type { Route } from '../types';
 import { parseBody, sendJSON } from '../core/api-handler';
 import { APIError, badRequest, conflict, handleAPIError, notFound } from '../errors';
 import { parseAiSelection } from '../shared/ai-selection';
-import type { FileDreamStore } from './dream-store';
+import type { DreamStore } from './dream-store';
 import type { DreamRunRequestOptions } from './dream-runner';
 import {
     DREAM_CARD_STATUSES,
@@ -15,7 +15,7 @@ import {
 
 export interface DreamRouteContext {
     routes: Route[];
-    store: FileDreamStore;
+    store: DreamStore;
     enqueueRun: (workspaceId: string, options: DreamRunRequestOptions) => Promise<Record<string, unknown>>;
     getDreamsEnabled: () => boolean | Promise<boolean>;
 }

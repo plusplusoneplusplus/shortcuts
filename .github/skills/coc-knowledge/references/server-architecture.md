@@ -466,7 +466,9 @@ scope) and the PR Team roster (`pr-coworker-roster`) key records by PR storage i
 route handlers build these stores from the process store's database. The delegated-job ledger
 (`delegated-jobs`) keeps each parent workspace's whole ledger in one record so every read
 re-validates all rows; its legacy file is imported only when valid, otherwise reads fail closed.
-CoC-created Git worktree records (`git-worktrees`) are keyed by workspace and worktree id; the
+For Each and Map Reduce runs (`for-each-runs`, `map-reduce-runs`; `shared/run-store-base.ts`) store
+one record per run, keyed by workspace and run id; legacy run directories are imported on first
+access and deleted (unreadable ones stay). Dream cards and runs (`dreams`) keep each workspace's `cards` and `runs` lists as one record each. CoC-created Git worktree records (`git-worktrees`) are keyed by workspace and worktree id; the
 checkouts themselves stay under `repos/<workspaceId>/git-worktrees/<id>/`.
 The remote delegation request and admission journals stay `0o600` JSON files because they hold
 proof secrets.

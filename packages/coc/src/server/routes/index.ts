@@ -153,11 +153,11 @@ import { registerRalphInputRoutes } from './ralph-input-routes';
 import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
 import { registerForEachRoutes } from './for-each-routes';
-import { FileForEachRunStore } from '../for-each/for-each-run-store';
+import { ForEachRunStore } from '../for-each/for-each-run-store';
 import { createForEachPlanGenerator } from '../for-each/for-each-plan-generator';
 import { ForEachRunExecutor } from '../for-each/for-each-run-executor';
 import { registerMapReduceRoutes } from './map-reduce-routes';
-import { FileMapReduceRunStore } from '../map-reduce/map-reduce-run-store';
+import { MapReduceRunStore } from '../map-reduce/map-reduce-run-store';
 import { createMapReducePlanGenerator } from '../map-reduce/map-reduce-plan-generator';
 import { MapReduceRunExecutor } from '../map-reduce/map-reduce-run-executor';
 import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
@@ -1633,8 +1633,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // For Each routes: dedicated reviewed item-plan mode. Routes are registered
     // with a live feature guard so admin toggles take effect without restart.
-    const forEachRunStore = new FileForEachRunStore({
+    const forEachRunStore = new ForEachRunStore({
         dataDir,
+        db: store.getDatabase(),
         onRunChanged: run => syncForEachRunToTaskGroup(taskGroupService, run),
     });
     const forEachRunExecutor = new ForEachRunExecutor({
@@ -1669,8 +1670,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Map Reduce routes: dedicated reviewed map-plan mode with parallel map
     // dispatch followed by a single reduce child chat. Live feature guard mirrors
     // For Each so admin toggles take effect without restart.
-    const mapReduceRunStore = new FileMapReduceRunStore({
+    const mapReduceRunStore = new MapReduceRunStore({
         dataDir,
+        db: store.getDatabase(),
         onRunChanged: run => syncMapReduceRunToTaskGroup(taskGroupService, run),
     });
     const mapReduceRunExecutor = new MapReduceRunExecutor({

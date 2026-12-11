@@ -11,10 +11,10 @@ import type {
 } from './types';
 import { FOR_EACH_ITEM_STATUSES } from './types';
 import { assertDraftInitialStatuses, normalizeForEachItems } from './for-each-plan-validation';
-import type { FileRunStoreBaseOptions, ItemRunPolicy, RunArtifact } from '../shared/file-run-store-base';
-import { allItemsTerminal, FileRunStoreBase, hasRunningItem } from '../shared/file-run-store-base';
+import type { RunStoreBaseOptions, ItemRunPolicy } from '../shared/run-store-base';
+import { allItemsTerminal, RunStoreBase, hasRunningItem } from '../shared/run-store-base';
 
-export type FileForEachRunStoreOptions = FileRunStoreBaseOptions<ForEachRun>;
+export type ForEachRunStoreOptions = RunStoreBaseOptions<ForEachRun>;
 
 function emptyStatusCounts(): Record<ForEachItemStatus, number> {
     return Object.fromEntries(FOR_EACH_ITEM_STATUSES.map(status => [status, 0])) as Record<ForEachItemStatus, number>;
@@ -43,19 +43,11 @@ const forEachItemPolicy: ItemRunPolicy<ForEachRun, ForEachItem> = {
     }),
 };
 
-export class FileForEachRunStore extends FileRunStoreBase<ForEachRun, ForEachRunSummary, ForEachItem> {
+export class ForEachRunStore extends RunStoreBase<ForEachRun, ForEachRunSummary, ForEachItem> {
     protected readonly runIdPrefix = 'for-each';
     protected readonly subsystemLabel = 'For Each';
     protected readonly runsSubdir = 'for-each-runs';
     protected readonly policy = forEachItemPolicy;
-
-    protected artifacts(run: ForEachRun): RunArtifact[] {
-        const { items, ...metadata } = run;
-        return [
-            { file: 'run.json', data: metadata },
-            { file: 'items.json', data: items },
-        ];
-    }
 
     protected summarize(run: ForEachRun): ForEachRunSummary {
         const counts = emptyStatusCounts();
@@ -100,13 +92,14 @@ export class FileForEachRunStore extends FileRunStoreBase<ForEachRun, ForEachRun
         });
     }
 
-    async getRun(workspaceId: string, runId: string): Promise<ForEachRun | undefined> {
-        const metadata = await this.readJSONIfExists<ForEachRunMetadata>(this.runPath(workspaceId, runId));
+    /** Read a pre-SQLite run directory (`run.json` plus its item files). */
+    protected async readLegacyRun(workspaceId: string, runId: string): Promise<ForEachRun | undefined> {
+        const metadata = await this.readJSONIfExists<ForEachRunMetadata>(this.legacyArtifactPath(workspaceId, runId, 'run.json'));
         if (!metadata) return undefined;
         if (metadata.workspaceId !== workspaceId || metadata.runId !== runId) {
             throw new Error(`For Each run metadata mismatch for ${runId}`);
         }
-        const rawItems = await this.readJSONIfExists<unknown>(this.artifactPath(workspaceId, runId, 'items.json'));
+        const rawItems = await this.readJSONIfExists<unknown>(this.legacyArtifactPath(workspaceId, runId, 'items.json'));
         const items = normalizeForEachItems(rawItems);
         return { ...metadata, items };
     }

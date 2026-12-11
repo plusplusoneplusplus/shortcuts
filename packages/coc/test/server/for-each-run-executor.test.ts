@@ -3,12 +3,13 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
-import { FileForEachRunStore } from '../../src/server/for-each/for-each-run-store';
+import { ForEachRunStore } from '../../src/server/for-each/for-each-run-store';
 import {
     buildForEachChildPrompt,
     ForEachRunExecutor,
 } from '../../src/server/for-each/for-each-run-executor';
 import type { ForEachItem, ForEachRun } from '../../src/server/for-each/types';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 const WORKSPACE_ID = 'ws-for-each-executor-test';
 
@@ -46,7 +47,7 @@ async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
 }
 
 async function createApprovedRun(
-    store: FileForEachRunStore,
+    store: ForEachRunStore,
     items: ForEachItem[],
     options: Partial<Pick<ForEachRun, 'childMode' | 'provider' | 'autoProviderRouting' | 'model' | 'reasoningEffort'>> = {},
 ): Promise<ForEachRun> {
@@ -67,7 +68,7 @@ async function createApprovedRun(
 describe('ForEachRunExecutor', () => {
     it('builds a byte-identical CreateTaskInput for a For Each item', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileForEachRunStore({ dataDir });
+            const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const enqueued: CreateTaskInput[] = [];
             const executor = new ForEachRunExecutor({
                 store,
@@ -122,7 +123,7 @@ describe('ForEachRunExecutor', () => {
 
     it('carries auto-provider routing without a concrete provider', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileForEachRunStore({ dataDir });
+            const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const enqueued: CreateTaskInput[] = [];
             const executor = new ForEachRunExecutor({
                 store,
@@ -147,7 +148,7 @@ describe('ForEachRunExecutor', () => {
 
     it('advances to the next item as each child completes and finishes the run', async () => {
         await withTempDir(async (dataDir) => {
-            const store = new FileForEachRunStore({ dataDir });
+            const store = new ForEachRunStore({ dataDir, db: sharedTestDatabase(dataDir) });
             const enqueued: CreateTaskInput[] = [];
             const executor = new ForEachRunExecutor({
                 store,

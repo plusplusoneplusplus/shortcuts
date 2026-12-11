@@ -1,11 +1,13 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '@plusplusoneplusplus/forge';
-import { atomicWriteJSON } from './fs-utils';
+import { getServerLogger } from '../logging/server-logger';
+import { DocumentCollection } from '../storage/document-collection';
 
 /**
- * Run IDs are used verbatim as filesystem directory names, so they are
- * restricted to filesystem-safe characters. Shared by every run store.
+ * Run IDs are restricted to filesystem-safe characters (legacy runs used them
+ * verbatim as directory names). Shared by every run store.
  */
 export const RUN_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 
@@ -38,7 +40,7 @@ export interface RunLike<TItem extends RunItemLike> {
 /**
  * The four genuine forks between the For Each and Map Reduce item state
  * machines, made explicit. Everything else about claiming/marking/skipping
- * items is shared in {@link FileRunStoreBase}.
+ * items is shared in {@link RunStoreBase}.
  */
 export interface ItemRunPolicy<TRun extends RunLike<TItem>, TItem extends RunItemLike> {
     /** Max items allowed running at once. for-each: `() => 1`; map-reduce: `r => r.maxParallel`. */
@@ -58,16 +60,10 @@ export interface ItemRunPolicy<TRun extends RunLike<TItem>, TItem extends RunIte
     drainToTerminal(run: TRun, now: string): TRun | undefined;
 }
 
-/** One JSON file persisted for a run, relative to the run directory. */
-export interface RunArtifact {
-    /** File name inside the run directory, e.g. `run.json`. */
-    file: string;
-    /** Serializable payload written to that file. */
-    data: unknown;
-}
-
-export interface FileRunStoreBaseOptions<TRun> {
+export interface RunStoreBaseOptions<TRun> {
     dataDir: string;
+    /** The process store's database, which holds the runs. */
+    db: NativeDatabase;
     /**
      * Invoked after every successful run write with the fresh run state.
      * Used to keep the generic task-group registry in sync. Errors thrown
@@ -135,48 +131,55 @@ export interface ClaimedRunItems<TRun, TItem> {
 }
 
 /**
- * Shared file-backed persistence for the near-identical For Each and Map Reduce
- * run stores. Owns the serialized write queue, run-id minting/sanitizing,
- * repo-scoped path layout, the `onRunChanged` notification, the multi-file
- * `writeRun`, the `listRuns` directory-scan skeleton, and the item state
- * machine (claim / mark completed / mark failed / manual skip) parametrized by
- * an {@link ItemRunPolicy}.
+ * Shared persistence for the near-identical For Each and Map Reduce run
+ * stores. Each run is one record in the SQLite `documents` table (collection =
+ * the subsystem's runs subdir, keyed by workspace and run id). Owns the
+ * serialized write queue, run-id minting/sanitizing, the `onRunChanged`
+ * notification, the one-time import of legacy run directories, and the item
+ * state machine (claim / mark completed / mark failed / manual skip)
+ * parametrized by an {@link ItemRunPolicy}.
  *
- * Subsystem-specific behavior (which files a run persists, how a run is
- * normalized on read, how a run projects to its list summary, and the four
- * policy forks) is delegated to the concrete subclass.
+ * Subsystem-specific behavior (how a legacy run directory is read and
+ * normalized, how a run projects to its list summary, and the four policy
+ * forks) is delegated to the concrete subclass.
  */
-export abstract class FileRunStoreBase<
+export abstract class RunStoreBase<
     TRun extends RunLike<TItem>,
     TSummary extends { updatedAt: string },
     TItem extends RunItemLike,
 > {
     protected readonly dataDir: string;
+    private readonly db: NativeDatabase;
     private readonly onRunChanged?: (run: TRun) => void;
     private writeQueue: Promise<void> = Promise.resolve();
+    private collection?: DocumentCollection<TRun>;
+    private readonly imported = new Set<string>();
 
     /** Prefix for minted run IDs, e.g. `for-each` or `map-reduce`. */
     protected abstract readonly runIdPrefix: string;
     /** Human-readable subsystem label for error messages, e.g. `For Each`. */
     protected abstract readonly subsystemLabel: string;
-    /** Repo-scoped storage subdirectory, e.g. `for-each-runs`. */
+    /** Documents collection, and the legacy repo-scoped run directory, e.g. `for-each-runs`. */
     protected abstract readonly runsSubdir: string;
     /** The four genuine item state-machine forks for this subsystem. */
     protected abstract readonly policy: ItemRunPolicy<TRun, TItem>;
 
-    constructor(options: FileRunStoreBaseOptions<TRun>) {
+    constructor(options: RunStoreBaseOptions<TRun>) {
         this.dataDir = options.dataDir;
+        this.db = options.db;
         this.onRunChanged = options.onRunChanged;
     }
 
-    /** Files persisted for one run, in write order (run metadata first). */
-    protected abstract artifacts(run: TRun): RunArtifact[];
-
-    /** Load and normalize a run from disk; normalization differs per subsystem. */
-    abstract getRun(workspaceId: string, runId: string): Promise<TRun | undefined>;
+    /** Read and normalize one legacy run directory; `undefined` when it has no run metadata. */
+    protected abstract readLegacyRun(workspaceId: string, runId: string): Promise<TRun | undefined>;
 
     /** Project a run into its list-summary shape. */
     protected abstract summarize(run: TRun): TSummary;
+
+    // Subclass fields (runsSubdir) are not yet set during the base constructor.
+    private get docs(): DocumentCollection<TRun> {
+        return this.collection ??= new DocumentCollection<TRun>(this.db, this.runsSubdir);
+    }
 
     protected sanitizeRunId(runId: string): string {
         if (!RUN_ID_PATTERN.test(runId)) {
@@ -197,21 +200,13 @@ export abstract class FileRunStoreBase<
         }
     }
 
-    protected runsDir(workspaceId: string): string {
+    private runsDir(workspaceId: string): string {
         return getRepoDataPath(this.dataDir, workspaceId, this.runsSubdir);
     }
 
-    protected runDir(workspaceId: string, runId: string): string {
-        return path.join(this.runsDir(workspaceId), this.sanitizeRunId(runId));
-    }
-
-    protected runPath(workspaceId: string, runId: string): string {
-        return this.artifactPath(workspaceId, runId, 'run.json');
-    }
-
-    /** Absolute path to a named artifact file inside a run's directory. */
-    protected artifactPath(workspaceId: string, runId: string, file: string): string {
-        return path.join(this.runDir(workspaceId, runId), file);
+    /** Absolute path to a named file inside a legacy run directory. */
+    protected legacyArtifactPath(workspaceId: string, runId: string, file: string): string {
+        return path.join(this.runsDir(workspaceId), this.sanitizeRunId(runId), file);
     }
 
     protected findRunItem(items: TItem[], itemId: string): TItem {
@@ -238,29 +233,58 @@ export abstract class FileRunStoreBase<
         }
     }
 
-    protected async writeRun(run: TRun): Promise<void> {
-        for (const artifact of this.artifacts(run)) {
-            await atomicWriteJSON(this.artifactPath(run.workspaceId, run.runId, artifact.file), artifact.data);
+    /**
+     * Import a workspace's legacy run directories once, then delete each
+     * imported directory. A run that fails to read is logged and left on disk.
+     */
+    private async importLegacyRuns(workspaceId: string): Promise<void> {
+        if (this.imported.has(workspaceId)) return;
+        const dir = this.runsDir(workspaceId);
+        let entries: string[];
+        try {
+            entries = await fs.readdir(dir);
+        } catch (err: any) {
+            if (err?.code !== 'ENOENT') throw err;
+            entries = [];
         }
+        let kept = 0;
+        for (const runId of entries) {
+            if (!RUN_ID_PATTERN.test(runId)) {
+                kept++;
+                continue;
+            }
+            try {
+                if (!this.docs.get(workspaceId, runId)) {
+                    const run = await this.readLegacyRun(workspaceId, runId);
+                    if (run) this.docs.put(workspaceId, runId, run);
+                }
+                await fs.rm(path.join(dir, runId), { recursive: true, force: true });
+            } catch (error) {
+                kept++;
+                getServerLogger().warn({ err: error, collection: this.runsSubdir, workspaceId, runId },
+                    `[${this.subsystemLabel}] Could not import legacy run; leaving it in place`);
+            }
+        }
+        if (entries.length > 0 && kept === 0) {
+            await fs.rmdir(dir).catch(() => undefined);
+        }
+        this.imported.add(workspaceId);
+    }
+
+    async getRun(workspaceId: string, runId: string): Promise<TRun | undefined> {
+        this.sanitizeRunId(runId);
+        await this.importLegacyRuns(workspaceId);
+        return this.docs.get(workspaceId, runId);
+    }
+
+    protected async writeRun(run: TRun): Promise<void> {
+        this.docs.put(run.workspaceId, this.sanitizeRunId(run.runId), run);
         this.notifyRunChanged(run);
     }
 
     async listRuns(workspaceId: string): Promise<TSummary[]> {
-        let entries: string[];
-        try {
-            entries = await fs.readdir(this.runsDir(workspaceId));
-        } catch (err: any) {
-            if (err?.code === 'ENOENT') return [];
-            throw err;
-        }
-
-        const runs: TRun[] = [];
-        for (const entry of entries) {
-            if (!RUN_ID_PATTERN.test(entry)) continue;
-            const run = await this.getRun(workspaceId, entry);
-            if (run) runs.push(run);
-        }
-        return runs
+        await this.importLegacyRuns(workspaceId);
+        return this.docs.list(workspaceId)
             .map(run => this.summarize(run))
             .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     }

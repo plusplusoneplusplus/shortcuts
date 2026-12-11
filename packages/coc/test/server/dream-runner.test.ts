@@ -8,9 +8,10 @@ import type {
     ProcessStore,
     QueuedTask,
 } from '@plusplusoneplusplus/forge';
-import { FileDreamStore } from '../../src/server/dreams/dream-store';
+import { DreamStore } from '../../src/server/dreams/dream-store';
 import { DreamRunExecutor } from '../../src/server/dreams/dream-runner';
 import type { DreamInternalStepRunner } from '../../src/server/dreams/dream-internal-process';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 const WORKSPACE_ID = 'ws-dream-runner';
 
@@ -135,8 +136,8 @@ function createRunner(options: {
     getWorkspaceDreamsEnabled?: (workspaceId: string) => boolean | Promise<boolean>;
     listWorkspaceTasks?: (workspaceId: string) => readonly QueuedTask[] | Promise<readonly QueuedTask[]>;
     now?: () => Date;
-}): { runner: DreamRunExecutor; store: FileDreamStore } {
-    const store = new FileDreamStore({ dataDir: options.dataDir });
+}): { runner: DreamRunExecutor; store: DreamStore } {
+    const store = new DreamStore({ dataDir: options.dataDir, db: sharedTestDatabase(options.dataDir) });
     return {
         store,
         runner: new DreamRunExecutor({

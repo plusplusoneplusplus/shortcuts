@@ -1,6 +1,6 @@
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import type { FileMapReduceRunStore } from './map-reduce-run-store';
+import type { MapReduceRunStore } from './map-reduce-run-store';
 import type {
     ClaimedMapReduceItems,
     ClaimedMapReduceReduceStep,
@@ -14,7 +14,7 @@ export type EnqueueMapReduceChildTask = EnqueueRunChildTask;
 export type CancelMapReduceChildTask = CancelRunChildTask;
 
 export interface MapReduceRunExecutorOptions {
-    store: FileMapReduceRunStore;
+    store: MapReduceRunStore;
     enqueueChildTask: EnqueueMapReduceChildTask;
     cancelChildTask?: CancelMapReduceChildTask;
 }
@@ -147,7 +147,7 @@ function getMapReduceContext(task: QueuedTask): MapReduceTaskContext | undefined
 
 export class MapReduceRunExecutor extends RunExecutorBase<MapReduceRun> {
     protected readonly logLabel = 'MapReduce';
-    private readonly store: FileMapReduceRunStore;
+    private readonly store: MapReduceRunStore;
 
     constructor(options: MapReduceRunExecutorOptions) {
         super({ enqueueChildTask: options.enqueueChildTask, cancelChildTask: options.cancelChildTask });
