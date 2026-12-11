@@ -62,6 +62,16 @@ the page's address to `coc://git/member/<id>/branch-range` in place
 commit switcher rather than an empty "select a commit" detail. The toolbar
 picker and member canonicalization pass no view (plain history).
 
+The Git page's address box shows a group member by its name when that name
+resolves back to it alone, and resolves a typed name to the id before opening
+(`gitAddressSuggestions.ts`). Focusing the box lists the group's other healthy
+repos (landing on their Branch changes), the shown repo's Branch changes and
+Uncommitted changes, and its loaded commits, at most 8 rows, filtered by every
+typed word (names, subjects, hash prefixes) or by a typed `coc://` prefix. The
+panel passes the members; the `RepoGitTab` hosting the detail publishes its
+commits and branch range through a small cross-tree store keyed by its git
+workspace id.
+
 Group previews read member repositories, never a group range; their
 compact cards skip history reads and empty subsections only when a successful,
 resolved upstream comparison explicitly reports zero ahead. Pending, failed and
