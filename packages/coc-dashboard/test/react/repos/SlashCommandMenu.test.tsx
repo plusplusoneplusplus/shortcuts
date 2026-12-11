@@ -291,11 +291,15 @@ describe('SlashCommandMenu (redesigned card)', () => {
         expect(delegate?.kind).toBe('builtin');
     });
 
-    it('META_SKILL_ITEMS includes canvas with its description and argument hint', () => {
-        const canvas = META_SKILL_ITEMS.find(s => s.name === 'canvas');
-        expect(canvas).toMatchObject({
-            description: 'Create or update a canvas',
+    it('META_SKILL_ITEMS includes artifact and canvas with their descriptions and argument hints', () => {
+        expect(META_SKILL_ITEMS.find(s => s.name === 'artifact')).toMatchObject({
+            description: 'Create or update a document, code, diagram or image',
             args: '<what to create>',
+            kind: 'builtin',
+        });
+        expect(META_SKILL_ITEMS.find(s => s.name === 'canvas')).toMatchObject({
+            description: 'Build an interactive canvas',
+            args: '<what to build>',
             kind: 'builtin',
         });
     });
@@ -353,9 +357,11 @@ describe('getMetaSkillItems', () => {
         expect(getMetaSkillItems(NO_FEATURES).find(s => s.name === 'delegate')).toBeDefined();
     });
 
-    it('includes canvas only when canvas is enabled', () => {
+    it('includes artifact and canvas only when canvas is enabled', () => {
         expect(getMetaSkillItems(ALL_FEATURES).find(s => s.name === 'canvas')).toBeDefined();
         expect(getMetaSkillItems(NO_FEATURES).find(s => s.name === 'canvas')).toBeUndefined();
+        expect(getMetaSkillItems(ALL_FEATURES).find(s => s.name === 'artifact')).toBeDefined();
+        expect(getMetaSkillItems(NO_FEATURES).find(s => s.name === 'artifact')).toBeUndefined();
     });
 });
 
@@ -443,13 +449,14 @@ describe('mergeSkillsWithMeta', () => {
         expect(merged.find(item => item.name === 'impl')).toBeDefined();
     });
 
-    it('uses the concise command description for an installed canvas skill', () => {
+    it('uses the concise command descriptions for installed artifact and canvas skills', () => {
         const merged = mergeSkillsWithMeta(
-            [{ name: 'canvas', description: 'Long skill-browser description' }],
+            [{ name: 'artifact', description: 'Long artifact description' }, { name: 'canvas', description: 'Long skill-browser description' }],
             META_SKILL_ITEMS,
             ALL_FEATURES,
         );
-        expect(merged.find(item => item.name === 'canvas')?.description).toBe('Create or update a canvas');
+        expect(merged.find(item => item.name === 'artifact')?.description).toBe('Create or update a document, code, diagram or image');
+        expect(merged.find(item => item.name === 'canvas')?.description).toBe('Build an interactive canvas');
     });
 
     it('tags server skills as kind "skill" and appended meta items as kind "builtin"', () => {

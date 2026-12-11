@@ -56,8 +56,13 @@ export const BUNDLED_SKILLS_REGISTRY: readonly BundledSkill[] = [
         relativePath: 'cron',
     },
     {
+        name: 'artifact',
+        description: 'Create or update a static artifact (document, code, diagram or SVG image) beside the chat. Use when the user selects /artifact or asks for a plan, report, notes, code file, diagram or image they can review.',
+        relativePath: 'artifact',
+    },
+    {
         name: 'canvas',
-        description: 'Create or update a written, visual, code, or interactive artifact in the canvas. Use when the user selects /canvas or asks to put the result in a canvas.',
+        description: 'Build an interactive canvas (dashboard, widget, live chart or tool) that runs code beside the chat. Use when the user selects /canvas or asks for something interactive.',
         relativePath: 'canvas',
     },
     {
@@ -72,7 +77,7 @@ export const BUNDLED_SKILLS_REGISTRY: readonly BundledSkill[] = [
     },
     {
         name: 'excalidraw-diagram',
-        description: 'Generate, read, and iteratively modify Excalidraw diagrams with write_canvas and read_canvas, interactive canvas:// previews, templates, schema references, and optional Python helpers',
+        description: 'Generate, read, and iteratively modify Excalidraw diagrams with write_artifact and read_artifact, interactive canvas:// previews, templates, schema references, and optional Python helpers',
         relativePath: 'excalidraw-diagram',
     },
     {

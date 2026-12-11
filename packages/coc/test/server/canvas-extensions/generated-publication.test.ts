@@ -80,12 +80,12 @@ describe('generated extension publications with a real Node host', () => {
         const created = await publish();
         await expect(publish({ canvasId: created.canvasId, expectedRevision: 0 })).rejects.toMatchObject({ data: { code: 'revision-conflict' } });
         const ordinary = createCanvasTools({ dataDir: root, ...owner, canvasStore: deps.canvasStore });
-        expect(await ordinary.write.handler({ canvasId: created.canvasId, expectedRevision: 1, content: '{}' })).toMatchObject({ success: false });
-        const read: any = await ordinary.read.handler({ canvasId: created.canvasId });
+        expect(await ordinary.write.handler({ artifactId: created.canvasId, expectedRevision: 1, content: '{}' })).toMatchObject({ success: false });
+        const read: any = await ordinary.readCanvas.handler({ canvasId: created.canvasId });
         expect(read.sourcePath).toMatch(/extension\.mjs$/);
         expect(read.content).toBeUndefined();
         const other = createCanvasTools({ dataDir: root, workspaceId: owner.workspaceId, processId: 'other', canvasStore: deps.canvasStore });
-        expect(await other.read.handler({ canvasId: created.canvasId })).toMatchObject({ success: false });
+        expect(await other.readCanvas.handler({ canvasId: created.canvasId })).toMatchObject({ success: false });
         await expect(publish({ capabilitiesJs: 'old', uiHtml: 'old' })).rejects.toThrow('Invalid extension_canvas');
         fs.writeFileSync(source, ' '.repeat(GENERATED_SOURCE_BYTES + 1));
         await expect(publish()).rejects.toThrow('exceeds');

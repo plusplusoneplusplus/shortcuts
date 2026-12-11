@@ -1,44 +1,22 @@
 ---
 name: canvas
-description: Create or update a written, visual, code, or interactive artifact in the canvas. Use when the user selects /canvas or asks to put the result in a canvas.
+description: Build an interactive canvas (dashboard, widget, live chart or tool) that runs code beside the chat. Use when the user selects /canvas or asks for something interactive.
 metadata:
   author: CoC
-  version: "0.0.1"
+  version: "0.0.2"
 ---
 
 # Canvas
 
-Put the main result in an AI canvas when this skill is selected. The text after `/canvas` is the artifact request. Examples include `/canvas write a rollout plan`, `/canvas draw the authentication flow`, `/canvas create an SVG deployment topology`, and `/canvas build an interactive revenue dashboard`.
+A canvas is interactive: it runs code. Build one when this skill is selected. The text after `/canvas` is the request. Examples include `/canvas build an interactive revenue dashboard` and `/canvas make a filterable log viewer`.
 
-If the remaining request is empty, ask what the user wants created or changed. Do not create an empty artifact.
+If the remaining request is empty, ask what the user wants built. Do not create an empty canvas.
 
-## Choose the canvas form
+If the request is for something static (a plan, report, notes, code file, Mermaid or Excalidraw diagram, or SVG image), use the `artifact` skill and `write_artifact` instead, and briefly say so. For Kusto results use `kusto_query`.
 
-Follow an explicit format request first. Otherwise use the simplest suitable form:
+When the request includes a canvas ID or clearly refers to a canvas in the conversation, call `read_canvas` before changing it. If more than one canvas could be the target, ask which one to use.
 
-| Request | Canvas form | Tool |
-|---|---|---|
-| Plan, notes, report, prose, or mixed text and diagrams | Markdown | `write_canvas` |
-| Source code or a code artifact | Code with the matching language | `write_canvas` |
-| Diagram embedded in a written artifact | Markdown with Mermaid | `write_canvas` |
-| Spatial diagram meant to be viewed as a drawing | Excalidraw | `write_canvas` with `type: "excalidraw"` |
-| Standalone vector illustration | SVG code | `write_canvas` with `type: "code"` and `language: "svg"` |
-| Dashboard, widget, chart, table, or another interactive artifact | Conversation extension.mjs package | `extension_canvas` |
-
-Prefer a regular canvas unless interaction adds real value. If the requested format is unsupported, use the nearest supported form and briefly say which form you chose.
-
-## Create or update
-
-- Create a new canvas when the request does not identify an existing one.
-- When the request includes a canvas ID or clearly refers to a canvas in the conversation, call `read_canvas` before editing unless you created that revision in the same turn.
-- If more than one canvas could be the update target, ask which one to use before writing.
-- Pass `expectedRevision` on every update. On a revision conflict, read the latest revision and reapply the requested change.
-- Preserve the current canvas type during an update unless the user asks for another artifact type.
-- Set `purpose` when the request gives the artifact a clear role such as `plan`, `notes`, or `goal`.
-
-Keep the complete artifact in the canvas. End with a short chat summary that references the created or updated canvas instead of duplicating its content. For Excalidraw, include the returned `canvas://<id>` marker verbatim so the diagram renders inline.
-
-## Interactive artifacts
+## Extension packages
 
 `extension_canvas` publishes a managed, conversation-owned copy of an absolute staged
 `extension.mjs` and explicit `assets: [{ path, sourcePath }]`. Stage source in the owning checkout,

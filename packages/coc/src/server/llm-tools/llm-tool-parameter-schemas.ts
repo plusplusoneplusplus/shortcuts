@@ -154,10 +154,10 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         },
         required: ['instanceId', 'actionName'],
     },
-    write_canvas: {
+    write_artifact: {
         type: 'object',
         properties: {
-            canvasId: { type: 'string' },
+            artifactId: { type: 'string' },
             title: { type: 'string' },
             content: { type: 'string' },
             edits: {
@@ -171,11 +171,19 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
                     required: ['oldText', 'newText'],
                 },
             },
-            type: { type: 'string' },
+            kind: { type: 'string' },
             language: { type: 'string' },
+            purpose: { type: 'string' },
             expectedRevision: { type: 'number' },
         },
         required: [],
+    },
+    read_artifact: {
+        type: 'object',
+        properties: {
+            artifactId: { type: 'string' },
+        },
+        required: ['artifactId'],
     },
     read_canvas: {
         type: 'object',

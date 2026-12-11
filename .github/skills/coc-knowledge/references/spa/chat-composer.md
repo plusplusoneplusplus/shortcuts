@@ -208,10 +208,10 @@ substring matches. Within a match tier, built-in commands rank before skills and
 the source order remains stable. The hook and menu renderer share the same matcher
 so keyboard selection and visible row order stay aligned.
 
-`/canvas <request>` selects the bundled `canvas` skill and leaves `<request>` as
-the prompt. Its inline hint is shown only while the request is empty. With
-`canvas.enabled` off, the command is absent and manually typed `/canvas` remains
-ordinary prompt text.
+`/artifact <request>` and `/canvas <request>` select the bundled skill of the same
+name and leave `<request>` as the prompt. Their inline hints are shown only while
+the request is empty. With `canvas.enabled` off, both commands are absent and
+manually typed tokens remain ordinary prompt text.
 
 `/browser` activates sticky `metadata.browserMode` on the conversation. The menu
 and removable Browser pill require the desktop bridge and the owning workspace's

@@ -1,13 +1,13 @@
 ---
 name: excalidraw-diagram
-description: Generate, read, and iteratively modify Excalidraw diagrams from natural language descriptions. Use for flowcharts, relationships, mind maps, architecture, data flow, swimlanes, class diagrams, sequence diagrams, and ER diagrams. Produces interactive canvas previews through `canvas://` markers.
+description: Generate, read, and iteratively modify Excalidraw diagrams from natural language descriptions. Use for flowcharts, relationships, mind maps, architecture, data flow, swimlanes, class diagrams, sequence diagrams, and ER diagrams. Produces inline previews through `canvas://` markers.
 metadata:
   version: "0.2.0"
 ---
 
 # Excalidraw Diagram
 
-Create and refine Excalidraw diagrams with the canvas tools. This skill provides detailed diagram patterns, templates, schema references, and optional Python helpers for users who explicitly want Excalidraw guidance.
+Create and refine Excalidraw diagrams with the artifact tools. This skill provides detailed diagram patterns, templates, schema references, and optional Python helpers for users who explicitly want Excalidraw guidance.
 
 ## Attribution
 
@@ -17,20 +17,20 @@ This skill is inherited and adapted from the [`excalidraw-diagram-generator`](ht
 
 | Tool | Purpose |
 |---|---|
-| `write_canvas` | Create an Excalidraw canvas with `type: "excalidraw"`, or fully replace an existing scene using its `canvasId` and `expectedRevision`. |
-| `read_canvas` | Read an existing canvas scene and revision before changing it. |
+| `write_artifact` | Create an Excalidraw artifact with `kind: "excalidraw"`, or fully replace an existing scene using its `artifactId` and `expectedRevision`. |
+| `read_artifact` | Read an existing scene and revision before changing it. |
 
-For a new diagram, call `write_canvas` with a clear title, `type: "excalidraw"`, and the complete scene JSON as `content`. The tool returns a `canvas://<id>` marker; include it verbatim in the final reply so the diagram renders inline and can open in the canvas panel.
+For a new diagram, call `write_artifact` with a clear title, `kind: "excalidraw"`, and the complete scene JSON as `content`. The tool returns a `canvas://<id>` marker; include it verbatim in the final reply so the diagram renders inline and can open in the side panel.
 
 For an existing diagram:
 
-1. Call `read_canvas` with its canvas ID unless you created that revision in the same turn.
+1. Call `read_artifact` with its artifact ID unless you created that revision in the same turn.
 2. Modify the full scene in memory.
-3. Call `write_canvas` with the `canvasId`, the revision from the read as `expectedRevision`, and the full updated scene as `content`.
+3. Call `write_artifact` with the `artifactId`, the revision from the read as `expectedRevision`, and the full updated scene as `content`.
 4. If the revision conflicts, read the latest scene and reapply the requested change.
 5. Include the returned `canvas://<id>` marker in the reply.
 
-Excalidraw updates are full-scene rewrites, not targeted text edits. Keep the main result in the canvas and the chat response short.
+Excalidraw updates are full-scene rewrites, not targeted text edits. Keep the main result in the artifact and the chat response short.
 
 ## When to use this skill
 
@@ -45,7 +45,7 @@ Use this skill for:
 - Class and object-model diagrams
 - Sequence and interaction diagrams
 - Entity-relationship diagrams
-- Updates to an existing Excalidraw canvas
+- Updates to an existing Excalidraw artifact
 
 ## Workflow
 
@@ -88,7 +88,7 @@ Treat templates as optional advanced guidance. Use them when their structure sav
 
 ### 4. Build the scene
 
-The canvas content is Excalidraw scene JSON:
+The artifact content is Excalidraw scene JSON:
 
 ```json
 {
@@ -136,7 +136,7 @@ Use `#1e1e1e` for default strokes and `#ffffff` for the background unless the us
 
 ### 6. Write and respond
 
-Call `write_canvas`, then reply with:
+Call `write_artifact`, then reply with:
 
 - the returned `canvas://<id>` marker;
 - one short sentence describing what the diagram shows or what changed.
@@ -155,7 +155,7 @@ The `scripts/` directory contains Python 3 helpers for advanced local scene prep
 | `scripts/add-icon-to-diagram.py` | Add a library icon to a local `.excalidraw` scene while handling transforms and ID collisions. |
 | `scripts/add-arrow.py` | Append a styled, optionally labeled arrow to a local scene. |
 
-These helpers prepare scene JSON; submit the final complete scene through `write_canvas`. See `scripts/README.md` for usage. If no icon library is installed, use clear basic shapes and labels.
+These helpers prepare scene JSON; submit the final complete scene through `write_artifact`. See `scripts/README.md` for usage. If no icon library is installed, use clear basic shapes and labels.
 
 ## Validation checklist
 

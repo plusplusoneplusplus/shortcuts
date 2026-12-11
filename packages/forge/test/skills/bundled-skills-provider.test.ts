@@ -191,23 +191,36 @@ describe('SKILL.md metadata', () => {
         }
     });
 
-    it('registers canvas with matching skill metadata', () => {
-        const entry = getBundledSkillsRegistry().find(skill => skill.name === 'canvas');
+    it.each([
+        { name: 'artifact', version: '0.0.1' },
+        { name: 'canvas', version: '0.0.2' },
+    ])('registers $name with matching skill metadata', ({ name, version }) => {
+        const entry = getBundledSkillsRegistry().find(skill => skill.name === name);
         expect(entry).toMatchObject({
-            name: 'canvas',
+            name,
             description: expect.any(String),
-            relativePath: 'canvas',
+            relativePath: name,
         });
 
         const skillFile = path.join(bundledPath, entry!.relativePath, 'SKILL.md');
         const content = fs.readFileSync(skillFile, 'utf-8').replace(/\r\n/g, '\n');
         const fmMatch = content.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-        expect(fmMatch, 'canvas/SKILL.md should have YAML frontmatter').toBeTruthy();
+        expect(fmMatch, `${name}/SKILL.md should have YAML frontmatter`).toBeTruthy();
         expect(yaml.parse(fmMatch![1])).toMatchObject({
-            name: 'canvas',
+            name,
             description: entry!.description,
-            metadata: { author: 'CoC', version: '0.0.1' },
+            metadata: { author: 'CoC', version },
         });
+    });
+
+    it('routes static results to artifacts and interactive ones to canvases', () => {
+        const read = (name: string) => fs.readFileSync(path.join(bundledPath, name, 'SKILL.md'), 'utf-8');
+        expect(read('artifact')).toContain('write_artifact');
+        expect(read('artifact')).not.toContain('write_canvas');
+        expect(read('canvas')).toContain('extension_canvas');
+        expect(read('canvas')).toContain('write_artifact');
+        expect(read('canvas')).not.toContain('write_canvas');
+        expect(read('excalidraw-diagram')).not.toMatch(/write_canvas|read_canvas/);
     });
 
     it('every bundled SKILL.md has valid YAML frontmatter and version metadata', () => {

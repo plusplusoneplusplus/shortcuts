@@ -258,8 +258,9 @@ describe('META_COMMANDS constant', () => {
         expect(META_COMMANDS).toContain('compact');
     });
 
-    it('contains canvas', () => {
+    it('contains canvas and artifact', () => {
         expect(META_COMMANDS).toContain('canvas');
+        expect(META_COMMANDS).toContain('artifact');
     });
 });
 
@@ -383,6 +384,15 @@ describe('getActiveMetaCommands', () => {
         const { getActiveMetaCommands } = await import('../../src/react/features/chat/slash-command-parser');
         expect(getActiveMetaCommands(ALL_FEATURES)).toContain('cron');
         expect(getActiveMetaCommands(ALL_FEATURES)).toContain('model');
+    });
+
+    it('gates /artifact and /canvas on the canvas feature', async () => {
+        const { getActiveMetaCommands, parseSlashCommands } = await import('../../src/react/features/chat/slash-command-parser');
+        expect(getActiveMetaCommands(ALL_FEATURES)).toEqual(expect.arrayContaining(['artifact', 'canvas']));
+        expect(getActiveMetaCommands(NO_FEATURES)).not.toContain('artifact');
+        expect(getActiveMetaCommands(NO_FEATURES)).not.toContain('canvas');
+        const parsed = parseSlashCommands('/artifact write a plan', [], getActiveMetaCommands(ALL_FEATURES));
+        expect(parsed).toMatchObject({ metaCommands: ['artifact'], prompt: 'write a plan' });
     });
 
     it('excludes "cron" when cron feature is disabled', async () => {

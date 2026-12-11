@@ -14,13 +14,23 @@ export type SaveState = 'idle' | 'saving' | 'saved' | 'conflict' | 'error';
 
 export const AUTOSAVE_DELAY_MS = 800;
 
+/** How a prompt names the record: Kusto stays a canvas, everything editable here is an artifact. */
+function describeRecord(canvas: Canvas): string {
+    return canvas.type === 'kusto'
+        ? `Kusto canvas "${canvas.title}" (canvasId: ${canvas.id}, revision ${canvas.revision})`
+        : `artifact "${canvas.title}" (artifactId: ${canvas.id}, revision ${canvas.revision})`;
+}
+
 export function buildAskAiPrompt(canvas: Canvas, selection: string): string {
-    return `Regarding this selection from canvas "${canvas.title}" (canvasId: ${canvas.id}, revision ${canvas.revision}):\n\n"""\n${selection}\n"""\n\n`;
+    return `Regarding this selection from ${describeRecord(canvas)}:\n\n"""\n${selection}\n"""\n\n`;
 }
 
 export function buildCommentsMessage(canvas: Canvas, comments: CanvasComment[]): string {
     const lines = comments.map((c, i) => `${i + 1}. On "${c.anchorText}": ${c.body}`);
-    return `Please address these comments on canvas "${canvas.title}" (canvasId: ${canvas.id}, revision ${canvas.revision}):\n\n${lines.join('\n')}\n\nApply the requested changes with write_canvas (use read_canvas first if you need the current content).`;
+    const apply = canvas.type === 'kusto'
+        ? 'Apply the requested changes with kusto_query (use read_canvas first if you need the current query).'
+        : 'Apply the requested changes with write_artifact (use read_artifact first if you need the current content).';
+    return `Please address these comments on ${describeRecord(canvas)}:\n\n${lines.join('\n')}\n\n${apply}`;
 }
 
 /** Resolve a Monaco language id from a stored canvas language hint. */

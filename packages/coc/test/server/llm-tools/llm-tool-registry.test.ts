@@ -245,8 +245,8 @@ describe('getEffectiveLlmToolRegistry', () => {
 
     it('returns registry minus feature-gated entries when all off', async () => {
         const { getEffectiveLlmToolRegistry } = await import('../../../src/server/llm-tools/llm-tool-registry');
-        // Wakeup, three canvas tools, three installed-extension tools, three Kusto tools, System One, browser, run_tool_script, mcp_call, query_pull_request and pad_set are feature-gated.
-        expect(getEffectiveLlmToolRegistry({ cronEnabled: false, canvasEnabled: false, kustoEnabled: false, llmToolSystemOneEnabled: false })).toHaveLength(LLM_TOOL_REGISTRY.length - 16);
+        // Wakeup, three artifact and canvas-read tools, three installed-extension tools, three Kusto tools, System One, browser, run_tool_script, mcp_call, query_pull_request and pad_set are feature-gated.
+        expect(getEffectiveLlmToolRegistry({ cronEnabled: false, canvasEnabled: false, kustoEnabled: false, llmToolSystemOneEnabled: false })).toHaveLength(LLM_TOOL_REGISTRY.length - 17);
     });
 
     it('hides browser by default and includes it only when its live flag is enabled', async () => {
@@ -259,7 +259,8 @@ describe('getEffectiveLlmToolRegistry', () => {
     it('filters out canvas tools when canvasEnabled is false', async () => {
         const { getEffectiveLlmToolRegistry } = await import('../../../src/server/llm-tools/llm-tool-registry');
         const names = getEffectiveLlmToolRegistry({ canvasEnabled: false }).map(t => t.name);
-        expect(names).not.toContain('write_canvas');
+        expect(names).not.toContain('write_artifact');
+        expect(names).not.toContain('read_artifact');
         expect(names).not.toContain('read_canvas');
         expect(names).not.toContain('extension_canvas');
     });
@@ -267,8 +268,10 @@ describe('getEffectiveLlmToolRegistry', () => {
     it('includes canvas tools when canvasEnabled is true', async () => {
         const { getEffectiveLlmToolRegistry } = await import('../../../src/server/llm-tools/llm-tool-registry');
         const names = getEffectiveLlmToolRegistry({ canvasEnabled: true }).map(t => t.name);
-        expect(names).toContain('write_canvas');
+        expect(names).toContain('write_artifact');
+        expect(names).toContain('read_artifact');
         expect(names).toContain('read_canvas');
+        expect(names).not.toContain('write_canvas');
         expect(names).not.toContain('extension_canvas');
         const extensionNames = getEffectiveLlmToolRegistry({ canvasEnabled: false, canvasExtensionsEnabled: true }).map(t => t.name);
         expect(extensionNames).toContain('extension_canvas');

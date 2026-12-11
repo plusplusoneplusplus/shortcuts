@@ -797,7 +797,7 @@ describe('CanvasPanel', () => {
         expect(onAskAi).toHaveBeenCalledTimes(1);
         const prompt = onAskAi.mock.calls[0][0] as string;
         expect(prompt).toContain('beta');
-        expect(prompt).toContain('canvasId: doc-abc123');
+        expect(prompt).toContain('artifactId: doc-abc123');
         expect(prompt).toContain('revision 1');
         expect(screen.queryByTestId('canvas-panel-selection-bar')).toBeNull();
     });
@@ -864,7 +864,7 @@ describe('CanvasPanel', () => {
         selectPreview();
         fireEvent.click(screen.getByRole('button', { name: 'Attach to chat' }));
         expect(onAttachToChat).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('beta'));
-        expect(onAttachToChat.mock.calls[0][0]).toContain('canvasId: doc-abc123, revision 1');
+        expect(onAttachToChat.mock.calls[0][0]).toContain('artifactId: doc-abc123, revision 1');
         expect(onAskAi).not.toHaveBeenCalled();
         expect(onSendToAi).not.toHaveBeenCalled();
         expect(document.getSelection()?.toString()).toBe('beta');
@@ -1016,7 +1016,7 @@ describe('CanvasPanel', () => {
         await waitFor(() => expect(mocks.setCommentStatus).toHaveBeenCalledWith('ws-1', 'doc-abc123', 'c1', 'sent'));
         const message = onSendToAi.mock.calls[0][0] as string;
         expect(message).toContain('expand step 2');
-        expect(message).toContain('write_canvas');
+        expect(message).toContain('write_artifact');
         await waitFor(() => expect(screen.queryByTestId('canvas-panel-send-comments')).toBeNull());
         expect(screen.getByTestId('canvas-comment-c1').textContent).toContain('sent');
     });

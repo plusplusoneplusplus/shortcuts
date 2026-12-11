@@ -30,12 +30,13 @@ export const META_SKILL_ITEMS: SkillItem[] = [
     { name: 'cron', description: 'Run a prompt on a recurring interval', args: '[interval] <prompt>', kind: 'builtin' },
     { name: 'compact', description: 'Compact the conversation to free context', args: '[instructions]', kind: 'builtin' },
     { name: 'delegate', description: 'Delegate a task to a new conversation', args: '[provider] <task>', kind: 'builtin' },
-    { name: 'canvas', description: 'Create or update a canvas', args: '<what to create>', kind: 'builtin' },
+    { name: 'artifact', description: 'Create or update a document, code, diagram or image', args: '<what to create>', kind: 'builtin' },
+    { name: 'canvas', description: 'Build an interactive canvas', args: '<what to build>', kind: 'builtin' },
 ];
 
 function isItemEnabled(item: SkillItem, features: SlashCommandFeatureState): boolean {
     return (item.name !== 'cron' || features.cronEnabled)
-        && (item.name !== 'canvas' || features.canvasEnabled)
+        && ((item.name !== 'canvas' && item.name !== 'artifact') || features.canvasEnabled)
         && (item.name !== 'browser' || features.browserEnabled === true);
 }
 
@@ -65,9 +66,9 @@ export function mergeSkillsWithMeta(
         const meta = metaByName.get(s.name);
         if (meta) {
             metaByName.delete(s.name);
-            // Canvas has intentionally short command copy even though its skill-browser
-            // description is richer. Other overlapping commands keep server copy.
-            const description = meta.name === 'canvas' ? meta.description : s.description;
+            // Artifact and canvas have intentionally short command copy even though their
+            // skill-browser descriptions are richer. Other overlapping commands keep server copy.
+            const description = meta.name === 'canvas' || meta.name === 'artifact' ? meta.description : s.description;
             return { ...s, description, args: s.args || meta.args, kind: 'builtin' };
         }
         // Every server-fetched entry is a skill.

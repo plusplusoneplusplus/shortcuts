@@ -162,7 +162,7 @@ function parseSceneInput(raw: unknown): { ok: true; value: Record<string, any> }
 /**
  * Validate + normalise an Excalidraw scene for persistence.
  *
- * Accepts the raw scene as a JSON string (how `write_canvas` receives it) or a
+ * Accepts the raw scene as a JSON string (how `write_artifact` receives it) or a
  * pre-parsed object. Validates the `{ elements, appState }` shape, completes
  * skeleton elements via `normaliseSceneElements`, and returns the pretty-printed
  * JSON string to store as the canvas artifact.

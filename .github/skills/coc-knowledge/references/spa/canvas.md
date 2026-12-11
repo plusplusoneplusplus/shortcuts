@@ -15,12 +15,16 @@ With no panel hosting the chat, every kind only refreshes mounted views. The pan
 supplies `liveEvent` through its `useSyncExternalStore` relay. See
 `features/repo-detail/unified-right-panel/AGENTS.md`.
 
-The initial and follow-up composers expose `/canvas` while `canvas.enabled` is on.
-It is a skill-backed prompt directive: the composer removes the token, selects the
-bundled `canvas` skill, and sends the remaining artifact request through the normal
-provider-neutral selected-skill path. The skill chooses among Markdown, code,
-Mermaid, SVG, Excalidraw, and extension canvases using the existing canvas tools;
-it does not add a canvas route, tool, or storage location.
+The initial and follow-up composers expose `/artifact` and `/canvas` while
+`canvas.enabled` is on. Each is a skill-backed prompt directive: the composer
+removes the token, selects the bundled skill of the same name, and sends the
+remaining request through the normal provider-neutral selected-skill path.
+`artifact` picks Markdown, code, Mermaid, SVG or Excalidraw and writes it with
+`write_artifact`; `canvas` builds interactive extension canvases with
+`extension_canvas` and redirects static requests to artifacts. Neither adds a
+route, tool, or storage location. Comment and Ask AI prompts name a static record
+as an artifact (`artifactId`, `write_artifact`) and a Kusto record as a canvas
+(`kusto_query`).
 
 Source files, notes, folders, and whisper diffs use the unified panel when it hosts
 their chat. Mobile, embedded, pop-out, and background chats retain chat-owned source
