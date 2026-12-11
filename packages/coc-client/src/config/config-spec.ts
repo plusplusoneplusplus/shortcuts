@@ -213,6 +213,15 @@ export const CONFIG_SPEC = {
         askUser: {
             enabled: bool({ default: true, runtime: 'live' }),
         },
+        /** Retry a chat turn that failed on a provider usage limit once the limit resets. */
+        usageLimitAutoRetry: bool({
+            default: true, runtime: 'live',
+            ui: {
+                tab: 'chat', group: 'aiModes', order: 47, label: 'Auto-retry after usage limits',
+                hint: 'When a chat turn fails because the provider hit its usage limit, retry it on the same provider once the limit resets. Uses Cron & Wakeups.',
+                testId: 'toggle-usage-limit-auto-retry',
+            },
+        }),
         /**
          * Admin-configured global system prompt injected into user-facing agent
          * sessions across all providers. Empty/unset means no global prompt.
@@ -581,13 +590,17 @@ export const CONFIG_SPEC = {
             },
         }),
     },
-    /** Chat canvas side panel (AI co-edited markdown documents). Enabled by default. */
+    /**
+     * Artifacts: AI-written documents, code, diagrams, HTML pages and images in the
+     * right panel (the artifact tools, /artifact and /canvas). Enabled by default.
+     * The key keeps its historical `canvas` name so existing configs keep working.
+     */
     canvas: {
         enabled: bool({
             default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'canvasEnabled',
             ui: {
-                group: 'review', order: 61, label: 'Canvas panel', badge: 'experimental',
-                hint: 'AI can maintain a markdown document in a side panel next to the chat, with live user co-editing.',
+                group: 'review', order: 61, label: 'Artifacts', badge: 'experimental',
+                hint: 'AI can write documents, code, diagrams, HTML pages and images that open beside the chat for you to review and edit.',
                 testId: 'toggle-canvas-enabled',
             },
         }),

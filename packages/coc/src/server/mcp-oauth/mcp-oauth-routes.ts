@@ -14,8 +14,6 @@ import type * as http from 'http';
 import { sendJson, sendError } from '../shared/router';
 import { parseBodyOrReject } from '../shared/handler-utils';
 import type { Route } from '../types';
-import type { McpOauthManager } from './mcp-oauth-manager';
-import type { PendingMcpOAuth, PendingMcpOAuthStatus } from './mcp-oauth-types';
 import {
     type ProcessStore,
     type ProcessOutputEvent,
@@ -27,7 +25,13 @@ import {
     loadWorkspaceMcpConfig,
 } from '@plusplusoneplusplus/coc-agent-sdk';
 import { initiateMcpOAuth, type McpOauthSdkService } from './mcp-oauth-initiator';
-import { clearMcpServerAuth, readMcpServerAuthInfo } from './mcp-oauth-token-cache';
+import {
+    clearMcpServerAuth,
+    readMcpServerAuthInfo,
+    type McpOauthManager,
+    type PendingMcpOAuth,
+    type PendingMcpOAuthStatus,
+} from '@plusplusoneplusplus/coc-mcp-oauth';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
 import { getTeamsOAuthCredential, isTeamsMcpServer } from '../messaging/teams-native-auth';
 

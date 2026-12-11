@@ -15,6 +15,7 @@ const { client, events } = vi.hoisted(() => {
                 listSentinelTodo: vi.fn(), pauseSentinelTodo: vi.fn(), resumeSentinelTodo: vi.fn(), removeSentinelTodo: vi.fn(),
             },
             sentinelTodos: { get: vi.fn(async () => ({ revision: 1, items: [] })) },
+            processes: { get: vi.fn(), retryUsageLimitNow: vi.fn(), cancelUsageLimitRetry: vi.fn() },
             canvases: { list: async () => [] },
             events: { connect: ({ onMessage }: { onMessage: (message: unknown) => void }) => {
                 events.add(onMessage);
@@ -82,6 +83,9 @@ beforeEach(() => {
     client.crons.list.mockReset().mockResolvedValue([cron(), cron({ id: 'other', processId: 'another-chat' })]);
     client.triggers.list.mockReset().mockResolvedValue([ciWatch()]);
     client.triggers.listSentinelTodo.mockReset().mockResolvedValue([]);
+    client.processes.get.mockReset().mockResolvedValue({ process: { id: CHAT, metadata: { type: 'chat' } } });
+    client.processes.retryUsageLimitNow.mockReset().mockResolvedValue({ ok: true });
+    client.processes.cancelUsageLimitRetry.mockReset().mockResolvedValue({ ok: true });
     for (const fn of [client.crons.pause, client.crons.resume, client.crons.delete, client.triggers.pause, client.triggers.delete]) {
         fn.mockReset().mockResolvedValue({});
     }
@@ -97,6 +101,28 @@ describe('Automation tab', () => {
         expect(tab()).toHaveAttribute('draggable', 'false');
         // Never stored: the layout on disk holds no tab for it.
         expect(JSON.stringify(readUnifiedPanelState(WS))).not.toContain('coc-automation');
+    });
+
+    it('lists a pending usage-limit retry with Retry now and Delete', async () => {
+        const user = userEvent.setup();
+        const firesAt = new Date(Date.now() + 2 * 3_600_000).toISOString();
+        client.processes.get.mockResolvedValue({ process: { id: CHAT, metadata: { type: 'chat', usageLimitRetry: {
+            provider: 'claude', failedAt: '2026-12-11T12:00:00Z', firesAt, resetSource: 'quota', attempt: 1, wakeupId: 'usage-retry_1',
+        } } } });
+        render(panel());
+        await waitFor(() => expect(tab()).toHaveTextContent('Automation · 3'));
+        await user.click(tab());
+        const page = await screen.findByTestId('automation-tab');
+        const row = within(page).getByTestId('automation-item-usage-limit-retry:usage-retry_1');
+        expect(row).toHaveTextContent('Retry after the Claude usage limit resets');
+        expect(within(row).queryByText('Pause')).toBeNull();
+
+        await user.click(within(row).getByTestId('automation-retry-now-usage-limit-retry:usage-retry_1'));
+        expect(client.processes.retryUsageLimitNow).toHaveBeenCalledWith(CHAT);
+
+        await user.click(within(page).getByTestId('automation-delete-usage-limit-retry:usage-retry_1'));
+        await user.click(within(page).getByTestId('automation-confirm-delete-usage-limit-retry:usage-retry_1'));
+        expect(client.processes.cancelUsageLimitRetry).toHaveBeenCalledWith(CHAT);
     });
 
     it('does not appear for a chat that published nothing', () => {

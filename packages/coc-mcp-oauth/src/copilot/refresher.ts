@@ -9,11 +9,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { loadDefaultMcpConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { Logger } from '@plusplusoneplusplus/coc-core';
 import { AuthError, exchangeMicrosoftRefreshToken, MicrosoftOAuthRefreshError } from '@plusplusoneplusplus/coc-native';
-import { getMcpOauthCacheDir } from './mcp-oauth-token-cache';
-import { isTeamsMcpServer } from '../messaging/teams-native-auth';
+import type { MaintenancePassResult } from '../types';
+import { getMcpOauthCacheDir } from './token-cache';
 
 const DEFAULT_INTERVAL_MS = 5 * 60_000;
 const DEFAULT_EXPIRY_WINDOW_SECONDS = 10 * 60;
@@ -42,21 +41,14 @@ interface CacheEntry {
     tokensMtimeMs: number;
 }
 
-export interface MaintenancePassResult {
-    dedup: {
-        groups: number;
-        duplicatesRemoved: number;
-    };
-    refresh: {
-        attempted: number;
-        succeeded: number;
-        invalidated: number;
-        transientFailures: number;
-    };
-}
-
 export interface MaintenancePassOptions {
     homeDir?: string;
+    /**
+     * Server URLs whose cache entries belong to another credential owner (for
+     * example CoC's native Teams sign-in) and must be neither deduplicated nor
+     * refreshed. Read once per pass, so a function sees config changes.
+     */
+    skipServerUrls?: Iterable<string | undefined> | (() => Iterable<string | undefined>);
     expiryWindowSeconds?: number;
     now?: () => number;
     exchangeRefreshToken?: typeof exchangeMicrosoftRefreshToken;
@@ -87,11 +79,10 @@ export async function runMcpOauthMaintenancePass(
         return result;
     }
 
-    const nativeServers = new Set(Object.entries(loadDefaultMcpConfig().mcpServers)
-        .filter(([name, config]) => isTeamsMcpServer(name, config))
-        .map(([, config]) => 'url' in config ? config.url : undefined));
+    const skip = typeof options.skipServerUrls === 'function' ? options.skipServerUrls() : options.skipServerUrls;
+    const skipped = new Set(skip ?? []);
     const entries = loadCacheEntries(cacheDir)
-        .filter(entry => !nativeServers.has(entry.metadata.serverUrl));
+        .filter(entry => !skipped.has(entry.metadata.serverUrl));
     const survivors = dedupByServerUrl(entries, log, result);
     await refreshNearExpiry(survivors, options, log, result);
 

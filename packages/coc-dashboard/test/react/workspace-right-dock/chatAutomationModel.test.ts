@@ -41,6 +41,14 @@ describe('buildChatAutomation', () => {
         ]);
     });
 
+    it('lists a pending usage-limit retry under Schedules', () => {
+        const retry = { provider: 'claude', failedAt: '2026-12-11T12:00:00Z', firesAt: '2026-12-11T15:01:00Z',
+            resetsAt: '2026-12-11T15:00:00Z', resetSource: 'quota' as const, attempt: 1, wakeupId: 'usage-retry_1' };
+        const groups = buildChatAutomation({ owner, crons: [], triggers: [], sentinelRules: [], usageLimitRetry: retry });
+        expect(groups).toEqual([{ group: 'schedules', items: [{ source: 'usage-limit-retry', id: 'usage-limit-retry:usage-retry_1', group: 'schedules', status: 'active', retry }] }]);
+        expect(summarizeChatAutomation(groups).live).toBe(1);
+    });
+
     it('drops delivered and delegated Sentinel rules', () => {
         const groups = buildChatAutomation({
             owner, crons: [], triggers: [],

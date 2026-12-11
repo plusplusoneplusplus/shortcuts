@@ -1,5 +1,8 @@
 # Dashboard SPA — Canvas & source canvas
 
+Artifacts (static records: kinds, cards, `/artifact`) are in [artifacts.md](artifacts.md);
+this page covers the shared panel shell, extension canvases, Kusto, embeds and the source canvas.
+
 Two unrelated surfaces: the AI co-edited **canvas** (`features/canvas/`) and the
 read-only **source canvas** (`features/chat/source-canvas/`). Chat list and lens:
 [chat.md](chat.md); conversation rendering: [chat-conversation.md](chat-conversation.md).
@@ -16,26 +19,6 @@ the selected tab and panel visibility; result links and the `+` menu open them e
 With no panel hosting the chat, every kind only refreshes mounted views. The panel
 supplies `liveEvent` through its `useSyncExternalStore` relay. See
 `features/repo-detail/unified-right-panel/AGENTS.md`.
-
-Artifact cards: `scanTurnsForArtifacts` (`utils/conversationScan.ts`) reads successful
-`write_artifact`/`save_artifact_file` results (bridged `mcp__coc_llm_tools__` and
-`coc_llm_tools-` names included; results carry `artifactId`, `title`, `kind`, `revision`).
-`ConversationTurnBubble` shows `TurnArtifactCards` (`shared/ArtifactCard.tsx`) under the
-assistant turn that wrote them, skipping ids the turn text already embeds as
-`artifact://<id>`; the chat header's `ChatArtifactsMenu` lists each artifact once. Both open
-the `coc://artifact/<id>` tab through `canvasEmbedTabInput` only when the panel shows this
-chat (`useUnifiedPanelHostForChat`); otherwise the cards are informational. No API call.
-
-The initial and follow-up composers expose `/artifact` and `/canvas` while
-`canvas.enabled` is on. Each is a skill-backed prompt directive: the composer
-removes the token, selects the bundled skill of the same name, and sends the
-remaining request through the normal provider-neutral selected-skill path.
-`artifact` picks Markdown, code, Mermaid, SVG, Excalidraw or HTML and writes it with
-`write_artifact` (files on disk, such as images, with `save_artifact_file`); `canvas` builds interactive extension canvases with
-`extension_canvas` and redirects static requests to artifacts. Neither adds a
-route, tool, or storage location. Comment and Ask AI prompts name a static record
-as an artifact (`artifactId`, `write_artifact`) and a Kusto record as a canvas
-(`kusto_query`).
 
 Source files, notes, folders, and whisper diffs use the unified panel when it hosts
 their chat. Mobile, embedded, pop-out, and background chats retain chat-owned source
@@ -129,38 +112,6 @@ base64 `data:` URIs in the `text/html` clipboard flavor so they survive an exter
 Markdown export can save to Notes, writing `canvases/<slug>.md` via `notes.saveContent`.
 
 ## Canvas types
-
-### Code and SVG
-
-`type: 'code'` canvases use `MonacoFileEditor` (shared with the repo explorer) in Edit
-mode with the same debounced autosave.
-
-`language: 'svg'`, or `xml`/unset content whose trimmed source starts with `<svg`, mounts
-`SvgCanvasView` instead: rendered by default with a source view, downloading the raw
-persisted source as `image/svg+xml`. It inserts only `sanitizeSvg` output into a
-ShadowRoot; invalid SVG shows the sanitizer error and escaped source.
-
-`shared/svg/sanitizeSvg.ts` is the client SVG trust boundary: it rejects malformed or
-non-SVG XML, runs DOMPurify's SVG profile, strips scripts, event handlers, `foreignObject`,
-script-bearing CSS/SMIL values, and external resource references, and preserves safe styles,
-gradients, filters, and animation. Direct `href`/`xlink:href`/`src` values are limited to
-base64 raster `data:` URIs; internal paint references like `fill="url(#gradient)"` stay
-valid. **Any surface mounting the sanitized result must use a shadow root** so allowed SVG
-`<style>` rules cannot reach the surrounding document.
-
-### HTML and image artifacts
-
-`type: 'html'` records render in `HtmlArtifactView`: an iframe with
-`sandbox="allow-scripts"` (never `allow-same-origin`, so the page gets an opaque origin
-with no CoC cookies, API or parent DOM) and `srcdoc` from `withArtifactCsp`, which puts a
-CSP `<meta>` (`default-src 'none'`, inline scripts/styles, `data:`/`blob:` media) first
-inside `<head>` so the page has no network. A Source tab shows the highlighted source;
-Edit uses Monaco with language `html`. Inline embeds use the same sandboxed iframe.
-
-`type: 'image'` records hold base64 content plus `mimeType` (PNG, JPEG, GIF, WebP) and
-render in `ImageArtifactView` as a `data:` URL. They have no Edit mode, Copy content or
-Export as HTML; Download file writes the decoded bytes with the image extension. HTML
-also skips Export as HTML (Download file already gives the page).
 
 ### Copilot canvas extension discovery and runtime
 
@@ -430,7 +381,10 @@ preserving CanvasError details and MCP `isError` across providers. Failed initia
 
 `coc-desktop/src/extension-canvas-host.ts` provides dedicated Electron guests through
 the shared webview guard, separate from the browser manager's history/control registry.
-It accepts credential-free HTTP loopback sources (`localhost`, `127.0.0.0/8`, `[::1]`), uses in-memory sessions keyed
+It accepts credential-free HTTP loopback sources (`localhost`, `127.0.0.0/8`, `[::1]`). A `file://`
+canvas URL never reaches it: `CanvasExtensionHost.open` maps a file inside the extension's own folder
+(realpath-contained) to a private per-host loopback server (`file-canvas-server.ts`: GET/HEAD only,
+no-store, contained realpaths, closed on dispose) and refuses any other file. The guest uses in-memory sessions keyed
 by extension identity and binds exact-origin navigation/request gates before loading.
 Cross-origin loopback navigation emits one `reopen` state without loading the target
 or opening the system browser. The SPA retires that guest and reopens the saved identity

@@ -1,0 +1,67 @@
+# Dashboard SPA — Artifacts
+
+Artifacts are the file-like records a chat produces: Markdown, code, SVG, Excalidraw,
+HTML pages and images. Storage, the `/artifacts` routes and the raw route are in
+[REST API](../rest-api.md#canvases-and-artifacts); the `write_artifact`,
+`save_artifact_file` and `read_artifact` tools are in [LLM tools](../llm-tools.md#canvas-tools).
+They open as `coc://artifact/<id>` pages in the strip's own Artifacts block and render
+through the same `CanvasPanel` shell as canvases ([canvas.md](canvas.md#canvaspanel)).
+Kusto and Copilot extension records stay Canvas records.
+
+## Composer commands
+
+The initial and follow-up composers expose `/artifact` and `/canvas` while
+the Admin "Artifacts" setting (`canvas.enabled`) is on. Each is a skill-backed prompt directive: the composer
+removes the token, selects the bundled skill of the same name, and sends the
+remaining request through the normal provider-neutral selected-skill path.
+`artifact` picks Markdown, code, Mermaid, SVG, Excalidraw or HTML and writes it with
+`write_artifact` (files on disk, such as images, with `save_artifact_file`); `canvas` builds interactive extension canvases with
+`extension_canvas` and redirects static requests to artifacts. Neither adds a
+route, tool, or storage location. Comment and Ask AI prompts name a static record
+as an artifact (`artifactId`, `write_artifact`) and a Kusto record as a canvas
+(`kusto_query`).
+
+## Chat cards and header menu
+
+`scanTurnsForArtifacts` (`utils/conversationScan.ts`) reads successful
+`write_artifact`/`save_artifact_file` results (bridged `mcp__coc_llm_tools__` and
+`coc_llm_tools-` names included; results carry `artifactId`, `title`, `kind`, `revision`).
+`ConversationTurnBubble` shows `TurnArtifactCards` (`shared/ArtifactCard.tsx`) under the
+assistant turn that wrote them, skipping ids the turn text already embeds as
+`artifact://<id>`; the chat header's `ChatArtifactsMenu` lists each artifact once. Both open
+the `coc://artifact/<id>` tab through `canvasEmbedTabInput` only when the panel shows this
+chat (`useUnifiedPanelHostForChat`); otherwise the cards are informational. No API call.
+
+## Kinds
+
+### Code and SVG
+
+`type: 'code'` canvases use `MonacoFileEditor` (shared with the repo explorer) in Edit
+mode with the same debounced autosave.
+
+`language: 'svg'`, or `xml`/unset content whose trimmed source starts with `<svg`, mounts
+`SvgCanvasView` instead: rendered by default with a source view, downloading the raw
+persisted source as `image/svg+xml`. It inserts only `sanitizeSvg` output into a
+ShadowRoot; invalid SVG shows the sanitizer error and escaped source.
+
+`shared/svg/sanitizeSvg.ts` is the client SVG trust boundary: it rejects malformed or
+non-SVG XML, runs DOMPurify's SVG profile, strips scripts, event handlers, `foreignObject`,
+script-bearing CSS/SMIL values, and external resource references, and preserves safe styles,
+gradients, filters, and animation. Direct `href`/`xlink:href`/`src` values are limited to
+base64 raster `data:` URIs; internal paint references like `fill="url(#gradient)"` stay
+valid. **Any surface mounting the sanitized result must use a shadow root** so allowed SVG
+`<style>` rules cannot reach the surrounding document.
+
+### HTML and image artifacts
+
+`type: 'html'` records render in `HtmlArtifactView`: an iframe with
+`sandbox="allow-scripts"` (never `allow-same-origin`, so the page gets an opaque origin
+with no CoC cookies, API or parent DOM) and `srcdoc` from `withArtifactCsp`, which puts a
+CSP `<meta>` (`default-src 'none'`, inline scripts/styles, `data:`/`blob:` media) first
+inside `<head>` so the page has no network. A Source tab shows the highlighted source;
+Edit uses Monaco with language `html`. Inline embeds use the same sandboxed iframe.
+
+`type: 'image'` records hold base64 content plus `mimeType` (PNG, JPEG, GIF, WebP) and
+render in `ImageArtifactView` as a `data:` URL. They have no Edit mode, Copy content or
+Export as HTML; Download file writes the decoded bytes with the image extension. HTML
+also skips Export as HTML (Download file already gives the page).

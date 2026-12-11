@@ -185,16 +185,6 @@ export function useWorkspaceSkillsController({
         setExpandedSkill(name);
         setSkillDetail(null);
         setDetailError(null);
-        if (
-            listedSkill?.source === 'linked-repo'
-            || listedSkill?.source === 'extra-folder'
-            || listedSkill?.source === 'global-extra-folder'
-        ) {
-            setSkillDetail(listedSkill);
-            setDetailLoading(false);
-            return;
-        }
-
         setDetailLoading(true);
         try {
             const client = resolveClientRef.current(workspaceId);

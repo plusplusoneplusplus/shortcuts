@@ -175,6 +175,8 @@ import type { McpOauthManager } from '../mcp-oauth';
 import { registerAgentProvidersRoutes } from '../agent-providers/agent-providers-routes';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
+import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
+import { registerUsageLimitRetryRoutes } from '../agent-providers/usage-limit-retry-routes';
 import {
     resolveAutoAgentProvider,
     type AutoProviderAvailabilityMap,
@@ -247,6 +249,8 @@ export interface RegisterRoutesOptions {
     getLocalBaseUrl?: () => string | undefined;
     cronStore?: CronStore;
     cronExecutor?: CronExecutor;
+    /** Durable wakeups for usage-limit auto-retry; undefined when Cron & Wakeups is off. */
+    usageLimitRetryWakeups?: UsageLimitRetryWakeups;
     triggerStore?: TriggerStore;
     triggerManager?: TriggerManager;
     triggerEmit?: TriggerEventEmit;
@@ -1236,6 +1240,21 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             },
         });
         quotaPauseWatcher.start();
+        const quotaCacheForRetry = agentProvidersQuotaCache;
+        const runtimeConfig = opts.runtimeConfigService;
+        const usageLimitRetry = new UsageLimitRetryService({
+            store,
+            getWakeups: () => opts.usageLimitRetryWakeups,
+            isEnabled: () => runtimeConfig.config.chat?.usageLimitAutoRetry ?? true,
+            getProviderQuota: async (provider) =>
+                (await quotaCacheForRetry.get({ force: true })).providers.find(p => p.id === provider),
+        });
+        const previousRetryProcessChange = store.onProcessChange;
+        store.onProcessChange = event => {
+            previousRetryProcessChange?.(event);
+            if (event.type === 'process-updated') usageLimitRetry.onProcessChanged(event.process);
+        };
+        registerUsageLimitRetryRoutes(routes, usageLimitRetry);
         registerAgentProvidersRoutes(routes, {
             ...agentProvidersCtx,
             quotaCache: agentProvidersQuotaCache,
