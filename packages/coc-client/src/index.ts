@@ -7,6 +7,7 @@ export * from './contracts';
 export * from './domains';
 export * from './realtime';
 export * from './quota';
+export * from './usage-limit';
 export * from './browser-control';
 export * from './pull-request-url';
 export * from './sentinel-todo-reference';

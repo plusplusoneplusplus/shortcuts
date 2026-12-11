@@ -10,6 +10,8 @@ import { Button } from '../../../ui/Button';
 import { cn } from '../../../ui/cn';
 import { formatRelativeTime } from '../../../utils/format';
 import { CronIcon } from '../../chat/icons/CronIcon';
+import { getProviderLabel } from '../../chat/ProviderBadge';
+import type { ChatProvider } from '../../../utils/providerSelection';
 import {
     CHAT_AUTOMATION_GROUP_LABELS,
     formatCronInterval,
@@ -25,6 +27,7 @@ const STATUS_STYLES: Record<string, string> = {
 
 function statusLabel(item: ChatAutomationItem): string {
     if (item.source === 'cron') return item.cron.status;
+    if (item.source === 'usage-limit-retry') return 'waiting';
     const trigger = item.trigger;
     if (trigger.outcome === 'fired') return 'fired';
     if (trigger.outcome === 'closed-unmerged') return 'closed, not merged';
@@ -52,6 +55,17 @@ function describe(item: ChatAutomationItem): { title: string; fullTitle?: string
                 `${cron.tickCount} run${cron.tickCount === 1 ? '' : 's'}`,
             ]),
             ...(cron.pausedReason ? { note: cron.pausedReason } : {}),
+        };
+    }
+    if (item.source === 'usage-limit-retry') {
+        const { retry } = item;
+        return {
+            title: `Retry after the ${getProviderLabel(retry.provider as ChatProvider)} usage limit resets`,
+            meta: joinMeta([
+                `fires ${formatRelativeTime(retry.firesAt)}`,
+                retry.resetSource === 'backoff' ? 'reset time unknown, checking again' : null,
+                retry.attempt > 1 && `attempt ${retry.attempt}`,
+            ]),
         };
     }
     const { trigger } = item;
@@ -92,6 +106,7 @@ function describe(item: ChatAutomationItem): { title: string; fullTitle?: string
 
 /** An overdue paused date-time wake fires at once; that confirmation lives in To-do. */
 function resumeNeedsTodo(item: ChatAutomationItem): boolean {
+    if (item.source === 'usage-limit-retry') return false;
     return item.source === 'trigger' && item.trigger.event.type === 'date-time'
         && Date.parse(item.trigger.event.firesAt) <= Date.now();
 }
@@ -128,7 +143,11 @@ function AutomationRow({ item, automation, onOpenTodoItem }: {
                 {todoItemId && onOpenTodoItem && (
                     <Button size="sm" variant="ghost" onClick={() => onOpenTodoItem(todoItemId)} data-testid={`automation-open-${item.id}`}>Open</Button>
                 )}
-                {item.status === 'active' && (
+                {item.source === 'usage-limit-retry' && (
+                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => automation.resume(item))}
+                        data-testid={`automation-retry-now-${item.id}`}>Retry now</Button>
+                )}
+                {item.status === 'active' && item.source !== 'usage-limit-retry' && (
                     <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => automation.pause(item))}
                         data-testid={`automation-pause-${item.id}`}>Pause</Button>
                 )}

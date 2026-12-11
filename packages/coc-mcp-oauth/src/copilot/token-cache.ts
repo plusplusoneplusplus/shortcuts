@@ -16,31 +16,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-
-/**
- * Auth status for a single MCP server.
- *
- * - `authenticated`: A non-expired access token is present in the cache.
- * - `expired`:       A token exists but `expiresAt` has passed.
- * - `required`:      The credential owner reports that sign-in is required.
- * - `not-required`:  The server is not a remote (HTTP/SSE) MCP server, so no
- *                    OAuth flow applies.
- * - `unknown`:       The files contain no usable credential evidence.
- */
-export type McpServerAuthStatus =
-    | 'authenticated'
-    | 'expired'
-    | 'required'
-    | 'not-required'
-    | 'unknown';
-
-export interface McpServerAuthInfo {
-    status: McpServerAuthStatus;
-    /** Wall-clock seconds at which the cached access token expires, if known. */
-    expiresAt?: number;
-    /** True when a refresh token is available alongside the access token. */
-    hasRefreshToken?: boolean;
-}
+import type { McpServerAuthInfo } from '../types';
 
 /** Default cache directory: `~/.copilot/mcp-oauth-config/`. */
 export function getMcpOauthCacheDir(homeDir?: string): string {

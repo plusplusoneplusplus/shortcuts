@@ -52,6 +52,7 @@
     "@plusplusoneplusplus/coc-client": "^0.1.0",
     "@plusplusoneplusplus/coc-connector": "^0.1.0",
     "@plusplusoneplusplus/coc-core": "^0.1.0",
+    "@plusplusoneplusplus/coc-mcp-oauth": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
     "@plusplusoneplusplus/coc-workflow": "^0.1.0",
     "@plusplusoneplusplus/forge": "^1.2.0",

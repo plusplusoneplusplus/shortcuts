@@ -267,6 +267,7 @@ export type ShellRoute =
     | { kind: 'home' }
     | { kind: 'inbox' }
     | { kind: 'projects' }
+    | { kind: 'artifacts' }
     | { kind: 'project'; selectionId: string }
     | { kind: 'new-chat'; selectionId: string }
     | { kind: 'chat'; selectionId: string; taskId: string };
@@ -275,6 +276,7 @@ export function parseShellRoute(hash: string): ShellRoute {
     const segments = hashSegments(hash.split('?')[0]);
     if (segments[0] === 'inbox') return { kind: 'inbox' };
     if (segments[0] === 'projects') return { kind: 'projects' };
+    if (segments[0] === 'artifacts') return { kind: 'artifacts' };
     if (segments[0] !== 'repos' || !segments[1]) return { kind: 'home' };
     const selectionId = decodeSegment(segments[1]);
     if (segments[2] === 'chats' || segments[2] === 'activity') {
@@ -299,5 +301,56 @@ export function chatHash(selectionId: string, taskId: string): string {
 
 export const INBOX_HASH = '#inbox';
 export const PROJECTS_HASH = '#projects';
+export const ARTIFACTS_HASH = '#artifacts';
 /** A new chat in no project (the Global workspace). */
 export const NEW_GLOBAL_CHAT_HASH = newChatHash(GLOBAL_WORKSPACE_ID);
+
+// ── Pinned ───────────────────────────────────────────────────────────────────
+
+/** Pinned projects and chats, kept per browser (a POC: no server storage). */
+export const PINNED_KEY = 'coc-projects-shell-pinned';
+
+export type PinRef = { kind: 'project'; selectionId: string } | { kind: 'chat'; taskId: string };
+
+export function pinKey(ref: PinRef): string {
+    return ref.kind === 'project' ? `project:${ref.selectionId}` : `chat:${ref.taskId}`;
+}
+
+export function readPinned(storage: Pick<Storage, 'getItem'> | undefined = safeStorage()): string[] {
+    try {
+        const parsed: unknown = JSON.parse(storage?.getItem(PINNED_KEY) ?? '[]');
+        return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : [];
+    } catch {
+        return [];
+    }
+}
+
+/** Pins at the top (newest pin first) or unpins. Returns the new list. */
+export function togglePinned(pinned: readonly string[], key: string): string[] {
+    return pinned.includes(key) ? pinned.filter(k => k !== key) : [key, ...pinned];
+}
+
+export function writePinned(pinned: readonly string[], storage: Pick<Storage, 'setItem'> | undefined = safeStorage()): void {
+    try { storage?.setItem(PINNED_KEY, JSON.stringify(pinned)); } catch { /* private mode */ }
+}
+
+function safeStorage(): Storage | undefined {
+    try { return typeof window === 'undefined' ? undefined : window.localStorage; } catch { return undefined; }
+}
+
+export type PinnedEntry = { key: string; kind: 'project'; project: ShellProject } | { key: string; kind: 'chat'; chat: ShellChat };
+
+/** Resolve pin keys against what the sidebar knows, in pin order; unknown keys are skipped. */
+export function resolvePinned(pinned: readonly string[], projects: readonly ShellProject[], chats: readonly ShellChat[]): PinnedEntry[] {
+    const out: PinnedEntry[] = [];
+    for (const key of pinned) {
+        if (key.startsWith('project:')) {
+            const project = projects.find(p => p.selectionId === key.slice('project:'.length));
+            if (project) out.push({ key, kind: 'project', project });
+        } else if (key.startsWith('chat:')) {
+            const chat = chats.find(c => c.summary.id === key.slice('chat:'.length));
+            if (chat) out.push({ key, kind: 'chat', chat });
+        }
+    }
+    return out;
+}

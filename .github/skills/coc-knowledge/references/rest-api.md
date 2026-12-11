@@ -85,7 +85,7 @@ Execution routes (`/execute`, `/api/ralph-launch`, `/api/processes/:id/ralph-sta
 
 ## Canvases and artifacts
 
-Canvas tools use `canvas.enabled` (default on); installed Copilot extension operations use the independent default-off `canvasExtensions.enabled` gate. Mutations emit `canvas-updated` on WebSocket and owning-process SSE. See [spa/canvas.md](spa/canvas.md).
+Artifact and canvas-read tools use the Admin "Artifacts" setting, stored as `canvas.enabled` (default on); installed Copilot extension operations use the independent default-off `canvasExtensions.enabled` gate. Mutations emit `canvas-updated` on WebSocket and owning-process SSE. See [spa/canvas.md](spa/canvas.md).
 
 Artifacts are the file-like records (`markdown`, `code`, `excalidraw`, `html`, `image`), stored under `repos/<ws>/artifacts/<id>/`; Kusto and `copilot-extension` records stay Canvas records under `repos/<ws>/canvases/<id>/`. `CanvasStore` resolves an id in either root and moves a static record it still finds under `canvases/` into `artifacts/` on first read or listing, keeping id, versions and comments. The `/canvases` record routes below serve every record as `{ canvas }`. The same detail, save, versions and comments routes also exist under `/api/workspaces/:id/artifacts/:artifactId`, answer `{ artifact }` with a `kind` (`markdown`, `code`, `svg` for code with language `svg`, `excalidraw`, `html`, `image`) instead of `type`, and return `404 Artifact not found` for Canvas records. Image records hold base64 `content` plus `mimeType` (PNG, JPEG, GIF, WebP), keep 10 versions instead of the usual cap, and only their title can change over PUT. `GET /api/workspaces/:id/artifacts/:artifactId/raw` serves the bytes with the record's content type, `nosniff` and `no-store` (`?download=1` adds an attachment filename); HTML and SVG get a `Content-Security-Policy` with `sandbox allow-scripts` and `default-src 'none'`, so the page runs in an opaque origin with no network. `GET /api/workspaces/:id/artifacts` lists artifact descriptors only (`?processId=` filter). The typed client is `client.artifacts`.
 
@@ -188,6 +188,8 @@ Disabled-by-default `features.gitWorktreeExecution`. The target server creates i
 | POST | `/api/processes/:id/note` | Retarget Notes chat; normalized relative path must remain in workspace notes root and bound section (`400` otherwise). See [spa/notes.md](spa/notes.md) |
 | POST | `/api/processes/:id/ask-user-response` | Resolve batch with answered, skipped or needs-context-deferred answers |
 | POST | `/api/processes/:id/cancel` | Cancel running process |
+| POST | `/api/processes/:id/usage-limit-retry/now` | Fire the chat's pending usage-limit auto-retry now (`404` when none). See [cron.md](cron.md#wakeup-execution-flow) |
+| DELETE | `/api/processes/:id/usage-limit-retry` | Cancel the pending usage-limit auto-retry and clear `metadata.usageLimitRetry` (`404` when none) |
 | POST | `/api/processes/:id/promote-to-ralph` | Promote a completed ask-mode chat to a Ralph session ([ralph.md](ralph.md)) |
 | PATCH | `/api/processes/:id/pin` | Pin/unpin process |
 | PATCH | `/api/processes/:id/archive` | Archive/unarchive |

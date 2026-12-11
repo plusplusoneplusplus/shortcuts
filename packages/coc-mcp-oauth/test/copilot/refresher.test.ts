@@ -3,7 +3,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { nullLogger } from '@plusplusoneplusplus/coc-core';
-import { setHomeDirectoryOverride } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     AuthError, exchangeMicrosoftRefreshToken, MicrosoftOAuthRefreshError,
     type MicrosoftOAuthRefreshRejection,
@@ -11,8 +10,8 @@ import {
 import {
     runMcpOauthMaintenancePass, startMcpOauthMaintenanceTimer,
     aadTokenEndpoint, composeRefreshScope, sanitizeRequestScope,
-} from '../../../src/server/mcp-oauth/mcp-oauth-refresher';
-import { getMcpOauthCacheDir } from '../../../src/server/mcp-oauth/mcp-oauth-token-cache';
+} from '../../src/copilot/refresher';
+import { getMcpOauthCacheDir } from '../../src/copilot/token-cache';
 
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
@@ -76,14 +75,12 @@ let tmpHome: string;
 
 beforeEach(() => {
     tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-oauth-refresher-'));
-    setHomeDirectoryOverride(tmpHome);
     exchange.mockReset();
     exchange.mockResolvedValue({ accessToken: 'new-access-token', tokenType: 'Bearer', expiresIn: 3600 });
 });
 
 afterEach(() => {
     vi.useRealTimers();
-    setHomeDirectoryOverride(null);
     fs.rmSync(tmpHome, { recursive: true, force: true });
 });
 
@@ -106,14 +103,15 @@ describe('aadTokenEndpoint', () => {
 });
 
 describe('runMcpOauthMaintenancePass', () => {
-    it('never deduplicates or refreshes the native Teams resource', async () => {
-        fs.mkdirSync(path.join(tmpHome, '.copilot'), { recursive: true });
-        fs.writeFileSync(path.join(tmpHome, '.copilot', 'mcp-config.json'), JSON.stringify({
-            mcpServers: { 'Microsoft Teams': { type: 'http', url: SERVER_URL } },
-        }));
+    it.each([
+        ['an iterable', [SERVER_URL]],
+        ['a function', () => [SERVER_URL]],
+    ])('never deduplicates or refreshes servers in skipServerUrls (%s)', async (_kind, skipServerUrls) => {
         const first = seed(tmpHome, { hash: 'native-one', refreshToken: 'fixture-one' });
         const second = seed(tmpHome, { hash: 'native-two', refreshToken: 'fixture-two' });
-        const result = await runPass();
+        const result = await runMcpOauthMaintenancePass({
+            homeDir: tmpHome, logger: nullLogger, now: () => NOW, skipServerUrls,
+        });
         expect(result.dedup).toEqual({ groups: 0, duplicatesRemoved: 0 });
         expect(result.refresh.attempted).toBe(0);
         expect(exchange).not.toHaveBeenCalled();

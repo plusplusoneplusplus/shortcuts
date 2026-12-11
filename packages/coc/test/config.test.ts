@@ -65,6 +65,7 @@ describe('Config', () => {
             expect(DEFAULT_CONFIG.chat).toEqual({
                 followUpSuggestions: { enabled: true, count: 3 },
                 askUser: { enabled: true },
+                usageLimitAutoRetry: true,
             });
             expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
             expect(DEFAULT_CONFIG.scratchpad).toEqual({ enabled: true, layout: 'vertical' });
@@ -1086,6 +1087,7 @@ timeout: 300
                 '    count: 2',
                 '  askUser:',
                 '    enabled: false',
+                '  usageLimitAutoRetry: false',
                 '  globalSystemPrompt: Always be concise.',
                 'serve:',
                 '  port: 9000',
@@ -1432,6 +1434,7 @@ timeout: 300
                 '    count: 4',
                 '  askUser:',
                 '    enabled: true',
+                '  usageLimitAutoRetry: false',
                 'serve:',
                 '  port: 8081',
                 '  host: 127.0.0.1',
@@ -1584,6 +1587,7 @@ timeout: 300
                       "count": 4,
                       "enabled": false,
                     },
+                    "usageLimitAutoRetry": false,
                   },
                   "claude": {
                     "enabled": false,
@@ -1878,6 +1882,7 @@ timeout: 300
                   "chat.followUpSuggestions.count": "file",
                   "chat.followUpSuggestions.enabled": "file",
                   "chat.globalSystemPrompt": "default",
+                  "chat.usageLimitAutoRetry": "file",
                   "claude.enabled": "default",
                   "codex.enabled": "default",
                   "containerDefaultAgent.enabled": "default",

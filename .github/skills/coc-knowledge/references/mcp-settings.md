@@ -147,11 +147,15 @@ provider-owned path.
 
 ## OAuth Auto-Refresh (Background)
 
-When `mcpOauth.autoRefresh.enabled` is true (disabled by default, restart required; see [admin-config.md](admin-config.md)), a background loop runs every 5 minutes against `~/.copilot/mcp-oauth-config/`: it dedups the duplicate entries the SDK accumulates per `serverUrl` and refreshes AAD tokens within 10 minutes of expiry. The configured native Teams resource is excluded from both operations. Cached scopes pass through `sanitizeRequestScope`, which drops `<resource>/.default` when other scopes for the same resource exist (AAD rejects that combination with HTTP 400); `offline_access` is then appended so refresh tokens keep rolling.
+When `mcpOauth.autoRefresh.enabled` is true (disabled by default, restart required; see [admin-config.md](admin-config.md)), a background loop runs every 5 minutes against `~/.copilot/mcp-oauth-config/`: it dedups the duplicate entries the SDK accumulates per `serverUrl` and refreshes AAD tokens within 10 minutes of expiry. The server passes the configured native Teams URLs as `skipServerUrls`, so that resource is excluded from both operations. Cached scopes pass through `sanitizeRequestScope`, which drops `<resource>/.default` when other scopes for the same resource exist (AAD rejects that combination with HTTP 400); `offline_access` is then appended so refresh tokens keep rolling.
 
 Node owns scheduling, scope policy, deduplication and Copilot-cache persistence. It calls `coc-native.exchangeMicrosoftRefreshToken` for the bounded Rust `auth` exchange, then writes access-token expiry, returned scopes and the rotated refresh token, retaining cached scopes/token when replacements are omitted. No native credential-store import is involved.
 
-Only typed `invalid_grant`, `interaction_required`, and `consent_required` rejections with HTTP status below 500 delete the cache entry. Other failures, including request-shape errors, malformed responses and timeouts, retain it. Logs include safe error codes, HTTP status and rejection categories, never provider bodies or tokens. Interval and window are hardcoded. Implementation: `packages/coc/src/server/mcp-oauth/mcp-oauth-refresher.ts`.
+Only typed `invalid_grant`, `interaction_required`, and `consent_required` rejections with HTTP status below 500 delete the cache entry. Other failures, including request-shape errors, malformed responses and timeouts, retain it. Logs include safe error codes, HTTP status and rejection categories, never provider bodies or tokens. Interval and window are hardcoded. Implementation: `packages/coc-mcp-oauth/src/copilot/refresher.ts`; the server starts it from `packages/coc/src/server/mcp-oauth/mcp-oauth-infrastructure.ts`.
+
+## Token Stores Package
+
+`@plusplusoneplusplus/coc-mcp-oauth` (`packages/coc-mcp-oauth`) owns the provider-neutral `McpOAuthTokenStore` interface (status, access token, clear, optional maintenance), the Copilot store (`createCopilotMcpOAuthStore`, cache reader + refresher), and `McpOauthManager` for pending sign-in prompts. It depends only on `coc-core` and `coc-native`. The server keeps the routes, startup wiring and the Copilot SDK login helper (`mcp-oauth-initiator.ts`) in `packages/coc/src/server/mcp-oauth/`, whose `index.ts` re-exports the package.
 
 ## Invariants
 

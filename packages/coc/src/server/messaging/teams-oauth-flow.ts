@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
 import type { TeamsOAuthCredential } from '@plusplusoneplusplus/coc-connector/teams';
-import type { McpOauthManager } from '../mcp-oauth/mcp-oauth-manager';
+import type { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
 
 type SignInCredential = Pick<TeamsOAuthCredential, 'beginBrowser' | 'wait' | 'cancelSignIn'>;
 

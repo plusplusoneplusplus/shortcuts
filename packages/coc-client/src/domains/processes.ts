@@ -396,6 +396,16 @@ export class ProcessesClient {
     return this.transport.request(`/processes/${encodePathSegment(processId)}/compact`, { method: 'DELETE', query });
   }
 
+  /** Fire a chat's pending usage-limit auto-retry now. Rejects with 404 when none is pending. */
+  retryUsageLimitNow(processId: string): Promise<{ ok: true }> {
+    return this.transport.request(`/processes/${encodePathSegment(processId)}/usage-limit-retry/now`, { method: 'POST', body: {} });
+  }
+
+  /** Cancel a chat's pending usage-limit auto-retry. Rejects with 404 when none is pending. */
+  cancelUsageLimitRetry(processId: string): Promise<{ ok: true }> {
+    return this.transport.request(`/processes/${encodePathSegment(processId)}/usage-limit-retry`, { method: 'DELETE' });
+  }
+
   /**
    * Save a chat's auto-compact setting (any mode; Refrain job chats reject with
    * 422 AUTO_COMPACT_JOB_MANAGED and follow their job). Saving never compacts

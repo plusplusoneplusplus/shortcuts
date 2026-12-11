@@ -1,9 +1,12 @@
-import { McpOauthManager, type McpOauthManagerOptions } from './mcp-oauth-manager';
 import {
+    McpOauthManager,
     startMcpOauthMaintenanceTimer,
+    type McpOauthManagerOptions,
     type MaintenanceTimerHandle,
     type MaintenanceTimerOptions,
-} from './mcp-oauth-refresher';
+} from '@plusplusoneplusplus/coc-mcp-oauth';
+import { loadDefaultMcpConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import { isTeamsMcpServer } from '../messaging/teams-native-auth';
 
 export interface McpOauthInfrastructure {
     manager: McpOauthManager;
@@ -12,7 +15,17 @@ export interface McpOauthInfrastructure {
 }
 
 export interface CreateMcpOauthInfrastructureOptions extends McpOauthManagerOptions {
-    autoRefresh?: { enabled: boolean } & Omit<MaintenanceTimerOptions, 'logger' | 'exchangeRefreshToken' | 'now'>;
+    autoRefresh?: { enabled: boolean } & Omit<MaintenanceTimerOptions, 'logger' | 'exchangeRefreshToken' | 'now' | 'skipServerUrls'>;
+}
+
+/**
+ * URLs of the configured Teams MCP servers. CoC signs in to those natively
+ * (TeamsOAuthCredential), so the Copilot cache maintenance leaves them alone.
+ */
+export function nativeTeamsMcpServerUrls(): string[] {
+    return Object.entries(loadDefaultMcpConfig().mcpServers)
+        .filter(([name, config]) => isTeamsMcpServer(name, config))
+        .map(([, config]) => (config as { url: string }).url);
 }
 
 export function createMcpOauthInfrastructure(
@@ -26,6 +39,7 @@ export function createMcpOauthInfrastructure(
             expiryWindowSeconds: autoRefresh.expiryWindowSeconds,
             intervalMs: autoRefresh.intervalMs,
             runOnStart: autoRefresh.runOnStart,
+            skipServerUrls: nativeTeamsMcpServerUrls,
         })
         : undefined;
     return {

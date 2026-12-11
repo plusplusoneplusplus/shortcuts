@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
 import { registerMcpOauthRoutes } from '../../../src/server/mcp-oauth/mcp-oauth-routes';
-import { McpOauthManager } from '../../../src/server/mcp-oauth/mcp-oauth-manager';
+import { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
 import type { Route } from '../../../src/server/types';
 
 const fixture = vi.hoisted(() => ({
@@ -23,8 +23,8 @@ vi.mock('../../../src/server/messaging/teams-native-auth', async original => ({
     ...await original<typeof import('../../../src/server/messaging/teams-native-auth')>(),
     getTeamsOAuthCredential: vi.fn(() => ({ getToken: fixture.getToken })),
 }));
-vi.mock('../../../src/server/mcp-oauth/mcp-oauth-token-cache', async original => ({
-    ...await original<typeof import('../../../src/server/mcp-oauth/mcp-oauth-token-cache')>(),
+vi.mock('@plusplusoneplusplus/coc-mcp-oauth', async original => ({
+    ...await original<typeof import('@plusplusoneplusplus/coc-mcp-oauth')>(),
     readMcpServerAuthInfo: fixture.legacyRead,
     clearMcpServerAuth: fixture.legacyClear,
 }));

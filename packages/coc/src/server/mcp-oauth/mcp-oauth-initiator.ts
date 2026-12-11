@@ -21,9 +21,7 @@
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { denyAllPermissions } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ISDKService, MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { McpOauthManager } from './mcp-oauth-manager';
-import type { PendingMcpOAuth } from './mcp-oauth-types';
-import { readMcpServerAuthInfo } from './mcp-oauth-token-cache';
+import { readMcpServerAuthInfo, type McpOauthManager, type PendingMcpOAuth } from '@plusplusoneplusplus/coc-mcp-oauth';
 
 /**
  * Maximum lifetime of the holder session. The SDK redirect listener should

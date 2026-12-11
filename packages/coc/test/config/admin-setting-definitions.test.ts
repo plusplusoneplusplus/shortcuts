@@ -1038,6 +1038,7 @@ describe('feature toggle settings-tab placement', () => {
         'features.quickAskSidenotes': 'chat',
         'features.chatPad': 'chat',
         'features.chatStyleSelector': 'chat',
+        'chat.usageLimitAutoRetry': 'chat',
         // Sentinel
         'sentinel.enabled': 'sentinel',
         'features.sentinelTodoDependencies': 'sentinel',
