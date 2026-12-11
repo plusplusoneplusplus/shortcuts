@@ -16,6 +16,7 @@ import { cloneStatusColor, computeCloneActivity, computeCloneStatusMap, computeV
 import { useShellNavigation } from './useShellNavigation';
 import { useRecentRemotes } from './useRecentRemotes';
 import { useWorkspaceRemoval } from './useWorkspaceRemoval';
+import { useRepoHoverPrefetch } from '../../repos/useHoverPrefetch';
 import { ContextMenu, type ContextMenuItem } from '../../tasks/comments/ContextMenu';
 import { Dialog } from '../../ui/Dialog';
 import { ToastContainer, useToast } from '../../ui/Toast';
@@ -43,6 +44,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
     const { state } = useApp();
     const { state: queueState } = useQueue();
     const { selectClone, switchSubTab } = useShellNavigation();
+    const prefetchHandlersFor = useRepoHoverPrefetch();
     const { badgeCounts, unseenCounts: processUnseenCounts } = useRepos();
     const unseenCounts = badgeCounts ?? processUnseenCounts;
     const { toasts, addToast, removeToast } = useToast();
@@ -298,6 +300,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                     const machine = getWorkspaceMachineName(c);
                     const label = getWorkspaceCloneLabel(c);
                     const cloneUnreadCount = unseenCounts[selectionId] ?? 0;
+                    const prefetch = prefetchHandlersFor(c, isSel || isOffline);
                     const activity = [running > 0 && `${running} running`, queued > 0 && `${queued} queued`, cloneUnreadCount > 0 && `${cloneUnreadCount} needing attention`]
                         .filter(Boolean).join(', ');
                     return (
@@ -314,10 +317,10 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                             aria-label={[label, isOffline && 'offline', activity].filter(Boolean).join(', ')}
                             aria-describedby={hoverPill?.id === selectionId ? pillTooltipId : undefined}
                             disabled={isOffline && !isSel}
-                            onMouseEnter={(e) => showPillTooltip(selectionId, e.currentTarget)}
-                            onMouseLeave={() => setHoverPill(null)}
-                            onFocus={(e) => showPillTooltip(selectionId, e.currentTarget)}
-                            onBlur={() => setHoverPill(null)}
+                            onMouseEnter={(e) => { showPillTooltip(selectionId, e.currentTarget); prefetch.onMouseEnter(); }}
+                            onMouseLeave={() => { setHoverPill(null); prefetch.onMouseLeave(); }}
+                            onFocus={(e) => { showPillTooltip(selectionId, e.currentTarget); prefetch.onFocus(); }}
+                            onBlur={() => { setHoverPill(null); prefetch.onBlur(); }}
                             onKeyDown={onPillKeyDown}
                             onContextMenu={(e) => {
                                 e.preventDefault();

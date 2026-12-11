@@ -1,4 +1,4 @@
-import type { ReactNode, MouseEventHandler, TouchEventHandler, DragEventHandler } from 'react';
+import type { ReactNode, MouseEventHandler, TouchEventHandler, DragEventHandler, FocusEventHandler } from 'react';
 import { cn } from './cn';
 
 export interface CardProps {
@@ -6,6 +6,10 @@ export interface CardProps {
     children?: ReactNode;
     onClick?: MouseEventHandler<HTMLDivElement>;
     onContextMenu?: MouseEventHandler<HTMLDivElement>;
+    onMouseEnter?: MouseEventHandler<HTMLDivElement>;
+    onMouseLeave?: MouseEventHandler<HTMLDivElement>;
+    onFocus?: FocusEventHandler<HTMLDivElement>;
+    onBlur?: FocusEventHandler<HTMLDivElement>;
     onDragStart?: DragEventHandler<HTMLDivElement>;
     onTouchStart?: TouchEventHandler<HTMLDivElement>;
     onTouchEnd?: TouchEventHandler<HTMLDivElement>;
@@ -19,7 +23,7 @@ export interface CardProps {
     [key: `data-${string}`]: string | boolean | undefined;
 }
 
-export function Card({ className, children, onClick, onContextMenu, onDragStart, onTouchStart, onTouchEnd, onTouchMove, draggable, title, 'aria-label': ariaLabel, id, 'data-task-id': dataTaskId, 'data-testid': dataTestId, ...rest }: CardProps) {
+export function Card({ className, children, onClick, onContextMenu, onMouseEnter, onMouseLeave, onFocus, onBlur, onDragStart, onTouchStart, onTouchEnd, onTouchMove, draggable, title, 'aria-label': ariaLabel, id, 'data-task-id': dataTaskId, 'data-testid': dataTestId, ...rest }: CardProps) {
     // Extract remaining data-* attributes
     const dataAttrs: Record<string, string | boolean | undefined> = {};
     for (const [key, value] of Object.entries(rest)) {
@@ -39,6 +43,10 @@ export function Card({ className, children, onClick, onContextMenu, onDragStart,
             draggable={draggable}
             onClick={onClick}
             onContextMenu={onContextMenu}
+            onMouseEnter={onMouseEnter}
+            onMouseLeave={onMouseLeave}
+            onFocus={onFocus}
+            onBlur={onBlur}
             onDragStart={onDragStart}
             onTouchStart={onTouchStart}
             onTouchEnd={onTouchEnd}
