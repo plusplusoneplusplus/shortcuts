@@ -36,6 +36,7 @@ import { computeCloneStatusMap } from './shellModel';
 import { resolvePinnedScopes, type ResolvedPinnedScope } from './pinnedScopes';
 import { usePinnedScopes } from './usePinnedScopes';
 import { useShellNavigation } from './useShellNavigation';
+import { useRepoHoverPrefetch } from '../../repos/useHoverPrefetch';
 import { WorkspaceCloneLabel, getWorkspaceCloneLabel } from './WorkspaceCloneLabel';
 import { WorkspaceIdentityChip } from './WorkspaceIdentityChip';
 
@@ -87,6 +88,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
     const pinnedScopesEnabled = usePinnedScopesEnabled();
     const { goToMyWork, goToMyLife } = useScopeNavigation();
     const { selectClone } = useShellNavigation();
+    const prefetchHandlersFor = useRepoHoverPrefetch();
     const { pins, move: movePin, toggle: togglePin } = usePinnedScopes();
     const toast = useContext(ToastContext);
 
@@ -350,6 +352,11 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
         const selectedClone = active && pin.ref.kind === 'repo' ? repo : undefined;
         const label = selectedClone ? getWorkspaceCloneLabel(selectedClone, pin.label) : pin.label;
         const accent = SCOPE_ACCENTS[pin.ref.kind === 'group' ? 'group' : 'workspace'];
+        // Warm the clone a click would open (group pins have no single clone).
+        const prefetchHandlers = prefetchHandlersFor(
+            pin.ref.kind === 'repo' ? repos.find(r => getRepoSelectionId(r) === pin.targetId) : undefined,
+            active,
+        );
         return (
             <button
                 key={pin.id}
@@ -369,6 +376,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                 // Pop-out and unpin moved off the pill into its context menu, so
                 // the tooltip is the only hint left that the pill has actions.
                 title={`${label} — right-click for options`}
+                {...prefetchHandlers}
                 onClick={() => selectClone(pin.targetId)}
                 onContextMenu={e => openScopeMenu(e, pin.workspaceId, pin.label, pinMenuContext(pin, index))}
                 // Keyboard parity for the menu: without this a focused pin has no

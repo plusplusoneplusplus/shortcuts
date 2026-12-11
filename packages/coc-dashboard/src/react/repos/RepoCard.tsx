@@ -11,6 +11,7 @@ import { useRepoQueueStats } from '../queue/hooks/useRepoQueueStats';
 import type { RemoteWorkspaceMarker } from './remoteWorkspaceAggregation';
 import { useCocClient } from './cloneRouting';
 import { getRepoSelectionId } from './cloneIdentity';
+import { useHoverPrefetch } from './useHoverPrefetch';
 
 interface RepoCardProps {
     repo: RepoData;
@@ -45,10 +46,14 @@ export function RepoCard({ repo, isSelected, inGroup, onClick }: RepoCardProps) 
     const isOffline = remoteStatus === 'offline';
     const serverLabel = remote?.serverLabel ? String(remote.serverLabel) : null;
     const remoteDotColor = cloneStatusColor(remoteStatus ?? undefined, color);
+    const prefetchHandlers = useHoverPrefetch()({
+        workspaceId: ws.id, selectionId: getRepoSelectionId(repo), client: queueClient, disabled: isSelected || isOffline,
+    });
 
     return (
         <Card
             onClick={onClick}
+            {...prefetchHandlers}
             className={cn(
                 'repo-item p-1.5',
                 inGroup && 'ml-4',

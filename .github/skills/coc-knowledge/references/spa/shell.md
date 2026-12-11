@@ -1517,5 +1517,10 @@ copy. Clients that keep their own read cache and invalidation leave it off. They
 `priority: 'high'` so they are not queued behind git, skills and quota reads when the browser's
 per-host connection cap is reached (remote servers).
 
+Hovering or focusing a repo switcher entry (sidebar card, header pinned scope, clone pill) for
+150 ms prefetches its chat list and, for a local repo, the latest page of its last open settled
+chat into the same caches a visit fills (`repos/useHoverPrefetch.ts`, at most once per 30 s per
+entry). Visits still revalidate, so a prefetch only makes a switch faster.
+
 Local React hooks (`fetchApi`, `useWebSocket`, `seenStateApi`) wrap the client for React
 state. Which server a call reaches is [clone-routing.md](clone-routing.md).
