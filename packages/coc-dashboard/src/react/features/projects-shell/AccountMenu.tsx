@@ -2,9 +2,9 @@
  * AccountMenu — the Projects look's sidebar footer.
  *
  * CoC has no user account, so the footer row stands for this machine: its
- * name, the CoC version, a connection dot and a ring for the tightest provider
+ * name (version in its tooltip), a connection dot and a ring for the tightest provider
  * quota, with the notification bell beside it. Clicking the row opens a menu
- * upward with per-provider usage, Settings, AI providers, a theme switch, the
+ * upward with per-provider usage, Settings, a theme switch, the
  * admin tools and "Back to classic look". It brings back the status cluster
  * (quota, bell, theme, dev tools, connection) the classic look's dock shows.
  *
@@ -87,7 +87,7 @@ export interface AccountMenuViewProps {
     theme: Theme;
     onSelectTheme: (theme: Theme) => void;
     onOpenSettings: () => void;
-    /** Go to a hash route (admin tools, AI providers). */
+    /** Go to a hash route (usage details, admin tools). */
     onNavigate: (hash: string) => void;
     onOpenDevTools: () => void;
     onClassicLook: () => void;
@@ -165,9 +165,6 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                     <button type="button" role="menuitem" className={ITEM} data-testid="projects-settings" onClick={act(onOpenSettings)}>
                         <span aria-hidden="true" className="w-4 text-center">{'⚙\uFE0E'}</span>Settings
                     </button>
-                    <button type="button" role="menuitem" className={ITEM} data-testid="projects-account-providers" onClick={act(() => onNavigate('#admin/agents'))}>
-                        <span aria-hidden="true" className="w-4 text-center">{'✦\uFE0E'}</span>AI providers
-                    </button>
                     <div className={cn(ITEM, 'hover:bg-transparent dark:hover:bg-transparent')}>
                         <span aria-hidden="true" className="w-4 text-center">{'◐\uFE0E'}</span>Theme
                         <span className="ml-auto flex overflow-hidden rounded-md border border-[#d0d0d0] text-[11px] dark:border-[#3c3c3c]" role="group" aria-label="Theme">
@@ -199,17 +196,14 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                 </div>
             )}
             <button type="button" aria-haspopup="menu" aria-expanded={open} data-testid="projects-account-toggle"
-                title={`${machineName} · ${ws.label}`}
+                title={`${machineName} · ${versionLabel} · ${ws.label}`}
                 onClick={() => setOpen(o => !o)}
-                className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]', open && 'bg-[#e4e4e4] dark:bg-[#2a2d2e]')}>
-                <span className="relative flex h-[26px] w-[26px] flex-none items-center justify-center rounded-full bg-[#0e639c] text-[12px] font-semibold text-white" aria-hidden="true">
+                className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]', open && 'bg-[#e4e4e4] dark:bg-[#2a2d2e]')}>
+                <span className="relative flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full bg-[#0e639c] text-[11px] font-semibold text-white" aria-hidden="true">
                     {initial}
-                    <span className={cn('absolute -bottom-px -right-px h-[9px] w-[9px] rounded-full border-2 border-[#f3f3f3] dark:border-[#181818]', ws.color)} data-testid="projects-account-dot" />
+                    <span className={cn('absolute -bottom-px -right-px h-[8px] w-[8px] rounded-full border-2 border-[#f3f3f3] dark:border-[#181818]', ws.color)} data-testid="projects-account-dot" />
                 </span>
-                <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-semibold" data-testid="projects-account-name">{machineName}</span>
-                    <span className="block truncate text-[11px] text-[#8a8a8a]">{versionLabel} · {ws.label}</span>
-                </span>
+                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold" data-testid="projects-account-name">{machineName}</span>
                 <span title={ringTitle} data-testid="projects-account-ring" className="flex-none">
                     {renderQuotaPie({ usedPercent: constrained?.usedPercent ?? 0, remainingPercent: constrained?.remainingPercent ?? null, testId: 'projects-account-gauge' })}
                 </span>
