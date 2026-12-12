@@ -67,7 +67,7 @@ import { getRalphSessionId } from '../features/chat/ralph-session-grouping';
 import { RALPH_SELECT_ITERATION_EVENT, type RalphSelectIterationDetail } from '../features/chat/ralphIterationSelect';
 import { openRalphSessionPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { markGroupRowRead, markGroupUnreadRead } from '../features/chat/unreadMarkAllRead';
-import { getChatRowTitle } from '../features/chat/latestSentinelChat';
+import { getChatRowTitle } from '../features/chat/chatRowHelpers';
 import { isUnseenGroupChat } from './repoGroupChatRowLabels';
 import { buildRepoGroupChatHash } from '../layout/dashboardRoutes';
 import { queueJobHash } from '../queue/queueJobRoute';

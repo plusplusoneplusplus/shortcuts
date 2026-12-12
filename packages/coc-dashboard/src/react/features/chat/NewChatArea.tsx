@@ -13,11 +13,7 @@ import { acknowledgeBrowserAnnotationChips, buildBrowserAnnotationAttachments, f
     getBrowserAnnotationChips, newChatBrowserAnnotationOwner, useBrowserAnnotationChips, usePublishBrowserAnnotationSend } from '../../shared/file-path/browser-annotation-chips';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { SentinelTargetInput } from './SentinelTargetInput';
-import { validateSentinelTargetSend } from './sentinelTargetDiscovery';
-import { targetSpans } from '@plusplusoneplusplus/coc-client';
-import { getCocClientFor } from '../../api/cocClient';
-import type { RichTextInputHandle } from '../../shared/RichTextInput';
+import { RichTextInput, type RichTextInputHandle } from '../../shared/RichTextInput';
 import { AttachmentPreviews } from '../../ui/AttachmentPreviews';
 import { cn } from '../../ui/cn';
 import { MODE_BORDER_COLORS, cycleMode, normalizeChatMode } from '../../repos/modeConfig';
@@ -1095,13 +1091,6 @@ export function InitialChatComposer({
         setSending(true);
         abortControllerRef.current = new AbortController();
         try {
-            if (targetSpans(trimmed).length) {
-                if (!sourceBaseUrl && !scopedComposerOwner && resolveCloneRoute(routeId).kind === 'unresolved-remote') throw new Error('The Sentinel owning server is unavailable.');
-                const originalDraft = input;
-                await validateSentinelTargetSend(trimmed, sourceBaseUrl ? getCocClientFor(sourceBaseUrl) : cloneClient, AbortSignal.any([abortControllerRef.current.signal, AbortSignal.timeout(10000)]), scopedComposerOwner?.selectionId ?? routeId);
-                if (!isCurrent()) return;
-                if (richTextRef.current?.getValue() !== originalDraft) throw new Error('The draft changed while checking targets. Review it and send again.');
-            }
             const workspaceRoot = getSelectedWorkspaceRoot();
             const draftAttachments = toPayload();
             const attachmentPayload = [...draftAttachments, ...buildBrowserAnnotationAttachments(annotationSnapshot, draftAttachments.length)];
@@ -1814,11 +1803,8 @@ export function InitialChatComposer({
                             Drop to copy context
                         </div>
                     )}
-                    <SentinelTargetInput
+                    <RichTextInput
                         ref={richTextRef}
-                        sentinel={selectedMode === 'sentinel'}
-                        ownerRef={routeId}
-                        sourceBaseUrl={sourceBaseUrl}
                         disabled={sending}
                         value={input}
                         // Backticked file paths (from a mention or a file drop) are

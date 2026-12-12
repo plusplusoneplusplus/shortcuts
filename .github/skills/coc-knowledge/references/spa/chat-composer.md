@@ -70,44 +70,17 @@ editable direct-goal review dialog that posts to `/api/ralph-launch` without att
 Review-chat composers use the same grilling path but omit the split action so every send
 stays bound to the review target.
 
-`Sentinel` (`sentinel.enabled`, internal value `sentinel`) is a workflow-category mode
-available only from New Chat. The central mode registry supplies its shield icon and teal
-accent. Server normalization recognizes it as a chat mode and maps its base instruction
-profile to Ask so dispatcher turns stay read-only. Any number of Sentinel chats may exist
-per workspace; New Chat submits them like any other mode.
-
-### Sentinel target references
-
-`SentinelTargetInput` is always on in initial and follow-up Sentinel composers. It
-checks that the owning server advertises `sentinelTargetAutocompleteEnabled` and searches
-`dashboard-discovery/topology` inventory, including cached offline rows and machines without
-repositories. Discovery verifies durable health identity around live workspace/group reads;
-owner/topology changes revoke results. Names, owner labels and routing endpoints stay separate.
-Server drill-down requires an explicit server-only selection; groups retain their own IDs.
-
-coc-client `sentinel-target-reference.ts` serializes versioned `#sentinel-targets/v1/` Markdown
-links containing exact durable server and workspace/group IDs. `RichTextInput` paints them as
-noneditable inline spans, retaining serialized offsets, native undo, a private clipboard flavor
-and readable plain-text fallback. The text is the only reference state across draft restore,
-queued/ordinary sends and editing; initial draft keys include the concrete owner selection.
-Markdown code, headings, escaped hashes and URL fragments do not trigger discovery.
-
-Initial and follow-up sends verify owner identity/policy and exact selected targets before
-clearing drafts. Failed checks retain input. Sentinel executors and immediate steering expand
-links into provider-only structured context behind the owner flag; sent rendering uses inert
-badges. References grant no permission to send, navigate, launch, reassign, delegate or implement.
+Sentinel mode is retired: the server and dashboard normalize a stored `sentinel` mode to Ask,
+so old Sentinel chats continue as ordinary Ask chats.
 
 ### Follow-up suggestions
 
 `FollowUpInputArea` reuses `SuggestionChips`: one non-wrapping, horizontally scrolling
 row of compact outline pills (long text truncated, full text in the tooltip) with the
-dismiss button inline at the row end. Ordinary clicks fill the composer and
-Ctrl/Meta clicks send. Sentinel clicks send the named action through the same `onSend` / `useSendMessage` owner-qualified
-flow, including draft, attachment and pending-context guards. A synchronous guard
-prevents duplicate activation while submitting. Native buttons share mouse and keyboard
+dismiss button inline at the row end. Clicks fill the composer and
+Ctrl/Meta clicks send. Native buttons share mouse and keyboard
 activation; rendering suggestions sends nothing and grants no execution authority.
-`ChatDetail` resolves the flag from the owning server; unresolved or unavailable remote
-owners stay off. Server guidance and schemas live in [llm-tools.md](../llm-tools.md).
+Server guidance and schemas live in [llm-tools.md](../llm-tools.md).
 
 ### Follow-up toolbar
 
@@ -328,67 +301,6 @@ preflight, and posts one text/PNG snapshot. The server resolves the destination
 mode, provider and session. Per-owner admission excludes overlapping modifier sends;
 accepted snapshots consume only unchanged chips, including after navigation.
 
-### Sentinel drafts and to-do context
-
-Refrain grips use the versioned `sentinelRefrainDrop.ts` MIME carrying only the
-refrain ID and exact workspace, parent Sentinel and concrete server route.
-`FollowUpInputArea` reads `sentinelTodos.jobs.list` on that owner and appends the
-current saved instructions as editable draft text. Pending reads block sends and
-duplicate drops; owner changes, unmount and changed endpoints discard late results.
-Failed reads retain the draft, including typing during loading. Copy feedback uses
-the composer's existing drop overlay, independently of context-attachment flags.
-Dropping grants no authority to run, edit or schedule the refrain.
-
-Sentinel To-do rows share the pointer drag MIME, `useAttachedContext` and
-`AttachedContextPreviews`; their Attach action uses `activeChatAttach` without
-new-chat seed fallback. Row context gestures and the overflow trigger share
-`ChatHeaderOverflowMenu` actions, preserving native selected-text, editor and link
-menus and restoring the originating focus on keyboard dismissal.
-`sentinelTodoContext.ts` binds each pointer to the parent workspace, Sentinel
-process and concrete server route. Both the ledger and context
-attachment flags gate the surface. Remote reads require concrete clone identity;
-unresolved owners never fall through locally.
-
-`FollowUpInputArea` reads the owning ledger before adding a chip, blocks sends while
-reads are pending, and discards obsolete owner responses. `useSendMessage` re-reads
-on explicit send and serializes escaped, whitelisted item details in the existing
-pointer block: ID, title, type, status, archive state, completion condition, notes
-and target repo. Draft changes invalidate pending reads; failed sends retain chips
-and text. Context grants no execution/delegation authority, especially for manual
-tracking. Missing items and unavailable owners surface inline errors.
-
-`SentinelTodoMessageDialog` is a controlled, in-memory composer surface for one
-fixed To-do and ledger owner. Its caller owns the draft, destination labels,
-context readiness and admission. The shared modal traps/restores focus; loading
-blocks submission and pending admission blocks editing and dismissal. Inline
-errors retain text. The surface performs no routing, context reads or message I/O.
-`sentinelTodoMessageContext.ts` captures durable server identity and the concrete
-ledger owner from dashboard topology. Its read-only preparation requires both
-existing gates and verifies health around exact Sentinel process/item reads,
-rejecting replaced, offline or stale destinations. Reads accept cancellation and
-have a ten-second deadline; callers abort on draft changes. It returns current
-escaped context through the shared serializer and never writes ledger or chat state.
-`sentinelTodoMessageAdmission.ts` serializes one dialog's preflight and normal
-queue admission with an in-memory single-flight guard. It preserves recorded
-chat style and leaves model/effort/provider/mode to destination follow-up policy.
-Only a matching process ID and valid turn index confirm admission. Post-dispatch
-transport errors, invalid responses and a thirty-second deadline require explicit
-duplicate-risk confirmation before retry; late responses never revise outcomes.
-`SentinelTodoMessageComposer` binds the surface and helpers to one immutable
-captured target. It retains drafts on failure, cancels stale opening reads on
-text/route/topology changes and revalidates on explicit send. Failed initial
-reads remain retryable. Live gates block admission; synchronous UI locking spans
-preflight through admission. A focused separate confirmation authorizes uncertain
-retry. Only confirmed admission invokes the host success callback. The controller
-is independent of mounted conversations.
-
-`UnifiedTodoTab` hosts it above ledger
-owner/transport remounts, preserving the captured destination and draft through
-row refreshes. One menu action serves context gestures and overflow with origin
-focus restoration. Live default-off `sentinelEnabled` gates
-entry/admission; capture errors and
-confirmed queued notices stay on the current page without changing selections.
-
 ### Session-context attachments
 
 Chat/process rows, Ralph
@@ -398,8 +310,7 @@ rows, branch range headers, Git review changed-file rows, right-panel source-fil
 
 Drops and sends enforce a shared three-item cap, feature gating, exact-source
 duplicates and session self/current-child checks. Sessions, Ralph sessions, Work
-Items, ranges and PRs retain same-workspace checks; To-dos require their Sentinel
-owner. File/diff snippets are self-contained. Commit and whole-file pointers permit another
+Items, ranges and PRs retain same-workspace checks. File/diff snippets are self-contained. Commit and whole-file pointers permit another
 workspace on the same concrete server, including a group's member repositories;
 unresolved or mismatched servers fail closed. Only session/Ralph pointers require
 `get_conversation`. `AttachedContextPreviews` retains removable chips and shows

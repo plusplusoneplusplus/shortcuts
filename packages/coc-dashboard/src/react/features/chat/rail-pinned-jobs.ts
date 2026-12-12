@@ -6,7 +6,7 @@
  */
 
 import type { WorkspacePinnedEntry } from '@plusplusoneplusplus/coc-client';
-import { getChatSelectionId } from './latestSentinelChat';
+import { getChatSelectionId } from './chatRowHelpers';
 import { isChatTask, taskMatchesFilter } from './task-type-filter';
 
 export type RailPinnedTab = 'activity' | 'chats' | 'tasks';

@@ -46,9 +46,6 @@ import { CompactionSummaryDisclosure } from './CompactionSummaryDisclosure';
 import { ProviderCompactionNotices } from './ProviderCompactionNotices';
 import { InjectedBlockChips } from './InjectedBlockChips';
 import { RepoGroupContextDisclosure } from './RepoGroupContextDisclosure';
-import { SentinelResultCard } from './SentinelResultCard';
-import { isSentinelResultReviewTurn, parseSentinelResult } from './sentinelResult';
-import { useSentinelResultCardsEnabled } from '../../../hooks/feature-flags/useSentinelResultCardsEnabled';
 import { extractInjectedBlocks, projectChatModeContextForDisplay } from './injectedBlocks';
 import { parseTurnReferenceBlocks, turnReferenceExcerpt, type TurnReference } from './turnReference';
 import { parseScriptOutput, describeScriptExit } from './scriptOutputParser';
@@ -1390,7 +1387,6 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
     const assistantProviderLabel = getProviderLabel(assistantProvider);
     const sidenoteContentRef = useRef<HTMLDivElement>(null);
     const quickAskSidenotesEnabled = useQuickAskSidenotesEnabled();
-    const sentinelResultCardsEnabled = useSentinelResultCardsEnabled();
     const turnArtifacts = useMemo(() => (isUser ? [] : scanTurnForArtifacts(turn)), [isUser, turn]);
     const isScript = !isUser && processType === TaskDefs.runScript.kind;
     const { showReportIntent, toolCompactness, groupSingleLineMessages } = useDisplaySettings();
@@ -1435,23 +1431,18 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
         [isUser, parsedUserContent.remainingContent],
     );
     const userContentText = turnReferences.remainingContent;
-    const sentinelResult = useMemo(
-        () => sentinelResultCardsEnabled ? parseSentinelResult(turn, injectedBlocks.text, wsId, processId) : null,
-        [sentinelResultCardsEnabled, turn, injectedBlocks.text, wsId, processId],
-    );
-    const isSentinelReview = sentinelResultCardsEnabled && isSentinelResultReviewTurn(turn, injectedBlocks.text, wsId, processId);
     const largePasteParts = useMemo(
         () => isUser && turn.pasteExternalized ? splitLargePasteTurnContent(userContentText) : null,
         [isUser, turn.pasteExternalized, userContentText],
     );
     const visibleUserContentText = largePasteParts ? largePasteParts.promptContent : userContentText;
     const userContentHtml = useMemo(() => {
-        if (!isUser || isSentinelReview || !visibleUserContentText.trim()) return '';
+        if (!isUser || !visibleUserContentText.trim()) return '';
         // Escape-at-generation markdown pipeline shared with assistant bubbles:
         // `breaks: true` keeps single newlines, linkifyFilePaths skips code
         // spans/blocks, and raw HTML in the message is escaped, never injected.
         return chatMarkdownToHtml(visibleUserContentText, wsId).trim();
-    }, [isUser, isSentinelReview, visibleUserContentText, wsId]);
+    }, [isUser, visibleUserContentText, wsId]);
 
     // Lazy image fetching state
     const [imageLoadState, setImageLoadState] = useState<'idle' | 'loading' | 'loaded' | 'error'>('idle');
@@ -2082,24 +2073,20 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                             <span>{turn.turnSource.source === 'wakeup' && turn.turnSource.wakeupId?.startsWith(USAGE_LIMIT_RETRY_WAKEUP_PREFIX) ? 'auto-retry' : turn.turnSource.source}</span>
                         </span>
                     )}
-                    {isUser && !showRaw && !isSentinelReview && turnReferences.references.map((reference, index) => (
+                    {isUser && !showRaw && turnReferences.references.map((reference, index) => (
                         <TurnReferenceCard
                             key={`turn-ref:${reference.turnIndex}:${index}`}
                             reference={reference}
                             onGoTo={onGoToTurnReference ? () => onGoToTurnReference(reference, turnIndex) : undefined}
                         />
                     ))}
-                    {isUser && !showRaw && !isSentinelReview && parsedUserContent.attachedContexts.map((context, index) => (
+                    {isUser && !showRaw && parsedUserContent.attachedContexts.map((context, index) => (
                         <AttachedContextBlockCard
                             key={`${context.kind}:${context.sourceWorkspaceId}:${index}`}
                             context={context}
                         />
                     ))}
-                    {isUser && !showRaw && isSentinelReview && (
-                        <SentinelResultCard key={`${conversationOwnerKey}:${sourceSelectionId}:${sourceBaseUrl}:${turn.content}`} result={sentinelResult}
-                            sourceSelectionId={sourceSelectionId} sourceBaseUrl={sourceBaseUrl} />
-                    )}
-                    {isUser && !showRaw && !isSentinelReview && visibleUserContentText.trim() && (
+                    {isUser && !showRaw && visibleUserContentText.trim() && (
                         <div className="markdown-body break-words text-[13px] text-[#1e1e1e] dark:text-[#cccccc]" data-testid="user-plain-text"
                             onClick={(e) => openFromTarget(e.target)}
                             dangerouslySetInnerHTML={{ __html: userContentHtml }}

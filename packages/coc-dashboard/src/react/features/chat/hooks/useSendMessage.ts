@@ -2,8 +2,6 @@ import { acknowledgeBrowserAnnotationChips, buildBrowserAnnotationAttachments, f
 import { sameChatOwner } from '../../../shared/file-path/browser-demo';
 import type { BrowserDemoOwner } from '../../../shared/file-path/browser-bridge';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { targetSpans } from '@plusplusoneplusplus/coc-client';
-import { validateSentinelTargetSend } from '../sentinelTargetDiscovery';
 import { clearDraft } from './useDraftStore';
 import { reconcileSteering } from '../conversation/reconcileSteering';
 import { useChatPrefs } from '../../../contexts/ChatPreferencesContext';
@@ -23,9 +21,6 @@ import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { validateSessionContextAttachmentsForSend } from '../sessionContextDrop';
 import { useCommitContextOwner } from '../gitCommitContext';
 import type { MetaCommand } from '../slash-command-parser';
-import { getSentinelTodoContextClient, resolveSentinelTodoContext } from '../sentinelTodoContext';
-import { SENTINEL_TODO_CONTEXT_DRAG_KIND } from '../sessionContextDrag';
-import { sentinelTodoOwnerKey, type SentinelTodoOwner } from '../../repo-detail/unified-right-panel/sentinelTodoPanelModel';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 
@@ -123,7 +118,6 @@ export interface UseSendMessageOptions {
     draftKey?: string;
     /** Conversation retrieval capability for the active workspace/provider mode. */
     conversationRetrievalAvailable?: boolean | null;
-    sentinelTodoOwner?: SentinelTodoOwner | null;
     /**
      * Reset the mode pill back to 'ask' after a successful Ralph promotion.
      * Caller-owned because the visible pill is hidden by `allowedModes`
@@ -199,7 +193,6 @@ export function useSendMessage({
     sourceSelectionId,
     draftKey = taskId,
     conversationRetrievalAvailable,
-    sentinelTodoOwner,
     onPromotedToRalph,
     compactClient,
     messageClient: hydratedMessageClient,
@@ -234,23 +227,13 @@ export function useSendMessage({
         activeCompactionOwner.current = compactingRef;
         return () => { if (activeCompactionOwner.current === compactingRef) activeCompactionOwner.current = undefined; };
     }, [compactingRef]);
-    const targetCheck = useMemo(() => ({ pending: false, abort: new AbortController() }), [processId, workspaceId, sourceSelectionId, getMessageClient]);
-    const activeTargetCheck = useRef(targetCheck);
-    activeTargetCheck.current = targetCheck;
+    const sendScope = useMemo(() => ({ abort: new AbortController() }), [processId, workspaceId, sourceSelectionId, getMessageClient]);
+    const activeSendScope = useRef(sendScope);
+    activeSendScope.current = sendScope;
     useEffect(() => {
-        targetCheck.abort = new AbortController();
-        return () => { targetCheck.abort.abort(); };
-    }, [targetCheck]);
-    const resolvingTodosRef = useRef(false);
-    const todoSendOwnerKey = sentinelTodoOwner ? sentinelTodoOwnerKey(sentinelTodoOwner) : '';
-    const todoSendOwnerRef = useRef(todoSendOwnerKey);
-    todoSendOwnerRef.current = todoSendOwnerKey;
-    const todoSendEpoch = useRef(0);
-    useEffect(() => {
-        todoSendOwnerRef.current = todoSendOwnerKey;
-        todoSendEpoch.current += 1;
-        return () => { todoSendOwnerRef.current = ''; todoSendEpoch.current += 1; };
-    }, [todoSendOwnerKey]);
+        sendScope.abort = new AbortController();
+        return () => { sendScope.abort.abort(); };
+    }, [sendScope]);
 
     const buildMessageRequest = useCallback((content: string, deliveryMode: DeliveryMode, skillNames: string[], options: SendFollowUpOptions = {}): ProcessMessageRequest => {
         // An explicit override wins over the composer's own attachments; without
@@ -387,10 +370,6 @@ export function useSendMessage({
             setError(message);
             if (options.throwOnError) throw new Error(message);
         };
-        if (resolvingTodosRef.current) {
-            if (options.throwOnError) throw new Error('The chat is preparing another message.');
-            return;
-        }
         const includeComposerContext = options.includeComposerContext !== false;
         const annotationSnapshot = options.browserAnnotationSnapshot
             ?? (includeComposerContext ? getBrowserAnnotationChips(browserAnnotationOwner) : []);
@@ -402,14 +381,13 @@ export function useSendMessage({
         const messageMode = options.modeOverride ?? selectedMode;
         const userText = (overrideContent ?? followUpInputRef.current).trim();
         const pastedContent = includeComposerContext ? (getPastedContent?.() ?? null) : null;
-        let contextItems = includeComposerContext ? (getAttachedContext?.() ?? []) : [];
+        const contextItems = includeComposerContext ? (getAttachedContext?.() ?? []) : [];
         const sessionContextSendError = validateSessionContextAttachmentsForSend({
             activeWorkspaceId: workspaceId,
             activeRoutingRef: commitContextOwner,
             currentProcessId: processId,
             items: contextItems,
             canRetrieveConversations: conversationRetrievalAvailable,
-            sentinelTodoOwner,
         });
         if (sessionContextSendError) {
             rejectSend(sessionContextSendError);
@@ -422,43 +400,8 @@ export function useSendMessage({
             if (options.throwOnError) throw new Error('Sending is unavailable in the open chat.');
             return;
         }
-        const hasTodoContext = contextItems.some(item => item.kind === 'sentinel-todo');
-        if (hasTodoContext && sentinelTodoOwner) {
-            const originalItems = contextItems;
-            const originalDraft = followUpInputRef.current;
-            const capturedOwnerKey = todoSendOwnerKey;
-            const capturedEpoch = todoSendEpoch.current;
-            resolvingTodosRef.current = true;
-            setSending(true);
-            try {
-                contextItems = await Promise.all(contextItems.map(async item => {
-                    if (item.kind !== 'sentinel-todo') return item;
-                    const resolvedItem = await resolveSentinelTodoContext({
-                        ...item, kind: SENTINEL_TODO_CONTEXT_DRAG_KIND, version: 1,
-                    }, sentinelTodoOwner);
-                    return { ...item, title: resolvedItem.title, resolvedItem };
-                }));
-                if (todoSendEpoch.current !== capturedEpoch || todoSendOwnerRef.current !== capturedOwnerKey) return;
-                const currentItems = getAttachedContext?.() ?? [];
-                if (currentItems.length !== originalItems.length
-                    || currentItems.some((item, index) => item.id !== originalItems[index].id)
-                    || followUpInputRef.current !== originalDraft) {
-                    setError('The draft context changed while loading. Review it and send again.');
-                    return;
-                }
-            } catch (error) {
-                if (todoSendEpoch.current === capturedEpoch && todoSendOwnerRef.current === capturedOwnerKey) {
-                    setError(getSpaCocClientErrorMessage(error, 'Could not resolve the to-do context.'));
-                }
-                return;
-            } finally {
-                resolvingTodosRef.current = false;
-                if (todoSendEpoch.current === capturedEpoch && todoSendOwnerRef.current === capturedOwnerKey) setSending(false);
-            }
-        }
         const contextPrefix = formatAttachedContext(contextItems);
-        const messageClient = hasTodoContext && sentinelTodoOwner
-            ? getSentinelTodoContextClient(sentinelTodoOwner) : getMessageClient();
+        const messageClient = getMessageClient();
         const baseContent = pastedContent
             ? (userText ? userText + '\n\n' + pastedContent : pastedContent)
             : userText;
@@ -467,18 +410,17 @@ export function useSendMessage({
         const rawContent = [composerContent, annotationContext].filter(Boolean).join('\n\n');
         const acknowledgeAnnotations = () => {
             void acknowledgeBrowserAnnotationChips(annotationSnapshot).catch(error => {
-                if (activeTargetCheck.current === targetCheck) {
+                if (activeSendScope.current === sendScope) {
                     setError(getSpaCocClientErrorMessage(error, 'Message sent, but could not remove annotation pins.'));
                 }
             });
         };
         if (!processId || inputDisabled) return;
-        if (!hasTodoContext && !scopedOwner && !hydratedMessageClient && resolveCloneRoute(workspaceId).kind === 'unresolved-remote') {
+        if (!scopedOwner && !hydratedMessageClient && resolveCloneRoute(workspaceId).kind === 'unresolved-remote') {
             rejectSend('The owning server is unavailable. Reconnect it before sending this message.');
             return;
         }
-        const owner = hasTodoContext && sentinelTodoOwner
-            ? sentinelTodoOwner.ownerWorkspaceId : messageOwnerWorkspaceId ?? workspaceId;
+        const owner = messageOwnerWorkspaceId ?? workspaceId;
         const owningWorkspaceId = typeof owner === 'string'
             ? parseRemoteCloneKey(owner)?.workspaceId ?? owner : undefined;
         const ownerQuery = owningWorkspaceId ? { workspace: owningWorkspaceId } : undefined;
@@ -588,27 +530,6 @@ export function useSendMessage({
         }
 
         if (!rawContent) return;
-        if (targetSpans(composerContent).length) {
-            if (targetCheck.pending || targetCheck.abort.signal.aborted) {
-                if (options.throwOnError) throw new Error('Target verification is unavailable. Retry.');
-                return;
-            }
-            targetCheck.pending = true;
-            const draft = followUpInputRef.current;
-            try {
-                const signal = AbortSignal.any([targetCheck.abort.signal, AbortSignal.timeout(10000)]);
-                await validateSentinelTargetSend(composerContent, messageClient, signal, scopedOwner?.selectionId ?? sourceSelectionId ?? workspaceId);
-                if (activeTargetCheck.current !== targetCheck) {
-                    if (options.throwOnError) throw new Error('The open chat changed during target verification.');
-                    return;
-                }
-                if (includeComposerContext && followUpInputRef.current !== draft) throw new Error('The draft changed while checking targets. Review it and send again.');
-            } catch (error) {
-                if (activeTargetCheck.current === targetCheck && !targetCheck.abort.signal.aborted) setError(getSpaCocClientErrorMessage(error, 'Target verification failed. Retry.'));
-                if (options.throwOnError) throw error;
-                return;
-            } finally { targetCheck.pending = false; }
-        }
 
         if (archivedChatIds.has(taskId)) {
             unarchiveChat(taskId);
@@ -668,7 +589,7 @@ export function useSendMessage({
                     messageRequest,
                     ownerQuery,
                 );
-                if (activeTargetCheck.current !== targetCheck || targetCheck.abort.signal.aborted) return;
+                if (activeSendScope.current !== sendScope || sendScope.abort.signal.aborted) return;
                 if (optimisticId && response?.delivery === 'queued') {
                     dropOptimisticTurn();
                     notify?.("Couldn't steer — queued for after this turn.", 'info');
@@ -681,7 +602,7 @@ export function useSendMessage({
                     }));
                 }
             } catch (error) {
-                if (activeTargetCheck.current !== targetCheck || targetCheck.abort.signal.aborted) return;
+                if (activeSendScope.current !== sendScope || sendScope.abort.signal.aborted) return;
                 if (optimisticId) dropOptimisticTurn();
                 setError(getSpaCocClientErrorMessage(error, 'Failed to send follow-up message.'));
                 lastFailedMessageRef.current = rawContent;
@@ -745,7 +666,6 @@ export function useSendMessage({
                 setError(getSpaCocClientErrorMessage(err, 'Failed to send follow-up message.'));
             }
             lastFailedMessageRef.current = rawContent;
-            if (hasTodoContext && includeComposerContext) setFollowUpInput(userText);
             removeStreamingPlaceholder();
             if (options.throwOnError) throw err;
         } finally {
@@ -753,7 +673,7 @@ export function useSendMessage({
             queueDispatch({ type: 'SET_FOLLOW_UP_STREAMING', value: false, turnIndex: null });
             void refreshConversation(processId);
         }
-    }, [processId, taskId, draftKey, inputDisabled, sending, isActiveGeneration, selectedMode, images, archivedChatIds, unarchiveChat, modelOverride, providerOverride, activeProvider, buildMessageRequest, conversationRetrievalAvailable, workspaceId, messageOwnerWorkspaceId, commitContextOwner, compactConversation, compactionPending, scopedOwner, getMessageClient, sentinelTodoOwner, todoSendOwnerKey, targetCheck, browserAnnotationOwner]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [processId, taskId, draftKey, inputDisabled, sending, isActiveGeneration, selectedMode, images, archivedChatIds, unarchiveChat, modelOverride, providerOverride, activeProvider, buildMessageRequest, conversationRetrievalAvailable, workspaceId, messageOwnerWorkspaceId, commitContextOwner, compactConversation, compactionPending, scopedOwner, getMessageClient, sendScope, browserAnnotationOwner]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete };
 }

@@ -6,8 +6,7 @@ import { useUnifiedPanelHostForChat } from '../repo-detail/unified-right-panel/u
 import { openUnifiedPasteTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { AttachedContextPreviews } from '../../ui/AttachedContextPreviews';
 import { cn } from '../../ui/cn';
-import { SentinelTargetInput } from './SentinelTargetInput';
-import type { RichTextInputHandle } from '../../shared/RichTextInput';
+import { RichTextInput, type RichTextInputHandle } from '../../shared/RichTextInput';
 import { SlashCommandMenu } from './SlashCommandMenu';
 import { ModelCommandMenu } from './ModelCommandMenu';
 import { RepoMentionMenu, repoMentionText } from './RepoMentionMenu';
@@ -61,11 +60,8 @@ import {
 import type { AttachedContextItem } from './hooks/useAttachedContext';
 import type { ChatAttachment } from '../../types/attachments';
 import { getPrewarmDebounceMs, isRalphEnabled } from '../../utils/config';
-import { SENTINEL_TODO_CONTEXT_DRAG_KIND, type SessionContextAttachmentDragPayload } from './sessionContextDrag';
-import { resolveSentinelTodoContext, sentinelTodoContextScopeError } from './sentinelTodoContext';
-import { hasSentinelRefrainDrag, readSentinelRefrainDrag, resolveSentinelRefrainInstructions } from './sentinelRefrainDrop';
+import type { SessionContextAttachmentDragPayload } from './sessionContextDrag';
 import { useCommitContextOwner } from './gitCommitContext';
-import { sentinelTodoOwnerKey, type SentinelTodoOwner } from '../repo-detail/unified-right-panel/sentinelTodoPanelModel';
 import {
     buildFilePathInsertion,
     dataTransferHasAnyData,
@@ -113,7 +109,6 @@ export interface FollowUpInputAreaProps {
     /** Called when the user clicks the dismiss (✕) button on the resume feedback banner. */
     onDismissResumeFeedback?: () => void;
     suggestions: string[];
-    sentinelNextStepsEnabled?: boolean;
     followUpInput: string;
     setFollowUpInput: (v: string) => void;
     selectedMode: ChatMode;
@@ -152,7 +147,6 @@ export interface FollowUpInputAreaProps {
     /** Concrete panel owner for editor attachments; payload validation uses workspaceId. */
     attachmentDestinationId?: string;
     currentProcessId?: string | null;
-    sentinelTodoOwner?: SentinelTodoOwner | null;
     /** Defaults on; pass false for composers that cannot attach session context. */
     sessionContextAttachmentsEnabled?: boolean;
     canRetrieveConversations?: boolean | null;
@@ -283,7 +277,6 @@ export function FollowUpInputArea({
     resumeFeedback,
     onDismissResumeFeedback,
     suggestions,
-    sentinelNextStepsEnabled = false,
     followUpInput,
     setFollowUpInput,
     selectedMode,
@@ -308,7 +301,6 @@ export function FollowUpInputArea({
     workspaceId,
     attachmentDestinationId,
     currentProcessId,
-    sentinelTodoOwner,
     sessionContextAttachmentsEnabled: sessionContextAttachmentsEnabledProp,
     canRetrieveConversations: canRetrieveConversationsProp,
     task,
@@ -348,33 +340,13 @@ export function FollowUpInputArea({
     browserOwner,
     onBrowserModeChange,
 }: FollowUpInputAreaProps) {
-    const sendSuggestionsOnClick = selectedMode === 'sentinel' && sentinelNextStepsEnabled;
-    const suggestionSendPending = useRef(false);
     /** Latest draft, so a transcript that lands after more typing appends to it. */
     const followUpInputRef = useRef(followUpInput);
     followUpInputRef.current = followUpInput;
     const dictation = useDictationDraft(() => followUpInputRef.current, setFollowUpInput);
-    const [pendingContextReads, setPendingContextReads] = useState(0);
-    const contextOwnerKey = sentinelTodoOwner ? sentinelTodoOwnerKey(sentinelTodoOwner) : '';
-    const contextOwnerRef = useRef(contextOwnerKey);
-    contextOwnerRef.current = contextOwnerKey;
-    const pendingTodoReads = useRef(new Set<string>());
-    const todoReadEpoch = useRef(0);
-    useEffect(() => {
-        contextOwnerRef.current = contextOwnerKey;
-        todoReadEpoch.current += 1;
-        pendingTodoReads.current.clear();
-        setPendingContextReads(0);
-        setSessionContextDropError(null);
-        return () => { contextOwnerRef.current = ''; todoReadEpoch.current += 1; };
-    }, [contextOwnerKey]);
     function onSend(content?: string, mode?: DeliveryMode): Promise<void> {
         // The recording note below says why; the draft stays in the composer.
         if (demoCapturing) return Promise.resolve();
-        if (pendingTodoReads.current.size > 0) {
-            setSessionContextDropError('Wait for the dropped content to finish loading before sending.');
-            return Promise.resolve();
-        }
         // Sending ends voice dictation; the draft as shown is what goes out.
         dictation.stop();
         return mode === undefined ? send(content) : send(content, mode);
@@ -414,11 +386,6 @@ export function FollowUpInputArea({
     const providerChipRef = useRef<HTMLButtonElement>(null);
     const [sessionContextDropError, setSessionContextDropError] = useState<string | null>(null);
     const [sessionContextDragActive, setSessionContextDragActive] = useState(false);
-    const [refrainDragActive, setRefrainDragActive] = useState(false);
-    const refrainComposerReady = useRef(false);
-    refrainComposerReady.current = !inputDisabled && !sending;
-    const latestDraftRef = useRef(followUpInput);
-    latestDraftRef.current = followUpInput;
     const sessionContextDragDepthRef = useRef(0);
     const rootRef = useRef<HTMLDivElement>(null);
     const activeWorkspaceId = workspaceId ?? task?.metadata?.workspaceId ?? task?.workspaceId ?? task?.payload?.workspaceId;
@@ -812,7 +779,6 @@ export function FollowUpInputArea({
     function resetSessionContextDragState() {
         sessionContextDragDepthRef.current = 0;
         setSessionContextDragActive(false);
-        setRefrainDragActive(false);
     }
 
     function getUnsupportedSessionContextDropError(): string {
@@ -824,7 +790,6 @@ export function FollowUpInputArea({
             currentProcessId: activeProcessId,
             existingItems: getAttachedContext?.() ?? attachedContext ?? [],
             canRetrieveConversations,
-            sentinelTodoOwner,
         });
         return validation.ok ? 'Drop a supported CoC context item from this workspace to attach it as context.' : validation.error;
     }
@@ -832,39 +797,34 @@ export function FollowUpInputArea({
     function handleSessionContextDragEnter(e: React.DragEvent<HTMLElement>) {
         // A file-path drag is a plain text insert, so it is accepted regardless
         // of the session-context attachments flag.
-        if (!hasSentinelRefrainDrag(e.dataTransfer) && !dataTransferHasFilePath(e.dataTransfer)
+        if (!dataTransferHasFilePath(e.dataTransfer)
             && !dataTransferHasOsFileDrag(e.dataTransfer)
             && (!sessionContextAttachmentsEnabled || !dataTransferHasSessionContext(e.dataTransfer))) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
         sessionContextDragDepthRef.current += 1;
         setSessionContextDragActive(true);
-        setRefrainDragActive(hasSentinelRefrainDrag(e.dataTransfer));
     }
 
     function handleSessionContextDragOver(e: React.DragEvent<HTMLElement>) {
         // A file-path drag is a plain text insert, so it is accepted regardless
         // of the session-context attachments flag.
-        if (!hasSentinelRefrainDrag(e.dataTransfer) && !dataTransferHasFilePath(e.dataTransfer)
+        if (!dataTransferHasFilePath(e.dataTransfer)
             && !dataTransferHasOsFileDrag(e.dataTransfer)
             && (!sessionContextAttachmentsEnabled || !dataTransferHasSessionContext(e.dataTransfer))) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
         setSessionContextDragActive(true);
-        setRefrainDragActive(hasSentinelRefrainDrag(e.dataTransfer));
     }
 
     function handleSessionContextDragLeave(e: React.DragEvent<HTMLElement>) {
         // A file-path drag is a plain text insert, so it is accepted regardless
         // of the session-context attachments flag.
-        if (!hasSentinelRefrainDrag(e.dataTransfer) && !dataTransferHasFilePath(e.dataTransfer)
+        if (!dataTransferHasFilePath(e.dataTransfer)
             && !dataTransferHasOsFileDrag(e.dataTransfer)
             && (!sessionContextAttachmentsEnabled || !dataTransferHasSessionContext(e.dataTransfer))) return;
         sessionContextDragDepthRef.current = Math.max(0, sessionContextDragDepthRef.current - 1);
-        if (sessionContextDragDepthRef.current === 0) {
-            setSessionContextDragActive(false);
-            setRefrainDragActive(false);
-        }
+        if (sessionContextDragDepthRef.current === 0) setSessionContextDragActive(false);
     }
 
     /**
@@ -905,43 +865,6 @@ export function FollowUpInputArea({
     }
 
     function handleSessionContextDrop(e: React.DragEvent<HTMLElement>) {
-        if (hasSentinelRefrainDrag(e.dataTransfer)) {
-            e.preventDefault();
-            e.stopPropagation();
-            resetSessionContextDragState();
-            const source = readSentinelRefrainDrag(e.dataTransfer);
-            if (!source || inputDisabled || sending) {
-                setSessionContextDropError(source ? 'The composer is unavailable.' : 'Invalid refrain drag. Drag it again from Refrains.');
-                return;
-            }
-            const key = `refrain:${contextOwnerKey}:${source.refrainId}`;
-            if (pendingTodoReads.current.has(key)) return;
-            pendingTodoReads.current.add(key);
-            setPendingContextReads(pendingTodoReads.current.size);
-            setSessionContextDropError(null);
-            const epoch = todoReadEpoch.current;
-            const ownerKey = contextOwnerKey;
-            void resolveSentinelRefrainInstructions(source, sentinelTodoOwner).then(instructions => {
-                if (todoReadEpoch.current !== epoch || contextOwnerRef.current !== ownerKey || !refrainComposerReady.current) return;
-                // Read at completion so text typed while loading is retained too.
-                const current = richTextRef.current?.getValue() ?? latestDraftRef.current;
-                const text = current + (current && !current.endsWith('\n') ? '\n\n' : '') + instructions;
-                skipNextSyncRef.current = true;
-                setFollowUpInput(text);
-                richTextRef.current?.setValue(text, text.length);
-                setFollowUpCursorPos(text.length);
-                followUpCursorTouchedRef.current = true;
-                richTextRef.current?.focus();
-            }).catch(error => {
-                if (todoReadEpoch.current === epoch && contextOwnerRef.current === ownerKey) {
-                    setSessionContextDropError(error instanceof Error ? error.message : 'Could not load the refrain instructions.');
-                }
-            }).finally(() => {
-                if (todoReadEpoch.current !== epoch || contextOwnerRef.current !== ownerKey || !pendingTodoReads.current.delete(key)) return;
-                setPendingContextReads(pendingTodoReads.current.size);
-            });
-            return;
-        }
         if (handleFilePathDrop(e)) return;
         if (!sessionContextAttachmentsEnabled) return;
         if (!dataTransferHasSessionContext(e.dataTransfer)) {
@@ -962,70 +885,13 @@ export function FollowUpInputArea({
             currentProcessId: activeProcessId,
             existingItems: getAttachedContext?.() ?? attachedContext ?? [],
             canRetrieveConversations,
-            sentinelTodoOwner,
         });
         if (!validation.ok) {
             setSessionContextDropError(validation.error);
             return;
         }
         setSessionContextDropError(null);
-        attachValidatedContext(validation.payload);
-    }
-
-    const commitContextRef = useRef<(payload: SessionContextAttachmentDragPayload) => void>(() => undefined);
-    commitContextRef.current = payload => {
-        if (inputDisabled || sending || !isContextComposerVisible(rootRef.current)) {
-            setSessionContextDropError('The composer is unavailable. Try attaching context when it is ready.');
-            return;
-        }
-        const validation = validateSessionContextDrop({
-            payload, featureEnabled: sessionContextAttachmentsEnabled,
-            activeWorkspaceId, currentProcessId: activeProcessId,
-            activeRoutingRef: commitContextOwner,
-            existingItems: getAttachedContext?.() ?? attachedContext ?? [], canRetrieveConversations, sentinelTodoOwner,
-        });
-        if (!validation.ok) setSessionContextDropError(validation.error);
-        else {
-            onAttachSessionContext?.(validation.payload);
-            setSessionContextDropError(null);
-            richTextRef.current?.focus();
-        }
-    };
-
-    function attachValidatedContext(payload: SessionContextAttachmentDragPayload) {
-        if (payload.kind !== SENTINEL_TODO_CONTEXT_DRAG_KIND) {
-            onAttachSessionContext?.(payload);
-            return;
-        }
-        if (inputDisabled || sending) {
-            setSessionContextDropError('The composer is unavailable. Try attaching context when it is ready.');
-            return;
-        }
-        if (!sentinelTodoOwner) {
-            setSessionContextDropError('Attach this to-do only to its owning Sentinel chat.');
-            return;
-        }
-        const owner = sentinelTodoOwner;
-        const key = `${contextOwnerKey}\n${payload.todoItemId}`;
-        if (pendingTodoReads.current.has(key)) {
-            setSessionContextDropError('This to-do context is already loading.');
-            return;
-        }
-        pendingTodoReads.current.add(key);
-        setPendingContextReads(pendingTodoReads.current.size);
-        const capturedOwnerKey = contextOwnerKey;
-        const capturedEpoch = todoReadEpoch.current;
-        void resolveSentinelTodoContext(payload, owner).then(item => {
-            if (todoReadEpoch.current !== capturedEpoch || contextOwnerRef.current !== capturedOwnerKey || !pendingTodoReads.current.has(key)) return;
-            commitContextRef.current({ ...payload, sourceRoutingRef: owner.ownerRoutingRef ?? null, title: item.title });
-        }).catch(error => {
-            if (todoReadEpoch.current === capturedEpoch && contextOwnerRef.current === capturedOwnerKey && pendingTodoReads.current.has(key)) {
-                setSessionContextDropError(error instanceof Error ? error.message : 'Could not load the to-do context.');
-            }
-        }).finally(() => {
-            if (todoReadEpoch.current !== capturedEpoch || contextOwnerRef.current !== capturedOwnerKey || !pendingTodoReads.current.delete(key)) return;
-            setPendingContextReads(pendingTodoReads.current.size);
-        });
+        onAttachSessionContext?.(validation.payload);
     }
 
     // Accept selections attached from a Monaco editor pill in this repo view
@@ -1033,8 +899,6 @@ export function FollowUpInputArea({
     // subscription always validates against the latest attached items.
     function handleActiveChatAttach(payload: SessionContextAttachmentDragPayload): boolean {
         if (!isContextComposerVisible(rootRef.current)) return false;
-        if (payload.kind === SENTINEL_TODO_CONTEXT_DRAG_KIND
-            && sentinelTodoContextScopeError(payload, sentinelTodoOwner)) return false;
         const validation = validateSessionContextDrop({
             payload,
             featureEnabled: sessionContextAttachmentsEnabled,
@@ -1043,13 +907,12 @@ export function FollowUpInputArea({
             currentProcessId: activeProcessId,
             existingItems: getAttachedContext?.() ?? attachedContext ?? [],
             canRetrieveConversations,
-            sentinelTodoOwner,
         });
         if (!validation.ok) {
             setSessionContextDropError(validation.error);
         } else {
             setSessionContextDropError(null);
-            attachValidatedContext(validation.payload);
+            onAttachSessionContext?.(validation.payload);
         }
         richTextRef.current?.focus();
         return true;
@@ -1059,18 +922,15 @@ export function FollowUpInputArea({
     const activeChatAttachBumpRef = useRef<(() => void) | null>(null);
     const canAttachFromEditor = Boolean(onAttachSessionContext) && sessionContextAttachmentsEnabled;
     const activeAttachmentDestinationId = attachmentDestinationId ?? activeWorkspaceId;
-    const todoAttachmentDestinationId = sentinelTodoOwner
-        ? sentinelTodoOwner.ownerRoutingRef ?? sentinelTodoOwner.ownerWorkspaceId : undefined;
     useEffect(() => {
         if (!activeWorkspaceId || !activeAttachmentDestinationId || !canAttachFromEditor) return;
-        const destinations = new Set([activeAttachmentDestinationId, ...(todoAttachmentDestinationId ? [todoAttachmentDestinationId] : [])]);
-        const subscriptions = [...destinations].map(destination => subscribeActiveChatAttach(destination, payload => activeChatAttachHandlerRef.current(payload)));
-        activeChatAttachBumpRef.current = () => subscriptions.forEach(sub => sub.bump());
+        const subscription = subscribeActiveChatAttach(activeAttachmentDestinationId, payload => activeChatAttachHandlerRef.current(payload));
+        activeChatAttachBumpRef.current = () => subscription.bump();
         return () => {
-            subscriptions.forEach(sub => sub.unsubscribe());
+            subscription.unsubscribe();
             activeChatAttachBumpRef.current = null;
         };
-    }, [activeWorkspaceId, activeAttachmentDestinationId, todoAttachmentDestinationId, canAttachFromEditor]);
+    }, [activeWorkspaceId, activeAttachmentDestinationId, canAttachFromEditor]);
 
     function focusInputAndInsertSlash() {
         const cur = richTextRef.current?.getValue() ?? followUpInput;
@@ -1218,11 +1078,7 @@ export function FollowUpInputArea({
                 <SuggestionChips
                     suggestions={suggestions}
                     onSelect={(text, e) => {
-                        if (sendSuggestionsOnClick) {
-                            if (inputDisabled || sending || isActiveGeneration || suggestionSendPending.current) return;
-                            suggestionSendPending.current = true;
-                            void onSend(text).finally(() => { suggestionSendPending.current = false; });
-                        } else if (e.ctrlKey || e.metaKey) {
+                        if (e.ctrlKey || e.metaKey) {
                             void onSend(text);
                         } else {
                             setFollowUpInput(text);
@@ -1231,7 +1087,7 @@ export function FollowUpInputArea({
                         }
                     }}
                     disabled={inputDisabled}
-                    ctrlHeld={sendSuggestionsOnClick || chipsCtrlHeld}
+                    ctrlHeld={chipsCtrlHeld}
                     onDismiss={() => setSuggestionsDismissed(true)}
                 />
             )}
@@ -1250,9 +1106,6 @@ export function FollowUpInputArea({
                     <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-[#d13438]" />
                     Recording a browser demo for this chat. Stop recording in the browser tab to send.
                 </div>
-            )}
-            {pendingContextReads > 0 && (
-                <div role="status" className="text-xs text-[#616161] dark:text-[#9d9d9d]">Loading dropped content…</div>
             )}
             {attachmentError && (
                 <div className="text-xs text-[#f14c4c]" data-testid="follow-up-attachment-error">{attachmentError}</div>
@@ -1313,17 +1166,15 @@ export function FollowUpInputArea({
                                 className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#0078d4]/70 bg-[#eaf4ff]/80 text-xs font-medium text-[#005a9e] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
                                 data-testid="session-context-drop-hint"
                             >
-                                {refrainDragActive ? 'Drop to copy saved refrain instructions into this draft' : 'Drop to copy context'}
+                                Drop to copy context
                             </div>
                         )}
                         {prComposerChips}
                         {browserModeVisible && <div className="px-2 pt-1">
                             <BrowserModePill active onRemove={() => { void clearBrowserMode().catch(() => {}); }} />
                         </div>}
-                        <SentinelTargetInput
+                        <RichTextInput
                             ref={richTextRef}
-                            sentinel={selectedMode === 'sentinel'}
-                            ownerRef={browserOwner?.routingRef ?? attachmentDestinationId ?? workspaceId}
                             disabled={inputDisabled}
                             value={followUpInput}
                             // Backticked file paths (from a mention or a file drop) are
@@ -1676,7 +1527,7 @@ export function FollowUpInputArea({
                             {isActiveGeneration && deliveryModeHint}
                             {isActiveGeneration ? stopButton : (
                                 <QueueFollowUpButton
-                                    disabled={inputDisabled || sending || pendingContextReads > 0}
+                                    disabled={inputDisabled || sending}
                                     ctrlHeld={modHeld}
                                     onSend={(dm) => { void onSend(undefined, dm); }}
                                     label={selectedMode === 'ralph' ? 'Promote to Ralph' : 'Send'}

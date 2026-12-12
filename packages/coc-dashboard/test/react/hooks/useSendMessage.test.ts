@@ -1,4 +1,3 @@
-import { targetToken } from '@plusplusoneplusplus/coc-client';
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
 /**
  * Tests for useSendMessage — follow-up message sending, slash commands, error handling.
@@ -12,7 +11,6 @@ import type { UseSendMessageOptions } from '../../../src/react/features/chat/hoo
 import { MAX_ATTACHMENTS, MAX_FILE_SIZE } from '../../../src/react/types/attachments';
 import type { AttachmentPayload } from '../../../src/react/types/attachments';
 import { registerCloneBaseUrls, setActiveCloneForRouting } from '../../../src/react/repos/cloneRegistry';
-import type { AttachedSentinelTodoContextItem } from '../../../src/react/features/chat/hooks/useAttachedContext';
 import { parseAttachedSessionContextBlocks, type AttachedGitCommitContextItem } from '../../../src/react/features/chat/hooks/useAttachedContext';
 import { WorkspaceOwnerContext } from '../../../src/react/repos/workspaceOwnerContext';
 
@@ -139,130 +137,6 @@ describe('useSendMessage', () => {
         });
         expect(new URL(String(fetchMock.mock.calls[0][0]), 'https://page.example').searchParams.get('workspace')).toBe(workspaceId);
         expect(opts.clearAttachedContext).toHaveBeenCalled();
-    });
-
-    const todoOwner = { ownerWorkspaceId: 'workspace-a', ownerRoutingRef: null, processId: 'pid-1' };
-    const todoChip: AttachedSentinelTodoContextItem = {
-        kind: 'sentinel-todo', id: 'context-1', sourceWorkspaceId: 'workspace-a', sourceRoutingRef: null,
-        sourceProcessId: 'pid-1', todoItemId: 'todo-1', label: 'To-do todo-1', title: 'Dropped title', preview: '',
-    };
-    const currentTodo = {
-        id: 'todo-1', title: 'Latest title', type: 'manual', status: 'done', archived: true,
-        completionCondition: 'Track only', notes: 'Latest notes', targetRepo: { workspaceId: 'target-repo' },
-        jobs: [{ openLink: 'private-job-link' }], createdBy: 'user',
-    };
-
-    it.each([false, true])('refreshes and sends authoritative to-do context only on explicit send (busy=%s)', async isActiveGeneration => {
-        fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ items: [currentTodo] }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
-        const clearAttachedContext = vi.fn();
-        const opts = makeOptions({
-            workspaceId: 'workspace-a', selectedMode: 'sentinel', isActiveGeneration,
-            sentinelTodoOwner: todoOwner, sessionContextAttachmentsEnabled: true,
-            conversationRetrievalAvailable: false, getAttachedContext: () => [todoChip], clearAttachedContext,
-        });
-        opts.followUpInputRef.current = 'Discuss this item';
-        const { result } = renderHook(() => useSendMessage(opts));
-        expect(fetchMock).not.toHaveBeenCalled();
-        await act(async () => { await result.current.sendFollowUp(); });
-        expect(String(fetchMock.mock.calls[0][0])).toContain('/workspaces/workspace-a/sentinel-todos/pid-1');
-        expect(fetchMock.mock.calls[0][1]?.method ?? 'GET').toBe('GET');
-        const content = JSON.parse(fetchMock.mock.calls[1][1].body).content;
-        expect(content).toContain('Latest title');
-        expect(content).toContain('Latest notes');
-        expect(content).toContain('todo_item_id="todo-1"');
-        expect(content).toContain('status="done"');
-        expect(content).toContain('target-repo');
-        expect(content).toContain('Manual items are tracking-only');
-        expect(content).toContain('Discuss this item');
-        expect(content).not.toContain('Dropped title');
-        expect(content).not.toContain('private-job-link');
-        expect(content).not.toContain('createdBy');
-        expect(clearAttachedContext).toHaveBeenCalledTimes(1);
-    });
-
-    it.each(['wrong-owner', 'missing', 'read-error', 'send-error'] as const)('retains the to-do draft for %s without ledger mutation', async failure => {
-        if (failure === 'read-error') fetchMock.mockRejectedValueOnce(new Error('Ledger unavailable'));
-        else fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ items: failure === 'missing' ? [] : [currentTodo] }) });
-        if (failure === 'send-error') fetchMock.mockRejectedValueOnce(new Error('Message unavailable'));
-        const clearAttachedContext = vi.fn();
-        const opts = makeOptions({
-            workspaceId: 'workspace-a', sentinelTodoOwner: todoOwner, sessionContextAttachmentsEnabled: true,
-            getAttachedContext: () => [{ ...todoChip, ...(failure === 'wrong-owner' ? { sourceProcessId: 'wrong' } : {}) }],
-            clearAttachedContext,
-        });
-        opts.followUpInputRef.current = 'Preserve draft';
-        const { result } = renderHook(() => useSendMessage(opts));
-        await act(async () => { await result.current.sendFollowUp(); });
-        expect(opts.setError).toHaveBeenCalledWith(expect.stringMatching(/owning Sentinel|missing|unavailable/i));
-        expect(clearAttachedContext).not.toHaveBeenCalled();
-        if (failure === 'wrong-owner') expect(fetchMock).not.toHaveBeenCalled();
-        else if (failure !== 'send-error') expect(fetchMock).toHaveBeenCalledTimes(1);
-        else expect(opts.setFollowUpInput).toHaveBeenLastCalledWith('Preserve draft');
-        expect(fetchMock.mock.calls.every(call => call[1]?.method !== 'PATCH')).toBe(true);
-    });
-
-    it('reads and sends on the concrete Sentinel server even when the same workspace ID selects another server', async () => {
-        const routeA = 'remote:server-a:workspace-a';
-        const routeB = 'remote:server-b:workspace-a';
-        registerCloneBaseUrls([
-            { cloneKey: routeA, workspaceId: 'workspace-a', baseUrl: 'https://server-a.example.test' },
-            { cloneKey: routeB, workspaceId: 'workspace-a', baseUrl: 'https://server-b.example.test' },
-        ]);
-        setActiveCloneForRouting(routeB);
-        fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ items: [currentTodo] }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
-        const opts = makeOptions({
-            workspaceId: 'workspace-a', sentinelTodoOwner: { ...todoOwner, ownerRoutingRef: routeA },
-            sessionContextAttachmentsEnabled: true,
-            getAttachedContext: () => [{ ...todoChip, sourceRoutingRef: routeA }],
-        });
-        const { result } = renderHook(() => useSendMessage(opts));
-        await act(async () => { await result.current.sendFollowUp('Discuss'); });
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-        expect(fetchMock.mock.calls.every(call => String(call[0]).startsWith('https://server-a.example.test/'))).toBe(true);
-        registerCloneBaseUrls([]);
-        setActiveCloneForRouting(null);
-    });
-
-    it('drops an obsolete authoritative send read after the Sentinel owner changes', async () => {
-        let resolve!: (response: unknown) => void;
-        fetchMock.mockReturnValueOnce(new Promise(r => { resolve = r; }));
-        const opts = makeOptions({
-            workspaceId: 'workspace-a', sentinelTodoOwner: todoOwner, sessionContextAttachmentsEnabled: true,
-            getAttachedContext: () => [todoChip],
-        });
-        const { result, rerender } = renderHook(options => useSendMessage(options), { initialProps: opts });
-        let pending!: Promise<void>;
-        act(() => { pending = result.current.sendFollowUp('Discuss'); });
-        rerender({ ...opts, sentinelTodoOwner: { ...todoOwner, processId: 'pid-2' } });
-        await act(async () => {
-            resolve({ ok: true, json: async () => ({ items: [currentTodo] }) });
-            await pending;
-        });
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(opts.setFollowUpInput).not.toHaveBeenCalled();
-    });
-
-    it('does not submit a removed chip or double-send while authoritative context is loading', async () => {
-        let resolve!: (response: unknown) => void;
-        fetchMock.mockReturnValueOnce(new Promise(r => { resolve = r; }));
-        let contexts: AttachedSentinelTodoContextItem[] = [todoChip];
-        const opts = makeOptions({
-            workspaceId: 'workspace-a', sentinelTodoOwner: todoOwner, sessionContextAttachmentsEnabled: true,
-            getAttachedContext: () => contexts,
-        });
-        const { result } = renderHook(() => useSendMessage(opts));
-        let sending!: Promise<void>;
-        act(() => { sending = result.current.sendFollowUp('Discuss'); });
-        await act(async () => { await result.current.sendFollowUp('Duplicate'); });
-        contexts = [];
-        await act(async () => {
-            resolve({ ok: true, json: async () => ({ items: [currentTodo] }) });
-            await sending;
-        });
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(opts.setError).toHaveBeenCalledWith(expect.stringContaining('draft context changed'));
     });
 
     beforeEach(() => {
@@ -1281,53 +1155,3 @@ describe('useSendMessage', () => {
 });
 
 
-describe('Sentinel target send round trips', () => {
-    const token = targetToken({ kind: 'workspace', serverIdentity: 'owner-durable', workspaceId: 'ws' }, '#Local / shortcuts');
-    beforeEach(() => {
-        fetchMock.mockReset(); stubNoEventSource();
-        registerCloneBaseUrls([]); setActiveCloneForRouting('ws');
-        publishDashboardTopology('ws', [{ id: 'ws', name: 'shortcuts' } as any], 'owner-durable');
-        fetchMock.mockImplementation(async (url: string) => ({ ok: true, json: async () =>
-            url.includes('/config/runtime') ? { features: { sentinelTargetAutocompleteEnabled: true } }
-            : url.includes('/health') ? { serverIdentity: 'owner-durable' }
-            : url.endsWith('/workspaces') ? { workspaces: [{ id: 'ws', name: 'shortcuts' }] }
-            : {} }));
-    });
-    afterEach(() => { restoreEventSource(); vi.restoreAllMocks(); });
-    it.each([false, true])('preserves exact inline targets in ordinary and queued sends (active=%s)', async active => {
-        const opts = makeOptions({ workspaceId: 'ws', selectedMode: 'sentinel', selectedModeRef: { current: 'sentinel' }, isActiveGeneration: active });
-        opts.followUpInputRef.current = 'Discuss ' + token;
-        const { result } = renderHook(() => useSendMessage(opts));
-        await act(async () => { await result.current.sendFollowUp(undefined, 'enqueue'); });
-        const post = fetchMock.mock.calls.find(([url, init]) => String(url).includes('/message') && init?.method === 'POST');
-        expect(post).toBeDefined();
-        expect(JSON.parse(post![1].body).content).toBe('Discuss ' + token);
-        expect(opts.setFollowUpInput).toHaveBeenCalledWith('');
-    });
-    it('keeps drafts and does not send when an exact target is unavailable', async () => {
-        const opts = makeOptions({ workspaceId: 'ws', selectedMode: 'sentinel' });
-        opts.followUpInputRef.current = 'Discuss ' + token;
-        publishDashboardTopology('ws', [], 'different-owner');
-        const { result } = renderHook(() => useSendMessage(opts));
-        await act(async () => { await result.current.sendFollowUp(); });
-        expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
-        expect(opts.setFollowUpInput).not.toHaveBeenCalled();
-        expect(opts.setError).toHaveBeenCalledWith(expect.stringMatching(/unavailable/));
-    });
-    it('cancels pending verification when the owning conversation changes', async () => {
-        let resolve!: (value: any) => void;
-        fetchMock.mockImplementationOnce(() => new Promise(r => { resolve = r; }));
-        const opts = makeOptions({ workspaceId: 'ws', selectedMode: 'sentinel' });
-        opts.followUpInputRef.current = token;
-        const { result, rerender } = renderHook(props => useSendMessage(props), { initialProps: opts });
-        let pending!: Promise<void>;
-        act(() => { pending = result.current.sendFollowUp(); });
-        rerender({ ...opts, processId: 'another-process' });
-        await act(async () => {
-            resolve({ ok: true, json: async () => ({ features: { sentinelTargetAutocompleteEnabled: true } }) });
-            await pending;
-        });
-        expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
-        expect(opts.setFollowUpInput).not.toHaveBeenCalled();
-    });
-});

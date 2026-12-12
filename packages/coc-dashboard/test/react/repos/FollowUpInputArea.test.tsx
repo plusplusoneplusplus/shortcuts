@@ -12,8 +12,7 @@ import userEvent from '@testing-library/user-event';
 import React, { createRef } from 'react';
 
 // Hoist a call tracker so the mock factory can reference it before imports
-const { tracker, mockRefrains, refrainOrigins, mockBrowserEnabled, mockPatchMetadata, mockRalphEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig, mockGetSentinelTodos } = vi.hoisted(() => ({
-    mockRefrains: vi.fn(), refrainOrigins: [] as string[],
+const { tracker, mockBrowserEnabled, mockPatchMetadata, mockRalphEnabled, mockSessionContextAttachmentsEnabled, mockGetLlmToolsConfig } = vi.hoisted(() => ({
     mockBrowserEnabled: { value: false },
     mockPatchMetadata: vi.fn(),
     tracker: {
@@ -24,7 +23,6 @@ const { tracker, mockRefrains, refrainOrigins, mockBrowserEnabled, mockPatchMeta
     mockRalphEnabled: { value: false },
     mockSessionContextAttachmentsEnabled: { value: false },
     mockGetLlmToolsConfig: vi.fn(),
-    mockGetSentinelTodos: vi.fn(),
 }));
 
 // Replace RichTextInput with a minimal stable test double that records setValue calls
@@ -62,20 +60,18 @@ vi.mock('../../../src/react/utils/config', () => ({
 }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({
-    getCocClientFor: (origin: string) => { refrainOrigins.push(origin); return ({
+    getCocClientFor: () => ({
         request: vi.fn().mockResolvedValue({ features: {} }),
         processes: { patchMetadata: mockPatchMetadata },
-        sentinelTodos: { get: mockGetSentinelTodos, jobs: { list: mockRefrains } },
         preferences: { getLlmToolsConfig: mockGetLlmToolsConfig },
-    }); },
-    getSpaCocClient: () => { refrainOrigins.push('local'); return ({
+    }),
+    getSpaCocClient: () => ({
         request: vi.fn().mockResolvedValue({ features: {} }),
         processes: { patchMetadata: mockPatchMetadata },
-        sentinelTodos: { get: mockGetSentinelTodos, jobs: { list: mockRefrains } },
         preferences: {
             getLlmToolsConfig: mockGetLlmToolsConfig,
         },
-    }); },
+    }),
 }));
 
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
@@ -98,8 +94,6 @@ import {
     type SessionContextDragPayload,
 } from '../../../src/react/features/chat/sessionContextDrag';
 import { createWorkingTreeFileContextPayload } from '../../../src/react/features/chat/gitFileContext';
-import { createSentinelTodoContextPayload } from '../../../src/react/features/chat/sentinelTodoContext';
-import { createSentinelRefrainDragPayload, SENTINEL_REFRAIN_DRAG_MIME } from '../../../src/react/features/chat/sentinelRefrainDrop';
 import { useAttachedContext } from '../../../src/react/features/chat/hooks/useAttachedContext';
 import { attachSelectionToChat, resetActiveChatAttach } from '../../../src/react/features/chat/activeChatAttach';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../src/react/repos/cloneRegistry';
@@ -118,9 +112,6 @@ beforeEach(() => {
     tracker.onChange = undefined;
     mockRalphEnabled.value = false;
     mockSessionContextAttachmentsEnabled.value = false;
-    mockGetSentinelTodos.mockReset();
-    mockRefrains.mockReset().mockResolvedValue({ jobs: [{ id: 'j1', instructions: 'Saved instructions.\nKeep formatting.' }] });
-    refrainOrigins.length = 0;
     resetActiveChatAttach();
     mockGetLlmToolsConfig.mockResolvedValue({
         tools: [{ name: 'get_conversation', label: 'Get Conversation', description: '', enabledByDefault: true }],
@@ -505,117 +496,6 @@ describe('FollowUpInputArea — dismiss suggestions', () => {
     });
 });
 
-describe('FollowUpInputArea — saved refrain instructions', () => {
-    const owner = { ownerWorkspaceId: 'ws-1', ownerRoutingRef: null, processId: 'current-process' };
-    const payload = createSentinelRefrainDragPayload(owner, { id: 'j1' });
-    const transfer = (source: unknown = payload) => makeSessionDataTransfer(source, SENTINEL_REFRAIN_DRAG_MIME);
-    const props = (overrides: Partial<FollowUpInputAreaProps> = {}) => makeProps({
-        selectedMode: 'sentinel', sentinelTodoOwner: owner, followUpInput: 'Keep draft', ...overrides,
-    });
-    const drop = async (source: unknown = payload) => {
-        await act(async () => { fireEvent.drop(screen.getByTestId('chat-input-bar'), { dataTransfer: transfer(source) }); });
-    };
-
-    it('shows copy feedback and appends current saved instructions without sending or attaching', async () => {
-        const p = props();
-        render(<FollowUpInputArea {...p} />);
-        const dataTransfer = transfer();
-        fireEvent.dragEnter(screen.getByTestId('chat-input-bar'), { dataTransfer });
-        expect(dataTransfer.dropEffect).toBe('copy');
-        expect(screen.getByTestId('session-context-drop-hint').textContent).toContain('saved refrain instructions');
-        fireEvent.dragLeave(screen.getByTestId('chat-input-bar'), { dataTransfer });
-        expect(screen.queryByTestId('session-context-drop-hint')).toBeNull();
-        fireEvent.dragOver(screen.getByTestId('chat-input-bar'), { dataTransfer });
-        await drop();
-        expect(screen.queryByTestId('session-context-drop-hint')).toBeNull();
-        expect(mockRefrains).toHaveBeenCalledWith('ws-1', 'current-process');
-        expect(p.setFollowUpInput).toHaveBeenCalledWith('Keep draft\n\nSaved instructions.\nKeep formatting.');
-        expect(p.onSend).not.toHaveBeenCalled();
-        expect(p.onAttachSessionContext).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        { ...payload, sourceWorkspaceId: 'another-repo' },
-        { ...payload, sourceProcessId: 'another-sentinel' },
-        { ...payload, sourceRoutingRef: 'remote:unknown:ws-1' },
-        { ...payload, version: 2 },
-        { ...payload, refrainId: '' },
-        null,
-    ])('rejects malformed or wrong-owner drops before reading saved instructions', async source => {
-        const p = props();
-        render(<FollowUpInputArea {...p} />);
-        await drop(source);
-        expect(screen.getByTestId('follow-up-session-context-error')).toBeTruthy();
-        expect(mockRefrains).not.toHaveBeenCalled();
-        expect(p.setFollowUpInput).not.toHaveBeenCalled();
-    });
-
-    it('fills an empty draft without adding whitespace', async () => {
-        const p = props({ followUpInput: '' });
-        render(<FollowUpInputArea {...p} />);
-        await drop();
-        expect(p.setFollowUpInput).toHaveBeenCalledWith('Saved instructions.\nKeep formatting.');
-    });
-
-    it.each([{ inputDisabled: true }, { sending: true }, { sentinelTodoOwner: null }])('preserves unavailable drafts (%j)', async overrides => {
-        const p = props(overrides);
-        render(<FollowUpInputArea {...p} />);
-        await drop();
-        expect(mockRefrains).not.toHaveBeenCalled();
-        expect(p.setFollowUpInput).not.toHaveBeenCalled();
-        expect(screen.getByTestId('follow-up-session-context-error')).toBeTruthy();
-    });
-
-    it.each(['missing', 'failed', 'empty'])('keeps the draft when the read is %s', async kind => {
-        if (kind === 'failed') mockRefrains.mockRejectedValue(new Error('Read failed'));
-        else mockRefrains.mockResolvedValue({ jobs: kind === 'missing' ? [] : [{ id: 'j1', instructions: ' ' }] });
-        const p = props();
-        render(<FollowUpInputArea {...p} />);
-        await drop();
-        expect(screen.getByTestId('follow-up-session-context-error')).toBeTruthy();
-        expect(p.setFollowUpInput).not.toHaveBeenCalled();
-        expect(tracker.domValue).toBe('Keep draft');
-    });
-
-    it.each(['typed', 'owner', 'unmount', 'disabled', 'route'] as const)('handles %s changes during the authoritative read', async change => {
-        const remoteOwner = { ...owner, ownerRoutingRef: 'remote:a:ws-1' };
-        registerCloneBaseUrls([{ workspaceId: 'ws-1', serverId: 'a', baseUrl: 'https://a.example' }]);
-        let resolve!: (value: unknown) => void;
-        mockRefrains.mockReturnValue(new Promise(done => { resolve = done; }));
-        const p = props({ sentinelTodoOwner: remoteOwner, sentinelNextStepsEnabled: true, suggestions: ['Continue'] });
-        const mounted = render(<FollowUpInputArea {...p} />);
-        await drop(createSentinelRefrainDragPayload(remoteOwner, { id: 'j1' }));
-        await drop(createSentinelRefrainDragPayload(remoteOwner, { id: 'j1' }));
-        expect(mockRefrains).toHaveBeenCalledTimes(1);
-        expect(screen.getByTestId('activity-chat-send-btn')).toBeDisabled();
-        fireEvent.click(screen.getByTestId('suggestion-chip'));
-        expect(p.onSend).not.toHaveBeenCalled();
-        if (change === 'typed') tracker.domValue = 'Keep draft plus typing';
-        if (change === 'owner') mounted.rerender(<FollowUpInputArea {...p} sentinelTodoOwner={{ ...remoteOwner, processId: 'new-owner' }} />);
-        if (change === 'disabled') mounted.rerender(<FollowUpInputArea {...p} inputDisabled />);
-        if (change === 'unmount') mounted.unmount();
-        if (change === 'route') registerCloneBaseUrls([{ workspaceId: 'ws-1', serverId: 'a', baseUrl: 'https://replacement.example' }]);
-        await act(async () => { resolve({ jobs: [{ id: 'j1', instructions: 'Fresh saved text' }] }); });
-        if (change === 'typed') expect(p.setFollowUpInput).toHaveBeenCalledWith('Keep draft plus typing\n\nFresh saved text');
-        else expect(p.setFollowUpInput).not.toHaveBeenCalled();
-        expect(p.onSend).not.toHaveBeenCalled();
-    });
-
-    it('uses the concrete remote group owner and rejects a colliding server', async () => {
-        registerCloneBaseUrls(['a', 'b'].map(serverId => ({ workspaceId: 'ws-1', serverId, baseUrl: 'https://a.example' })));
-        const remoteOwner = { ...owner, ownerRoutingRef: 'remote:a:ws-1' };
-        const p = props({ workspaceId: 'group-view', sentinelTodoOwner: remoteOwner });
-        render(<FollowUpInputArea {...p} />);
-        await drop(createSentinelRefrainDragPayload(remoteOwner, { id: 'j1' }));
-        expect(mockRefrains).toHaveBeenCalledWith('ws-1', 'current-process');
-        expect(refrainOrigins).toContain('https://a.example');
-        mockRefrains.mockClear();
-        await drop(createSentinelRefrainDragPayload({ ...remoteOwner, ownerRoutingRef: 'remote:b:ws-1' }, { id: 'j1' }));
-        expect(mockRefrains).not.toHaveBeenCalled();
-        expect(screen.getByTestId('follow-up-session-context-error').textContent).toContain('owning server');
-    });
-});
-
 describe('FollowUpInputArea — session context drops', () => {
     it.each([false, true])('attaches a concrete member commit to a group-owned follow-up composer (remote=%s)', async remote => {
         mockSessionContextAttachmentsEnabled.value = true;
@@ -640,127 +520,6 @@ describe('FollowUpInputArea — session context drops', () => {
             sourceWorkspaceId: memberId, sourceRoutingRef, commitHash: 'abcdef1234567890',
         }));
         expect(screen.queryByTestId('follow-up-session-context-error')).toBeNull();
-    });
-
-    const todoOwner = { ownerWorkspaceId: 'ws-1', ownerRoutingRef: null, processId: 'current-process' };
-    const todoPayload = createSentinelTodoContextPayload(todoOwner, { id: 'todo-1', title: 'Dragged title' });
-    function TodoComposer({ owner = todoOwner, ...overrides }: Partial<FollowUpInputAreaProps> & { owner?: typeof todoOwner }) {
-        const context = useAttachedContext();
-        return <FollowUpInputArea {...makeProps({
-            sentinelTodoOwner: owner, canRetrieveConversations: false,
-            getAttachedContext: context.getItems,
-            attachedContext: context.items, onAttachSessionContext: context.addSessionContext,
-            onRemoveAttachedContext: context.remove, ...overrides,
-        })} />;
-    }
-
-    it('resolves a drop without sending or changing text, deduplicates, removes and reattaches a native chip', async () => {
-        mockSessionContextAttachmentsEnabled.value = true;
-        mockGetSentinelTodos.mockResolvedValue({ items: [{ id: 'todo-1', title: 'Authoritative title' }] });
-        const onSend = vi.fn();
-        const setFollowUpInput = vi.fn();
-        render(<TodoComposer onSend={onSend} followUpInput="Keep my draft" setFollowUpInput={setFollowUpInput} />);
-        const transfer = makeSessionDataTransfer(todoPayload, POINTER_CONTEXT_DRAG_MIME);
-        fireEvent.dragEnter(screen.getByTestId('chat-input-bar'), { dataTransfer: transfer });
-        expect(screen.getByTestId('session-context-drop-hint')).toBeTruthy();
-        await act(async () => { fireEvent.drop(screen.getByTestId('chat-input-bar'), { dataTransfer: transfer }); });
-        expect(screen.getByTestId('attached-sentinel-todo-context-chip').textContent).toContain('Authoritative title');
-        expect(screen.getByTestId('attached-sentinel-todo-context-chip').textContent).toContain('todo-1');
-        expect(screen.getByTestId('attached-sentinel-todo-context-chip').querySelector('[title="todo-1"]')?.className).toContain('shrink-0');
-        expect(mockGetSentinelTodos).toHaveBeenCalledWith('ws-1', 'current-process', { itemId: 'todo-1' });
-        expect(onSend).not.toHaveBeenCalled();
-        expect(setFollowUpInput).not.toHaveBeenCalled();
-        fireEvent.drop(screen.getByTestId('chat-input-bar'), { dataTransfer: transfer });
-        expect(screen.getByTestId('follow-up-session-context-error').textContent).toContain('already attached');
-        expect(screen.getAllByTestId('attached-sentinel-todo-context-chip')).toHaveLength(1);
-        expect(mockGetSentinelTodos).toHaveBeenCalledTimes(1);
-        fireEvent.click(screen.getByRole('button', { name: 'Remove context' }));
-        expect(screen.queryByTestId('attached-sentinel-todo-context-chip')).toBeNull();
-        await act(async () => { fireEvent.drop(screen.getByTestId('chat-input-bar'), { dataTransfer: transfer }); });
-        expect(screen.getByTestId('attached-sentinel-todo-context-chip')).toBeTruthy();
-    });
-
-    it('supports the attach channel for the owning Sentinel without a new-chat fallback', async () => {
-        mockSessionContextAttachmentsEnabled.value = true;
-        mockGetSentinelTodos.mockResolvedValue({ items: [{ id: 'todo-1', title: 'From keyboard or touch' }] });
-        render(<TodoComposer />);
-        await act(async () => {
-            expect(attachSelectionToChat('ws-1', todoPayload)).toBe('active-chat');
-        });
-        expect(screen.getByTestId('attached-sentinel-todo-context-chip').textContent).toContain('From keyboard or touch');
-        expect(mockGetSentinelTodos).toHaveBeenCalledWith('ws-1', 'current-process', { itemId: 'todo-1' });
-    });
-
-    it('enforces the shared context cap when several authoritative drop reads finish together', async () => {
-        mockSessionContextAttachmentsEnabled.value = true;
-        let resolve!: (value: unknown) => void;
-        mockGetSentinelTodos.mockReturnValue(new Promise(r => { resolve = r; }));
-        render(<TodoComposer />);
-        for (let index = 1; index <= 4; index++) {
-            fireEvent.drop(screen.getByTestId('chat-input-bar'), {
-                dataTransfer: makeSessionDataTransfer({ ...todoPayload, todoItemId: `todo-${index}` }, POINTER_CONTEXT_DRAG_MIME),
-            });
-        }
-        await act(async () => {
-            resolve({ items: [1, 2, 3, 4].map(index => ({ id: `todo-${index}`, title: `Item ${index}` })) });
-        });
-        expect(screen.getAllByTestId('attached-sentinel-todo-context-chip')).toHaveLength(3);
-        expect(screen.getByTestId('follow-up-session-context-error').textContent).toContain('up to 3');
-    });
-
-    it.each([
-        { ...todoPayload, sourceWorkspaceId: 'ws-other' },
-        { ...todoPayload, sourceProcessId: 'other-sentinel' },
-        { ...todoPayload, sourceRoutingRef: 'remote:other:ws-1' },
-    ])('rejects a wrong owner before any ledger read', async payload => {
-        mockSessionContextAttachmentsEnabled.value = true;
-        render(<TodoComposer />);
-        fireEvent.drop(screen.getByTestId('chat-input-bar'), {
-            dataTransfer: makeSessionDataTransfer(payload, POINTER_CONTEXT_DRAG_MIME),
-        });
-        expect(screen.getByTestId('follow-up-session-context-error')).toBeTruthy();
-        expect(mockGetSentinelTodos).not.toHaveBeenCalled();
-        expect(screen.queryByTestId('attached-sentinel-todo-context-chip')).toBeNull();
-    });
-
-    it.each(['missing', 'error'])('reports %s items without attaching or sending', async failure => {
-        mockSessionContextAttachmentsEnabled.value = true;
-        if (failure === 'missing') mockGetSentinelTodos.mockResolvedValue({ items: [] });
-        else mockGetSentinelTodos.mockRejectedValue(new Error('Ledger unavailable'));
-        const onSend = vi.fn();
-        render(<TodoComposer onSend={onSend} />);
-        await act(async () => {
-            fireEvent.drop(screen.getByTestId('chat-input-bar'), {
-                dataTransfer: makeSessionDataTransfer(todoPayload, POINTER_CONTEXT_DRAG_MIME),
-            });
-        });
-        expect(screen.getByTestId('follow-up-session-context-error').textContent).toMatch(/missing|unavailable/);
-        expect(screen.queryByTestId('attached-sentinel-todo-context-chip')).toBeNull();
-        expect(onSend).not.toHaveBeenCalled();
-    });
-
-    it('blocks send and duplicate drops during resolution and ignores a late response after an owner switch', async () => {
-        mockSessionContextAttachmentsEnabled.value = true;
-        let resolve!: (value: unknown) => void;
-        mockGetSentinelTodos.mockReturnValue(new Promise(r => { resolve = r; }));
-        const onSend = vi.fn();
-        const { rerender } = render(<TodoComposer onSend={onSend} selectedMode="sentinel" sentinelNextStepsEnabled suggestions={['Finish safeguards']} />);
-        const transfer = makeSessionDataTransfer(todoPayload, POINTER_CONTEXT_DRAG_MIME);
-        fireEvent.drop(screen.getByTestId('chat-input-bar'), { dataTransfer: transfer });
-        expect(screen.getByTestId('activity-chat-send-btn').hasAttribute('disabled')).toBe(true);
-        fireEvent.click(screen.getByTestId('suggestion-chip'));
-        expect(onSend).not.toHaveBeenCalled();
-        fireEvent.drop(screen.getByTestId('chat-input-bar'), { dataTransfer: transfer });
-        expect(mockGetSentinelTodos).toHaveBeenCalledTimes(1);
-        rerender(<TodoComposer owner={{ ...todoOwner, processId: 'next-sentinel' }} onSend={onSend} />);
-        await act(async () => { resolve({ items: [{ id: 'todo-1', title: 'Stale title' }] }); });
-        expect(screen.queryByTestId('attached-sentinel-todo-context-chip')).toBeNull();
-        expect(onSend).not.toHaveBeenCalled();
-        mockGetSentinelTodos.mockResolvedValue({ items: [{ id: 'todo-1', title: 'Next owner' }] });
-        await act(async () => { fireEvent.drop(screen.getByTestId('chat-input-bar'), {
-            dataTransfer: makeSessionDataTransfer({ ...todoPayload, sourceProcessId: 'next-sentinel' }, POINTER_CONTEXT_DRAG_MIME),
-        }); });
-        expect(screen.getByTestId('attached-sentinel-todo-context-chip').textContent).toContain('Next owner');
     });
 
     it('passes a valid dropped session to the parent when enabled', async () => {
@@ -1221,83 +980,6 @@ describe('FollowUpInputArea paste panel snapshots', () => {
     });
 });
 
-
-describe('Sentinel suggestion activation', () => {
-    it.each([1, 2, 3])('renders %i actions without sending on arrival', count => {
-        const onSend = vi.fn().mockResolvedValue(undefined);
-        render(<FollowUpInputArea {...makeProps({ selectedMode: 'sentinel', sentinelNextStepsEnabled: true, suggestions: ['Finish safeguards', 'Run checks', 'Commit changes'].slice(0, count), onSend })} />);
-        expect(screen.getAllByTestId('suggestion-chip')).toHaveLength(count);
-        expect(onSend).not.toHaveBeenCalled();
-        expect(screen.getAllByTestId('suggestion-chip')[0].title).toBe('Finish safeguards\nClick to send');
-    });
-
-    it.each([0, 1])('sends only the named action once on activation (detail %i)', async detail => {
-        let finish!: () => void;
-        const onSend = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
-        const setFollowUpInput = vi.fn();
-        render(<FollowUpInputArea {...makeProps({ selectedMode: 'sentinel', sentinelNextStepsEnabled: true, suggestions: ['Finish safeguards'], followUpInput: 'Keep draft', onSend, setFollowUpInput })} />);
-        const button = screen.getByTestId('suggestion-chip');
-        // Native buttons emit a detail-0 click for Enter/Space activation.
-        fireEvent.click(button, { detail });
-        fireEvent.click(button, { detail });
-        expect(onSend).toHaveBeenCalledExactlyOnceWith('Finish safeguards');
-        expect(setFollowUpInput).not.toHaveBeenCalled();
-        await act(async () => finish());
-    });
-
-    it.each(['{Enter}', ' '])('sends once on native button keyboard activation %s', async key => {
-        const onSend = vi.fn().mockResolvedValue(undefined);
-        const setFollowUpInput = vi.fn();
-        render(<FollowUpInputArea {...makeProps({ selectedMode: 'sentinel', sentinelNextStepsEnabled: true,
-            suggestions: ['Finish safeguards'], onSend, setFollowUpInput })} />);
-        screen.getByTestId('suggestion-chip').focus();
-        await userEvent.setup().keyboard(key);
-        expect(onSend).toHaveBeenCalledExactlyOnceWith('Finish safeguards');
-        expect(setFollowUpInput).not.toHaveBeenCalled();
-    });
-
-    it('activates only the owning composer when two workspaces show actions', async () => {
-        const sendA = vi.fn().mockResolvedValue(undefined);
-        const sendB = vi.fn().mockResolvedValue(undefined);
-        render(<>
-            <div data-testid="owner-a"><FollowUpInputArea {...makeProps({ workspaceId: 'ws-a', currentProcessId: 'chat-a',
-                selectedMode: 'sentinel', sentinelNextStepsEnabled: true, suggestions: ['Finish safeguards'], onSend: sendA })} /></div>
-            <div data-testid="owner-b"><FollowUpInputArea {...makeProps({ workspaceId: 'ws-b', currentProcessId: 'chat-b',
-                selectedMode: 'sentinel', sentinelNextStepsEnabled: true, suggestions: ['Run checks'], onSend: sendB })} /></div>
-        </>);
-        await act(async () => { fireEvent.click(within(screen.getByTestId('owner-b')).getByTestId('suggestion-chip')); });
-        expect(sendA).not.toHaveBeenCalled();
-        expect(sendB).toHaveBeenCalledExactlyOnceWith('Run checks');
-    });
-
-    it('retains composer-fill behavior with the flag off', () => {
-        const onSend = vi.fn();
-        const setFollowUpInput = vi.fn();
-        render(<FollowUpInputArea {...makeProps({ selectedMode: 'sentinel', suggestions: ['Finish safeguards'], onSend, setFollowUpInput })} />);
-        fireEvent.click(screen.getByTestId('suggestion-chip'));
-        expect(setFollowUpInput).toHaveBeenCalledWith('Finish safeguards');
-        expect(onSend).not.toHaveBeenCalled();
-    });
-
-    it.each(['ask', 'autopilot'] as const)('retains %s composer-fill with the flag on', selectedMode => {
-        const onSend = vi.fn();
-        const setFollowUpInput = vi.fn();
-        render(<FollowUpInputArea {...makeProps({ selectedMode, sentinelNextStepsEnabled: true, suggestions: ['Run checks'], onSend, setFollowUpInput })} />);
-        fireEvent.click(screen.getByTestId('suggestion-chip'));
-        expect(setFollowUpInput).toHaveBeenCalledWith('Run checks');
-        expect(onSend).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        { inputDisabled: true }, { sending: true }, { isActiveGeneration: true },
-    ])('respects submission guards %j', guards => {
-        const onSend = vi.fn();
-        render(<FollowUpInputArea {...makeProps({ selectedMode: 'sentinel', sentinelNextStepsEnabled: true, suggestions: ['Finish safeguards'], onSend, ...guards })} />);
-        const chip = screen.queryByTestId('suggestion-chip');
-        if (chip) fireEvent.click(chip);
-        expect(onSend).not.toHaveBeenCalled();
-    });
-});
 
 
 describe('follow-up Configure tiers', () => {
