@@ -12,8 +12,12 @@ import * as path from 'path';
 import { badRequest } from '../errors';
 import type { DiffCommentsManager } from '../tasks/comments/diff-comments-manager';
 import type { TaskCommentsManager } from '../tasks/comments/task-comments-manager';
-import { buildBatchResolvePrompt } from '../tasks/comments/task-comments-ai';
-import { buildMultiFileBatchResolvePrompt } from '../tasks/comments/diff-comments-ai';
+import {
+    buildDiffResolvePrompt,
+    buildDocumentResolvePrompt,
+    diffCommentResolveItem,
+    taskCommentResolveItem,
+} from '../comments/comment-resolution';
 import { HIERARCHY_CONTAINER_TYPES } from './types';
 import { resolveWorkItemComments } from './work-item-executor';
 import {
@@ -69,7 +73,12 @@ async function resolvePlanComments(
         throw badRequest('No open plan comments to resolve');
     }
 
-    const prompt = buildBatchResolvePrompt(openComments, planCommentPath, planCommentPath, undefined, documentContent);
+    const prompt = buildDocumentResolvePrompt({
+        displayPath: planCommentPath,
+        absolutePath: planCommentPath,
+        documentContent,
+        items: openComments.map(taskCommentResolveItem),
+    });
     const commentIds = openComments.map(c => c.id);
 
     return resolveWorkItemComments(input.workItemId, ctx.workItemStore, enqueue, {
@@ -130,7 +139,11 @@ async function resolveCommitComments(
             .map(entry => entry.comment),
     }));
 
-    const prompt = buildMultiFileBatchResolvePrompt(fileEntries, oldRef, newRef);
+    const prompt = buildDiffResolvePrompt({
+        files: fileEntries.map(f => ({ filePath: f.filePath, items: f.comments.map(diffCommentResolveItem) })),
+        oldRef,
+        newRef,
+    });
     if (!prompt) {
         throw badRequest('No open diff comments for this commit');
     }

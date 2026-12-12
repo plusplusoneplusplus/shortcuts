@@ -13,20 +13,19 @@ import { parseBodyOrReject } from '../../shared/handler-utils';
 import { isValidWorkspaceId } from './base-comments-manager';
 import type { Route } from '../../types';
 import type { ProcessWebSocketServer } from '../../streaming/websocket';
-import { type CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveTaskRoot } from '../task-root-resolver';
 import { TaskCommentsManager } from './task-comments-manager';
 import type { TaskComment, DocumentContext } from './task-comments-manager';
 import { relocateCommentsIfNeeded } from './task-comments-relocation';
-import { buildEnrichedPrompt, buildBatchResolvePrompt, buildAIPrompt, DEFAULT_AI_COMMANDS } from './task-comments-ai';
+import { buildEnrichedPrompt, buildAIPrompt, DEFAULT_AI_COMMANDS } from './task-comments-ai';
+import { buildDocumentResolvePrompt, enqueueCommentResolution, taskCommentResolveItem } from '../../comments/comment-resolution';
 import { invokeOneShotAI } from '../../core/one-shot-ai';
 
 // Re-export types and classes so existing importers don't break
 export type { TaskComment, TaskCommentReply, CommentAnchor, DocumentContext, CommentsStorage } from './task-comments-manager';
 export { TaskCommentsManager } from './task-comments-manager';
-export { buildBatchResolvePrompt } from './task-comments-ai';
 
 // ============================================================================
 // Validation Helpers
@@ -115,41 +114,17 @@ export function registerTaskCommentsRoutes(routes: Route[], dataDir: string, bri
         documentContent: string,
         skills?: string[],
     ): Promise<string | undefined> {
-        const wsRootPath = await resolveWorkspaceRootPath(wsId) || process.cwd();
-        bridge.getOrCreateBridge(wsRootPath);
-        const queueManager = bridge.registry.getQueueForRepo(wsRootPath);
-        const input: CreateTaskInput = {
-            type: 'chat',
-            priority: 'normal',
-            // repoId is required so the task's resulting process inherits the
-            // workspace_id column (process-lifecycle-runner falls back to
-            // task.repoId when payload.workspaceId is missing). Without it,
-            // the resolved-comments conversation is invisible to the workspace
-            // history endpoint that powers the Activity tab.
-            repoId: wsId,
-            payload: {
-                kind: 'chat',
-                mode: 'ask',
-                prompt,
-                tools: ['resolve-comments'],
-                workspaceId: wsId,
-                workingDirectory: wsRootPath,
-                context: {
-                    files: [path.resolve(wsRootPath, taskPath)],
-                    resolveComments: {
-                        documentUri: taskPath,
-                        commentIds,
-                        documentContent,
-                        filePath: taskPath,
-                        wsId,
-                    },
-                    ...(skills?.length ? { skills } : {}),
-                },
-            },
-            config: {},
+        const rootPath = await resolveWorkspaceRootPath(wsId) || process.cwd();
+        return enqueueCommentResolution(bridge, {
+            workspaceId: wsId,
+            rootPath,
+            prompt,
+            mode: 'ask',
+            files: [taskPath],
+            binding: { resolveComments: { documentUri: taskPath, commentIds, documentContent, filePath: taskPath, wsId } },
+            skills,
             displayName: `Resolve comments: ${taskPath}`,
-        };
-        return queueManager.enqueue(input);
+        });
     }
 
     // Pattern for comment counts endpoint: /api/workspaces/{wsId}/tasks/comment-counts
@@ -316,7 +291,7 @@ export function registerTaskCommentsRoutes(routes: Route[], dataDir: string, bri
                     const skills: string[] | undefined = Array.isArray(body.skills) ? body.skills : undefined;
                     const taskRoot = await resolveTaskRootPath(wsId);
                     const absoluteTaskPath = taskRoot ? path.join(taskRoot, taskPath) : taskPath;
-                    const resolvePrompt = buildBatchResolvePrompt([comment], absoluteTaskPath, taskPath, userContext);
+                    const resolvePrompt = buildDocumentResolvePrompt({ displayPath: taskPath, absolutePath: absoluteTaskPath, items: [taskCommentResolveItem(comment)], userContext });
 
                     try {
                         const taskId = await enqueueResolveTask(wsId, taskPath, [comment.id], resolvePrompt, documentContent, skills);
@@ -399,7 +374,7 @@ export function registerTaskCommentsRoutes(routes: Route[], dataDir: string, bri
             // Build prompt and invoke AI
             const taskRoot = await resolveTaskRootPath(wsId);
             const absoluteTaskPath = taskRoot ? path.join(taskRoot, taskPath) : taskPath;
-            const prompt = buildBatchResolvePrompt(openComments, absoluteTaskPath, taskPath, userContext);
+            const prompt = buildDocumentResolvePrompt({ displayPath: taskPath, absolutePath: absoluteTaskPath, items: openComments.map(taskCommentResolveItem), userContext });
             const commentIds = openComments.map(c => c.id);
 
             try {

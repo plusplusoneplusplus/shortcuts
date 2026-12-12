@@ -249,7 +249,7 @@ describe('Notes Batch Resolve Handler', () => {
         });
 
         // Prompt content: the pieces the client-side message used to drop.
-        expect(payload.prompt).toContain(`**Thread ID:** \`${thread.id}\``);
+        expect(payload.prompt).toContain(`**ID:** \`${thread.id}\``);
         expect(payload.prompt).toContain('the quoted span');
         expect(payload.prompt).toContain('**Context before:** …text before');
         expect(payload.prompt).toContain('**Comment:** Tighten this paragraph');

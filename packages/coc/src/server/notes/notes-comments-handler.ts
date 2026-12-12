@@ -14,7 +14,7 @@ import * as crypto from 'crypto';
 import * as url from 'url';
 import * as path from 'path';
 import * as fs from 'fs';
-import type { ProcessStore, CreateTaskInput } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { sendJSON, sendError } from '../core/api-handler';
 import { resolveWorkspaceOrFail, parseBodyOrReject } from '../shared/handler-utils';
 import type { Route } from '../types';
@@ -22,7 +22,7 @@ import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { readRepoPreferences } from '../preferences-handler';
 import type { NoteSidecar, CommentThread, Comment } from './notes-comments-types';
 import { createEmptySidecar } from './notes-comments-types';
-import { buildNotesBatchResolvePrompt } from './notes-comments-ai';
+import { buildDocumentResolvePrompt, enqueueCommentResolution, noteThreadResolveItem } from '../comments/comment-resolution';
 import { resolveNotesRoot, isRootResolveError } from './notes-root-resolver';
 import type { ResolvedNotesRoot } from './notes-root-resolver';
 import { resolveNoteSidecarPath, type SidecarResolveError } from './notes-sidecar-resolver';
@@ -498,37 +498,18 @@ export function registerNotesCommentsRoutes(
                 return sendError(res, 503, 'Queue unavailable: bridge not configured');
             }
 
-            const prompt = buildNotesBatchResolvePrompt(openThreads, notePath, documentContent, userContext);
+            const prompt = buildDocumentResolvePrompt({ displayPath: notePath, documentContent, items: openThreads.map(noteThreadResolveItem), userContext });
             const threadIds = openThreads.map(t => t.id);
 
             try {
-                const wsRootPath = ws.rootPath || process.cwd();
-                bridge.getOrCreateBridge(wsRootPath);
-                const queueManager = bridge.registry.getQueueForRepo(wsRootPath);
-                const input: CreateTaskInput = {
-                    type: 'chat',
-                    priority: 'normal',
-                    repoId: ws.id,
-                    payload: {
-                        kind: 'chat',
-                        mode: 'ask',
-                        prompt,
-                        tools: ['resolve-comments'],
-                        workspaceId: ws.id,
-                        workingDirectory: wsRootPath,
-                        context: {
-                            resolveComments: {
-                                documentUri: notePath,
-                                commentIds: threadIds,
-                                documentContent,
-                                wsId: ws.id,
-                            },
-                        },
-                    },
-                    config: {},
+                const taskId = await enqueueCommentResolution(bridge, {
+                    workspaceId: ws.id,
+                    rootPath: ws.rootPath || process.cwd(),
+                    prompt,
+                    mode: 'ask',
+                    binding: { resolveComments: { documentUri: notePath, commentIds: threadIds, documentContent, wsId: ws.id } },
                     displayName: `Resolve note comments: ${notePath}`,
-                };
-                const taskId = await queueManager.enqueue(input);
+                });
                 if (taskId) {
                     return sendJSON(res, 202, { taskId });
                 }
