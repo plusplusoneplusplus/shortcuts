@@ -2839,10 +2839,11 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
         expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
     });
 
-    it('re-fetches after TTL expiry', async () => {
+    it('after TTL expiry answers with the stale entry at once and refreshes it in the background', async () => {
         // Warm the cache
         await fetch(originPullRequestsUrl(`/42`, REPO_ID));
         expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(1);
+        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValue({ ...mockPr, title: 'refreshed' });
 
         // Expire the cache by manipulating Date.now
         const realNow = Date.now;
@@ -2850,10 +2851,28 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
         try {
             const res = await fetch(originPullRequestsUrl(`/42`, REPO_ID));
             expect(res.status).toBe(200);
+            expect((await res.json() as { title: string }).title).toBe(mockPr.title);
+            await vi.waitFor(() => expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2));
+            await vi.waitFor(async () => {
+                const next = await fetch(originPullRequestsUrl(`/42`, REPO_ID));
+                expect((await next.json() as { title: string }).title).toBe('refreshed');
+            });
             expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
         } finally {
             Date.now = realNow;
         }
+    });
+
+    it('concurrent requests for an uncached PR share one provider read', async () => {
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockImplementation(async () => { await gate; return mockPr; });
+        const pending = [1, 2, 3].map(() => fetch(originPullRequestsUrl(`/42`, REPO_ID)));
+        await vi.waitFor(() => expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(1));
+        release();
+        const responses = await Promise.all(pending);
+        expect(responses.map(r => r.status)).toEqual([200, 200, 200]);
+        expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(1);
     });
 
     it('uses separate cache entries per origin and PR', async () => {

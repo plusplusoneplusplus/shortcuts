@@ -351,13 +351,54 @@ function mapAdoThread(t: GitPullRequestCommentThread): CommentThread {
 
 // ── adapter ──────────────────────────────────────────────────
 
+/**
+ * How long one PR read is shared. The composer asks for a PR's detail,
+ * reviewers and checks in one burst; all three are answered from a single
+ * `GET pullrequests/{id}` instead of three requests.
+ */
+const PR_READ_SHARE_MS = 5_000;
+
+/** The current user's ADO identity id, given up front or resolved on first use. */
+export type AdoCurrentUserId = string | (() => Promise<string | undefined | null>);
+
 export class AdoPullRequestsAdapter implements IPullRequestsService {
+    private readonly prReads = new Map<number, { at: number; read: Promise<GitPullRequest> }>();
+    private userId?: Promise<string | undefined>;
+
     constructor(
         private readonly service: AdoPullRequestsService,
         private readonly project?: string,
         private readonly repo?: string,
-        private readonly currentUserId?: string,
+        private readonly currentUserId?: AdoCurrentUserId,
     ) {}
+
+    /** Resolves the current user id once; a failed or empty lookup is retried next time. */
+    private async getCurrentUserId(): Promise<string | undefined> {
+        const source = this.currentUserId;
+        if (typeof source !== 'function') return source;
+        this.userId ??= source().then(id => id ?? undefined);
+        const id = await this.userId.catch(() => undefined);
+        if (!id) this.userId = undefined;
+        return id;
+    }
+
+    /** One shared `getPullRequestById` per PR within {@link PR_READ_SHARE_MS}. */
+    private readPullRequest(pullRequestId: number): Promise<GitPullRequest> {
+        const now = Date.now();
+        const shared = this.prReads.get(pullRequestId);
+        if (shared && now - shared.at < PR_READ_SHARE_MS) return shared.read;
+        const read = this.service.getPullRequestById(pullRequestId, this.project);
+        this.prReads.set(pullRequestId, { at: now, read });
+        read.catch(() => {
+            if (this.prReads.get(pullRequestId)?.read === read) this.prReads.delete(pullRequestId);
+        });
+        return read;
+    }
+
+    /** Drop the shared read after a write so the next read sees it. */
+    private forgetPullRequest(pullRequestId: number | string): void {
+        this.prReads.delete(Number(pullRequestId));
+    }
 
     async listPullRequests(repositoryId: string, criteria?: SearchCriteria): Promise<PullRequest[]> {
         const logger = getLogger();
@@ -384,7 +425,7 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
 
         // Author: scope=all skips currentUserId default; scope=mine (or unset) uses it
         const scope = criteria?.scope ?? 'mine';
-        const authorId = criteria?.authorId ?? (scope === 'mine' ? this.currentUserId : undefined);
+        const authorId = criteria?.authorId ?? (scope === 'mine' ? await this.getCurrentUserId() : undefined);
         if (authorId) { adoCriteria['creatorId'] = authorId; }
 
         logger.info(LogCategory.ADO, `listPullRequests: repo=${effectiveRepo} project=${this.project ?? '(default)'} adoCriteria=${JSON.stringify(adoCriteria)}`);
@@ -403,7 +444,7 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
     async getPullRequest(repositoryId: string, pullRequestId: number | string, options?: { freshRefs?: boolean }): Promise<PullRequest> {
         const logger = getLogger();
         logger.info(LogCategory.ADO, `getPullRequest: repo=${repositoryId} id=${pullRequestId} project=${this.project ?? '(default)'}`);
-        const pr = await this.service.getPullRequestById(Number(pullRequestId), this.project);
+        const pr = await this.readPullRequest(Number(pullRequestId));
         logger.info(LogCategory.ADO, `getPullRequest: resolved PR #${pr.pullRequestId ?? '?'} status=${pr.status ?? '?'}`);
         const mapped = mapAdoPullRequest(pr, repositoryId);
         if (options?.freshRefs && (mapped.status === 'open' || mapped.status === 'draft')) {
@@ -444,6 +485,7 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
     ): Promise<PullRequest> {
         const logger = getLogger();
         const effectiveRepo = this.repo ?? repositoryId;
+        this.forgetPullRequest(pullRequestId);
         logger.info(LogCategory.ADO, `updatePullRequest: repo=${effectiveRepo} id=${pullRequestId} project=${this.project ?? '(default)'} fields=${Object.keys(update).filter(k => update[k as keyof UpdatePullRequestInput] !== undefined).join(',')}`);
         const adoUpdate: Record<string, unknown> = {};
         if (update.title !== undefined) { adoUpdate['title'] = update.title; }
@@ -490,7 +532,9 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
         const logger = getLogger();
         const effectiveRepo = this.repo ?? repositoryId;
         logger.info(LogCategory.ADO, `getReviewers: repo=${effectiveRepo} PR #${pullRequestId} project=${this.project ?? '(default)'}`);
-        const reviewers = await this.service.getReviewers(effectiveRepo, Number(pullRequestId), this.project);
+        // The PR payload already carries reviewers with votes; reuse the shared read.
+        const fromPr = await this.readPullRequest(Number(pullRequestId)).then(pr => pr.reviewers, () => undefined);
+        const reviewers = fromPr ?? await this.service.getReviewers(effectiveRepo, Number(pullRequestId), this.project);
         logger.info(LogCategory.ADO, `getReviewers: returned ${reviewers.length} reviewer(s) for PR #${pullRequestId}`);
         return reviewers.map(mapAdoReviewer);
     }
@@ -502,6 +546,7 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
     ): Promise<Reviewer[]> {
         const logger = getLogger();
         const effectiveRepo = this.repo ?? repositoryId;
+        this.forgetPullRequest(pullRequestId);
         logger.info(LogCategory.ADO, `addReviewers: repo=${effectiveRepo} PR #${pullRequestId} project=${this.project ?? '(default)'} ids=${reviewerIds.join(',')}`);
         const reviewers = await this.service.addReviewers(
             effectiveRepo,
@@ -542,23 +587,39 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
         );
 
         const out: PullRequestCheck[] = [];
-        const iterations = expectedHeadSha
-            ? await this.service.getPullRequestIterations(effectiveRepo, Number(pullRequestId), this.project, true, signal)
+        const id = Number(pullRequestId);
+        // Both status sources start at once: PR statuses, and (for the head
+        // commit) either the pinned iteration or the shared PR read.
+        const iterationsRead = expectedHeadSha
+            ? this.service.getPullRequestIterations(effectiveRepo, id, this.project, true, signal)
             : undefined;
+        const prStatusesRead = this.service.getPullRequestStatuses(effectiveRepo, id, this.project, !!expectedHeadSha, signal);
+        // Keep a rejected read from going unhandled while the other is awaited.
+        iterationsRead?.catch(() => undefined);
+        prStatusesRead.catch(() => undefined);
+
+        const iterations = iterationsRead ? await iterationsRead : undefined;
         const iteration = iterations?.at(-1);
         if (expectedHeadSha && iteration?.sourceRefCommit?.commitId !== expectedHeadSha) {
             throw new Error('PR head changed while reading checks; waiting for the current iteration');
         }
 
+        // Unpinned reads take the head from the PR payload (shared with the
+        // detail read); head-pinned reads use the iteration they just verified.
+        const commitStatusesRead = (async () => {
+            const headSha = expectedHeadSha
+                ? iteration?.sourceRefCommit?.commitId
+                : (await this.readPullRequest(id)).lastMergeSourceCommit?.commitId
+                    ?? (await this.service.getPullRequestIterations(effectiveRepo, id, this.project, false, signal))
+                        .at(-1)?.sourceRefCommit?.commitId;
+            return headSha
+                ? this.service.getCommitStatuses(effectiveRepo, headSha, this.project, !!expectedHeadSha, signal)
+                : [];
+        })();
+        commitStatusesRead.catch(() => undefined);
+
         // Per-PR statuses (e.g. build/CI postings against the PR itself).
-        const prStatuses = await this.service.getPullRequestStatuses(
-            effectiveRepo,
-            Number(pullRequestId),
-            this.project,
-            !!expectedHeadSha,
-            signal,
-        );
-        for (const status of prStatuses) {
+        for (const status of await prStatusesRead) {
             // Unqualified PR statuses can remain green across pushes. Only the
             // current iteration is evidence for an authoritative monitor read.
             if (expectedHeadSha && (!iteration?.id || status.iterationId !== iteration.id)) continue;
@@ -567,27 +628,8 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
 
         // Head-pinned reads require both status sources; unpinned reads are best-effort.
         try {
-            const commitIterations = iterations ?? await this.service.getPullRequestIterations(
-                effectiveRepo,
-                Number(pullRequestId),
-                this.project,
-                false,
-                signal,
-            );
-            const headSha = commitIterations.length
-                ? commitIterations[commitIterations.length - 1].sourceRefCommit?.commitId
-                : undefined;
-            if (headSha) {
-                const commitStatuses = await this.service.getCommitStatuses(
-                    effectiveRepo,
-                    headSha,
-                    this.project,
-                    !!expectedHeadSha,
-                    signal,
-                );
-                for (const status of commitStatuses) {
-                    out.push(mapAdoCheck(status, 'status', 'commit-status'));
-                }
+            for (const status of await commitStatusesRead) {
+                out.push(mapAdoCheck(status, 'status', 'commit-status'));
             }
         } catch (err) {
             signal?.throwIfAborted();
@@ -603,7 +645,8 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
     }
 
     async getReviewedPullRequests(repositoryId: string, top: number = 50): Promise<ReviewedPullRequest[]> {
-        if (!this.currentUserId) {
+        const currentUserId = await this.getCurrentUserId();
+        if (!currentUserId) {
             return [];
         }
 
@@ -616,7 +659,7 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
 
         const candidates = await this.service.listReviewedPullRequestCandidates(
             effectiveRepo,
-            this.currentUserId,
+            currentUserId,
             this.project,
             top,
         );
@@ -744,9 +787,11 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
         const logger = getLogger();
         const effectiveRepo = this.repo ?? repositoryId;
         logger.info(LogCategory.ADO, `setAutoMerge: repo=${effectiveRepo} id=${pullRequestId} enabled=${enabled}`);
+        const currentUserId = enabled ? await this.getCurrentUserId() : undefined;
         const update: Record<string, unknown> = enabled
-            ? { autoCompleteSetBy: this.currentUserId ? { id: this.currentUserId } : undefined }
+            ? { autoCompleteSetBy: currentUserId ? { id: currentUserId } : undefined }
             : { autoCompleteSetBy: null };
+        this.forgetPullRequest(pullRequestId);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await this.service.updatePullRequest(effectiveRepo, Number(pullRequestId), update as any, this.project);
     }

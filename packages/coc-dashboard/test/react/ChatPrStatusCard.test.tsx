@@ -150,6 +150,43 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
         );
     });
 
+    it('reopening a chat paints the last loaded PR at once, then refreshes it silently', async () => {
+        mocks.pullRequests.listChatBindingsForOrigin.mockResolvedValue({ bindings: {} });
+        mocks.pullRequests.getForOrigin.mockResolvedValue({
+            number: 42,
+            title: 'Remembered title',
+            status: 'open',
+            sourceBranch: 'feature/card',
+            targetBranch: 'main',
+            url: GH_URL,
+        });
+        const first = render(
+            <ChatPrStatusCard turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+        );
+        fireEvent.click(await first.findByTestId('pr-status-card-toggle'));
+        await first.findByText('Remembered title');
+        await waitFor(() => expect(mocks.pullRequests.getChecksForOrigin).toHaveBeenCalledTimes(1));
+        first.unmount();
+
+        // The provider is now slow: the reopened chat must not wait for it.
+        let resolveDetail: (value: unknown) => void = () => {};
+        mocks.pullRequests.getForOrigin.mockReset();
+        mocks.pullRequests.getForOrigin.mockReturnValue(new Promise(resolve => { resolveDetail = resolve; }));
+        const second = render(
+            <ChatPrStatusCard turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+        );
+        fireEvent.click(await second.findByTestId('pr-status-card-toggle'));
+        await second.findByText('Remembered title');
+        await waitFor(() => expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledTimes(1));
+        // The background refresh reads through the server cache (no force) and
+        // its result replaces the remembered data.
+        expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42', { workspaceId: 'ws1' });
+        await act(async () => {
+            resolveDetail({ number: 42, title: 'Fresh title', status: 'open', sourceBranch: 'feature/card', targetBranch: 'main' });
+        });
+        await second.findByText('Fresh title');
+    });
+
     it('AC-03: eagerly fetches checks on load (inline summary), expanding shows the list deduped', async () => {
         mocks.pullRequests.listChatBindingsForOrigin.mockResolvedValue({ bindings: {} });
         mocks.pullRequests.getForOrigin.mockResolvedValue({

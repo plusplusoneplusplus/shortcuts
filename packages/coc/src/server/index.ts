@@ -35,7 +35,7 @@ import {
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-core/platform';
-import { disposeAdoTokenResolver } from '@plusplusoneplusplus/coc-git-providers';
+import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-git-providers';
 import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService, registerFreehandSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { cleanupAllStalePasteFiles, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
@@ -869,6 +869,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const allWorkspaces = await store.getWorkspaces();
     for (const ws of allWorkspaces) {
         await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
+    }
+    // The first Azure DevOps token runs several Azure CLI commands (seconds on
+    // macOS). Start it in the background now so the first PR banner of an
+    // Azure DevOps repository does not wait for it.
+    if (allWorkspaces.some(ws => ws.remoteUrl && ProviderFactory.detectProviderType(ws.remoteUrl) === ProviderType.ADO)) {
+        warmAdoAccessToken({ dataDir });
     }
 
     const aiInvoker = createCLIAIInvoker({ approvePermissions: true, aiService: resolvedAiService });

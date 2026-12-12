@@ -27,6 +27,35 @@ export interface AdoNoCredentialsSentinel {
     error: 'no-ado-credentials';
 }
 
+/**
+ * Built services, reused per remote and credential. A service holds its SDK
+ * client: for Azure DevOps that is a keep-alive connection plus the SDK's
+ * resource-area and location lookups, which a fresh client repeats before its
+ * first real request. A new token (renewal) builds a new service.
+ */
+const MAX_REUSED_SERVICES = 64;
+const services = new Map<string, IPullRequestsService>();
+
+function reuseService(key: string, build: () => IPullRequestsService): IPullRequestsService {
+    let service = services.get(key);
+    if (service) {
+        // Refresh its place in the least-recently-used order.
+        services.delete(key);
+    } else {
+        service = build();
+    }
+    services.set(key, service);
+    if (services.size > MAX_REUSED_SERVICES) {
+        services.delete(services.keys().next().value as string);
+    }
+    return service;
+}
+
+/** Drop reused services. Exported for tests. */
+export function resetProviderServicesForTests(): void {
+    services.clear();
+}
+
 export class ProviderFactory {
     /**
      * Detect the provider type from a git remote URL.
@@ -132,7 +161,8 @@ export class ProviderFactory {
             if (!parsed) {
                 return null;
             }
-            return createGitHubPullRequestsAdapter({ token, owner: parsed.owner, repo: parsed.repo });
+            return reuseService(`github|${parsed.owner}/${parsed.repo}|${token}`.toLowerCase(), () =>
+                createGitHubPullRequestsAdapter({ token, owner: parsed.owner, repo: parsed.repo }));
         }
 
         if (providerType === ProviderType.ADO) {
@@ -144,14 +174,15 @@ export class ProviderFactory {
             }
 
             const bearerToken = await resolveAdoAccessTokenValue({ dataDir: options?.dataDir });
-            const currentUserId = (await getOrResolveAdoUserId(orgUrl, bearerToken)) ?? undefined;
-            return createAdoPullRequestsAdapter({
+            const key = `ado|${orgUrl}|${parsed?.project ?? ''}|${parsed?.repo ?? ''}`.toLowerCase() + `|${bearerToken}`;
+            return reuseService(key, () => createAdoPullRequestsAdapter({
                 orgUrl,
                 token: bearerToken,
                 project: parsed?.project,
                 repo: parsed?.repo,
-                currentUserId,
-            });
+                // Only listing "my" PRs, review history and auto-complete need it.
+                currentUserId: () => getOrResolveAdoUserId(orgUrl, bearerToken),
+            }));
         }
 
         return null;

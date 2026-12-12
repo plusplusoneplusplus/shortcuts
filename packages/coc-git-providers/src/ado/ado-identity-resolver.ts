@@ -52,6 +52,12 @@ export async function resolveAdoUserIdFromConnectionData(
                 logger.warn(LogCategory.ADO, 'ADO identity request failed');
                 resolve(null);
             });
+            // A stalled connection must not hold up the caller indefinitely.
+            req.setTimeout(IDENTITY_TIMEOUT_MS, () => {
+                logger.warn(LogCategory.ADO, 'ADO identity request timed out');
+                req.destroy();
+                resolve(null);
+            });
         });
     } catch {
         signal?.throwIfAborted();
@@ -60,10 +66,40 @@ export async function resolveAdoUserIdFromConnectionData(
     }
 }
 
+const IDENTITY_TIMEOUT_MS = 10_000;
+const MAX_REMEMBERED_IDENTITIES = 32;
+
+/**
+ * User ids found per (org, token). A token belongs to one account, so its
+ * answer cannot change; a new token (renewal, account switch) asks again.
+ * Misses (null) are not remembered.
+ */
+const identities = new Map<string, Promise<string | null>>();
+
 export async function getOrResolveAdoUserId(
     orgUrl: string,
     bearerToken: string,
     signal?: AbortSignal,
 ): Promise<string | null> {
-    return resolveAdoUserIdFromConnectionData(orgUrl, bearerToken, signal);
+    const key = `${orgUrl.replace(/\/$/, '').toLowerCase()}|${bearerToken}`;
+    const known = identities.get(key);
+    if (known) {
+        signal?.throwIfAborted();
+        return known;
+    }
+    const lookup = resolveAdoUserIdFromConnectionData(orgUrl, bearerToken, signal);
+    identities.set(key, lookup);
+    if (identities.size > MAX_REMEMBERED_IDENTITIES) {
+        identities.delete(identities.keys().next().value as string);
+    }
+    lookup.then(
+        id => { if (!id && identities.get(key) === lookup) identities.delete(key); },
+        () => { if (identities.get(key) === lookup) identities.delete(key); },
+    );
+    return lookup;
+}
+
+/** Forget remembered user ids. Exported for tests. */
+export function resetAdoIdentityCacheForTests(): void {
+    identities.clear();
 }

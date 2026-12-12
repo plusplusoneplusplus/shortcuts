@@ -49,6 +49,7 @@ import {
 import { authorMatchesPrTeamRosterEntry, filterPullRequestsByPrTeamRoster, getPrTeamIdentityKey } from '@plusplusoneplusplus/coc-client';
 import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-client';
 import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
+import { clearPrReadInflightForTests, readThroughPrCache } from './pr-read-cache';
 import type { AdoNoCredentialsSentinel } from '@plusplusoneplusplus/coc-git-providers';
 import { readProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
 import { execGitAsync, loadComparisonPatch } from '@plusplusoneplusplus/forge';
@@ -800,29 +801,22 @@ async function getCachedPullRequestDetail(
     repoId: string,
     prId: string,
     getPullRequest: (repoId: string, prId: string) => Promise<ProviderPullRequest>,
+    force = false,
 ): Promise<ProviderPullRequest> {
-    const cacheKey = makePrDetailCacheKey(cacheScopeId, prId);
-    const cached = prDetailCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-        console.debug(`[pr-detail-cache] hit key=${cacheKey}`);
-        return cached.data as ProviderPullRequest;
-    }
-
-    if (cached) {
-        console.debug(`[pr-detail-cache] expired key=${cacheKey}`);
-    } else {
-        console.debug(`[pr-detail-cache] miss key=${cacheKey}`);
-    }
-
-    const pr = await getPullRequest(repoId, prId);
-    prDetailCache.set(cacheKey, { data: pr, expiresAt: Date.now() + PR_DETAIL_TTL_MS });
-    console.debug(`[pr-detail-cache] set key=${cacheKey}`);
-    return pr;
+    return readThroughPrCache({
+        cache: prDetailCache,
+        key: makePrDetailCacheKey(cacheScopeId, prId),
+        label: 'pr-detail-cache',
+        ttlMs: PR_DETAIL_TTL_MS,
+        force,
+        load: () => getPullRequest(repoId, prId),
+    });
 }
 
 /** Clear all cached PR detail entries (and all sub-endpoint caches). Exported for testing. */
 export function clearPrDetailCache(): void {
     prDetailCache.clear();
+    clearPrReadInflightForTests();
     prThreadsCache.clear();
     prCommitsCache.clear();
     prReviewersCache.clear();
@@ -1346,26 +1340,20 @@ export function registerPrRoutes(
             console.debug(`[pr-detail-cache] bypass key=${cacheKey}`);
         }
 
-        const cached = !force ? prDetailCache.get(cacheKey) : undefined;
-        if (cached && cached.expiresAt > Date.now()) {
-            console.debug(`[pr-detail-cache] hit key=${cacheKey}`);
-            // View-open warm-up: prefetch the PR's commits into the local clone
-            // so the first full-context file open skips its `git fetch`.
-            warmFullContextCommits(options.repo, options.prId, cached.data as ProviderPullRequest);
-            return sendJson(res, cached.data);
-        }
-
-        if (!cached) {
-            console.debug(`[pr-detail-cache] miss key=${cacheKey}`);
-        }
-
-        const prSvc = await resolvePullRequestsService(dataDir, svc, options.repoId);
+        // Fresh or recently expired entries answer at once (the latter refresh
+        // in the background); misses share one provider read.
         const pr = await getCachedPullRequestDetail(
             options.cacheScopeId,
             options.repoId,
             options.prId,
-            prSvc.getPullRequest.bind(prSvc),
+            async (repoId, prId) => {
+                const prSvc = await resolvePullRequestsService(dataDir, svc, repoId);
+                return prSvc.getPullRequest(repoId, prId);
+            },
+            force,
         );
+        // View-open warm-up: prefetch the PR's commits into the local clone
+        // so the first full-context file open skips its `git fetch`.
         warmFullContextCommits(options.repo, options.prId, pr);
         sendJson(res, pr);
     }
@@ -1412,17 +1400,17 @@ export function registerPrRoutes(
             prReviewersCache.delete(cacheKey);
             console.debug(`[pr-reviewers-cache] bypass key=${cacheKey}`);
         }
-        const cached = !options.force ? prReviewersCache.get(cacheKey) : undefined;
-        if (cached && cached.expiresAt > Date.now()) {
-            console.debug(`[pr-reviewers-cache] hit key=${cacheKey}`);
-            return sendJson(res, cached.data);
-        }
-
-        const prSvc = await serviceForRepo(options.repo);
-        const reviewers = await prSvc.getReviewers(options.repoId, options.prId);
-        const result = { reviewers };
-        prReviewersCache.set(cacheKey, { data: result, expiresAt: Date.now() + PR_REVIEWERS_TTL_MS });
-        console.debug(`[pr-reviewers-cache] set key=${cacheKey}`);
+        const result = await readThroughPrCache({
+            cache: prReviewersCache,
+            key: cacheKey,
+            label: 'pr-reviewers-cache',
+            ttlMs: PR_REVIEWERS_TTL_MS,
+            force: options.force,
+            load: async () => {
+                const prSvc = await serviceForRepo(options.repo);
+                return { reviewers: await prSvc.getReviewers(options.repoId, options.prId) };
+            },
+        });
         sendJson(res, result);
     }
 
@@ -1460,21 +1448,17 @@ export function registerPrRoutes(
             prChecksCache.delete(cacheKey);
             console.debug(`[pr-checks-cache] bypass key=${cacheKey}`);
         }
-        const cached = !options.force ? prChecksCache.get(cacheKey) : undefined;
-        if (cached && cached.expiresAt > Date.now()) {
-            console.debug(`[pr-checks-cache] hit key=${cacheKey}`);
-            return sendJson(res, cached.data);
-        }
-
-        const prSvc = await serviceForRepo(options.repo);
-        if (typeof prSvc.getChecks !== 'function') {
-            return sendJson(res, { checks: [] });
-        }
-
-        const checks = await prSvc.getChecks(options.repoId, options.prId);
-        const result = { checks };
-        prChecksCache.set(cacheKey, { data: result, expiresAt: Date.now() + PR_CHECKS_TTL_MS });
-        console.debug(`[pr-checks-cache] set key=${cacheKey}`);
+        const result = await readThroughPrCache({
+            cache: prChecksCache,
+            key: cacheKey,
+            label: 'pr-checks-cache',
+            ttlMs: PR_CHECKS_TTL_MS,
+            force: options.force,
+            load: async () => {
+                const prSvc = await serviceForRepo(options.repo);
+                return { checks: typeof prSvc.getChecks === 'function' ? await prSvc.getChecks(options.repoId, options.prId) : [] };
+            },
+        });
         sendJson(res, result);
     }
 

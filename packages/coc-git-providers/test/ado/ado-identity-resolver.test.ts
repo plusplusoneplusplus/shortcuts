@@ -7,7 +7,7 @@ vi.mock('fs/promises', () => ({ readFile: vi.fn(), writeFile: vi.fn() }));
 
 import * as https from 'https';
 import * as fs from 'fs/promises';
-import { getOrResolveAdoUserId, resolveAdoUserIdFromConnectionData } from '../../src/ado/ado-identity-resolver';
+import { getOrResolveAdoUserId, resetAdoIdentityCacheForTests, resolveAdoUserIdFromConnectionData } from '../../src/ado/ado-identity-resolver';
 
 const ORG_URL = 'https://dev.azure.com/example-org';
 const BEARER = 'test-bearer-token';
@@ -19,11 +19,18 @@ function stubResponse(body: string, statusCode = 200): void {
         res.statusCode = statusCode;
         (cb as (res: IncomingMessage) => void)(res);
         process.nextTick(() => { res.emit('data', body); res.emit('end'); });
-        return new EventEmitter() as ClientRequest;
+        return fakeRequest();
     });
 }
 
-beforeEach(() => vi.clearAllMocks());
+function fakeRequest(): ClientRequest {
+    return Object.assign(new EventEmitter(), { setTimeout: vi.fn(), destroy: vi.fn() }) as unknown as ClientRequest;
+}
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    resetAdoIdentityCacheForTests();
+});
 
 describe('ADO token-bound identity', () => {
     it('preserves cancellation without dispatching an identity request', async () => {
@@ -71,7 +78,7 @@ describe('ADO token-bound identity', () => {
 
     it('logs request failure and returns null for best-effort identity lookup', async () => {
         vi.mocked(https.get).mockImplementation(() => {
-            const req = new EventEmitter() as ClientRequest;
+            const req = fakeRequest();
             process.nextTick(() => req.emit('error', new Error('request failed')));
             return req;
         });
@@ -86,5 +93,33 @@ describe('ADO token-bound identity', () => {
         expect(https.get).toHaveBeenCalledTimes(2);
         expect(fs.readFile).not.toHaveBeenCalled();
         expect(fs.writeFile).not.toHaveBeenCalled();
+    });
+
+    it('remembers the user id per organization and token, but not a miss', async () => {
+        stubResponse(JSON.stringify({ authenticatedUser: { id: ID } }));
+        await Promise.all([getOrResolveAdoUserId(ORG_URL, BEARER), getOrResolveAdoUserId(ORG_URL + '/', BEARER)]);
+        expect(await getOrResolveAdoUserId(ORG_URL, BEARER)).toBe(ID);
+        expect(https.get).toHaveBeenCalledOnce();
+        // A renewed token asks again.
+        await getOrResolveAdoUserId(ORG_URL, 'renewed-token');
+        expect(https.get).toHaveBeenCalledTimes(2);
+        stubResponse('{}');
+        expect(await getOrResolveAdoUserId(ORG_URL, 'no-user')).toBeNull();
+        await getOrResolveAdoUserId(ORG_URL, 'no-user');
+        expect(https.get).toHaveBeenCalledTimes(4);
+    });
+
+    it('gives up on a stalled identity request', async () => {
+        let onTimeout!: () => void;
+        const req = Object.assign(new EventEmitter(), {
+            setTimeout: vi.fn((_ms: number, cb: () => void) => { onTimeout = cb; }),
+            destroy: vi.fn(),
+        });
+        vi.mocked(https.get).mockImplementation(() => req as unknown as ClientRequest);
+        const pending = resolveAdoUserIdFromConnectionData(ORG_URL, BEARER);
+        await vi.waitFor(() => expect(req.setTimeout).toHaveBeenCalled());
+        onTimeout();
+        expect(await pending).toBeNull();
+        expect(req.destroy).toHaveBeenCalled();
     });
 });
