@@ -914,21 +914,29 @@ describe('Task Comments REST API', () => {
     describe('Persistence', () => {
         it('comments survive server restart', async () => {
             // Comments live in the process database, so restart on the same database file.
+            // Each store is closed before moving on so Windows can delete the temp dir.
             const dbPath = path.join(tmpDir, 'processes.db');
             await server.close();
-            server = await createExecutionServer({ port: 0, dataDir: tmpDir, store: new SqliteProcessStore({ dbPath }) });
-            baseUrl = server.url;
-            await postJSON(commentsUrl(), makeCommentData({ comment: 'Persistent' }));
+            const firstStore = new SqliteProcessStore({ dbPath });
+            server = await createExecutionServer({ port: 0, dataDir: tmpDir, store: firstStore });
+            await postJSON(`${server.url}/api/comments/${WS_ID}/${TASK_PATH}`, makeCommentData({ comment: 'Persistent' }));
             await server.close();
+            firstStore.close();
 
             // Restart with the same data dir and database
-            server = await createExecutionServer({ port: 0, dataDir: tmpDir, store: new SqliteProcessStore({ dbPath }) });
-            baseUrl = server.url;
-
-            const res = await getJSON(`${baseUrl}/api/comments/${WS_ID}/${TASK_PATH}`);
-            const body = JSON.parse(res.body);
-            expect(body.comments).toHaveLength(1);
-            expect(body.comments[0].comment).toBe('Persistent');
+            const secondStore = new SqliteProcessStore({ dbPath });
+            server = await createExecutionServer({ port: 0, dataDir: tmpDir, store: secondStore });
+            try {
+                const res = await getJSON(`${server.url}/api/comments/${WS_ID}/${TASK_PATH}`);
+                const body = JSON.parse(res.body);
+                expect(body.comments).toHaveLength(1);
+                expect(body.comments[0].comment).toBe('Persistent');
+            } finally {
+                await server.close();
+                secondStore.close();
+                // afterEach closes `server` again, so leave it a fresh in-memory server.
+                server = await createExecutionServer({ port: 0, dataDir: tmpDir });
+            }
         });
     });
 
