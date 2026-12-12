@@ -339,7 +339,11 @@ workspace staging copies. `chat-image-policy.ts` preserves images while cleaning
 non-image uploads; rejected/unadmitted inputs still use immediate cleanup. This is a
 temporary local-delegation workaround, without a sweeper or durable attachment IDs.
 OS temp cleanup is environment-dependent and not guaranteed under disk pressure;
-remote paths and native delegated image forwarding remain unsolved.
+remote paths and native delegated image forwarding remain unsolved. One exception:
+a project thread started in a remote sandbox (`sandboxes/remote-project-chats.ts`)
+reads the `<tmpdir>/coc-attach-*/<file>` uploads its first message names and sends
+them as wire attachments, with each path replaced by the file name
+(`sandboxes/forward-attachments.ts`).
 
 ### Runtime capability wiring
 

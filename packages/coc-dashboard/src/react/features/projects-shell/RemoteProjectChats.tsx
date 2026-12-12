@@ -12,7 +12,7 @@
  */
 
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxPullRequestResult, type SandboxPullRequestsResponse } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
@@ -25,6 +25,7 @@ import {
     type RepoGroupMember,
 } from '../../repos/repoGroupService';
 import { ChatDetail } from '../chat/ChatDetail';
+import { WorkspaceOwnerContext, type WorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { remoteChatHash, type ShellProject } from './projectsModel';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
@@ -530,6 +531,27 @@ function SandboxActions({ project, chat, onChanged, header }: { project: ShellPr
 }
 
 /** One remote chat: its status line, then the transcript read from the remote server. */
+/**
+ * A chat in a sandbox on another server. The sandbox's hidden workspace is not
+ * in this dashboard's clone registry, so the chat's workspace is pinned to the
+ * server that runs it: every workspace-scoped read below (file previews, the
+ * folder explorer, follow-ups) goes there instead of to this server.
+ */
+export function RemoteSandboxChat({ taskId, workspaceId, baseUrl, selectionId, chatProps }: {
+    taskId: string;
+    workspaceId: string;
+    baseUrl: string;
+    selectionId: string;
+    chatProps: Partial<ComponentProps<typeof ChatDetail>>;
+}) {
+    const owner = useMemo<WorkspaceOwner>(() => ({ workspaceId, selectionId, baseUrl }), [workspaceId, selectionId, baseUrl]);
+    return (
+        <WorkspaceOwnerContext.Provider value={owner}>
+            <ChatDetail taskId={taskId} workspaceId={workspaceId} sourceBaseUrl={baseUrl} sourceSelectionId={selectionId} {...chatProps} />
+        </WorkspaceOwnerContext.Provider>
+    );
+}
+
 export function RemoteChatPane({ project, linkId, processId, embedded = false, onHeaderMetadataChange }: {
     project: ShellProject;
     linkId: string;
@@ -593,8 +615,8 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, o
             {canShow && route && (
                 <div className="flex min-h-0 flex-1 flex-col">
                     {route.baseUrl
-                        ? <ChatDetail key={`${route.baseUrl}|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId}
-                            sourceBaseUrl={route.baseUrl} sourceSelectionId={route.selectionId} {...chatProps} />
+                        ? <RemoteSandboxChat key={`${route.baseUrl}|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId}
+                            baseUrl={route.baseUrl} selectionId={route.selectionId ?? chat.workspaceId} chatProps={chatProps} />
                         : <ChatDetail key={`local|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId} {...chatProps} />}
                 </div>
             )}
