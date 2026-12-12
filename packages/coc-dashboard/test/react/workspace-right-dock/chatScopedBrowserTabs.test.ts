@@ -106,15 +106,6 @@ describe('browser tab conversation ownership', () => {
         expect(releaseBrowserChatOwners(EMPTY_UNIFIED_PANEL)).toBe(EMPTY_UNIFIED_PANEL);
     });
 
-    it('keeps a Sentinel chat\'s coc://todo page with its chat when owners are released', () => {
-        const todo = openTab(EMPTY_UNIFIED_PANEL, {
-            kind: 'browser', ownerWorkspaceId: WS, chatId: 'chat-a', resourceId: 'todo-page', label: 'To-do',
-            browserUrl: 'coc://todo', browserChatId: 'chat-a',
-        });
-        expect(releaseBrowserChatOwners(todo)).toBe(todo);
-        expect(labels(todo, 'chat-b')).toEqual([]);
-    });
-
     it('duplicates and reopens with the source page\'s owner, global staying global', () => {
         applyRuntimeConfigPatch({ chatScopedBrowserTabsEnabled: true });
         const a = page(EMPTY_UNIFIED_PANEL, 'chat-a', 'A');

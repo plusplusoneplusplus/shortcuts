@@ -33,7 +33,6 @@ import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detai
 import { useCurrentChatSend } from '../../../src/react/features/repo-detail/unified-right-panel/currentChatSend';
 import { CommentSidebar } from '../../../src/react/tasks/comments/CommentSidebar';
 import { getBrowserControlScope } from '../../../src/react/shared/file-path/browser-control-scope';
-import { clearSentinelTodoExcursion, startSentinelTodoExcursion, getSentinelTodoExcursion } from '../../../src/react/features/repo-detail/unified-right-panel/sentinelTodoExcursion';
 
 // ── Module mocks (hoisted before imports) ──────────────────────────────────
 
@@ -587,7 +586,6 @@ beforeEach(() => {
 afterEach(() => {
     vi.restoreAllMocks();
     resetCloneRegistryForTests();
-    clearSentinelTodoExcursion();
     delete (globalThis as any).__useSendMessage_opts;
 });
 
@@ -3326,7 +3324,7 @@ describe('ChatDetail', () => {
             await waitFor(() => expect(screen.getByTestId('remove-pending-pm-owner')).toBeTruthy());
             expect((globalThis as any).__useSendMessage_opts.owningWorkspaceId).toBe(owner);
             // Sentinel is retired: a stored Sentinel chat has no To-do owner.
-            expect((globalThis as any).__useSendMessage_opts.sentinelTodoOwner).toBeNull();
+            expect((globalThis as any).__useSendMessage_opts.sentinelTodoOwner).toBeUndefined();
             fireEvent.click(screen.getByTestId('remove-pending-pm-owner'));
             await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true));
             const [url] = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')!;

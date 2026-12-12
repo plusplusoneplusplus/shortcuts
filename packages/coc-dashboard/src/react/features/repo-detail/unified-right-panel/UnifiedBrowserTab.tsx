@@ -93,7 +93,7 @@ export interface UnifiedBrowserTabProps {
  * entry whose back/forward the engine owns; `coc://` pages sit around it.
  */
 type CocEntry = {
-    kind: 'coc'; address: CocAddress; page: CocPage; nonce: number; request: { id: string; nonce: number } | null;
+    kind: 'coc'; address: CocAddress; page: CocPage; nonce: number;
     /** The page the tab opened at; its terminal requests come from the panel (`cocOpenRequest`). */
     initial?: true;
 };
@@ -108,14 +108,12 @@ function cocEntry(text: string, resolve: (address: CocAddress) => CocPage | stri
     if ('error' in address) return address.error;
     const page = resolve(address);
     if (typeof page === 'string') return page;
-    const nonce = ++cocNavigationSequence;
-    const request = address.kind === 'todo' && address.itemId ? { id: address.itemId, nonce } : null;
-    return { kind: 'coc', address, page, nonce, request };
+    return { kind: 'coc', address, page, nonce: ++cocNavigationSequence };
 }
 
 /**
  * A general web browser tab. The address field accepts an http(s) URL or a
- * bare domain, or a `coc://` page (Terminal, Settings, To-do, Canvas) that shows the
+ * bare domain, or a `coc://` page (Terminal, Settings, Canvas) that shows the
  * panel's own view in place of the page; anything else is rejected inline
  * and never searched. The web page stays loaded, hidden, while a `coc://` page
  * shows, and the tab's back/forward step between them.
@@ -336,17 +334,6 @@ export function UnifiedBrowserTab({
         if (entries[index + offset]) showEntry(entries, index + offset);
     };
     const canStep = (offset: -1 | 1) => Boolean(tabHistory.entries[tabHistory.index + offset]);
-    // An open `coc://` To-do follows its selection without a new history step.
-    const followTodoSelection = (itemId: string | null) => {
-        const { entries, index } = tabHistoryRef.current;
-        const entry = entries[index];
-        if (entry.kind !== 'coc' || entry.address.kind !== 'todo' || (entry.address.itemId ?? null) === itemId) return;
-        const address: CocAddress = { kind: 'todo', ...(itemId ? { itemId } : {}) };
-        const text = formatCocAddress(address);
-        setTabHistory({ entries: entries.map((candidate, at) => at === index ? { ...entry, address } : candidate), index });
-        sentUrl.current = text;
-        onNavigate(tabId, text);
-    };
     // An open Notes page follows its selection without a new history step.
     const followNotesSelection = (notePath: string | null) => {
         const { entries, index } = tabHistoryRef.current;
@@ -581,9 +568,7 @@ export function UnifiedBrowserTab({
                         page={cocPage.page}
                         active={active && visible}
                         terminalOpenRequest={cocPage.initial ? cocOpenRequest ?? 0 : cocPage.nonce}
-                        selectItemRequest={cocPage.request}
                         reloadNonce={cocReload}
-                        onTodoSelectionChange={followTodoSelection}
                         onTerminalSessionsChange={reportTerminalSessions}
                         onClose={onClose}
                         onDirtyChange={onDirtyChange}

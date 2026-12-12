@@ -22,14 +22,9 @@ describe('parseCocAddress', () => {
     it.each([
         ['coc://settings', { kind: 'settings' }],
         ['coc://terminal', { kind: 'terminal' }],
-        ['coc://todo', { kind: 'todo' }],
-        ['coc://todo/item-1', { kind: 'todo', itemId: 'item-1' }],
         ['COC://SETTINGS', { kind: 'settings' }],
-        ['Coc://Todo/Item-A', { kind: 'todo', itemId: 'Item-A' }],
         ['coc://terminal/', { kind: 'terminal' }],
-        ['coc://todo/item-1/', { kind: 'todo', itemId: 'item-1' }],
         ['  coc://settings  ', { kind: 'settings' }],
-        ['coc://todo/a%20b', { kind: 'todo', itemId: 'a b' }],
         ['coc://canvas/plan-1', { kind: 'canvas', canvasId: 'plan-1' }],
         ['COC://Canvas/Plan-1/', { kind: 'canvas', canvasId: 'Plan-1' }],
         ['coc://artifact/plan-1', { kind: 'artifact', artifactId: 'plan-1' }],
@@ -57,13 +52,13 @@ describe('parseCocAddress', () => {
         expect(parseCocAddress(text)).toEqual(expected);
     });
 
-    it.each(['coc://file/a.ts', 'coc://calendar'])('reports unknown host %j as not supported yet', text => {
+    it.each(['coc://file/a.ts', 'coc://calendar', 'coc://todo', 'coc://todo/item-1'])('reports unknown host %j as not supported yet', text => {
         expect(parseCocAddress(text)).toEqual({ error: COC_ADDRESS_UNSUPPORTED });
     });
 
     it.each([
-        'coc://settings?tab=ai', 'coc://todo#x', 'coc://todo/a?b', 'coc://', 'coc:///settings', 'coc://settings/extra',
-        'coc://todo/a/b', 'coc://todo//a', 'coc://todo/%E0%A4%A', 'https://settings', 'settings', 'coc:settings',
+        'coc://settings?tab=ai', 'coc://', 'coc:///settings', 'coc://settings/extra',
+        'coc://notes//a', 'https://settings', 'settings', 'coc:settings',
         'coc://canvas', 'coc://canvas/', 'coc://canvas/plan/extra', 'coc://canvas/bad id', 'coc://canvas/_no',
         'coc://artifact', 'coc://artifact/plan/extra', 'coc://artifact/bad id',
         'coc://notes/../secret', 'coc://notes//Plans', 'coc://notes/./here',
@@ -121,7 +116,7 @@ describe('parseCocAddress', () => {
 
     it('round-trips through formatCocAddress', () => {
         for (const text of [
-            'coc://settings', 'coc://terminal', 'coc://todo', 'coc://todo/item-1', 'coc://todo/a%20b', 'coc://canvas/plan-1', 'coc://artifact/plan-1',
+            'coc://settings', 'coc://terminal', 'coc://canvas/plan-1', 'coc://artifact/plan-1',
             'coc://notes', 'coc://notes/Plans/Release.md', 'coc://notes/My%20Note.md',
             'coc://git', 'coc://git/member/repo-2', 'coc://git/abc123', 'coc://git/abc123/src%2Findex.ts',
             'coc://git/branch-range', 'coc://git/branch-range/src%2Findex.ts', 'coc://git/working-changes',
@@ -139,14 +134,12 @@ describe('coc:// labels', () => {
     it('labels each page and web tabs at its address', () => {
         expect(cocAddressLabel({ kind: 'settings' })).toBe('Settings');
         expect(cocAddressLabel({ kind: 'terminal' })).toBe('Terminal');
-        expect(cocAddressLabel({ kind: 'todo', itemId: 'x' })).toBe('To-do');
         expect(cocAddressLabel({ kind: 'canvas', canvasId: 'plan-1' })).toBe('Canvas');
         expect(browserLabelForUrl('coc://canvas/plan-1')).toBe('Canvas');
         expect(cocAddressLabel({ kind: 'artifact', artifactId: 'plan-1' })).toBe('Artifact');
         expect(browserLabelForUrl('coc://artifact/plan-1')).toBe('Artifact');
         expect(cocAddressLabel({ kind: 'notes', notePath: 'Plans/Release.md' })).toBe('Notes');
         expect(browserLabelForUrl('coc://notes/Plans/Release.md')).toBe('Notes');
-        expect(browserLabelForUrl('coc://todo/item-1')).toBe('To-do');
         expect(cocAddressLabel({ kind: 'git' })).toBe('Git');
         expect(cocAddressLabel({ kind: 'ralph', sessionId: 's-1' })).toBe('Ralph');
         expect(browserLabelForUrl('coc://ralph/s-1')).toBe('Ralph');

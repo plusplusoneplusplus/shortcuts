@@ -55,7 +55,7 @@ export interface PersistedNotesView {
  * belongs to the workspace, not to the chat that linked it), the rest follow
  * the selected chat.
  *
- * Terminal, Settings, a Sentinel chat's To-do and Canvas are not kinds: they
+ * Terminal, Settings and Canvas are not kinds: they
  * are `coc://` pages shown in a `browser` tab (`unifiedPanelAddresses`). A
  * canvas page is `coc://canvas/<id>` and stays with the chat that linked it.
  *
@@ -339,13 +339,13 @@ function visibleBrowserTab(tab: UnifiedPanelTab, chatId: string | null): boolean
 /**
  * Drop every page's conversation owner, so all pages show in every chat again.
  * Used when `features.chatScopedBrowserTabs` turns off; retains the state
- * reference when no page has an owner. A Sentinel chat's `coc://todo` page
- * and `coc://canvas` and `coc://artifact` pages always stay with their chat.
+ * reference when no page has an owner. `coc://canvas` and `coc://artifact`
+ * pages always stay with their chat.
  */
 export function releaseBrowserChatOwners(state: UnifiedPanelState): UnifiedPanelState {
     const releasable = (tab: UnifiedPanelTab) => {
         const page = cocPageKindOf(tab.browserUrl);
-        return tab.browserChatId !== undefined && page !== 'todo' && page !== 'canvas' && page !== 'artifact';
+        return tab.browserChatId !== undefined && page !== 'canvas' && page !== 'artifact';
     };
     if (!state.workspaceTabs.some(releasable)) return state;
     return {

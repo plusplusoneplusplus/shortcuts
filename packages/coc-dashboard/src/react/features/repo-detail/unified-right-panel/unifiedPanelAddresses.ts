@@ -1,7 +1,7 @@
 /**
  * unifiedPanelAddresses — the `coc://` pages a web tab can show.
  *
- * To-do, Automation, Settings, Terminal, Canvas, Artifact, Notes, Git and Ralph exist only as these pages; there is no
+ * Automation, Settings, Terminal, Canvas, Artifact, Notes, Git and Ralph exist only as these pages; there is no
  * dedicated tab kind for them. An address names a page only, never an owner:
  * the panel resolves the owner from the tab and the selected chat, so text can
  * never route a repo group or remote clone to the wrong repo.
@@ -15,13 +15,11 @@
 
 import { decodePath, encodePath } from '../../../layout/routePath';
 import { parseCanvasLink } from '../../../shared/canvasLink';
-import type { SentinelTodoOwner } from './sentinelTodoPanelModel';
 import type { PersistedGitView } from '../../git/repoGitTab/types';
 
 export type CocAddress =
     | { kind: 'settings' }
     | { kind: 'terminal' }
-    | { kind: 'todo'; itemId?: string }
     | { kind: 'automation' }
     | { kind: 'canvas'; canvasId: string }
     | { kind: 'artifact'; artifactId: string }
@@ -124,13 +122,6 @@ export function parseCocAddress(text: string): CocAddress | { error: string } {
     if (host === 'settings' || host === 'terminal' || host === 'automation') {
         return parts.length === 1 ? { kind: host } : { error: COC_ADDRESS_INVALID };
     }
-    if (host === 'todo') {
-        if (parts.length === 1) return { kind: 'todo' };
-        if (parts.length > 2) return { error: COC_ADDRESS_INVALID };
-        let itemId: string;
-        try { itemId = decodeURIComponent(parts[1]); } catch { return { error: COC_ADDRESS_INVALID }; }
-        return { kind: 'todo', itemId };
-    }
     if (host === 'canvas' || host === 'artifact') {
         if (parts.length !== 2) return { error: COC_ADDRESS_INVALID };
         let id: string;
@@ -190,7 +181,6 @@ export function cocPageKindOf(url: string | undefined): CocAddress['kind'] | nul
 
 /** The canonical text of an address. */
 export function formatCocAddress(address: CocAddress): string {
-    if (address.kind === 'todo' && address.itemId) return `coc://todo/${encodeURIComponent(address.itemId)}`;
     if (address.kind === 'canvas') return `coc://canvas/${encodeURIComponent(address.canvasId)}`;
     if (address.kind === 'artifact') return `coc://artifact/${encodeURIComponent(address.artifactId)}`;
     if (address.kind === 'notes' && address.notePath) return `coc://notes/${encodePath(address.notePath)}`;
@@ -229,8 +219,7 @@ export function cocAddressLabel(address: CocAddress): string {
     if (address.kind === 'notes') return 'Notes';
     if (address.kind === 'git') return 'Git';
     if (address.kind === 'ralph') return 'Ralph';
-    if (address.kind === 'automation') return 'Automation';
-    return 'To-do';
+    return 'Automation';
 }
 
 /**
@@ -241,7 +230,6 @@ export function cocAddressLabel(address: CocAddress): string {
 export type CocPage =
     | { kind: 'settings'; ownerKey: string }
     | { kind: 'terminal'; ownerWorkspaceId: string; ownerRoutingRef?: string | null }
-    | { kind: 'todo'; owner: SentinelTodoOwner; scopeWorkspaceId: string; chatId: string }
     | { kind: 'automation'; chatId: string }
     | {
         /** A Canvas or Artifact page: both edit one record through the canvas API. */

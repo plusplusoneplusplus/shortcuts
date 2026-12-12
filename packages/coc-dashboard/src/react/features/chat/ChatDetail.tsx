@@ -63,10 +63,7 @@ import { usePublishBrowserAnnotationSend } from '../../shared/file-path/browser-
 import { usePublishCurrentChatSend } from '../repo-detail/unified-right-panel/currentChatSend';
 import { whisperDiffTabInput } from '../repo-detail/unified-right-panel/unifiedDiffSources';
 import { publishUnifiedChatChanges, withdrawUnifiedChatChanges } from '../repo-detail/unified-right-panel/unifiedChatChanges';
-import { publishSentinelTodoChat, withdrawSentinelTodoChat } from '../repo-detail/unified-right-panel/sentinelTodoChats';
 import { publishChatAutomationChat, withdrawChatAutomationChat } from '../repo-detail/unified-right-panel/chatAutomationChats';
-import { useSentinelResponseLinks } from './hooks/useSentinelResponseLinks';
-import { SentinelTodoOriginBar } from '../repo-detail/unified-right-panel/SentinelTodoOriginBar';
 import { buildChatChangesContext } from './conversation/tool-calls/chatChangesModel';
 import { resolveChatFileLink, OPEN_PANEL_DIRECTORY_EVENT } from '../repo-detail/unified-right-panel/resolveChatFileLink';
 import { useWorkspacesWithRemote } from '../../repos/workspacesWithRemote';
@@ -812,38 +809,18 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         };
     }, [chatChangesScopeId, taskId]);
 
-    // A hosted Sentinel publishes its to-do ledger owner — the chat's parent
-    // workspace and process — so the panel can offer and auto-open its To-do
-    // tab. The panel applies the feature flag; withdrawal follows the host.
-    const sentinelTodoOwnerWorkspaceId = effectiveConversationMode === 'sentinel' && processId
-        ? parseRemoteCloneKey(owningWorkspaceId ?? '')?.workspaceId
-            ?? owningWorkspaceId ?? workspaceId ?? unifiedPanelHost?.workspaceId ?? null
-        : null;
-    const sentinelTodoOwner = useMemo(() => sentinelTodoOwnerWorkspaceId && processId ? {
-        ownerWorkspaceId: sentinelTodoOwnerWorkspaceId,
-        ownerRoutingRef: scopedOwner
-            ? (parseRemoteCloneKey(scopedOwner.selectionId) ? scopedOwner.selectionId : null)
-            : resolveCloneRoute(historyOwner).kind === 'local' ? null : historyOwner,
-        processId,
-    } : null, [sentinelTodoOwnerWorkspaceId, processId, historyOwner, scopedOwner]);
     // Every hosted chat publishes its process so the panel can show its
-    // Automation tab (crons, CI auto-fix, Sentinel rules).
+    // Automation tab (crons, CI auto-fix).
     const automationOwnerWorkspaceId = processId
         ? parseRemoteCloneKey(owningWorkspaceId ?? '')?.workspaceId
             ?? owningWorkspaceId ?? workspaceId ?? unifiedPanelHost?.workspaceId ?? null
         : null;
-    const automationSentinel = effectiveConversationMode === 'sentinel';
     useEffect(() => {
         if (chatChangesScopeId === null || automationOwnerWorkspaceId === null || !processId) return;
-        publishChatAutomationChat(chatChangesScopeId, taskId, { ownerWorkspaceId: automationOwnerWorkspaceId, processId, sentinel: automationSentinel });
+        publishChatAutomationChat(chatChangesScopeId, taskId, { ownerWorkspaceId: automationOwnerWorkspaceId, processId });
         return () => withdrawChatAutomationChat(chatChangesScopeId, taskId);
-    }, [chatChangesScopeId, taskId, automationOwnerWorkspaceId, processId, automationSentinel]);
+    }, [chatChangesScopeId, taskId, automationOwnerWorkspaceId, processId]);
     const chatTitle: string | undefined = (task?.customTitle as string | undefined) || title || task?.title || task?.displayName;
-    useEffect(() => {
-        if (chatChangesScopeId === null || sentinelTodoOwnerWorkspaceId === null || !processId) return;
-        publishSentinelTodoChat(chatChangesScopeId, taskId, { ownerWorkspaceId: sentinelTodoOwnerWorkspaceId, processId, title: chatTitle });
-        return () => withdrawSentinelTodoChat(chatChangesScopeId, taskId);
-    }, [chatChangesScopeId, taskId, sentinelTodoOwnerWorkspaceId, processId, chatTitle]);
 
     // Hosted file links use the workspace panel. Async group/folder resolution
     // belongs to the initiating chat; a later selection must not claim it.
@@ -1583,7 +1560,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         owningWorkspaceId,
         draftKey: conversationStateKey,
         conversationRetrievalAvailable: canRetrieveConversations,
-        sentinelTodoOwner,
         // After a successful Ralph promotion the follow-up area's `allowedModes`
         // recomputes (the chat now has a ralph context) and the Ralph pill
         // disappears; reset the selector to a value that still exists so we
@@ -2375,14 +2351,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // error toast for anything it still rejects.
     const rewindUnsupportedProvider = conversationProvider === 'codex';
     const rewindAction = planChatBusy || rewindUnsupportedProvider ? undefined : rewind.requestRewind;
-    const followSentinelResponseLink = useSentinelResponseLinks(
-        !loading && historyOwnerAvailable && effectiveConversationMode === 'sentinel' && sentinelTodoOwner && chatChangesScopeId !== null
-            && !task?.archived && !metadataProcess?.archived
-            ? { owner: sentinelTodoOwner, scopeWorkspaceId: chatChangesScopeId, chatId: taskId,
-                title: chatTitle ?? null } : null,
-        message => addToast(message, 'error'),
-        JSON.stringify([historyOwner, historyBaseUrl]),
-    );
     const showImplementationBanners = !hidePlanBanners && effectiveConversationMode !== 'sentinel';
     const workflowOwnsProvider = !!getRalphContext(task)
         || loadedConversationMode === 'ralph'
@@ -2683,10 +2651,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const showMiniMap = !loading && effectiveConversationMode !== 'sentinel' && variant !== 'floating' && !isMobile;
 
     return (
-        <div onClickCapture={followSentinelResponseLink} className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
-            {chatChangesScopeId !== null && (
-                <SentinelTodoOriginBar scopeWorkspaceId={chatChangesScopeId} chatId={taskId} title={chatTitle ?? null} />
-            )}
+        <div className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
             {!hideHeader && (
                 <ChatHeader
                     task={task}
@@ -3001,7 +2966,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     browserModeActive={metadataProcess?.metadata?.browserMode === true}
                     onBrowserModeChange={handleBrowserModeChange}
                     getAttachedContext={attachedContext.getItems}
-                    sentinelTodoOwner={sentinelTodoOwner}
                     attachmentDestinationId={sourceSelectionId}
                     workspaceRoot={workspaceRootPath || undefined}
                     richTextRef={richTextRef}

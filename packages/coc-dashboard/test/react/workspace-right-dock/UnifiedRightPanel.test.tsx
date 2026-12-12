@@ -82,11 +82,6 @@ vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     lookupCloneBaseUrl: () => null,
     subscribeCloneBaseUrl: () => () => {},
 }));
-const todoEventOwners = vi.hoisted(() => vi.fn());
-vi.mock('../../../src/react/features/repo-detail/unified-right-panel/sentinelTodoChats', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    useSentinelTodoEvents: todoEventOwners,
-}));
 
 // `PreviewPane` opens a language document for every live repo file; this suite
 // is about panel behaviour, not language support.
@@ -125,7 +120,6 @@ import {
     workspaceDockOpenStorageKey,
 } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 
-import { publishSentinelTodoChat, clearSentinelTodoChats } from '../../../src/react/features/repo-detail/unified-right-panel/sentinelTodoChats';
 
 const WS = 'ws-1';
 /** The web tab showing `coc://terminal` for `owner`; its id is minted when it opens. */
@@ -224,21 +218,6 @@ describe('UnifiedRightPanel', () => {
             expect(selected.workspaceTabs).toEqual(tabs);
         },
     );
-
-    it.each([null, 'remote:server-a:group-g'])('keeps a member Sentinel owner on the group server (%s)', routingRef => {
-        publishSentinelTodoChat('group-g', 'chat-s', { ownerWorkspaceId: WS, processId: 'chat-s', title: 'Sentinel' });
-        try {
-            renderPanel({ workspaceId: 'group-g', chatId: 'chat-s', routingRef });
-            expect(todoEventOwners).toHaveBeenLastCalledWith({
-                ownerWorkspaceId: WS, processId: 'chat-s',
-                ownerRoutingRef: routingRef === null ? null : 'remote:server-a:ws-1',
-            }, expect.any(Function));
-        } finally {
-            cleanup();
-            clearSentinelTodoChats();
-            todoEventOwners.mockClear();
-        }
-    });
 
     it('claims directory clicks for its selected chat and opens Explorer without a file tab', () => {
         const dock = dockStub({ setTarget: vi.fn(() => true) });

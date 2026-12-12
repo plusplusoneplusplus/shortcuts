@@ -2,17 +2,16 @@
  * chatAutomationModel — the pure rules behind a chat's Automation tab.
  *
  * A chat's automation is everything that can run in it without a new message
- * from the user: its crons, the CI auto-fix monitors armed on its pull
- * requests, and (in a Sentinel chat) the To-do rules that wake it. Each source
+ * from the user: its crons, its usage-limit auto-retry and the CI auto-fix
+ * monitors armed on its pull requests. Each source
  * has its own API; this module folds them into one list of rows, grouped by
  * kind, so the tab, its label and any later trigger kinds share one shape.
  *
  * The tab itself is layered into every chat's view and never stored (see
- * `withChatAutomationTab`), the same way a To-do excursion pins its tab.
+ * `withChatAutomationTab`).
  */
 
 import type { CronEntry, Trigger, UsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
-import { isDeliveredSentinelOverture } from '@plusplusoneplusplus/coc-client';
 import { browserOpenInput } from './unifiedBrowserTabs';
 import { openTab, unifiedTabId, type OpenUnifiedTabInput, type UnifiedPanelState } from './unifiedPanelTabsModel';
 
@@ -24,20 +23,17 @@ export interface ChatAutomationOwner {
     ownerRoutingRef?: string | null;
     /** The chat's process id: what crons and triggers are keyed to. */
     processId: string;
-    /** Whether the chat is a Sentinel, whose To-do rules also wake it. */
-    sentinel: boolean;
 }
 
-export type ChatAutomationGroup = 'schedules' | 'pr-watches' | 'sentinel-rules' | 'finished';
+export type ChatAutomationGroup = 'schedules' | 'pr-watches' | 'finished';
 
 export const CHAT_AUTOMATION_GROUP_LABELS: Readonly<Record<ChatAutomationGroup, string>> = {
     schedules: 'Schedules',
     'pr-watches': 'PR watches',
-    'sentinel-rules': 'Sentinel rules',
     finished: 'Finished',
 };
 
-const GROUP_ORDER: readonly ChatAutomationGroup[] = ['schedules', 'pr-watches', 'sentinel-rules', 'finished'];
+const GROUP_ORDER: readonly ChatAutomationGroup[] = ['schedules', 'pr-watches', 'finished'];
 
 export type ChatAutomationStatus = 'active' | 'paused' | 'finished';
 
@@ -65,12 +61,6 @@ function triggerStatus(trigger: Trigger): ChatAutomationStatus {
     return trigger.status === 'paused' ? 'paused' : 'active';
 }
 
-/** Whether a Sentinel-bound rule belongs in the list (delegated PR repairs and delivered wakes do not). */
-function isListedSentinelRule(trigger: Trigger): boolean {
-    return trigger.binding?.kind === 'sentinel-todo' && !trigger.binding.delegatedPr && !isDeliveredSentinelOverture(trigger)
-        && (trigger.event.monitor === 'pr-merged' || trigger.event.type === 'date-time');
-}
-
 const STATUS_RANK: Readonly<Record<ChatAutomationStatus, number>> = { active: 0, paused: 1, finished: 2 };
 
 function createdAtOf(item: ChatAutomationItem): string {
@@ -88,7 +78,6 @@ export function buildChatAutomation(input: {
     owner: Pick<ChatAutomationOwner, 'ownerWorkspaceId' | 'processId'>;
     crons: readonly CronEntry[];
     triggers: readonly Trigger[];
-    sentinelRules: readonly Trigger[];
     /** The chat's pending usage-limit auto-retry, from its metadata. */
     usageLimitRetry?: UsageLimitRetryState | null;
 }): { group: ChatAutomationGroup; items: ChatAutomationItem[] }[] {
@@ -104,7 +93,7 @@ export function buildChatAutomation(input: {
         items.push({ source: 'usage-limit-retry', id: `usage-limit-retry:${retry.wakeupId}`, group: 'schedules', status: 'active', retry });
     }
     const seen = new Set<string>();
-    for (const trigger of [...input.triggers, ...input.sentinelRules]) {
+    for (const trigger of input.triggers) {
         if (trigger.processId !== owner.processId || trigger.workspaceId !== owner.ownerWorkspaceId || seen.has(trigger.id)) continue;
         const item = triggerAutomationItem(trigger);
         if (!item) continue;
@@ -115,20 +104,18 @@ export function buildChatAutomation(input: {
 }
 
 /**
- * A trigger's row, or null when it is not listed: CI auto-fix monitors (not
- * bound to a chat's To-do) and Sentinel rules. Anything that can no longer run
+ * A trigger's row, or null when it is not listed: only CI auto-fix monitors
+ * that are not bound to anything else are. Anything that can no longer run
  * moves to Finished.
  */
 export function triggerAutomationItem(trigger: Trigger): ChatAutomationItem | null {
-    const group: ChatAutomationGroup | null = trigger.binding
-        ? (isListedSentinelRule(trigger) ? 'sentinel-rules' : null)
-        : (trigger.event.monitor === 'ci-failure' ? 'pr-watches' : null);
-    if (group === null) return null;
+    if (trigger.binding || trigger.event.monitor !== 'ci-failure') return null;
+    const group: ChatAutomationGroup = 'pr-watches';
     const status = triggerStatus(trigger);
     return { source: 'trigger', id: `trigger:${trigger.id}`, group: status === 'finished' ? 'finished' : group, status, trigger };
 }
 
-/** A repo's system watchers: every chat's CI auto-fix monitors and Sentinel rules, grouped. */
+/** A repo's system watchers: every chat's CI auto-fix monitors, grouped. */
 export function buildWorkspaceWatchers(triggers: readonly Trigger[]): { group: ChatAutomationGroup; items: ChatAutomationItem[] }[] {
     const seen = new Set<string>();
     const items: ChatAutomationItem[] = [];

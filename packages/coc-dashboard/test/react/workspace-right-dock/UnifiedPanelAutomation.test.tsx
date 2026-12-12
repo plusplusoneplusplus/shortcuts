@@ -40,14 +40,13 @@ import { EMPTY_UNIFIED_PANEL, openTab } from '../../../src/react/features/repo-d
 import { clearUnifiedTreeState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTree';
 import { chatAutomationTabId } from '../../../src/react/features/repo-detail/unified-right-panel/chatAutomationModel';
 import { clearChatAutomationChats, publishChatAutomationChat } from '../../../src/react/features/repo-detail/unified-right-panel/chatAutomationChats';
-import { clearSentinelTodoChats, publishSentinelTodoChat } from '../../../src/react/features/repo-detail/unified-right-panel/sentinelTodoChats';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
 import { workspaceDockOpenStorageKey } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 
 const WS = 'ws-auto';
 const CHAT = 'chat-1';
-const OWNER = { ownerWorkspaceId: WS, processId: CHAT, sentinel: false };
+const OWNER = { ownerWorkspaceId: WS, processId: CHAT };
 const AUTOMATION_ID = chatAutomationTabId({ ...OWNER, ownerRoutingRef: null }, CHAT)!;
 
 function cron(overrides: Partial<CronEntry> = {}): CronEntry {
@@ -77,12 +76,10 @@ beforeEach(() => {
     clearUnifiedPanelState();
     clearUnifiedTreeState();
     clearChatAutomationChats();
-    clearSentinelTodoChats();
     events.clear();
     applyRuntimeConfigPatch({ cronEnabled: true, sessionContextAttachmentsEnabled: false });
     client.crons.list.mockReset().mockResolvedValue([cron(), cron({ id: 'other', processId: 'another-chat' })]);
     client.triggers.list.mockReset().mockResolvedValue([ciWatch()]);
-    client.triggers.listSentinelTodo.mockReset().mockResolvedValue([]);
     client.processes.get.mockReset().mockResolvedValue({ process: { id: CHAT, metadata: { type: 'chat' } } });
     client.processes.retryUsageLimitNow.mockReset().mockResolvedValue({ ok: true });
     client.processes.cancelUsageLimitRetry.mockReset().mockResolvedValue({ ok: true });
@@ -91,7 +88,7 @@ beforeEach(() => {
     }
     publishChatAutomationChat(WS, CHAT, OWNER);
 });
-afterEach(() => { cleanup(); clearUnifiedPanelState(); clearUnifiedTreeState(); clearChatAutomationChats(); clearSentinelTodoChats(); });
+afterEach(() => { cleanup(); clearUnifiedPanelState(); clearUnifiedTreeState(); clearChatAutomationChats(); });
 
 describe('Automation tab', () => {
     it('is in every published chat, counts what can still run, and cannot be closed', async () => {
@@ -183,20 +180,4 @@ describe('Automation tab', () => {
         expect(await screen.findByTestId('automation-empty')).toHaveTextContent('No automation in this chat yet');
     });
 
-    it('reads Sentinel rules for a Sentinel chat', async () => {
-        clearChatAutomationChats();
-        publishChatAutomationChat(WS, CHAT, { ...OWNER, sentinel: true });
-        publishSentinelTodoChat(WS, CHAT, { ownerWorkspaceId: WS, processId: CHAT });
-        client.triggers.listSentinelTodo.mockResolvedValue([ciWatch({
-            id: 'r1', event: { type: 'date-time', firesAt: '2099-01-01T00:00:00Z', timeZone: 'UTC' },
-            binding: { kind: 'sentinel-todo', itemId: 'i1', armedBy: 'user', armedAt: '2026-12-10T00:00:00Z' },
-        } as Partial<Trigger>)]);
-        const user = userEvent.setup();
-        render(panel());
-        await waitFor(() => expect(tab()).toHaveTextContent('Automation · 3'));
-        expect(client.triggers.listSentinelTodo).toHaveBeenCalledWith(WS, CHAT);
-        await user.click(tab());
-        expect(await screen.findByTestId('automation-group-sentinel-rules')).toHaveTextContent('Wake at');
-        expect(screen.getByTestId('automation-open-trigger:r1')).toBeInTheDocument();
-    });
 });

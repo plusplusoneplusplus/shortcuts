@@ -1,8 +1,8 @@
 /**
  * SystemWatchersSection — the repo Automations list's read-only footer: every
- * chat's CI auto-fix monitors and Sentinel rules for this workspace, with
+ * chat's CI auto-fix monitors for this workspace, with
  * Pause/Resume, Delete and a link to the chat each one wakes. Editing stays in
- * the chat (Automation tab or Sentinel To-do).
+ * the chat's Automation tab.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Trigger } from '@plusplusoneplusplus/coc-client';
@@ -23,7 +23,7 @@ const POLL_MS = 30_000;
 export function isWatcherEvent(message: unknown, workspaceId: string): boolean {
     const event = message as { type?: unknown; workspaceId?: unknown } | null;
     if (typeof event?.type !== 'string') return false;
-    if (!event.type.startsWith('trigger') && event.type !== 'sentinel-todos-changed') return false;
+    if (!event.type.startsWith('trigger')) return false;
     return typeof event.workspaceId !== 'string' || event.workspaceId === workspaceId;
 }
 
@@ -41,7 +41,7 @@ export function SystemWatchersSection({ workspaceId }: { workspaceId: string }) 
     const load = useCallback(async () => {
         const seq = ++sequence.current;
         try {
-            const next = await client.triggers.list(workspaceId, { includeSentinel: true });
+            const next = await client.triggers.list(workspaceId);
             if (seq !== sequence.current) return;
             setTriggers(next);
             setError(null);

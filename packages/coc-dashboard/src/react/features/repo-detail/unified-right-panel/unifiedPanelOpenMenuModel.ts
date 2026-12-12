@@ -33,7 +33,7 @@ import { canvasPageInput, hasExplicitUrlScheme, normalizeBrowserUrl } from './un
 import { formatCocAddress, isCocAddressText, parseCocAddress, type CocAddress } from './unifiedPanelAddresses';
 
 /** The non-search entries the menu offers. */
-export type OpenMenuActionId = 'terminal' | 'git' | 'work-items' | 'pull-requests' | 'coc-work-items' | 'coc-pull-requests' | 'explorer' | 'notes' | 'settings' | 'browser' | 'canvas' | 'extensions' | 'changes' | 'todo';
+export type OpenMenuActionId = 'terminal' | 'git' | 'work-items' | 'pull-requests' | 'coc-work-items' | 'coc-pull-requests' | 'explorer' | 'notes' | 'settings' | 'browser' | 'canvas' | 'extensions' | 'changes';
 
 export type WorkResourceKind = 'work-items' | 'pull-requests';
 
@@ -128,12 +128,6 @@ export interface OpenMenuActionsInput {
      */
     chatHasChanges?: boolean;
     /**
-     * The selected chat is a hosted Sentinel. Gates the
-     * To-do entry, which opens (or reopens) that chat's ledger tab; omitted
-     * rather than disabled for every other chat.
-     */
-    todoAvailable?: boolean;
-    /**
      * This panel can host the target's Git page: a concrete repo (opened on
      * its branch changes) or a group's own root (opened on its remembered
      * member). Gates the Git entry, which is omitted rather than disabled.
@@ -210,9 +204,6 @@ export function openMenuActions(input: OpenMenuActionsInput): OpenMenuAction[] {
     // files — with no chat selected there is nothing to show either.
     if (input.chatId !== null && input.chatHasChanges === true) {
         actions.push({ id: 'changes', label: 'Changes' });
-    }
-    if (input.chatId !== null && input.todoAvailable === true) {
-        actions.push({ id: 'todo', label: 'To-do' });
     }
     actions.push({ id: 'coc-work-items', label: 'CoC Work Items', ...repoGate });
     actions.push({ id: 'coc-pull-requests', label: 'CoC Pull Requests', ...repoGate });

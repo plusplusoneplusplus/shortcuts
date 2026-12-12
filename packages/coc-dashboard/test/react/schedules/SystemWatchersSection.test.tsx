@@ -35,32 +35,25 @@ const wake = { type: 'date-time' as const, firesAt: '2099-01-01T00:00:00Z', time
 describe('SystemWatchersSection', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        triggersApi.list.mockResolvedValue([trigger('ci'), trigger('rule', { processId: 'p2', binding, event: wake })]);
+        triggersApi.list.mockResolvedValue([trigger('ci'), trigger('ci2', { processId: 'p2' }), trigger('rule', { processId: 'p2', binding, event: wake })]);
         triggersApi.pause.mockResolvedValue({});
         triggersApi.removeSentinelTodo.mockResolvedValue({});
     });
 
-    it('lists CI auto-fix and Sentinel rules from every chat, with chat links', async () => {
+    it('lists CI auto-fix from every chat, with chat links, and no bound rules', async () => {
         render(<SystemWatchersSection workspaceId="ws" />);
         expect(await screen.findByTestId('automation-item-trigger:ci')).toBeTruthy();
-        expect(triggersApi.list).toHaveBeenCalledWith('ws', { includeSentinel: true });
+        expect(triggersApi.list).toHaveBeenCalledWith('ws');
         expect(screen.getByTestId('system-watchers-group-pr-watches').textContent).toContain('Auto-fix CI on PR #7');
-        expect(screen.getByTestId('system-watchers-group-sentinel-rules')).toBeTruthy();
+        expect(screen.queryByTestId('automation-item-trigger:rule')).toBeNull();
         expect(screen.getByTestId('system-watchers-count').textContent).toBe('2');
-        expect(screen.getByTestId('automation-chat-trigger:rule').getAttribute('href')).toBe('#repos/ws/chats/p2');
+        expect(screen.getByTestId('automation-chat-trigger:ci2').getAttribute('href')).toBe('#repos/ws/chats/p2');
     });
 
     it('pauses a CI monitor through the workspace route', async () => {
         render(<SystemWatchersSection workspaceId="ws" />);
         fireEvent.click(await screen.findByTestId('automation-pause-trigger:ci'));
         await waitFor(() => expect(triggersApi.pause).toHaveBeenCalledWith('ws', 'ci'));
-    });
-
-    it('deletes a Sentinel rule through its chat with its revision', async () => {
-        render(<SystemWatchersSection workspaceId="ws" />);
-        fireEvent.click(await screen.findByTestId('automation-delete-trigger:rule'));
-        fireEvent.click(screen.getByTestId('automation-confirm-delete-trigger:rule'));
-        await waitFor(() => expect(triggersApi.removeSentinelTodo).toHaveBeenCalledWith('ws', 'p2', 'rule', 3));
     });
 
     it('says when nothing is running and shows read errors', async () => {
@@ -82,9 +75,9 @@ describe('SystemWatchersSection', () => {
 });
 
 describe('isWatcherEvent', () => {
-    it('accepts trigger and Sentinel events for this workspace only', () => {
+    it('accepts trigger events for this workspace only', () => {
         expect(isWatcherEvent({ type: 'trigger-updated', workspaceId: 'ws' }, 'ws')).toBe(true);
-        expect(isWatcherEvent({ type: 'sentinel-todos-changed' }, 'ws')).toBe(true);
+        expect(isWatcherEvent({ type: 'sentinel-todos-changed' }, 'ws')).toBe(false);
         expect(isWatcherEvent({ type: 'trigger-updated', workspaceId: 'other' }, 'ws')).toBe(false);
         expect(isWatcherEvent({ type: 'cron-updated', workspaceId: 'ws' }, 'ws')).toBe(false);
         expect(watcherChatHref('a b', 'p/1')).toBe('#repos/a%20b/chats/p%2F1');

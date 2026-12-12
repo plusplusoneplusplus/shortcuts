@@ -1,5 +1,5 @@
 /**
- * useChatAutomation — a chat's crons, CI auto-fix monitors and Sentinel rules,
+ * useChatAutomation — a chat's crons, usage-limit retry and CI auto-fix monitors,
  * read from the chat's owning server and kept live from its socket.
  *
  * The panel calls this for the selected chat so the Automation tab label can
@@ -46,8 +46,7 @@ function errorMessage(error: unknown, fallback: string): string {
 export function isChatAutomationEvent(message: unknown, owner: Pick<ChatAutomationOwner, 'ownerWorkspaceId' | 'processId'>): boolean {
     const event = message as { type?: unknown; workspaceId?: unknown; processId?: unknown; cron?: { processId?: unknown }; trigger?: { processId?: unknown } } | null;
     if (typeof event?.type !== 'string') return false;
-    if (!event.type.startsWith('cron') && !event.type.startsWith('trigger') && !event.type.startsWith('wakeup')
-        && event.type !== 'sentinel-todos-changed') return false;
+    if (!event.type.startsWith('cron') && !event.type.startsWith('trigger') && !event.type.startsWith('wakeup')) return false;
     if (typeof event.workspaceId === 'string' && event.workspaceId !== owner.ownerWorkspaceId) return false;
     const processId = event.processId ?? event.cron?.processId ?? event.trigger?.processId;
     return typeof processId !== 'string' || processId === owner.processId;
@@ -64,11 +63,9 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
         [owner, unavailable, ref]);
     const ownerWorkspaceId = owner?.ownerWorkspaceId ?? null;
     const processId = owner?.processId ?? null;
-    const sentinel = owner?.sentinel === true;
 
     const [crons, setCrons] = useState<CronEntry[]>([]);
     const [triggers, setTriggers] = useState<Trigger[]>([]);
-    const [sentinelRules, setSentinelRules] = useState<Trigger[]>([]);
     const [usageLimitRetry, setUsageLimitRetry] = useState<UsageLimitRetryState | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -80,11 +77,9 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
         const failures: string[] = [];
         const read = <T,>(promise: Promise<T>, fallback: T, label: string): Promise<T> =>
             promise.catch(failure => { failures.push(errorMessage(failure, `Could not read ${label}.`)); return fallback; });
-        const [nextCrons, nextTriggers, nextRules, nextProcess] = await Promise.all([
+        const [nextCrons, nextTriggers, nextProcess] = await Promise.all([
             isCronEnabled() ? read(client.crons.list(ownerWorkspaceId), null as CronEntry[] | null, 'schedules') : Promise.resolve([] as CronEntry[]),
             read(client.triggers.list(ownerWorkspaceId), null as Trigger[] | null, 'PR watches'),
-            sentinel ? read(client.triggers.listSentinelTodo(ownerWorkspaceId, processId), null as Trigger[] | null, 'Sentinel rules')
-                : Promise.resolve([] as Trigger[]),
             // A usage-limit auto-retry lives on the chat's metadata (and needs wakeups).
             isCronEnabled()
                 ? Promise.resolve().then(() => client.processes.get(processId, { workspace: ownerWorkspaceId, exclude: 'conversation' })).catch(() => null)
@@ -94,17 +89,15 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
         // A failed source keeps its last good rows rather than looking empty.
         if (nextCrons) setCrons(nextCrons);
         if (nextTriggers) setTriggers(nextTriggers);
-        if (nextRules) setSentinelRules(nextRules);
         if (nextProcess) setUsageLimitRetry(readUsageLimitRetryState(nextProcess.process?.metadata as Record<string, unknown> | undefined) ?? null);
         setError(failures.length > 0 ? failures[0] : null);
         setLoading(false);
-    }, [client, ownerWorkspaceId, processId, sentinel]);
+    }, [client, ownerWorkspaceId, processId]);
 
     useEffect(() => {
         sequence.current++;
         setCrons([]);
         setTriggers([]);
-        setSentinelRules([]);
         setUsageLimitRetry(null);
         setError(null);
         if (client === null || ownerWorkspaceId === null || processId === null) {
@@ -122,8 +115,8 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
         return () => { sequence.current++; connection.close(); clearInterval(timer); };
     }, [client, load, ownerWorkspaceId, processId]);
 
-    const groups = useMemo(() => owner === null ? [] : buildChatAutomation({ owner, crons, triggers, sentinelRules, usageLimitRetry }),
-        [owner, crons, triggers, sentinelRules, usageLimitRetry]);
+    const groups = useMemo(() => owner === null ? [] : buildChatAutomation({ owner, crons, triggers, usageLimitRetry }),
+        [owner, crons, triggers, usageLimitRetry]);
     const summary = useMemo(() => groups.length === 0 ? EMPTY_SUMMARY : summarizeChatAutomation(groups), [groups]);
 
     const act = useCallback(async (item: ChatAutomationItem, action: 'pause' | 'resume' | 'remove') => {
@@ -172,13 +165,6 @@ export async function runAutomationAction(
         return;
     }
     const trigger = item.trigger;
-    if (trigger.binding) {
-        const owner = trigger.processId;
-        if (action === 'pause') await client.triggers.pauseSentinelTodo(workspaceId, owner, trigger.id, trigger.revision);
-        else if (action === 'resume') await client.triggers.resumeSentinelTodo(workspaceId, owner, trigger.id, trigger.revision);
-        else await client.triggers.removeSentinelTodo(workspaceId, owner, trigger.id, trigger.revision);
-        return;
-    }
     if (action === 'pause') await client.triggers.pause(workspaceId, trigger.id);
     else if (action === 'resume') await client.triggers.resume(workspaceId, trigger.id);
     else await client.triggers.delete(workspaceId, trigger.id);
@@ -191,8 +177,6 @@ export async function runAutomationAction(
 export interface ChatAutomationView {
     chatId: string | null;
     automation: ChatAutomationState;
-    /** Opens a Sentinel rule's To-do item; absent outside a Sentinel chat. */
-    openTodoItem?: (itemId: string) => void;
 }
 
 export const ChatAutomationContext = createContext<ChatAutomationView | null>(null);

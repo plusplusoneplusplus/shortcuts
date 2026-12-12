@@ -1,7 +1,7 @@
 /**
  * UnifiedAutomationTab — the `coc://automation` page: everything that can run
- * in this chat on its own (crons, CI auto-fix monitors, Sentinel rules), with
- * Pause/Resume, Delete and Open. Data comes from the panel's
+ * in this chat on its own (crons, usage-limit retry, CI auto-fix monitors), with
+ * Pause/Resume and Delete. Data comes from the panel's
  * `useChatAutomation`, so the tab label and the page agree.
  */
 import React, { useState } from 'react';
@@ -104,27 +104,18 @@ function describe(item: ChatAutomationItem): { title: string; fullTitle?: string
     };
 }
 
-/** An overdue paused date-time wake fires at once; that confirmation lives in To-do. */
-function resumeNeedsTodo(item: ChatAutomationItem): boolean {
-    if (item.source === 'usage-limit-retry') return false;
-    return item.source === 'trigger' && item.trigger.event.type === 'date-time'
-        && Date.parse(item.trigger.event.firesAt) <= Date.now();
-}
-
 /** Row actions; the chat tab and the repo's system watchers both provide them. */
 export type AutomationRowActions = Pick<ChatAutomationState, 'pause' | 'resume' | 'remove'>;
 
-export function AutomationRow({ item, automation, onOpenTodoItem, chatHref }: {
+export function AutomationRow({ item, automation, chatHref }: {
     item: ChatAutomationItem;
     automation: AutomationRowActions;
-    onOpenTodoItem?: (itemId: string) => void;
     /** Link to the chat the row wakes, shown in repo-wide lists. */
     chatHref?: string;
 }) {
     const [busy, setBusy] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const { title, fullTitle, meta, href, note } = describe(item);
-    const todoItemId = item.source === 'trigger' ? item.trigger.binding?.itemId : undefined;
     const run = async (action: () => Promise<void>) => {
         setBusy(true);
         try { await action(); } finally { setBusy(false); setConfirmDelete(false); }
@@ -148,9 +139,6 @@ export function AutomationRow({ item, automation, onOpenTodoItem, chatHref }: {
                 {chatHref && (
                     <a className="text-[11px] px-1.5 text-[#0b5d9b] dark:text-[#6cb6ff] hover:underline" href={chatHref} data-testid={`automation-chat-${item.id}`}>Chat</a>
                 )}
-                {todoItemId && onOpenTodoItem && (
-                    <Button size="sm" variant="ghost" onClick={() => onOpenTodoItem(todoItemId)} data-testid={`automation-open-${item.id}`}>Open</Button>
-                )}
                 {item.source === 'usage-limit-retry' && (
                     <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => automation.resume(item))}
                         data-testid={`automation-retry-now-${item.id}`}>Retry now</Button>
@@ -160,8 +148,7 @@ export function AutomationRow({ item, automation, onOpenTodoItem, chatHref }: {
                         data-testid={`automation-pause-${item.id}`}>Pause</Button>
                 )}
                 {item.status === 'paused' && (
-                    <Button size="sm" variant="secondary" disabled={busy || resumeNeedsTodo(item)}
-                        title={resumeNeedsTodo(item) ? 'This wake is overdue; resume it from its To-do item' : undefined}
+                    <Button size="sm" variant="secondary" disabled={busy}
                         onClick={() => run(() => automation.resume(item))} data-testid={`automation-resume-${item.id}`}>Resume</Button>
                 )}
                 {confirmDelete ? (
@@ -179,10 +166,8 @@ export function AutomationRow({ item, automation, onOpenTodoItem, chatHref }: {
     );
 }
 
-export function UnifiedAutomationTab({ automation, onOpenTodoItem }: {
+export function UnifiedAutomationTab({ automation }: {
     automation: ChatAutomationState;
-    /** Opens a Sentinel rule's To-do item; absent outside a Sentinel chat. */
-    onOpenTodoItem?: (itemId: string) => void;
 }) {
     const [finishedOpen, setFinishedOpen] = useState(false);
     const { groups, loading, error, unavailable } = automation;
@@ -218,7 +203,7 @@ export function UnifiedAutomationTab({ automation, onOpenTodoItem }: {
                         </h3>
                         {!folded && (
                             <ul>
-                                {items.map(item => <AutomationRow key={item.id} item={item} automation={automation} onOpenTodoItem={onOpenTodoItem} />)}
+                                {items.map(item => <AutomationRow key={item.id} item={item} automation={automation} />)}
                             </ul>
                         )}
                     </section>
