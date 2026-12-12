@@ -50,6 +50,11 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         },
         required: ['suggestions'],
     },
+    react: {
+        type: 'object',
+        properties: { emoji: { type: 'string' } },
+        required: ['emoji'],
+    },
     search_conversations: {
         type: 'object',
         properties: {

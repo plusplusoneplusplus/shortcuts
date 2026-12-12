@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { getUserTurnReaction } from './conversation/reactions';
 import { Spinner } from '../../ui';
 import { ConversationTurnBubble } from './conversation/ConversationTurnBubble';
 import { projectSteeringSections } from './conversation/steeringSections';
@@ -626,6 +627,7 @@ export function ConversationArea({
                                                     onCopySidenote={onCopySidenote}
                                                     onFollowUpSidenote={onFollowUpSidenote}
                                                     onRetrySidenoteTurn={onRetrySidenoteTurn}
+                                                    reaction={getUserTurnReaction(sortedTurns, i)}
                                                 />
                                             </div>
                                         </div>
