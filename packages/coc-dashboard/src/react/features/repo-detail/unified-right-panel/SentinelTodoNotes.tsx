@@ -1,5 +1,5 @@
 import { useMemo, type KeyboardEvent, type MouseEvent } from 'react';
-import { renderAskUserMarkdownInline } from '../../chat/AskUserMarkdown';
+import { renderSafeMarkdownInline } from '../../../../shared/markdown/safeMarkdown';
 import { requestPanelBrowserTab } from '../../../shared/file-path/browser-bridge';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../../repos/cloneIdentity';
 import { decodeSegment, encodeSegment } from '../../../layout/routePath';
@@ -15,7 +15,7 @@ type FollowLink = (event: MouseEvent<HTMLAnchorElement>, linkKey: string, href?:
 export function sentinelTodoNotesHtml(notes: string, owner: SentinelTodoOwner, itemId: string): string {
     const remote = parseRemoteCloneKey(owner.ownerRoutingRef);
     let index = 0;
-    return renderAskUserMarkdownInline(notes).replace(/<a href="([^"]*)"/g, (_match, href: string) => {
+    return renderSafeMarkdownInline(notes).replace(/<a href="([^"]*)"/g, (_match, href: string) => {
         const repo = remote && /^#repos\/([^/?"]+)(.*)$/.exec(href);
         let target = href;
         if (repo) {
