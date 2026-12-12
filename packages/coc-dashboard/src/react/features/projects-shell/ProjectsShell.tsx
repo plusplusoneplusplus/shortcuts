@@ -35,6 +35,7 @@ import {
     buildProjectSections,
     findProject,
     isGlobalSelection,
+    isMarkedResolved,
     newChatHash,
     parseShellRoute,
     projectHash,
@@ -104,6 +105,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const memberIds = useProjectMemberIds(project);
     const projectState = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null, memberIds);
     const chats = global ? recentsState.chats : projectState.chats;
+    // Chats someone resolved leave Recents; they stay in Search and their lists.
+    const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
     const inbox = useInbox();
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
 
@@ -143,7 +146,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         <ProjectSidebar
             projectSections={projectSections}
             repos={singleRepos}
-            recents={recentsState.chats}
+            recents={recents}
             route={route}
             activeSelectionId={project?.selectionId ?? null}
             inboxCount={inboxCount}

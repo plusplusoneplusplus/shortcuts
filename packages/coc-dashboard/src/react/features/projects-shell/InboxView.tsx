@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getSpaCocClient } from '../../api/cocClient';
 import { ThreadStateBadge } from './ThreadStateDot';
-import { chatHash, chatTitle, threadState, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
+import { chatHash, chatTitle, isThreadResolved, summaryStageInput, threadState, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
 
 export const INBOX_REFRESH_MS = 10000;
 const FAILED_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -20,7 +20,7 @@ export interface InboxItem {
 export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.now()): InboxItem[] {
     const order: Partial<Record<ThreadState, number>> = { 'needs-you': 0, failed: 1, working: 2 };
     return summaries
-        .filter(s => !s.archived)
+        .filter(s => !s.archived && !isThreadResolved(summaryStageInput(s)))
         .map(summary => ({ summary, state: threadState(summary) }))
         .filter(item => item.state === 'needs-you' || item.state === 'working'
             || (item.state === 'failed' && now - Date.parse(item.summary.activityAt ?? item.summary.startTime ?? '') < FAILED_WINDOW_MS))

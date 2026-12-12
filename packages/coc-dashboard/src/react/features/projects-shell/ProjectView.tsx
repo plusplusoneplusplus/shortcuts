@@ -30,13 +30,17 @@ import { subscribeWorkspaceDockReveal } from '../repo-detail/WorkspaceDockToggle
 import { repoGroupDockTargets } from '../../repos/repoGroupDockTargets';
 import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
 import { AttachDialog } from './ProjectDialogs';
-import { ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
+import { ThreadStageBadge, ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
 import { detachFromProject } from './projectActions';
 import {
     GLOBAL_WORKSPACE_ID,
     chatHash,
     findChatForTask,
+    isThreadResolved,
+    summaryStageInput,
     taskWorkspaceId,
+    threadStage,
+    type ThreadResolution,
     newChatHash,
     projectHash,
     remoteChatHash,
@@ -108,6 +112,18 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         updateProjectThreads(groupId, { threadId, resolved }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
     }, [groupId, baseUrl]);
     return { members, runOn, orchestratorId, threadsState, markThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
+}
+
+/** Resolve / Reopen for this server's chats; the returned marks apply until the chat list catches up. */
+export function useChatResolutions(): [Record<string, ThreadResolution>, (id: string, resolved: boolean) => void] {
+    const [marks, setMarks] = useState<Record<string, ThreadResolution>>({});
+    const mark = useCallback((id: string, resolved: boolean) => {
+        setMarks(prev => ({ ...prev, [id]: { resolved, at: new Date().toISOString() } }));
+        getSpaCocClient().processes.resolve(id, resolved)
+            .then(({ resolution }) => setMarks(prev => ({ ...prev, [id]: resolution })))
+            .catch(() => setMarks(prev => { const next = { ...prev }; delete next[id]; return next; }));
+    }, []);
+    return [marks, mark];
 }
 
 // ── Side panel ───────────────────────────────────────────────────────────────
@@ -251,24 +267,10 @@ export interface ThreadItem {
     linkId?: string;
     /** Pull requests the thread opened (sandbox threads). */
     pullRequests?: Array<{ name: string; url: string }>;
-    /** Shown under Resolved: cancelled, or finished before the project's cutoff (see {@link isThreadResolved}). */
+    /** The thread's last Resolve / Reopen. */
+    resolution?: ThreadResolution;
+    /** Shown under Resolved (see {@link isThreadResolved}). */
     resolved?: boolean;
-}
-
-/**
- * Whether a thread counts as resolved: cancelled, or finished (done or
- * failed) with no activity since its cutoff. The cutoff is the thread's own
- * Resolve mark, none after a Reopen, else the project's adoptedAt. A view
- * rule only: continuing a resolved thread reopens it by itself.
- */
-export function isThreadResolved(item: Pick<ThreadItem, 'id' | 'state' | 'activityAt'>, threads: ProjectThreadsState = {}): boolean {
-    if (item.state === 'cancelled') return true;
-    if (item.state !== 'done' && item.state !== 'failed') return false;
-    const mark = threads.threadMarks?.[item.id];
-    const cutoff = mark ? (mark.resolved ? mark.at : undefined) : threads.adoptedAt;
-    if (!cutoff) return false;
-    const activity = Date.parse(item.activityAt ?? '');
-    return !Number.isFinite(activity) || activity <= Date.parse(cutoff);
 }
 
 /** A sandbox link's state as a thread state. */
@@ -295,8 +297,10 @@ export interface PanelThreadsOptions {
     orchestratorId?: string | null;
     /** The project's sandbox threads. */
     sandbox?: readonly RemoteProjectChat[] | null;
-    /** The project's resolve cutoff and per-thread marks. */
+    /** The project's adoptedAt cutoff, and Resolve / Reopen marks of its sandbox threads. */
     threads?: ProjectThreadsState;
+    /** Marks set in this session, ahead of the next chat list refresh. */
+    resolutions?: Record<string, ThreadResolution>;
 }
 
 /** True for a project (repo group), whose chats are all threads; false for a repo or no project, which list chats. */
@@ -318,10 +322,10 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary, chat.title), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime });
+            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary, chat.title), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, resolution: chat.summary.resolution });
         }
         for (const t of chat.threads) {
-            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary, t.title, isOrchestrator ? 'the orchestrator' : chat.title), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime });
+            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary, t.title, isOrchestrator ? 'the orchestrator' : chat.title), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, resolution: t.summary.resolution });
         }
     }
     if (group) {
@@ -337,7 +341,14 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
             });
         }
     }
-    return group ? items.map(i => (isThreadResolved(i, options.threads) ? { ...i, resolved: true } : i)) : items;
+    const marks = options.threads?.threadMarks ?? {};
+    const adoptedAt = group ? options.threads?.adoptedAt : undefined;
+    return items.map(item => {
+        const resolution = options.resolutions?.[item.id] ?? item.resolution ?? marks[item.id];
+        const next = resolution ? { ...item, resolution } : item;
+        if (!resolution) delete next.resolution;
+        return isThreadResolved(next, adoptedAt) ? { ...next, resolved: true } : next;
+    });
 }
 
 /** The overview's stages, top to bottom. Resolved starts collapsed. */
@@ -432,7 +443,8 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
     const group = isGroupScope(scope);
     const { orchestratorId, threadsState, markThread } = useGroupMembers(group ? project : null, chats.length);
     const sandbox = useRemoteProjectChats(group && project && !project.baseUrl ? project.workspaceId : null);
-    const items = panelThreads(chats, scope, taskId, { orchestratorId, sandbox: sandbox.chats, threads: threadsState });
+    const [resolutions, markChat] = useChatResolutions();
+    const items = panelThreads(chats, scope, taskId, { orchestratorId, sandbox: sandbox.chats, threads: threadsState, resolutions });
     const open = openId ? items.find(i => i.id === openId) ?? null : null;
     const selection = scopeSelection(scope);
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
@@ -484,7 +496,7 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
                     {group ? 'No threads in this project yet.' : 'This chat has not started any threads.'}
                   </div>
                 : <ThreadGroups items={items} taskId={taskId} onOpen={setOpenId}
-                    onMark={group && project && !project.baseUrl ? (id, resolved) => markThread(id, resolved) : undefined} />}
+                    onMark={baseUrl ? undefined : (id, resolved) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved))} />}
         </div>
     );
 }
@@ -597,8 +609,14 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     // A repo's home lists all of its chats (searchable); a project's landing shows a few.
     const isRepo = project?.kind === 'repo';
     const [query, setQuery] = useState('');
+    const [resolutions, markChat] = useChatResolutions();
+    const [showResolved, setShowResolved] = useState(false);
+    const stageOf = (chat: ShellChat) => threadStage({ ...summaryStageInput(chat.summary), ...(resolutions[chat.summary.id] ? { resolution: resolutions[chat.summary.id] } : {}) });
     const matched = isRepo ? filterRepoChats(chats, query) : chats;
-    const recent = matched.slice(0, isRepo ? REPO_HOME_ROWS : 6);
+    // A repo's resolved chats sit in their own collapsed list below the rest.
+    const resolved = isRepo ? matched.filter(c => stageOf(c) === 'resolved') : [];
+    const open = isRepo ? matched.filter(c => stageOf(c) !== 'resolved') : matched;
+    const recent = [...open, ...(showResolved ? resolved : [])].slice(0, isRepo ? REPO_HOME_ROWS : 6);
     // A local project that runs its chats in sandboxes (here or on a remote) gets the sandbox composer.
     const localGroup = project && project.kind === 'group' && !project.baseUrl ? project : null;
     const { runOn } = useGroupMembers(localGroup);
@@ -613,7 +631,7 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                     <div className="text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{project.kind === 'repo' ? 'Repo' : 'Project'}{project.serverLabel ? ` on ${project.serverLabel}` : ''}</div>
                 )}
                 <ProjectChip scope={scope} choices={choices} />
-                {project && (recent.length > 0 || (isRepo && query)) && (
+                {project && (recent.length > 0 || (isRepo && (query || resolved.length > 0))) && (
                     <div className={cn('mt-2 flex w-full max-w-[640px] flex-col gap-1 text-left', isRepo && 'max-h-[45vh] overflow-y-auto')} data-testid="projects-landing-chats">
                         <div className="flex items-center gap-2 px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">
                             <span className="flex-1">{isRepo ? `Chats · ${chats.length}` : 'Recent chats in this project'}</span>
@@ -623,18 +641,40 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                                     className="w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                             )}
                         </div>
-                        {isRepo && recent.length === 0 && <div className="px-1 py-2 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">No chats match.</div>}
-                        {recent.map(chat => (
-                            <a key={chat.summary.id} href={chatHash(project.selectionId, chat.summary.id)} data-testid="projects-landing-chat"
-                                className="flex items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
-                                <span className="min-w-0 flex-1 truncate">{chat.title}</span>
-                                {chat.threads.length > 0 && <span className="text-[11px] text-[#8a8a8a]">{chat.threads.length} thread{chat.threads.length === 1 ? '' : 's'}</span>}
-                                <ThreadStateBadge state={chat.state} />
-                                <span className="w-8 text-right text-[11px] text-[#8a8a8a]">{timeAgo(chat.summary.activityAt ?? chat.summary.startTime)}</span>
-                            </a>
-                        ))}
-                        {isRepo && matched.length > recent.length && (
-                            <div className="px-1 py-1 text-[11.5px] text-[#8a8a8a]">Showing the newest {recent.length} of {matched.length}. Search to find older chats.</div>
+                        {isRepo && matched.length === 0 && <div className="px-1 py-2 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">No chats match.</div>}
+                        {recent.map((chat, index) => {
+                            const stage = stageOf(chat);
+                            const finished = chat.state === 'done' || chat.state === 'failed';
+                            return (
+                                <div key={chat.summary.id} className="contents">
+                                    {isRepo && index === open.length && <div className="px-1 pt-2 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">Resolved</div>}
+                                    <div className="group/chat relative">
+                                        <a href={chatHash(project.selectionId, chat.summary.id)} data-testid="projects-landing-chat"
+                                            className={cn('flex items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]',
+                                                stage === 'resolved' && 'opacity-70')}>
+                                            <span className="min-w-0 flex-1 truncate">{chat.title}</span>
+                                            {chat.threads.length > 0 && <span className="text-[11px] text-[#8a8a8a]">{chat.threads.length} thread{chat.threads.length === 1 ? '' : 's'}</span>}
+                                            {isRepo ? <ThreadStageBadge stage={stage} /> : <ThreadStateBadge state={chat.state} />}
+                                            <span className="w-8 text-right text-[11px] text-[#8a8a8a]">{timeAgo(chat.summary.activityAt ?? chat.summary.startTime)}</span>
+                                        </a>
+                                        {isRepo && finished && !project.baseUrl && (
+                                            <button type="button" data-testid="projects-chat-resolve" onClick={() => markChat(chat.summary.id, stage !== 'resolved')}
+                                                className="absolute right-[150px] top-1/2 hidden -translate-y-1/2 rounded-md border border-[#d4d4d4] bg-white px-1.5 text-[11px] text-[#616161] hover:border-[#a0a0a0] group-hover/chat:block dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0]">
+                                                {stage === 'resolved' ? 'Reopen' : 'Resolve'}
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                        {isRepo && resolved.length > 0 && (
+                            <button type="button" onClick={() => setShowResolved(v => !v)} data-testid="projects-repo-resolved-toggle"
+                                className="self-start px-1 py-1 text-[11.5px] text-[#616161] hover:underline dark:text-[#a0a0a0]">
+                                {showResolved ? 'Hide resolved' : `Show resolved · ${resolved.length}`}
+                            </button>
+                        )}
+                        {isRepo && open.length + (showResolved ? resolved.length : 0) > recent.length && (
+                            <div className="px-1 py-1 text-[11.5px] text-[#8a8a8a]">Showing the newest {recent.length} of {open.length + (showResolved ? resolved.length : 0)}. Search to find older chats.</div>
                         )}
                     </div>
                 )}

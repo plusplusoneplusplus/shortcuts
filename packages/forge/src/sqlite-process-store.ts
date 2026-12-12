@@ -941,6 +941,7 @@ export class SqliteProcessStore implements ProcessStore {
             pending_ask_user_count?: number | null;
             compaction_json?: string | null;
             bot_control_json?: string | null;
+            thread_resolution_json?: string | null;
             folder_id?: string | null;
         };
 
@@ -972,6 +973,10 @@ export class SqliteProcessStore implements ProcessStore {
                 compaction: jsonParse<ProcessCompactionState>(row.compaction_json ?? null),
                 botControl: jsonParse<BotControlMetadata>(row.bot_control_json ?? null),
             };
+            const resolution = jsonParse<{ resolved?: unknown; at?: unknown }>(row.thread_resolution_json ?? null);
+            if (resolution && typeof resolution.resolved === 'boolean' && typeof resolution.at === 'string') {
+                entry.resolution = { resolved: resolution.resolved, at: resolution.at };
+            }
             if (row.folder_id != null) entry.folderId = row.folder_id;
             entries.push(entry);
         }

@@ -224,6 +224,14 @@ export class ProcessesClient {
     });
   }
 
+  /** Projects look: mark a finished chat resolved, or reopen it. */
+  resolve(processId: string, resolved: boolean): Promise<{ id: string; resolution: { resolved: boolean; at: string } }> {
+    return this.transport.request<{ id: string; resolution: { resolved: boolean; at: string } }>(`/processes/${encodePathSegment(processId)}/resolve`, {
+      method: 'PATCH',
+      body: { resolved },
+    });
+  }
+
   archiveBatch(ids: string[]): Promise<void> {
     return this.transport.request<void>('/processes/archive', {
       method: 'POST',
