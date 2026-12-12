@@ -116,6 +116,8 @@ interface ConversationTurnBubbleProps {
     onGoToTurnReference?: (reference: TurnReference, fromTurnIndex?: number) => Promise<boolean>;
     /** Called when user selects "Attach as context" from the right-click menu. */
     onAttachContext?: (turnIndex: number, role: 'user' | 'assistant', snippet: string) => void;
+    /** Send a reply to selected text in this turn as a normal chat message (selection pill "Reply"). */
+    onReplyToSelection?: (selectedText: string, reply: string) => void;
     /** Called when user pins/unpins a turn. */
     onPinTurn?: (turnIndex: number, pinned: boolean) => void;
     /** Called when user archives/unarchives a turn. */
@@ -1378,7 +1380,7 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
     );
 }
 
-export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationMode, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, noteEdits, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn }: ConversationTurnBubbleProps) {
+export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationMode, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, noteEdits, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn }: ConversationTurnBubbleProps) {
     const unifiedPanelHost = useUnifiedPanelHostForChat(taskId);
     const isUser = turn.role === 'user';
     const assistantProvider = turn.provider ?? provider;
@@ -2298,19 +2300,21 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                             />
                         ));
                     })()}
-                    {quickAskSidenotesEnabled && !isUser && turnIndex != null && (
+                    {(quickAskSidenotesEnabled || onReplyToSelection) && !isUser && turnIndex != null && (
                         <QuickAskTurnLayer
                             containerRef={sidenoteContentRef}
                             turnIndex={turnIndex}
                             streaming={turn.streaming}
-                            notes={(sidenotes ?? []).filter(n => n.turnIndex === turnIndex)}
+                            askEnabled={quickAskSidenotesEnabled}
+                            onReply={onReplyToSelection}
+                            notes={quickAskSidenotesEnabled ? (sidenotes ?? []).filter(n => n.turnIndex === turnIndex) : []}
                             onAsk={(sel, question) => onCreateSidenote?.(sel, question)}
                             onRetry={id => onRetrySidenote?.(id)}
                             onDelete={id => onDeleteSidenote?.(id)}
                             onCopy={(note, text) => onCopySidenote?.(note, text)}
                             onFollowUp={onFollowUpSidenote}
                             onRetryTurn={onRetrySidenoteTurn}
-                            onAttachContext={onAttachContext}
+                            onAttachContext={quickAskSidenotesEnabled ? onAttachContext : undefined}
                         />
                     )}
                     </>)}
