@@ -55,7 +55,7 @@ import { usePromptAutocomplete } from '../../hooks/usePromptAutocomplete';
 import { usePromptAutocompleteEnabled } from '../../hooks/usePromptAutocompleteEnabled';
 import { mergeGhostSources, useWordHint } from '../../hooks/useWordHint';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
-import { appendDictation } from './voice/wav-encoder';
+import { useDictationDraft } from './voice/useDictationDraft';
 import { useComposerWordHintEnabled } from '../../hooks/feature-flags/useComposerWordHintEnabled';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
 import { isRalphEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
@@ -374,6 +374,9 @@ export function InitialChatComposer({
 }: InitialChatComposerProps) {
     const annotationChips = useBrowserAnnotationChips(browserAnnotationOwner);
     const [input, setInput] = useState('');
+    const inputRef = useRef(input);
+    inputRef.current = input;
+    const dictation = useDictationDraft(() => inputRef.current, setInput);
     const [cursorPos, setCursorPos] = useState(0);
     // False until the editor has reported a caret, so a drop onto a composer
     // that was never focused appends instead of inserting at offset 0.
@@ -1951,7 +1954,8 @@ export function InitialChatComposer({
                         <VoiceDictationButton
                             disabled={sending}
                             testIdPrefix={testIdPrefix}
-                            onTranscript={(text) => setInput(prev => appendDictation(prev, text))}
+                            onTranscript={dictation.onTranscript}
+                            onPartial={dictation.onPartial}
                         />
                         <span aria-hidden="true" data-testid="chat-toolbar-divider-send" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                         {sending ? (
