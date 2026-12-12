@@ -391,7 +391,11 @@ export function InitialChatComposer({
     const [input, setInput] = useState('');
     const inputRef = useRef(input);
     inputRef.current = input;
-    const dictation = useDictationDraft(() => inputRef.current, setInput);
+    // The editor is not driven by `input`, so dictated text is written to it too.
+    const dictation = useDictationDraft(() => inputRef.current, (next) => {
+        setInput(next);
+        richTextRef.current?.setValue(next, next.length);
+    });
     const [cursorPos, setCursorPos] = useState(0);
     // False until the editor has reported a caret, so a drop onto a composer
     // that was never focused appends instead of inserting at offset 0.
