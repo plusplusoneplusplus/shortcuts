@@ -83,7 +83,7 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.pullRequestsAutoClassifyTeamEnabled).toBe(false);
         expect(result.features.serversEnabled).toBe(false);
         expect(result.features.ralphEnabled).toBe(false);
-        expect(result.features.sentinelEnabled).toBe(false);
+        expect(result.features).not.toHaveProperty('sentinelEnabled');
         expect((result.features as Record<string, unknown>).vimNavigationEnabled).toBe(false);
         expect(result.features.cronEnabled).toBe(false);
         expect(result.features.dreamsEnabled).toBe(false);

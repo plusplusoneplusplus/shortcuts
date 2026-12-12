@@ -469,17 +469,6 @@ export const CONFIG_SPEC = {
             }),
         },
     },
-    /** Sentinel dispatcher mode in the dashboard picker. Disabled by default. */
-    sentinel: {
-        enabled: bool({
-            default: false, runtime: 'live', runtimeFlag: 'sentinelEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelMode', order: 32, label: 'Sentinel Mode', badge: 'experimental',
-                hint: 'Show the Sentinel dispatcher mode in the dashboard chat picker. Phone threads always use it.',
-                testId: 'toggle-sentinel-enabled',
-            },
-        }),
-    },
     /**
      * Dangerous-command guard: screens ask-mode shell commands against a
      * built-in disallow list and asks the user before running a match.
@@ -1019,51 +1008,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-teams-outbound-compliance-enabled',
             },
         }),
-        /** Native prerequisite authoring and admission. Enabled by default. */
-        sentinelTodoDependencies: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelTodoDependenciesEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelTodos', order: 32.55, label: 'Sentinel To-do dependencies', badge: 'experimental',
-                hint: 'Author explicit prerequisites in one Sentinel ledger. Readiness never grants execution authority.',
-                testId: 'toggle-sentinel-todo-dependencies-enabled',
-            },
-        }),
-        sentinelTodoCategories: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelTodoCategoriesEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelTodos', order: 32.565, label: 'Sentinel To-do categories', badge: 'experimental',
-                hint: 'Workspace categories shared by every Sentinel chat.',
-                testId: 'toggle-sentinel-todo-categories-enabled',
-            },
-        }),
-        /** Typed display-only external references on Sentinel items. Enabled by default. */
-        sentinelTodoExternalReferences: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelTodoExternalReferencesEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelTodos', order: 32.59, label: 'Sentinel To-do external references', badge: 'experimental',
-                hint: 'Display and edit PR, email and web links as references only. References never bind PR outputs or authorize work.',
-                testId: 'toggle-sentinel-todo-external-references-enabled',
-            },
-        }),
-        /** Sentinel Coda, the built-in to-do review (visible evidence checks, cron). Enabled by default. */
-        sentinelTodoScrubber: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelTodoScrubberEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelTodos', order: 32.6, label: 'Sentinel Coda', badge: 'experimental',
-                hint: 'Add the built-in Coda review to the Sentinel To-do tab that checks open items against linked jobs, PRs and commits in a separate read-only chat, on demand or on a schedule. Only evidence-backed Done is applied automatically; other changes are proposals.',
-                testId: 'toggle-sentinel-todo-scrubber-enabled',
-            },
-        }),
-        /** Sentinel Refrains: scheduled and on-demand prompts. Enabled by default. */
-        sentinelTodoJobs: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelTodoJobsEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelTodos', order: 32.61, label: 'Sentinel Refrains', badge: 'experimental',
-                dependsOn: 'sentinel.enabled',
-                hint: 'Manage refrains (scheduled and on-demand prompts) from each Sentinel chat\'s To-do tab. Requires Sentinel Mode.',
-                testId: 'toggle-sentinel-todo-jobs-enabled',
-            },
-        }),
         /** `run_tool_script` LLM tool: model-written scripts that call CoC tools. Enabled by default. */
         toolScripting: bool({
             default: true, runtime: 'live', runtimeFlag: 'toolScriptingEnabled',
@@ -1090,48 +1034,6 @@ export const CONFIG_SPEC = {
                 group: 'review', order: 64.6, label: 'Query pull request tool', badge: 'experimental',
                 hint: 'Chat AI can call `query_pull_request` to read GitHub or Azure DevOps pull requests (list with filters, or get by ID) for a repository it names, using this server\'s credentials. Read-only.',
                 testId: 'toggle-query-pull-request-tool-enabled',
-            },
-        }),
-        sentinelPrOutcomeWake: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelPrOutcomeWakeEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelTodos', order: 32.58, label: 'Sentinel PR outcome wake', badge: 'experimental',
-                hint: 'Review exact tracked delegated PR outcomes without granting repair or delegation authority.',
-                testId: 'toggle-sentinel-pr-outcome-wake-enabled',
-            },
-        }),
-        /** Return each tracked Sentinel post-mode turn result to the Sentinel. Enabled by default. */
-        sentinelFollowUpResults: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelFollowUpResultsEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelTodos', order: 32.585, label: 'Sentinel follow-up results', badge: 'experimental',
-                hint: 'Return the result of each message a Sentinel posts into an existing local chat as a review.',
-                testId: 'toggle-sentinel-follow-up-results-enabled',
-            },
-        }),
-        /** Return new remote Sentinel requests by polling durable destination receipts. Default on. */
-        sentinelRemoteResults: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelRemoteResultsEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelTodos', order: 32.587, label: 'Sentinel remote results', badge: 'experimental',
-                hint: 'Track new remote launches and follow-ups and queue their results in the originating Sentinel. This server polls the destination for receipts; the destination needs no connection back. Requires an up-to-date destination. Recovery continues when disabled.',
-                testId: 'toggle-sentinel-remote-results-enabled',
-            },
-        }),
-        sentinelTodoDateTimeTriggers: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelTodoDateTimeTriggersEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelTodos', order: 32.57, label: 'Date/time overtures', badge: 'experimental',
-                hint: 'Allow one-time dated overtures to wake their owning Sentinel. Does not authorize work.',
-                testId: 'toggle-sentinel-todo-date-time-triggers',
-            },
-        }),
-        sentinelDesktopMirror: bool({
-            default: false, runtime: 'live', runtimeFlag: 'sentinelDesktopMirrorEnabled',
-            ui: {
-                tab: 'sentinel', group: 'sentinelMessaging', order: 61.8, label: 'Sentinel desktop messaging mirror', badge: 'experimental',
-                hint: "Copy new dashboard messages and final answers to the Sentinel's active messaging binding (for example WhatsApp). Past history is not replayed. WhatsApp uploads are limited to 10 files and 10 MiB in total; delivery failures show in the chat.",
-                testId: 'toggle-sentinel-desktop-mirror-enabled',
             },
         }),
         botManagedConversations: bool({
@@ -1416,15 +1318,6 @@ export const CONFIG_SPEC = {
                 tab: 'chat', group: 'aiModes', order: 46, label: 'Follow-up provider switching', badge: 'experimental',
                 hint: 'Allow idle Ask and Autopilot conversations to continue with a different concrete AI provider.',
                 testId: 'toggle-chat-provider-switching-enabled',
-            },
-        }),
-        /** Compact delegated-result cards in chat. Presentation only, disabled by default. */
-        sentinelResultCards: bool({
-            default: true, runtime: 'live', runtimeFlag: 'sentinelResultCardsEnabled',
-            ui: {
-                tab: 'appearance', group: 'uiChat', order: 40, label: 'Sentinel result cards', badge: 'experimental',
-                hint: 'Show delegated job results as collapsed cards. Presentation only; results still require assessment and grant no new authorization.',
-                testId: 'toggle-sentinel-result-cards-enabled',
             },
         }),
         /** Style new conversations start on, server-wide. `'default'` injects no style instruction. */

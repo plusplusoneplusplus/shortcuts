@@ -979,31 +979,6 @@ describe('ChatExecutor system message content', () => {
         expect(call.systemMessage?.content).toContain('You may also edit the attached note file');
     });
 
-    it('gives a sentinel chat ask-mode enforcement plus the dispatcher rules, with no plan destination', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store));
-        const task: QueuedTask = {
-            id: 'task-sentinel',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: { kind: 'chat', mode: 'sentinel', prompt: 'Hi', workingDirectory: '/fake/ws' },
-            config: {},
-            displayName: 'Hi',
-        };
-
-        await executor.execute(task, 'Hi');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.mode).toBe('interactive');
-        expect(call.prompt).toContain(READ_ONLY_SYSTEM_MESSAGE.trim());
-        expect(call.prompt).toContain(SENTINEL_DISPATCHER_DIRECTIVE);
-        expect(call.prompt).not.toContain('<chosen-folder>');
-        expect(call.systemMessage?.content ?? '').not.toContain(SENTINEL_DISPATCHER_DIRECTIVE);
-        expect(call.systemMessage?.content).toContain(SENTINEL_JOB_REVIEW_INSTRUCTIONS);
-        expect(call.prompt).not.toContain(SENTINEL_JOB_REVIEW_INSTRUCTIONS);
-    });
-
     it('does not give an ask chat the dispatcher rules', async () => {
         const executor = new ChatExecutor(store, makeOptions(store));
         await executor.execute(makeChatTask('ask', 'task-ask-no-dispatcher'), 'Hi');
@@ -1091,16 +1066,6 @@ describe('first-turn Sentinel additional instructions', () => {
         await new ChatExecutor(store, makeOptions(store)).execute(task, 'Hi');
         return { call: sdkMocks.mockSendMessage.mock.calls[0][0], processId };
     }
-
-    it('appends the saved text once after the dispatcher rules, outside the system message and marker', async () => {
-        const { call, processId } = await run('sentinel', 'task-ai-first');
-        expect(call.prompt.split(OPEN)).toHaveLength(2);
-        expect(call.prompt).toContain('Keep replies under three lines.');
-        expect(call.prompt.indexOf(OPEN)).toBeGreaterThan(call.prompt.indexOf(SENTINEL_DISPATCHER_DIRECTIVE));
-        expect(call.systemMessage?.content ?? '').not.toContain(OPEN);
-        expect(call.systemMessage?.content).toContain(SENTINEL_JOB_REVIEW_INSTRUCTIONS);
-        expect(store.processes.get(processId)?.conversationTurns?.[0].chatModeContext ?? '').not.toContain(OPEN);
-    });
 
     it('omits the block for non-Sentinel chats', async () => {
         const { call } = await run('ask', 'task-ai-first-ask');

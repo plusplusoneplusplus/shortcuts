@@ -191,7 +191,7 @@ describe('resolveFirstTurnDirectiveMode', () => {
         expect(resolveFirstTurnDirectiveMode(chat({ mode: 'ask' }))).toBe('ask');
         expect(resolveFirstTurnDirectiveMode(chat({ mode: 'plan' }))).toBe('ask');
         expect(resolveFirstTurnDirectiveMode(chat({ mode: 'autopilot' }))).toBe('autopilot');
-        expect(resolveFirstTurnDirectiveMode(chat({ mode: 'sentinel' }))).toBe('sentinel');
+        expect(resolveFirstTurnDirectiveMode(chat({ mode: 'sentinel' }))).toBe('ask');
         // No mode at all is ask, matching normalizeChatModeOrDefault.
         expect(resolveFirstTurnDirectiveMode(chat())).toBe('ask');
     });
@@ -750,59 +750,6 @@ describe('shouldInjectChatModeDirective — plan-destination drift', () => {
 // ============================================================================
 
 describe('sentinel dispatcher directive', () => {
-    it('emits the read-only rules followed by the dispatcher rules', () => {
-        const directive = buildChatModeDirective({ mode: 'sentinel' })!;
-
-        const readOnlyAt = directive.indexOf(READ_ONLY_SYSTEM_MESSAGE.trim());
-        const dispatcherAt = directive.indexOf(SENTINEL_DISPATCHER_DIRECTIVE);
-        expect(readOnlyAt).toBeGreaterThan(-1);
-        expect(dispatcherAt).toBeGreaterThan(readOnlyAt);
-    });
-
-    it('defaults only project Sentinels to the owning group without changing follow-up or provider guidance', () => {
-        const rule = '- For a project Sentinel, delegate to that same project by default (omit `workspaceId` for new chats), unless the user specifies another target.';
-        const directive = buildChatModeDirective({ mode: 'sentinel' })!;
-        expect(directive.split(rule)).toHaveLength(2);
-        expect(directive).toContain('Prefer a follow-up to an existing chat with relevant context for the same task and owner.');
-        expect(directive).toContain('Preserve tracking and authorization.');
-        expect(directive).toContain('Follow-ups retain their existing provider.');
-        expect(directive).toContain('For new chats, prefer `provider: "auto"` unless the user requests a particular provider/model;');
-        for (const mode of ['ask', 'autopilot', 'ralph'] as const) {
-            expect(buildChatModeDirective({ mode }) ?? '').not.toContain(rule);
-        }
-    });
-
-    it.each([undefined, 'ASK-ONLY'])('refreshes the owning-group default once for an older Sentinel (instructions: %s)', modeInstructions => {
-        const current = buildChatModeDirective({ mode: 'sentinel', modeInstructions })!;
-        const previous = current.split('\n').filter(line => !line.startsWith('- For a project Sentinel,')).join('\n');
-        expect(previous).not.toBe(current);
-        const check: ChatModeInjectionCheck = {
-            mode: 'sentinel', previousMode: 'sentinel', canResumeSession: true,
-            modeInstructions, checkInstructionDrift: true, compaction: undefined,
-            turns: [{ role: 'user', content: 'Delegate this', timestamp: new Date('2026-01-01T00:00:00.000Z'), chatModeContext: previous }],
-        };
-        expect(shouldInjectChatModeDirective(check)).toBe(true);
-        check.turns![0].chatModeContext = current;
-        expect(parseChatModeMarker(current).instructions).toBe(modeInstructions);
-        expect(shouldInjectChatModeDirective(check)).toBe(false);
-    });
-
-    it.each([undefined, 'ASK-ONLY'])('refreshes persisted pre-native-automation guidance once (instructions: %s)', modeInstructions => {
-        const current = buildChatModeDirective({ mode: 'sentinel', modeInstructions })!;
-        const previous = current.split('\n').filter(line => ![
-            '- For PR submission handoffs,', '- "full auto",', '- If native automation is disabled/unavailable,',
-        ].some(prefix => line.startsWith(prefix))).join('\n');
-        expect(previous).not.toBe(current);
-        const check: ChatModeInjectionCheck = {
-            mode: 'sentinel', previousMode: 'sentinel', canResumeSession: true,
-            modeInstructions, checkInstructionDrift: true, compaction: undefined,
-            turns: [{ role: 'user', content: 'Submit full auto', timestamp: new Date('2026-01-01T00:00:00.000Z'), chatModeContext: previous }],
-        };
-        expect(shouldInjectChatModeDirective(check)).toBe(true);
-        check.turns![0].chatModeContext = current;
-        expect(parseChatModeMarker(current).instructions).toBe(modeInstructions);
-        expect(shouldInjectChatModeDirective(check)).toBe(false);
-    });
 
     it('is selected only by sentinel mode', () => {
         for (const mode of ['ask', 'autopilot', 'ralph'] as const) {
@@ -811,87 +758,8 @@ describe('sentinel dispatcher directive', () => {
         }
     });
 
-    it('never carries a plan destination', () => {
-        const ctx = { tasksRoot: '/data/repos/ws-a/notes/Plans', existingFolders: ['x'] };
-        expect(buildChatModeDirective({ mode: 'sentinel', planSaveContext: ctx }))
-            .toBe(buildChatModeDirective({ mode: 'sentinel' }));
-    });
-
     it('discloses the same block in the transcript', () => {
         expect(buildChatModeDisplayBlock({ mode: 'sentinel' })).toBe(buildChatModeDirective({ mode: 'sentinel' }));
     });
 
-    it('parses the dispatcher rules back as prose, keeping repo instructions separate', () => {
-        const parsed = parseChatModeMarker(buildChatModeDirective({ mode: 'sentinel', modeInstructions: 'ASK-ONLY' })!);
-
-        expect(parsed.prose!.endsWith(SENTINEL_DISPATCHER_DIRECTIVE)).toBe(true);
-        expect(parsed.proseBase).toBe(parsed.prose);
-        expect(parsed.instructions).toBe('ASK-ONLY');
-        expect(parseChatModeMarker(buildChatModeDirective({ mode: 'sentinel' })!).instructions).toBeUndefined();
-    });
-
-    it('is not re-sent on every follow-up of a stable sentinel chat', () => {
-        const marker = buildChatModeDirective({ mode: 'sentinel' })!;
-        const base = {
-            mode: 'sentinel' as ChatMode,
-            previousMode: 'sentinel' as ChatMode,
-            compaction: undefined,
-            canResumeSession: true,
-        };
-        const turns = [
-            { role: 'user' as const, content: 'hi', timestamp: new Date('2026-01-01T00:00:00.000Z'), turnIndex: 0, timeline: [], chatModeContext: marker },
-            { role: 'assistant' as const, content: 'ok', timestamp: new Date('2026-01-01T00:00:01.000Z'), turnIndex: 1, timeline: [] },
-        ];
-
-        expect(shouldInjectChatModeDirective({ ...base, turns })).toBe(false);
-        // Prompt side, with authoritative (absent) instructions and plan context.
-        expect(shouldInjectChatModeDirective({ ...base, turns, checkInstructionDrift: true, checkPlanContextDrift: true })).toBe(false);
-        expect(shouldInjectChatModeDirective({ ...base, turns, canResumeSession: false })).toBe(true);
-        expect(shouldInjectChatModeDirective({ ...base, turns, compaction: {
-            state: 'completed', completedAt: '2026-01-02T00:00:00.000Z',
-        } as ChatModeInjectionCheck['compaction'] })).toBe(true);
-        expect(shouldInjectChatModeDirective({ ...base, turns, mode: 'ask' })).toBe(true);
-    });
-
-    it.each([undefined, 'ASK-ONLY'])('re-injects the ledger exception once for an older marker (instructions: %s)', (modeInstructions) => {
-        const current = buildChatModeDirective({ mode: 'sentinel', modeInstructions })!;
-        const previous = current.split('\n').filter(line => !line.startsWith('- Exception to this hand-off rule:')).join('\n');
-        expect(previous).not.toBe(current);
-        const check: ChatModeInjectionCheck = {
-            mode: 'sentinel', previousMode: 'sentinel', canResumeSession: true,
-            modeInstructions, checkInstructionDrift: true, compaction: undefined,
-            turns: [{ role: 'user', content: 'Hi', timestamp: new Date('2026-01-01T00:00:00.000Z'), chatModeContext: previous }],
-        };
-
-        // Exact matching treats outdated dispatcher text as instructions, forcing refresh.
-        expect(parseChatModeMarker(previous).prose).toBe(READ_ONLY_SYSTEM_MESSAGE.trim());
-        expect(shouldInjectChatModeDirective(check)).toBe(true);
-        check.turns![0].chatModeContext = current;
-        expect(parseChatModeMarker(current).instructions).toBe(modeInstructions);
-        expect(shouldInjectChatModeDirective(check)).toBe(false);
-    });
-
-    it('re-injects provider guidance into a resumed sentinel whose stored directive lacks it', () => {
-        const current = buildChatModeDirective({ mode: 'sentinel' })!;
-        const previous = current.split('\n').filter(line => !line.startsWith('- Follow-ups retain their existing provider.')).join('\n');
-        expect(shouldInjectChatModeDirective({
-            mode: 'sentinel', previousMode: 'sentinel', canResumeSession: true,
-            turns: [{ role: 'user', content: 'Hi', timestamp: new Date(), chatModeContext: previous }] as any,
-        })).toBe(true);
-    });
-
-    it('re-injects once for a sentinel chat whose stored marker predates the dispatcher rules', () => {
-        const legacy = buildChatModeDirective({ mode: 'ask' })!;
-        const turns = [
-            { role: 'user' as const, content: 'hi', timestamp: new Date('2026-01-01T00:00:00.000Z'), turnIndex: 0, timeline: [], chatModeContext: legacy },
-        ];
-
-        expect(shouldInjectChatModeDirective({
-            mode: 'sentinel',
-            previousMode: 'sentinel',
-            turns,
-            compaction: undefined,
-            canResumeSession: true,
-        })).toBe(true);
-    });
 });

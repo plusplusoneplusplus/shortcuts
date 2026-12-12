@@ -3,7 +3,7 @@ import { CompactUnsupportedError } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { TaskQueueManager, type AIProcess, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
-import { cancelQueuedCompaction, compactProcess, SENTINEL_COMPACTION_INSTRUCTIONS } from '../../../src/server/processes/compact-process';
+import { cancelQueuedCompaction, compactProcess } from '../../../src/server/processes/compact-process';
 import {
     autoCompactCancelledMetadata, maybeAutoCompactAfterResponse, parseAutoCompactSettings, readAutoCompact,
     resumeAutoCompact, saveAutoCompactSettings, settleAutoCompaction,
@@ -331,7 +331,7 @@ describe('Chat auto-compact lifecycle', () => {
         const [auto, request] = await Promise.all([automatic, manual]);
         expect(auto).toMatchObject({ action: 'queued', taskId: request.taskId });
         expect(compactTasks()).toHaveLength(1);
-        expect((await current()).metadata?.compaction?.customInstructions).toBe(SENTINEL_COMPACTION_INSTRUCTIONS);
+        expect((await current()).metadata?.compaction?.customInstructions).toBeUndefined();
     });
 
     it('does not add an automatic compaction while a manual one is pending', async () => {

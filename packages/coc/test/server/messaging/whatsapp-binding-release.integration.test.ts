@@ -205,62 +205,6 @@ describe('WhatsApp authoritative binding removal', () => {
         expect(() => new WhatsAppBindings(dir)).toThrow('Invalid WhatsApp selection state');
     });
 
-    it.each(['accepted', 'rejected'] as const)('never authorizes concurrent desktop capture from a provisional first binding (%s)', async outcome => {
-        await register();
-        const proc = (await store.getProcess(processId))!;
-        await store.updateProcess(processId, { metadata: { ...proc.metadata, mode: 'sentinel' } });
-        const manager = new WhatsAppMessagingManager(dir);
-        vi.spyOn(manager, 'getStatus').mockReturnValue({
-            ...manager.getStatus(), enabled: true, status: 'connected', groupJid: 'test-group@g.us',
-        });
-        vi.spyOn(manager, 'getMirrorAccountKey').mockReturnValue('synthetic-account');
-        const mirror = new SentinelMirrorService({
-            dataDir: dir, store, queue: queue.createAggregateQueueFacade(), enabled: () => true,
-            adapters: [createWhatsAppMirrorAdapter(manager, bindings)],
-        });
-        let entered!: () => void;
-        let release!: () => void;
-        const begun = new Promise<void>(resolve => { entered = resolve; });
-        const gate = new Promise<void>(resolve => { release = resolve; });
-        const binding = receipt({ taskId: 'first-live-admission', inboundId: 'first-live-inbound',
-            status: 'queued', outboundIds: [], nextPart: 0 });
-        const admission = bindings.admit(binding, async () => {
-            entered();
-            await gate;
-            if (outcome === 'rejected') throw new Error('private connector admission diagnostic');
-            await queue.enqueue({
-                id: binding.taskId, type: 'chat', processId, repoId: 'ws-a', priority: 'normal', config: {},
-                payload: { kind: 'chat', mode: 'sentinel', processId, workspaceId: 'ws-a',
-                    relayRequestId: binding.taskId, prompt: 'connector request' },
-            });
-        }).catch(error => error);
-        try {
-            await begun;
-            expect(binding.admissionPending).toBe(true);
-            expect(bindings.sentinelMirrorBindings('ws-a', processId)).toHaveLength(0);
-            expect(await mirror.capture('ws-a', processId, 'desktop while connector admission waits')).toBeUndefined();
-            await bindings.restore(store);
-            expect(bindings.findMessage(binding.inboundId)).toBe(binding);
-            release();
-            const result = await admission;
-            if (outcome === 'accepted') {
-                expect(result).toBe(true);
-                expect(binding.admissionPending).toBeUndefined();
-                const captured = await mirror.capture('ws-a', processId, 'desktop after connector acceptance');
-                expect(captured).toBeDefined();
-                await mirror.rejected(captured!);
-            } else {
-                expect(result.message).toBe('WhatsApp request was not admitted.');
-                expect(bindings.findMessage(binding.inboundId)).toBeUndefined();
-                expect(await mirror.capture('ws-a', processId, 'desktop after rejected binding')).toBeUndefined();
-            }
-        } finally {
-            release();
-            mirror.dispose();
-            manager.dispose();
-        }
-    });
-
     it('retains accepted connector work after promotion write failure and promotes from exact durable admission on restart', async () => {
         const binding = receipt({ admissionPending: true, status: 'queued', outboundIds: [], nextPart: 0 });
         const write = vi.mocked(fs.writeFileSync).getMockImplementation()!;

@@ -43,11 +43,11 @@ describe('RuntimeConfigService', () => {
             expect(svc.config.servers.enabled).toBe(true);
             expect(svc.config.ralph.enabled).toBe(false);
             expect(svc.config.dreams.enabled).toBe(false);
-            expect(svc.config.sentinel.enabled).toBe(false);
+            expect(svc.config).not.toHaveProperty('sentinel');
             expect(svc.config.features.commitChatLens).toBe(true);
             expect(svc.config.features.chatStyleSelector).toBe(true);
             expect(svc.config.features).not.toHaveProperty('sentinelTodoLedger');
-            expect(svc.config.features.sentinelTodoScrubber).toBe(true);
+            expect(svc.config.features).not.toHaveProperty('sentinelTodoScrubber');
             expect(svc.config.features.autoAgentProviderRouting).toBe(false);
             expect(svc.config.defaultProvider).toBe('copilot');
             expect(svc.config.agentProviderRouting.auto.rules.map(rule => rule.provider)).toEqual(['claude', 'codex', 'copilot']);
@@ -69,7 +69,7 @@ describe('RuntimeConfigService', () => {
             expect(svc.config.parallel).toBe(10);
             expect(svc.config.ralph.enabled).toBe(true);
             expect(svc.config.dreams.enabled).toBe(true);
-            expect(svc.config.sentinel.enabled).toBe(true);
+            expect(svc.config).not.toHaveProperty('sentinel');
             expect(svc.config.pullRequests.autoClassifyTeam).toBe(true);
             expect(svc.revision).toBe(0);
         });
@@ -81,8 +81,8 @@ describe('RuntimeConfigService', () => {
             expect(svc.sources).not.toHaveProperty('features.sentinelTodoLedger');
             const flags = buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features;
             expect(flags).not.toHaveProperty('sentinelTodoLedgerEnabled');
-            expect(flags.sentinelTodoScrubberEnabled).toBe(true);
-            expect(flags.sentinelEnabled).toBe(false);
+            expect(flags).not.toHaveProperty('sentinelTodoScrubberEnabled');
+            expect(flags).not.toHaveProperty('sentinelEnabled');
             expect(svc.config.features.composerWordHint).toBe(false);
         });
 
@@ -232,41 +232,6 @@ describe('RuntimeConfigService', () => {
             await svc.updateConfig({ 'features.diffContentSearch': false });
             expect(runtimeFlag()).toBe(false);
             expect(new RuntimeConfigService({ configPath }).config.features.diffContentSearch).toBe(false);
-        });
-
-        it.each([
-            'sentinelTodoDependencies', 'sentinelTodoCategories', 'sentinelTodoDateTimeTriggers',
-            'sentinelPrOutcomeWake', 'sentinelFollowUpResults', 'sentinelRemoteResults',
-            'sentinelTodoExternalReferences', 'sentinelTodoScrubber', 'sentinelTodoJobs',
-        ] as const)('persists a live %s opt-out only on its owning server', async feature => {
-            const svc = new RuntimeConfigService({ configPath });
-            const otherOwner = new RuntimeConfigService({ fileConfig: {} });
-            const key = `features.${feature}`;
-            const flag = `${feature}Enabled` as const;
-            const runtimeFlag = () => buildRuntimeDashboardConfig(svc, 'host', '127.0.0.1').features[flag];
-            expect(runtimeFlag()).toBe(true);
-            expect(svc.sources[key]).toBe('default');
-            const changed = vi.fn();
-            svc.onChange(changed);
-
-            const disabled = await svc.updateConfig({ [key]: false });
-            expect(disabled.effects).toEqual([{ field: key, runtime: 'live', requiresRestart: false }]);
-            expect(runtimeFlag()).toBe(false);
-            expect(disabled.sources[key]).toBe('file');
-            expect(new RuntimeConfigService({ configPath }).config.features[feature]).toBe(false);
-            expect(otherOwner.config.features[feature]).toBe(true);
-            expect(buildRuntimeDashboardConfig(otherOwner, 'other', '127.0.0.1').features[flag]).toBe(true);
-            expect(svc.config.sentinel.enabled).toBe(false);
-
-            // Saving another setting preserves the opted-out value, including on reload.
-            await svc.updateConfig({ parallel: 7 });
-            expect(runtimeFlag()).toBe(false);
-            expect(new RuntimeConfigService({ configPath }).config.features[feature]).toBe(false);
-            await svc.updateConfig({ [key]: true });
-            expect(runtimeFlag()).toBe(true);
-            expect(new RuntimeConfigService({ configPath }).config.features[feature]).toBe(true);
-            expect(changed).toHaveBeenCalledTimes(3);
-            expect(svc.config.sentinel.enabled).toBe(false);
         });
 
         it('defaults Teams answer relay on and persists a live opt-out without requiring restart', async () => {

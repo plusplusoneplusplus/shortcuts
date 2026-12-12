@@ -488,7 +488,7 @@ describe('AdminPanel — single Chat tab', () => {
 
     it('keeps the Chat Style card off other tabs, including Editors', async () => {
         await openChatTab();
-        for (const sub of ['ai', 'sentinel', 'appearance', 'editors', 'features', 'integrations']) {
+        for (const sub of ['ai', 'appearance', 'editors', 'features', 'integrations']) {
             fireEvent.click(screen.getByTestId(`settings-subtab-${sub}`));
             await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-selected')).toBe('true'));
             expect(screen.queryByTestId('settings-chat-style')).toBeNull();
