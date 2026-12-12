@@ -68,8 +68,6 @@ export interface MessagingCommandContext {
     topicQueue?: LocalTopicQueue;
     /** Clock for topic ages; `Date.now` by default. */
     now?: () => number;
-    /** Optional connector-only display section; undefined scope means remote data. */
-    topicListSupplement?: (workspaces: readonly { id: string; name?: string }[] | undefined, verbose?: boolean) => Promise<string>;
 }
 
 const plain = (text: string) => text;
@@ -170,7 +168,6 @@ export async function handleMessagingCommand(command: MessagingControlCommand, c
     if (command.type === 'list-topics' && command.args) {
         return listRemoteTopicsReply(ctx.remotes, ctx.remoteRefs, command.args, format, {
             verbose: command.verbose, now,
-            supplement: ctx.topicListSupplement ? () => ctx.topicListSupplement!(undefined, command.verbose) : undefined,
         });
     }
 
@@ -204,7 +201,7 @@ export async function handleMessagingCommand(command: MessagingControlCommand, c
     if (command.type === 'list-topics') {
         const topics = await localTopicsReply(ctx.store, workspaces, ctx.localTopics, format,
             id => resolveChatWorkspace(workspaces, ctx.selection.repoId())?.id === id ? ctx.selection.topicId(id) : null, now, command.verbose, '', ctx.topicQueue);
-        return ctx.topicListSupplement ? `${topics}\n\n${await ctx.topicListSupplement(workspaces, command.verbose)}` : topics;
+        return topics;
     }
     if (command.type === 'select-topic') {
         const topic = await resolveLocalTopic(ctx.store, workspaces, ctx.localTopics, command.args, now, ctx.topicQueue);

@@ -481,7 +481,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         return {
             workspaceId, processId, workingDirectory, store: this.store, dataDir: this.dataDir,
             getCreateTrigger: () => this.runtime.getTriggerInfra?.()?.createTrigger,
-            getRegisterPrOutcome: () => this.runtime.getRegisterPrOutcome?.(),
         };
     }
 
@@ -764,7 +763,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         const service = this.runtime.getSentinelTodos?.();
         return service ? {
             service, owner: { workspaceId, processId },
-            triggers: this.runtime.getTriggerInfra?.()?.sentinelOvertures,
         } : undefined;
     }
 

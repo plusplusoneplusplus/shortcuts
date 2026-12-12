@@ -294,7 +294,7 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
 
     if (options.sentinelTodos) {
         addons.push(buildSentinelTodosAddon(options.sentinelPrOutcomeReview
-            ? { ...options.sentinelTodos, reviewOnly: true, triggers: undefined } : options.sentinelTodos));
+            ? { ...options.sentinelTodos, reviewOnly: true } : options.sentinelTodos));
     }
 
 

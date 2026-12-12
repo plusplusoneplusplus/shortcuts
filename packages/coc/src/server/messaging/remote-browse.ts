@@ -191,7 +191,7 @@ export async function listRemoteTopicsReply(
     slot: RemoteRefSlot | undefined,
     arg: string,
     { strong, code, escape }: RemoteBrowseFormat,
-    { verbose, now = Date.now(), supplement }: { verbose?: boolean; now?: number; supplement?: () => Promise<string> } = {},
+    { verbose, now = Date.now() }: { verbose?: boolean; now?: number } = {},
 ): Promise<string> {
     if (!directory) return REMOTES_UNAVAILABLE_REPLY;
     let target: RemoteRepoRef | string | undefined;
@@ -203,7 +203,7 @@ export async function listRemoteTopicsReply(
         const footer = verbose ? 'Read-only' : `Read-only · ${code(`list topics ${arg} -v`)} for ids`;
         const text = topics.length ? formatTopicList(sortTopicsByActivity(topics.slice(0, TOPIC_LIST_LIMIT)),
             { header, footer, verbose, now, strong, code, escape }) : `${header}\nNo chat topics found.`;
-        return supplement ? `${text}\n\n${await supplement()}` : text;
+        return text;
     } catch (error) {
         console.error('[messaging] Listing remote topics failed:', error);
         const server = typeof target === 'object' ? target.server : undefined;

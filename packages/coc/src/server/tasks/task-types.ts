@@ -112,9 +112,6 @@ export function resolveInstructionMode(mode: LegacyChatMode): InstructionMode {
 
 /** Contextual information injected into the prompt before sending to AI. */
 export interface ChatContext {
-    /** Native review admission markers, never caller-granted execution authority. */
-    sentinelPrOutcomeReview?: true;
-    sentinelPrOutcomeStopped?: true;
     /**
      * New Sentinel chat that becomes its project's orchestrator: read-only by
      * tool removal, not only by prompt. Honored only for repo-group (project)

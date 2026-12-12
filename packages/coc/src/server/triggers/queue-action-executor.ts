@@ -25,7 +25,7 @@ import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { ActionExecutor } from './trigger-manager';
 import type { Trigger, TriggerAction } from './trigger-types';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
-import { emitDeliveryEvents, ReviewDeliveryRejectedError, type ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
+import { emitDeliveryEvents, type ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 
 // ============================================================================
 // Types
@@ -38,8 +38,8 @@ export interface QueueActionExecutorDeps {
     queueManager: TaskQueueManager | null;
     /** Resolve processId → workspaceId for multi-repo routing. */
     resolveWorkspaceId: (processId: string) => Promise<string | undefined>;
-    /** Shared serialized, durable admission for one-shot Sentinel wakes. */
-    messageDelivery?: Pick<ProcessMessageDeliveryService, 'deliverOnce'> & Partial<Pick<ProcessMessageDeliveryService, 'deliverPrRepairOnce' | 'deliverSentinelPrOutcomeOnce'>>;
+    /** Shared serialized, durable admission for PR repair turns. */
+    messageDelivery?: Partial<Pick<ProcessMessageDeliveryService, 'deliverPrRepairOnce'>>;
     recoverPendingMessages?: (workspaceId: string, processId: string) => Promise<void>;
     validatePrOwner?: (workspaceId: string, processId: string, originId: string, prId: string) => Promise<void>;
 }
@@ -84,25 +84,7 @@ export class QueueActionExecutor implements ActionExecutor {
                 return;
             }
         }
-        if (trigger.binding) {
-            if (!this.deps.messageDelivery || !trigger.delivery || processId !== trigger.processId) {
-                throw new Error('Sentinel wake requires durable message admission');
-            }
-            const deliver = trigger.binding.delegatedPr
-                ? this.deps.messageDelivery.deliverSentinelPrOutcomeOnce
-                : this.deps.messageDelivery.deliverOnce;
-            if (!deliver) throw new ReviewDeliveryRejectedError('Native PR outcome admission is unavailable');
-            const result = await deliver.call(this.deps.messageDelivery,
-                trigger.workspaceId, processId, trigger.delivery.deliveryId, {
-                    content: prompt, displayContent: prompt,
-                    turnSource: { source: 'trigger', triggerId: trigger.id, deliveryId: trigger.delivery.deliveryId },
-                });
-            emitDeliveryEvents(this.deps.processStore, processId, result.events);
-            if (result.path === 'buffered') {
-                await this.deps.recoverPendingMessages?.(trigger.workspaceId, processId);
-            }
-            return;
-        }
+        if (trigger.binding) throw new Error('Sentinel wake rules were removed');
         if (await this.isProcessMidTurn(processId)) {
             await this.bufferPendingMessage(trigger, action, prompt);
             return;

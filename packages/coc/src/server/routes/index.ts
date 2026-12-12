@@ -54,8 +54,6 @@ import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
 import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
 import { SentinelTodoStore } from '../sentinel-todos/sentinel-todo-store';
 import { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';
-import type { SentinelPrOutcomeService } from '../triggers/sentinel-pr-outcome-service';
-import { registerSentinelPrOutcomeRoutes } from '../triggers/sentinel-pr-outcome-routes';
 import { SentinelDependencyStore } from '../sentinel-todos/sentinel-dependency-store';
 import { SentinelDependencyActions } from '../sentinel-todos/sentinel-dependency-actions';
 import { createSentinelDependencyTargetValidator } from '../sentinel-todos/sentinel-dependency-target';
@@ -162,8 +160,6 @@ import type { CronExecutor, CronEventEmit } from '../cron/cron-executor';
 import { registerTriggerRoutes } from '../triggers/trigger-handler';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
-import { registerSentinelOvertureRoutes } from '../triggers/sentinel-overture-routes';
-import type { SentinelOvertureService } from '../triggers/sentinel-overture-service';
 import type { TriggerStore } from '../triggers/trigger-store';
 import type { TriggerManager, TriggerEventEmit } from '../triggers/trigger-manager';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, registerMcpOauthRoutes } from '../mcp-oauth';
@@ -251,7 +247,6 @@ export interface RegisterRoutesOptions {
     triggerStore?: TriggerStore;
     triggerManager?: TriggerManager;
     triggerEmit?: TriggerEventEmit;
-    sentinelOvertures?: SentinelOvertureService;
     mcpOauthManager?: McpOauthManager;
     resolveAiServiceForProvider?: (provider: ChatProvider) => ISDKService;
     cronEmit?: CronEventEmit;
@@ -293,7 +288,6 @@ export interface RegisterRoutesOptions {
     setLaunchRalph?: (fn: LaunchRalphFn) => void;
     /** Publish the Sentinel to-do service getter to the executor runtime. */
     setSentinelTodos?: (get: () => SentinelTodoService | undefined) => void;
-    sentinelPrOutcomes?: SentinelPrOutcomeService;
     setSentinelDependencyAdmission?: (get: NonNullable<import('../executors/executor-runtime-contracts').ExecutorRuntimeCapabilities['getSentinelDependencyAdmission']>) => void;
     /** Publish the WhatsApp/Teams ask_user question relay to the executor runtime. */
     setAskUserQuestionRelay?: (relay: AskUserQuestionRelay) => void;
@@ -615,8 +609,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         tick: entry => dependencyActions.poll(entry.owner),
     });
     registerSentinelTodoRoutes({ routes, service: sentinelTodos });
-    registerSentinelPrOutcomeRoutes(routes, opts.sentinelPrOutcomes,
-        () => false);
     opts.setSentinelTodos?.(() => sentinelTodos);
     const previousRemoveWorkspace = store.removeWorkspace;
     const canvasRemoveWorkspace: ProcessStore['removeWorkspace'] = async id => opts.canvasExtensionRuntime
@@ -1062,9 +1054,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             validatePrOwner: createPrRepairOwnerValidator(store, resolveProcessWorkspaceId),
         });
     }
-    if (opts.sentinelOvertures) {
-        registerSentinelOvertureRoutes(routes, opts.sentinelOvertures);
-    }
 
     // MCP OAuth routes (feature-flagged via mcpOauth.enabled)
     if (opts.mcpOauthManager) {
@@ -1454,8 +1443,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     void delegatedResultsRestored.then(() => jobNotices.reconcile()).catch(error =>
         console.error('[job-notices] Could not reconcile notices:', error));
     const whatsappRouter = new WhatsAppCommandRouter({
-        getOvertures: () => opts.triggerStore,
-        getOvertureTodos: () => todoStore,
         isOwnMirrorMessage: message => message.fromMe && isOwnDesktopMessagingPost({
             connector: 'whatsapp', chatKey: message.chatJid, threadId: message.quotedMessageId,
             text: message.text, accountKey: whatsappMessagingManager.getMirrorAccountKey(), isSelf: message.fromMe,

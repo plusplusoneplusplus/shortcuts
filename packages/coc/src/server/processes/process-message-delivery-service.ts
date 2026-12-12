@@ -288,9 +288,6 @@ export interface FollowUpMessageInput {
     provider?: ChatProvider;
     /** Trusted automation attribution, never accepted from an HTTP body. */
     turnSource?: TurnSource;
-    /** Server-only review scope; HTTP callers cannot request a stopped-chat wake. */
-    sentinelPrOutcomeReview?: true;
-    sentinelPrOutcomeStopped?: true;
 }
 
 /** Which delivery branch handled the message. */
@@ -532,26 +529,14 @@ export class ProcessMessageDeliveryService {
         return this.deliverReceipt(workspaceId, processId, receiptId, input, 'pr-repair');
     }
 
-    /** A terminal delegated PR permits one read-only review, not normal chat resumption. */
-    async deliverSentinelPrOutcomeOnce(
-        workspaceId: string, processId: string, receiptId: string,
-        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'>,
-    ): Promise<DeliveryResult> {
-        return this.deliverReceipt(workspaceId, processId, receiptId, input, 'pr-outcome');
-    }
-
     private async deliverReceipt(
         workspaceId: string, processId: string, receiptId: string,
         input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource' | 'sentinelRemoteResultReview'> & { respectQueueBarriers?: boolean },
-        kind: 'review' | 'pr-repair' | 'pr-outcome',
+        kind: 'review' | 'pr-repair',
         validateAdmission?: (process: AIProcess | undefined) => void,
     ): Promise<DeliveryResult> {
         const prRepair = kind === 'pr-repair';
-        const prOutcome = kind === 'pr-outcome';
-        if (prOutcome && !this.listTasks) {
-            throw new ReviewDeliveryRejectedError('PR outcome reviews require the owner queue snapshot');
-        }
-        if ((prRepair || prOutcome) && input.turnSource?.source !== 'trigger') {
+        if (prRepair && input.turnSource?.source !== 'trigger') {
             throw new ReviewDeliveryRejectedError('PR automation requires a trigger-owned delivery identity');
         }
         if (!receiptId.trim()) throw new ReviewDeliveryRejectedError('A stable review receipt is required');
@@ -595,23 +580,9 @@ export class ProcessMessageDeliveryService {
                     pasteExternalized: false, events: [],
                 };
             }
-            if (prOutcome && proc.status === 'cancelling') {
-                throw new Error('Sentinel PR review is waiting for the current stop to finish');
-            }
-            if (!prOutcome && (proc.status === 'cancelled' || proc.status === 'cancelling')) {
+            if (proc.status === 'cancelled' || proc.status === 'cancelling') {
                 throw new ReviewDeliveryRejectedError('Review parent has been stopped');
             }
-            const active = this.listTasks?.().find(task => task.processId === processId
-                && (task.status === 'running' || task.status === 'queued'));
-            const activeContext = active?.payload.context;
-            if (prOutcome && proc.status === 'cancelled' && active
-                && !(typeof activeContext === 'object' && activeContext !== null
-                    && 'sentinelPrOutcomeStopped' in activeContext && activeContext.sentinelPrOutcomeStopped === true)) {
-                throw new Error('Sentinel PR review is waiting for the current stop to finish');
-            }
-            const stoppedReview = prOutcome && (proc.status === 'cancelled'
-                || (typeof activeContext === 'object' && activeContext !== null
-                    && 'sentinelPrOutcomeStopped' in activeContext && activeContext.sentinelPrOutcomeStopped === true));
             const mode = prRepair ? 'autopilot' : await resolveFollowUpMode(this.store, processId);
             if (validateAdmission) {
                 proc = await this.store.getProcess(processId, workspaceId);
@@ -621,10 +592,8 @@ export class ProcessMessageDeliveryService {
             return this.deliverAdmitted(proc, {
                 ...input, relayRequestId: receiptId, deliveryMode: 'enqueue', pasteExternalized: false,
                 mode,
-                ...(prOutcome ? { sentinelPrOutcomeReview: true as const } : {}),
-                ...(stoppedReview ? { sentinelPrOutcomeStopped: true as const } : {}),
             }, receiptId, undefined, prRepair ? { queuePriority: 'high', respectQueueBarriers: true }
-                : prOutcome || input.respectQueueBarriers ? { respectQueueBarriers: true } : {}, validateAdmission);
+                : input.respectQueueBarriers ? { respectQueueBarriers: true } : {}, validateAdmission);
         });
     }
 
@@ -669,8 +638,8 @@ export class ProcessMessageDeliveryService {
         const id = proc.id;
         const priorStatus = proc.status;
         const compactionPending = !!this.bridge.findCompactionTask?.(id)
-            || (!input.sentinelPrOutcomeStopped && (proc.metadata?.compaction?.state === 'queued'
-                || proc.metadata?.compaction?.state === 'running'));
+            || proc.metadata?.compaction?.state === 'queued'
+            || proc.metadata?.compaction?.state === 'running';
         const activeBinding = readActiveProviderSession(proc);
         const events: DeliveryEvent[] = [];
         const requestCorrelation = input.relayRequestId !== undefined
@@ -679,10 +648,6 @@ export class ProcessMessageDeliveryService {
         const reviewContext = {
             ...(input.browserDemo ? { browserDemo: input.browserDemo } : {}),
             ...(input.sentinelRemoteResultReview ? { sentinelRemoteResultReview: true } : {}),
-            ...(input.sentinelPrOutcomeReview ? {
-                sentinelPrOutcomeReview: true,
-                ...(input.sentinelPrOutcomeStopped ? { sentinelPrOutcomeStopped: true } : {}),
-            } : {}),
         };
 
         // Turn index this message will occupy — the cutoff a reconstructed
@@ -772,7 +737,7 @@ export class ProcessMessageDeliveryService {
                     }
                 } else if (
                     (parentTask && (parentTask.status === 'running' || parentTask.status === 'queued')) ||
-                    (reviewReceiptId && !input.sentinelPrOutcomeStopped && (proc.pendingAskUser?.length || proc.pendingMessages?.length)) ||
+                    (reviewReceiptId && (proc.pendingAskUser?.length || proc.pendingMessages?.length)) ||
                     (!parentTask && NONTERMINAL_STATUSES.has(priorStatus))
                 ) {
                     // Task running/queued, or task not found but process was non-terminal:
@@ -800,7 +765,7 @@ export class ProcessMessageDeliveryService {
                             ...(input.fileAttachmentMeta ? { fileAttachmentMeta: input.fileAttachmentMeta } : {}),
                             workingDirectory: proc.workingDirectory,
                             ...(enqueueWsId ? { workspaceId: enqueueWsId } : {}),
-                            readonly: input.sentinelPrOutcomeReview ? true : (proc as { payload?: { readonly?: boolean } }).payload?.readonly,
+                            readonly: (proc as { payload?: { readonly?: boolean } }).payload?.readonly,
                             ...(input.turnSource || Object.keys(reviewContext).length || input.selectedSkillNames?.length ? { context: {
                                 ...input.turnSource,
                                 ...reviewContext,

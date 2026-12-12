@@ -26,11 +26,10 @@ import type {
     TriggerAction,
     TriggerEvent,
     TriggerChangeEvent,
-    TriggerDelivery,
     TriggerOutcome,
     TriggerStatus,
 } from './trigger-types';
-import { DEFAULT_CI_POLL_INTERVAL_MS, DEFAULT_PR_MERGE_POLL_INTERVAL_MS, MAX_CONFLICT_FIX_TOTAL, isTriggerExpired } from './trigger-types';
+import { DEFAULT_CI_POLL_INTERVAL_MS, MAX_CONFLICT_FIX_TOTAL, isTriggerExpired } from './trigger-types';
 import { getPrMergedPollDelay } from './pr-merged-evaluator';
 
 // ============================================================================
@@ -98,19 +97,6 @@ export interface ActionExecutor {
     execute(trigger: Trigger, action: TriggerAction, prompt: string): Promise<void>;
 }
 
-/**
- * Fires a one-shot (Sentinel To-do bound) trigger. Owns the item checks, the
- * durable terminal write and the wake-message delivery, so the manager never
- * calls the action executor for bound triggers. Shared by ticks and Run now.
- */
-export interface OneShotFirer {
-    fire(triggerId: string, reason: TriggerDelivery['reason'], expectedRevision?: number): Promise<void>;
-    deliverPending?(triggerId: string): Promise<void>;
-    canRetryDelivery?(trigger: Trigger): boolean;
-}
-
-export class OneShotFireConflictError extends Error {}
-
 export type TriggerEventEmit = (event: TriggerChangeEvent) => void;
 
 export interface DependencyPollEntry {
@@ -127,19 +113,6 @@ export interface DependencyPolling {
     tick(entry: DependencyPollEntry): Promise<void>;
 }
 
-export interface PrOutcomeRegistrationEntry {
-    id: string;
-    status: string;
-    nextTickAt: string | null;
-    registrationPoll: true;
-}
-
-export interface PrOutcomeRegistrationPolling {
-    entries(): PrOutcomeRegistrationEntry[];
-    persist(entry: PrOutcomeRegistrationEntry): void;
-    tick(entry: PrOutcomeRegistrationEntry): Promise<void>;
-}
-
 export interface TriggerManagerDeps {
     store: TriggerStore;
     /** Shared background scheduler; trigger ticks are `trigger:<id>` jobs. */
@@ -147,12 +120,9 @@ export interface TriggerManagerDeps {
     /** Resolve the evaluator for a given event (by type/monitor). */
     resolveEvaluator: (event: TriggerEvent) => EventEvaluator | undefined;
     actionExecutor: ActionExecutor;
-    /** Handles fires of bound one-shot triggers (Sentinel To-do wake rules). */
-    oneShotFirer?: OneShotFirer;
     emit?: TriggerEventEmit;
     /** Clock injection for deterministic tests. Defaults to `Date.now`. */
     now?: () => number;
-    dateTimeEnabled?: () => boolean;
 }
 
 // ============================================================================
@@ -166,29 +136,21 @@ export class TriggerManager {
     private readonly ticking = new Set<string>();
 
     /** Shared timer-arming lifecycle kernel (delay/overdue/reschedule/shutdown). */
-    private readonly scheduler: PeriodicEntryScheduler<Trigger | DependencyPollEntry | PrOutcomeRegistrationEntry>;
+    private readonly scheduler: PeriodicEntryScheduler<Trigger | DependencyPollEntry>;
     private dependencyPolling?: DependencyPolling;
-    private registrationPolling?: PrOutcomeRegistrationPolling;
 
     constructor(deps: TriggerManagerDeps) {
         this.deps = deps;
         this.now = deps.now ?? Date.now;
-        this.scheduler = new PeriodicEntryScheduler<Trigger | DependencyPollEntry | PrOutcomeRegistrationEntry>({
+        this.scheduler = new PeriodicEntryScheduler<Trigger | DependencyPollEntry>({
             scheduler: deps.scheduler,
             idPrefix: 'trigger:',
-            getFallbackIntervalMs: trigger => !('registrationPoll' in trigger) && !('dependencyPoll' in trigger) && trigger.event.type === 'date-time'
-                ? trigger.delivery?.state === 'pending'
-                    ? Math.min(30 * 60_000, 60_000 * 2 ** Math.min(trigger.delivery.consecutiveErrors ?? 0, 5))
-                    : Math.max(0, Date.parse(trigger.event.firesAt) - this.now())
-                : 'registrationPoll' in trigger ? DEFAULT_PR_MERGE_POLL_INTERVAL_MS
-                : 'dependencyPoll' in trigger ? DEFAULT_CI_POLL_INTERVAL_MS : trigger.delivery?.state === 'pending' && trigger.event.monitor === 'pr-merged'
-                ? getPrMergedPollDelay({ ...trigger.event, consecutiveErrors: trigger.delivery.consecutiveErrors ?? 0 })
-                : getPollInterval(trigger.event),
-            isActive: trigger => 'registrationPoll' in trigger ? !!this.registrationPolling && trigger.status === 'active'
-                : 'dependencyPoll' in trigger ? !!this.dependencyPolling && trigger.status === 'active'
-                : this.eventAllowed(trigger) && (trigger.status === 'active' || this.canRetryDelivery(trigger) || hasPendingRepair(trigger)),
-            persist: trigger => 'registrationPoll' in trigger ? this.registrationPolling?.persist(trigger)
-                : 'dependencyPoll' in trigger ? this.dependencyPolling?.persist(trigger) : this.deps.store.update(trigger),
+            getFallbackIntervalMs: trigger => 'dependencyPoll' in trigger
+                ? DEFAULT_CI_POLL_INTERVAL_MS : getPollInterval(trigger.event),
+            isActive: trigger => 'dependencyPoll' in trigger ? !!this.dependencyPolling && trigger.status === 'active'
+                : this.eventAllowed(trigger) && (trigger.status === 'active' || hasPendingRepair(trigger)),
+            persist: trigger => 'dependencyPoll' in trigger
+                ? this.dependencyPolling?.persist(trigger) : this.deps.store.update(trigger),
             onTick: id => { void this.onTick(id); },
             logLabel: 'TriggerManager',
             now: this.now,
@@ -205,23 +167,13 @@ export class TriggerManager {
      */
     armAll(): void {
         this.scheduler.armAll(this.deps.store.getAll().filter(trigger =>
-            trigger.status === 'active' || this.canRetryDelivery(trigger) || hasPendingRepair(trigger)));
+            this.eventAllowed(trigger) && (trigger.status === 'active' || hasPendingRepair(trigger))));
         this.refreshDependencyPolling();
-        this.refreshPrOutcomeRegistrationPolling();
     }
 
-    /** Apply owner-server live gating without altering persisted rules or receipts. */
-    refreshDateTime(): void {
-        for (const trigger of this.deps.store.getAll()) {
-            if (trigger.event.type !== 'date-time') continue;
-            this.disarm(trigger.id);
-            this.arm(trigger.delivery?.state === 'pending' && !trigger.nextTickAt
-                ? { ...trigger, nextTickAt: trigger.delivery.firedAt } : trigger);
-        }
-    }
-
+    /** Sentinel-bound and date/time rules were removed; stored ones stay inert. */
     private eventAllowed(trigger: Trigger): boolean {
-        return trigger.event.type !== 'date-time' || this.deps.dateTimeEnabled?.() === true;
+        return trigger.event.type !== 'date-time' && !trigger.binding;
     }
 
     /** Dependency evidence/transport shares this manager's one existing scheduler. */
@@ -236,42 +188,6 @@ export class TriggerManager {
 
     refreshDependencyPolling(): void {
         if (!this.stopped) for (const entry of this.dependencyPolling?.entries() ?? []) this.scheduler.arm(entry);
-    }
-
-    setPrOutcomeRegistrationPolling(polling: PrOutcomeRegistrationPolling): void {
-        this.registrationPolling = polling;
-        this.refreshPrOutcomeRegistrationPolling();
-    }
-
-    refreshPrOutcomeRegistrationPolling(): void {
-        if (!this.stopped) for (const entry of this.registrationPolling?.entries() ?? []) this.scheduler.arm(entry);
-    }
-
-    /** Reconcile durable wake receipts before ordinary queue processing starts. */
-    async reconcilePendingDeliveries(): Promise<void> {
-        for (const trigger of this.deps.store.getAll()) {
-            if (trigger.delivery?.state === 'pending') await this.retryDelivery(trigger.id);
-        }
-    }
-
-    schedulePendingDelivery(trigger: Trigger): void {
-        if (!this.stopped && this.canRetryDelivery(trigger)) this.reschedule(trigger);
-    }
-
-    async checkOutcome(triggerId: string): Promise<void> {
-        const trigger = this.deps.store.getById(triggerId);
-        if (!trigger?.binding?.delegatedPr) return;
-        if (trigger.status === 'active') return this.onTick(triggerId);
-        const evaluator = this.deps.resolveEvaluator(trigger.event);
-        if (!evaluator) throw new Error('Native PR outcome evaluator is unavailable');
-        const result = await evaluator.evaluate(trigger, { refreshOutcome: true });
-        const current = this.deps.store.getById(triggerId);
-        if (!current || current.revision !== trigger.revision) return;
-        current.event = result.event;
-        current.lastTickAt = new Date(this.now()).toISOString();
-        this.deps.store.update(current);
-        this.emit({ type: 'trigger-updated', trigger: current });
-        if (this.canRetryDelivery(current)) await this.retryDelivery(triggerId);
     }
 
     /**
@@ -338,15 +254,6 @@ export class TriggerManager {
         if (this.ticking.has(triggerId)) return;
         this.ticking.add(triggerId);
         try {
-            if (triggerId.startsWith('sentinel-pr-registration:')) {
-                const entry = this.registrationPolling?.entries().find(entry => entry.id === triggerId);
-                if (!entry || this.stopped) return;
-                try { await this.registrationPolling!.tick(entry); }
-                catch (error) { getLogger().warn(LogCategory.AI, `[TriggerManager] PR outcome registration recovery failed: ${String(error)}`); }
-                const current = this.registrationPolling?.entries().find(current => current.id === entry.id);
-                if (!this.stopped && current) this.scheduler.reschedule(current);
-                return;
-            }
             if (triggerId.startsWith('sentinel-dependency:')) {
                 const entry = this.dependencyPolling?.entries().find(entry => entry.id === triggerId);
                 if (!entry || this.stopped) return;
@@ -371,37 +278,7 @@ export class TriggerManager {
             return;
         }
         if (!this.eventAllowed(trigger)) return;
-        if (trigger.delivery?.state === 'pending') {
-            await this.retryDelivery(triggerId);
-            return;
-        }
         if (trigger.status !== 'active' && !(manualCi && trigger.status === 'paused') && !hasPendingRepair(trigger)) return;
-        if (trigger.event.type === 'date-time') {
-            if (Date.parse(trigger.event.firesAt) > this.now()) {
-                // Capped timers and backward clock changes must not fire early.
-                this.reschedule(trigger);
-                return;
-            }
-            if (!this.deps.oneShotFirer) throw new Error('One-shot delivery admission is unavailable');
-            try { await this.deps.oneShotFirer.fire(trigger.id, 'due'); }
-            catch (error) {
-                logger.error(LogCategory.AI, `[TriggerManager] Date/time wake failed for ${trigger.id}: ${String(error)}`);
-                const failed = this.deps.store.getById(trigger.id);
-                if (failed?.status === 'active' && failed.revision === trigger.revision && !failed.delivery) {
-                    // Lookup failures precede the durable fire decision; avoid a zero-delay retry loop.
-                    failed.outcomeReason = (error instanceof Error ? error.message : String(error)).slice(0, 1_000);
-                    failed.nextTickAt = new Date(this.now() + DEFAULT_CI_POLL_INTERVAL_MS).toISOString();
-                    this.deps.store.update(failed);
-                    this.emit({ type: 'trigger-updated', trigger: failed });
-                    this.arm(failed);
-                    return;
-                }
-            }
-            const current = this.deps.store.getById(trigger.id);
-            if (current?.status === 'active' || current && this.canRetryDelivery(current)) this.reschedule(current);
-            return;
-        }
-
         // TTL expiry → terminal auto-disarm.
         if (isTriggerExpired(trigger, this.now())) {
             this.terminate(trigger, 'expired', 'TTL exceeded');
@@ -459,11 +336,6 @@ export class TriggerManager {
         }
         if (current.inFlight && current.event.monitor === 'ci-failure' && current.event.repairDelivery?.state === 'blocked') {
             this.reschedule(current);
-            return;
-        }
-
-        if (outcome.fire && current.binding) {
-            await this.fireOneShot(current, outcome);
             return;
         }
 
@@ -611,58 +483,10 @@ export class TriggerManager {
 
     /** Persist `nextTickAt` and (re)arm the timer at the event's poll cadence. */
     private reschedule(trigger: Trigger): void {
-        if (!this.stopped && (trigger.status === 'active' || this.canRetryDelivery(trigger) || hasPendingRepair(trigger))) {
+        if (!this.stopped && (trigger.status === 'active' || hasPendingRepair(trigger))) {
             this.scheduler.reschedule(trigger);
         }
         else this.deps.store.update(trigger);
-    }
-
-    private async retryDelivery(triggerId: string): Promise<void> {
-        const initial = this.deps.store.getById(triggerId);
-        if (!initial || !this.canRetryDelivery(initial)) return;
-        const firer = this.deps.oneShotFirer;
-        try {
-            if (!firer?.deliverPending) {
-                throw new Error('Trigger delivery admission is unavailable');
-            }
-            await firer.deliverPending(triggerId);
-        } catch (error) {
-            getLogger().error(LogCategory.AI, `[TriggerManager] Pending delivery failed for ${triggerId}: ${String(error)}`);
-        }
-        const current = this.deps.store.getById(triggerId);
-        if (current && this.canRetryDelivery(current)) this.reschedule(current);
-        else this.disarm(triggerId);
-    }
-
-    /**
-     * Hand a bound one-shot fire to the `OneShotFirer` after persisting the
-     * observed event (merge commit/title). Failures before the terminal commit
-     * retry watching; committed pending deliveries retry through their own receipt.
-     */
-    private async fireOneShot(trigger: Trigger, outcome: EvaluationOutcome): Promise<void> {
-        const logger = getLogger();
-        trigger.event = outcome.event;
-        if (!this.deps.oneShotFirer) {
-            logger.warn(LogCategory.AI, `[TriggerManager] No one-shot firer for ${trigger.id}; rescheduling`);
-            this.reschedule(trigger);
-            return;
-        }
-        this.deps.store.update(trigger);
-        try {
-            await this.deps.oneShotFirer.fire(trigger.id,
-                trigger.binding?.delegatedPr && trigger.event.monitor === 'pr-merged'
-                    && trigger.event.lastSeenStatus === 'closed' ? 'closed' : 'merged');
-        } catch (err) {
-            logger.error(LogCategory.AI, `[TriggerManager] One-shot fire failed for ${trigger.id}: ${err instanceof Error ? err.message : String(err)}`);
-        }
-
-        const after = this.deps.store.getById(trigger.id);
-        if (after?.status === 'active') this.reschedule(after);
-    }
-
-    private canRetryDelivery(trigger: Trigger): boolean {
-        return this.eventAllowed(trigger) && trigger.delivery?.state === 'pending'
-            && (this.deps.oneShotFirer?.canRetryDelivery?.(trigger) ?? true);
     }
 
     /** Terminally stop a trigger (expired/disarmed) and cancel its timer. */

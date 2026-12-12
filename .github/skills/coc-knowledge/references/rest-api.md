@@ -250,10 +250,6 @@ Bookkeeping per Sentinel chat in native SQLite `processes.db`, keyed by workspac
 | POST | `/api/workspaces/:workspaceId/sentinel-todos/:processId/items/:itemId/pr-output` | Bind/rebind exact produced canonical PR `{ expectedRevision, outputSlot, prUrl, provenance }`; `{ kind: 'tracked_job', processId, workspaceId, reason }` requires an owning tracked delegation and matching recorded output link; `{ kind: 'owner_selection', reason }` explicitly attests otherwise unavailable output provenance; revision CAS, no inferred newest PR or merge claim; dependencies flag required |
 | POST | `/api/workspaces/:workspaceId/sentinel-todos/:processId/items/:itemId/artifact-acceptance` | Explicit `{ expectedRevision, phase, reference, version: 'sha256:<64 lowercase hex>' }` receipt; pins the prerequisite's local target workspace (parent when unset), checkout or exact absolute managed notes/tasks/outputs path; current bytes must match, foreign roots/remote content reject, stale → `409`; acceptance never sets Done or authorizes implementation; dependencies flag required |
 | POST | `/api/workspaces/:workspaceId/sentinel-todos/:processId/items/:itemId/readiness` | Empty body → fresh `{ itemId, itemRevision, ledgerRevision, evaluatedAt, state: 'ready' \| 'waiting', edges, blocker? }`; conjunctive explicit Done/canonical authoritative merge/exact accepted content; errors are blockers, source changes during async I/O → `409`; diagnostic snapshot only, no wake/admission; dependencies flag required |
-| GET | `/api/workspaces/:workspaceId/sentinel-todos/:processId/items/:itemId/pr-outcomes` | Exact tracked PR outcome/delivery evidence and per-item notification preference → `{ paused, revision, outcomes }`; default-on `features.sentinelPrOutcomeWake`; missing/foreign/manual item or flag off → `404`; unavailable native infrastructure → `503` |
-| POST | `/api/workspaces/:workspaceId/sentinel-todos/:processId/items/:itemId/pr-outcomes/check` | `{ expectedRevision }` refreshes exact provider evidence and reconstructs missing native registration from requested receipts; never bypasses pause or rearms settled watches; stale preference revision → `409` |
-| POST | `/api/workspaces/:workspaceId/sentinel-todos/:processId/items/:itemId/pr-outcomes/pause` | `{ expectedRevision }` durably pauses this item's outcome notifications; terminal evidence remains available |
-| POST | `/api/workspaces/:workspaceId/sentinel-todos/:processId/items/:itemId/pr-outcomes/resume` | `{ expectedRevision }` resumes notifications and reconciles pending one-shot receipts without granting execution/retry authority |
 
 REST writes are always actor `user` (no caller-supplied actor; unknown keys → `400`). A person may set `done` without a reason; newly marking Done without `outcome` drops the earlier outcome. Non-user actors (Sentinel tool) setting `done`/`needs_attention` without `statusReason` → `invalid`. Manual archive/restore are user-only in the shared store; direct manual job links reject, and result recording/review lookup select normal items only.
 
@@ -277,26 +273,6 @@ policies. See [LLM tools](llm-tools.md#create_pull_request) for polling invarian
 | POST | `/api/workspaces/:workspaceId/triggers/repair` | One manual CI repair using the same writer; does not authorize conflicts or arm polling; competing/ambiguous writer → `409` |
 | GET | `/api/workspaces/:workspaceId/triggers` | List monitor scope, persisted repair status and in-flight writer state; `?include=sentinel` adds every chat's listed Sentinel rules (same filter as the Sentinel list) for the repo Automations system watchers |
 | PATCH/DELETE | `/api/workspaces/:workspaceId/triggers/:triggerId` | Pause/resume/disarm; preserves admitted repair ownership until completion |
-
-### Sentinel overtures
-
-Overtures (one-shot wake-ups; the REST paths keep the `/triggers` name) use `SentinelOvertureService`. Date authoring/actions/arming require live, default-on `features.sentinelTodoDateTimeTriggers` (`403` off). Overtures never expire and share the server's 50-active cap. Every operation validates the owning Sentinel workspace/process; foreign rules/items return `404`. Manual/Done/archived items are ineligible; terminal rules cannot edit/resume/refire. Generic `/triggers` APIs exclude bound rules and reject their mutation. Wakes never change item status, launch jobs or grant authorization.
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET/POST | `/api/workspaces/:workspaceId/sentinel-todos/:processId/triggers` | List (omits cleared and delivered fired overtures; receipts stay stored)/create; PR input `{ itemId, prUrl, instruction?, workspaceId?, originId?, idempotencyKey? }`; event input replaces PR fields with `{ type: 'date-time', firesAt, timeZone, localTime }` (matching future UTC/IANA/local instant); invalid input, including unsupported event types → `400`; same owner/key replays; merged PR → `409` unless confirmed Run now; closed → `409`; provider failure → `502`; cap → `409` |
-| GET | `/api/workspaces/:workspaceId/sentinel-todos/:processId/triggers/capabilities` | Owner-validated `{ dateTime: boolean }` from this server's live gate; typed client `sentinelTodoCapabilities` |
-| POST | `/api/workspaces/:workspaceId/sentinel-todos/:processId/triggers/preview` | `{ prUrl }` → canonical provider identity and untrusted PR snapshot; no persisted state |
-| PATCH | `/api/workspaces/:workspaceId/sentinel-todos/:processId/triggers/:triggerId` | Replace authoring fields with required `expectedRevision`; preserves armed-by attribution; stale/terminal → `409` |
-| POST | `/api/workspaces/:workspaceId/sentinel-todos/:processId/triggers/:triggerId/pause` | `{ expectedRevision }` pauses a non-terminal rule |
-| POST | `/api/workspaces/:workspaceId/sentinel-todos/:processId/triggers/:triggerId/resume` | `{ expectedRevision, confirmed? }` rechecks eligibility/cap; overdue date resume requires `confirmed: true` and catches up immediately |
-| POST | `/api/workspaces/:workspaceId/sentinel-todos/:processId/triggers/:triggerId/run-now` | `{ expectedRevision, confirmed: true }` consumes PR/date rules with one wake; terminal or stale → `409` |
-| DELETE | `/api/workspaces/:workspaceId/sentinel-todos/:processId/triggers/:triggerId` | `{ expectedRevision }` removes/clears presentation; dedupe receipts remain durable; pending removed date rules suppress delivery; committed PR wakes retain recovery |
-
-`coc-client` exposes these as `client.triggers.listSentinelTodo`, `previewSentinelTodo`,
-`createSentinelTodo`, `editSentinelTodo`, `pauseSentinelTodo`, `resumeSentinelTodo`,
-`removeSentinelTodo` and `runSentinelTodoNow`. Every method requires the owner's
-workspace and Sentinel process; mutation methods carry the rule revision.
 
 ## Task Groups
 

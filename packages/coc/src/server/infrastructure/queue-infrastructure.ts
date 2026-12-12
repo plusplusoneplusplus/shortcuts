@@ -80,7 +80,6 @@ export function createQueueInfrastructure(
     getBrowserControlRuntime?: ExecutorRuntimeCapabilities['getBrowserControlRuntime'],
     getBrowserToolState?: ExecutorRuntimeCapabilities['getBrowserToolState'],
     getToolInventoryStore?: ExecutorRuntimeCapabilities['getToolInventoryStore'],
-    getRegisterPrOutcome?: ExecutorRuntimeCapabilities['getRegisterPrOutcome'],
     getCanvasExtensionRuntime?: ExecutorRuntimeCapabilities['getCanvasExtensionRuntime'],
 ): QueueInfrastructure {
     const db = store.getDatabase();
@@ -106,7 +105,6 @@ export function createQueueInfrastructure(
         getWsServer,
         getCronInfra,
         getTriggerInfra,
-        getRegisterPrOutcome,
         getEnqueueChat,
         getSendMessage,
         getLaunchRalph,

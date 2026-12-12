@@ -28,15 +28,8 @@ import { BackgroundScheduler } from '../schedule/background-scheduler';
 import type { TriggerEvent } from '../triggers/trigger-types';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
-import { SentinelTodoStore } from '../sentinel-todos/sentinel-todo-store';
-import { SentinelOvertureFirer } from '../triggers/sentinel-overture-firer';
-import { SentinelOvertureService } from '../triggers/sentinel-overture-service';
-import { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
-import { DelegatedJobStore } from '../delegation/delegated-job-store';
-import { SentinelPrOutcomeControls } from '../triggers/sentinel-pr-outcome-controls';
-import { SentinelPrOutcomeService } from '../triggers/sentinel-pr-outcome-service';
 
 // ============================================================================
 // Types
@@ -45,9 +38,6 @@ import { SentinelPrOutcomeService } from '../triggers/sentinel-pr-outcome-servic
 export interface TriggerInfrastructure {
     triggerStore: TriggerStore;
     triggerManager: TriggerManager;
-    sentinelOvertureFirer: SentinelOvertureFirer;
-    sentinelOvertures: SentinelOvertureService;
-    sentinelPrOutcomes: SentinelPrOutcomeService;
     /** Shared creation path for server tools. */
     createTrigger: CreateTriggerFn;
     /** Background scheduler running trigger ticks as `trigger:<id>` jobs. */
@@ -88,8 +78,6 @@ export interface TriggerInfrastructureOptions {
     prStatusFetcher?: PrStatusFetcher;
     /** Clock injection for deterministic tests. Defaults to `Date.now`. */
     now?: () => number;
-    getPrOutcomeEnabled?: () => boolean;
-    getDateTimeEnabled?: () => boolean;
     /** Shared background scheduler for trigger ticks. Defaults to a private one. */
     scheduler?: BackgroundScheduler;
 }
@@ -132,20 +120,6 @@ export async function createTriggerInfrastructure(
         validatePrOwner: createPrRepairOwnerValidator(store, resolveWorkspaceId),
     });
 
-    const todos = new SentinelTodoStore(db);
-    const owners = new SentinelTodoService({
-        todos, store, jobs: new DelegatedJobStore(store.getDatabase(), dataDir), getTask: id => queueFacade.getTask(id),
-    });
-    const sentinelOvertureFirer: SentinelOvertureFirer = new SentinelOvertureFirer({
-        triggers: triggerStore, todos, processes: store,
-        executor: actionExecutor, emit, now,
-        dateTimeEnabled: options.getDateTimeEnabled,
-        onPendingDelivery: trigger => triggerManager.schedulePendingDelivery(trigger),
-        outcomeCanDeliver: trigger => sentinelPrOutcomes.canDeliver(trigger),
-        validateOutcome: trigger => sentinelPrOutcomes.validate(trigger),
-        withOutcomeAdmission: (trigger, run) => sentinelPrOutcomes.withAdmission(
-            { workspaceId: trigger.workspaceId, processId: trigger.processId }, trigger.binding!.itemId, run),
-    });
     const triggerManager: TriggerManager = new TriggerManager({
         store: triggerStore,
         scheduler,
@@ -154,28 +128,9 @@ export async function createTriggerInfrastructure(
             return event.monitor === 'ci-failure' ? ciFailureEvaluator : prMergedEvaluator;
         },
         actionExecutor,
-        oneShotFirer: sentinelOvertureFirer,
-        dateTimeEnabled: options.getDateTimeEnabled,
         emit,
         ...(now ? { now } : {}),
     });
-    const sentinelOvertures = new SentinelOvertureService({
-        triggers: triggerStore, todos,
-        owners: new SentinelTodoService({ todos, store, getTask: id => queueFacade.getTask(id) }),
-        manager: triggerManager, firer: sentinelOvertureFirer,
-        fetchPr: options.prStatusFetcher ?? createPrStatusFetcher({ dataDir }), emit, now,
-        dateTimeEnabled: options.getDateTimeEnabled,
-    });
-    const sentinelPrOutcomes: SentinelPrOutcomeService = new SentinelPrOutcomeService({
-        jobs: new DelegatedJobStore(store.getDatabase(), dataDir), dataDir, processes: store, owners,
-        triggers: triggerStore, manager: triggerManager, firer: sentinelOvertureFirer,
-        controls: new SentinelPrOutcomeControls(db),
-        enabled: options.getPrOutcomeEnabled ?? (() => false),
-        recoverPendingMessages: options.recoverPendingMessages,
-        onRegistrationPending: () => triggerManager.refreshPrOutcomeRegistrationPolling(),
-        emit,
-    });
-
     // A completed persisted turn can outlive its in-memory completion callback.
     // Do not retain a phantom PR writer or re-deliver an already admitted repair.
     for (const trigger of triggerStore.getAll()) {
@@ -209,34 +164,7 @@ export async function createTriggerInfrastructure(
     }
 
     // Restore active trigger timers from the persisted nextTickAt values.
-    triggerManager.setPrOutcomeRegistrationPolling(sentinelPrOutcomes.registrationPolling);
-    await sentinelPrOutcomes.restore();
     triggerManager.armAll();
-    await triggerManager.reconcilePendingDeliveries();
-    for (const trigger of triggerStore.getAll()) {
-        if (!trigger.binding || trigger.delivery?.state !== 'delivered') continue;
-        if (trigger.event.type === 'date-time' && !options.getDateTimeEnabled?.()) continue;
-        try {
-            await options.recoverPendingMessages?.(trigger.workspaceId, trigger.processId);
-        } catch (error) {
-            getLogger().error(LogCategory.AI, `[TriggerInfra] Buffered wake recovery failed for ${trigger.id}: ${String(error)}`);
-            const pending = triggerStore.transaction(() => {
-                const current = triggerStore.getById(trigger.id);
-                if (current?.delivery?.state !== 'delivered') return;
-                const updated = {
-                    ...current, revision: current.revision + 1,
-                    outcomeReason: error instanceof Error ? error.message : String(error),
-                    delivery: { ...current.delivery, state: 'pending' as const },
-                };
-                triggerStore.update(updated);
-                return updated;
-            });
-            if (pending) {
-                triggerManager.schedulePendingDelivery(pending);
-                emit({ type: 'trigger-updated', trigger: pending });
-            }
-        }
-    }
 
     // Log startup state after timers have been restored.
     const activeCount = triggerStore.getActive().length;
@@ -253,7 +181,7 @@ export async function createTriggerInfrastructure(
     };
 
     return {
-        triggerStore, triggerManager, sentinelOvertureFirer, sentinelOvertures, sentinelPrOutcomes, scheduler, emit, dispose,
+        triggerStore, triggerManager, scheduler, emit, dispose,
         createTrigger: (workspaceId, body, reuseCiMonitor) => createTrigger({
             store: triggerStore, manager: triggerManager, emit,
             resolveWorkspaceId, now: options.now,

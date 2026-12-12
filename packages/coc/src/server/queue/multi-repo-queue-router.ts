@@ -608,15 +608,8 @@ export class MultiRepoQueueRouter extends EventEmitter {
         if (typeof processId === 'string') {
             const proc = await this.store.getProcess(processId);
             validateAdmission?.(proc);
-            const context = input.payload.context;
-            const stoppedPrReview = typeof context === 'object' && context !== null
-                && 'sentinelPrOutcomeReview' in context && context.sentinelPrOutcomeReview === true
-                && 'sentinelPrOutcomeStopped' in context && context.sentinelPrOutcomeStopped === true;
             for (const message of proc?.pendingMessages ?? []) {
-                if (stoppedPrReview && (message.context?.source !== 'trigger'
-                    || message.context.sentinelPrOutcomeReview !== true)) continue;
                 const pending = pendingMessageTask(proc!, message);
-                if (stoppedPrReview) pending.payload.context = { ...message.context, sentinelPrOutcomeStopped: true };
                 if (pending.id === input.id) break;
                 if (!queueManager.getTask(pending.id!)) {
                     validateAdmission?.(proc);
