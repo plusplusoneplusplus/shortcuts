@@ -93,5 +93,6 @@ export {
     GitOpsStoreOptions,
 } from './git-ops-store';
 
+export { addWorktree, removeWorktree, worktreeExecutionPath, WORKTREE_TIMEOUT, type AddWorktreeOptions, type WorktreeGitRunner } from './worktrees';
 export { createPullRequestGit, pullRequestGit, type PullRequestGit, type PullRequestGitRunner } from './pull-request-git';
 export { discoverGitRepoRoot } from './discover-repo-root';

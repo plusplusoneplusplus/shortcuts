@@ -20,7 +20,7 @@
 
 import * as fs from 'fs';
 import * as crypto from 'crypto';
-import { execGitAsync } from '@plusplusoneplusplus/forge';
+import { addWorktree, execGitAsync, removeWorktree, type ExecGitOptions } from '@plusplusoneplusplus/forge';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { WorktreeMetadataStore } from './worktree-metadata-store';
@@ -28,7 +28,7 @@ import { WorktreeMetadataStore } from './worktree-metadata-store';
 export type { WorktreeMetadata };
 
 /** Runs a Git command against a repo root and resolves with trimmed stdout. */
-export type GitRunner = (args: string[], repoRoot: string) => Promise<string>;
+export type GitRunner = (args: string[], repoRoot: string, options?: ExecGitOptions) => Promise<string>;
 
 export interface GitWorktreeServiceOptions {
     /** CoC data root (e.g. `~/.coc`). */
@@ -107,7 +107,7 @@ export class GitWorktreeService {
 
     constructor(private readonly options: GitWorktreeServiceOptions) {
         this.store = new WorktreeMetadataStore({ dataDir: options.dataDir, db: options.db });
-        this.git = options.git ?? ((args, repoRoot) => execGitAsync(args, repoRoot));
+        this.git = options.git ?? ((args, repoRoot, gitOptions) => execGitAsync(args, repoRoot, gitOptions));
         this.now = options.now ?? (() => new Date().toISOString());
     }
 
@@ -147,7 +147,7 @@ export class GitWorktreeService {
         // Create the worktree + branch from committed objects only. `git worktree
         // add` leaves the source checkout's HEAD and dirty state untouched, and
         // does no network I/O.
-        await this.git(['worktree', 'add', '-b', branch, worktreePath, baseSha], sourceRepoRoot);
+        await addWorktree(sourceRepoRoot, { path: worktreePath, branch, base: baseSha }, this.git);
 
         const metadata: WorktreeMetadata = {
             id: runId,
@@ -189,7 +189,7 @@ export class GitWorktreeService {
 
         // No --force: git refuses (and errors) on a dirty worktree, which is the
         // intended non-destructive behavior.
-        await this.git(['worktree', 'remove', record.path], sourceRepoRoot);
+        await removeWorktree(sourceRepoRoot, record.path, {}, this.git);
 
         const updated = await this.store.markCleaned(workspaceId, id, this.now());
         return { metadata: updated ?? { ...record, status: 'cleaned', cleanedAt: this.now() }, alreadyCleaned: false };
