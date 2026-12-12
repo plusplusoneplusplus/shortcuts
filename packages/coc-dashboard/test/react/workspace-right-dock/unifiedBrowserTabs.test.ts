@@ -272,20 +272,17 @@ describe('openCocPageTab', () => {
         expect(activeTabId(state, 'chat-a')).toBe(id);
     });
 
-    it('matches a To-do page by page, not by item, and keeps other pages and owners apart', () => {
-        let state = openCocPageTab(EMPTY_UNIFIED_PANEL, page('coc://todo/item-1'));
-        state = openCocPageTab(state, page('coc://todo'));
-        expect(state.workspaceTabs.map(tab => tab.browserUrl)).toEqual(['coc://todo/item-1']);
-        state = openCocPageTab(state, page('coc://settings'));
+    it('keeps different pages and owners apart', () => {
+        let state = openCocPageTab(EMPTY_UNIFIED_PANEL, page('coc://settings'));
         state = openCocPageTab(state, page('coc://terminal', 'member'));
         state = openCocPageTab(state, page('coc://terminal'));
         expect(state.workspaceTabs.map(tab => [tab.browserUrl, tab.ownerWorkspaceId])).toEqual([
-            ['coc://todo/item-1', 'ws'], ['coc://settings', 'ws'], ['coc://terminal', 'member'], ['coc://terminal', 'ws'],
+            ['coc://settings', 'ws'], ['coc://terminal', 'member'], ['coc://terminal', 'ws'],
         ]);
     });
 
     it('does not focus a page tab owned by another conversation', () => {
-        const owned = browserOpenInput({ ownerWorkspaceId: 'ws', ownerRoutingRef: null, chatId: 'chat-a', browserChatId: 'chat-a' }, 'coc://todo');
+        const owned = browserOpenInput({ ownerWorkspaceId: 'ws', ownerRoutingRef: null, chatId: 'chat-a', browserChatId: 'chat-a' }, 'coc://settings');
         let state = openCocPageTab(EMPTY_UNIFIED_PANEL, owned);
         state = openCocPageTab(state, { ...owned, resourceId: 'browser-b', chatId: 'chat-b', browserChatId: 'chat-b' });
         expect(state.workspaceTabs).toHaveLength(2);

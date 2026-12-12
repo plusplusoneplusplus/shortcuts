@@ -69,7 +69,6 @@ function renderMenu(props: Partial<React.ComponentProps<typeof UnifiedPanelOpenM
             target={props.target ?? WS}
             targetRoutingRef={props.targetRoutingRef}
             targets={props.targets}
-            todoAvailable={props.todoAvailable}
             settingsAvailable={props.settingsAvailable}
             gitAvailable={props.gitAvailable}
             {...handlers}
@@ -688,7 +687,7 @@ describe('icon contrast', () => {
     // invisible on the dark popover) and the icon span inherits it via
     // currentColor rather than setting a color of its own.
     const FOREGROUND = ['text-[#1f1f1f]', 'dark:text-[#cccccc]'];
-    const MONOCHROME = ['terminal', 'work-items', 'pull-requests', 'settings', 'todo'];
+    const MONOCHROME = ['terminal', 'work-items', 'pull-requests', 'settings'];
 
     function expectThemedRow(row: HTMLElement) {
         for (const token of FOREGROUND) expect(row.classList.contains(token)).toBe(true);
@@ -703,7 +702,6 @@ describe('icon contrast', () => {
     it('gives every monochrome action icon the theme foreground, selected or not', () => {
         renderMenu({
             settingsAvailable: true,
-            todoAvailable: true,
         });
         for (const action of MONOCHROME) expectThemedRow(screen.getByTestId(`unified-panel-open-${action}`));
         // Hover moves the cursor; the selected row keeps the foreground too.
@@ -737,35 +735,6 @@ describe('icon contrast', () => {
         await search('example.com');
         expectThemedRow(await screen.findByTestId('unified-panel-open-menu-url'));
         expectThemedRow(await screen.findByTestId('unified-panel-open-menu-file-0'));
-    });
-});
-
-describe('UnifiedPanelOpenMenu — Sentinel To-do', () => {
-    it('is omitted unless the panel reports a Sentinel To-do', () => {
-        renderMenu();
-        expect(screen.queryByTestId('unified-panel-open-todo')).toBeNull();
-    });
-
-    it('opens (or focuses) the chat\'s coc://todo page and closes the menu', () => {
-        const { onOpenCocAddress, onOpenResource, onClose } = renderMenu({ todoAvailable: true });
-        fireEvent.click(screen.getByTestId('unified-panel-open-todo'));
-        expect(onOpenCocAddress).toHaveBeenCalledWith({ kind: 'todo' });
-        expect(onOpenResource).not.toHaveBeenCalled();
-        expect(onClose).toHaveBeenCalled();
-    });
-
-    it('leads with the shared checklist icon like every other action row', () => {
-        renderMenu({ todoAvailable: true });
-        const row = screen.getByTestId('unified-panel-open-todo');
-        const icon = row.firstElementChild as HTMLElement;
-        expect(icon.getAttribute('aria-hidden')).not.toBeNull();
-        expect(icon.querySelector('svg polyline')).not.toBeNull();
-        expect(row.textContent).toBe('To-do');
-        for (const action of ['terminal', 'explorer', 'work-items', 'pull-requests', 'notes', 'browser']) {
-            const leading = screen.getByTestId(`unified-panel-open-${action}`).firstElementChild as HTMLElement;
-            expect(leading.className).toBe(icon.className);
-            expect(leading.textContent || leading.querySelector('svg')).toBeTruthy();
-        }
     });
 });
 

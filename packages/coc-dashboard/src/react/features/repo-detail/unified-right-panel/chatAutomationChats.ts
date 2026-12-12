@@ -4,17 +4,15 @@
  *
  * The panel knows only the selected chat id; the chat knows its process and
  * owning workspace. A mounted, hosted `ChatDetail` publishes them here keyed
- * by `(panel scope, chat id)`, the same shape `sentinelTodoChats` uses, and
- * withdraws them on chat switch or unmount.
+ * by `(panel scope, chat id)`, and withdraws them on chat switch or unmount.
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
 
-/** What a hosted chat publishes: its owner without a route, its process, and whether it is a Sentinel. */
+/** What a hosted chat publishes: its owner without a route and its process. */
 export interface ChatAutomationChat {
     ownerWorkspaceId: string;
     processId: string;
-    sentinel: boolean;
 }
 
 const entries = new Map<string, ChatAutomationChat>();
@@ -31,9 +29,8 @@ function notify(key: string): void {
 export function publishChatAutomationChat(scopeWorkspaceId: string, chatId: string, chat: ChatAutomationChat): void {
     const key = entryKey(scopeWorkspaceId, chatId);
     const current = entries.get(key);
-    if (current && current.ownerWorkspaceId === chat.ownerWorkspaceId && current.processId === chat.processId
-        && current.sentinel === chat.sentinel) return;
-    entries.set(key, { ownerWorkspaceId: chat.ownerWorkspaceId, processId: chat.processId, sentinel: chat.sentinel });
+    if (current && current.ownerWorkspaceId === chat.ownerWorkspaceId && current.processId === chat.processId) return;
+    entries.set(key, { ownerWorkspaceId: chat.ownerWorkspaceId, processId: chat.processId });
     notify(key);
 }
 

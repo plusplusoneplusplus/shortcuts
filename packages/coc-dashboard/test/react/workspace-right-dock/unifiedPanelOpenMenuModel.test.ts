@@ -200,8 +200,8 @@ describe('buildOpenMenuItems', () => {
         expect(items[0]).toEqual({ key: 'coc:coc://settings', type: 'coc', address: { kind: 'settings' } });
         expect(firstOpenMenuIndex(items)).toBe(0);
         expect(items.some(item => item.type === 'url' || item.type === 'url-error')).toBe(false);
-        expect(buildOpenMenuItems({ actions, files: [], canvases, query: 'coc://todo/item-1' })[0])
-            .toMatchObject({ type: 'coc', address: { kind: 'todo', itemId: 'item-1' } });
+        expect(buildOpenMenuItems({ actions, files: [], canvases, query: 'coc://notes/a.md' })[0])
+            .toMatchObject({ type: 'coc', address: { kind: 'notes', notePath: 'a.md' } });
     });
 
     it('reports an unknown coc:// host inline as an unselectable row', () => {

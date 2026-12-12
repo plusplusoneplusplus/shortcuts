@@ -24,12 +24,6 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { useUnifiedPanelState } from './unifiedPanelStore';
 import {
-    endSentinelTodoExcursion,
-    pinnedSentinelTodoTabId,
-    useSentinelTodoExcursion,
-    withPinnedSentinelTodo,
-} from './sentinelTodoExcursion';
-import {
     activateTab,
     activeTab,
     activeTabId,
@@ -63,11 +57,6 @@ export interface UnifiedPanelTabsApi {
     activeId: string | null;
     /** The active tab object, or null when the panel is empty. */
     active: UnifiedPanelTab | null;
-    /**
-     * The origin Sentinel's To-do, layered over this chat while it is on a
-     * To-do excursion path. Never stored; closing it ends the excursion.
-     */
-    pinnedId: string | null;
     /**
      * The chat's Automation tab, layered into every chat's view. Never stored;
      * it cannot be closed or moved.
@@ -123,18 +112,13 @@ export function useUnifiedPanelTabs(
     automation: { owner: ChatAutomationOwner; label: string } | null = null,
 ): UnifiedPanelTabsApi {
     const [storedState, setState] = useUnifiedPanelState(workspaceId);
-    // Excursion and Automation tabs are transient; only the chat's own tabs persist.
-    const excursion = useSentinelTodoExcursion();
+    // The Automation tab is transient; only the chat's own tabs persist.
     const automationOwner = automation?.owner ?? null;
     const automationLabel = automation?.label;
     const state = useMemo(
-        () => withChatAutomationTab(
-            withPinnedSentinelTodo(storedState, excursion, workspaceId, chatId), automationOwner, chatId, automationLabel),
-        [storedState, excursion, workspaceId, chatId, automationOwner, automationLabel],
+        () => withChatAutomationTab(storedState, automationOwner, chatId, automationLabel),
+        [storedState, automationOwner, chatId, automationLabel],
     );
-    const pinnedId = pinnedSentinelTodoTabId(excursion, workspaceId, chatId);
-    const latestPinned = useRef(pinnedId);
-    latestPinned.current = pinnedId;
     const automationId = chatAutomationTabId(automationOwner, chatId);
     const latestAutomation = useRef(automationId);
     latestAutomation.current = automationId;
@@ -164,20 +148,17 @@ export function useUnifiedPanelTabs(
     }, [setState]);
 
     const activate = useCallback((id: string) => {
-        setState(prev => (id === latestPinned.current || id === latestAutomation.current
+        setState(prev => (id === latestAutomation.current
             ? rememberActiveTab(prev, latestChat.current, id)
             : activateTab(prev, latestChat.current, id)));
     }, [setState]);
 
     const close = useCallback((id: string) => {
         if (id === latestAutomation.current) return;
-        if (id === latestPinned.current) endSentinelTodoExcursion();
-        else setState(prev => closeTab(prev, id));
+        setState(prev => closeTab(prev, id));
     }, [setState]);
 
     const move = useCallback((id: string, beforeId: string | null) => {
-        const pinned = latestPinned.current;
-        if (pinned !== null && (id === pinned || beforeId === pinned)) return;
         const fixed = latestAutomation.current;
         if (fixed !== null && (id === fixed || beforeId === fixed)) return;
         setState(prev => moveVisibleTab(prev, latestChat.current, id, beforeId));
@@ -201,10 +182,10 @@ export function useUnifiedPanelTabs(
     const preview = useMemo(() => previewTab(state, chatId), [state, chatId]);
 
     return useMemo(() => ({
-        state, tabs, activeId, active, pinnedId, automationId, preview,
+        state, tabs, activeId, active, automationId, preview,
         open, openBeside, openPreview, promote, activate, close, move, updateBrowser,
         previewToReplace, find, visibleIds,
-    }), [state, tabs, activeId, active, pinnedId, automationId, preview,
+    }), [state, tabs, activeId, active, automationId, preview,
         open, openBeside, openPreview, promote, activate, close, move, updateBrowser,
         previewToReplace, find, visibleIds]);
 }

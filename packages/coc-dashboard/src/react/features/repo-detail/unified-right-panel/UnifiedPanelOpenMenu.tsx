@@ -92,8 +92,6 @@ export interface UnifiedPanelOpenMenuProps {
     browserOwner?: Omit<BrowserOpenContext, 'chatId'>;
     /** Open a concrete resource — a searched file or a chat canvas. */
     onOpenResource: (input: OpenUnifiedTabInput) => void;
-    /** The selected chat is a Sentinel chat with a To-do; false hides the entry. */
-    todoAvailable?: boolean;
     /** The panel's workspace owns a Settings page; see `openMenuActions`. */
     settingsAvailable?: boolean;
     /** The panel can host the target repo's Git tab; see `openMenuActions`. */
@@ -117,7 +115,6 @@ export function UnifiedPanelOpenMenu({
     targets,
     browserOwner,
     onOpenResource,
-    todoAvailable = false,
     settingsAvailable = false,
     gitAvailable = false,
     onOpenWorkspaceResource,
@@ -204,7 +201,6 @@ export function UnifiedPanelOpenMenu({
         targetWorkspaceId: target,
         chatId,
         chatHasChanges: chatChanges !== null,
-        todoAvailable,
         settingsAvailable,
         gitAvailable,
         extensionsAvailable: extensions.length > 0,
@@ -212,7 +208,7 @@ export function UnifiedPanelOpenMenu({
         ...(targetUnavailable
             ? { targetUnavailable, targetUnavailableReason: `${targetOption?.label ?? 'This repository'} is unavailable.` }
             : {}),
-    }), [target, chatId, chatChanges, todoAvailable, settingsAvailable, gitAvailable, extensions.length, targetUnavailable, targetOption?.label, webEligible, webResult]);
+    }), [target, chatId, chatChanges, settingsAvailable, gitAvailable, extensions.length, targetUnavailable, targetOption?.label, webEligible, webResult]);
 
     // Extensions open in a chat, so without one they are not offered at all.
     const items = useMemo(
@@ -519,7 +515,7 @@ export function UnifiedPanelOpenMenu({
             return;
         }
         const id = item.action.id;
-        if (id === 'terminal' || id === 'settings' || id === 'todo' || id === 'notes') {
+        if (id === 'terminal' || id === 'settings' || id === 'notes') {
             const failure = onOpenCocAddress({ kind: id });
             if (failure) setCocError(failure);
             else onClose();
@@ -872,7 +868,6 @@ const ACTION_ICONS: Readonly<Record<OpenMenuActionId, ReactNode>> = {
     canvas: '📄',
     extensions: '🧩',
     changes: '±',
-    todo: TODO_ICON,
 };
 
 function resourceName(path: string): string {

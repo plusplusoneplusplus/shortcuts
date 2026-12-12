@@ -15,12 +15,6 @@ vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     lookupCloneBaseUrl: () => null,
     subscribeCloneBaseUrl: () => () => {},
 }));
-// The panel's ledger listener; a test fires a change through it.
-let emitTodoChange: ((event: { workspaceId: string; processId: string; ledgerRevision: number }) => void) | null = null;
-vi.mock('../../../src/react/features/repo-detail/unified-right-panel/sentinelTodoChats', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    useSentinelTodoEvents: (_owner: unknown, onChange: typeof emitTodoChange) => { emitTodoChange = onChange; },
-}));
 vi.mock('../../../src/react/features/language-servers/languageServerClient',
     async () => await import('../language-servers/inertTransportMock'));
 vi.mock('../../../src/react/features/terminal/TerminalView', () => ({
@@ -41,7 +35,6 @@ vi.mock('../../../src/react/shared/file-viewer/MonacoFileEditor', () => ({
     MonacoFileEditor: () => <div data-testid="mock-monaco" />,
     getMonacoLanguage: () => 'plaintext',
 }));
-// The To-do view's own selection is pinned in select-request-panel.test.tsx.
 vi.mock('../../../src/react/features/notes/NotesView', () => ({
     NotesView: ({ workspaceId, initialNotePath }: { workspaceId: string; initialNotePath?: string | null }) => (
         <div data-testid="mock-notes" data-path={initialNotePath ?? ''}>notes:{workspaceId}</div>
@@ -53,19 +46,6 @@ vi.mock('../../../src/react/features/repo-detail/unified-right-panel/UnifiedGitT
 vi.mock('../../../src/react/features/repo-detail/unified-right-panel/UnifiedCanvasTab', () => ({
     UnifiedCanvasTab: ({ canvasId, chatId, workspaceId }: { canvasId: string; chatId: string; workspaceId: string }) => (
         <div data-testid="mock-canvas" data-chat={chatId} data-owner={workspaceId}>{canvasId}</div>
-    ),
-}));
-vi.mock('../../../src/react/features/repo-detail/unified-right-panel/UnifiedTodoTab', () => ({
-    UnifiedTodoTab: ({ owner, selectItemRequest, onSelectionChange, reloadNonce = 0 }: {
-        owner: { ownerWorkspaceId: string };
-        selectItemRequest?: { id: string; nonce: number } | null;
-        onSelectionChange?: (id: string | null) => void;
-        reloadNonce?: number;
-    }) => (
-        <div data-testid="mock-todo" data-owner={owner.ownerWorkspaceId} data-reload={reloadNonce} data-request={selectItemRequest ? `${selectItemRequest.id}:${selectItemRequest.nonce}` : ''}>
-            <button type="button" onClick={() => onSelectionChange?.(selectItemRequest?.id ?? null)}>apply</button>
-            <button type="button" onClick={() => onSelectionChange?.(null)}>clear</button>
-        </div>
     ),
 }));
 
@@ -84,11 +64,7 @@ import { EMPTY_UNIFIED_PANEL, openTab, unifiedTabId } from '../../../src/react/f
 import { browserOpenInput, gitPageInput, ralphPageInput } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedBrowserTabs';
 import { openPanelWorkspaceResource } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { clearUnifiedTreeState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTree';
-import { clearSentinelTodoChats, publishSentinelTodoChat } from '../../../src/react/features/repo-detail/unified-right-panel/sentinelTodoChats';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
-import {
-    clearSentinelTodoExcursion, startSentinelTodoExcursion, visitSentinelTodoExcursionChat,
-} from '../../../src/react/features/repo-detail/unified-right-panel/sentinelTodoExcursion';
 
 const WS = 'ws-1';
 
@@ -143,9 +119,6 @@ afterEach(() => {
     cleanup();
     clearUnifiedPanelState();
     clearUnifiedTreeState();
-    clearSentinelTodoChats();
-    clearSentinelTodoExcursion();
-    emitTodoChange = null;
     _resetRuntimeConfig();
     vi.restoreAllMocks();
 });
@@ -389,39 +362,6 @@ describe('UnifiedRightPanel coc:// pages in web tabs', () => {
         expect(browserTabs()[0].browserUrl).toBeUndefined();
     });
 
-    it('refuses coc://todo without a Sentinel chat and stays on the page', () => {
-        seed(WS, webTab());
-        renderPanel();
-        typeAddress('coc://todo');
-        expect(screen.getByTestId('browser-address-error').textContent).toBe('To-do is only available in a Sentinel chat');
-        expect(cocPage()).toBeNull();
-        typeAddress('coc://calendar');
-        expect(screen.getByTestId('browser-address-error').textContent).toBe('Not supported yet');
-        expect(browserTabs()[0].browserUrl).toBeUndefined();
-    });
-
-    it('shows the Sentinel To-do, selects the addressed item and follows the selection', () => {
-        publishSentinelTodoChat(WS, 'chat-1', { ownerWorkspaceId: WS, processId: 'chat-1', title: 'Sentinel' });
-        seed(WS, webTab());
-        renderPanel();
-        typeAddress('coc://todo/item-7');
-        const todo = screen.getByTestId('mock-todo');
-        expect(todo.dataset.owner).toBe(WS);
-        const [id, nonce] = todo.dataset.request!.split(':');
-        expect(id).toBe('item-7');
-        act(() => { fireEvent.click(screen.getByText('apply')); });
-        expect(address().value).toBe('coc://todo/item-7');
-        act(() => { fireEvent.click(screen.getByText('clear')); });
-        expect(address().value).toBe('coc://todo');
-        expect(browserTabs()[0].browserUrl).toBe('coc://todo');
-
-        // The same page again is a new request, not a new history step.
-        typeAddress('coc://todo/item-7');
-        expect(screen.getByTestId('mock-todo').dataset.request).not.toBe(`item-7:${nonce}`);
-        click('browser-back');
-        expect(cocPage()).toBeNull();
-    });
-
     it('Ctrl/Cmd+L on a coc:// page focuses and selects the address', () => {
         seed(WS, webTab());
         renderPanel();
@@ -434,13 +374,12 @@ describe('UnifiedRightPanel coc:// pages in web tabs', () => {
         expect(address().selectionEnd).toBe('coc://settings'.length);
     });
 
-    it('reloads Settings and To-do from the toolbar without a new history step', () => {
+    it('reloads Settings from the toolbar without a new history step', () => {
         let mounts = 0;
         function SettingsPage() {
             const [mount] = useState(() => ++mounts);
             return <div data-testid="settings-page">{mount}</div>;
         }
-        publishSentinelTodoChat(WS, 'chat-1', { ownerWorkspaceId: WS, processId: 'sentinel-1', title: 'Sentinel' });
         seed(WS, webTab());
         render(
             <WorkspaceSettingsProvider ownerKey={WS} renderPage={() => <SettingsPage />}>
@@ -453,13 +392,6 @@ describe('UnifiedRightPanel coc:// pages in web tabs', () => {
         expect(screen.getByTestId('settings-page').textContent).toBe('2');
         expect(browserTabs()).toHaveLength(1);
         expect(address().value).toBe('coc://settings');
-
-        typeAddress('coc://todo');
-        expect(screen.getByTestId('mock-todo').dataset.reload).toBe('1');
-        click('browser-reload');
-        expect(screen.getByTestId('mock-todo').dataset.reload).toBe('2');
-        expect(address().value).toBe('coc://todo');
-        expect(browserTabs().filter(tab => tab.browserUrl === 'coc://todo')).toHaveLength(1);
     });
 
     it('shows the shared Settings form in whichever tab is active', () => {
@@ -479,16 +411,6 @@ describe('UnifiedRightPanel coc:// pages in web tabs', () => {
         renderPanel();
         expect(screen.getByTestId('mock-terminal').textContent).toBe(`terminal:${WS}`);
         expect(address().value).toBe('coc://terminal');
-    });
-
-    it('shows a restored To-do page once its Sentinel chat is known', () => {
-        seed(WS, webTab(WS, 'coc://todo'));
-        renderPanel();
-        expect(screen.getByTestId('browser-address-error').textContent).toBe('To-do is only available in a Sentinel chat');
-        act(() => { publishSentinelTodoChat(WS, 'chat-1', { ownerWorkspaceId: WS, processId: 'sentinel-1', title: 'Sentinel' }); });
-        expect(screen.getByTestId('mock-todo').dataset.owner).toBe(WS);
-        expect(screen.queryByTestId('browser-address-error')).toBeNull();
-        expect(address().value).toBe('coc://todo');
     });
 
     it('opens a new web tab at an address typed in the "+" menu', async () => {
@@ -530,16 +452,16 @@ describe('UnifiedRightPanel coc:// pages in web tabs', () => {
     });
 
     it('keeps the menu open with an inline error for an unavailable address', async () => {
-        renderPanel();
+        renderPanel({ chatId: null });
         await act(async () => { fireEvent.click(screen.getByTestId('unified-panel-open-menu')); });
-        await act(async () => { fireEvent.change(screen.getByTestId('unified-panel-open-menu-search'), { target: { value: 'coc://todo' } }); });
+        await act(async () => { fireEvent.change(screen.getByTestId('unified-panel-open-menu-search'), { target: { value: 'coc://canvas/plan-1' } }); });
         await act(async () => { fireEvent.click(screen.getByTestId('unified-panel-open-menu-coc')); });
-        expect(screen.getByTestId('unified-panel-open-menu-coc-error').textContent).toBe('To-do is only available in a Sentinel chat');
+        expect(screen.getByTestId('unified-panel-open-menu-coc-error').textContent).toBe('Open a chat to view a canvas');
         expect(browserTabs()).toHaveLength(0);
     });
 });
 
-describe('UnifiedRightPanel Terminal, Settings and To-do entry points', () => {
+describe('UnifiedRightPanel Terminal and Settings entry points', () => {
     const openFromMenu = (action: string) => {
         click('unified-panel-open-menu');
         click(`unified-panel-open-${action}`);
@@ -562,39 +484,6 @@ describe('UnifiedRightPanel Terminal, Settings and To-do entry points', () => {
             expect(activeTab()).toBe(page.id);
         });
 
-    it('opens and focuses the chat\'s To-do page from the menu', () => {
-        publishSentinelTodoChat(WS, 'chat-1', { ownerWorkspaceId: WS, processId: 'sentinel-1', title: 'Sentinel' });
-        renderPanel();
-        openFromMenu('todo');
-        openFromMenu('todo');
-        expect(browserTabs()).toEqual([expect.objectContaining({ browserUrl: 'coc://todo', browserChatId: 'chat-1' })]);
-        expect(screen.getByTestId('mock-todo').dataset.owner).toBe(WS);
-    });
-
-    it('opens the To-do page on the first ledger write when the chat shows no tab', () => {
-        publishSentinelTodoChat(WS, 'chat-1', { ownerWorkspaceId: WS, processId: 'sentinel-1', title: 'Sentinel' });
-        renderPanel();
-        act(() => emitTodoChange!({ workspaceId: WS, processId: 'sentinel-1', ledgerRevision: 1 }));
-        expect(browserTabs()).toEqual([expect.objectContaining({ browserUrl: 'coc://todo', browserChatId: 'chat-1' })]);
-        expect(screen.getByTestId('mock-todo')).toBeTruthy();
-        act(() => emitTodoChange!({ workspaceId: WS, processId: 'sentinel-1', ledgerRevision: 1 }));
-        expect(browserTabs()).toHaveLength(1);
-    });
-
-    it('shows the origin Sentinel\'s ledger in the pinned To-do of a visited chat', () => {
-        const origin = { scopeWorkspaceId: WS, chatId: 'chat-s', title: 'Release', href: '#repos/ws-1/chats/chat-s' };
-        act(() => {
-            startSentinelTodoExcursion({ ...origin, owner: { ownerWorkspaceId: 'origin-ws', processId: 'sentinel-9' }, linkKey: 'i1|ref:x' });
-            visitSentinelTodoExcursionChat({ scopeWorkspaceId: WS, chatId: 'chat-1', title: 'Child', href: '#repos/ws-1/chats/chat-1' });
-        });
-        renderPanel();
-        // The visited chat is not a Sentinel chat; the pinned page still resolves.
-        expect(screen.getByTestId('mock-todo').dataset.owner).toBe('origin-ws');
-        expect(address().value).toBe('coc://todo');
-        expect(screen.getByText('To-do · Release')).toBeTruthy();
-        // The pinned tab is layered on read, never stored.
-        expect(browserTabs()).toHaveLength(0);
-    });
 });
 
 describe('UnifiedRightPanel — coc://ralph follows the main pane chat', () => {

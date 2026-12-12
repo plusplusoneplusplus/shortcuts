@@ -145,9 +145,6 @@ import { setBrowserDemoViewingChat } from '../../../shared/file-path/browser-dem
 import { desktopHtmlPageBridge, HTML_PAGE_VIEW_PREFIX, type OpenHtmlPageDetail } from '../../../shared/file-path/html-page-bridge';
 import { migrateUnifiedPanelState } from './unifiedPanelStore';
 import { useUnifiedPanelTabs } from './useUnifiedPanelTabs';
-import { useSentinelTodoChat, useSentinelTodoEvents } from './sentinelTodoChats';
-import { sentinelTodoTabInput, shouldAutoOpenSentinelTodoTab, type SentinelTodoOwner } from './sentinelTodoPanelModel';
-import { useSentinelTodoExcursion } from './sentinelTodoExcursion';
 import type {
     EditorModelMountContext
 } from '../../../shared/file-viewer/MonacoFileEditor';
@@ -296,8 +293,8 @@ export function UnifiedRightPanel({
         browserTabShortcutsEnabled, chatScopedBrowserTabs, browserFavoritesEnabled, fileHistoryEnabled, fileBlameEnabled,
     } = usePanelFeatureFlags();
     const settingsOwner = useWorkspaceSettingsOwner();
-    // Every hosted chat shows its Automation tab: crons, CI auto-fix and
-    // Sentinel rules. The panel reads them so the tab label carries a count.
+    // Every hosted chat shows its Automation tab: crons and CI auto-fix.
+    // The panel reads them so the tab label carries a count.
     const automationChat = useChatAutomationChat(workspaceId, chatId);
     const automationOwner = useMemo<ChatAutomationOwner | null>(() => automationChat === null ? null : {
         ...automationChat,
@@ -308,7 +305,7 @@ export function UnifiedRightPanel({
     const automationTab = useMemo(() => automationOwner === null ? null : { owner: automationOwner, label: automationLabel },
         [automationOwner, automationLabel]);
     const {
-        state, tabs, activeId, active, pinnedId, automationId, open, openBeside, openPreview, previewToReplace, promote, activate, close, move,
+        state, tabs, activeId, active, automationId, open, openBeside, openPreview, previewToReplace, promote, activate, close, move,
         updateBrowser,
     } = useUnifiedPanelTabs(workspaceId, chatId, automationTab);
     // The Automation tab is always there, so it never decides whether the dock opens or collapses.
@@ -321,15 +318,13 @@ export function UnifiedRightPanel({
     // Reconcile only at the chat-selection boundary. Resource entry points still
     // reveal the panel themselves, and a user may explicitly keep an empty panel
     // open until another selection (or a reload) asks us to reconcile again.
-    // A chat joining a To-do excursion is such a boundary too: the chat records
-    // its visit after this selection renders, and its pinned To-do starts active.
     const hasVisibleTabsRef = useRef(userTabCount > 0);
     hasVisibleTabsRef.current = userTabCount > 0;
     const hostOwnsVisibility = (hostTabs?.length ?? 0) > 0;
     useEffect(() => {
         if (hostOwnsVisibility) return;
         setWorkspaceDockOpen(workspaceId, hasVisibleTabsRef.current);
-    }, [workspaceId, chatId, pinnedId, hostOwnsVisibility]);
+    }, [workspaceId, chatId, hostOwnsVisibility]);
     // Which host tab is selected, or null for the resource tab `activeId`.
     const [hostActiveId, setHostActiveId] = useState<string | null>(() => hostTabs?.[0]?.id ?? null);
     const hostActive = hostActiveId !== null && (hostTabs ?? []).some(tab => tab.id === hostActiveId) ? hostActiveId : null;
@@ -352,9 +347,6 @@ export function UnifiedRightPanel({
         if (!hostOwnsVisibility) return;
         return subscribeWorkspaceDockReveal(workspaceId, () => setHostActiveId(null));
     }, [hostOwnsVisibility, workspaceId]);
-    useEffect(() => {
-        if (pinnedId !== null) activate(pinnedId);
-    }, [pinnedId, activate]);
     const demoWorkspaceId = viewingChatOwner === undefined ? workspaceId : viewingChatOwner?.workspaceId;
     const demoRoutingRef = viewingChatOwner === undefined ? routingRef ?? workspaceId : viewingChatOwner?.routingRef;
     const demoProcessId = viewingChatOwner === undefined ? chatId : viewingChatOwner?.processId;
@@ -737,7 +729,6 @@ export function UnifiedRightPanel({
 
     const activateWithNavigation = useCallback((tabId: string) => {
         const target = tabsRef.current.find(tab => tab.id === tabId);
-        if (cocPageKindOf(target?.browserUrl) === 'todo' && mode === 'explorer') tree.setOpen(false);
         if (tabId === activeIdRef.current) return;
         if (target?.kind === 'file') prepareFileNavigation(tabId, 'navigation');
         else captureActiveFileLocation('navigation');
@@ -1530,58 +1521,6 @@ export function UnifiedRightPanel({
     ]);
 
     const panelRootRef = useRef<HTMLDivElement | null>(null);
-    const navigatorRef = useRef<HTMLDivElement | null>(null);
-    const todoViewKey = cocPageKindOf(active?.browserUrl) === 'todo' ? JSON.stringify([workspaceId, chatId, activeId]) : null;
-    const focusedTodo = useRef<string | null>(null);
-    const todoInteractions = useRef(new WeakSet<Event>());
-    const navigatorMode = useRef(mode);
-    navigatorMode.current = mode;
-    const setNavigatorOpen = tree.setOpen;
-
-    // Activation is a boundary, not a standing visibility rule: explicit
-    // Explorer opens must survive renders, ledger refreshes and item selection.
-    useEffect(() => {
-        focusedTodo.current = todoViewKey;
-        if (todoViewKey !== null && navigatorMode.current === 'explorer') {
-            setNavigatorOpen(false);
-        }
-    }, [todoViewKey, setNavigatorOpen]);
-    // External folder controls can also select Explorer from an open Search
-    // navigator. Both that mode change and a reopen retain explicit user intent.
-    useEffect(() => {
-        if (tree.state.open) focusedTodo.current = todoViewKey;
-    }, [tree.state.open, todoViewKey, mode]);
-
-    const focusTodoView = (event: { nativeEvent: Event }) => {
-        if (!isOpen || todoViewKey === null) return;
-        // React capture includes this view's portaled menus and dialogs.
-        todoInteractions.current.add(event.nativeEvent);
-        if (focusedTodo.current !== todoViewKey && navigatorMode.current === 'explorer') {
-            setNavigatorOpen(false);
-        }
-        focusedTodo.current = todoViewKey;
-    };
-
-    // Panel chrome (including the Explorer toggle) does not leave the current
-    // content view. Track deliberate pointer/focus moves to another surface;
-    // To-do's capture handlers admit both non-focusable content and keyboard use.
-    useEffect(() => {
-        if (!isOpen || todoViewKey === null) return;
-        const onInteraction = (event: Event) => {
-            const target = event.target;
-            if (!(target instanceof Node)) return;
-            if (todoInteractions.current.has(event)) return;
-            if (!panelRootRef.current?.contains(target) || navigatorRef.current?.contains(target)) {
-                focusedTodo.current = null;
-            }
-        };
-        document.addEventListener('pointerdown', onInteraction);
-        document.addEventListener('focusin', onInteraction);
-        return () => {
-            document.removeEventListener('pointerdown', onInteraction);
-            document.removeEventListener('focusin', onInteraction);
-        };
-    }, [isOpen, todoViewKey]);
 
     // Claimed in the CAPTURE phase, and stopped when this panel wins. That is
     // what keeps a single keypress to a single dialog: the Explorer sub-tab's
@@ -1887,35 +1826,9 @@ export function UnifiedRightPanel({
         } else open(input);
     }, [open, openFileForOwner]);
 
-    // A hosted Sentinel chat's To-do tab. The owner is the chat's parent
-    // workspace on the panel's server, including repo-group members.
-    const sentinelChat = useSentinelTodoChat(workspaceId, chatId);
-    const todoOwner = useMemo<SentinelTodoOwner | null>(() => {
-        if (sentinelChat === null) return null;
-        return {
-            ownerWorkspaceId: sentinelChat.ownerWorkspaceId,
-            processId: sentinelChat.processId,
-            ownerRoutingRef: routingRefForPanelOwner(routingRef, sentinelChat.ownerWorkspaceId),
-        };
-    }, [sentinelChat, workspaceId, routingRef]);
-    // First tracking use opens To-do only when the chat shows no tab at all, so
-    // it never steals focus or reopens a tab the user closed.
-    const panelStateRef = useRef(state);
-    panelStateRef.current = state;
-    useSentinelTodoEvents(todoOwner, event => {
-        if (todoOwner === null || chatId === null) return;
-        const input = sentinelTodoTabInput(todoOwner, chatId);
-        if (!shouldAutoOpenSentinelTodoTab(panelStateRef.current, chatId, input, event)) return;
-        open(input);
-        setWorkspaceDockOpen(workspaceId, true);
-    });
-
-    // Terminal, Settings, To-do and Canvas are `coc://` pages in web tabs. The
-    // text never names an owner: Settings uses the panel scope, Terminal and
-    // Canvas the web tab's own owner, To-do the selected Sentinel chat — or,
-    // in the pinned excursion tab, the origin Sentinel's ledger. A canvas page
-    // stays with the chat stored on the tab.
-    const excursion = useSentinelTodoExcursion();
+    // Terminal, Settings and Canvas are `coc://` pages in web tabs. The text
+    // never names an owner: Settings uses the panel scope, Terminal and Canvas
+    // the web tab's own owner. A canvas page stays with the chat stored on the tab.
     const settingsAvailable = settingsOwner === (routingRef ?? workspaceId);
     const resolveCocPage = useCallback((address: CocAddress, tab: { id?: string; ownerWorkspaceId: string; ownerRoutingRef?: string | null; browserChatId?: string; repoLabel?: string }): CocPage | string => {
         if (address.kind === 'settings') {
@@ -1946,17 +1859,12 @@ export function UnifiedRightPanel({
             const pageChat = tab.browserChatId ?? chatId;
             return pageChat ? { kind: 'automation', chatId: pageChat } : 'Open a chat to see its automation';
         }
-        if (address.kind === 'git') {
-            return {
-                kind: 'git', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef,
-                ...(address.gitMemberId === undefined ? {} : { gitMemberId: address.gitMemberId }),
-                ...(address.view === undefined ? {} : { view: address.view }),
-            };
-        }
-        const owner = tab.id !== undefined && tab.id === pinnedId && excursion ? excursion.origin.owner : todoOwner;
-        if (owner === null || chatId === null) return 'To-do is only available in a Sentinel chat';
-        return { kind: 'todo', owner, scopeWorkspaceId: workspaceId, chatId };
-    }, [settingsAvailable, routingRef, workspaceId, todoOwner, chatId, pinnedId, excursion]);
+        return {
+            kind: 'git', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef,
+            ...(address.gitMemberId === undefined ? {} : { gitMemberId: address.gitMemberId }),
+            ...(address.view === undefined ? {} : { view: address.view }),
+        };
+    }, [settingsAvailable, routingRef, workspaceId, chatId]);
     // The "+" menu and outside links open a page in a web tab, or focus the
     // visible tab already showing it. A To-do item address always opens anew.
     // Explicit Terminal opens are ephemeral requests; restored tabs never
@@ -2006,29 +1914,26 @@ export function UnifiedRightPanel({
             return;
         }
         const owner = address.kind === 'settings' ? { ownerWorkspaceId: workspaceId, ownerRoutingRef: routingRef ?? null }
-            : address.kind === 'todo' && todoOwner ? todoOwner
-                : { ownerWorkspaceId: target, ownerRoutingRef: targetRoutingRef };
+            : { ownerWorkspaceId: target, ownerRoutingRef: targetRoutingRef };
         const page = resolveCocPage(address, owner);
         if (typeof page === 'string') return page;
         setMenuOpen(false);
-        const input = page.kind === 'todo' ? { ...sentinelTodoTabInput(page.owner, page.chatId), browserUrl: formatCocAddress(address) }
-            : browserOpenInput({
-                ...owner,
-                chatId,
-                ...(page.kind === 'terminal' && target !== workspaceId && targetLabel ? { repoLabel: targetLabel } : {}),
-            }, formatCocAddress(address));
-        const existing = address.kind === 'todo' && address.itemId ? undefined : tabs.find(tab => isSameCocPageTab(tab, input));
+        const input = browserOpenInput({
+            ...owner,
+            chatId,
+            ...(page.kind === 'terminal' && target !== workspaceId && targetLabel ? { repoLabel: targetLabel } : {}),
+        }, formatCocAddress(address));
+        const existing = tabs.find(tab => isSameCocPageTab(tab, input));
         if (existing) activate(existing.id);
         else open(input);
         if (page.kind !== 'terminal') return;
         const id = existing?.id ?? unifiedTabId(input);
         setCocOpenRequests(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
-    }, [workspaceId, routingRef, todoOwner, target, targetRoutingRef, targetLabel, chatId, resolveCocPage, tabs, open, activate, automationId]);
+    }, [workspaceId, routingRef, target, targetRoutingRef, targetLabel, chatId, resolveCocPage, tabs, open, activate, automationId]);
     const automationView = useMemo<ChatAutomationView>(() => ({
         chatId,
         automation: chatAutomation,
-        ...(todoOwner ? { openTodoItem: (itemId: string) => { openCocPage({ kind: 'todo', itemId }); } } : {}),
-    }), [chatId, chatAutomation, todoOwner, openCocPage]);
+    }), [chatId, chatAutomation]);
 
     // The strip's repo picker. A switch closes the "+" menu: its search results
     // are scoped to the repo that was current when they were fetched, so keeping
@@ -2102,7 +2007,6 @@ export function UnifiedRightPanel({
                     onMove={move}
                     browserShortcuts={browserTabShortcutsEnabled ? { mac: browserTabShortcutsMac(), hintsVisible: tabHintsVisible } : null}
                     reorderScope={JSON.stringify([workspaceId, routingRef, chatId])}
-                    pinnedId={pinnedId}
                     fixedId={automationId}
                     onPromote={promote}
                     fileActionAvailability={tab => ({
@@ -2147,7 +2051,6 @@ export function UnifiedRightPanel({
                             targets={targetOptions}
                             browserOwner={browserOwner}
                             onOpenResource={openResource}
-                            todoAvailable={todoOwner !== null && chatId !== null}
                             onOpenWorkspaceResource={kind => {
                                 setMenuOpen(false);
                                 // Explorer is a panel mode, not a resource tab.
@@ -2311,10 +2214,8 @@ export function UnifiedRightPanel({
                                 data-testid={`unified-panel-view-${tab.id}`}
                                 data-active={tab.id === activeId ? 'true' : 'false'}
                                 data-split-pane={pane ?? undefined}
-                                onPointerDownCapture={visible && cocPageKindOf(tab.browserUrl) === 'todo' ? focusTodoView : undefined}
                                 onMouseDownCapture={pane === null ? undefined : () => focusSourcePane(pane)}
-                                onFocusCapture={visible && cocPageKindOf(tab.browserUrl) === 'todo' ? focusTodoView
-                                    : pane === null ? undefined : () => focusSourcePane(pane)}
+                                onFocusCapture={pane === null ? undefined : () => focusSourcePane(pane)}
                             >
                                 {tab.kind === 'html-page' && tab.htmlPageId ? (
                                     <UnifiedHtmlPageTab
@@ -2479,7 +2380,6 @@ export function UnifiedRightPanel({
                         mounted so switching never loses Search or tree state. */}
                     {mountedModes.size > 0 && (
                         <div
-                            ref={navigatorRef}
                             className="flex min-h-0 flex-shrink-0"
                             style={{ display: modeColumnVisible ? undefined : 'none' }}
                             data-testid={tree.state.open ? 'unified-panel-tree' : 'unified-panel-mode-column'}
