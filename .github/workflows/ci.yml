@@ -151,6 +151,13 @@ jobs:
           npm run build -w packages/coc-mcp-oauth
           npm run test:run -w packages/coc-mcp-oauth
 
+      # coc reaches coc-git-providers through a vitest alias to src/, so its
+      # own typecheck and suite run here. Its ADO diff e2e imports forge (built above).
+      - name: Build and test coc-git-providers
+        run: |
+          npm run build -w packages/coc-git-providers
+          npm run test:run -w packages/coc-git-providers
+
       - name: Run container messaging regressions
         run: npm run test:run -w packages/coccontainer -- test/messaging test/server/messaging-config.test.ts test/server/messaging-routes.test.ts test/config.test.ts
 

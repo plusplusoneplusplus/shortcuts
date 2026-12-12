@@ -12,8 +12,8 @@ const forgeMocks = vi.hoisted(() => ({
     readConfig: vi.fn(),
 }));
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@plusplusoneplusplus/forge')>()),
+vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>()),
     createGitHubPullRequestsAdapter: forgeMocks.github,
     createAdoPullRequestsAdapter: forgeMocks.ado,
     resolveAdoAccessTokenValue: forgeMocks.adoToken,

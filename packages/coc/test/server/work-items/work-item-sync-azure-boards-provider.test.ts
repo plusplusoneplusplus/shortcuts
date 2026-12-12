@@ -8,11 +8,11 @@ import {
     resolveAzureDevOpsCliAccessToken,
 } from '../../../src/server/work-items/work-item-sync-azure-boards-provider';
 import { writeProvidersConfig } from '../../../src/server/providers/providers-config';
-import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/forge';
+import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-git-providers';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
 
-vi.mock('@plusplusoneplusplus/forge', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/forge')>(),
+vi.mock('@plusplusoneplusplus/coc-git-providers', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>(),
     resolveAdoAccessTokenValue: vi.fn(),
 }));
 

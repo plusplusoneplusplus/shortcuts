@@ -7,7 +7,7 @@ One `IDiffProvider` interface over five diff sources. Patch parsing and processi
 | `commit` | `createCommitDiffProvider(repoRoot, commitHash)` | Native Git or WSL transport |
 | `range` | `createRangeDiffProvider(repoRoot, baseRef, headRef)` | Native Git or WSL transport |
 | `working-tree` | `createWorkingTreeDiffProvider(repoRoot, scope)` | Native Git or WSL transport |
-| `pr` | `createPullRequestDiffProvider(source, service)` | ADO/GitHub via `IPullRequestsService` |
+| `pr` | `createPullRequestDiffProvider(source, service)` | ADO/GitHub via a `getDiff()` service (`PullRequestDiffService`, implemented by `@plusplusoneplusplus/coc-git-providers`) |
 | `pr-iteration` | `createPullRequestIterationDiffProvider(source, fetchDiff)` | Caller-supplied fetch |
 
 PR factories also have `*FromParams` variants. All factories build on `createPatchDiffProvider` (`diff-utils.ts`), the shared five-operation facade.

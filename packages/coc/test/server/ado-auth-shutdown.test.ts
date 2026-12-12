@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { CopilotSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
-import { disposeAdoTokenResolver } from '@plusplusoneplusplus/forge';
+import { disposeAdoTokenResolver } from '@plusplusoneplusplus/coc-git-providers';
 import { createExecutionServer } from '../../src/server/index';
 
-vi.mock('@plusplusoneplusplus/forge', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/forge')>(),
+vi.mock('@plusplusoneplusplus/coc-git-providers', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>(),
     disposeAdoTokenResolver: vi.fn(),
 }));
 

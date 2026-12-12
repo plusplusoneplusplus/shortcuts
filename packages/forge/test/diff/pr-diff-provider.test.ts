@@ -15,7 +15,7 @@ import {
     type RemoteDiffProvider,
 } from '../../src/diff/pr-diff-provider';
 import { parseFullDiffAsync } from '../../src/diff/diff-utils';
-import type { IPullRequestsService } from '../../src/providers/interfaces';
+import type { PullRequestDiffService } from '../../src/diff/pr-diff-provider';
 import type { IDiffProvider, PullRequestDiffSource, PullRequestIterationDiffSource } from '../../src/diff/types';
 
 // ── Test data ────────────────────────────────────────────────
@@ -102,7 +102,7 @@ function makeIterationSource(overrides?: Partial<PullRequestIterationDiffSource>
     };
 }
 
-function mockPrService(diffResult: string): IPullRequestsService {
+function mockPrService(diffResult: string): PullRequestDiffService {
     return {
         listPullRequests: vi.fn(),
         getPullRequest: vi.fn(),
@@ -195,7 +195,7 @@ describe('parseFullDiffAsync', () => {
 
 describe('createPullRequestDiffProvider', () => {
     let provider: IDiffProvider;
-    let service: IPullRequestsService;
+    let service: PullRequestDiffService;
 
     beforeEach(() => {
         service = mockPrService(FULL_DIFF);
@@ -207,7 +207,7 @@ describe('createPullRequestDiffProvider', () => {
     });
 
     it('throws if service does not implement getDiff', () => {
-        const noGetDiff: IPullRequestsService = {
+        const noGetDiff: PullRequestDiffService = {
             listPullRequests: vi.fn(),
             getPullRequest: vi.fn(),
             createPullRequest: vi.fn(),

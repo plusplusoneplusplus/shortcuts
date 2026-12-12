@@ -4,21 +4,26 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ProviderFactory, ProviderType } from '../../src/server/providers/provider-factory';
-import type { ProvidersFileConfig } from '../../src/server/providers/providers-config';
+import { ProviderFactory, type GitProvidersCredentials as ProvidersFileConfig } from '../src/provider-factory';
+import { ProviderType } from '../src/providers/types';
 
-// Mock resolveAdoAccessTokenValue, createAdoPullRequestsAdapter, and getOrResolveAdoUserId from forge
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
-    return {
-        ...actual,
-        resolveAdoAccessTokenValue: vi.fn(),
-        createAdoPullRequestsAdapter: vi.fn(actual.createAdoPullRequestsAdapter),
-        getOrResolveAdoUserId: vi.fn(),
-    };
+// Mock the ADO token, identity and adapter seams the factory calls.
+vi.mock('../src/ado/ado-token-resolver', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../src/ado/ado-token-resolver')>()),
+    resolveAdoAccessTokenValue: vi.fn(),
+}));
+vi.mock('../src/ado/ado-identity-resolver', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../src/ado/ado-identity-resolver')>()),
+    getOrResolveAdoUserId: vi.fn(),
+}));
+vi.mock('../src/ado/create-ado-adapter', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../src/ado/create-ado-adapter')>();
+    return { ...actual, createAdoPullRequestsAdapter: vi.fn(actual.createAdoPullRequestsAdapter) };
 });
 
-import { resolveAdoAccessTokenValue, createAdoPullRequestsAdapter, getOrResolveAdoUserId } from '@plusplusoneplusplus/forge';
+import { resolveAdoAccessTokenValue } from '../src/ado/ado-token-resolver';
+import { getOrResolveAdoUserId } from '../src/ado/ado-identity-resolver';
+import { createAdoPullRequestsAdapter } from '../src/ado/create-ado-adapter';
 
 // ── detectProviderType ────────────────────────────────────────────────────────
 

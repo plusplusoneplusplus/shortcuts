@@ -1,10 +1,12 @@
 import type {
     ProcessStore,
+    TaskQueueManager,
+} from '@plusplusoneplusplus/forge';
+import type {
     ProviderPullRequestAutoMerge,
     ProviderPullRequestCheck,
     ProviderPullRequestStatus,
-    TaskQueueManager,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-git-providers';
 import { resolveWorkspaceOriginId } from '../repos/origin-scope';
 import { fetchOriginPullRequestChecksHeadless } from '../repos/pr-routes';
 import { recordImplementationPrAnnotation } from './implement-plan-pr-record';

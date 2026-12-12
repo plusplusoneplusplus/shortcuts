@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/forge';
+import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-git-providers';
 
 const ghAdapterMocks = vi.hoisted(() => ({
     getPullRequest: vi.fn(),
@@ -49,8 +49,8 @@ vi.mock('azure-devops-node-api', async (importOriginal) => {
     };
 });
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>();
     return {
         ...actual,
         resolveAdoAccessTokenValue: vi.fn(async () => 'ado-token'),

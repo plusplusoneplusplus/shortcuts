@@ -16,12 +16,9 @@ vi.mock('azure-devops-node-api', async (importOriginal) => ({
     getBearerHandler: vi.fn(() => ({})),
 }));
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/forge')>(),
+vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>(),
     resolveAdoAccessTokenValue: vi.fn(async () => 'test-token'),
-    // Exercise the production factory, adapter and service with stubbed SDK I/O.
-    // Source import lets Vitest intercept the SDK dependency of the real adapter.
-    ...await import('../../../../forge/src/ado/create-ado-adapter'),
 }));
 
 import {

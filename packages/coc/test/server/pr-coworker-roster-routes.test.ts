@@ -13,7 +13,8 @@ import { legacyPullRequestCoworkerRosterPaths } from '../../src/server/repos/pr-
 import type { Route } from '../../src/server/types';
 import { resolveCanonicalOriginId, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
-vi.mock('../../src/server/providers/provider-factory', () => ({
+vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>()),
     ProviderFactory: {
         detectProviderType: vi.fn().mockReturnValue('github'),
         createPullRequestsService: vi.fn(),

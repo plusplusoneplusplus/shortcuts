@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     RepoQueueRegistry,
     TaskQueueManager,
-    type ProviderPullRequestAutoMerge,
 } from '@plusplusoneplusplus/forge';
+import {
+    type ProviderPullRequestAutoMerge,
+} from '@plusplusoneplusplus/coc-git-providers';
 import {
     IMPLEMENT_PLAN_PR_MERGE_POLL_INTERVAL_MS,
     ImplementPlanPrMergeWatcher,

@@ -6,8 +6,8 @@
  */
 
 import type { TaskQueueManager } from '@plusplusoneplusplus/forge';
-import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/forge';
-import { ProviderFactory } from '../providers/provider-factory';
+import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-git-providers';
+import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
 import { getServerLogger } from '../logging/server-logger';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { ScheduleYamlPersistence } from '../schedule/schedule-yaml-persistence';

@@ -18,7 +18,7 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => ({
     // (the bridge only calls `.get()`, defensively).
     sdkServiceRegistry: { get: () => undefined },
 }));
-vi.mock('@plusplusoneplusplus/forge', () => ({
+vi.mock('@plusplusoneplusplus/coc-git-providers', () => ({
     // The work-items import graph (work-item-commands -> azure-boards provider)
     // pulls these in at module load. The full mock must stub them or the import
     // graph throws on a missing export.

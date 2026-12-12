@@ -14,7 +14,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { getRepoDataPath } from '../paths';
-import type { IPullRequestsService, ReviewedPullRequest, ProviderPullRequest } from '@plusplusoneplusplus/forge';
+import type { IPullRequestsService, ReviewedPullRequest, ProviderPullRequest } from '@plusplusoneplusplus/coc-git-providers';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     isPullRequestOriginScoped,

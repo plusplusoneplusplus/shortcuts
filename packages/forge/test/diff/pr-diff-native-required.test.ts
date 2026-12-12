@@ -6,7 +6,7 @@ vi.mock('@plusplusoneplusplus/coc-native', () => ({
 
 import { createPullRequestDiffProvider, createPullRequestIterationDiffProvider } from '../../src/diff/pr-diff-provider';
 import type { IDiffProvider } from '../../src/diff/types';
-import type { IPullRequestsService } from '../../src/providers/interfaces';
+import type { PullRequestDiffService } from '../../src/diff/pr-diff-provider';
 
 const operations: Array<[string, (provider: IDiffProvider) => Promise<unknown>]> = [
     ['listFiles', p => p.listFiles()],
@@ -27,20 +27,9 @@ describe.each(['pr', 'pr-iteration'] as const)('%s requires native processing', 
             workspaceId: 'workspace-a', host: 'provider.example', repository: 'github:owner/repo',
         };
         const provider = kind === 'pr'
-            ? createPullRequestDiffProvider({ ...source, kind }, { getDiff: fetch } as unknown as IPullRequestsService, context)
+            ? createPullRequestDiffProvider({ ...source, kind }, { getDiff: fetch } as unknown as PullRequestDiffService, context)
             : createPullRequestIterationDiffProvider({ ...source, kind, iterationId: 3, baseIterationId: 1 }, fetch, context);
         await expect(call(provider)).rejects.toThrow('npm run build:native -w packages/coc-native');
         expect(fetch).not.toHaveBeenCalled();
     });
-});
-
-// Production ADO patch construction must expose the same required-native failure.
-import { AdoPullRequestsAdapter } from '../../src/ado/ado-pull-requests-adapter';
-import type { AdoPullRequestsService } from '../../src/ado/pull-requests-service';
-
-it('ADO rejects missing native construction before authenticated transport', async () => {
-    const getPullRequestIterations = vi.fn();
-    const adapter = new AdoPullRequestsAdapter({ getPullRequestIterations } as unknown as AdoPullRequestsService);
-    await expect(adapter.getDiff('remote-repo', 42)).rejects.toThrow('npm run build:native');
-    expect(getPullRequestIterations).not.toHaveBeenCalled();
 });

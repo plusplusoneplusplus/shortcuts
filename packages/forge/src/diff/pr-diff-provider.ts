@@ -2,14 +2,13 @@
  * Pull-request diff providers: PR (latest) and PR iteration.
  *
  * Both providers work by fetching the full unified diff from the remote
- * provider (via `IPullRequestsService.getDiff()` or a caller-supplied
+ * provider (via `PullRequestDiffService.getDiff()` or a caller-supplied
  * callback) and processing it through the Rust patch backend.
  *
  * This keeps the diff module decoupled from provider-specific APIs (ADO, GitHub).
  */
 
 import type { NativeGitPatchStore } from '@plusplusoneplusplus/coc-native';
-import type { IPullRequestsService } from '../providers/interfaces';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import type {
     GetFileDiffOptions,
@@ -19,6 +18,14 @@ import type {
 } from './types';
 import { createPatchDiffProvider, nativePatchToDiff } from './diff-utils';
 import { loadSuppliedPatch, openRemotePatchStore } from './remote-patch';
+
+/**
+ * The one pull-request service method the diff providers use. Structural, so
+ * forge does not depend on the provider package that implements it.
+ */
+export interface PullRequestDiffService {
+    getDiff?(repositoryId: string, pullRequestId: number | string): Promise<string>;
+}
 
 /** Authenticated transport identity, independent of provider routing aliases. */
 export interface RemoteDiffContext {
@@ -76,14 +83,14 @@ function createRemoteDiffProvider(
 /**
  * Create a diff provider for a pull request (latest state).
  *
- * Uses `IPullRequestsService.getDiff()` to fetch the unified diff from
+ * Uses `PullRequestDiffService.getDiff()` to fetch the unified diff from
  * the remote provider (GitHub or ADO).
  *
  * @throws if the service does not implement `getDiff()`.
  */
 export function createPullRequestDiffProvider(
     source: PullRequestDiffSource,
-    prService: IPullRequestsService,
+    prService: PullRequestDiffService,
     context: RemoteDiffContext,
 ): RemoteDiffProvider {
     if (!prService.getDiff) {
@@ -106,7 +113,7 @@ export function createPullRequestDiffProviderFromParams(
     repositoryRoot: string,
     remoteRepositoryId: string,
     pullRequestId: number | string,
-    prService: IPullRequestsService,
+    prService: PullRequestDiffService,
     context: RemoteDiffContext,
 ): RemoteDiffProvider {
     const source: PullRequestDiffSource = {

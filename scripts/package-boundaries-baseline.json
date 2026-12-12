@@ -64,8 +64,6 @@
     "relative-cross-package packages/coc/test/server/executors/chat-mode-executors.test.ts -> ../../../../coc-agent-sdk/src/streaming-session": 1,
     "relative-cross-package packages/coc/test/server/executors/sub-agent-pipeline-integration.test.ts -> ../../../../coc-dashboard/src/react/features/chat/agent-canvas/buildAgentRunTree": 1,
     "relative-cross-package packages/coc/test/server/executors/sub-agent-pipeline-integration.test.ts -> ../../../../coc-dashboard/src/react/types/dashboard": 1,
-    "relative-cross-package packages/coc/test/server/git/query-pull-requests-ado-transport.test.ts -> ../../../../forge/src/ado/create-ado-adapter": 1,
-    "relative-cross-package packages/coc/test/server/git/query-pull-requests-github-transport.test.ts -> ../../../../forge/src/github/create-github-adapter": 1,
     "relative-cross-package packages/coc/test/server/language-servers/clangd-semantic-tokens.test.ts -> ../../../../coc-dashboard/src/react/features/language-servers/semanticTokens": 1,
     "relative-cross-package packages/coc/test/server/messaging/incoming-images-execution.integration.test.ts -> ../../../../coc-connector/src/teams/graph/channel-reader": 1,
     "relative-cross-package packages/coc/test/server/messaging/incoming-images-execution.integration.test.ts -> ../../../../coc-connector/src/whatsapp/bot": 1,

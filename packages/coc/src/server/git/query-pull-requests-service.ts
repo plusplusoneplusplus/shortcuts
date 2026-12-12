@@ -27,7 +27,7 @@ import {
     type ProviderCheckStatus,
     type ProviderPullRequestCheck,
     type Reviewer,
-} from '@plusplusoneplusplus/forge';
+} from '@plusplusoneplusplus/coc-git-providers';
 import {
     PullRequestAsyncStatus,
     PullRequestStatus,

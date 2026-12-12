@@ -4,7 +4,9 @@ import { WebApi, getPersonalAccessTokenHandler } from 'azure-devops-node-api';
 import type { GitPullRequestChange, GitPullRequestIteration } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import { AdoPullRequestsAdapter } from '../../../src/ado/ado-pull-requests-adapter';
 import { AdoPullRequestsService, VersionControlChangeType } from '../../../src/ado/pull-requests-service';
-import { createPullRequestDiffProviderFromParams, parseFullDiffAsync } from '../../../src/diff';
+// forge's diff pipeline consumes the adapter's unified diff; this e2e covers
+// both sides through forge's public entry (a dev-only dependency).
+import { createPullRequestDiffProviderFromParams, parseFullDiffAsync } from '@plusplusoneplusplus/forge';
 import { nullLogger, setLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { changesKey, fileKey, MockAdoServer } from './mock-ado-server';
 
