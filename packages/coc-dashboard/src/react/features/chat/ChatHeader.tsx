@@ -10,6 +10,7 @@ import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { useContainerWidth, type ContainerWidthTier } from './hooks/useContainerWidth';
 import { useFloatingChats } from '../../contexts/FloatingChatsContext';
 import { ChatHeaderOverflowMenu, type OverflowMenuItem } from './ChatHeaderOverflowMenu';
+import { useChatHeaderExtraActions, withExtraActions } from './ChatHeaderExtraActions';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { CronBadge } from './CronBadge';
 import { ProviderBadge, getTaskProviderBadgeProvider } from './ProviderBadge';
@@ -391,7 +392,8 @@ export function ChatHeader({
     const showFloatPopout = isWide || (!isNarrow);
     const providerBadgeProvider = getTaskProviderBadgeProvider(task);
 
-    const overflowItems = useMemo(() => buildOverflowItems(tier, {
+    const extraActions = useChatHeaderExtraActions();
+    const overflowItems = useMemo(() => withExtraActions(buildOverflowItems(tier, {
         task,
         loading,
         turns,
@@ -419,7 +421,7 @@ export function ChatHeader({
         pinPending,
         onTogglePin,
         onShowPad,
-    }), [isPinned, pinPending, onTogglePin, onShowPad, tier, task, loading, turns, isPending, resumeSessionId, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, onLaunchInteractiveResume, onCopyResumeCommand, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
+    }), extraActions ? extraActions(taskId) : []), [extraActions, isPinned, pinPending, onTogglePin, onShowPad, tier, task, loading, turns, isPending, resumeSessionId, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, onLaunchInteractiveResume, onCopyResumeCommand, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <div

@@ -21,7 +21,9 @@ import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClien
 import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup } from '@plusplusoneplusplus/coc-client';
 import { getRepoGroup, type RepoGroupMember } from '../../repos/repoGroupService';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, useRemoteProjectChats } from './RemoteProjectChats';
-import { cn } from '../../ui';
+import { cn, Dialog } from '../../ui';
+import { ChatHeaderExtraActionsProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
+import { MoveIcon } from '../chat/icons/ChatMenuIcons';
 import { CanvasPanel } from '../canvas/CanvasPanel';
 import { UnifiedRightPanel, type UnifiedPanelHostTab } from '../repo-detail/unified-right-panel/UnifiedRightPanel';
 import { UnifiedPanelHostProvider } from '../repo-detail/unified-right-panel/unifiedPanelHost';
@@ -91,7 +93,7 @@ function useGroupMembers(project: ShellProject | null) {
 // ── Side panel ───────────────────────────────────────────────────────────────
 
 /** Move the open chat into a project, to another one, or out to no project (local chats only). */
-export function MoveChat({ scope, taskId, choices }: { scope: ChatScope; taskId: string; choices: ProjectChoice[] }) {
+export function MoveChat({ scope, taskId, choices, bare = false }: { scope: ChatScope; taskId: string; choices: ProjectChoice[]; bare?: boolean }) {
     const current = scopeSelection(scope);
     const options = [
         ...(scope.kind === 'project' ? [{ selectionId: GLOBAL_WORKSPACE_ID, name: 'No project' }] : []),
@@ -115,8 +117,8 @@ export function MoveChat({ scope, taskId, choices }: { scope: ChatScope; taskId:
         }
     };
     return (
-        <div className="flex flex-col gap-1.5 border-t border-[#e0e0e0] pt-3 dark:border-[#2b2b2b]" data-testid="projects-move-chat">
-            <div className="text-[12.5px] font-semibold">{scope.kind === 'global' ? 'Move this chat into a project' : 'Move this chat'}</div>
+        <div className={cn('flex flex-col gap-1.5', !bare && 'border-t border-[#e0e0e0] pt-3 dark:border-[#2b2b2b]')} data-testid="projects-move-chat">
+            {!bare && <div className="text-[12.5px] font-semibold">{scope.kind === 'global' ? 'Move this chat into a project' : 'Move this chat'}</div>}
             <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">Its next turn runs with the new project's repos, picking up from the transcript.</p>
             <div className="flex gap-1.5">
                 <select value={target} onChange={e => setTarget(e.target.value)} aria-label="Move to" data-testid="projects-move-target"
@@ -537,8 +539,16 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
     // Anything revealing the panel (a file link, a canvas) shows it again.
     useEffect(() => hasThreads ? subscribeWorkspaceDockReveal(workspaceId, () => setPanelOpen(true)) : undefined,
         [hasThreads, workspaceId, setPanelOpen]);
+    // Without a Context tab, moving the chat lives in the chat header's ⋯ menu.
+    const [movingId, setMovingId] = useState<string | null>(null);
+    useEffect(() => setMovingId(null), [taskId]);
+    const canMove = scope.kind === 'project' || choices.some(c => !c.remote && c.selectionId !== selection);
+    const headerActions = useMemo<ChatHeaderExtraActions | null>(() => (hasThreads || baseUrl || !canMove ? null : id => [
+        { key: 'move-to-project', label: 'Move to project…', icon: <MoveIcon />, onClick: () => setMovingId(id) },
+    ]), [hasThreads, baseUrl, canMove]);
     return (
         <ChatPreferencesProvider workspaceId={workspaceId}>
+            <ChatHeaderExtraActionsProvider actions={headerActions}>
             <UnifiedPanelHostProvider host={unifiedHost}>
             <div className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind}>
                 <div className="flex min-w-0 flex-1 flex-col">
@@ -557,6 +567,12 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
                 )}
             </div>
             </UnifiedPanelHostProvider>
+            {movingId && (
+                <Dialog open onClose={() => setMovingId(null)} title={scope.kind === 'global' ? 'Move this chat into a project' : 'Move this chat'} id="projects-move-dialog">
+                    <div className="text-[13px]"><MoveChat scope={scope} taskId={movingId} choices={choices} bare /></div>
+                </Dialog>
+            )}
+            </ChatHeaderExtraActionsProvider>
         </ChatPreferencesProvider>
     );
 }

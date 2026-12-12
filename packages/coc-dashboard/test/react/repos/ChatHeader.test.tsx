@@ -123,6 +123,7 @@ vi.mock('../../../src/react/features/chat/ChatHeaderOverflowMenu', () => ({
 }));
 
 import { ChatHeader, type ChatHeaderProps } from '../../../src/react/features/chat/ChatHeader';
+import { ChatHeaderExtraActionsProvider, withExtraActions } from '../../../src/react/features/chat/ChatHeaderExtraActions';
 
 function defaultProps(overrides: Partial<ChatHeaderProps> = {}): ChatHeaderProps {
     return {
@@ -193,6 +194,34 @@ describe('ChatHeader', () => {
         expect(screen.getByText('Test Chat').className).toContain('truncate');
         rerender(<ChatHeader {...defaultProps({ variant, metadataProcess: { id: 'queue_chat' } })} />);
         expect(screen.queryByTestId('bot-management-badge')).toBeNull();
+    });
+
+    describe('host extra actions', () => {
+        it('adds the host rows for this chat at the end of the conversation group', () => {
+            const onClick = vi.fn();
+            const actions = vi.fn((taskId: string) => [{ key: 'move-to-project', label: `Move ${taskId}`, onClick }]);
+            render(<ChatHeaderExtraActionsProvider actions={actions}><ChatHeader {...defaultProps()} /></ChatHeaderExtraActionsProvider>);
+            expect(actions).toHaveBeenCalledWith(defaultProps().taskId);
+            const keys = screen.getByTestId('overflow-menu').getAttribute('data-keys')!.split(',');
+            expect(keys).toContain('move-to-project');
+            expect(keys.indexOf('move-to-project')).toBeLessThan(keys.indexOf('copy-html'));
+            screen.getByTestId('overflow-item-move-to-project').click();
+            expect(onClick).toHaveBeenCalled();
+        });
+
+        it('has no host rows without a provider', () => {
+            render(<ChatHeader {...defaultProps()} />);
+            expect(screen.getByTestId('overflow-menu').getAttribute('data-keys')).not.toContain('move-to-project');
+        });
+
+        it('withExtraActions appends to the conversation group, or at the end when there is none', () => {
+            const row = (key: string, group?: string) => ({ key, label: key, onClick: () => {}, group });
+            expect(withExtraActions([row('a', 'conversation'), row('b', 'export')], [row('x')]).map(i => [i.key, i.group]))
+                .toEqual([['a', 'conversation'], ['x', 'conversation'], ['b', 'export']]);
+            expect(withExtraActions([row('a', 'conversation')], [row('x')]).map(i => i.key)).toEqual(['a', 'x']);
+            const items = [row('a', 'export')];
+            expect(withExtraActions(items, [])).toBe(items);
+        });
     });
 
     describe('wide tier (>= 960px)', () => {
