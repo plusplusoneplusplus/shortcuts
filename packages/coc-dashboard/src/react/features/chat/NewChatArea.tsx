@@ -1020,6 +1020,8 @@ export function InitialChatComposer({
         const trimmed = input.trim();
         const contextItems = attachedContext.getItems();
         if ((!trimmed && attachments.length === 0 && contextItems.length === 0 && annotationSnapshot.length === 0 && !hasPendingPrefixContent) || sending || sendInFlight.current) return;
+        // Sending ends voice dictation; the draft as shown is what goes out.
+        dictation.stop();
         // Generic pre-submit command interception (e.g. the Notes /new and /clear
         // reset commands). When the adapter consumes the raw input as a local
         // command, clear only the typed text and its draft and skip submission —
@@ -1531,6 +1533,7 @@ export function InitialChatComposer({
                                 onChange={handleProviderChange}
                                 disabled={sending}
                                 mobileTapTarget
+                                iconOnly
                             />
                         </div>
                         <div className="min-w-0 flex-1 space-y-1" data-testid="compact-ai-settings-effort-control">
@@ -1779,6 +1782,8 @@ export function InitialChatComposer({
                         // painted as pills by the overlay; the text itself stays plain
                         // (AC-04).
                         pillPaths
+                        // Voice-dictated text shows in the grey phantom style while dictating.
+                        phantomFrom={dictation.phantomStart ?? undefined}
                         // Ghost text is suppressed while the file popup is open so
                         // Tab means exactly one thing (AC-05).
                         ghostText={fileMentions.menuVisible ? undefined : (slashCommands.activeCommandHint ?? ghost.completion)}
@@ -1920,6 +1925,7 @@ export function InitialChatComposer({
                                     selected={selectedProvider}
                                     onChange={handleProviderChange}
                                     disabled={sending}
+                                    iconOnly
                                 />
                                 <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                                 <div data-testid="mode-selector" className="shrink-0 mr-0.5">
@@ -1971,17 +1977,22 @@ export function InitialChatComposer({
                             testIdPrefix={testIdPrefix}
                             onTranscript={dictation.onTranscript}
                             onPartial={dictation.onPartial}
+                            onActiveChange={dictation.onActiveChange}
+                            controlRef={dictation.controlRef}
                         />
                         <span aria-hidden="true" data-testid="chat-toolbar-divider-send" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                         {sending ? (
                             <button
                                 type="button"
-                                className="shrink-0 h-[24px] px-1.5 rounded-md bg-[#f14c4c] text-white text-[11px] font-medium hover:bg-[#d93636]"
+                                className="shrink-0 inline-flex items-center justify-center h-[24px] w-[26px] [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 rounded-md bg-[#f14c4c] text-white hover:bg-[#d93636]"
                                 onClick={handleStop}
                                 data-testid={`${testIdPrefix}-stop-btn`}
+                                aria-label="Stop"
                                 title="Stop generation"
                             >
-                                Stop
+                                <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                    <rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor" />
+                                </svg>
                             </button>
                         ) : selectedMode === 'ralph' && isRalphEnabled() ? (
                             enableRalphDirectGoal ? (
@@ -2041,9 +2052,10 @@ export function InitialChatComposer({
                             <button
                                 type="button"
                                 disabled={composerInputEmpty}
-                                className="shrink-0 inline-flex items-center gap-1 h-[24px] pl-2 pr-1.5 rounded-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[11px] font-medium -tracking-[0.005em] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="shrink-0 inline-flex items-center justify-center h-[24px] w-[26px] [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 rounded-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 onClick={() => { void handleSend(); }}
                                 data-testid={`${testIdPrefix}-send-btn`}
+                                aria-label="Send"
                                 title="Send (Enter) · Shift+Enter for newline"
                             >
                                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -2054,13 +2066,6 @@ export function InitialChatComposer({
                                         strokeLinejoin="round"
                                     />
                                 </svg>
-                                <span>Send</span>
-                                <span
-                                    aria-hidden="true"
-                                    className="hidden sm:inline-flex items-center pl-1.5 ml-1 border-l border-[#e0e0e0] dark:border-[#3c3c3c] text-[9px] text-[#848484] font-mono"
-                                >
-                                    &#x2318;&#x21B5;
-                                </span>
                             </button>
                         )}
                     </div>
