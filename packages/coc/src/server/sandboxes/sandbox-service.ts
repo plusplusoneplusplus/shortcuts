@@ -27,7 +27,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
-import { execGitAsync, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { addWorktree, execGitAsync, removeWorktree, type ProcessStore, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type {
     SandboxApplyResult,
     CreateSandboxPullRequestsRequest,
@@ -46,7 +46,7 @@ import { resolveSandboxLocation } from './sandbox-location';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
 
 /** Runs git with `-C cwd`. `network` marks clone/fetch, which get no timeout and no prompts. */
-export type SandboxGitRunner = (args: string[], cwd: string, opts?: { network?: boolean }) => Promise<string>;
+export type SandboxGitRunner = (args: string[], cwd: string, opts?: { network?: boolean; timeout?: number }) => Promise<string>;
 
 export interface SandboxServiceOptions {
     dataDir: string;
@@ -133,7 +133,7 @@ export function matchesCopyPattern(relPath: string, pattern: string): boolean {
 
 const defaultGit: SandboxGitRunner = (args, cwd, opts) => execGitAsync(args, cwd, opts?.network
     ? { timeout: 0, env: { GIT_TERMINAL_PROMPT: '0' } }
-    : undefined);
+    : opts?.timeout !== undefined ? { timeout: opts.timeout } : undefined);
 
 export function isSandboxWorkspaceId(workspaceId: string): boolean {
     return workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX);
@@ -151,6 +151,8 @@ interface PlannedRepo {
 export class SandboxService {
     private readonly records: DocumentCollection<SandboxInfo>;
     private readonly git: SandboxGitRunner;
+    /** The sandbox runner, shaped for forge's worktree helpers. */
+    private readonly worktreeGit: WorktreeGitRunner = (args, cwd, opts) => this.git(args, cwd, { timeout: opts?.timeout });
     private readonly runSetup: SandboxSetupRunner;
     private readonly now: () => string;
     /** Serializes clone/fetch per shared clone folder. */
@@ -273,7 +275,7 @@ export class SandboxService {
                 const dirty = (await this.git(['status', '--porcelain'], repo.path)).trim().length > 0;
                 if (dirty) {throw new SandboxError(409, `${repo.name} has uncommitted changes; discard with force to remove anyway`);}
             }
-            await this.git(['worktree', 'remove', '--force', repo.path], clone);
+            await removeWorktree(clone, repo.path, { force: true }, this.worktreeGit);
         }
         for (const repo of record.repos) {
             if (repo.readOnly) {continue;}
@@ -579,10 +581,9 @@ export class SandboxService {
                 for (const [index, repo] of planned.entries()) {
                     const { clone, baseSha } = resolved[index];
                     const target = sandbox.repos[index].path;
-                    const args = repo.readOnly
-                        ? ['worktree', 'add', '--detach', target, baseSha]
-                        : ['worktree', 'add', '-b', sandbox.branch, target, baseSha];
-                    await this.git(args, clone);
+                    await addWorktree(clone, repo.readOnly
+                        ? { path: target, base: baseSha, detach: true }
+                        : { path: target, base: baseSha, branch: sandbox.branch }, this.worktreeGit);
                     repos.push({ ...sandbox.repos[index], baseSha });
                 }
             } finally {

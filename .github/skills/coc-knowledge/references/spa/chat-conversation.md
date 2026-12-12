@@ -144,6 +144,10 @@ breaks. Escapes, code and other raw HTML remain literal in chat and previews, in
 interactive table upgrades. The raw toggle shows literal source. Local markdown anchors
 (relative, absolute, Windows, `file:`) get `md-local-file-link--html|--source`, which CSS
 renders as a trailing browser/code icon; external and other-scheme links stay plain.
+Markdown CoC did not write (Ask User questions, pull request descriptions, Sentinel
+to-do notes) goes through `shared/markdown/safeMarkdown.ts` instead: raw HTML escaped
+except `<br>`, link and image URLs limited to http(s), mailto, anchors and relative
+paths, math on, `breaks` optional.
 Copying rendered chat resolves those relative hrefs against the dashboard origin, so
 `recoverDashboardFileHref` (`shared/file-path-utils.ts`) maps a same-origin, file-shaped URL
 back to its file href in composer paste (`pasteHtmlToMarkdown`), the chat link renderer and
