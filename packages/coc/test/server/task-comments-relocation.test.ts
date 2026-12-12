@@ -1,5 +1,5 @@
 /**
- * Tests for server-side anchor relocation in the GET /api/comments/:wsId/:taskPath endpoint.
+ * Tests for server-side anchor relocation when listing file comments (GET /api/workspaces/:ws/comments?kind=file).
  * Validates that comments with anchors are relocated when file content drifts,
  * and that edge cases (no anchor, missing file, no drift, unfound text) are handled correctly.
  */
@@ -16,6 +16,7 @@ import type { TaskComment, CommentAnchor } from '../../src/server/tasks/comments
 import { createAnchorData, needsRelocationCheck } from '@plusplusoneplusplus/forge';
 import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
 import { sharedTestDatabase } from '../helpers/test-database';
+import * as api from '../helpers/comment-urls';
 
 // ============================================================================
 // HTTP Helpers
@@ -242,7 +243,7 @@ describe('Task Comments Anchor Relocation', () => {
         // Shift the file content down by inserting lines before the target
         fs.writeFileSync(path.join(taskRootDir, taskPath), SHIFTED_CONTENT, 'utf8');
 
-        const resp = await getJSON(`${baseUrl}/api/comments/${wsId}/${taskPath}`);
+        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
         expect(resp.status).toBe(200);
         const { comments } = JSON.parse(resp.body);
         expect(comments).toHaveLength(1);
@@ -256,7 +257,7 @@ describe('Task Comments Anchor Relocation', () => {
         const comment = makeUnanchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
         await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
 
-        const resp = await getJSON(`${baseUrl}/api/comments/${wsId}/${taskPath}`);
+        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
         expect(resp.status).toBe(200);
         const { comments } = JSON.parse(resp.body);
         expect(comments).toHaveLength(1);
@@ -272,7 +273,7 @@ describe('Task Comments Anchor Relocation', () => {
         // Delete the source file
         fs.unlinkSync(path.join(taskRootDir, taskPath));
 
-        const resp = await getJSON(`${baseUrl}/api/comments/${wsId}/${taskPath}`);
+        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
         expect(resp.status).toBe(200);
         const { comments } = JSON.parse(resp.body);
         expect(comments).toHaveLength(1);
@@ -286,7 +287,7 @@ describe('Task Comments Anchor Relocation', () => {
         await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
 
         // File content is still original — no drift
-        const resp = await getJSON(`${baseUrl}/api/comments/${wsId}/${taskPath}`);
+        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
         expect(resp.status).toBe(200);
         const { comments } = JSON.parse(resp.body);
         expect(comments).toHaveLength(1);
@@ -304,7 +305,7 @@ describe('Task Comments Anchor Relocation', () => {
         // Replace file content with version that removes the anchored text
         fs.writeFileSync(path.join(taskRootDir, taskPath), REMOVED_CONTENT, 'utf8');
 
-        const resp = await getJSON(`${baseUrl}/api/comments/${wsId}/${taskPath}`);
+        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
         expect(resp.status).toBe(200);
         const { comments } = JSON.parse(resp.body);
         expect(comments).toHaveLength(1);
@@ -321,7 +322,7 @@ describe('Task Comments Anchor Relocation', () => {
         fs.writeFileSync(path.join(taskRootDir, taskPath), SHIFTED_CONTENT, 'utf8');
 
         // First GET triggers relocation
-        const resp1 = await getJSON(`${baseUrl}/api/comments/${wsId}/${taskPath}`);
+        const resp1 = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
         expect(resp1.status).toBe(200);
         const comments1 = JSON.parse(resp1.body).comments;
         expect(comments1[0].selection.startLine).toBe(10);
@@ -332,7 +333,7 @@ describe('Task Comments Anchor Relocation', () => {
         expect(diskComments[0].anchor!.originalLine).toBe(10);
 
         // Second GET should return same positions and needsRelocationCheck should be false
-        const resp2 = await getJSON(`${baseUrl}/api/comments/${wsId}/${taskPath}`);
+        const resp2 = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
         expect(resp2.status).toBe(200);
         const comments2 = JSON.parse(resp2.body).comments;
         expect(comments2[0].selection.startLine).toBe(10);
@@ -361,7 +362,7 @@ describe('Task Comments Anchor Relocation', () => {
         // Shift the file content
         fs.writeFileSync(path.join(taskRootDir, taskPath), SHIFTED_CONTENT, 'utf8');
 
-        const resp = await getJSON(`${baseUrl}/api/comments/${wsId}/${taskPath}`);
+        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
         expect(resp.status).toBe(200);
         const { comments } = JSON.parse(resp.body);
         expect(comments).toHaveLength(2);
@@ -382,7 +383,7 @@ describe('Task Comments Anchor Relocation', () => {
         const writeSpy = vi.spyOn(TaskCommentsManager.prototype, 'writeComments');
 
         // File unchanged → needsRelocationCheck returns false → no write
-        const resp = await getJSON(`${baseUrl}/api/comments/${wsId}/${taskPath}`);
+        const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
         expect(resp.status).toBe(200);
         expect(writeSpy).not.toHaveBeenCalled();
         writeSpy.mockRestore();

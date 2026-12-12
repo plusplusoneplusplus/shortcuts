@@ -20,6 +20,7 @@ import { act, render, renderHook, waitFor } from '@testing-library/react';
 interface StubClient {
     baseUrl: string;
     git: Record<string, ReturnType<typeof vi.fn>>;
+    comments: Record<string, ReturnType<typeof vi.fn>>;
     preferences: Record<string, ReturnType<typeof vi.fn>>;
     queue: Record<string, ReturnType<typeof vi.fn>>;
     request: ReturnType<typeof vi.fn>;
@@ -33,9 +34,6 @@ function makeStub(baseUrl: string): StubClient {
         git: {
             getWorkingTreeChanges: vi.fn(async () => ({ changes: [], baseUrl })),
             getWorkingTreeFileDiff: vi.fn(async () => ({ diff: `diff@${baseUrl}`, truncated: false, totalLines: 0 })),
-            listDiffComments: vi.fn(async () => ({ comments: [], baseUrl })),
-            getDiffCommentCounts: vi.fn(async () => ({ counts: {} })),
-            getDiffCommentTotals: vi.fn(async () => ({ totals: {} })),
             // Path builders are pure — return a stable relative path regardless of stub.
             commitFileDiffPath: vi.fn((ws: string, hash: string, fp: string) =>
                 `/workspaces/${ws}/git/commits/${hash}/files/${encodeURIComponent(fp)}/diff`),
@@ -47,6 +45,11 @@ function makeStub(baseUrl: string): StubClient {
             getCommitChatBinding: vi.fn(async () => ({ taskId: `task@${baseUrl}` })),
             createCommitChatBinding: vi.fn(async () => ({})),
             startFreshCommitChat: vi.fn(async () => ({})),
+        },
+        comments: {
+            listAll: vi.fn(async () => []),
+            counts: vi.fn(async () => ({})),
+            totals: vi.fn(async () => ({})),
         },
         preferences: {
             getRepo: vi.fn(async () => ({ filesViewMode: 'flat' })),
@@ -148,17 +151,17 @@ describe('Working-tree changes routing (useCocClient)', () => {
     });
 });
 
-// ── Working-tree comment list (listDiffComments) ──────────────────────────────
+// ── Working-tree comment list (comments.listAll) ──────────────────────────────
 
 describe('Working-tree comment routing (useCocClient)', () => {
     it('reads a remote clone working-tree comments from the REMOTE server', async () => {
         const { result } = renderHook(() => useCocClient(REMOTE_WS));
         const client = result.current as unknown as StubClient;
 
-        await client.git.listDiffComments(REMOTE_WS, { newRef: 'working-tree' });
+        await client.comments.listAll(REMOTE_WS, 'diff', { newRef: 'working-tree' });
 
-        expect(clientFor(REMOTE_URL).git.listDiffComments).toHaveBeenCalledWith(REMOTE_WS, { newRef: 'working-tree' });
-        expect(LOCAL.git.listDiffComments).not.toHaveBeenCalled();
+        expect(clientFor(REMOTE_URL).comments.listAll).toHaveBeenCalledWith(REMOTE_WS, 'diff', { newRef: 'working-tree' });
+        expect(LOCAL.comments.listAll).not.toHaveBeenCalled();
     });
 });
 
@@ -323,11 +326,11 @@ describe('WorkingTree component routing (end-to-end)', () => {
         );
         // The comment-count badge fetch also routes to the remote server.
         await waitFor(() =>
-            expect(clientFor(REMOTE_URL).git.listDiffComments).toHaveBeenCalledWith(REMOTE_WS, { newRef: 'working-tree' }),
+            expect(clientFor(REMOTE_URL).comments.listAll).toHaveBeenCalledWith(REMOTE_WS, 'diff', { newRef: 'working-tree' }),
         );
         // No local fallthrough for a remote clone.
         expect(LOCAL.git.getWorkingTreeChanges).not.toHaveBeenCalled();
-        expect(LOCAL.git.listDiffComments).not.toHaveBeenCalled();
+        expect(LOCAL.comments.listAll).not.toHaveBeenCalled();
     });
 
     it('fetches a LOCAL clone working-tree from the default origin client on mount', async () => {

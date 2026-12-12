@@ -58,8 +58,9 @@ import { registerLanguageServerRoutes } from '../language-servers';
 import { registerPreferencesRoutes } from '../preferences-handler';
 import { registerVoiceRoutes } from '../voice/voice-routes';
 import { registerAdminRoutes } from '../admin/admin-handler';
-import { registerTaskCommentsRoutes } from '../tasks/comments/task-comments-handler';
-import { registerDiffCommentsRoutes } from '../tasks/comments/diff-comments-handler';
+import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
+import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
+import { registerCommentRoutes } from '../comments/comment-routes';
 import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
 import { SentinelTodoStore } from '../sentinel-todos/sentinel-todo-store';
 import { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';
@@ -1107,8 +1108,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerTurnActionRoutes(routes, store as any, getWsServer);
     registerProcessHistoryRoutes(routes, store as any, () => getLiveFeatureFlags().botManagedConversationsEnabled === true);
     registerWorkspaceHistoryRoutes(routes, store, bridge);
-    registerTaskCommentsRoutes(routes, dataDir, bridge, store, getWsServer);
-    registerDiffCommentsRoutes(routes, dataDir, bridge, store, getWsServer);
+    registerCommentRoutes(routes, [
+        createTaskCommentKind(dataDir, bridge, store),
+        createDiffCommentKind(dataDir, bridge, store, getWsServer),
+    ]);
     const canvasMutations = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled, () => bridge.runOwnerScript);
     registerCanvasExtensionRoutes(routes, { dataDir, processStore: store, runtime: opts.canvasExtensionRuntime });
     registerAdminRoutes(routes, {

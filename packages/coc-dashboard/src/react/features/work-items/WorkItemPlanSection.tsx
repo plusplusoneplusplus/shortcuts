@@ -16,7 +16,6 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Button, cn } from '../../ui';
 import { Dialog } from '../../ui/Dialog';
 import { useCocClient } from '../../repos/cloneRouting';
-import { requestForWorkspace } from '../../repos/cloneRegistry';
 import { formatRelativeTime } from '../../utils/format';
 import { useMarkdownPreview } from '../../hooks/ui/useMarkdownPreview';
 import { SourceEditor } from '../../shared/SourceEditor';
@@ -303,22 +302,14 @@ export function WorkItemPlanSection({
     const handleResolveSingleComment = useCallback(async (commentId: string) => {
         const taskPath = planCommentPath(workItemId);
         try {
-            // Route to the workspace's OWN server: the batch-resolve route only
+            // Route to the workspace's OWN server: the resolve route only
             // validates the id SHAPE, so a local-origin call for a remote clone
-            // answers 200 having enqueued the AI task on the WRONG host.
-            await requestForWorkspace(
-                workspaceId,
-                `/comments/${encodeURIComponent(workspaceId)}/${encodeURIComponent(taskPath)}/batch-resolve`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ documentContent: plan?.content ?? '', singleCommentId: commentId }),
-                },
-            );
+            // answers 202 having enqueued the AI task on the WRONG host.
+            await cloneClient.comments.resolve(workspaceId, 'file', taskPath, { documentContent: plan?.content ?? '', commentId });
         } catch (err: any) {
             onError(err.message || 'Failed to enqueue plan comment resolve task');
         }
-    }, [workspaceId, workItemId, plan?.content, onError]);
+    }, [workspaceId, workItemId, plan?.content, onError, cloneClient]);
 
     // ── Inline selection handling ──────────────────────────────────────────
 

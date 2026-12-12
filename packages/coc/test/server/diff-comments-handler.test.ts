@@ -22,6 +22,7 @@ const invokeOneShotAI = vi.hoisted(() => vi.fn());
 vi.mock('../../src/server/core/one-shot-ai', async (importOriginal) => ({ ...(await importOriginal<object>()), invokeOneShotAI }));
 
 import { sharedTestDatabase } from '../helpers/test-database';
+import * as api from '../helpers/comment-urls';
 
 /** Minimal process store for routes registered without a full server. */
 function testStore(dataDir: string): any {
@@ -577,27 +578,27 @@ describe('Diff Comments REST API', () => {
     // Use a real manager to generate it in tests that need it.
 
     function collectionUrl() {
-        return `${baseUrl}/api/diff-comments/${WS_ID}`;
+        return api.commentsUrl(baseUrl, WS_ID, 'diff');
     }
 
     function storageKeyUrl(key: string) {
-        return `${baseUrl}/api/diff-comments/${WS_ID}/${key}`;
+        return api.commentsUrl(baseUrl, WS_ID, 'diff', key);
     }
 
     function itemUrl(key: string, id: string) {
-        return `${baseUrl}/api/diff-comments/${WS_ID}/${key}/${id}`;
+        return api.commentUrl(baseUrl, WS_ID, 'diff', key, id);
     }
 
     function replyUrl(key: string, id: string) {
-        return `${baseUrl}/api/diff-comments/${WS_ID}/${key}/${id}/replies`;
+        return api.commentUrl(baseUrl, WS_ID, 'diff', key, id, '/replies');
     }
 
     function countsUrl() {
-        return `${baseUrl}/api/diff-comment-counts/${WS_ID}`;
+        return api.commentActionUrl(baseUrl, WS_ID, 'counts', 'diff');
     }
 
     function totalsUrl() {
-        return `${baseUrl}/api/diff-comment-totals/${WS_ID}`;
+        return api.commentActionUrl(baseUrl, WS_ID, 'totals', 'diff');
     }
     function makePostBody(ctxOverrides: Partial<DiffCommentContext> = {}) {
         const context = makeContext(ctxOverrides);
@@ -616,9 +617,8 @@ describe('Diff Comments REST API', () => {
         };
     }
 
-    // -- GET /api/diff-comment-counts/:wsId --
 
-    describe('GET /api/diff-comment-counts/:wsId', () => {
+    describe('GET comment counts (kind=diff)', () => {
         it('returns { counts } map', async () => {
             const res = await getJSON(countsUrl());
             expect(res.status).toBe(200);
@@ -644,10 +644,10 @@ describe('Diff Comments REST API', () => {
             const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const ctx = makeContext({ filePath: 'src/filter.ts' });
             const key = manager.hashContext(ctx);
-            await patchJSON(`${baseUrl}/api/diff-comments/${WS_ID}/${key}/${createdId}`, { status: 'resolved' });
+            await patchJSON(itemUrl(key, createdId), { status: 'resolved' });
             await postJSON(collectionUrl(), makePostBody({ filePath: 'src/filter.ts' })); // second comment stays open
 
-            const res = await getJSON(`${countsUrl()}?status=open`);
+            const res = await getJSON(`${countsUrl()}&status=open`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             const values = Object.values(body.counts as Record<string, number>);
@@ -662,7 +662,7 @@ describe('Diff Comments REST API', () => {
             await postJSON(collectionUrl(), makePostBody({ oldRef: 'main', newRef: 'feature', filePath: 'src/a.ts' }));
             await postJSON(collectionUrl(), makePostBody({ oldRef: 'other', newRef: 'branch', filePath: 'src/b.ts' }));
 
-            const res = await getJSON(`${countsUrl()}?oldRef=main&newRef=feature`);
+            const res = await getJSON(`${countsUrl()}&oldRef=main&newRef=feature`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             const total = Object.values(body.counts as Record<string, number>).reduce((a, b) => a + b, 0);
@@ -679,9 +679,9 @@ describe('Diff Comments REST API', () => {
             const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const ctx = makeContext({ oldRef: 'main', newRef: 'feature', filePath: 'src/a.ts' });
             const key = manager.hashContext(ctx);
-            await patchJSON(`${baseUrl}/api/diff-comments/${WS_ID}/${key}/${id2}`, { status: 'resolved' });
+            await patchJSON(itemUrl(key, id2), { status: 'resolved' });
 
-            const res = await getJSON(`${countsUrl()}?oldRef=main&newRef=feature&status=open`);
+            const res = await getJSON(`${countsUrl()}&oldRef=main&newRef=feature&status=open`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             const total = Object.values(body.counts as Record<string, number>).reduce((a, b) => a + b, 0);
@@ -689,11 +689,10 @@ describe('Diff Comments REST API', () => {
         });
     });
 
-    // -- GET /api/diff-comment-totals/:wsId --
 
-    describe('GET /api/diff-comment-totals/:wsId', () => {
+    describe('GET comment totals (kind=diff)', () => {
         it('returns { totals } object', async () => {
-            const res = await getJSON(`${totalsUrl()}?commits=abc123`);
+            const res = await getJSON(`${totalsUrl()}&commits=abc123`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.totals).toBeDefined();
@@ -712,7 +711,7 @@ describe('Diff Comments REST API', () => {
             await postJSON(collectionUrl(), makePostBody({ newRef: 'commit-aaa', filePath: 'src/b.ts' }));
             await postJSON(collectionUrl(), makePostBody({ newRef: 'commit-bbb', filePath: 'src/c.ts' }));
 
-            const res = await getJSON(`${totalsUrl()}?commits=commit-aaa,commit-bbb`);
+            const res = await getJSON(`${totalsUrl()}&commits=commit-aaa,commit-bbb`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.totals['commit-aaa']).toBe(2);
@@ -722,7 +721,7 @@ describe('Diff Comments REST API', () => {
         it('omits commits not in the requested list', async () => {
             await postJSON(collectionUrl(), makePostBody({ newRef: 'commit-xxx', filePath: 'src/x.ts' }));
 
-            const res = await getJSON(`${totalsUrl()}?commits=commit-other`);
+            const res = await getJSON(`${totalsUrl()}&commits=commit-other`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.totals['commit-xxx']).toBeUndefined();
@@ -735,9 +734,9 @@ describe('Diff Comments REST API', () => {
             const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const ctx = makeContext({ newRef: 'commit-open', filePath: 'src/open.ts' });
             const key = manager.hashContext(ctx);
-            await patchJSON(`${baseUrl}/api/diff-comments/${WS_ID}/${key}/${createdId}`, { status: 'resolved' });
+            await patchJSON(itemUrl(key, createdId), { status: 'resolved' });
 
-            const res = await getJSON(`${totalsUrl()}?commits=commit-open&status=open`);
+            const res = await getJSON(`${totalsUrl()}&commits=commit-open&status=open`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.totals['commit-open']).toBe(1); // only the open one
@@ -745,16 +744,15 @@ describe('Diff Comments REST API', () => {
 
         it('returns empty totals when commits param lists unknown hashes', async () => {
             // No comments seeded — all requested hashes should have zero counts
-            const res = await getJSON(`${totalsUrl()}?commits=unknown-hash-1,unknown-hash-2&status=open`);
+            const res = await getJSON(`${totalsUrl()}&commits=unknown-hash-1,unknown-hash-2&status=open`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.totals).toEqual({});
         });
     });
 
-    // -- POST /api/diff-comments/:wsId — create comment --
 
-    describe('POST /api/diff-comments/:wsId', () => {
+    describe('POST comments (kind=diff)', () => {
         it('returns 201 and the created comment on valid body', async () => {
             const res = await postJSON(collectionUrl(), makePostBody());
             expect(res.status).toBe(201);
@@ -837,9 +835,8 @@ describe('Diff Comments REST API', () => {
         });
     });
 
-    // -- GET /api/diff-comments/:wsId — list all with filters --
 
-    describe('GET /api/diff-comments/:wsId', () => {
+    describe('GET all comments (kind=diff)', () => {
         it('returns all comments when no filters provided', async () => {
             await postJSON(collectionUrl(), makePostBody({ newRef: 'working-tree', filePath: 'src/a.ts' }));
             await postJSON(collectionUrl(), makePostBody({ oldRef: 'abc^', newRef: 'abc', filePath: 'src/b.ts' }));
@@ -854,7 +851,7 @@ describe('Diff Comments REST API', () => {
             await postJSON(collectionUrl(), makePostBody({ newRef: 'working-tree', filePath: 'src/b.ts' }));
             await postJSON(collectionUrl(), makePostBody({ oldRef: 'abc^', newRef: 'abc', filePath: 'src/c.ts' }));
 
-            const res = await getJSON(`${collectionUrl()}?newRef=working-tree`);
+            const res = await getJSON(`${collectionUrl()}&newRef=working-tree`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(Array.isArray(body.comments)).toBe(true);
@@ -868,7 +865,7 @@ describe('Diff Comments REST API', () => {
             await postJSON(collectionUrl(), makePostBody({ oldRef: 'other^', newRef: 'other', filePath: 'src/b.ts' }));
             await postJSON(collectionUrl(), makePostBody({ newRef: 'working-tree', filePath: 'src/c.ts' }));
 
-            const res = await getJSON(`${collectionUrl()}?oldRef=main^&newRef=main`);
+            const res = await getJSON(`${collectionUrl()}&oldRef=main^&newRef=main`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.comments).toHaveLength(1);
@@ -876,9 +873,8 @@ describe('Diff Comments REST API', () => {
         });
     });
 
-    // -- GET /api/diff-comments/:wsId/:key — list by storage key --
 
-    describe('GET /api/diff-comments/:wsId/:key', () => {
+    describe('GET comments by key (kind=diff)', () => {
         it('returns { comments } for valid storage key', async () => {
             const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const ctx = makeContext();
@@ -900,9 +896,8 @@ describe('Diff Comments REST API', () => {
         });
     });
 
-    // -- PATCH /api/diff-comments/:wsId/:key/:id — update comment --
 
-    describe('PATCH /api/diff-comments/:wsId/:key/:id', () => {
+    describe('PATCH comment (kind=diff)', () => {
         it('returns 200 and updated comment on success', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
@@ -927,9 +922,8 @@ describe('Diff Comments REST API', () => {
         });
     });
 
-    // -- DELETE /api/diff-comments/:wsId/:key/:id — delete comment --
 
-    describe('DELETE /api/diff-comments/:wsId/:key/:id', () => {
+    describe('DELETE comment (kind=diff)', () => {
         it('returns 204 on successful deletion', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
@@ -959,9 +953,8 @@ describe('Diff Comments REST API', () => {
         });
     });
 
-    // -- POST /api/diff-comments/:wsId/:key/:id/replies — add reply --
 
-    describe('POST /api/diff-comments/:wsId/:key/:id/replies', () => {
+    describe('POST reply (kind=diff)', () => {
         it('returns 201 and the reply on success', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
@@ -998,11 +991,10 @@ describe('Diff Comments REST API', () => {
         });
     });
 
-    // -- POST /api/diff-comments/:wsId/:key/:id/ask-ai — AI integration --
 
-    describe('POST /api/diff-comments/:wsId/:key/:id/ask-ai', () => {
+    describe('POST ask-ai (kind=diff)', () => {
         function askAiUrl(key: string, id: string) {
-            return `${baseUrl}/api/diff-comments/${WS_ID}/${key}/${id}/ask-ai`;
+            return api.commentUrl(baseUrl, WS_ID, 'diff', key, id, '/ask-ai');
         }
 
         it('returns 200 with aiResponse and reply on success', async () => {
@@ -1116,11 +1108,12 @@ describe('Diff Comments WebSocket Broadcasts', () => {
             broadcastProcessEvent: broadcastSpy,
         } as any;
 
-        const { registerDiffCommentsRoutes } = await import('../../src/server/tasks/comments/diff-comments-handler');
-        registerDiffCommentsRoutes(routes, tmpDir, {} as any, testStore(tmpDir), () => mockWsServer);
+        const { createDiffCommentKind } = await import('../../src/server/tasks/comments/diff-comments-handler');
+        const { registerCommentRoutes } = await import('../../src/server/comments/comment-routes');
+        registerCommentRoutes(routes, [createDiffCommentKind(tmpDir, {} as any, testStore(tmpDir), () => mockWsServer)]);
 
         httpServer = http.createServer(async (req, res) => {
-            const url = req.url || '';
+            const url = (req.url || '').split('?')[0];
             const method = req.method || 'GET';
             for (const route of routes) {
                 if (route.method && route.method !== method) continue;
@@ -1149,15 +1142,15 @@ describe('Diff Comments WebSocket Broadcasts', () => {
     const WS_ID = 'ws-broadcast';
 
     function collectionUrl() {
-        return `${baseUrl}/api/diff-comments/${WS_ID}`;
+        return api.commentsUrl(baseUrl, WS_ID, 'diff');
     }
 
     function itemUrl(key: string, id: string) {
-        return `${baseUrl}/api/diff-comments/${WS_ID}/${key}/${id}`;
+        return api.commentUrl(baseUrl, WS_ID, 'diff', key, id);
     }
 
     function replyUrl(key: string, id: string) {
-        return `${baseUrl}/api/diff-comments/${WS_ID}/${key}/${id}/replies`;
+        return api.commentUrl(baseUrl, WS_ID, 'diff', key, id, '/replies');
     }
 
     function makePostBody(ctxOverrides: Partial<DiffCommentContext> = {}) {
@@ -1246,11 +1239,12 @@ describe('Diff Comments WebSocket Broadcasts', () => {
     it('does not throw when getWsServer returns undefined', async () => {
         // Re-register routes with getWsServer returning undefined
         const localRoutes: import('@plusplusoneplusplus/coc-server').Route[] = [];
-        const { registerDiffCommentsRoutes } = await import('../../src/server/tasks/comments/diff-comments-handler');
-        registerDiffCommentsRoutes(localRoutes, tmpDir, {} as any, testStore(tmpDir), () => undefined);
+        const { createDiffCommentKind } = await import('../../src/server/tasks/comments/diff-comments-handler');
+        const { registerCommentRoutes } = await import('../../src/server/comments/comment-routes');
+        registerCommentRoutes(localRoutes, [createDiffCommentKind(tmpDir, {} as any, testStore(tmpDir), () => undefined)]);
 
         const localServer = http.createServer(async (req, res) => {
-            const url = req.url || '';
+            const url = (req.url || '').split('?')[0];
             const method = req.method || 'GET';
             for (const route of localRoutes) {
                 if (route.method && route.method !== method) continue;
@@ -1270,7 +1264,7 @@ describe('Diff Comments WebSocket Broadcasts', () => {
         const addr = localServer.address() as import('net').AddressInfo;
         const localBaseUrl = `http://127.0.0.1:${addr.port}`;
 
-        const res = await postJSON(`${localBaseUrl}/api/diff-comments/${WS_ID}`, makePostBody());
+        const res = await postJSON(api.commentsUrl(localBaseUrl, WS_ID, 'diff'), makePostBody());
         expect(res.status).toBe(201);
 
         await new Promise<void>((resolve) => localServer.close(() => resolve()));
@@ -1278,11 +1272,12 @@ describe('Diff Comments WebSocket Broadcasts', () => {
 
     it('does not broadcast when getWsServer is not provided', async () => {
         const localRoutes: import('@plusplusoneplusplus/coc-server').Route[] = [];
-        const { registerDiffCommentsRoutes } = await import('../../src/server/tasks/comments/diff-comments-handler');
-        registerDiffCommentsRoutes(localRoutes, tmpDir, {} as any, testStore(tmpDir));
+        const { createDiffCommentKind } = await import('../../src/server/tasks/comments/diff-comments-handler');
+        const { registerCommentRoutes } = await import('../../src/server/comments/comment-routes');
+        registerCommentRoutes(localRoutes, [createDiffCommentKind(tmpDir, {} as any, testStore(tmpDir))]);
 
         const localServer = http.createServer(async (req, res) => {
-            const url = req.url || '';
+            const url = (req.url || '').split('?')[0];
             const method = req.method || 'GET';
             for (const route of localRoutes) {
                 if (route.method && route.method !== method) continue;
@@ -1302,7 +1297,7 @@ describe('Diff Comments WebSocket Broadcasts', () => {
         const addr = localServer.address() as import('net').AddressInfo;
         const localBaseUrl = `http://127.0.0.1:${addr.port}`;
 
-        const res = await postJSON(`${localBaseUrl}/api/diff-comments/${WS_ID}`, makePostBody());
+        const res = await postJSON(api.commentsUrl(localBaseUrl, WS_ID, 'diff'), makePostBody());
         expect(res.status).toBe(201);
         // No error = success. broadcastSpy should not be called since we didn't pass it.
         expect(broadcastSpy).not.toHaveBeenCalled();
@@ -1327,7 +1322,7 @@ describe('Diff Comments Resolve AI Routes', () => {
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-diff-resolve-'));
         routes = [];
-        mockEnqueue = vi.fn().mockResolvedValue('task-123');
+        mockEnqueue = vi.fn().mockReturnValue('task-123');
 
         const mockBridge = {
             getOrCreateBridge: vi.fn(),
@@ -1338,11 +1333,12 @@ describe('Diff Comments Resolve AI Routes', () => {
             },
         } as any;
 
-        const { registerDiffCommentsRoutes } = await import('../../src/server/tasks/comments/diff-comments-handler');
-        registerDiffCommentsRoutes(routes, tmpDir, mockBridge, testStore(tmpDir), () => undefined);
+        const { createDiffCommentKind } = await import('../../src/server/tasks/comments/diff-comments-handler');
+        const { registerCommentRoutes } = await import('../../src/server/comments/comment-routes');
+        registerCommentRoutes(routes, [createDiffCommentKind(tmpDir, mockBridge, testStore(tmpDir), () => undefined)]);
 
         httpServer = http.createServer(async (req, res) => {
-            const url = req.url || '';
+            const url = (req.url || '').split('?')[0];
             const method = req.method || 'GET';
             for (const route of routes) {
                 if (route.method && route.method !== method) continue;
@@ -1369,15 +1365,11 @@ describe('Diff Comments Resolve AI Routes', () => {
     });
 
     function collectionUrl() {
-        return `${baseUrl}/api/diff-comments/${WS_ID}`;
-    }
-
-    function askAiUrl(key: string, id: string) {
-        return `${baseUrl}/api/diff-comments/${WS_ID}/${key}/${id}/ask-ai`;
+        return api.commentsUrl(baseUrl, WS_ID, 'diff');
     }
 
     function resolveWithAiUrl() {
-        return `${baseUrl}/api/diff-comments/${WS_ID}/resolve-with-ai`;
+        return api.commentActionUrl(baseUrl, WS_ID, 'resolve', 'diff');
     }
 
     function makePostBody(ctxOverrides: Partial<DiffCommentContext> = {}) {
@@ -1391,25 +1383,7 @@ describe('Diff Comments Resolve AI Routes', () => {
         };
     }
 
-    describe('POST /ask-ai with commandId=resolve', () => {
-        it('returns 410 Gone', async () => {
-            const createRes = await postJSON(collectionUrl(), makePostBody());
-            const { comment } = JSON.parse(createRes.body);
-            const manager = new DiffCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
-            const key = manager.hashContext(makeContext());
-
-            const res = await postJSON(askAiUrl(key, comment.id), {
-                commandId: 'resolve',
-                diffContent: '--- a/src/index.ts\n+++ b/src/index.ts\n@@ -1 +1 @@\n-old\n+new',
-            });
-
-            expect(res.status).toBe(410);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('resolve-with-ai');
-        });
-    });
-
-    describe('POST /resolve-with-ai', () => {
+    describe('POST /comments/resolve (kind=diff)', () => {
         it('returns 202 with taskId and totalCount for commit-level mode', async () => {
             // Create two open comments
             await postJSON(collectionUrl(), makePostBody());

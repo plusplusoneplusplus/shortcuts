@@ -336,7 +336,7 @@ const panelTree = {
 
 function setupFetch(tree = panelTree) {
     return vi.fn().mockImplementation((url: string, opts?: any) => {
-        if (url.includes('comment-counts')) {
+        if (url.includes('/comments/counts')) {
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         }
         if (url.includes('tasks/content')) {
@@ -447,7 +447,7 @@ describe('TasksPanel Move File action', () => {
             if (url.includes('/move')) {
                 return Promise.resolve({ ok: false, status: 500, text: () => Promise.resolve('Move failed') });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: panelTree }) });

@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxPullRequestResult, type SandboxPullRequestsResponse } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxPullRequestResult, type SandboxPullRequestsResponse } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import {
@@ -20,6 +20,7 @@ import {
     listRemoteProjectChats,
     startRemoteProjectChat,
     updateRepoGroup,
+    type RepoGroupMember,
 } from '../../repos/repoGroupService';
 import { ChatDetail } from '../chat/ChatDetail';
 import { remoteChatHash, type ShellProject } from './projectsModel';
@@ -125,6 +126,78 @@ export function RunOnPicker({ project, runOn, onChanged }: { project: ShellProje
             </select>
             <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">{runOnHint(value)}</p>
             {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
+        </div>
+    );
+}
+
+/** Copy patterns typed as one line: separated by commas or spaces. */
+export function parseCopyPatterns(text: string): string[] {
+    return [...new Set(text.split(/[,\s]+/).map(p => p.trim()).filter(Boolean))];
+}
+
+/** One member's setup row: setup command and (on this computer) files to copy in. */
+function SandboxSetupRow({ project, member, local, setup, onChanged }: {
+    project: ShellProject; member: RepoGroupMember; local: boolean; setup: ProjectSandboxSetup | undefined; onChanged: () => void;
+}) {
+    const saved = { command: setup?.command ?? '', copy: (setup?.copy ?? []).join(', ') };
+    const [command, setCommand] = useState(saved.command);
+    const [copy, setCopy] = useState(saved.copy);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    useEffect(() => { setCommand(saved.command); setCopy(saved.copy); }, [saved.command, saved.copy]);
+    const dirty = command.trim() !== saved.command || parseCopyPatterns(copy).join(', ') !== saved.copy;
+    const save = async () => {
+        setBusy(true);
+        setError(null);
+        try {
+            const next: ProjectSandboxSetup = { command: command.trim(), copy: parseCopyPatterns(copy) };
+            const empty = !next.command && next.copy!.length === 0;
+            await updateRepoGroup(project.workspaceId, { sandboxSetup: { [member.workspaceId]: empty ? null : next } });
+            onChanged();
+        } catch (err) {
+            setError(getSpaCocClientErrorMessage(err, 'Could not save the sandbox setup.'));
+        } finally {
+            setBusy(false);
+        }
+    };
+    const name = member.name ?? member.workspaceId;
+    return (
+        <div className="flex flex-col gap-1 rounded-lg bg-[#f3f3f3] px-3 py-2 dark:bg-[#252526]" data-testid="projects-sandbox-setup-row">
+            <span className="truncate text-[12.5px] font-medium">{name}</span>
+            <input value={command} onChange={e => setCommand(e.target.value)} placeholder="Setup command, e.g. npm ci"
+                aria-label={`Setup command for ${name}`} data-testid="projects-sandbox-setup-command" className={SELECT} />
+            {local && (
+                <input value={copy} onChange={e => setCopy(e.target.value)} placeholder="Copy from your folder, e.g. .env*"
+                    aria-label={`Files to copy for ${name}`} data-testid="projects-sandbox-setup-copy" className={SELECT} />
+            )}
+            {dirty && (
+                <button type="button" disabled={busy} onClick={() => void save()} data-testid="projects-sandbox-setup-save"
+                    className="self-start rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-60 dark:border-[#3c3c3c]">
+                    {busy ? 'Saving…' : 'Save'}
+                </button>
+            )}
+            {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
+        </div>
+    );
+}
+
+/** "Sandbox setup": how each repo's fresh sandbox is prepared before the first turn. */
+export function SandboxSetupEditor({ project, members, runOn, setup, onChanged }: {
+    project: ShellProject; members: RepoGroupMember[]; runOn: ProjectRunOn; setup: Record<string, ProjectSandboxSetup> | undefined; onChanged: () => void;
+}) {
+    const local = runOn.serverId === LOCAL_SANDBOX_SERVER_ID;
+    return (
+        <div className="flex flex-col gap-1.5 border-t border-[#e0e0e0] pt-3 dark:border-[#2b2b2b]" data-testid="projects-sandbox-setup">
+            <div className="text-[12.5px] font-semibold">Sandbox setup</div>
+            <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">
+                {local
+                    ? 'Runs in each new sandbox before the first turn. Ignored files you list (like .env*) are copied in from your folder first.'
+                    : 'Runs in each new sandbox before the first turn. Files from this computer are not copied to a remote server.'}
+            </p>
+            {members.map(member => (
+                <SandboxSetupRow key={member.workspaceId} project={project} member={member} local={local}
+                    setup={setup?.[member.workspaceId]} onChanged={onChanged} />
+            ))}
         </div>
     );
 }
@@ -288,6 +361,12 @@ function SandboxActions({ project, chat, onChanged }: { project: ShellProject; c
                         className="text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">{pr.name} PR</a>
                 ))}
             </div>
+            {chat.setupFailures?.map(f => (
+                <details key={f.name} className="text-[12px] text-[#c2410c]" data-testid="projects-sandbox-setup-failed">
+                    <summary>Setup command failed in {f.name}. The chat still runs; ask it to finish the setup.</summary>
+                    {f.output && <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap text-[11px] text-[#616161]">{f.output}</pre>}
+                </details>
+            ))}
             {results && (
                 <ul className="m-0 list-none p-0 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-sandbox-pr-results">
                     {results.map(r => <li key={r.name}>{r.name}: {pullRequestOutcome(r)}</li>)}

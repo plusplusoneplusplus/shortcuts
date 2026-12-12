@@ -19,6 +19,7 @@ import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClien
 import { applyRuntimeConfigPatch } from '../../utils/config';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { isMacDesktopShell } from '../../hooks/ui/useDesktopShell';
+import { cn } from '../../ui';
 import { ProjectSidebar } from './ProjectSidebar';
 import { AccountMenu } from './AccountMenu';
 import { NewProjectDialog } from './ProjectDialogs';
@@ -71,7 +72,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { isMobile } = useBreakpoint();
     const [drawerOpen, setDrawerOpen] = useState(false);
     // macOS desktop app: no native title bar (hiddenInset), so this shell must
-    // supply the drag strip that moves the window and zooms it on double-click.
+    // supply the drag area that moves the window and zooms it on double-click.
+    // Like the Claude app, there is no blank title strip: the real headers
+    // start at the top of the window and the top row doubles as the drag area.
     const macTitleBar = useMemo(() => isMacDesktopShell(), []);
 
     // On phones the sidebar is a drawer; any navigation closes it.
@@ -161,7 +164,17 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : project?.name ?? 'CoC';
 
     return (
-        <div className="flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]" data-testid="projects-shell">
+        <div className={cn('flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
+            data-testid="projects-shell">
+            {macTitleBar && !isMobile && (
+                // The window's drag area: the top row of the window, behind the
+                // headers that start there (chat header, Threads | Context tabs).
+                // Painted beneath them (-z) so clicks still reach their controls,
+                // and first in the DOM so the no-drag rule on those controls
+                // (tailwind.css, .mac-titlebar-shell) cuts them out of it.
+                <div className="drag-region absolute inset-x-0 top-0 -z-10 h-10"
+                    data-testid="projects-mac-titlebar" aria-hidden="true" />
+            )}
             {!isMobile && sidebar}
             {isMobile && drawerOpen && (
                 <div className="fixed inset-0 z-[1000] flex" data-testid="projects-sidebar-drawer">
@@ -171,9 +184,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 </div>
             )}
             <main className="flex min-w-0 flex-1 flex-col">
-                {macTitleBar && !isMobile && (
-                    <div className="drag-region h-10 flex-none" data-testid="projects-mac-titlebar" aria-hidden="true" />
-                )}
                 {isMobile && (
                     <div className="drag-region flex h-11 flex-none items-center gap-1 border-b border-[#e0e0e0] px-1 dark:border-[#2b2b2b]" data-testid="projects-mobile-bar"
                         style={macTitleBar ? { paddingLeft: '80px' } : undefined}>

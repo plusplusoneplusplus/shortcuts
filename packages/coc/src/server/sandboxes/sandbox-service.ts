@@ -25,6 +25,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { execGitAsync, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type {
@@ -63,9 +64,22 @@ export interface SandboxServiceOptions {
     /** `sandboxes.location` setting; empty means `<dataDir>/sandboxes`. Read for each new sandbox. */
     location?: () => string | undefined;
     git?: SandboxGitRunner;
+    /** Runs a repo's setup command in its worktree (tests replace it). */
+    runSetup?: SandboxSetupRunner;
     /** Opens a pull request from a worktree's current branch (tests replace it). */
     createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
     now?: () => string;
+}
+
+/** Runs `command` through the shell in `cwd`; `output` is the tail of stdout and stderr. */
+export type SandboxSetupRunner = (command: string, cwd: string) => Promise<{ ok: boolean; output: string }>;
+
+/** Where a local sandbox repo copies ignored files from. */
+export interface SandboxCopySource {
+    /** The project's own folder for the repo. */
+    from: string;
+    /** Patterns as in `ProjectSandboxSetup.copy`. */
+    patterns: string[];
 }
 
 /** A refusal the caller can show as is, with its HTTP status. */
@@ -80,8 +94,42 @@ const COLLECTION = 'sandboxes';
 const RECORDS_KEY = '_server';
 const MAX_REPOS = 20;
 const RUNNING_STATUSES = ['queued', 'running', 'cancelling'] as const;
+const MAX_SETUP_COMMAND = 2000;
+const SETUP_TIMEOUT_MS = 30 * 60 * 1000;
+const SETUP_OUTPUT_CHARS = 4000;
+const MAX_COPIED = 200;
 
 export const SANDBOX_WORKSPACE_PREFIX = 'sandbox-';
+
+const defaultRunSetup: SandboxSetupRunner = (command, cwd) => new Promise(resolve => {
+    let output = '';
+    const keep = (chunk: Buffer) => { output = (output + chunk.toString()).slice(-SETUP_OUTPUT_CHARS * 2); };
+    const child = spawn(command, [], { shell: true, cwd, env: process.env, windowsHide: true });
+    const timer = setTimeout(() => {
+        output += `\nStopped after ${SETUP_TIMEOUT_MS / 60000} minutes`;
+        child.kill();
+    }, SETUP_TIMEOUT_MS);
+    child.stdout?.on('data', keep);
+    child.stderr?.on('data', keep);
+    child.on('error', error => { clearTimeout(timer); resolve({ ok: false, output: `${output}${error.message}` }); });
+    child.on('close', code => { clearTimeout(timer); resolve({ ok: code === 0, output }); });
+});
+
+/**
+ * Whether an ignored path (repo-relative, `/`-separated) matches a copy
+ * pattern. `*` and `?` stay within one segment, `**` crosses them; a pattern
+ * without `/` matches the last segment at any depth. Patterns that climb out
+ * of the repo match nothing.
+ */
+export function matchesCopyPattern(relPath: string, pattern: string): boolean {
+    const clean = pattern.trim().replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/^\/+|\/+$/g, '');
+    if (!clean || clean.split('/').includes('..')) {return false;}
+    const target = clean.includes('/') ? relPath : relPath.split('/').pop() ?? '';
+    const source = clean.split(/(\*\*|\*|\?)/).map(part =>
+        part === '**' ? '.*' : part === '*' ? '[^/]*' : part === '?' ? '[^/]' : part.replace(/[.+^${}()|[\]\\]/g, '\\$&'),
+    ).join('');
+    return new RegExp(`^${source}$`).test(target);
+}
 
 const defaultGit: SandboxGitRunner = (args, cwd, opts) => execGitAsync(args, cwd, opts?.network
     ? { timeout: 0, env: { GIT_TERMINAL_PROMPT: '0' } }
@@ -96,11 +144,14 @@ interface PlannedRepo {
     name: string;
     baseRef?: string;
     readOnly: boolean;
+    setupCommand?: string;
+    copy?: SandboxCopySource;
 }
 
 export class SandboxService {
     private readonly records: DocumentCollection<SandboxInfo>;
     private readonly git: SandboxGitRunner;
+    private readonly runSetup: SandboxSetupRunner;
     private readonly now: () => string;
     /** Serializes clone/fetch per shared clone folder. */
     private readonly cloneLocks = new Map<string, Promise<unknown>>();
@@ -110,6 +161,7 @@ export class SandboxService {
     constructor(private readonly options: SandboxServiceOptions) {
         this.records = new DocumentCollection<SandboxInfo>(options.store.getDatabase(), COLLECTION);
         this.git = options.git ?? defaultGit;
+        this.runSetup = options.runSetup ?? defaultRunSetup;
         this.now = options.now ?? (() => new Date().toISOString());
     }
 
@@ -139,11 +191,15 @@ export class SandboxService {
 
     /**
      * Validate, record and start preparing a sandbox. Resolves once the record exists.
-     * `local` makes one for this server's own project, which needs no hosting switch.
+     * `local` makes one for this server's own project, which needs no hosting switch;
+     * only then does `copy` (one entry per requested repo) bring in ignored files.
      */
-    async create(request: CreateSandboxRequest, options: { local?: boolean } = {}): Promise<SandboxInfo> {
+    async create(request: CreateSandboxRequest, options: { local?: boolean; copy?: Array<SandboxCopySource | undefined> } = {}): Promise<SandboxInfo> {
         if (!options.local) {this.assertEnabled();}
-        const planned = this.planRepos(request);
+        const planned = this.planRepos(request).map((repo, index) => {
+            const copy = options.local ? options.copy?.[index] : undefined;
+            return copy && copy.patterns.length > 0 ? { ...repo, copy } : repo;
+        });
         if (this.activeRecords().length >= this.options.maxSandboxes()) {
             throw new SandboxError(429, `This server already has ${this.options.maxSandboxes()} sandboxes; discard one first`);
         }
@@ -438,7 +494,13 @@ export class SandboxService {
             let name = parsed.value.name;
             for (let n = 2; used.has(name.toLowerCase()); n++) {name = `${parsed.value.name}-${n}`;}
             used.add(name.toLowerCase());
-            return { parsed: parsed.value, name, baseRef, readOnly: repo.readOnly === true };
+            let setupCommand: string | undefined;
+            if (repo.setupCommand !== undefined && repo.setupCommand !== null) {
+                if (typeof repo.setupCommand !== 'string') {throw new SandboxError(400, `repos[${index}]: setupCommand must be a string`);}
+                if (repo.setupCommand.length > MAX_SETUP_COMMAND) {throw new SandboxError(400, `repos[${index}]: setupCommand is longer than ${MAX_SETUP_COMMAND} characters`);}
+                setupCommand = repo.setupCommand.trim() || undefined;
+            }
+            return { parsed: parsed.value, name, baseRef, readOnly: repo.readOnly === true, ...(setupCommand ? { setupCommand } : {}) };
         });
     }
 
@@ -526,6 +588,9 @@ export class SandboxService {
             } finally {
                 this.reservedBytes -= sizeBytes;
             }
+            for (const [index, repo] of planned.entries()) {
+                repos[index] = await this.setUp(repos[index], repo);
+            }
             sandbox = { ...sandbox, sizeBytes };
             await this.options.store.registerWorkspace({
                 id: sandbox.workspaceId,
@@ -538,6 +603,46 @@ export class SandboxService {
             const message = error instanceof Error ? error.message : String(error);
             this.save({ ...sandbox, status: 'failed', error: message.slice(0, 2000), updatedAt: this.now() });
         }
+    }
+
+    /** Copy the repo's ignored files in, then run its setup command. Failures are recorded, not thrown. */
+    private async setUp(repo: SandboxRepo, planned: PlannedRepo): Promise<SandboxRepo> {
+        let next = repo;
+        let copyError: string | undefined;
+        if (planned.copy) {
+            try {
+                next = { ...next, copied: await this.copyIgnored(planned.copy, repo.path) };
+            } catch (error) {
+                copyError = `Copying ignored files failed: ${error instanceof Error ? error.message : String(error)}`;
+            }
+        }
+        if (planned.setupCommand) {
+            const result = await this.runSetup(planned.setupCommand, repo.path)
+                .catch(error => ({ ok: false, output: error instanceof Error ? error.message : String(error) }));
+            const output = [copyError, result.output.trim()].filter(Boolean).join('\n').slice(-SETUP_OUTPUT_CHARS);
+            next = { ...next, setup: { command: planned.setupCommand, ok: result.ok && !copyError, ...(output ? { output } : {}) } };
+        } else if (copyError) {
+            next = { ...next, setup: { command: '', ok: false, output: copyError } };
+        }
+        return next;
+    }
+
+    /** Copy the ignored entries of `source.from` that match its patterns into `target`, never over existing files. */
+    private async copyIgnored(source: SandboxCopySource, target: string): Promise<string[]> {
+        const listed = await this.git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], source.from);
+        const copied: string[] = [];
+        for (const entry of listed.split('\0')) {
+            const rel = entry.replace(/\/+$/, '');
+            if (!rel || rel.split('/').includes('.git')) {continue;}
+            if (!source.patterns.some(pattern => matchesCopyPattern(rel, pattern))) {continue;}
+            const dest = path.join(target, rel);
+            if (fs.existsSync(dest)) {continue;}
+            await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+            await fs.promises.cp(path.join(source.from, rel), dest, { recursive: true, errorOnExist: false, force: false });
+            copied.push(rel);
+            if (copied.length >= MAX_COPIED) {break;}
+        }
+        return copied;
     }
 
     /** The shared bare clone for a URL, cloned on first use and fetched otherwise. */

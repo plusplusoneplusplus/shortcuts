@@ -48,7 +48,6 @@ describe('GitClient', () => {
     await client.getCommitChatBinding('repo/a', 'abc123');
     await client.startFreshCommitChat('repo/a', 'abc123');
     await client.rebindCommitChatBinding('repo/a', 'abc123', 'def456');
-    await client.getDiffCommentCounts('repo-a', { oldRef: 'abc^', newRef: 'abc', status: ['open', 'resolved'] });
 
     expect(adapter.calls.map(c => c.path)).toEqual([
       '/workspaces/repo%2Fa/git/commits',
@@ -68,7 +67,6 @@ describe('GitClient', () => {
       '/workspaces/repo%2Fa/commit-chat-bindings/abc123',
       '/workspaces/repo%2Fa/commit-chat-bindings/abc123/fresh',
       '/workspaces/repo%2Fa/commit-chat-bindings/rebind',
-      '/diff-comment-counts/repo-a',
     ]);
     expect(adapter.calls[0].options?.query).toEqual({
       limit: 50,
@@ -90,7 +88,6 @@ describe('GitClient', () => {
     expect(adapter.calls[13].options?.query).toEqual({ stage: 'unstaged', full: true });
     expect(adapter.calls[15].options).toMatchObject({ method: 'POST', body: {} });
     expect(adapter.calls[16].options).toMatchObject({ method: 'POST', body: { oldHash: 'abc123', newHash: 'def456' } });
-    expect(adapter.calls[17].options?.query).toEqual({ oldRef: 'abc^', newRef: 'abc', status: 'open,resolved' });
   });
 
   it('serializes the branch-range base mode on every branch-range route', async () => {
@@ -289,43 +286,23 @@ describe('GitClient', () => {
     ]);
   });
 
-  it('calls diff-comment and commit-chat routes with encoded identifiers', async () => {
+  it('calls commit-chat routes with encoded identifiers', async () => {
     const adapter = createMockAdapter({});
     const client = new GitClient(adapter);
 
-    await client.listDiffComments('repo-a', { oldRef: 'feature/base', newRef: 'feature/head' });
-    await client.createDiffComment('repo-a', { context: {}, selection: {}, selectedText: 'code', comment: 'fix' });
-    await client.updateDiffComment('repo-a', 'a'.repeat(64), 'comment/id', { status: 'resolved' });
-    await client.deleteDiffComment('repo-a', 'a'.repeat(64), 'comment/id');
-    await client.askDiffCommentAI('repo-a', 'a'.repeat(64), 'comment/id', { commandId: 'explain' });
-    await client.resolveDiffCommentsWithAI('repo-a', { oldRef: 'a', newRef: 'b', filePath: 'src/a.ts', skills: ['review'] });
     await client.listCommitChatBindings('repo/a');
     await client.createCommitChatBinding('repo/a', 'abc123', 'task/1');
     await client.deleteCommitChatBinding('repo/a', 'abc123');
     await client.startFreshCommitChat('repo/a', 'abc123');
 
     expect(adapter.calls.map(c => c.path)).toEqual([
-      '/diff-comments/repo-a',
-      '/diff-comments/repo-a',
-      `/diff-comments/repo-a/${'a'.repeat(64)}/comment%2Fid`,
-      `/diff-comments/repo-a/${'a'.repeat(64)}/comment%2Fid`,
-      `/diff-comments/repo-a/${'a'.repeat(64)}/comment%2Fid/ask-ai`,
-      '/diff-comments/repo-a/resolve-with-ai',
       '/workspaces/repo%2Fa/commit-chat-bindings',
       '/workspaces/repo%2Fa/commit-chat-bindings',
       '/workspaces/repo%2Fa/commit-chat-bindings/abc123',
       '/workspaces/repo%2Fa/commit-chat-bindings/abc123/fresh',
     ]);
-    expect(adapter.calls[0].options?.query).toEqual({ oldRef: 'feature/base', newRef: 'feature/head' });
-    expect(adapter.calls[1].options).toMatchObject({ method: 'POST' });
-    expect(adapter.calls[2].options).toMatchObject({ method: 'PATCH', body: { status: 'resolved' } });
-    expect(adapter.calls[3].options).toMatchObject({ method: 'DELETE' });
-    expect(adapter.calls[4].options).toMatchObject({ method: 'POST', body: { commandId: 'explain', customQuestion: undefined } });
-    expect(adapter.calls[5].options).toMatchObject({
-      method: 'POST',
-      body: { oldRef: 'a', newRef: 'b', filePath: 'src/a.ts', skills: ['review'] },
-    });
-    expect(adapter.calls[7].options).toMatchObject({ method: 'POST', body: { commitHash: 'abc123', taskId: 'task/1' } });
-    expect(adapter.calls[9].options).toMatchObject({ method: 'POST', body: {} });
+    expect(adapter.calls[1].options).toMatchObject({ method: 'POST', body: { commitHash: 'abc123', taskId: 'task/1' } });
+    expect(adapter.calls[3].options).toMatchObject({ method: 'POST', body: {} });
   });
+
 });

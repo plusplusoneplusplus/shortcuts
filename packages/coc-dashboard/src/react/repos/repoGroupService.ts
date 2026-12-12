@@ -21,6 +21,7 @@ import type {
     ExplorerRepoGroupSearchResponse,
     ExplorerSearchOptions,
     ProjectRunOn,
+    ProjectSandboxSetup,
     RemoteProjectChat,
     RemoteProjectChatResponse,
     RemoteProjectChatsResponse,
@@ -68,6 +69,8 @@ export interface RepoGroupDetails {
     adoptedAt?: string;
     /** Per-thread Resolve / Reopen, keyed by thread id. */
     threadMarks?: Record<string, ProjectThreadMark>;
+    /** How each member's fresh sandbox is prepared, keyed by member workspace id. */
+    sandboxSetup?: Record<string, ProjectSandboxSetup>;
 }
 
 export interface ProjectThreadMark {
@@ -228,6 +231,8 @@ export function updateRepoGroup(groupId: string, updates: {
     readOnly?: Record<string, boolean>;
     /** `null` clears it (chats run on this computer again). */
     runOn?: ProjectRunOn | null;
+    /** Per member; `null` clears that member's setup, members left out keep theirs. */
+    sandboxSetup?: Record<string, ProjectSandboxSetup | null>;
 }, baseUrl?: string, client = getCocClientFor(baseUrl)): Promise<RepoGroupDetails> {
     return client.request(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: updates });
 }

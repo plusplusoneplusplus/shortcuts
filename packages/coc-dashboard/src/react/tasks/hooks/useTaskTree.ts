@@ -342,7 +342,7 @@ export function useTaskTree(wsId: string): UseTaskTreeResult {
         const tasksClient = client.tasks;
         Promise.all([
             tasksClient.getTree(wsId, { showArchived: true }),
-            tasksClient.getCommentCounts(wsId).catch(() => null),
+            client.comments.counts(wsId, 'file').catch(() => null),
         ]).then(([tasksData, countsData]) => {
             const filteredTree = tasksData && typeof tasksData === 'object'
                 ? filterGitMetadataFolders(tasksData as TaskFolder)

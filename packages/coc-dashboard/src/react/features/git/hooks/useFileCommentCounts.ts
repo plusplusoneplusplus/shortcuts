@@ -1,7 +1,7 @@
 /**
  * useFileCommentCounts — fetch active (open) comment counts per storage key.
  *
- * Calls GET /api/diff-comment-counts/:wsId?oldRef=&newRef=&status=open and
+ * Calls GET /api/workspaces/:ws/comments/counts?kind=diff&oldRef=&newRef=&status=open and
  * returns a Map<storageKey, number>.  Returns an empty Map while loading or
  * on error — comment counts are non-critical and should never break the UI.
  *
@@ -29,10 +29,10 @@ export function useFileCommentCounts(
             setCounts(new Map());
             return;
         }
-        cloneClient.git.getDiffCommentCounts(wsId, { oldRef, newRef, status: 'open' })
-            .then((data: { counts: Record<string, number> }) => {
+        cloneClient.comments.counts(wsId, 'diff', { oldRef, newRef, status: 'open' })
+            .then(counts => {
                 const map = new Map<string, number>();
-                for (const [k, v] of Object.entries(data.counts)) {
+                for (const [k, v] of Object.entries(counts)) {
                     if (v > 0) map.set(k, v);
                 }
                 setCounts(map);

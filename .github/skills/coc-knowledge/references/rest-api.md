@@ -81,7 +81,7 @@ Execution routes (`/execute`, `/api/ralph-launch`, `/api/processes/:id/ralph-sta
 | GET | `/api/repo-groups/:id/search` | Search live member indexes by `q`; ranked cross-repo results and completeness status, `limit` 1–200 |
 | GET | `/api/repo-groups/:id/chats` | Read-only owning-server group/member feed with `ownerWorkspaceId` rows; non-search returns first-page active rows/pins and activity-ordered history; body FTS `q` paginates one global activity-ordered sequence across all statuses with owner/canonical ties and plain `snippets`; `limit` 1–200, `owners`, `statuses`, `archived`, `type`; cursor binds membership, filters and activity snapshot (409 `STALE_CURSOR` on changes); exact counts/unread, partial for unavailable sources |
 | POST | `/api/repo-groups/:id/git/pull-all` | Unattended `pull --rebase` (current branch) of every live member, 3 at a time, via the shared `safe-pull` rules (skip in-flight/dirty/mid-operation, abort conflicted rebase; same job record/broadcast as manual Pull); waits, then returns `results[]` in member order with `outcome` (auto-pull outcomes + `skipped-stale`), `message`, `updated` |
-| PATCH | `/api/repo-groups/:id` | Rename/replace members; partially patch descriptions/read-only flags, pruning removed members; `runOn: {serverId} \| null` sets or clears where new project chats run (`serverId` = a remote server id, or `local` for sandboxes on this server; GET/PATCH echo `runOn` when set; `POST /api/repo-groups` accepts it too) |
+| PATCH | `/api/repo-groups/:id` | Rename/replace members; partially patch descriptions/read-only flags, pruning removed members; `runOn: {serverId} \| null` sets or clears where new project chats run (`serverId` = a remote server id, or `local` for sandboxes on this server; GET/PATCH echo `runOn` when set; `POST /api/repo-groups` accepts it too); `sandboxSetup: {<memberId>: {command?, copy?[]} \| null}` patches per member how its fresh sandboxes are prepared (`null` or empty clears; echoed when set) |
 | DELETE | `/api/repo-groups/:id` | Deregister group, retain its data |
 
 ## Canvases and artifacts
@@ -154,7 +154,7 @@ A server hosts sandboxes for other CoC servers' projects when `sandboxes.hostEna
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/sandboxes/capabilities` | `{enabled, maxSandboxes, activeSandboxes, maxPerRepo, location, freeBytes?, minFreeBytes}`; `freeBytes` is measured live on the disk holding `location` (absent when unreadable); answers even when off |
-| POST | `/api/sandboxes` | `{repos:[{url, baseRef?, readOnly?}], title?, origin?:{server, project?}}` → `202 {sandbox}` with status `preparing`; clone/fetch/worktrees run in the background to `ready` or `failed` (`error`). `400` bad URL/ref, `403` off, `429` at `maxSandboxes` or at the repo's limit (`sandboxes.maxPerRepo`, default 5, overridden per repo by `sandboxes.repoLimits` lines `host/owner/repo = N`). While preparing, the checkout size is summed from `git ls-tree -l`; the sandbox fails with "Not enough disk space" when free space minus space held by other sandboxes being prepared minus that size would drop below `sandboxes.minFreeGb` (default 5). Ready sandboxes record `sizeBytes` |
+| POST | `/api/sandboxes` | `{repos:[{url, baseRef?, readOnly?, setupCommand?}], title?, origin?:{server, project?}}` → `202 {sandbox}` with status `preparing`; clone/fetch/worktrees (then each repo's `setupCommand` through the shell in its worktree, 30 min cap) run in the background to `ready` or `failed` (`error`). `400` bad URL/ref, `403` off, `429` at `maxSandboxes` or at the repo's limit (`sandboxes.maxPerRepo`, default 5, overridden per repo by `sandboxes.repoLimits` lines `host/owner/repo = N`). While preparing, the checkout size is summed from `git ls-tree -l`; the sandbox fails with "Not enough disk space" when free space minus space held by other sandboxes being prepared minus that size would drop below `sandboxes.minFreeGb` (default 5). Ready sandboxes record `sizeBytes` |
 | GET | `/api/sandboxes?origin=<server>[:<project>]` | Sandboxes not removed, newest first, each with its `chats` |
 | GET | `/api/sandboxes/:id` | One sandbox with `chats` (`processId`, `title`, `status`) |
 | POST | `/api/sandboxes/:id/pr` | `{title?, body?, draft?}` → `{sandbox, results[]}`: per writable repo, push the sandbox branch and open a PR against its `baseRef` or default branch via `createPullRequest` with this server's `gh`/`az` login (`created`/`existing` with `url`, stored as `repos[].pullRequest`), or report `no-changes`, `uncommitted`, `failed` (`error`). `409` unless `ready` |
@@ -162,7 +162,7 @@ A server hosts sandboxes for other CoC servers' projects when `sandboxes.hostEna
 
 The hourly job `sandboxes:idle-sweep` removes sandboxes with no chat activity for `sandboxes.idleDays` days (default 7, 0 = never), keeping any with a running chat, uncommitted changes, or commits in no pull request. With hosting off it sweeps only local sandboxes.
 
-A local project (repo group) with a `runOn` starts each chat in its own sandbox: on the registered remote server it names, or on this server when `runOn.serverId` is `local` (`LOCAL_SANDBOX_SERVER_ID`). Every member must have a `remoteUrl`. The server asks the host for a sandbox (`origin` = this server's identity and the group id; locally `SandboxService.create(..., {local: true})` in-process, recorded `local: true`, which needs no `hostEnabled` and may also be PR'd, removed and swept with hosting off), keeps a link (SQLite `documents` collection `remote-project-chats`, keyed by group), and once the sandbox is `ready` queues the first message in its workspace: on a remote through the guarded remote-chat admission (`startRemoteChat`), locally through the normal queue. Each sandbox workspace has its own queue, so a project's chats run side by side. The background job `remote-project-chats:advance` polls preparing links every 3 s and gives up after 1 h. Link `state`: `preparing`, `started` (`processId`), `failed` (`error`), `uncertain` (the remote did not confirm admission).
+A local project (repo group) with a `runOn` starts each chat in its own sandbox: on the registered remote server it names, or on this server when `runOn.serverId` is `local` (`LOCAL_SANDBOX_SERVER_ID`). Every member must have a `remoteUrl`. The server asks the host for a sandbox (`origin` = this server's identity and the group id; locally `SandboxService.create(..., {local: true})` in-process, recorded `local: true`, which needs no `hostEnabled` and may also be PR'd, removed and swept with hosting off), keeps a link (SQLite `documents` collection `remote-project-chats`, keyed by group), and once the sandbox is `ready` queues the first message in its workspace: on a remote through the guarded remote-chat admission (`startRemoteChat`), locally through the normal queue. Each sandbox workspace has its own queue, so a project's chats run side by side. A member's `sandboxSetup.command` goes with the request as that repo's `setupCommand` (any host); its `copy` patterns apply only locally: matching entries of `git ls-files --others --ignored --exclude-standard --directory` in the member folder are copied into the worktree (never over existing files; a pattern without `/` matches the last segment). Both run while the sandbox is `preparing`; the repo records `copied[]` and `setup {command, ok, output}`, a failed setup still leaves the sandbox `ready`, and the chat list reports it as `setupFailures[]`. The background job `remote-project-chats:advance` polls preparing links every 3 s and gives up after 1 h. Link `state`: `preparing`, `started` (`processId`), `failed` (`error`), `uncertain` (the remote did not confirm admission).
 
 | Method | Path | Description |
 |---|---|---|
@@ -474,7 +474,21 @@ Repo automation files (`.github/schedules/*.yaml`) hold their timer and events i
 |--------|------|-------------|
 | GET/POST | `/api/workspaces/:id/tasks` | List tasks / create task file |
 | GET/PUT/DELETE | `/api/workspaces/:id/tasks/:path` | Read / update / delete task |
-| GET/POST | `/api/workspaces/:id/tasks/:path/comments` | List / add task comments |
+
+## Comments
+
+Task file comments and diff comments share one route family; a target is `(kind, key)` in the query. `kind=file` keys by task file path, `kind=diff` by the diff storage key (SHA-256 of the diff context; create takes the `context` in the body instead of a key). `server/comments/comment-routes.ts` holds the routes, and each kind plugs in a `CommentKindHandler` (`createTaskCommentKind`, `createDiffCommentKind`). Diff changes broadcast `diff-comment-updated`. The typed client is `client.comments`.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/workspaces/:id/comments?kind=&key=` | Comments on one target; `kind=diff` without `key` lists the workspace (`?oldRef=&newRef=` filters) |
+| POST | `/api/workspaces/:id/comments?kind=&key=` | Create → `201 { comment }`; diff: no key, `scope: 'file'` for a whole-file comment |
+| GET/PATCH/DELETE | `/api/workspaces/:id/comments/:cid?kind=&key=` | One comment / update / delete (`204`) |
+| POST | `/api/workspaces/:id/comments/:cid/replies?kind=&key=` | Add reply → `201 { reply }` |
+| POST | `/api/workspaces/:id/comments/:cid/ask-ai?kind=&key=` | One-shot AI answer (`commandId`, `customQuestion`); stored as `aiResponse` plus an AI reply |
+| POST | `/api/workspaces/:id/comments/resolve?kind=&key=` | Start a Resolve with AI chat → `202 { taskId, totalCount? }`. File: needs `key` and `documentContent`, optional `commentId`. Diff: `oldRef`/`newRef` plus optional `filePath` or `commentId` |
+| GET | `/api/workspaces/:id/comments/counts?kind=` | `{ counts }`: file per task path; diff per file in a range (`oldRef`, `newRef`, `status`) |
+| GET | `/api/workspaces/:id/comments/totals?kind=diff&commits=` | `{ totals }` per commit (`status` filter) |
 
 ## Notes
 

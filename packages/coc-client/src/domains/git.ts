@@ -13,12 +13,6 @@ import type {
   GitCommitFilesResponse,
   GitCommitListResponse,
   GitDiffResponse,
-  GitDiffCommentCountsResponse,
-  GitDiffCommentReplyResponse,
-  GitDiffCommentResolveResponse,
-  GitDiffCommentResponse,
-  GitDiffCommentsResponse,
-  GitDiffCommentTotalsResponse,
   GitDiscardAllResponse,
   GitCommitWorkingTreeResponse,
   GitGenerateCommitMessageRequest,
@@ -140,9 +134,6 @@ function workspacePath(workspaceId: string, suffix: string): string {
   return `/workspaces/${encodePathSegment(workspaceId)}${suffix}`;
 }
 
-function diffCommentsPath(workspaceId: string, suffix = ''): string {
-  return `/diff-comments/${encodePathSegment(workspaceId)}${suffix}`;
-}
 
 function serializeCommitListQuery(query?: GitCommitListQuery): CocRequestOptions['query'] {
   if (!query) return undefined;
@@ -202,33 +193,9 @@ function serializeWorkingTreeDiffQuery(query?: GitWorkingTreeDiffQuery): CocRequ
   };
 }
 
-function serializeDiffCommentListQuery(query?: GitDiffCommentListQuery): CocRequestOptions['query'] {
-  if (!query) return undefined;
-  return {
-    oldRef: query.oldRef,
-    newRef: query.newRef,
-  };
-}
 
-function serializeStatus(value?: string | string[]): string | undefined {
-  return Array.isArray(value) ? value.join(',') : value;
-}
 
-function serializeDiffCommentCountsQuery(query?: GitDiffCommentCountsQuery): CocRequestOptions['query'] {
-  if (!query) return undefined;
-  return {
-    oldRef: query.oldRef,
-    newRef: query.newRef,
-    status: serializeStatus(query.status),
-  };
-}
 
-function serializeDiffCommentTotalsQuery(query: GitDiffCommentTotalsQuery): CocRequestOptions['query'] {
-  return {
-    commits: query.commits.join(','),
-    status: serializeStatus(query.status),
-  };
-}
 
 function jsonRequest(method: string, body?: unknown): CocRequestOptions {
   return body === undefined ? { method } : { method, body };
@@ -590,65 +557,4 @@ export class GitClient {
     return this.transport.request<GitCommitChatRebindResponse>(workspacePath(workspaceId, '/commit-chat-bindings/rebind'), jsonRequest('POST', { oldHash, newHash }));
   }
 
-  getDiffCommentCounts(workspaceId: string, query?: GitDiffCommentCountsQuery): Promise<GitDiffCommentCountsResponse> {
-    return this.transport.request<GitDiffCommentCountsResponse>(`/diff-comment-counts/${encodePathSegment(workspaceId)}`, {
-      query: serializeDiffCommentCountsQuery(query),
-    });
-  }
-
-  getDiffCommentTotals(workspaceId: string, query: GitDiffCommentTotalsQuery): Promise<GitDiffCommentTotalsResponse> {
-    return this.transport.request<GitDiffCommentTotalsResponse>(`/diff-comment-totals/${encodePathSegment(workspaceId)}`, {
-      query: serializeDiffCommentTotalsQuery(query),
-    });
-  }
-
-  listDiffComments(workspaceId: string, query?: GitDiffCommentListQuery): Promise<GitDiffCommentsResponse> {
-    return this.transport.request<GitDiffCommentsResponse>(diffCommentsPath(workspaceId), {
-      query: serializeDiffCommentListQuery(query),
-    });
-  }
-
-  createDiffComment(workspaceId: string, request: GitCreateDiffCommentRequest): Promise<GitDiffCommentResponse> {
-    return this.transport.request<GitDiffCommentResponse>(diffCommentsPath(workspaceId), jsonRequest('POST', { ...request }));
-  }
-
-  listDiffCommentsForStorageKey(workspaceId: string, storageKey: string): Promise<GitDiffCommentsResponse> {
-    return this.transport.request<GitDiffCommentsResponse>(diffCommentsPath(workspaceId, `/${encodePathSegment(storageKey)}`));
-  }
-
-  getDiffComment(workspaceId: string, storageKey: string, commentId: string): Promise<GitDiffCommentResponse> {
-    return this.transport.request<GitDiffCommentResponse>(diffCommentsPath(workspaceId, `/${encodePathSegment(storageKey)}/${encodePathSegment(commentId)}`));
-  }
-
-  updateDiffComment(workspaceId: string, storageKey: string, commentId: string, request: GitUpdateDiffCommentRequest): Promise<GitDiffCommentResponse> {
-    return this.transport.request<GitDiffCommentResponse>(
-      diffCommentsPath(workspaceId, `/${encodePathSegment(storageKey)}/${encodePathSegment(commentId)}`),
-      jsonRequest('PATCH', { ...request }),
-    );
-  }
-
-  deleteDiffComment(workspaceId: string, storageKey: string, commentId: string): Promise<void> {
-    return this.transport.request<void>(
-      diffCommentsPath(workspaceId, `/${encodePathSegment(storageKey)}/${encodePathSegment(commentId)}`),
-      { method: 'DELETE' },
-    );
-  }
-
-  addDiffCommentReply(workspaceId: string, storageKey: string, commentId: string, text: string, options?: { author?: string; isAI?: boolean }): Promise<GitDiffCommentReplyResponse> {
-    return this.transport.request<GitDiffCommentReplyResponse>(
-      diffCommentsPath(workspaceId, `/${encodePathSegment(storageKey)}/${encodePathSegment(commentId)}/replies`),
-      jsonRequest('POST', { text, author: options?.author, isAI: options?.isAI }),
-    );
-  }
-
-  askDiffCommentAI(workspaceId: string, storageKey: string, commentId: string, request?: { commandId?: string; customQuestion?: string }): Promise<GitDiffCommentResolveResponse> {
-    return this.transport.request<GitDiffCommentResolveResponse>(
-      diffCommentsPath(workspaceId, `/${encodePathSegment(storageKey)}/${encodePathSegment(commentId)}/ask-ai`),
-      jsonRequest('POST', { commandId: request?.commandId, customQuestion: request?.customQuestion }),
-    );
-  }
-
-  resolveDiffCommentsWithAI(workspaceId: string, request: GitResolveDiffCommentsRequest): Promise<GitDiffCommentResolveResponse> {
-    return this.transport.request<GitDiffCommentResolveResponse>(diffCommentsPath(workspaceId, '/resolve-with-ai'), jsonRequest('POST', { ...request }));
-  }
 }
