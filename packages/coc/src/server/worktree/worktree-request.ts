@@ -16,6 +16,7 @@
  */
 
 import type { WorktreeExecutionRequest } from '@plusplusoneplusplus/coc-client';
+import { baseRefError } from '@plusplusoneplusplus/coc-sandboxes';
 
 export type { WorktreeExecutionRequest };
 
@@ -25,49 +26,6 @@ export type ParseWorktreeRequestResult =
     | { ok: true; value: WorktreeExecutionRequest | undefined }
     /** Malformed: `error` is a client-facing 400 message. */
     | { ok: false; error: string };
-
-/** Maximum accepted length for a base ref string. */
-const MAX_BASE_REF_LENGTH = 255;
-
-/**
- * Whether the string contains any whitespace or control character (code point
- * at most 0x20, or DEL 0x7f). Such characters are never valid inside a single
- * Git revision. Implemented by code point rather than a regex so the check
- * stays unambiguous.
- */
-function hasWhitespaceOrControl(value: string): boolean {
-    for (let i = 0; i < value.length; i++) {
-        const code = value.charCodeAt(i);
-        if (code <= 0x20 || code === 0x7f) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/**
- * Lightweight base-ref sanity check. Actual "does it resolve on this server"
- * validation happens in the worktree service; here we only reject values that
- * could never be a valid single revision or that are unsafe as a Git argument.
- * Returns an error message, or `undefined` when the ref looks plausible.
- */
-function validateBaseRef(value: string): string | undefined {
-    if (value.length > MAX_BASE_REF_LENGTH) {
-        return `worktree.baseRef must be at most ${MAX_BASE_REF_LENGTH} characters`;
-    }
-    if (value.startsWith('-')) {
-        // Avoid a ref being interpreted as a git flag.
-        return 'worktree.baseRef must not start with "-"';
-    }
-    if (hasWhitespaceOrControl(value)) {
-        return 'worktree.baseRef must not contain whitespace or control characters';
-    }
-    if (value.includes('..')) {
-        // ".." is range syntax, not a single revision.
-        return 'worktree.baseRef must not contain ".."';
-    }
-    return undefined;
-}
 
 /**
  * Parse and validate the raw `worktree` field from an execution launch body.
@@ -104,9 +62,9 @@ export function parseWorktreeExecutionRequest(raw: unknown): ParseWorktreeReques
         return { ok: true, value: { enabled: true } };
     }
 
-    const baseRefError = validateBaseRef(trimmed);
-    if (baseRefError) {
-        return { ok: false, error: baseRefError };
+    const refError = baseRefError(trimmed);
+    if (refError) {
+        return { ok: false, error: `worktree.${refError}` };
     }
 
     return { ok: true, value: { enabled: true, baseRef: trimmed } };

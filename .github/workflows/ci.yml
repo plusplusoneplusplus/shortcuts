@@ -158,6 +158,14 @@ jobs:
           npm run build -w packages/coc-git-providers
           npm run test:run -w packages/coc-git-providers
 
+      # coc reaches coc-sandboxes through a vitest alias to src/, so its own
+      # typecheck and suite run here. It builds on forge and coc-client.
+      - name: Build and test coc-sandboxes
+        run: |
+          npm run build -w packages/coc-client
+          npm run build -w packages/coc-sandboxes
+          npm run test:run -w packages/coc-sandboxes
+
       - name: Run container messaging regressions
         run: npm run test:run -w packages/coccontainer -- test/messaging test/server/messaging-config.test.ts test/server/messaging-routes.test.ts test/config.test.ts
 

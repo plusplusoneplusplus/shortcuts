@@ -30,6 +30,7 @@ export const REQUIRED_BUILD_WORKSPACES = [
     '@plusplusoneplusplus/forge',
     '@plusplusoneplusplus/coc-git-providers',
     '@plusplusoneplusplus/coc-client',
+    '@plusplusoneplusplus/coc-sandboxes',
     '@plusplusoneplusplus/coc-connector',
     '@plusplusoneplusplus/coc-mcp-oauth',
     '@plusplusoneplusplus/tiptap-kit',

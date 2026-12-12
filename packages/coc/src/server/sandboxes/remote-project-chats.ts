@@ -41,7 +41,7 @@ import { RemoteChatAdmissionError, type RemoteServerSource, type WorkspaceDirect
 import { buildChatTaskSpec } from '../llm-tools/send-to-conversation-tool';
 import type { ChatProvider } from '../tasks/task-types';
 import { SandboxError, repoKey, type SandboxCopySource, type SandboxService } from './sandbox-service';
-import { parseSandboxRepoUrl } from './sandbox-url';
+import { parseSandboxRepoUrl } from '@plusplusoneplusplus/coc-sandboxes';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 
 const COLLECTION = 'remote-project-chats';
