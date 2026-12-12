@@ -73,26 +73,6 @@ describe('ordinary delegated job result recording', () => {
         await store.addProcess(createProcessFixture({ id: childId, metadata: { workspaceId: childWorkspace }, ...overrides }));
     }
 
-    it('records a tool-created cross-workspace outcome in the original parent ledger', async () => {
-        service();
-        const admit = createSentinelDelegationEnqueue({ store, jobs, hasTask: id => !!queue.getTask(id) });
-        await admit({ id: 'child', type: 'chat', priority: 'normal', displayName: 'Fix search',
-            payload: { workspaceId: childWorkspace, context: { spawnedFromProcessId: parentId } } },
-        async input => queue.enqueue(input));
-        queue.markStarted('child');
-        queue.markCompleted('child', { response: 'Fixed search. Tests passed.', timeline: [{ secret: 'not a result' }] });
-        await flush();
-        expect(persisted()).toMatchObject({
-            parent: { workspaceId: parentWorkspace, processId: parentId },
-            terminal: { result: { outcome: 'completed', summary: 'Fixed search. Tests passed.',
-                terminalEventId: `ordinary:${childWorkspace}:${childId}:terminal`, links: [`#chat-references/${jobs.serverIdentity}/${childWorkspace}/${childId}`] },
-            delivery: { state: 'pending' } },
-        });
-        expect(jobs.list(childWorkspace)).toEqual([]);
-        expect(store.appendConversationTurn).not.toHaveBeenCalled();
-        expect(store.appendPendingMessage).not.toHaveBeenCalled();
-    });
-
     it('records bounded failed outcome and error without starting further work', async () => {
         register(); service(); enqueue();
         await child({ status: 'failed', result: 'x'.repeat(10_000) });

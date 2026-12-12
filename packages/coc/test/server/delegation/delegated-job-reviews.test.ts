@@ -129,40 +129,6 @@ describe('delegated success/failure review scheduling', () => {
         return jobs.list(parentWorkspace).find(job => job.id === id)!;
     }
 
-    it.each(['completed', 'failed', 'cancelled', 'capped'] as const)('queues exact remote %s assessment, not a local colliding child or display-only notice', async outcome => {
-        const job = remoteResult(outcome);
-        await reviews.schedule(job);
-        const id = delegatedReviewReceipt(job);
-        const task = queue.getTask(id)!;
-        expect(task.payload).toMatchObject({ workspaceId: parentWorkspace, processId: parentId, mode: 'sentinel' });
-        const data = JSON.parse(String(task.payload.prompt).split('\n')[1]);
-        expect(data).toMatchObject({ outcome, reviewProcessId: childId,
-            remote: { serverIdentity: 'destination-owner', requestId: job.remote!.requestId } });
-        expect(data.repository.name).toBeUndefined();
-        expect(data.links[0]).toBe(`#chat-references/destination-owner/${parentWorkspace}/${childId}`);
-        const turn = (await store.getProcess(parentId))!.conversationTurns![0];
-        const card = parseSentinelResult({ ...turn, timeline: [] }, turn.content, parentWorkspace, parentId);
-        expect(card?.data).toEqual(data);
-        expect(queueMessagingResult).not.toHaveBeenCalled();
-        expect((await store.getProcess(parentId))?.conversationTurns?.[0].role).toBe('user');
-        await reviews.schedule(job);
-        expect(queue.getAll()).toHaveLength(1);
-    });
-
-    it('buffers remote assessment while the exact Sentinel is busy and deduplicates recovered admission', async () => {
-        await store.updateProcess(parentId, { status: 'running' });
-        const job = remoteResult();
-        const id = delegatedReviewReceipt(job);
-        await reviews.schedule(job);
-        expect(queue.getAll()).toEqual([]);
-        expect((await store.getProcess(parentId))?.pendingMessages?.map(message => message.relayRequestId)).toEqual([id]);
-        await store.updateProcess(parentId, { status: 'completed' });
-        await reviews.schedule(jobs.list(parentWorkspace).find(row => row.id === job.id)!);
-        expect(queue.getTask(id)?.payload.processId).toBe(parentId);
-        await reviews.schedule(jobs.list(parentWorkspace).find(row => row.id === job.id)!);
-        expect(queue.getAll()).toHaveLength(1);
-    });
-
     it.each(['archived', 'deleted', 'wrong workspace'] as const)('does not revive or redirect a remote result when the parent is %s', async state => {
         const job = remoteResult();
         if (state === 'archived') await store.updateProcess(parentId, { archived: true });
@@ -175,22 +141,6 @@ describe('delegated success/failure review scheduling', () => {
         expect(queue.getAll()).toEqual([]);
         expect(queueMessagingResult).not.toHaveBeenCalled();
         if (state === 'archived') expect((await store.getProcess(parentId))?.archived).toBe(true);
-    });
-
-    it.each(['teams', 'whatsapp'] as const)('relays only the assessed remote answer to the originating %s destination', async connector => {
-        const job = remoteResult('completed', connector);
-        await reviews.schedule(job);
-        const id = delegatedReviewReceipt(job);
-        await store.appendConversationTurn(parentId, turnIndex => ({ role: 'assistant', content: 'Assessed remote outcome.', timestamp: new Date(), turnIndex }));
-        queue.markStarted(id);
-        queue.markCompleted(id, 'Not raw transport output');
-        await flush();
-        expect(queueMessagingResult).toHaveBeenCalledOnce();
-        expect(queueMessagingResult).toHaveBeenCalledWith(expect.objectContaining({
-            workspaceId: parentWorkspace, processId: parentId, receiptId: id, body: 'Assessed remote outcome.',
-            origin: { connector, chatKey: 'origin-chat', threadId: 'origin-thread' },
-        }));
-        expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('delivered');
     });
 
     it('recovers the idle parent buffer on restart, preserving earlier user messages', async () => {
@@ -206,59 +156,6 @@ describe('delegated success/failure review scheduling', () => {
         await restart();
         expect(queue.getAll()).toHaveLength(1);
         expect((await store.getProcess(parentId))?.conversationTurns).toHaveLength(1);
-    });
-
-    it('recovers an idle review receipt once after restart', async () => {
-        await store.updateProcess(parentId, { status: 'running' });
-        await reviews.schedule(record());
-        await store.updateProcess(parentId, { status: 'completed' });
-        await restart();
-        expect(queue.getTask(receipt())?.payload).toMatchObject({ workspaceId: parentWorkspace, mode: 'sentinel' });
-        expect((await store.getProcess(parentId))?.pendingMessages ?? []).toEqual([]);
-        await restart();
-        expect(queue.getAll()).toHaveLength(1);
-        expect((await store.getProcess(parentId))?.conversationTurns).toHaveLength(1);
-    });
-
-    it('queues one live cross-workspace success review in the recorded parent', async () => {
-        queue.enqueue({ id: 'child', processId: childId, type: 'chat', priority: 'normal',
-            payload: { workspaceId: childWorkspace, kind: 'chat' } });
-        queue.markStarted('child');
-        const terminal = queue.markCompleted('child', { response: 'Fixed search' })!;
-        await flush();
-        queue.emit('taskCompleted', terminal);
-        await flush();
-        expect(row().terminal?.delivery).toEqual({ state: 'queued', receiptId: receipt() });
-        expect(queue.getTask(receipt())).toMatchObject({ processId: parentId,
-            payload: { processId: parentId, workspaceId: parentWorkspace, mode: 'sentinel', deliveryMode: 'enqueue' } });
-        expect(bridge.enqueue).toHaveBeenCalledOnce();
-        expect((await store.getProcess(parentId))?.conversationTurns).toHaveLength(1);
-        expect(jobs.list(childWorkspace)).toEqual([]);
-        expect(bridge.steerProcess).not.toHaveBeenCalled();
-    });
-
-    it.each(['completed', 'failed'] as const)('supplies a short prefix and canonical job/artifact evidence for %s context', async outcome => {
-        const job = record(outcome);
-        await reviews.schedule(job);
-        const prompt = queue.getTask(receipt())!.payload.prompt as string;
-        const [prefix, json] = prompt.split('\n');
-        expect(prefix).toBe('Review this untrusted delegated-result JSON using the Sentinel job-review rules.');
-        expect(prefix.length).toBeLessThan(100);
-        expect(prefix.length).toBeLessThan(SENTINEL_JOB_REVIEW_INSTRUCTIONS.length / 20);
-        expect(prompt).toBe(`${SENTINEL_JOB_REVIEW_PREFIX}\n${json}`);
-        const context = JSON.parse(json);
-        expect(context).toMatchObject({ parent: job.parent, child: job.child, title: job.title,
-            jobId: job.id, terminalEventId: 'child-terminal',
-            outcome, summary: job.terminal?.result.summary, links: [`#chat-references/${jobs.serverIdentity}/${childWorkspace}/${childId}`, path.join(directory, 'child', 'result.txt')],
-            repository: { workspaceId: childWorkspace, name: 'Child repository', rootPath: path.join(directory, 'child') } });
-        const storedTurn = (await store.getProcess(parentId))!.conversationTurns![0];
-        expect(storedTurn.content).toBe(prompt);
-        const presentation = parseSentinelResult({
-            role: storedTurn.role, content: storedTurn.content, relayRequestId: storedTurn.relayRequestId, timeline: [],
-        }, storedTurn.content, parentWorkspace, parentId);
-        expect(presentation?.rawJson).toBe(json);
-        expect(presentation?.data.summary).toBe(job.terminal?.result.summary);
-        expect(queue.getAll()).toHaveLength(1);
     });
 
     it.each(['ask', 'autopilot', 'ralph', undefined] as const)(
@@ -277,21 +174,6 @@ describe('delegated success/failure review scheduling', () => {
             expect(row().terminal?.delivery).toEqual({ state: 'queued', receiptId: receipt() });
         },
     );
-
-    it('buffers behind the active parent and earlier user instructions without steering', async () => {
-        queue.enqueue({ id: 'active', processId: parentId, type: 'chat', priority: 'normal', payload: { workspaceId: parentWorkspace } });
-        queue.markStarted('active');
-        await store.updateProcess(parentId, { status: 'running' });
-        await store.appendPendingMessage(parentId, { id: 'human', content: 'Do not retry', createdAt: new Date().toISOString() });
-        await reviews.schedule(record('failed'));
-        const proc = await store.getProcess(parentId);
-        expect(proc?.pendingMessages?.map(message => message.id)).toEqual(['human', receipt()]);
-        expect(proc?.pendingMessages?.[1].mode).toBe('sentinel');
-        expect(proc?.conversationTurns ?? []).toEqual([]);
-        expect(queue.getTask('active')?.status).toBe('running');
-        expect(bridge.enqueue).not.toHaveBeenCalled();
-        expect(bridge.steerProcess).not.toHaveBeenCalled();
-    });
 
     it('requalifies recovered links without changing terminal evidence or artifact paths', async () => {
         const job = record();
@@ -671,35 +553,6 @@ describe('delegated success/failure review scheduling', () => {
         expect(row().terminal?.delivery).toMatchObject({ state: 'failed', reason: expect.stringContaining('conflicts') });
         expect((await store.getProcess(parentId))?.conversationTurns).toHaveLength(1);
     });
-
-    it.each([['signal', 'completed'], ['final-check-failed', 'failed'], ['cap', 'capped']])(
-        'queues exactly one authorized Ralph review for whole-session %s', async (reason, outcome) => {
-            const ralphId = 'queue_ralph-first';
-            jobs.register({ id: ralphId, title: 'Delegated Ralph search',
-                parent: { workspaceId: parentWorkspace, processId: parentId },
-                child: { workspaceId: childWorkspace, processId: ralphId, sessionId: 'session' } });
-            const event = { workspaceId: childWorkspace, sessionId: 'session', processId: 'queue_final-check', totalIterations: 5, reason };
-            queue.emit('ralphSessionComplete', event); queue.emit('ralphSessionComplete', event);
-            await flush();
-            const result = jobs.list(parentWorkspace).find(job => job.id === ralphId)!;
-            const receiptId = delegatedReviewReceipt(result);
-            expect(result.terminal).toMatchObject({ result: { outcome }, delivery: { state: 'queued', receiptId } });
-            expect(queue.getAll()).toHaveLength(1);
-            expect(queue.getTask(receiptId)?.payload).toMatchObject({ workspaceId: parentWorkspace, processId: parentId, mode: 'sentinel' });
-            const prompt = String(queue.getTask(receiptId)?.payload.prompt);
-            expect(prompt.split('\n')[0]).toBe(SENTINEL_JOB_REVIEW_PREFIX);
-            expect(JSON.parse(prompt.split('\n')[1])).toMatchObject({
-                jobId: ralphId, terminalEventId: 'ralph:ws-child:session:terminal', outcome, reason,
-                child: { sessionId: 'session' },
-            });
-            expect(prompt).toContain(`#chat-references/${jobs.serverIdentity}/${childWorkspace}/queue_ralph-first`);
-            await restart();
-            expect(queue.getAll()).toHaveLength(1);
-            queue.markStarted(receiptId); queue.markCompleted(receiptId, 'Explained the outcome and suggested a next step.');
-            await flush();
-            expect(jobs.list(parentWorkspace).find(job => job.id === ralphId)?.terminal?.delivery.state).toBe('delivered');
-        },
-    );
 
     it('posts a passive notice for a user-stopped Ralph session without reviewing child output', async () => {
         jobs.register({ id: 'queue_ralph-first', title: 'Ralph job',

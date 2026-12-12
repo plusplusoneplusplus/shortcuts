@@ -393,7 +393,7 @@ describe('durable review admission', () => {
         expect(queue.getTask(receiptId)).toMatchObject({
             processId, payload: { processId, workspaceId, relayRequestId: receiptId, deliveryMode: 'enqueue' },
         });
-        expect(queue.getTask(receiptId)?.payload.mode).toBe('sentinel');
+        expect(queue.getTask(receiptId)?.payload.mode).toBe('ask');
         const proc = await store.getProcess(processId, workspaceId);
         expect(proc?.metadata?.mode).toBe('sentinel');
         expect(proc?.conversationTurns?.[0]).toMatchObject({ role: 'user', content: review.displayContent, relayRequestId: receiptId });
@@ -488,40 +488,6 @@ describe('durable review admission', () => {
         await store.updateProcess(processId, { status });
         await expect(deliver()).rejects.toThrow('stopped');
         expect(bridge.enqueue).not.toHaveBeenCalled();
-    });
-
-    it('admits exactly one read-only PR outcome review into a stopped Sentinel without resuming parked work', async () => {
-        await store.updateProcess(processId, { status: 'cancelled' });
-        await store.appendPendingMessage(processId, { id: 'parked-human', content: 'Old implementation request', createdAt: new Date().toISOString() });
-        await expect(wake()).rejects.toThrow('stopped');
-        await expect(repair()).rejects.toThrow('stopped');
-        await Promise.all([prOutcome(), prOutcome(), prOutcome()]);
-        expect(queue.getAll()).toHaveLength(1);
-        expect(queue.getTask('pr-outcome-1')).toMatchObject({
-            priority: 'normal', config: { respectQueueBarriers: true },
-            payload: { workspaceId, processId, readonly: true, mode: 'sentinel',
-                context: { sentinelPrOutcomeReview: true, sentinelPrOutcomeStopped: true } },
-        });
-        expect((await store.getProcess(processId))?.pendingMessages?.map(message => message.id)).toEqual(['parked-human']);
-        const followUp = vi.fn<LifecycleRunnerOptions['executeFollowUpFn']>(async () => {
-            await store.updateProcess(processId, { status: 'completed' });
-        });
-        const runner = new ProcessLifecycleRunner(store, undefined, () => undefined, undefined, reviewRuntime);
-        const onResponseCompleted = vi.fn();
-        expect(await runner.run(queue.getTask('pr-outcome-1')!, {
-            cancelledTasks: new Set(), getWorkingDirectoryFn: () => undefined,
-            executeByTypeFn: vi.fn(), executeFollowUpFn: followUp, onResponseCompleted,
-            onDrainPendingMessages: () => drain(),
-        })).toMatchObject({ success: true });
-        expect(followUp.mock.calls[0]?.[11]).toMatchObject({
-            sentinelPrOutcomeReview: true, sentinelPrOutcomeStopped: true,
-        });
-        expect((await store.getProcess(processId))?.status).toBe('cancelled');
-        expect((await store.getProcess(processId))?.pendingMessages?.map(message => message.id)).toEqual(['parked-human']);
-        expect(onResponseCompleted).not.toHaveBeenCalled();
-        restart(true);
-        expect(await prOutcome()).toMatchObject({ reused: true, events: [] });
-        expect(queue.getAll()).toEqual([]);
     });
 
     it('restores the stopped state when a PR review fails instead of enabling normal notifications', async () => {

@@ -39,9 +39,9 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 - Production processes use native `SqliteProcessStore`. `store.backend: file` is a test fixture. Native failure fails startup. No JavaScript persistence fallback.
 - Fresh session objects per turn. Never cache sessions or add `sendFollowUp`. Only supported provider client processes may stay warm, keyed by `processId`. Resume the active provider only. Never pass session ids across providers. Stopped chats require `resumeSessionId` and `strictSessionResume`. Failed resume is non-resumable.
 - Model order: task, then repo mode default, then repo default, then provider. Explicit `reasoningEffort: false` wins.
-- Delivery buffers with `appendPendingMessage`. Draining owns deferred turns. `resolveFollowUpMode` keeps the chat mode when mode is omitted. Terminal Sentinel wins. Never default a follow-up to `'ask'`.
+- Delivery buffers with `appendPendingMessage`. Draining owns deferred turns. `resolveFollowUpMode` keeps the chat mode when mode is omitted. Never default a follow-up to `'ask'`.
 - Queue restore stays stopped until wiring and listen finish. Do not substitute a delay.
-- Declare every config setting once in `CONFIG_SPEC` (`packages/coc-client/src/config/config-spec.ts`, shared with the dashboard); types, defaults, schema and the admin registry are derived. Do not hand-write them elsewhere. Browser controls use `ui.tab: 'browser'`. Other UI-only controls use `appearance`. Sentinel controls use `sentinel`.
+- Declare every config setting once in `CONFIG_SPEC` (`packages/coc-client/src/config/config-spec.ts`, shared with the dashboard); types, defaults, schema and the admin registry are derived. Do not hand-write them elsewhere. Browser controls use `ui.tab: 'browser'`. Other UI-only controls use `appearance`.
 - New experimental flags default off and gate server, tools, and UI together.
 - Late-bound capabilities belong only in `executor-runtime-contracts.ts`. The queue bridge extends the runtime once.
 - New server background timers register jobs on the shared `BackgroundScheduler` (`src/server/schedule/background-scheduler.ts`, ids `<family>:<id>`) instead of their own `setTimeout`/`setInterval` loops. Connection-scoped timers (heartbeats, terminals) stay local.
@@ -51,6 +51,8 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 - `copilot.transformTransport` is installation-wide and restart-required. Direct requests use the Copilot CLI account. Never persist that token in admin config. System One, the shared decision backend, and titles use `gpt-6-luna`.
 
 ## Sentinel
+
+Sentinel is retired and its code is being deleted. `normalizeChatMode('sentinel')` returns `ask`, so no chat runs as Sentinel, and every Sentinel background service is off. Don't add Sentinel features.
 
 Product names: **Refrains** (wire `jobs`), **Coda** (wire `scrubber`), **Overtures** (wire `trigger`). REST, SQL, tools, and flags keep the wire words.
 
@@ -107,7 +109,7 @@ Product names: **Refrains** (wire `jobs`), **Coda** (wire `scrubber`), **Overtur
 - Separate normal messaging from container relays. Config is global. WhatsApp config/auth use `messaging/whatsapp/native/config.json` and `messaging/whatsapp/native/auth/`; startup defaults off with fresh group setup when native config is absent. Repair clears only native auth. WhatsApp routing uses `messaging/whatsapp/native/state.json` and workspace-scoped `whatsapp-native-bindings.json`; preserve inactive Baileys files without importing them. Job notices use `messaging-job-notices-native.json` per workspace, importing only Teams receipts once from the untouched mixed archive. Suppress own messages and history replay.
 - Teams channel roots and replies bind the one Sentinel for that account, team, and channel. Missing owners fail closed. The fixed Teams grammar rejects repo, topic, and chat-id selection.
 - Command grammar is `coc-connector/src/shared/commands.ts`. Unknown commands return help, never the AI. `git status` and `list todos` are read-only, do not change selection, and do not invoke AI.
-- Plain WhatsApp text with no selected repo uses the Global workspace. `select repo` clears the topic. New chats run as `sentinel`. Do not hard-code a mode at enqueue. When the target is a Sentinel, `/ask`, `/autopilot`, and `/ralph` hand off a separate job and leave selection unchanged.
+- Plain WhatsApp text with no selected repo uses the Global workspace. `select repo` clears the topic. New chats run as `ask`. Do not hard-code a mode at enqueue. When the target is a Sentinel, `/ask`, `/autopilot`, and `/ralph` hand off a separate job and leave selection unchanged.
 - Image batches: five images, 10 MB decoded, 30s, all-or-nothing. Captionless retention: five images, 30 minutes, 256 contexts. Restart requires resend. Failed queue admission deletes prepared files.
 - `ask_user` from a messaging origin relays one question at a time. Approvals stay on the dashboard. Drafts cap at 32 KiB. Only exact `skip` skips.
 - Normal Teams messaging uses Graph discovery/provisioning and `mode: channel` with messaging-owned native OAuth (`tenantId`, optional `clientId`); it never initializes MCP or borrows its credentials. Saved target IDs are validated before reuse. IC3 and Trouter retain separate account-pinned credentials.
