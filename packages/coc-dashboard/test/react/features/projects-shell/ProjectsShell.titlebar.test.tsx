@@ -43,10 +43,17 @@ function setBridge(bridge: { isDesktop?: boolean; platform?: string } | undefine
 describe('ProjectsShell macOS title bar', () => {
     afterEach(() => setBridge(undefined));
 
-    it('draws a drag strip over the main area and clears the traffic lights in the sidebar on macOS desktop', () => {
+    it('puts the drag area behind the top row and clears the traffic lights in the sidebar on macOS desktop', () => {
         setBridge({ isDesktop: true, platform: 'darwin' });
         render(<ProjectsShell onAdminOpen={vi.fn()} />);
-        expect(screen.getByTestId('projects-mac-titlebar').className).toContain('drag-region');
+        const strip = screen.getByTestId('projects-mac-titlebar');
+        expect(strip.className).toContain('drag-region');
+        // Behind the top row, not a blank band that pushes the headers down.
+        expect(strip.className).toContain('absolute');
+        expect(strip.className).toContain('-z-10');
+        const shell = screen.getByTestId('projects-shell');
+        expect(shell.className).toContain('mac-titlebar-shell');
+        expect(shell.firstElementChild).toBe(strip);
         expect(screen.getByTestId('projects-sidebar-titlebar').className).toContain('pl-[88px]');
         expect(screen.getByTestId('stub-project-view')).toBeTruthy();
     });
@@ -56,5 +63,6 @@ describe('ProjectsShell macOS title bar', () => {
         render(<ProjectsShell onAdminOpen={vi.fn()} />);
         expect(screen.queryByTestId('projects-mac-titlebar')).toBeNull();
         expect(screen.queryByTestId('projects-sidebar-titlebar')).toBeNull();
+        expect(screen.getByTestId('projects-shell').className).not.toContain('mac-titlebar-shell');
     });
 });
