@@ -52,6 +52,29 @@ describe('CommentsClient', () => {
     ]);
   });
 
+  it('scopes note comments by path and notes root, and edits replies', async () => {
+    const adapter = createMockAdapter({ comment: { id: 'c1' }, reply: { id: 'r1' }, taskId: 'task-1' });
+    const client = new CommentsClient(adapter);
+    const note = { key: 'Notebook/Page.md', root: 'docs/notes' };
+    const anchor = { quotedText: 'x', prefix: '', suffix: '' };
+
+    await client.list('repo-a', 'note', note);
+    await client.create('repo-a', 'note', note, { anchor, comment: 'Hi' });
+    await client.update('repo-a', 'note', 'Page.md', 'c1', { status: 'open', resolvedAt: null });
+    await client.updateReply('repo-a', 'note', note, 'c1', 'r/1', 'Edited');
+    await client.deleteReply('repo-a', 'note', note, 'c1', 'r/1');
+    await client.resolve('repo-a', 'note', note, { documentContent: '# Doc', commentId: 'c1' });
+
+    expect(adapter.calls).toMatchObject([
+      { path: '/workspaces/repo-a/comments', options: { query: { kind: 'note', key: 'Notebook/Page.md', root: 'docs/notes' } } },
+      { path: '/workspaces/repo-a/comments', options: { method: 'POST', query: { kind: 'note', key: 'Notebook/Page.md', root: 'docs/notes' }, body: { anchor, comment: 'Hi' } } },
+      { path: '/workspaces/repo-a/comments/c1', options: { method: 'PATCH', query: { kind: 'note', key: 'Page.md' }, body: { status: 'open', resolvedAt: null } } },
+      { path: '/workspaces/repo-a/comments/c1/replies/r%2F1', options: { method: 'PATCH', query: { kind: 'note', root: 'docs/notes' }, body: { text: 'Edited' } } },
+      { path: '/workspaces/repo-a/comments/c1/replies/r%2F1', options: { method: 'DELETE', query: { kind: 'note', key: 'Notebook/Page.md' } } },
+      { path: '/workspaces/repo-a/comments/resolve', options: { method: 'POST', query: { kind: 'note', root: 'docs/notes' }, body: { documentContent: '# Doc', commentId: 'c1' } } },
+    ]);
+  });
+
   it('returns empty collections when the server omits them', async () => {
     const client = new CommentsClient(createMockAdapter({}));
     await expect(client.list('repo-a', 'diff', storageKey)).resolves.toEqual([]);

@@ -1,3 +1,4 @@
+import type { TaskCommentReply } from './tasks';
 import type { EffortTierKey, EnqueueTaskResponse } from './queue';
 import type { ChatProvider, ChatStyle, ReasoningEffort } from './common';
 
@@ -104,32 +105,39 @@ export interface TextAnchor {
   suffix: string;
 }
 
-export interface Comment {
+/** A comment on a note (`kind=note` on the shared comment route); stored in the note's `.comments.json` sidecar. */
+export interface NoteComment {
   id: string;
-  content: string;
-  createdAt: string;
-  updatedAt?: string;
-}
-
-export type CommentThreadStatus = 'open' | 'resolved';
-
-export interface CommentThread {
-  id: string;
+  selectedText: string;
+  comment: string;
+  status: 'open' | 'resolved';
   anchor: TextAnchor;
-  status: CommentThreadStatus;
-  comments: Comment[];
-  createdAt: string;
   resolvedAt?: string;
+  aiResponse?: string;
+  replies?: TaskCommentReply[];
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface NoteSidecar {
-  version?: 1;
-  noteId?: string;
-  threads: Record<string, CommentThread>;
+export interface CreateNoteCommentRequest {
+  anchor: TextAnchor;
+  comment: string;
 }
 
-export interface BatchResolveNoteCommentsResponse {
-  taskId: string;
+export interface UpdateNoteCommentRequest {
+  comment?: string;
+  status?: 'open' | 'resolved';
+  /** `null` clears it when a comment is reopened. */
+  resolvedAt?: string | null;
+  anchor?: TextAnchor;
+  selectedText?: string;
+}
+
+export interface ResolveNoteCommentsRequest {
+  documentContent: string;
+  /** Resolve this comment only; otherwise every open comment on the note. */
+  commentId?: string;
+  userContext?: string;
 }
 
 export interface NotesGitStatus {

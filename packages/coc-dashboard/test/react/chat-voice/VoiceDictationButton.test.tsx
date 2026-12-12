@@ -122,3 +122,66 @@ describe('VoiceDictationButton', () => {
         expect(added).toEqual(['whisper.cpp was not found.']);
     });
 });
+
+describe('VoiceDictationButton live preview', () => {
+    it('streams previews of the phrase, then commits it on a pause, all while recording', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            applyRuntimeConfigPatch({ voiceDictationEnabled: true });
+            let n = 0;
+            vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+                if (url.endsWith('/status')) return new Response(JSON.stringify({ live: true }), { status: 200 });
+                n++;
+                return new Response(JSON.stringify({ text: n === 1 ? 'hello' : 'hello world' }), { status: 200 });
+            }));
+            const onPartial = vi.fn();
+            const onTranscript = vi.fn();
+            render(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} onPartial={onPartial} />);
+            const btn = screen.getByTestId('t-voice-btn');
+            await act(async () => { fireEvent.click(btn); });
+            await waitFor(() => expect(btn.getAttribute('data-state')).toBe('recording'));
+            const speak = (level: number, chunks: number) => act(() => {
+                for (let i = 0; i < chunks; i++) {
+                    processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(1600).fill(level) } });
+                }
+            });
+            speak(0.2, 8); // 800 ms of speech
+            await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+            await waitFor(() => expect(onPartial).toHaveBeenCalledWith('hello'));
+            expect(onTranscript).not.toHaveBeenCalled();
+            speak(0, 8); // pause: the phrase is committed
+            await waitFor(() => expect(onTranscript).toHaveBeenCalledWith('hello world'));
+            expect(btn.getAttribute('data-state')).toBe('recording');
+            await act(async () => { fireEvent.click(btn); });
+            await waitFor(() => expect(btn.getAttribute('data-state')).toBe('idle'));
+            // Nothing was said after the pause: stopping sends nothing more.
+            expect(onTranscript).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('sends no previews when the server has no live support', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            applyRuntimeConfigPatch({ voiceDictationEnabled: true });
+            const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/status') ? { live: false } : { text: 'done' }), { status: 200 }));
+            vi.stubGlobal('fetch', fetchMock);
+            const onPartial = vi.fn();
+            const onTranscript = vi.fn();
+            render(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} onPartial={onPartial} />);
+            const btn = screen.getByTestId('t-voice-btn');
+            await act(async () => { fireEvent.click(btn); });
+            act(() => {
+                for (let i = 0; i < 8; i++) processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(1600).fill(0.2) } });
+            });
+            await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+            expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/transcribe'))).toHaveLength(0);
+            await act(async () => { fireEvent.click(btn); });
+            await waitFor(() => expect(onTranscript).toHaveBeenCalledWith('done'));
+            expect(onPartial).not.toHaveBeenCalledWith('done');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});

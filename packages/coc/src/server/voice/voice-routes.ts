@@ -43,6 +43,7 @@ import {
     type WhisperInstallState,
 } from './whisper-install';
 import { discoverFoundryEndpoint, transcribeWithFoundry } from './foundry-local';
+import { findWhisperServerBinary, sharedWhisperServerPool, type WhisperServerPool } from './whisper-server';
 import * as fs from 'fs';
 
 /** 25 MB is about 13 minutes of 16 kHz 16-bit mono audio. */
@@ -64,6 +65,8 @@ export interface VoiceRouteDeps {
     transcribe?: (wav: Buffer, config: VoiceConfig) => Promise<string>;
     fetchImpl?: typeof fetch;
     installDeps?: WhisperInstallDeps;
+    /** Warm whisper-server for live dictation (defaults to the shared pool). */
+    serverPool?: WhisperServerPool;
 }
 
 /** whisper-cli from voice.whisperPath, PATH and common dirs, else a CoC-managed install. */
@@ -82,6 +85,12 @@ export interface VoiceStatus {
     model?: string;
     /** Why the engine is not ready, with how to fix it. */
     problem?: string;
+    /**
+     * Live dictation: the dashboard may send the phrase being spoken about once
+     * a second for a preview (whisper.cpp with whisper-server installed). When
+     * false it only transcribes each phrase after a pause.
+     */
+    live: boolean;
 }
 
 /** An error whose message tells the user how to fix their setup. */
@@ -102,6 +111,7 @@ export async function getVoiceStatus(dataDir: string, config: VoiceConfig): Prom
             engine: 'foundry-local',
             ready: !!endpoint,
             model: config.foundryModel ?? 'whisper-tiny',
+            live: false,
             ...(enabled && !endpoint ? { problem: 'Foundry Local is not running on this machine. Start it with: foundry service start' } : {}),
         };
     }
@@ -111,6 +121,7 @@ export async function getVoiceStatus(dataDir: string, config: VoiceConfig): Prom
         enabled,
         engine: 'whisper-cpp',
         ready: !!binary,
+        live: !!findWhisperServerBinary(binary),
         model,
         modelDownloaded: fs.existsSync(whisperModelPath(dataDir, model)),
         ...(whisperDownloadProgress(dataDir, model) ? { download: whisperDownloadProgress(dataDir, model) } : {}),
@@ -118,7 +129,13 @@ export async function getVoiceStatus(dataDir: string, config: VoiceConfig): Prom
     };
 }
 
-async function defaultTranscribe(dataDir: string, wav: Buffer, config: VoiceConfig, fetchImpl?: typeof fetch): Promise<string> {
+async function defaultTranscribe(
+    dataDir: string,
+    wav: Buffer,
+    config: VoiceConfig,
+    fetchImpl?: typeof fetch,
+    serverPool?: WhisperServerPool,
+): Promise<string> {
     if ((config.engine ?? 'whisper-cpp') === 'foundry-local') {
         const endpoint = await discoverFoundryEndpoint();
         if (!endpoint) throw new VoiceUserError('Foundry Local is not running on this machine. Start it with: foundry service start');
@@ -128,7 +145,18 @@ async function defaultTranscribe(dataDir: string, wav: Buffer, config: VoiceConf
     if (!binary) throw new VoiceUserError(WHISPER_INSTALL_HINT);
     const model = modelOf(config);
     const modelPath = await ensureWhisperModel(dataDir, model, fetchImpl);
-    return runWhisper({ binary, modelPath, language: whisperLanguage(model, config.language), wav });
+    const language = whisperLanguage(model, config.language);
+    // Prefer the warm whisper-server (model stays loaded between clips); fall
+    // back to a one-shot whisper-cli run when it is missing or fails.
+    const server = findWhisperServerBinary(binary);
+    if (server) {
+        try {
+            return await (serverPool ?? sharedWhisperServerPool()).transcribe({ binary: server, modelPath, language }, wav);
+        } catch (err) {
+            getServerLogger().warn({ err: err instanceof Error ? err.message : String(err) }, 'whisper-server failed; using whisper-cli');
+        }
+    }
+    return runWhisper({ binary, modelPath, language, wav });
 }
 
 export interface VoiceModelEntry {
@@ -289,7 +317,7 @@ export function registerVoiceRoutes(routes: Route[], deps: VoiceRouteDeps): void
             try {
                 const text = deps.transcribe
                     ? await deps.transcribe(wav, cfg)
-                    : await defaultTranscribe(deps.dataDir, wav, cfg, deps.fetchImpl);
+                    : await defaultTranscribe(deps.dataDir, wav, cfg, deps.fetchImpl, deps.serverPool);
                 sendJson(res, { text });
             } catch (err) {
                 const message = err instanceof Error ? err.message : String(err);

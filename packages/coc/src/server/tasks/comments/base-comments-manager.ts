@@ -35,6 +35,7 @@ export interface BaseReply {
     author: string;
     text: string;
     createdAt: string;
+    updatedAt?: string;
     isAI?: boolean;
 }
 

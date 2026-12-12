@@ -6,6 +6,8 @@ import * as path from 'path';
 import { createRouter } from '../../../src/server/shared/router';
 import type { Route } from '../../../src/server/types';
 import { registerVoiceRoutes, isWav, type VoiceConfig } from '../../../src/server/voice/voice-routes';
+import type { WhisperServerPool } from '../../../src/server/voice/whisper-server';
+import { whisperModelPath } from '../../../src/server/voice/whisper-cpp';
 
 let server: http.Server | undefined;
 let dataDir: string | undefined;
@@ -16,10 +18,15 @@ afterEach(async () => {
     if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-async function start(config: VoiceConfig, transcribe?: (wav: Buffer, cfg: VoiceConfig) => Promise<string>, fetchImpl?: typeof fetch): Promise<string> {
+async function start(
+    config: VoiceConfig,
+    transcribe?: (wav: Buffer, cfg: VoiceConfig) => Promise<string>,
+    fetchImpl?: typeof fetch,
+    serverPool?: WhisperServerPool,
+): Promise<string> {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-voice-routes-'));
     const routes: Route[] = [];
-    registerVoiceRoutes(routes, { dataDir, getConfig: () => config, transcribe, fetchImpl });
+    registerVoiceRoutes(routes, { dataDir, getConfig: () => config, transcribe, fetchImpl, serverPool });
     server = http.createServer(createRouter({ routes, spaHtml: '' }));
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', () => resolve()));
     return `http://127.0.0.1:${(server!.address() as { port: number }).port}`;
@@ -121,5 +128,48 @@ describe('voice routes', () => {
         await vi.waitFor(async () => {
             expect((await (await fetch(`${base}/api/voice/models`)).json()).install.status).toBe('done');
         });
+    });
+});
+
+describe('voice routes: live dictation', () => {
+    it('reports live support when whisper-server sits next to whisper-cli', async () => {
+        const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-voice-bin-'));
+        try {
+            const cli = path.join(bin, 'whisper-cli');
+            fs.writeFileSync(cli, '');
+            const base = await start({ enabled: true, whisperPath: cli });
+            expect((await (await fetch(`${base}/api/voice/status`)).json()).live).toBe(false);
+            fs.writeFileSync(path.join(bin, 'whisper-server'), '');
+            expect((await (await fetch(`${base}/api/voice/status`)).json()).live).toBe(true);
+        } finally {
+            fs.rmSync(bin, { recursive: true, force: true });
+        }
+    });
+
+    it('never reports live support for Foundry Local', async () => {
+        const base = await start({ enabled: false, engine: 'foundry-local' });
+        expect((await (await fetch(`${base}/api/voice/status`)).json()).live).toBe(false);
+    });
+});
+
+describe('voice routes: warm whisper-server', () => {
+    it('transcribes on the warm server when whisper-server is installed', async () => {
+        const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-voice-bin-'));
+        try {
+            const cli = path.join(bin, 'whisper-cli');
+            fs.writeFileSync(cli, '');
+            fs.writeFileSync(path.join(bin, 'whisper-server'), '');
+            const transcribe = vi.fn(async () => 'warm text');
+            const base = await start({ enabled: true, whisperPath: cli, model: 'tiny.en' }, undefined, undefined, { transcribe } as unknown as WhisperServerPool);
+            const model = whisperModelPath(dataDir!, 'tiny.en');
+            fs.mkdirSync(path.dirname(model), { recursive: true });
+            fs.writeFileSync(model, '');
+            const res = await fetch(`${base}/api/voice/transcribe`, { method: 'POST', body: wav() });
+            expect(res.status).toBe(200);
+            expect(await res.json()).toEqual({ text: 'warm text' });
+            expect(transcribe).toHaveBeenCalledWith({ binary: path.join(bin, 'whisper-server'), modelPath: model, language: 'en' }, expect.any(Buffer));
+        } finally {
+            fs.rmSync(bin, { recursive: true, force: true });
+        }
     });
 });

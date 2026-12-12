@@ -113,3 +113,10 @@ export const PopOutIcon = () => (
         <path d="M10 2h4v4M14 2L8 8" />
     </Glyph>
 );
+
+export const MoveIcon = () => (
+    <Glyph>
+        <path d="M2 4.5h4l1.5 1.5H14v7.5H2z" />
+        <path d="M6.5 9.5h4.5M9.5 8l1.5 1.5L9.5 11" />
+    </Glyph>
+);

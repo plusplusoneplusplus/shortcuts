@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxThreadState, timeAgo } from '../../../../src/react/features/projects-shell/ProjectView';
+import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxThreadState, scopeHasThreads, timeAgo } from '../../../../src/react/features/projects-shell/ProjectView';
 import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, threadStage } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const chats = buildChats([
@@ -14,6 +14,15 @@ const chats = buildChats([
     { id: 'c3', title: 'Question', status: 'running', pendingAskUserCount: 1, startTime: '2026-12-10T08:00:00Z' },
 ]);
 const project = buildProjectSections([{ id: 'group-p', name: 'P', virtual: true }])[0].projects[0];
+
+describe('scopeHasThreads', () => {
+    it('gives Threads and Context to projects only, not plain or single-repo chats', () => {
+        expect(project.kind).toBe('group');
+        expect(scopeHasThreads({ kind: 'project', project })).toBe(true);
+        expect(scopeHasThreads({ kind: 'global' })).toBe(false);
+        expect(scopeHasThreads({ kind: 'project', project: { ...project, kind: 'repo' } })).toBe(false);
+    });
+});
 
 describe('panelThreads', () => {
     it('lists every chat and its started threads in a project', () => {

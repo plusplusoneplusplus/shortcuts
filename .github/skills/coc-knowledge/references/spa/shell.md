@@ -205,18 +205,18 @@ hidden. It is laid out like the Claude app and is UI only:
   with a project chip ("No project" or a project; changing it re-targets the
   draft) and `NewChatArea`; a global landing lists recent chats, a single repo's
   home lists all its chats (searchable, newest 200 rendered), and an open repo
-  chat gets a "‹ <repo> chats" back bar. The right panel shows on a project, or
-  on an open repo or global chat, and has Threads (an
-  Artifacts strip from `artifacts.list`: the whole local project, or the open
-  chat's own; a card opens `CanvasPanel` in the panel. Then search and
+  chat gets a "‹ <repo> chats" back bar. An open repo or global chat's right
+  panel has only its own resource tabs (`scopeHasThreads` false). A project's
+  panel always shows, with Threads (an
+  Artifacts strip from `artifacts.list` for the whole local project; a card
+  opens `CanvasPanel` in the panel. Then search and
   stage groups: Ready for review (done with a PR), Waiting on you (question or
   failed), Working, Idle, Resolved (collapsed). It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
   sandbox threads with PR chips; a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
-  `processes.move`). For a repo or global chat, Threads lists only the sessions
-  the open chat started (`parentProcessId`).
+  `processes.move`).
 - Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
   on you (question or failed), Ready for review (done with a PR), Idle, and
   Resolved (`isThreadResolved`): cancelled, or done/failed with no activity

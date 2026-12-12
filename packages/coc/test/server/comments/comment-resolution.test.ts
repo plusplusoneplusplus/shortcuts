@@ -10,12 +10,12 @@ import {
     buildDocumentResolvePrompt,
     diffCommentResolveItem,
     enqueueCommentResolution,
-    noteThreadResolveItem,
+    noteCommentResolveItem,
     taskCommentResolveItem,
     type ResolveCommentItem,
 } from '../../../src/server/comments/comment-resolution';
 import type { TaskComment } from '../../../src/server/tasks/comments/task-comments-manager';
-import type { CommentThread } from '../../../src/server/notes/notes-comments-types';
+import type { NoteComment } from '../../../src/server/notes/notes-comments-types';
 
 const taskComment = (overrides: Partial<TaskComment> = {}): TaskComment => ({
     id: 't1', filePath: 'docs/readme.md',
@@ -34,13 +34,14 @@ const diffComment = (overrides: Partial<DiffComment> = {}): DiffComment => ({
     ...overrides,
 } as DiffComment);
 
-const noteThread: CommentThread = {
-    id: 'n1', status: 'open', createdAt: '2024-01-02T00:00:00Z',
+const noteComment: NoteComment = {
+    id: 'n1', status: 'open', createdAt: '2024-01-02T00:00:00Z', updatedAt: '2024-01-02T00:02:00Z',
     anchor: { quotedText: 'the quoted span', prefix: 'before ', suffix: ' after' },
-    comments: [
-        { id: 'c', content: 'Tighten this', createdAt: '2024-01-02T00:00:00Z' },
-        { id: 'r', content: 'Agreed', createdAt: '2024-01-02T00:01:00Z' },
-        { id: 'e', content: '   ', createdAt: '2024-01-02T00:02:00Z' },
+    selectedText: 'the quoted span',
+    comment: 'Tighten this',
+    replies: [
+        { id: 'r', author: 'You', text: 'Agreed', createdAt: '2024-01-02T00:01:00Z' },
+        { id: 'e', author: 'You', text: '   ', createdAt: '2024-01-02T00:02:00Z' },
     ],
 };
 
@@ -67,8 +68,8 @@ describe('adapters', () => {
         expect(whole.selectedText).toBeUndefined();
     });
 
-    it('uses a note thread first comment as the comment and the rest as replies', () => {
-        const result = noteThreadResolveItem(noteThread);
+    it('maps a note comment with its anchor context and replies', () => {
+        const result = noteCommentResolveItem(noteComment);
         expect(result).toMatchObject({
             id: 'n1', selectedText: 'the quoted span', contextBefore: 'before ', contextAfter: ' after', comment: 'Tighten this',
         });
@@ -101,12 +102,12 @@ describe('buildDocumentResolvePrompt', () => {
 
     it('embeds the document content when given and appends trimmed user context last', () => {
         const prompt = buildDocumentResolvePrompt({
-            displayPath: 'page.md', documentContent: '# Doc', items: [noteThreadResolveItem(noteThread)], userContext: '  be brief  ',
+            displayPath: 'page.md', documentContent: '# Doc', items: [noteCommentResolveItem(noteComment)], userContext: '  be brief  ',
         });
         expect(prompt).toContain('```markdown\n# Doc\n```');
         expect(prompt).not.toContain('Read it using your tools');
         expect(prompt).toContain('**Context before:** …before ');
-        expect(prompt).toContain('**Replies:**\n> Agreed\n\n');
+        expect(prompt).toContain('**Replies:**\n> You: Agreed\n\n');
         expect(prompt.trimEnd().endsWith('## Additional Context from User\n\nbe brief')).toBe(true);
     });
 

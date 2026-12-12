@@ -3,11 +3,18 @@
  * server that serves this dashboard (never a remote clone). Audio is captured
  * as PCM, converted to a 16 kHz WAV in the page, and transcribed locally by
  * the server (whisper.cpp or Foundry Local on localhost).
+ *
+ * Text arrives while you speak: each pause ends a phrase, which is
+ * transcribed and committed (`onTranscript`). When the server says live
+ * previews are available, the phrase being spoken is also re-transcribed
+ * about once a second and handed to `onPartial`; the next partial or the
+ * phrase's commit replaces it.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getRawApiBase } from '../../../utils/config';
-import { downsample, encodeWav16, mergeChunks } from './wav-encoder';
+import { downsample, encodeWav16 } from './wav-encoder';
+import { PhraseSegmenter } from './live-dictation';
 
 export type VoiceDictationState = 'idle' | 'recording' | 'transcribing';
 
@@ -19,8 +26,31 @@ interface Recorder {
     context: AudioContext;
     source: MediaStreamAudioSourceNode;
     processor: ScriptProcessorNode;
-    chunks: Float32Array[];
+    segmenter: PhraseSegmenter;
     timer: ReturnType<typeof setTimeout>;
+    previewTimer?: ReturnType<typeof setInterval>;
+    /** Bumped on every commit so late previews of an earlier phrase are dropped. */
+    phrase: number;
+    previewInFlight: boolean;
+    /** A phrase was sent during this recording. */
+    sentAny: boolean;
+}
+
+/** How often the phrase being spoken is re-transcribed for the live preview. */
+export const PREVIEW_INTERVAL_MS = 1000;
+/** Shorter than this, a phrase is not worth a preview request. */
+const MIN_PREVIEW_MS = 500;
+
+/** Whether the server offers live previews (whisper.cpp with whisper-server). */
+export async function fetchLiveSupported(fetchImpl: typeof fetch = fetch): Promise<boolean> {
+    try {
+        const res = await fetchImpl(`${getRawApiBase()}/voice/status`);
+        if (!res.ok) return false;
+        const body = await res.json().catch(() => ({})) as { live?: unknown };
+        return body.live === true;
+    } catch {
+        return false;
+    }
 }
 
 export async function transcribeWav(wav: ArrayBuffer, fetchImpl: typeof fetch = fetch): Promise<string> {
@@ -48,16 +78,29 @@ export async function fetchModelDownloadPercent(fetchImpl: typeof fetch = fetch)
     return Math.max(0, Math.min(100, Math.floor((d.receivedBytes / d.totalBytes) * 100)));
 }
 
-export function useVoiceDictation(onTranscript: (text: string) => void) {
+export interface VoiceDictationCallbacks {
+    /** A finished phrase: replaces the live preview, if any. Empty text clears it. */
+    onTranscript: (text: string) => void;
+    /** The phrase being spoken so far; the next call replaces it. */
+    onPartial?: (text: string) => void;
+}
+
+export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: string) => void)) {
     const [state, setState] = useState<VoiceDictationState>('idle');
     const [error, setError] = useState<string | null>(null);
     const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
     const recorderRef = useRef<Recorder | null>(null);
-    const onTranscriptRef = useRef(onTranscript);
-    onTranscriptRef.current = onTranscript;
+    const cbRef = useRef<VoiceDictationCallbacks>(typeof callbacks === 'function' ? { onTranscript: callbacks } : callbacks);
+    cbRef.current = typeof callbacks === 'function' ? { onTranscript: callbacks } : callbacks;
+    /** Committed phrases transcribe one after another, in order. */
+    const chainRef = useRef<Promise<void>>(Promise.resolve());
+    const pendingRef = useRef(0);
+    /** Set by `stop`; a failed phrase ends the recording instead of failing again on every pause. */
+    const abortRef = useRef<() => void>(() => {});
 
     const release = useCallback((rec: Recorder) => {
         clearTimeout(rec.timer);
+        if (rec.previewTimer) clearInterval(rec.previewTimer);
         rec.processor.onaudioprocess = null;
         try { rec.source.disconnect(); } catch { /* already disconnected */ }
         try { rec.processor.disconnect(); } catch { /* already disconnected */ }
@@ -65,41 +108,81 @@ export function useVoiceDictation(onTranscript: (text: string) => void) {
         void rec.context.close().catch(() => {});
     }, []);
 
-    const stop = useCallback(async () => {
-        const rec = recorderRef.current;
-        if (!rec) return;
-        recorderRef.current = null;
-        const sampleRate = rec.context.sampleRate;
-        release(rec);
-        const samples = downsample(mergeChunks(rec.chunks), sampleRate);
-        if (samples.length < 1600) { // under 0.1 s: nothing said
-            setState('idle');
+    /** Queue the phrase so far for transcription; its text is committed in order. */
+    const commit = useCallback((rec: Recorder, final = false) => {
+        const { samples, hasSpeech } = rec.segmenter.take();
+        rec.phrase++;
+        const pcm = downsample(samples, rec.context.sampleRate);
+        // A quiet microphone may never cross the speech threshold: then the
+        // whole clip is still sent when recording stops, as before.
+        const send = hasSpeech || (final && !rec.sentAny);
+        if (!send || pcm.length < 1600) { // under 0.1 s: nothing said
+            cbRef.current.onPartial?.('');
             return;
         }
-        setState('transcribing');
-        // The first clip after picking a model downloads it; show progress.
+        rec.sentAny = true;
+        pendingRef.current++;
+        // The first phrase after picking a model downloads it; show progress.
         let polling = true;
-        const poll = async () => {
+        void (async () => {
+            await new Promise(r => setTimeout(r, DOWNLOAD_POLL_MS));
             while (polling) {
                 const pct = await fetchModelDownloadPercent().catch(() => null);
                 if (!polling) break;
                 setDownloadPercent(pct);
                 await new Promise(r => setTimeout(r, DOWNLOAD_POLL_MS));
             }
-        };
-        void poll();
+        })();
+        const wav = encodeWav16(pcm);
+        const request = transcribeWav(wav);
+        chainRef.current = chainRef.current.then(async () => {
+            try {
+                cbRef.current.onTranscript((await request).trim());
+                setError(null);
+            } catch (err) {
+                cbRef.current.onPartial?.('');
+                setError(err instanceof Error ? err.message : String(err));
+                abortRef.current();
+            } finally {
+                polling = false;
+                setDownloadPercent(null);
+                pendingRef.current--;
+            }
+        });
+    }, []);
+
+    const preview = useCallback(async (rec: Recorder) => {
+        if (rec.previewInFlight || pendingRef.current > 0) return;
+        if (!rec.segmenter.hasSpeech || rec.segmenter.durationMs < MIN_PREVIEW_MS) return;
+        const phrase = rec.phrase;
+        rec.previewInFlight = true;
         try {
-            const text = await transcribeWav(encodeWav16(samples));
-            if (text.trim()) onTranscriptRef.current(text.trim());
-            setError(null);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
+            const text = await transcribeWav(encodeWav16(downsample(rec.segmenter.peek(), rec.context.sampleRate)));
+            // Drop it when the phrase was committed meanwhile or recording stopped.
+            if (recorderRef.current === rec && rec.phrase === phrase && pendingRef.current === 0) {
+                cbRef.current.onPartial?.(text.trim());
+            }
+        } catch {
+            /* a failed preview is harmless: the commit reports real errors */
         } finally {
-            polling = false;
-            setDownloadPercent(null);
-            setState('idle');
+            rec.previewInFlight = false;
         }
-    }, [release]);
+    }, []);
+
+    const stop = useCallback(async (discard = false) => {
+        const rec = recorderRef.current;
+        if (!rec) return;
+        recorderRef.current = null;
+        release(rec);
+        if (discard) cbRef.current.onPartial?.('');
+        else commit(rec, true);
+        if (pendingRef.current > 0) {
+            setState('transcribing');
+            await chainRef.current;
+        }
+        setState('idle');
+    }, [release, commit]);
+    abortRef.current = () => { void stop(true); };
 
     const start = useCallback(async () => {
         if (recorderRef.current) return;
@@ -118,14 +201,25 @@ export function useVoiceDictation(onTranscript: (text: string) => void) {
         const context = new AudioContext();
         const source = context.createMediaStreamSource(stream);
         const processor = context.createScriptProcessor(4096, 1, 1);
-        const chunks: Float32Array[] = [];
-        processor.onaudioprocess = (e) => { chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+        const timer = setTimeout(() => { void stop(); }, MAX_RECORDING_MS);
+        const rec: Recorder = {
+            stream, context, source, processor, timer,
+            segmenter: new PhraseSegmenter(context.sampleRate),
+            phrase: 0,
+            previewInFlight: false,
+            sentAny: false,
+        };
+        processor.onaudioprocess = (e) => {
+            if (rec.segmenter.push(new Float32Array(e.inputBuffer.getChannelData(0)))) commit(rec);
+        };
         source.connect(processor);
         processor.connect(context.destination);
-        const timer = setTimeout(() => { void stop(); }, MAX_RECORDING_MS);
-        recorderRef.current = { stream, context, source, processor, chunks, timer };
+        recorderRef.current = rec;
         setState('recording');
-    }, [stop]);
+        if (cbRef.current.onPartial && await fetchLiveSupported() && recorderRef.current === rec) {
+            rec.previewTimer = setInterval(() => { void preview(rec); }, PREVIEW_INTERVAL_MS);
+        }
+    }, [stop, commit, preview]);
 
     const toggle = useCallback(() => {
         if (recorderRef.current) void stop();

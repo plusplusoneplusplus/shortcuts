@@ -42,8 +42,9 @@ export function createDiffCommentKind(dataDir: string, bridge: MultiRepoQueueRou
 
     return {
         kind: 'diff',
-        manager,
         isValidKey: isValidStorageKey,
+        read: t => manager.getComments(t.wsId, t.key),
+        write: (t, comments) => manager.writeComments(t.wsId, t.key, comments),
 
         async listAll(wsId, query) {
             const oldRef = query.get('oldRef');
@@ -52,7 +53,7 @@ export function createDiffCommentKind(dataDir: string, bridge: MultiRepoQueueRou
                 (!oldRef || !newRef || c.context.oldRef === oldRef) && (!newRef || c.context.newRef === newRef));
         },
 
-        async create(wsId, _key, body) {
+        async create(wsId, _key, _query, body) {
             if (!isValidContext(body.context)) return { error: 'Missing or invalid required field: context' };
             // A file-level comment covers the whole file: no selection, no selected text.
             const fileLevel = body.scope === 'file';
@@ -84,7 +85,7 @@ export function createDiffCommentKind(dataDir: string, bridge: MultiRepoQueueRou
          * Modes: one comment (`commentId`, any status), one file (`filePath`),
          * or the whole `oldRef..newRef` range; the last two take open comments.
          */
-        async resolve(wsId, _key, body) {
+        async resolve(wsId, _key, _query, body) {
             const { oldRef, newRef, filePath, commentId, userContext } = body;
             if (!oldRef || !newRef) return { error: 'Missing required fields: oldRef, newRef' };
 
@@ -138,7 +139,7 @@ export function createDiffCommentKind(dataDir: string, bridge: MultiRepoQueueRou
 
         totals: (wsId, query) => manager.getCommentTotals(wsId, listParam(query, 'commits') ?? [], { statuses: listParam(query, 'status') }),
 
-        onChange(wsId, storageKey, change) {
+        onChange({ wsId, key: storageKey }, change) {
             getWsServer?.()?.broadcastProcessEvent({
                 type: 'diff-comment-updated',
                 action: change.action,

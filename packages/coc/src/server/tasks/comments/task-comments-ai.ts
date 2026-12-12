@@ -17,7 +17,7 @@ import type { TaskComment, DocumentContext } from './task-comments-manager';
  */
 export function buildEnrichedPrompt(
     command: AICommand,
-    comment: TaskComment,
+    comment: { selectedText: string; filePath?: string },
     customQuestion: string | undefined,
     docCtx: DocumentContext | undefined
 ): string {
@@ -26,7 +26,7 @@ export function buildEnrichedPrompt(
 
     const context: PromptContext = {
         selectedText: comment.selectedText,
-        filePath: docCtx?.filePath ?? comment.filePath,
+        filePath: docCtx?.filePath ?? comment.filePath ?? '',
         surroundingContent: docCtx?.surroundingLines,
         nearestHeading: docCtx?.nearestHeading ?? null,
         headings: docCtx?.allHeadings,
@@ -38,7 +38,7 @@ export function buildEnrichedPrompt(
 /**
  * Build a prompt for AI clarification from a comment.
  */
-export function buildAIPrompt(comment: TaskComment, question: string): string {
+export function buildAIPrompt(comment: Pick<TaskComment, 'selectedText' | 'comment'>, question: string): string {
     let prompt = 'Context: The user is reviewing a markdown task document.\n';
     if (comment.selectedText) {
         prompt += 'They selected the following text:\n---\n' + comment.selectedText + '\n---\n\n';

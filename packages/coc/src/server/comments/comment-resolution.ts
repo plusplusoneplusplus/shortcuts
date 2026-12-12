@@ -20,7 +20,7 @@ import * as path from 'path';
 import type { CreateTaskInput, DiffComment } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { TaskComment } from '../tasks/comments/task-comments-manager';
-import type { CommentThread } from '../notes/notes-comments-types';
+import type { NoteComment } from '../notes/notes-comments-types';
 
 /** A comment ready to be written into a resolve prompt. */
 export interface ResolveCommentItem {
@@ -75,17 +75,16 @@ export function diffCommentResolveItem(c: DiffComment): ResolveCommentItem {
     };
 }
 
-/** A note thread's first comment is the comment; the rest are replies. */
-export function noteThreadResolveItem(t: CommentThread): ResolveCommentItem {
-    const [first, ...rest] = t.comments;
+export function noteCommentResolveItem(c: NoteComment): ResolveCommentItem {
     return {
-        id: t.id,
-        selectedText: t.anchor.quotedText,
-        contextBefore: t.anchor.prefix || undefined,
-        contextAfter: t.anchor.suffix || undefined,
-        comment: first?.content ?? '',
-        replies: rest.map(c => ({ text: c.content })),
-        order: new Date(t.createdAt).getTime(),
+        id: c.id,
+        selectedText: c.anchor.quotedText,
+        contextBefore: c.anchor.prefix || undefined,
+        contextAfter: c.anchor.suffix || undefined,
+        comment: c.comment,
+        previousAiResponse: c.aiResponse,
+        replies: (c.replies ?? []).map(r => ({ author: r.author, text: r.text })),
+        order: new Date(c.createdAt).getTime(),
     };
 }
 

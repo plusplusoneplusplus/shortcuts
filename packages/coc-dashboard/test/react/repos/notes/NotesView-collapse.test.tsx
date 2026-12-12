@@ -25,7 +25,6 @@ const mocks = vi.hoisted(() => ({
     listRoots: vi.fn(),
     getTree: vi.fn(),
     getGitStatus: vi.fn(),
-    getComments: vi.fn(),
     addToast: vi.fn(),
     isMobile: false,
 }));
@@ -44,7 +43,13 @@ vi.mock('../../../../src/react/features/notes/notesApi', () => ({
         listRoots: (...args: any[]) => mocks.listRoots(...args),
         getTree: (...args: any[]) => mocks.getTree(...args),
         getGitStatus: (...args: any[]) => mocks.getGitStatus(...args),
-        getComments: (...args: any[]) => mocks.getComments(...args),
+    },
+}));
+
+vi.mock('../../../../src/react/features/notes/noteCommentsApi', () => ({
+    noteCommentsApi: {
+        list: vi.fn(async () => []),
+        updateAnchor: vi.fn(async () => undefined),
     },
 }));
 vi.mock('../../../../src/react/features/notes/editor/NoteEditor', async () => {
@@ -71,7 +76,6 @@ beforeEach(() => {
     mocks.isMobile = false;
     mocks.listRoots.mockResolvedValue({ roots: ROOTS });
     mocks.getGitStatus.mockResolvedValue({ initialized: false });
-    mocks.getComments.mockResolvedValue({ threads: {} });
     mocks.getTree.mockResolvedValue({ tree: TREE, notesRoot: '/managed/notes', systemFolders: [] });
 });
 
