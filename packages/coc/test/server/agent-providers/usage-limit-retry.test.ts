@@ -133,6 +133,14 @@ describe('UsageLimitRetryService', () => {
         expect(enqueued).toHaveLength(0);
     });
 
+    it('asks isEnabled about the failed chat itself (per-project override)', async () => {
+        const isEnabled = vi.fn().mockReturnValue(false);
+        const { change } = setup(chat(), { isEnabled });
+        await change(chat());
+        expect(isEnabled).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }));
+        expect(enqueued).toHaveLength(0);
+    });
+
     it('does nothing when wakeups are unavailable', async () => {
         const { change } = setup(chat(), { getWakeups: () => undefined });
         await change(chat());

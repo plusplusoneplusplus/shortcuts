@@ -1,0 +1,132 @@
+/**
+ * Tests for the Project settings window: sections, instructions with a
+ * character count, default models per role, the usage-limit override,
+ * Archive / Delete hand-offs and the Advanced page.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
+
+const getRepoGroup = vi.fn();
+const saveProjectSettingsPatch = vi.fn();
+let aiSelection: { resolved: Record<string, unknown>; dirty: boolean };
+
+vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    getRepoGroup: (...args: unknown[]) => getRepoGroup(...args),
+}));
+vi.mock('../../../../src/react/features/projects-shell/projectActions', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    saveProjectSettingsPatch: (...args: unknown[]) => saveProjectSettingsPatch(...args),
+}));
+vi.mock('../../../../src/react/shared/ModalJobAiControls', () => ({
+    useModalJobAiSelection: () => aiSelection,
+    ModalJobAiControls: ({ testIdPrefix }: { testIdPrefix: string }) => <div data-testid={`${testIdPrefix}-ai-controls`} />,
+}));
+
+import { ProjectSettingsDialog } from '../../../../src/react/features/projects-shell/ProjectSettingsDialog';
+
+const project: ShellProject = { selectionId: 'group-p', workspaceId: 'group-p', name: 'Platform', kind: 'group', icon: 'code', color: 'blue' };
+const details = { id: 'group-p', name: 'Platform', members: [], instructions: 'Open PRs.', orchestratorProcessId: 'queue_o1' };
+
+function renderDialog(overrides: Partial<Parameters<typeof ProjectSettingsDialog>[0]> = {}) {
+    const props = {
+        project, onClose: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn(), onAppearanceSaved: vi.fn(),
+        renderEnvironment: () => <div data-testid="env-stub" />,
+        ...overrides,
+    };
+    render(<ProjectSettingsDialog {...props} />);
+    return props;
+}
+
+describe('ProjectSettingsDialog', () => {
+    beforeEach(() => {
+        getRepoGroup.mockReset().mockResolvedValue(details);
+        saveProjectSettingsPatch.mockReset().mockImplementation(async (_id, patch) => ({ ...details, ...patch }));
+        aiSelection = { resolved: { provider: 'claude', effortTier: 'high' }, dirty: false };
+    });
+
+    it('loads the project and shows General with its instructions and count', async () => {
+        renderDialog();
+        const textarea = await screen.findByTestId('project-settings-instructions') as HTMLTextAreaElement;
+        expect(getRepoGroup).toHaveBeenCalledWith('group-p', undefined);
+        expect(textarea.value).toBe('Open PRs.');
+        expect(screen.getByTestId('project-settings-instructions-count').textContent).toBe('9 / 16,000');
+        expect(screen.queryByTestId('project-settings-instructions-save')).toBeNull();
+    });
+
+    it('saves edited instructions, and clears them when emptied', async () => {
+        renderDialog();
+        const textarea = await screen.findByTestId('project-settings-instructions');
+        fireEvent.change(textarea, { target: { value: 'Keep CI green.' } });
+        fireEvent.click(screen.getByTestId('project-settings-instructions-save'));
+        await vi.waitFor(() => expect(saveProjectSettingsPatch).toHaveBeenCalledWith('group-p', { instructions: 'Keep CI green.' }, undefined));
+        expect(await screen.findByText('Saved')).toBeTruthy();
+
+        fireEvent.change(textarea, { target: { value: '  ' } });
+        fireEvent.click(screen.getByTestId('project-settings-instructions-save'));
+        await vi.waitFor(() => expect(saveProjectSettingsPatch).toHaveBeenLastCalledWith('group-p', { instructions: null }, undefined));
+    });
+
+    it('renames on blur and tells the shell to refresh', async () => {
+        const props = renderDialog();
+        const name = await screen.findByTestId('project-settings-name');
+        fireEvent.change(name, { target: { value: 'Platform 2' } });
+        fireEvent.blur(name);
+        await vi.waitFor(() => expect(saveProjectSettingsPatch).toHaveBeenCalledWith('group-p', { name: 'Platform 2' }, undefined));
+        await vi.waitFor(() => expect(props.onAppearanceSaved).toHaveBeenCalled());
+    });
+
+    it('sets a role default with Choose and clears it again', async () => {
+        renderDialog();
+        fireEvent.click(await screen.findByTestId('project-settings-model-threads-choose'));
+        await vi.waitFor(() => expect(saveProjectSettingsPatch).toHaveBeenCalledWith('group-p', { models: { threads: { provider: 'claude', effortTier: 'high' } } }, undefined));
+        expect(await screen.findByTestId('project-settings-threads-ai-controls')).toBeTruthy();
+        fireEvent.click(screen.getByTestId('project-settings-model-threads-clear'));
+        await vi.waitFor(() => expect(saveProjectSettingsPatch).toHaveBeenLastCalledWith('group-p', { models: { threads: null } }, undefined));
+        expect(await screen.findByTestId('project-settings-model-threads-choose')).toBeTruthy();
+    });
+
+    it('hides model defaults for a remote project', async () => {
+        renderDialog({ project: { ...project, baseUrl: 'http://remote', serverLabel: 'Devbox' } });
+        await screen.findByTestId('project-settings-general');
+        expect(screen.queryByTestId('project-settings-model-threads')).toBeNull();
+        expect(screen.getByText(/server that owns this project/)).toBeTruthy();
+    });
+
+    it('saves the usage-limit override and its reset to the Chat setting', async () => {
+        renderDialog();
+        const select = await screen.findByTestId('project-settings-usage-limit-select') as HTMLSelectElement;
+        expect(select.value).toBe('default');
+        fireEvent.change(select, { target: { value: 'off' } });
+        await vi.waitFor(() => expect(saveProjectSettingsPatch).toHaveBeenCalledWith('group-p', { usageLimitAutoRetry: false }, undefined));
+        fireEvent.change(select, { target: { value: 'default' } });
+        await vi.waitFor(() => expect(saveProjectSettingsPatch).toHaveBeenLastCalledWith('group-p', { usageLimitAutoRetry: null }, undefined));
+    });
+
+    it('closes before handing Archive and Delete to the shell', async () => {
+        const props = renderDialog();
+        fireEvent.click(await screen.findByTestId('project-settings-archive'));
+        expect(props.onClose).toHaveBeenCalled();
+        expect(props.onArchive).toHaveBeenCalledWith(project);
+        fireEvent.click(screen.getByTestId('project-settings-delete'));
+        expect(props.onDelete).toHaveBeenCalledWith(project);
+    });
+
+    it('shows Environment and Advanced pages', async () => {
+        renderDialog();
+        await screen.findByTestId('project-settings-general');
+        await act(async () => { fireEvent.click(screen.getByTestId('project-settings-nav-environment')); });
+        expect(screen.getByTestId('env-stub')).toBeTruthy();
+        fireEvent.click(screen.getByTestId('project-settings-nav-advanced'));
+        expect(screen.getByText('group-p')).toBeTruthy();
+        expect(screen.getByTestId('project-settings-orchestrator-link').getAttribute('href')).toContain('queue_o1');
+    });
+
+    it('shows a load error', async () => {
+        getRepoGroup.mockRejectedValue(new Error('gone'));
+        renderDialog();
+        expect(await screen.findByRole('alert')).toBeTruthy();
+    });
+});

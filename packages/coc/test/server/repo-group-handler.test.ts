@@ -625,6 +625,26 @@ describe('Project Handler', () => {
             expect((await patchJSON(url, { color: 7 })).status).toBe(400);
             expect((await patchJSON(url, { archived: 'yes' })).status).toBe(400);
         });
+
+        it('sets and returns project instructions, models and the usage-limit override', async () => {
+            const { workspace } = await createGroup();
+            const url = `${baseUrl}/api/repo-groups/${workspace.id}`;
+            const models = { orchestrator: { provider: 'claude', effortTier: 'high' } };
+            const set = await patchJSON(url, { instructions: 'Open PRs.', models, usageLimitAutoRetry: false });
+            expect(set.status).toBe(200);
+            expect(JSON.parse(set.body)).toMatchObject({ instructions: 'Open PRs.', models, usageLimitAutoRetry: false });
+            expect(JSON.parse((await request(url)).body)).toMatchObject({ instructions: 'Open PRs.', models, usageLimitAutoRetry: false });
+
+            expect((await patchJSON(url, { instructions: 5 })).status).toBe(400);
+            expect((await patchJSON(url, { models: [] })).status).toBe(400);
+            expect((await patchJSON(url, { usageLimitAutoRetry: 'no' })).status).toBe(400);
+            expect((await patchJSON(url, { instructions: 'x'.repeat(16_001) })).status).toBe(400);
+
+            const cleared = JSON.parse((await patchJSON(url, { instructions: null, models: { orchestrator: null }, usageLimitAutoRetry: null })).body);
+            expect(cleared).not.toHaveProperty('instructions');
+            expect(cleared).not.toHaveProperty('models');
+            expect(cleared).not.toHaveProperty('usageLimitAutoRetry');
+        });
     });
 
     // ------------------------------------------------------------------
