@@ -57,8 +57,6 @@ function makeSentinelRuntime() {
         getLaunchRalph: vi.fn(() => undefined),
         getSendToConversationRuntime: vi.fn(() => undefined),
         getSentinelTodos: vi.fn(() => undefined),
-        getSentinelCoda: vi.fn(() => undefined),
-        getSentinelRefrainCommands: vi.fn(() => undefined),
         getMcpOauthManager: vi.fn(() => undefined),
         getTurnPerformanceStore: vi.fn(() => undefined),
         getToolInventoryStore: vi.fn(() => undefined),
@@ -138,8 +136,6 @@ describe('Executor runtime capability wiring', () => {
             string,
             (parts: ReturnType<typeof internals>) => unknown,
         ]> = [
-            ['getSentinelCoda', 'chat executors', p => p.chatExecutor.runtime.getSentinelCoda],
-            ['getSentinelRefrainCommands', 'chat executors', p => p.chatExecutor.runtime.getSentinelRefrainCommands],
             ['getWsServer', 'chat executors', p => p.chatExecutor.runtime.getWsServer],
             ['getKustoRuntime', 'chat executors', p => p.chatExecutor.runtime.getKustoRuntime],
             ['getCanvasExtensionRuntime', 'chat executors', p => p.chatExecutor.runtime.getCanvasExtensionRuntime],

@@ -19,7 +19,6 @@ export const RUNTIME_CAPABILITY_KEYS = [
     'getSendMessage',
     'getSendToConversationRuntime',
     'getSentinelTodos',
-    'getSentinelRefrainCommands',
     'getMcpOauthManager',
     'getTurnPerformanceStore',
     'getToolInventoryStore',
