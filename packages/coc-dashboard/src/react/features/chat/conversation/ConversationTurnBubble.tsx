@@ -1642,6 +1642,8 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
     const [moreOpen, setMoreOpen] = useState(false);
     // Open the ⋯ menu upward when the bar sits near the bottom of the window.
     const [moreOpensUp, setMoreOpensUp] = useState(false);
+    // Narrow panes: keep the right-aligned menu from running off the left edge.
+    const [moreWidth, setMoreWidth] = useState(256);
     const actionBarRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (!moreOpen) return;
@@ -1965,6 +1967,7 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                         onClick={() => {
                             const rect = actionBarRef.current?.getBoundingClientRect();
                             setMoreOpensUp(!!rect && window.innerHeight - rect.bottom < 280 && rect.top > 280);
+                            setMoreWidth(rect ? Math.max(160, Math.min(256, rect.right - 8)) : 256);
                             setMoreOpen(open => !open);
                         }}
                     >
@@ -1978,11 +1981,12 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                         role="menu"
                         aria-label="Message actions"
                         className={cn(
-                            'turn-more-menu absolute right-0 z-30 w-64 rounded-lg border border-[#e0e0e0] bg-white py-1 text-left text-[13px] leading-5 text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]',
+                            'turn-more-menu absolute right-0 z-30 rounded-lg border border-[#e0e0e0] bg-white py-1 text-left text-[13px] leading-5 text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]',
                             moreOpensUp ? 'bottom-full mb-1' : 'top-full mt-1',
                             !moreOpen && 'hidden'
                         )}
                         data-testid="turn-more-menu"
+                        style={{ width: moreWidth }}
                     >
                         {(!isScript || turn.timestamp || turn.tokenUsage || turn.costTimeMs != null) && (
                             <div className="turn-more-meta mb-1 flex flex-col gap-0.5 border-b border-[#eee] px-3 pb-1.5 pt-0.5 text-[11.5px] leading-4 text-[#848484] dark:border-[#3c3c3c]">

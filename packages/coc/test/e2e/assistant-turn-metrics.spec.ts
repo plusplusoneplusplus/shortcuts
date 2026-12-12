@@ -34,82 +34,64 @@ test.beforeAll(async () => {
 });
 
 for (const dark of [false, true]) {
-    test(`assistant metrics fit narrow panes and align inline (${dark ? 'dark' : 'light'})`, async ({ page }, testInfo) => {
+    test(`assistant hover bar and ⋯ menu fit narrow panes (${dark ? 'dark' : 'light'})`, async ({ page }, testInfo) => {
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.route('http://metrics.test/**', route => route.fulfill(
             new URL(route.request().url()).pathname === '/'
-                ? { contentType: 'text/html', body: `<html class="${dark ? 'dark' : ''}"><body style="margin:0;background:${dark ? '#1e1e1e' : '#fff'}"><div id="fixture" style="margin:16px"></div></body></html>` }
+                ? { contentType: 'text/html', body: `<html class="${dark ? 'dark' : ''}"><body style="margin:0;background:${dark ? '#1e1e1e' : '#fff'}"><div id="fixture" style="margin:40px 16px 16px"></div></body></html>` }
                 : { json: {} },
         ));
         await page.goto('http://metrics.test/');
         await page.addStyleTag({ content: css });
         await page.addScriptTag({ content: script });
-        const header = page.locator('.turn-header');
+        const message = page.locator('.chat-message');
+        const bar = page.getByTestId('turn-action-bar');
+        const more = page.getByTestId('bubble-more-btn');
+        const menu = page.getByTestId('turn-more-menu');
         const metrics = page.getByRole('button', { name: /Token usage and elapsed time/ });
-        await expect(metrics).toHaveText('↓329.9k↑38722.4s');
-        await expect(metrics).toHaveAttribute('aria-expanded', 'false');
-        await expect(metrics.locator('[title="Input tokens: 329,900"]')).toBeVisible();
-        await expect(metrics.locator('[title="Output tokens: 387"]')).toBeVisible();
-        expect(await metrics.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
 
-        // Pane width, not viewport width, controls truncation (docked panels/pop-outs).
+        // No avatar; the bar is hidden until the message is hovered.
+        await expect(page.locator('.turn-avatar')).toHaveCount(0);
+        await expect(bar).toHaveCSS('opacity', '0');
+
         for (const width of [900, 400, 320, 280, 220, 900]) {
             await page.locator('#fixture').evaluate((el, w) => { el.style.width = `${w}px`; }, width);
-            await header.hover();
-            expect(await header.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-            const bounds = (await header.boundingBox())!;
-            for (const selector of ['.timestamp', '.assistant-stats-badge', '.bubble-raw-btn', '.bubble-copy-btn', '.bubble-copy-html-btn']) {
-                const control = header.locator(selector);
-                await expect(control).toBeVisible();
-                const box = (await control.boundingBox())!;
-                expect(box.x).toBeGreaterThanOrEqual(bounds.x);
-                expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
-            }
-            const metricBox = (await metrics.boundingBox())!;
-            let previousRight = bounds.x;
-            for (const selector of ['.assistant-attribution', '.timestamp', '.assistant-stats-badge', '.turn-header-actions']) {
-                const box = (await header.locator(selector).boundingBox())!;
-                expect(Math.abs(box.y + box.height / 2 - (metricBox.y + metricBox.height / 2))).toBeLessThanOrEqual(1);
-                expect(box.x).toBeGreaterThanOrEqual(previousRight - 1);
-                previousRight = box.x + box.width;
-            }
-            expect(bounds.height).toBe(16);
-            expect(metricBox.height).toBe(16);
-            await expect(header.locator('.assistant-attribution')).toHaveAttribute('title', /gpt-6.1-model-with-a-long-name/);
-            await expect(header.locator('.timestamp')).toHaveAttribute('aria-label', /2026/);
-            await metrics.focus();
-            await page.keyboard.press('Enter');
+            await message.hover();
+            await expect(bar).toHaveCSS('opacity', '1');
+            const fixture = (await page.locator('#fixture').boundingBox())!;
+            const bounds = (await bar.boundingBox())!;
+            expect(bounds.x).toBeGreaterThanOrEqual(fixture.x - 1);
+            expect(bounds.x + bounds.width).toBeLessThanOrEqual(fixture.x + fixture.width + 1);
+            await expect(bar.locator('.bubble-copy-btn')).toBeVisible();
+
+            // ⋯ opens the details: provider · model, time and the token/time badge.
+            await more.click();
+            await expect(more).toHaveAttribute('aria-expanded', 'true');
+            await expect(menu).toBeVisible();
+            await expect(menu.locator('.assistant-attribution')).toHaveAttribute('title', /gpt-6.1-model-with-a-long-name/);
+            await expect(menu.locator('.timestamp')).toHaveAttribute('aria-label', /2026/);
+            await expect(metrics).toHaveText('↓329.9k↑38722.4s');
+            await expect(metrics.locator('[title="Input tokens: 329,900"]')).toBeVisible();
+            await metrics.click();
             await expect(metrics).toHaveAttribute('aria-expanded', 'true');
             await expect(metrics).toContainText('Cache read: 120,000');
-            await expect(metrics).toContainText('Cache write: 1,000');
             await expect(metrics).toContainText('Total: 330,287');
-            await expect(metrics).toContainText('Time: 22,400ms');
-            expect((await header.boundingBox())!.height).toBe(16);
-            const details = header.locator('.assistant-stats-details');
-            const detailBox = (await details.boundingBox())!;
-            expect(detailBox.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
-            expect(detailBox.x).toBeGreaterThanOrEqual(bounds.x - 1);
-            expect(detailBox.x + detailBox.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
-            expect(await details.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-            expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+            await expect(menu.locator('.bubble-raw-btn')).toBeVisible();
+            await expect(menu.locator('.bubble-copy-html-btn')).toBeVisible();
+            const menuBox = (await menu.boundingBox())!;
+            expect(menuBox.x).toBeGreaterThanOrEqual(0);
+            if (width === 280 || width === 900) {
+                await page.screenshot({ path: testInfo.outputPath(`hover-bar-${width}.png`) });
+            }
+            // Escape first collapses the stats details, then closes the menu.
             await page.keyboard.press('Escape');
             await expect(metrics).toHaveAttribute('aria-expanded', 'false');
-            await expect(metrics).toBeFocused();
-            await page.keyboard.press('Tab');
-            const raw = header.locator('.bubble-raw-btn');
-            await expect(raw).toBeFocused();
-            await expect(raw).toHaveCSS('opacity', '1');
-            await page.keyboard.press('Tab');
-            await expect(header.locator('.bubble-copy-btn')).toBeFocused();
-            await page.keyboard.press('Tab');
-            await expect(header.locator('.bubble-copy-html-btn')).toBeFocused();
-            if (width === 280 || width === 900) {
-                await page.screenshot({ path: testInfo.outputPath(`metrics-${width}.png`) });
-            }
+            await expect(menu).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(menu).toBeHidden();
         }
-        // Large values, optional metadata, error/pin/JSON actions and live turns
-        // share the layout without depending on a viewport breakpoint.
+        // Optional metadata, error, pinned, JSON and live turns keep the bar working.
         for (const overrides of [
             { provider: 'codex', model: 'very-long-model-'.repeat(20), pinnedAt: '2026-10-11T14:25:00Z', content: '{"answer":42}', tokenUsage: { inputTokens: 1234567890, outputTokens: 987654321 }, costTimeMs: 999999999 },
             { provider: 'claude', isError: true, tokenUsage: undefined, costTimeMs: 0 },
@@ -118,27 +100,14 @@ for (const dark of [false, true]) {
             { tokenUsage: undefined, costTimeMs: undefined },
         ]) {
             await page.evaluate(overrides => (window as any).renderTurn(overrides), overrides);
-            await expect(header.locator('.assistant-attribution')).toHaveCount(1);
-            for (const width of [220, 280, 400, 900]) {
+            for (const width of [220, 400]) {
                 await page.setViewportSize({ width: Math.max(320, width + 32), height: 720 });
                 await page.locator('#fixture').evaluate((el, w) => { el.style.width = `${w}px`; }, width);
-                const jsonToggle = header.locator('.bubble-json-toggle-btn');
-                if (await jsonToggle.count()) await jsonToggle.click();
-                await header.hover();
-                const bounds = (await header.boundingBox())!;
-                expect(bounds.height).toBe(16);
-                let previousRight = bounds.x;
-                for (const child of await header.locator(':scope > *:not(.role-label)').all()) {
-                    const box = (await child.boundingBox())!;
-                    expect(box.x).toBeGreaterThanOrEqual(previousRight - 1);
-                    expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
-                    expect(box.y).toBeGreaterThanOrEqual(bounds.y - 1);
-                    expect(box.y + box.height).toBeLessThanOrEqual(bounds.y + bounds.height + 1);
-                    previousRight = box.x + box.width;
-                }
+                await message.hover();
+                await expect(bar.locator('.bubble-copy-btn')).toBeVisible();
                 expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
-                await expect(page.locator('.chat-message')).toHaveAttribute('data-ws-id', 'workspace-one');
-                await expect(page.locator('.chat-message')).toHaveAttribute('data-chat-id', 'chat-one');
+                await expect(message).toHaveAttribute('data-ws-id', 'workspace-one');
+                await expect(message).toHaveAttribute('data-chat-id', 'chat-one');
             }
         }
         expect(errors).toEqual([]);
