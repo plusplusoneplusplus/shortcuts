@@ -73,18 +73,10 @@ describe('resolveFollowUpMode', () => {
         await expect(resolveFollowUpMode(store, 'p')).resolves.toBe('ask');
     });
 
-    // Regression: a plain follow-up used to demote a sentinel chat to 'ask',
-    // which silently unhooks it from cron routing and workspace ownership.
-    it('ignores an explicit mode when the persisted mode is sentinel', async () => {
-        for (const explicit of ['ask', 'autopilot', 'plan', 'ralph'] as const) {
-            const store = makeStore('sentinel');
-            await expect(resolveFollowUpMode(store, 'p', explicit)).resolves.toBe('sentinel');
-        }
-    });
-
-    it('keeps sentinel when no explicit mode is supplied', async () => {
-        const store = makeStore('sentinel');
-        await expect(resolveFollowUpMode(store, 'p')).resolves.toBe('sentinel');
+    // Sentinel is retired: an existing Sentinel chat continues as Ask and can switch.
+    it('continues a retired sentinel chat as ask and honours an explicit mode', async () => {
+        await expect(resolveFollowUpMode(makeStore('sentinel'), 'p')).resolves.toBe('ask');
+        await expect(resolveFollowUpMode(makeStore('sentinel'), 'p', 'autopilot')).resolves.toBe('autopilot');
     });
 
     it('does not treat non-terminal modes as sticky', async () => {
@@ -95,7 +87,7 @@ describe('resolveFollowUpMode', () => {
     });
 
     it('accepts all valid ChatMode values from metadata', async () => {
-        for (const mode of ['ask', 'autopilot', 'ralph', 'sentinel'] as const) {
+        for (const mode of ['ask', 'autopilot', 'ralph'] as const) {
             const store = makeStore(mode);
             await expect(resolveFollowUpMode(store, 'p')).resolves.toBe(mode);
         }

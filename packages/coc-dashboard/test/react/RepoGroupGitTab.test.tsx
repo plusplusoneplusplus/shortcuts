@@ -167,6 +167,15 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         expect(screen.getByTestId('repo-group-git-member-picker').getAttribute('data-selected-member')).toBe('repo-b');
     });
 
+    it('lays the picker out as a flex box so its label truncates in a narrow Git column', () => {
+        render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a')]} />);
+        // A block wrapper never lets the inline-flex trigger shrink below its
+        // content, which drew the `/ branch` breadcrumb on top of the name.
+        const wrapper = screen.getByTestId('repo-group-git-member-picker');
+        expect(wrapper.className.split(' ')).toContain('flex');
+        expect(screen.getByTestId('repo-group-git-member-label').className).toContain('truncate');
+    });
+
     it('reads every badge from ONE batch request, not one call per member', async () => {
         batchSpy.mockResolvedValue({
             results: {

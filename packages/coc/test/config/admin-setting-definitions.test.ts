@@ -216,9 +216,6 @@ describe('admin validate/apply round-trip', () => {
 describe('resolved config merge honors file overrides', () => {
     describe.each([
         'railManualRefresh', 'railStatusActions',
-        'sentinelTodoDependencies', 'sentinelTodoCategories', 'sentinelTodoDateTimeTriggers',
-        'sentinelPrOutcomeWake', 'sentinelFollowUpResults', 'sentinelRemoteResults',
-        'sentinelTodoExternalReferences', 'sentinelTodoScrubber', 'sentinelTodoJobs',
     ] as const)('%s default-on contract', feature => {
         const key = `features.${feature}`;
         const flag = `${feature}Enabled`;
@@ -241,7 +238,7 @@ describe('resolved config merge honors file overrides', () => {
             expect(buildRuntimeFeatures(resolved)[flag]).toBe(value);
             expect(getNamespaceFieldSource(key, config)).toBe('file');
             // An unrelated override must not erase a saved opt-out.
-            expect(getConfigValueAtPath(mergeConfig(resolved, { features: { sentinelResultCards: false } }), key)).toBe(value);
+            expect(getConfigValueAtPath(mergeConfig(resolved, { features: { composerWordHint: false } }), key)).toBe(value);
         });
     });
 
@@ -440,54 +437,24 @@ describe('Features card UI metadata', () => {
             const parsed = CLIConfigSchema.parse({ features: { sentinelTodoLedger } });
             const config = mergeConfig(DEFAULT_CONFIG, parsed);
             expect(buildRuntimeFeatures(config)).not.toHaveProperty('sentinelTodoLedgerEnabled');
-            expect(buildRuntimeFeatures(config).sentinelTodoDependenciesEnabled).toBe(true);
-            expect(buildRuntimeFeatures(config).sentinelTodoScrubberEnabled).toBe(true);
         }
     });
 
-    it('exposes the Sentinel Coda as a live, default-on toggle', () => {
-        const scrubber = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.sentinelTodoScrubber')!;
-        expect(scrubber.default).toBe(true);
-        expect(scrubber.runtime).toBe('live');
-        expect(scrubber.ui).toMatchObject({
-            tab: 'sentinel', group: 'sentinelTodos', testId: 'toggle-sentinel-todo-scrubber-enabled',
-        });
-        expect(scrubber.ui?.dependsOn).toBeUndefined();
-        expect(buildRuntimeFeatureFlags({}).sentinelTodoScrubberEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).sentinelEnabled).toBe(false);
-        expect(DEFAULT_CONFIG.features.sentinelTodoScrubber).toBe(true);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).sentinelTodoScrubberEnabled).toBe(true);
-        expect(buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {
-            features: { sentinelTodoScrubber: true },
-        })).sentinelTodoScrubberEnabled).toBe(true);
-    });
-
-    it('exposes Sentinel Refrains as a live, default-on feature requiring Sentinel Mode', () => {
-        const jobs = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.sentinelTodoJobs')!;
-        expect(jobs.default).toBe(true);
-        expect(jobs.runtime).toBe('live');
-        expect(jobs.runtimeFlag).toBe('sentinelTodoJobsEnabled');
-        expect(jobs.ui).toMatchObject({
-            tab: 'sentinel', group: 'sentinelTodos', badge: 'experimental',
-            dependsOn: 'sentinel.enabled', testId: 'toggle-sentinel-todo-jobs-enabled',
-        });
-        expect(buildRuntimeFeatureFlags({}).sentinelTodoJobsEnabled).toBe(true);
-        expect(DEFAULT_CONFIG.features.sentinelTodoJobs).toBe(true);
-        const config = mergeConfig(DEFAULT_CONFIG, {
-            sentinel: { enabled: true }, features: { sentinelTodoJobs: true },
-        });
-        expect(buildRuntimeFeatures(config).sentinelTodoJobsEnabled).toBe(true);
-        expect(config.features.sentinelTodoScrubber).toBe(true);
-    });
-
-    it('labels Refrains, Coda and overtures while keeping their wire keys and flags', () => {
-        const byKey = (key: string) => ADMIN_SETTING_DEFINITIONS.find(d => d.key === key)!;
-        expect(byKey('features.sentinelTodoJobs')).toMatchObject({ runtimeFlag: 'sentinelTodoJobsEnabled', ui: { label: 'Sentinel Refrains' } });
-        expect(byKey('features.sentinelTodoScrubber')).toMatchObject({ runtimeFlag: 'sentinelTodoScrubberEnabled', ui: { label: 'Sentinel Coda' } });
-        expect(byKey('features.sentinelTodoDateTimeTriggers')).toMatchObject({ runtimeFlag: 'sentinelTodoDateTimeTriggersEnabled', ui: { label: 'Date/time overtures' } });
-        for (const key of ['features.sentinelTodoJobs', 'features.sentinelTodoScrubber', 'features.sentinelTodoDateTimeTriggers']) {
-            expect(`${byKey(key).ui?.label} ${byKey(key).ui?.hint}`).not.toMatch(/Scrubber|To-do jobs|prompt jobs|dated rules/);
+    it('retires every Sentinel setting, ignoring saved values in old configs', () => {
+        const keys = ['sentinelTodoDependencies', 'sentinelTodoCategories', 'sentinelTodoExternalReferences', 'sentinelTodoScrubber',
+            'sentinelTodoJobs', 'sentinelPrOutcomeWake', 'sentinelFollowUpResults', 'sentinelRemoteResults',
+            'sentinelTodoDateTimeTriggers', 'sentinelDesktopMirror', 'sentinelResultCards'];
+        expect(getAdminSettingDefinition('sentinel.enabled')).toBeUndefined();
+        expect(DEFAULT_CONFIG).not.toHaveProperty('sentinel');
+        for (const key of keys) {
+            expect(getAdminSettingDefinition(`features.${key}`), key).toBeUndefined();
+            expect(DEFAULT_CONFIG.features, key).not.toHaveProperty(key);
         }
+        const parsed = CLIConfigSchema.parse({ sentinel: { enabled: true }, features: Object.fromEntries(keys.map(key => [key, true])) });
+        const runtime = buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, parsed));
+        expect(runtime).not.toHaveProperty('sentinelEnabled');
+        for (const key of keys) expect(runtime, key).not.toHaveProperty(`${key}Enabled`);
+        expect(FEATURE_SETTING_TABS).not.toContain('sentinel');
     });
 
     it('retires finished Sentinel rollout flags and keeps their capability signals', () => {
@@ -761,22 +728,6 @@ describe('Features card UI metadata', () => {
         expect(buildRuntimeFeatureFlags({ features: { chatFolders: true } }).chatFoldersEnabled).toBe(true);
     });
 
-    it('exposes Sentinel result cards as default-on, live and presentation-only with explicit opt-out', () => {
-        const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.sentinelResultCards')!;
-        expect(def.default).toBe(true);
-        expect(def.runtime).toBe('live');
-        expect(def.ui).toMatchObject({ tab: 'appearance', group: 'uiChat' });
-        expect(def.ui?.hint).toMatch(/presentation only/i);
-        expect(DEFAULT_CONFIG.features.sentinelResultCards).toBe(true);
-        expect(readAdminSettingValue(def, {})).toBe(true);
-        expect(readAdminSettingValue(def, { features: { sentinelResultCards: false } })).toBe(false);
-        expect(buildRuntimeFeatures(DEFAULT_CONFIG).sentinelResultCardsEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({}).sentinelResultCardsEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({ features: {} }).sentinelResultCardsEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({ features: { sentinelResultCards: true } }).sentinelResultCardsEnabled).toBe(true);
-        expect(buildRuntimeFeatureFlags({ features: { sentinelResultCards: false } }).sentinelResultCardsEnabled).toBe(false);
-    });
-
     it('exposes sidebar refresh as a default-on Appearance setting', () => {
         const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === 'features.railManualRefresh')!;
         expect(def.default).toBe(true);
@@ -1038,23 +989,10 @@ describe('feature toggle settings-tab placement', () => {
         'features.chatPad': 'chat',
         'features.chatStyleSelector': 'chat',
         'chat.usageLimitAutoRetry': 'chat',
-        // Sentinel
-        'sentinel.enabled': 'sentinel',
-        'features.sentinelTodoDependencies': 'sentinel',
-        'features.sentinelTodoCategories': 'sentinel',
-        'features.sentinelTodoExternalReferences': 'sentinel',
-        'features.sentinelTodoScrubber': 'sentinel',
-        'features.sentinelTodoJobs': 'sentinel',
-        'features.sentinelPrOutcomeWake': 'sentinel',
-        'features.sentinelFollowUpResults': 'sentinel',
-        'features.sentinelRemoteResults': 'sentinel',
-        'features.sentinelTodoDateTimeTriggers': 'sentinel',
-        'features.sentinelDesktopMirror': 'sentinel',
         // Appearance — every UI-only preference and feature toggle
         'features.composerWordHint': 'appearance',
         'features.chatFolders': 'appearance',
         'features.repoGroupAggregatedChats': 'appearance',
-        'features.sentinelResultCards': 'appearance',
         'features.commitChatLens': 'appearance',
         'features.commitChatLensDormantMode': 'appearance',
         'features.schedulesInScheduledSlide': 'appearance',
@@ -1149,26 +1087,6 @@ describe('feature toggle settings-tab placement', () => {
 
     const uiDefs = ADMIN_SETTING_DEFINITIONS.filter(d => d.ui);
 
-    it('keeps exactly the existing Sentinel inventory, defaults and runtime contracts', () => {
-        const sentinelDefs = ADMIN_SETTING_DEFINITIONS.filter(d => /sentinel/i.test(d.key));
-        const sentinelKeys = Object.keys(EXPECTED_TABS).filter(key => EXPECTED_TABS[key] === 'sentinel').sort();
-        // Result cards are presentation-only, so they live on Appearance.
-        expect(sentinelDefs.map(d => d.key).sort()).toEqual([...sentinelKeys, 'features.sentinelResultCards'].sort());
-        expect(uiDefs.filter(d => getFeatureSettingTab(d) === 'sentinel').map(d => d.key).sort()).toEqual(sentinelKeys);
-        const runtime = buildRuntimeFeatureFlags({});
-        for (const def of sentinelDefs) {
-            const expectedDefault = !['sentinel.enabled', 'features.sentinelDesktopMirror'].includes(def.key);
-            expect(def.default, def.key).toBe(expectedDefault);
-            expect(readAdminSettingValue(def, {}), def.key).toBe(expectedDefault);
-            expect(def.runtime, def.key).toBe('live');
-            expect(def.runtimeFlag).toBe(def.key === 'sentinel.enabled'
-                ? 'sentinelEnabled' : `${def.key.slice('features.'.length)}Enabled`);
-            expect(runtime[def.runtimeFlag!], def.key).toBe(expectedDefault);
-            expect(def.ui?.dependsOn, def.key).toBe(def.key === 'features.sentinelTodoJobs' ? 'sentinel.enabled' : undefined);
-            expect(def.ui?.badge, def.key).toBe('experimental');
-        }
-    });
-
     // The Editors tab keeps only functional editor behavior; editor UI
     // toggles moved to Appearance without changing keys, defaults, live
     // runtime or opt-in badges.
@@ -1199,7 +1117,6 @@ describe('feature toggle settings-tab placement', () => {
             'features.composerWordHint',
             'features.chatFolders',
             'features.repoGroupAggregatedChats',
-            'features.sentinelResultCards',
             'features.commitChatLens',
             'features.commitChatLensDormantMode',
         ]);

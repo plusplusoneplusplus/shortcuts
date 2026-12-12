@@ -145,19 +145,19 @@ describe('FollowUpInputArea – disabled AgentSelectorChip', () => {
     it('shows "Copilot" when activeProvider is undefined', () => {
         render(<FollowUpInputArea {...defaultProps()} />);
         const chip = screen.getByTestId('agent-selector-chip-btn');
-        expect(chip.textContent).toContain('Copilot');
+        expect(chip.getAttribute('aria-label')).toContain('Copilot');
     });
 
     it('shows "Codex" when activeProvider is codex', () => {
         render(<FollowUpInputArea {...defaultProps({ activeProvider: 'codex' })} />);
         const chip = screen.getByTestId('agent-selector-chip-btn');
-        expect(chip.textContent).toContain('Codex');
+        expect(chip.getAttribute('aria-label')).toContain('Codex');
     });
 
     it('shows "Claude" when activeProvider is claude', () => {
         render(<FollowUpInputArea {...defaultProps({ activeProvider: 'claude' })} />);
         const chip = screen.getByTestId('agent-selector-chip-btn');
-        expect(chip.textContent).toContain('Claude');
+        expect(chip.getAttribute('aria-label')).toContain('Claude');
     });
 
     it('renders the provider divider after the chip', () => {
@@ -176,7 +176,7 @@ describe('FollowUpInputArea – disabled AgentSelectorChip', () => {
         render(<FollowUpInputArea {...defaultProps({ activeProvider: 'codex' })} />);
         const chip = screen.getByTestId('agent-selector-chip-btn');
 
-        expect(chip).toHaveTextContent('Codex');
+        expect(chip.querySelector('[data-testid="agent-selector-chip-label"]')).toBeNull();
         expect(chip).toHaveAttribute('title', 'Agent: Codex (locked to this conversation)');
 
         chip.click();

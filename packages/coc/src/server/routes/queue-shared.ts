@@ -389,7 +389,7 @@ export function validateAndParseTask(taskSpec: any): TaskValidationResult {
         if (payload.mode !== undefined && !normalizedMode) {
             return {
                 valid: false,
-                error: `Invalid chat mode: ${payload.mode}. Valid modes: ask, autopilot, ralph, sentinel`,
+                error: `Invalid chat mode: ${payload.mode}. Valid modes: ask, autopilot, ralph`,
             };
         }
         if (normalizedMode) payload.mode = normalizedMode;

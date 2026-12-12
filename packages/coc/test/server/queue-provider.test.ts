@@ -141,7 +141,7 @@ describe('queued job provider', () => {
         expect((await request('codex')).status).toBe(409);
         expect(manager!.getTask('job')!.payload.provider).toBe('copilot');
     });
-    it.each([{ processId: 'existing' }, { resumedFrom: 'existing' }, { context: { ralph: {} } }, { mode: 'sentinel' }])('rejects bound/orchestrated jobs %j', async payload => {
+    it.each([{ processId: 'existing' }, { resumedFrom: 'existing' }, { context: { ralph: {} } }])('rejects bound/orchestrated jobs %j', async payload => {
         Object.assign(manager!.getTask('job')!.payload, payload);
         expect((await request('codex')).status).toBe(409);
     });

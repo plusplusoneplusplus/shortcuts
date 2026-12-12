@@ -37,6 +37,16 @@ describe('basic rendering', () => {
         expect(separator.nextElementSibling).toBe(screen.getByTestId('git-branch-pill'));
     });
 
+    it('lets the branch breadcrumb shrink first and drop out in a narrow column instead of overlapping the repo', () => {
+        renderHeader({ repositorySelector: <select aria-label="Member repository"><option>repo-a</option></select> });
+        const pill = screen.getByTestId('git-branch-pill');
+        const separator = pill.previousElementSibling!;
+        expect(pill.className).toContain('shrink-[3]');
+        expect(pill.className).toContain('min-w-[3.5rem]');
+        expect(pill.className).toContain('[@container_(max-width:279px)]:hidden');
+        expect(separator.className).toContain('[@container_(max-width:279px)]:hidden');
+    });
+
     it('omits the breadcrumb separator and keeps the branch icon without a repository selector', () => {
         renderHeader();
         const pill = screen.getByTestId('git-branch-pill');

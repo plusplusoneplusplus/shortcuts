@@ -38,10 +38,10 @@ describe('ChatDetail mode resolution', () => {
         })).toBe('ask');
     });
 
-    it('supports Sentinel mode from persisted metadata', () => {
+    it('loads a retired Sentinel chat as ask', () => {
         expect(resolveLoadedTaskMode({
             metadata: { mode: 'sentinel' },
-        })).toBe('sentinel');
+        })).toBe('ask');
     });
 
     it('ignores unknown modes', () => {

@@ -30,11 +30,12 @@ describe('parseSettingsSubTabFromHash', () => {
     it('parses a valid explicit sub-tab', () => {
         expect(parseSettingsSubTabFromHash('#admin/settings/appearance')).toBe('appearance');
         expect(parseSettingsSubTabFromHash('#admin/settings/advanced')).toBe('advanced');
-        expect(parseSettingsSubTabFromHash('#admin/settings/sentinel')).toBe('sentinel');
     });
 
     it('returns null for an unknown sub-tab', () => {
         expect(parseSettingsSubTabFromHash('#admin/settings/nope')).toBeNull();
+        // The Sentinel tab is retired.
+        expect(parseSettingsSubTabFromHash('#admin/settings/sentinel')).toBeNull();
     });
 
     // Chat Style lives as a card inside the Chat tab; its old sub-tab id is gone.
@@ -55,26 +56,8 @@ describe('Chat sub-tab registration', () => {
 
     it('keeps the other settings tabs, including Editors, in order', () => {
         expect(SETTINGS_SUBTABS.map(t => t.id)).toEqual([
-            'ai', 'chat', 'sentinel', 'appearance', 'editors', 'features', 'integrations', 'providers', 'advanced',
+            'ai', 'chat', 'appearance', 'editors', 'features', 'integrations', 'providers', 'advanced',
         ]);
-    });
-});
-
-describe('Sentinel sub-tab registration', () => {
-    it('has one ungated settings tab with stable navigation metadata', () => {
-        expect(SETTINGS_SUBTABS.filter(t => t.id === 'sentinel')).toEqual([
-            { id: 'sentinel', label: 'Sentinel', icon: '🛡️' },
-        ]);
-        expect(SETTINGS_SUBTAB_DESCRIPTIONS.sentinel).toBeTruthy();
-        const nav = deriveActiveNav({
-            isContainer: false, isToolEmbedded: false,
-            activeDashboardTab: 'admin', activeTab: 'settings', settingsSubTab: 'sentinel',
-        });
-        expect(nav).toMatchObject({
-            activeNavKey: 'settings:configure',
-            activeTabLabel: 'Sentinel',
-            activeBreadcrumbGroup: 'Configure',
-        });
     });
 });
 

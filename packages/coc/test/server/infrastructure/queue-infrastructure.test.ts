@@ -258,58 +258,6 @@ describe('createQueueInfrastructure', () => {
         }
     });
 
-    it('recovers a remote assessment completed before its ledger acknowledgement without another parent turn', async () => {
-        const workspaceId = 'origin-repo';
-        const parentId = 'queue_sentinel';
-        const rootPath = path.join(dataDir, workspaceId);
-        await store.registerWorkspace({ id: workspaceId, name: 'Origin', rootPath });
-        await store.addProcess({ id: parentId, type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'Sentinel',
-            workingDirectory: rootPath, metadata: { workspaceId, mode: 'sentinel', provider: 'copilot' } });
-        let jobs = new DelegatedJobStore(store.getDatabase(), dataDir);
-        jobs.register({ id: 'remote-request', title: 'Remote result', parent: { workspaceId, processId: parentId },
-            child: { workspaceId: 'remote-repo', processId: 'queue_child', serverId: 'alias' },
-            remote: { originServerIdentity: jobs.serverIdentity, serverIdentity: 'destination', requestId: 'request', kind: 'launch' } });
-        jobs.recordResult(workspaceId, 'remote-request', { terminalEventId: 'terminal', outcome: 'completed', summary: 'Outcome', links: [] });
-        const job = jobs.list(workspaceId)[0];
-        const receiptId = delegatedReviewReceipt(job);
-        const first = createQueueInfrastructure(store, dataDir, { queue: { autoStart: false, historyLimit: 1 } },
-            DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer);
-        first.bridge.registerRepoId(workspaceId, rootPath);
-        first.bridge.getOrCreateBridge(rootPath);
-        const reviews = new DelegatedJobReviews({ jobs, store, queue: first.queueFacade,
-            delivery: new ProcessMessageDeliveryService({ store, bridge: first.bridge }) });
-        await reviews.schedule(job);
-        reviews.dispose();
-        await store.appendConversationTurn(parentId, turnIndex => ({
-            role: 'assistant', content: 'Assessed reply', timestamp: new Date(), turnIndex,
-        }));
-        const manager = first.registry.getQueueForRepo(rootPath)!;
-        manager.markStarted(receiptId);
-        manager.markCompleted(receiptId);
-        first.queuePersistence.dispose();
-        first.bridge.dispose();
-        store.close();
-        store = createTempSqliteStore(dataDir);
-        jobs = new DelegatedJobStore(store.getDatabase(), dataDir);
-        const restored = createQueueInfrastructure(store, dataDir, { queue: { autoStart: false, historyLimit: 1 } },
-            DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer);
-        const relay = vi.fn();
-        const recoveredReviews = new DelegatedJobReviews({ jobs, store, queue: restored.queueFacade,
-            delivery: new ProcessMessageDeliveryService({ store, bridge: restored.bridge }),
-            getRetainedTask: (owner, id) => restored.queuePersistence.getRetainedTerminalTask(owner, id), queueMessagingResult: relay });
-        try {
-            expect(restored.queuePersistence.getRetainedTerminalTask(workspaceId, receiptId)?.status).toBe('completed');
-            await recoveredReviews.schedule(jobs.list(workspaceId)[0]);
-            expect(jobs.list(workspaceId)[0].terminal?.delivery.state).toBe('delivered');
-            expect(restored.queueFacade.getQueued()).toEqual([]);
-            expect((await store.getProcess(parentId))?.conversationTurns?.filter(turn => turn.role === 'user')).toHaveLength(1);
-        } finally {
-            recoveredReviews.dispose();
-            restored.queuePersistence.dispose();
-            restored.bridge.dispose();
-        }
-    });
-
     it('passes followUpSuggestions to bridge without throwing', () => {
         const followUpSuggestions = { enabled: true, count: 5 };
 

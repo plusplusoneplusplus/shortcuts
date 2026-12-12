@@ -402,7 +402,7 @@ describe('chat composer keyboard shortcuts', () => {
 
         expect(mockSlashCommands.handleKeyDown).toHaveBeenCalledTimes(2);
         expect(screen.getByTestId('effort-pill-selector').getAttribute('data-effort-value')).toBe('auto');
-        expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Copilot');
+        expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot');
         expect(mockPromptHistoryHandleKeyDown).not.toHaveBeenCalled();
         expect(mockClient.preferences.patchRepo).not.toHaveBeenCalled();
     });
@@ -444,7 +444,7 @@ describe('chat composer keyboard shortcuts', () => {
         const input = screen.getByTestId('new-chat-input');
         fireEvent.keyDown(input, { key: 'ArrowDown', ctrlKey: true });
 
-        expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Claude');
+        expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Claude');
         expect(mockClient.preferences.patchRepo).toHaveBeenCalledWith('ws-1', { lastChatProvider: 'claude' });
 
         await act(async () => {
@@ -464,12 +464,12 @@ describe('chat composer keyboard shortcuts', () => {
         const input = screen.getByTestId('new-chat-input');
         fireEvent.keyDown(input, { key: 'ArrowDown', ctrlKey: true });
 
-        expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Copilot');
+        expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot');
         expect(mockClient.preferences.patchRepo).not.toHaveBeenCalled();
 
         fireEvent.keyDown(input, { key: 'ArrowDown', metaKey: true });
 
-        expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Codex');
+        expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Codex');
         expect(mockClient.preferences.patchRepo).toHaveBeenCalledWith('ws-1', { lastChatProvider: 'codex' });
     });
 
@@ -564,7 +564,7 @@ describe('chat composer keyboard shortcuts', () => {
 
         fireEvent.keyDown(screen.getByTestId('activity-chat-input'), { key: 'ArrowDown', ctrlKey: true });
 
-        expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Claude');
+        expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Claude');
         expect(onEffortChange).not.toHaveBeenCalled();
     });
 
