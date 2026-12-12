@@ -4,8 +4,8 @@
  * chat pane, and the remote-chat route.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
 
 const serversList = vi.fn();
@@ -27,7 +27,10 @@ import {
     RemoteComposer,
     RunOnPicker,
     SandboxSetupEditor,
+    SANDBOX_RESULT_MS,
     applyOutcome,
+    summarizeApply,
+    summarizePullRequests,
     parseCopyPatterns,
     remoteChatLabel,
     remoteChatNote,
@@ -209,9 +212,10 @@ describe('RemoteChatPane', () => {
             ? { results: [{ name: 'app', outcome: 'applied', folder: 'app', commit: 'abcdef1234' }, { name: 'lib', outcome: 'conflict', folder: 'lib' }] }
             : { chats: [chat({ serverId: 'local', serverLabel: 'This computer', baseUrl: undefined })] }));
         render(<RemoteChatPane project={project} linkId="rc1" />);
+        fireEvent.click(await screen.findByTestId('projects-sandbox-more'));
         fireEvent.click(await screen.findByTestId('projects-sandbox-apply'));
         const results = await screen.findByTestId('projects-sandbox-apply-results');
-        expect(results).toHaveTextContent('app: applied into app (abcdef1)');
+        expect(results).toHaveTextContent('Applied into app (abcdef1)');
         expect(results).toHaveTextContent('lib: conflicts with lib; nothing was changed');
         expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats/rc1/apply', { method: 'POST', body: { mode: 'squash' } });
     });
@@ -220,6 +224,8 @@ describe('RemoteChatPane', () => {
         request.mockResolvedValue({ chats: [chat()] });
         render(<RemoteChatPane project={project} linkId="rc1" />);
         await screen.findByTestId('projects-sandbox-actions');
+        fireEvent.click(screen.getByTestId('projects-sandbox-more'));
+        expect(screen.getByTestId('projects-sandbox-discard')).toBeInTheDocument();
         expect(screen.queryByTestId('projects-sandbox-apply')).toBeNull();
     });
 
@@ -239,17 +245,22 @@ describe('RemoteChatPane', () => {
         expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats/rc1', { method: 'DELETE' });
     });
 
-    it('opens pull requests on the remote and shows each repo result', async () => {
+    it('opens pull requests on the remote and sums up the result, leaving out repos without commits', async () => {
         request.mockImplementation((path: string) => Promise.resolve(path.endsWith('/pr')
-            ? { results: [{ name: 'app', outcome: 'created', url: 'https://x/pr/1' }, { name: 'lib', outcome: 'uncommitted' }] }
-            : { chats: [chat({ pullRequests: [{ name: 'app', url: 'https://x/pr/1' }] })] }));
+            ? { results: [{ name: 'app', outcome: 'created', url: 'https://github.com/o/app/pull/1' }, { name: 'lib', outcome: 'uncommitted' }, { name: 'kit', outcome: 'no-changes' }] }
+            : { chats: [chat({ pullRequests: [{ name: 'app', url: 'https://github.com/o/app/pull/1' }] })] }));
         render(<RemoteChatPane project={project} linkId="rc1" />);
-        expect(await screen.findByTestId('projects-sandbox-pr-link')).toHaveAttribute('href', 'https://x/pr/1');
+        const chip = await screen.findByTestId('projects-sandbox-pr-link');
+        expect(chip).toHaveAttribute('href', 'https://github.com/o/app/pull/1');
+        expect(chip).toHaveTextContent('app #1');
         expect(screen.getByTestId('projects-sandbox-pr')).toHaveTextContent('Update PRs');
         fireEvent.click(screen.getByTestId('projects-sandbox-pr'));
         const results = await screen.findByTestId('projects-sandbox-pr-results');
-        expect(results).toHaveTextContent('app: pull request opened');
-        expect(results).toHaveTextContent('lib: has uncommitted changes');
+        expect(results).toHaveTextContent('Opened 1 pull request · lib has uncommitted changes; ask the chat to commit them');
+        expect(results).not.toHaveTextContent('kit');
+        // Something needs the user, so the line stays until dismissed.
+        fireEvent.click(screen.getByTestId('projects-sandbox-result-dismiss'));
+        expect(screen.queryByTestId('projects-sandbox-pr-results')).toBeNull();
         expect(request).toHaveBeenCalledWith('/sandboxes/sb1/pr', { method: 'POST', body: { title: 'Fix login' } });
     });
 
@@ -263,6 +274,7 @@ describe('RemoteChatPane', () => {
             return Promise.resolve(opts?.method === 'DELETE' ? undefined : { chats: [chat()] });
         });
         render(<RemoteChatPane project={project} linkId="rc1" />);
+        fireEvent.click(await screen.findByTestId('projects-sandbox-more'));
         fireEvent.click(await screen.findByTestId('projects-sandbox-discard'));
         fireEvent.click(await screen.findByTestId('projects-sandbox-discard-force'));
         await waitFor(() => expect(window.location.hash).toBe('#repos/group-a/chats'));
@@ -282,6 +294,41 @@ describe('RemoteChatPane', () => {
         request.mockResolvedValue({ chats: [] });
         render(<RemoteChatPane project={project} linkId="rc1" />);
         expect(await screen.findByText('This remote chat is not linked to the project any more.')).toBeInTheDocument();
+    });
+});
+
+describe('summarizePullRequests / summarizeApply', () => {
+    it('counts opened and updated PRs and never mentions repos without commits', () => {
+        expect(summarizePullRequests([
+            { name: 'a', outcome: 'created' }, { name: 'b', outcome: 'existing' }, { name: 'c', outcome: 'existing' }, { name: 'd', outcome: 'no-changes' },
+        ])).toEqual({ done: 'Opened 1 pull request · Updated 2 pull requests', problems: [] });
+        expect(summarizePullRequests([{ name: 'd', outcome: 'no-changes' }])).toEqual({ done: 'No changes to open a pull request for yet', problems: [] });
+        expect(summarizePullRequests([{ name: 'a', outcome: 'failed', error: 'boom' }, { name: 'd', outcome: 'no-changes' }])).toEqual({ done: null, problems: ['a failed: boom'] });
+    });
+
+    it('sums up applying', () => {
+        expect(summarizeApply([{ name: 'a', outcome: 'applied', folder: 'app' }, { name: 'b', outcome: 'no-changes' }])).toEqual({ done: 'Applied into app', problems: [] });
+        expect(summarizeApply([{ name: 'a', outcome: 'applied' }, { name: 'b', outcome: 'applied' }]).done).toBe('Applied to 2 folders');
+        expect(summarizeApply([{ name: 'b', outcome: 'no-changes' }])).toEqual({ done: 'No changes to apply yet', problems: [] });
+    });
+});
+
+describe('SandboxActions result line', () => {
+    beforeEach(() => { request.mockReset(); window.location.hash = ''; });
+
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('fades on its own when nothing needs the user', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        request.mockImplementation((path: string) => Promise.resolve(path.endsWith('/pr')
+            ? { results: [{ name: 'app', outcome: 'created' }, { name: 'kit', outcome: 'no-changes' }] }
+            : { chats: [chat()] }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        fireEvent.click(await screen.findByTestId('projects-sandbox-pr'));
+        expect(await screen.findByTestId('projects-sandbox-pr-results')).toHaveTextContent('Opened 1 pull request');
+        expect(screen.queryByTestId('projects-sandbox-result-dismiss')).toBeNull();
+        act(() => { vi.advanceTimersByTime(SANDBOX_RESULT_MS + 100); });
+        expect(screen.queryByTestId('projects-sandbox-pr-results')).toBeNull();
     });
 });
 

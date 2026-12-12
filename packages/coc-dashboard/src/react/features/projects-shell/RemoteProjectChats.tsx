@@ -7,7 +7,8 @@
  *   - RemoteComposer: replaces the folder composer while the project runs in sandboxes.
  *   - RemoteChatRows: the project's sandbox chats on its landing page.
  *   - RemoteChatPane: one sandbox chat, read from the server that runs it,
- *     with the sandbox's results: Create PRs and Discard (sent to that server).
+ *     with the sandbox's actions in its header row: PR chips, Create/Update PRs,
+ *     and a ⋯ menu with Apply and Discard (sent to that server).
  */
 
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
@@ -26,6 +27,8 @@ import {
 import { ChatDetail } from '../chat/ChatDetail';
 import { remoteChatHash, type ShellProject } from './projectsModel';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
+import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
+import { useRef, type ReactNode } from 'react';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 
@@ -341,20 +344,110 @@ function RestoreSandbox({ chat, onChanged }: { chat: RemoteProjectChat; onChange
     );
 }
 
-function SandboxActions({ project, chat, onChanged }: { project: ShellProject; chat: RemoteProjectChat; onChanged: () => void }) {
+/** How long a result line with nothing to act on stays before it fades. */
+export const SANDBOX_RESULT_MS = 6000;
+
+/** One status line for an action's results: what went well, then what needs the user. */
+export interface SandboxResultSummary {
+    /** e.g. "Opened 1 pull request". Null when nothing went well. */
+    done: string | null;
+    /** Repos that need the user, one line each. Repos with no commits never appear. */
+    problems: string[];
+}
+
+function plural(n: number, one: string, many = `${one}s`): string {
+    return `${n} ${n === 1 ? one : many}`;
+}
+
+/** Summarizes a PR request. Repos without commits are left out: they get no PR and need nothing. */
+export function summarizePullRequests(results: SandboxPullRequestResult[]): SandboxResultSummary {
+    const created = results.filter(r => r.outcome === 'created').length;
+    const existing = results.filter(r => r.outcome === 'existing').length;
+    const parts = [
+        ...(created ? [`Opened ${plural(created, 'pull request')}`] : []),
+        ...(existing ? [`Updated ${plural(existing, 'pull request')}`] : []),
+    ];
+    const problems = results
+        .filter(r => r.outcome !== 'created' && r.outcome !== 'existing' && r.outcome !== 'no-changes')
+        .map(r => `${r.name} ${r.outcome === 'uncommitted' ? 'has uncommitted changes; ask the chat to commit them' : pullRequestOutcome(r)}`);
+    const done = parts.length ? parts.join(' · ') : problems.length ? null : 'No changes to open a pull request for yet';
+    return { done, problems };
+}
+
+/** Summarizes applying a sandbox. Repos without commits are left out. */
+export function summarizeApply(results: SandboxApplyResult[]): SandboxResultSummary {
+    const applied = results.filter(r => r.outcome === 'applied');
+    const problems = results.filter(r => r.outcome !== 'applied' && r.outcome !== 'no-changes').map(r => `${r.name}: ${applyOutcome(r)}`);
+    const done = applied.length
+        ? (applied.length === 1 ? `A${applyOutcome(applied[0]).slice(1)}` : `Applied to ${plural(applied.length, 'folder')}`)
+        : problems.length ? null : 'No changes to apply yet';
+    return { done, problems };
+}
+
+function MoreIcon() {
+    return <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>;
+}
+
+/** The ⋯ menu beside the main action: the less common and destructive sandbox actions. */
+function SandboxMoreMenu({ items, disabled }: { items: Array<{ label: string; testId: string; danger?: boolean; title?: string; onSelect: () => void }>; disabled: boolean }) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!open) return;
+        const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+        document.addEventListener('mousedown', onDown);
+        document.addEventListener('keydown', onKey);
+        return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+    }, [open]);
+    return (
+        <div ref={ref} className="relative flex-none">
+            <button type="button" aria-label="More sandbox actions" aria-haspopup="menu" aria-expanded={open} disabled={disabled}
+                onClick={() => setOpen(o => !o)} data-testid="projects-sandbox-more"
+                className={`flex h-[24px] w-[26px] items-center justify-center rounded-md border border-[#d4d4d4] text-[#616161] hover:bg-[#f3f3f3] disabled:opacity-40 dark:border-[#3c3c3c] dark:text-[#a0a0a0] dark:hover:bg-[#2a2a2a] ${open ? 'bg-[#f3f3f3] dark:bg-[#2a2a2a]' : ''}`}>
+                <MoreIcon />
+            </button>
+            {open && (
+                <div role="menu" className="absolute right-0 top-[calc(100%+4px)] z-20 min-w-[190px] rounded-lg border border-[#e0e0e0] bg-white p-1 text-[12.5px] shadow-[0_4px_14px_rgba(0,0,0,0.12)] dark:border-[#3c3c3c] dark:bg-[#252526]">
+                    {items.map(item => (
+                        <button key={item.testId} type="button" role="menuitem" title={item.title} data-testid={item.testId}
+                            onClick={() => { setOpen(false); item.onSelect(); }}
+                            className={`block w-full rounded px-2 py-1.5 text-left hover:bg-[#f3f3f3] dark:hover:bg-[#2f2f2f] ${item.danger ? 'text-[#dc2626] dark:text-[#f87171]' : 'text-[#1e1e1e] dark:text-[#cccccc]'}`}>
+                            {item.label}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+/**
+ * A ready sandbox's header row: where it runs and its branch (`header`), then
+ * its PRs as state chips, Create/Update PRs, and a ⋯ menu with Apply (sandboxes
+ * on this computer) and Discard. Results show as one line below the row: it
+ * fades on its own when nothing needs the user, and stays until dismissed when
+ * something does.
+ */
+function SandboxActions({ project, chat, onChanged, header }: { project: ShellProject; chat: RemoteProjectChat; onChanged: () => void; header: ReactNode }) {
     const [busy, setBusy] = useState<'pr' | 'apply' | 'discard' | null>(null);
-    const [results, setResults] = useState<SandboxPullRequestResult[] | null>(null);
-    const [applied, setApplied] = useState<SandboxApplyResult[] | null>(null);
+    const [summary, setSummary] = useState<(SandboxResultSummary & { kind: 'pr' | 'apply' }) | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [forceOffer, setForceOffer] = useState(false);
     const remote = getCocClientFor(chat.baseUrl);
     const sandboxPath = `/sandboxes/${encodeURIComponent(chat.sandboxId)}`;
+    useEffect(() => {
+        if (!summary || summary.problems.length > 0) return;
+        const timer = window.setTimeout(() => setSummary(null), SANDBOX_RESULT_MS);
+        return () => window.clearTimeout(timer);
+    }, [summary]);
     const createPrs = async () => {
         setBusy('pr');
         setError(null);
+        setSummary(null);
         try {
             const res = await remote.request<SandboxPullRequestsResponse>(`${sandboxPath}/pr`, { method: 'POST', body: { title: chat.title } });
-            setResults(res.results);
+            setSummary({ kind: 'pr', ...summarizePullRequests(res.results) });
             onChanged();
         } catch (err) {
             setError(getSpaCocClientErrorMessage(err, 'Could not open pull requests.'));
@@ -365,8 +458,10 @@ function SandboxActions({ project, chat, onChanged }: { project: ShellProject; c
     const apply = async () => {
         setBusy('apply');
         setError(null);
+        setSummary(null);
         try {
-            setApplied(await applySandboxChat(project.workspaceId, chat.id));
+            const results = await applySandboxChat(project.workspaceId, chat.id);
+            setSummary({ kind: 'apply', ...(results.length === 0 ? { done: null, problems: ['No writable repos to apply.'] } : summarizeApply(results)) });
         } catch (err) {
             setError(getSpaCocClientErrorMessage(err, 'Could not apply the changes.'));
         } finally {
@@ -388,47 +483,44 @@ function SandboxActions({ project, chat, onChanged }: { project: ShellProject; c
             setBusy(null);
         }
     };
+    const menu = [
+        ...(isLocalSandboxChat(chat) ? [{ label: 'Apply to my folders', testId: 'projects-sandbox-apply', title: "Squash this chat's commits into your own folders' current branches", onSelect: () => void apply() }] : []),
+        { label: 'Discard sandbox', testId: 'projects-sandbox-discard', danger: true, onSelect: () => void discard(false) },
+    ];
+    const status = busy === 'apply' ? 'Applying…' : busy === 'discard' ? 'Discarding…' : null;
     return (
-        <div className="flex flex-none flex-col gap-1 border-b border-[#e0e0e0] px-4 py-2 text-[12.5px] dark:border-[#2b2b2b]" data-testid="projects-sandbox-actions">
-            <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={() => void createPrs()} disabled={busy !== null} data-testid="projects-sandbox-pr"
-                    className="rounded-md bg-[#1e1e1e] px-2.5 py-1 font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
-                    {busy === 'pr' ? 'Opening…' : chat.pullRequests?.length ? 'Update PRs' : 'Create PRs'}
-                </button>
-                {isLocalSandboxChat(chat) && (
-                    <button type="button" onClick={() => void apply()} disabled={busy !== null} data-testid="projects-sandbox-apply"
-                        title="Squash this chat's commits into your own folders' current branches"
-                        className="rounded-md border border-[#d4d4d4] px-2.5 py-1 disabled:opacity-40 dark:border-[#3c3c3c]">
-                        {busy === 'apply' ? 'Applying…' : 'Apply to my folders'}
+        <div className="flex flex-none flex-col border-b border-[#e0e0e0] dark:border-[#2b2b2b]" data-testid="projects-sandbox-actions">
+            <div className="flex min-w-0 items-center gap-2 px-4 py-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
+                {header}
+                <div className="ml-auto flex flex-none items-center gap-1.5">
+                    {status && <span role="status" className="text-[12px]">{status}</span>}
+                    {chat.pullRequests?.map(pr => <PrLinkChip key={pr.url} url={pr.url} name={pr.name} testId="projects-sandbox-pr-link" />)}
+                    <button type="button" onClick={() => void createPrs()} disabled={busy !== null} data-testid="projects-sandbox-pr"
+                        className="h-[24px] flex-none rounded-md bg-[#1e1e1e] px-2.5 text-[12.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
+                        {busy === 'pr' ? 'Opening…' : chat.pullRequests?.length ? 'Update PRs' : 'Create PRs'}
                     </button>
-                )}
-                <button type="button" onClick={() => void discard(false)} disabled={busy !== null} data-testid="projects-sandbox-discard"
-                    className="rounded-md border border-[#d4d4d4] px-2.5 py-1 hover:border-[#dc2626] hover:text-[#dc2626] disabled:opacity-40 dark:border-[#3c3c3c]">
-                    {busy === 'discard' ? 'Discarding…' : 'Discard sandbox'}
-                </button>
-                {chat.pullRequests?.map(pr => (
-                    <a key={pr.url} href={pr.url} target="_blank" rel="noreferrer" data-testid="projects-sandbox-pr-link"
-                        className="text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">{pr.name} PR</a>
-                ))}
+                    <SandboxMoreMenu items={menu} disabled={busy !== null} />
+                </div>
             </div>
             {chat.setupFailures?.map(f => (
-                <details key={f.name} className="text-[12px] text-[#c2410c]" data-testid="projects-sandbox-setup-failed">
-                    <summary>Setup command failed in {f.name}. The chat still runs; ask it to finish the setup.</summary>
+                <details key={f.name} className="px-4 pb-1.5 text-[12px] text-[#c2410c]" data-testid="projects-sandbox-setup-failed">
+                    <summary>Setup command failed in {f.name}. The chat still runs; ask the chat to finish the setup.</summary>
                     {f.output && <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap text-[11px] text-[#616161]">{f.output}</pre>}
                 </details>
             ))}
-            {results && (
-                <ul className="m-0 list-none p-0 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-sandbox-pr-results">
-                    {results.map(r => <li key={r.name}>{r.name}: {pullRequestOutcome(r)}</li>)}
-                </ul>
-            )}
-            {applied && (
-                <ul className="m-0 list-none p-0 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-sandbox-apply-results">
-                    {applied.length === 0 ? <li>No writable repos to apply.</li> : applied.map(r => <li key={r.name}>{r.name}: {applyOutcome(r)}</li>)}
-                </ul>
+            {summary && (
+                <div role="status" data-testid={summary.kind === 'pr' ? 'projects-sandbox-pr-results' : 'projects-sandbox-apply-results'}
+                    className={`flex items-start gap-1.5 px-4 pb-1.5 text-[12px] ${summary.problems.length ? 'text-[#c2410c] dark:text-[#f0a060]' : 'text-[#616161] dark:text-[#a0a0a0]'}`}>
+                    <span aria-hidden="true">{summary.problems.length ? '⚠' : '✓'}</span>
+                    <span className="min-w-0 flex-1">{[summary.done, ...summary.problems].filter(Boolean).join(' · ')}</span>
+                    {summary.problems.length > 0 && (
+                        <button type="button" aria-label="Dismiss" data-testid="projects-sandbox-result-dismiss" onClick={() => setSummary(null)}
+                            className="flex-none text-[#8a8a8a] hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]">✕</button>
+                    )}
+                </div>
             )}
             {error && (
-                <div role="alert" className="flex items-center gap-2 text-[12px] text-[#dc2626]">
+                <div role="alert" className="flex items-center gap-2 px-4 pb-1.5 text-[12px] text-[#dc2626]">
                     <span>{error}</span>
                     {forceOffer && <button type="button" onClick={() => void discard(true)} data-testid="projects-sandbox-discard-force" className="underline">Discard anyway</button>}
                 </div>
@@ -476,16 +568,25 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, o
     const owned = !project.baseUrl;
     const shownId = processId || chat.processId;
     const canShow = chat.state === 'started' && shownId && reachable;
+    const showActions = owned && chat.state === 'started' && chat.online && reachable && chat.sandboxStatus === 'ready';
+    const where = (
+        <>
+            <span className="flex-none rounded-full bg-[#eef4fb] px-2 py-0.5 text-[#0b5cad] dark:bg-[#1f2a36] dark:text-[#7ab8ff]">on {chat.serverLabel ?? chat.serverId}</span>
+            {chat.branch && <span className="min-w-0 truncate font-mono" title={chat.branch}>{chat.branch}</span>}
+        </>
+    );
     return (
         <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-remote-chat-view">
-            <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
-                <span className="rounded-full bg-[#eef4fb] px-2 py-0.5 text-[#0b5cad] dark:bg-[#1f2a36] dark:text-[#7ab8ff]">on {chat.serverLabel ?? chat.serverId}</span>
-                {chat.branch && <span className="truncate font-mono">{chat.branch}</span>}
-                {owned && (chat.state === 'failed' || chat.sandboxStatus === 'removed') && (
-                    <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="ml-auto hover:text-[#dc2626]">Remove from project</button>
+            {showActions
+                ? <SandboxActions project={project} chat={chat} onChanged={reload} header={where} />
+                : (
+                    <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
+                        {where}
+                        {owned && (chat.state === 'failed' || chat.sandboxStatus === 'removed') && (
+                            <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="ml-auto hover:text-[#dc2626]">Remove from project</button>
+                        )}
+                    </div>
                 )}
-            </div>
-            {owned && chat.state === 'started' && chat.online && reachable && chat.sandboxStatus === 'ready' && <SandboxActions project={project} chat={chat} onChanged={reload} />}
             {owned && chat.state === 'started' && chat.online && reachable && chat.sandboxStatus === 'parked' && <RestoreSandbox chat={chat} onChanged={reload} />}
             {note && <div role="status" data-testid="projects-remote-note" className="flex-none px-4 py-2 text-[12.5px]">{note}</div>}
             {forgetError && <div role="alert" className="px-4 text-[12px] text-[#dc2626]">{forgetError}</div>}
