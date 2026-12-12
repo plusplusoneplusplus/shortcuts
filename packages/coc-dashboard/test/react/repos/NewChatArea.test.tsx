@@ -678,25 +678,6 @@ describe('NewChatArea', () => {
         expect(getBrowserAnnotationChips(f.owner)).toHaveLength(1);
     });
 
-    it('restores and sends exact inline targets from an initial Sentinel draft', async () => {
-        mockSentinelEnabled.value = true;
-        const token = targetToken({ kind: 'workspace', serverIdentity: 'local-durable', workspaceId: 'ws-1' }, '#Local / shortcuts');
-        const text = 'Discuss ' + token;
-        mockDraftStore.getDraft.mockReturnValue({ text, mode: 'sentinel', updatedAt: Date.now() } as any);
-        publishDashboardTopology('ws-1', [{ id: 'ws-1', name: 'shortcuts' } as any], 'local-durable');
-        mockFetch.mockImplementation(async (url: string) => ({ ok: true, json: async () =>
-            url.endsWith('/health') ? { serverIdentity: 'local-durable' }
-            : url.endsWith('/config/runtime') ? { features: { sentinelTargetAutocompleteEnabled: true } }
-            : { workspaces: [{ id: 'ws-1', name: 'shortcuts' }] } }));
-        const onSubmit = vi.fn().mockResolvedValue('created-chat');
-        render(<InitialChatComposer workspaceId="ws-1" onSubmit={onSubmit} />);
-        await waitFor(() => expect((screen.getByTestId('new-chat-input') as HTMLInputElement).value).toContain('#Local / shortcuts'));
-        fireEvent.keyDown(screen.getByTestId('new-chat-input'), { key: 'Enter', ctrlKey: true });
-        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-        expect(onSubmit.mock.calls[0][0]).toMatchObject({ mode: 'sentinel', prompt: text });
-        expect(mockDraftStore.clearDraft).toHaveBeenCalled();
-    });
-
     it('reuses workspace preferences after provider availability arrives and on warm reopen', async () => {
         mockRepoPrefs.value = { lastChatProvider: 'codex' };
         mockAgentProvidersResponse.providers = [

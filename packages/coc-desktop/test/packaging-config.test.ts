@@ -60,7 +60,9 @@ describe('electron-builder packaging config', () => {
             expect(pkg.scripts).not.toHaveProperty(script);
         }
         expect(pkg.devDependencies).not.toHaveProperty('@electron/rebuild');
-        expect(pkg.scripts.start).toBe('electron .');
+        // The only step before launch renames the dev Electron.app for the macOS
+        // menu bar (scripts/brand-dev-electron.mjs); no native rebuild.
+        expect(pkg.scripts.start).toBe('node scripts/brand-dev-electron.mjs && electron .');
     });
 
     it('builds both Windows installers without fetching a SQLite binary', () => {

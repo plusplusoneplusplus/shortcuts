@@ -329,7 +329,7 @@ describe('suggest_follow_ups onToolEvent orchestration', () => {
 
 describe('Sentinel next-step gating', () => {
     it.each([
-        ['sentinel', true], ['ask', false], ['autopilot', false],
+        ['sentinel', false], ['ask', false], ['autopilot', false],
     ] as const)('%s uses optional guidance: %s', async (mode, optional) => {
         sdkMocks.resetAll();
         sdkMocks.mockIsAvailable.mockResolvedValue({ available: true });

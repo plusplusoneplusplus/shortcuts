@@ -72,7 +72,8 @@ export const DEFAULT_CHAT_MODES: readonly ChatMode[] = WORKFLOW_REGISTRY
     .map(entry => entry.mode);
 
 export function normalizeChatMode(mode: unknown): ChatMode | undefined {
-    if (mode === 'plan') return 'ask';
+    // Sentinel is retired: existing Sentinel chats show and continue as Ask chats.
+    if (mode === 'plan' || mode === 'sentinel') return 'ask';
     return WORKFLOW_REGISTRY.find(entry => entry.mode === mode)?.mode;
 }
 

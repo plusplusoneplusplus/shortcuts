@@ -738,22 +738,6 @@ describe('ChatDetail current-chat review send', () => {
         expect(mockState.sendFollowUp).not.toHaveBeenCalled();
     });
 
-    it('keeps Sentinel in its terminal mode without offering Autopilot', async () => {
-        setupStandardFetch(makeTask({ payload: { kind: 'chat', mode: 'sentinel' } }),
-            makeProcess({ metadata: { workspaceId: 'ws-member', mode: 'sentinel', sessionId: 'session' } }));
-        render(<Wrap><UnifiedPanelHostProvider host={{ workspaceId: 'ws-member', chatId: 'task-1' }}>
-            <ChatDetail taskId="task-1" workspaceId="ws-member" /><ReviewPanel />
-        </UnifiedPanelHostProvider></Wrap>);
-        const sendButton = screen.getByRole('button', { name: 'Send comments to current chat' });
-        await waitFor(() => expect(sendButton).not.toBeDisabled());
-        await act(async () => { fireEvent.click(sendButton); });
-        expect(screen.queryByRole('dialog')).toBeNull();
-        expect(mockState.sendFollowUp).toHaveBeenCalledExactlyOnceWith('Review comments prompt', 'enqueue', {
-            includeComposerContext: false, throwOnError: true, waitForCompletion: false,
-        });
-        expect((globalThis as any).__useSendMessage_opts.selectedMode).toBe('sentinel');
-    });
-
     it('does not elevate Ask chats with a pinned mode restriction', async () => {
         setupStandardFetch(makeTask({ payload: { kind: 'chat', mode: 'ask' } }),
             makeProcess({ metadata: { workspaceId: 'ws-member', mode: 'ask', sessionId: 'session' } }));
@@ -802,7 +786,7 @@ describe('ChatDetail shared paged hydration', () => {
         });
     }
     it.each([
-        { mode: 'ask' }, { mode: 'autopilot' }, { mode: 'sentinel' }, { mode: 'ralph' },
+        { mode: 'ask' }, { mode: 'autopilot' }, { mode: 'ralph' },
         { mode: 'ask', hideHeader: true, hidePlanBanners: true }, { mode: 'ask', isPopOut: true },
     ])('opens latest and auto-pages older for shared mode $mode', async props => {
         pagedFetch(props.mode);
@@ -956,8 +940,8 @@ describe('ChatDetail shared paged hydration', () => {
 
 describe('ChatDetail inline canvas defaults', () => {
     it.each([
-        { mode: 'sentinel', remote: false }, { mode: 'ask', remote: false },
-        { mode: 'sentinel', remote: true }, { mode: 'ask', remote: true },
+        { mode: 'autopilot', remote: false }, { mode: 'ask', remote: false },
+        { mode: 'autopilot', remote: true }, { mode: 'ask', remote: true },
     ])('uses hydrated $mode identity for embeds (remote=$remote)', async ({ mode, remote }) => {
         const baseUrl = 'https://canvas-owner.example.test';
         if (remote) registerCloneBaseUrls([{ workspaceId: 'ws-1', baseUrl }]);
@@ -976,326 +960,6 @@ describe('ChatDetail inline canvas defaults', () => {
         const reads = fetchMock.mock.calls.filter(([url]) => String(url).includes('/processes/'));
         expect(reads.length).toBeGreaterThan(0);
         expect(reads.every(([url]) => String(url).startsWith(remote ? baseUrl : '/api'))).toBe(true);
-    });
-});
-
-describe('ChatDetail Sentinel minimap', () => {
-    const turns = Array.from({ length: 12 }, (_, turnIndex) => ({
-        role: turnIndex % 2 ? 'assistant' : 'user', content: `minimap-turn-${turnIndex}`, turnIndex, timeline: [],
-    }));
-    const history = { oldestTurnIndex: 0, hasMore: false, totalTurns: 12, historyRevision: 0 };
-    let mediaListener: ReturnType<typeof vi.fn>;
-    beforeEach(() => {
-        mockState.realMinimap = true;
-        mediaListener = vi.fn();
-        vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({
-            matches: false, addEventListener: mediaListener, removeEventListener: vi.fn(),
-        }));
-        vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
-    });
-    afterEach(() => vi.unstubAllGlobals());
-
-    function minimapFetch(mode: string, paging: boolean, status = 'completed', id = 'proc-1') {
-        fetchMock.mockClear();
-        const process = makeProcess({ id, status, conversationTurns: turns, metadata: { mode, sessionId: 'session' } });
-        setupFetch({
-            '/config/runtime': { body: { features: { chatHistoryPagingEnabled: paging } } },
-            '/turns/pinned': { body: { turns: [] } },
-            '/queue/': { body: { task: makeTask({ status, payload: { kind: 'chat', mode: 'ask' } }) } },
-            '/processes/': { body: { process, ...(paging ? { history } : {}) } },
-        });
-        return process;
-    }
-    function expectNoMinimap() {
-        expect(document.querySelector('[class*="minimap-"]')).toBeNull();
-        expect(screen.queryByLabelText('Conversation minimap')).toBeNull();
-        expect(screen.getByTestId('activity-chat-conversation').classList.contains('overflow-y-auto')).toBe(true);
-    }
-
-    it.each([false, true])('omits all minimap DOM and effects for restored/running Sentinel with paging=%s', async paging => {
-        for (const status of ['completed', 'running']) {
-            mockState.getDraft.mockReturnValue({ text: '', mode: 'ask' });
-            minimapFetch('sentinel', paging, status);
-            const view = render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
-            await screen.findByText('minimap-turn-11');
-            expectNoMinimap();
-            expect(mediaListener).not.toHaveBeenCalled();
-            expect(!!screen.queryByTestId('history-sentinel')).toBe(paging);
-            fireEvent.keyDown(document, { key: 'm', code: 'KeyM', altKey: true });
-            expectNoMinimap();
-            view.unmount();
-        }
-    });
-
-    it.each([
-        { isPopOut: true }, { standalone: true }, { hideHeader: true, hidePlanBanners: true }, { variant: 'floating' as const },
-    ])('omits Sentinel minimap on shared surface %j', async surface => {
-        minimapFetch('sentinel', true, 'running');
-        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" {...surface} /></Wrap>);
-        await screen.findByText('minimap-turn-11');
-        expectNoMinimap();
-        expect(mediaListener).not.toHaveBeenCalled();
-    });
-
-    it.each([false, true])('follows actual child mode while Sentinel origin remains pinned, paging=%s', async paging => {
-        startSentinelTodoExcursion({
-            owner: { ownerWorkspaceId: 'ws-1', ownerRoutingRef: null, processId: 'parent-sentinel' },
-            scopeWorkspaceId: 'ws-1', chatId: 'parent-sentinel', title: 'Sentinel parent',
-            href: '#repos/ws-1/chats/parent-sentinel', linkKey: 'todo-1|ref:task-1',
-        });
-        const process = minimapFetch('autopilot', paging, 'running');
-        function Hosted({ process }: { process: any }) {
-            return <Wrap><UnifiedPanelHostProvider host={{ workspaceId: 'ws-1', chatId: 'task-1' }}>
-                <ProcessStateChatDetail taskId="task-1" workspaceId="ws-1" processes={[process]} />
-            </UnifiedPanelHostProvider></Wrap>;
-        }
-        const view = render(<Hosted process={process} />);
-        await screen.findByTestId('minimap-panel');
-        fireEvent.click(screen.getByTestId('minimap-collapse-btn'));
-        expect(screen.getByTestId('minimap-collapsed')).toBeTruthy();
-        view.rerender(<Hosted process={{ ...process, metadata: { ...process.metadata, mode: 'sentinel' } }} />);
-        await waitFor(expectNoMinimap);
-        view.rerender(<Hosted process={process} />);
-        await screen.findByTestId('minimap-panel');
-        expect(screen.getByTestId('sentinel-todo-origin-bar')).toBeTruthy();
-    });
-
-    it.each([
-        { workspaceId: 'group-local', sourceSelectionId: 'group-local', routingRef: 'ws-child' },
-        { workspaceId: 'group-remote', sourceSelectionId: 'remote:server:group-remote', routingRef: 'remote:server:ws-child', baseUrl: 'https://owner.example.test' },
-        { workspaceId: undefined, sourceSelectionId: undefined, routingRef: 'ws-child' },
-    ])('publishes the concrete browser owner for groups and popouts: $routingRef', async scope => {
-        setupStandardFetch(makeTask(), makeProcess({ metadata: { mode: 'ask', workspaceId: 'ws-child', sessionId: 'session' } }));
-        const owner = scope.workspaceId ? {
-            workspaceId: scope.workspaceId, selectionId: scope.sourceSelectionId!, baseUrl: scope.baseUrl,
-        } : null;
-        const chat = <ChatDetail taskId="task-1" workspaceId={scope.workspaceId} isPopOut={!scope.workspaceId}
-            sourceSelectionId={scope.sourceSelectionId} sourceBaseUrl={scope.baseUrl} />;
-        const view = render(<Wrap><WorkspaceOwnerContext.Provider value={owner}>
-            {scope.workspaceId
-                ? <UnifiedPanelHostProvider host={{ workspaceId: 'group-panel', chatId: 'task-1' }}>{chat}</UnifiedPanelHostProvider>
-                : chat}
-        </WorkspaceOwnerContext.Provider></Wrap>);
-        await waitFor(() => expect(getBrowserControlScope()).toEqual({
-            routingRef: scope.routingRef, ...(scope.workspaceId ? { panelScope: 'group-panel' } : {}),
-        }));
-        view.unmount();
-        expect(getBrowserControlScope()).toBeUndefined();
-    });
-
-    it('does not let an unrelated embedded chat publish browser ownership', async () => {
-        setupStandardFetch(makeTask(), makeProcess({ metadata: { mode: 'ask', workspaceId: 'ws-child', sessionId: 'session' } }));
-        render(<Wrap><ChatDetail taskId="task-1" workspaceId="group-local" /></Wrap>);
-        await screen.findByTestId('activity-chat-send-btn');
-        expect(getBrowserControlScope()).toBeUndefined();
-    });
-
-    it.each([false, true])('resolves actual owner mode despite colliding local processes, paging=%s', async paging => {
-        for (const owner of [
-            { workspaceId: 'group-local', selectionId: 'group-local' },
-            { workspaceId: 'group-remote', selectionId: 'remote:server:group-remote', baseUrl: 'https://owner.example.test' },
-        ]) {
-            for (const mode of ['sentinel', 'ask']) {
-                minimapFetch(mode, paging, 'running');
-                const view = render(<Wrap><WorkspaceOwnerContext.Provider value={owner}>
-                    <ProcessStateChatDetail taskId="task-1" workspaceId={owner.workspaceId} isPopOut
-                        sourceSelectionId={owner.selectionId} sourceBaseUrl={owner.baseUrl}
-                        processes={[makeProcess({ metadata: { mode: mode === 'sentinel' ? 'ask' : 'sentinel' } })]} />
-                </WorkspaceOwnerContext.Provider></Wrap>);
-                await screen.findByText('minimap-turn-11');
-                if (mode === 'sentinel') expectNoMinimap();
-                else await screen.findByTestId('minimap-panel');
-                const reads = fetchMock.mock.calls.filter(([url]) => String(url).includes('/processes/'));
-                expect(reads.length).toBeGreaterThan(0);
-                expect(reads.every(([url]) => String(url).startsWith(owner.baseUrl ?? '/api/'))).toBe(true);
-                view.unmount();
-            }
-        }
-    });
-
-    it.each([
-        { paging: false, scoped: true }, { paging: true, scoped: true },
-        { paging: false, scoped: false }, { paging: true, scoped: false },
-    ])('tracks owner mode changes without sibling notifications, paging=$paging scoped=$scoped', async ({ paging, scoped }) => {
-        const owner = { workspaceId: 'group-remote', selectionId: 'remote:server:group-remote', baseUrl: 'https://owner.example.test' };
-        const process = minimapFetch('ask', paging, 'running');
-        render(<Wrap><WorkspaceOwnerContext.Provider value={scoped ? owner : null}>
-            <ChatDetail taskId="task-1" workspaceId={owner.workspaceId} sourceSelectionId={owner.selectionId} sourceBaseUrl={owner.baseUrl} />
-        </WorkspaceOwnerContext.Provider></Wrap>);
-        await screen.findByTestId('minimap-panel');
-        const notify = (baseUrl: string) => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl, message: { type: 'process-updated', process: { id: process.id, workspaceId: owner.workspaceId } } },
-        }));
-        process.metadata.mode = 'sentinel';
-        const previousReads = fetchMock.mock.calls.length;
-        await act(async () => { notify('https://sibling.example.test'); });
-        expect(fetchMock.mock.calls).toHaveLength(previousReads);
-        expect(screen.getByTestId('minimap-panel')).toBeTruthy();
-        await act(async () => { notify(owner.baseUrl); });
-        await waitFor(expectNoMinimap);
-        process.metadata.mode = 'ask';
-        await act(async () => { notify(owner.baseUrl); });
-        await screen.findByTestId('minimap-panel');
-    });
-
-    it('prefers the displayed persisted mode over a Sentinel queue payload and draft', async () => {
-        mockState.getDraft.mockReturnValue({ text: '', mode: 'sentinel' });
-        setupStandardFetch(makeTask({ payload: { kind: 'chat', mode: 'sentinel' } }),
-            makeProcess({ metadata: { mode: 'ask', sessionId: 'session' }, conversationTurns: turns }));
-        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
-        await screen.findByTestId('minimap-panel');
-    });
-
-    it.each(['sentinel', 'ask'])('uses remote %s mode without an owner provider', async mode => {
-        registerCloneBaseUrls([{ workspaceId: 'ws-remote', baseUrl: 'https://owner.example.test' }]);
-        minimapFetch(mode, true);
-        render(<Wrap><ProcessStateChatDetail taskId="task-1" workspaceId="ws-remote"
-            processes={[makeProcess({ metadata: { mode: mode === 'sentinel' ? 'ask' : 'sentinel' } })]} /></Wrap>);
-        await screen.findByText('minimap-turn-11');
-        if (mode === 'sentinel') expectNoMinimap();
-        else await screen.findByTestId('minimap-panel');
-    });
-});
-
-describe('ChatDetail Sentinel composer PR banner', () => {
-    beforeEach(() => {
-        mockState.prItems = [{ key: 'gh_owner_repo:916', repoId: 'ws-1', number: 916, state: 'ready', originId: 'gh_owner_repo', prId: '916',
-            pr: { number: 916, title: 'Attached PR', status: 'open', sourceBranch: 'pr/fix', targetBranch: 'main', url: 'https://github.com/owner/repo/pull/916' } }];
-    });
-
-    it.each([['completed', false], ['running', false], ['completed', true], ['running', true]] as const)(
-        'suppresses the shared banner for a restored %s Sentinel chat (standalone=%s)', async (status, standalone) => {
-        mockState.getDraft.mockReturnValue({ text: '', mode: 'ask' });
-        setupStandardFetch(makeTask({ status, payload: { kind: 'chat', mode: 'ask' } }),
-            makeProcess({ status, metadata: { mode: 'sentinel', sessionId: 'sess-default' } }));
-        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" standalone={standalone} /></Wrap>);
-        await waitFor(() => expect(screen.getByTestId('activity-chat-send-btn')).toBeTruthy());
-        expect(screen.queryByTestId('composer-pr-chips')).toBeNull();
-    });
-
-    it('uses the actual child mode through live transitions while Sentinel origin stays pinned', async () => {
-        startSentinelTodoExcursion({
-            owner: { ownerWorkspaceId: 'ws-1', ownerRoutingRef: null, processId: 'parent-sentinel' },
-            scopeWorkspaceId: 'ws-1', chatId: 'parent-sentinel', title: 'Sentinel parent',
-            href: '#repos/ws-1/chats/parent-sentinel', linkKey: 'todo-1|ref:task-1',
-        });
-        const process = makeProcess({ metadata: { mode: 'autopilot', sessionId: 'sess-default' } });
-        setupStandardFetch(makeTask(), process);
-        const props = { taskId: 'task-1', workspaceId: 'ws-1' };
-        function Hosted({ process }: { process: any }) {
-            return <Wrap><UnifiedPanelHostProvider host={{ workspaceId: 'ws-1', chatId: 'task-1' }}>
-                <ProcessStateChatDetail {...props} processes={[process]} />
-            </UnifiedPanelHostProvider></Wrap>;
-        }
-        const view = render(<Hosted process={process} />);
-        await screen.findByTestId('composer-pr-chips');
-        const sentinel = { ...process, metadata: { ...process.metadata, mode: 'sentinel' } };
-        view.rerender(<Hosted process={sentinel} />);
-        await waitFor(() => expect(screen.queryByTestId('composer-pr-chips')).toBeNull());
-        view.rerender(<Hosted process={process} />);
-        await screen.findByTestId('composer-pr-chips');
-        expect(screen.getByTestId('sentinel-todo-origin-bar')).toBeTruthy();
-    });
-
-    it('uses remote conversation mode despite a colliding local Sentinel process', async () => {
-        registerCloneBaseUrls([{ workspaceId: 'ws-remote', baseUrl: 'https://clone.example.test' }]);
-        setupStandardFetch(makeTask(), makeProcess({ metadata: { mode: 'ask', sessionId: 'sess-default' } }));
-        const owner = { workspaceId: 'ws-remote', selectionId: 'remote:server-a:ws-remote', baseUrl: 'https://clone.example.test' };
-        render(<Wrap><WorkspaceOwnerContext.Provider value={owner}>
-            <ProcessStateChatDetail taskId="task-1" workspaceId="ws-remote"
-                processes={[makeProcess({ metadata: { mode: 'sentinel' } })]} />
-        </WorkspaceOwnerContext.Provider></Wrap>);
-        await screen.findByTestId('composer-pr-chips');
-    });
-});
-
-describe('ChatDetail Sentinel implementation banners', () => {
-    const cases = [
-        { name: 'direct goal launch', metadata: { goalFilePath: '/repo/goal.md' }, ralph: true },
-        { name: 'grilling launch', metadata: { goalFilePath: '/repo/goal.md', ralphGoal: { path: '/repo/goal.md' }, ralph: { phase: 'grilling' } }, ralph: true },
-        { name: 'plan file implementation', metadata: { planFilePath: '/repo/work.plan.md' }, ralph: false },
-        { name: 'plan canvas implementation', metadata: { planFilePath: 'Implementation plan', planCanvasId: 'canvas-plan' }, ralph: false },
-    ];
-
-    function expectBanners(testCase: typeof cases[number], visible: boolean) {
-        expect(!!screen.queryByTestId('ralph-start-banner')).toBe(visible && testCase.ralph);
-        expect(!!screen.queryByTestId('implementation-banner')).toBe(visible && !testCase.ralph);
-    }
-
-    it.each(cases)('hides $name on reload when persisted mode overrides an Ask payload and draft', async testCase => {
-        mockState.getDraft.mockReturnValue({ text: '', mode: 'ask' });
-        const process = makeProcess({
-            id: 'queue_task-1',
-            payload: { kind: 'chat', mode: 'ask' },
-            metadata: { ...testCase.metadata, mode: 'sentinel', sessionId: 'sess-default' },
-        });
-        setupStandardFetch(undefined, process);
-        const view = render(<Wrap><ChatDetail taskId="queue_task-1" workspaceId="ws-sentinel" /></Wrap>);
-        await waitFor(() => expect(screen.getByTestId('activity-chat-send-btn')).toBeTruthy());
-        expectBanners(testCase, false);
-        view.unmount();
-
-        render(<Wrap><ChatDetail taskId="queue_task-1" workspaceId="ws-sentinel" /></Wrap>);
-        await waitFor(() => expect(screen.getByTestId('activity-chat-send-btn')).toBeTruthy());
-        expectBanners(testCase, false);
-        expect(process.metadata).toMatchObject(testCase.metadata);
-    });
-
-    it.each(cases)('updates $name across live mode transitions without losing metadata', async testCase => {
-        const task = makeTask({
-            payload: { kind: 'chat', mode: 'ask' },
-            metadata: testCase.metadata,
-        });
-        const process = makeProcess({ metadata: { mode: 'ask', sessionId: 'sess-default' } });
-        setupStandardFetch(task, process);
-        const view = render(<Wrap><ProcessStateChatDetail taskId="task-1" workspaceId="ws-a" processes={[process]} /></Wrap>);
-        await waitFor(() => expectBanners(testCase, true));
-
-        const sentinel = { ...process, metadata: { ...process.metadata, mode: 'sentinel' } };
-        view.rerender(<Wrap><ProcessStateChatDetail taskId="task-1" workspaceId="ws-a" processes={[
-            sentinel,
-            makeProcess({ id: 'other-workspace-process', metadata: { mode: 'ask' } }),
-        ]} /></Wrap>);
-        await waitFor(() => expectBanners(testCase, false));
-
-        view.rerender(<Wrap><ProcessStateChatDetail taskId="task-1" workspaceId="ws-a" processes={[
-            process,
-            makeProcess({ id: 'other-workspace-process', metadata: { mode: 'sentinel' } }),
-        ]} /></Wrap>);
-        await waitFor(() => expectBanners(testCase, true));
-        if (testCase.ralph) {
-            expect(screen.getByTestId('ralph-start-banner').getAttribute('data-goal-path')).toBe('/repo/goal.md');
-        } else {
-            expect(screen.getByTestId('implementation-banner').getAttribute('data-plan-path')).toBe(testCase.metadata.planFilePath);
-        }
-    });
-
-    it.each(['ask', 'autopilot', 'ralph'])('preserves Ralph launch in %s mode', async mode => {
-        const metadata = { mode, goalFilePath: '/repo/goal.md' };
-        setupStandardFetch(makeTask({ payload: { kind: 'chat', mode }, metadata }), makeProcess({ metadata }));
-        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-b" /></Wrap>);
-        await waitFor(() => expect(screen.getByTestId('ralph-start-banner')).toBeTruthy());
-    });
-
-    it.each([
-        { name: 'unmanaged grilling keeps the legacy Start banner', extra: {}, visible: true },
-        { name: 'managed grilling hides Start until readiness is validated', extra: { ralphGoal: null }, visible: false },
-        { name: 'managed grilling shows Start once readiness is validated', extra: { ralphGoal: { path: '/repo/goal.md', revision: 'r1' } }, visible: true },
-    ])('$name', async ({ extra, visible }) => {
-        const metadata = { mode: 'ask', goalFilePath: '/repo/goal.md', ralph: { phase: 'grilling' }, ...extra };
-        setupStandardFetch(makeTask({ payload: { kind: 'chat', mode: 'ask' }, metadata }), makeProcess({ metadata }));
-        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-b" /></Wrap>);
-        await waitFor(() => expect(screen.getByTestId('activity-chat-send-btn')).toBeTruthy());
-        await waitFor(() => expect(!!screen.queryByTestId('ralph-start-banner')).toBe(visible));
-    });
-
-    it('still suppresses both banners in embedded Ask conversations', async () => {
-        const metadata = { mode: 'ask', goalFilePath: '/repo/goal.md', planFilePath: '/repo/work.plan.md' };
-        setupStandardFetch(makeTask({ payload: { kind: 'chat', mode: 'ask' }, metadata }), makeProcess({ metadata }));
-        render(<Wrap><ChatDetail taskId="task-1" hidePlanBanners /></Wrap>);
-        await waitFor(() => expect(screen.getByTestId('activity-chat-send-btn')).toBeTruthy());
-        expect(screen.queryByTestId('ralph-start-banner')).toBeNull();
-        expect(screen.queryByTestId('implementation-banner')).toBeNull();
     });
 });
 
@@ -3651,11 +3315,8 @@ describe('ChatDetail', () => {
             render(<Wrap><ChatDetail taskId="queue_pending-scope" workspaceId={selection} /></Wrap>);
             await waitFor(() => expect(screen.getByTestId('remove-pending-pm-owner')).toBeTruthy());
             expect((globalThis as any).__useSendMessage_opts.owningWorkspaceId).toBe(owner);
-            expect((globalThis as any).__useSendMessage_opts.sentinelTodoOwner).toEqual({
-                ownerWorkspaceId: owner,
-                ownerRoutingRef: baseUrl ? selection : null,
-                processId: 'queue_pending-scope',
-            });
+            // Sentinel is retired: a stored Sentinel chat has no To-do owner.
+            expect((globalThis as any).__useSendMessage_opts.sentinelTodoOwner).toBeNull();
             fireEvent.click(screen.getByTestId('remove-pending-pm-owner'));
             await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true));
             const [url] = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')!;
@@ -4549,45 +4210,3 @@ describe('ChatDetail context-popover manual compaction', () => {
 });
 
 
-describe('ChatDetail Sentinel response navigation', () => {
-    it.each([
-        { mode: 'sentinel', payloadMode: 'sentinel', remote: false, archived: false },
-        { mode: 'sentinel', payloadMode: 'ask', remote: true, archived: false },
-        { mode: 'ask', payloadMode: 'sentinel', remote: false, archived: false },
-        { mode: 'sentinel', payloadMode: 'sentinel', remote: false, archived: true },
-    ])('uses the loaded conversation owner and mode (%j)', async ({ mode, payloadMode, remote, archived }) => {
-        const owner = { workspaceId: 'ws-1', selectionId: remote ? 'remote:source:ws-1' : 'ws-1',
-            baseUrl: remote ? 'https://source.example' : undefined };
-        const scope = remote ? 'remote:source:group-services' : 'ws-1';
-        const hash = remote ? '#repos/remote%3Asource%3Agroup-services/chats/member/ws-1/proc-1' : '#repos/ws-1/chats/proc-1';
-        history.replaceState(null, '', hash);
-        mockState.responseLinkHref = '#repos/ws-1/chats/chat-a';
-        registerCloneBaseUrls([{ workspaceId: 'ws-1', serverId: 'source', baseUrl: 'https://source.example' }]);
-        setActiveCloneForRouting('remote:source:ws-1');
-        setupFetch({
-            '/processes/chat-a': { body: { process: { id: 'chat-a', type: 'chat', metadata: { workspaceId: 'ws-1' } } } },
-            '/queue/': { body: { task: makeTask({ archived, payload: { kind: 'chat', mode: payloadMode, workspaceId: 'ws-1' } }) } },
-            '/processes/': { body: { process: makeProcess({ archived, metadata: { mode, workspaceId: 'ws-1', sessionId: 'session' } }) } },
-            '/models': { body: [] },
-        });
-        render(<Wrap><WorkspaceOwnerContext.Provider value={owner}>
-            <UnifiedPanelHostProvider host={{ workspaceId: scope, chatId: 'task-1' }}>
-                <ChatDetail taskId="task-1" workspaceId="ws-1" sourceSelectionId={owner.selectionId} />
-            </UnifiedPanelHostProvider>
-        </WorkspaceOwnerContext.Provider></Wrap>);
-        const link = await screen.findByRole('link', { name: 'Open response chat' });
-        if (mode !== 'sentinel' || archived) {
-            link.addEventListener('click', event => { expect(event.defaultPrevented).toBe(false); event.preventDefault(); });
-            fireEvent.click(link);
-            expect(getSentinelTodoExcursion()).toBeNull();
-            return;
-        }
-        fireEvent.click(link);
-        await waitFor(() => expect(getSentinelTodoExcursion()).not.toBeNull());
-        expect(getSentinelTodoExcursion()?.origin).toMatchObject({
-            chatId: 'task-1', scopeWorkspaceId: scope, href: hash,
-            owner: { ownerWorkspaceId: 'ws-1', ownerRoutingRef: remote ? owner.selectionId : null, processId: 'proc-1' },
-        });
-        expect(mockState.sendFollowUp).not.toHaveBeenCalled();
-    });
-});

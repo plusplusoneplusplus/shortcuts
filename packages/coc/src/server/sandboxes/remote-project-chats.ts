@@ -29,6 +29,7 @@ import type {
     ApplySandboxRequest,
     SandboxApplyResult,
     RemoteProjectChat,
+    SandboxChat,
     SandboxInfo,
     SandboxRepoRequest,
     StartRemoteProjectChatRequest,
@@ -207,7 +208,13 @@ export class RemoteProjectChats {
                     online: live !== undefined,
                     ...(live && host?.baseUrl ? { baseUrl: host.baseUrl } : {}),
                     ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch, ...pullRequestsOf(sandbox), ...setupFailuresOf(sandbox) } : live ? { sandboxStatus: 'removed' as const } : {}),
-                    ...(chat ? { chatStatus: chat.status, ...(chat.title ? { title: chat.title } : {}) } : {}),
+                    ...(chat ? {
+                        chatStatus: chat.status,
+                        ...(chat.title ? { title: chat.title } : {}),
+                        ...(chat.activityAt ? { activityAt: chat.activityAt } : {}),
+                        ...(chat.pendingAskUserCount ? { pendingAskUserCount: chat.pendingAskUserCount } : {}),
+                    } : {}),
+                    ...otherChatsOf(sandbox, link.processId),
                 });
             }
         }
@@ -375,6 +382,12 @@ function setupFailuresOf(sandbox: SandboxInfo): { setupFailures?: Array<{ name: 
         ? [{ name: repo.name, ...(repo.setup.output ? { output: repo.setup.output.slice(-1000) } : {}) }]
         : []);
     return failed.length > 0 ? { setupFailures: failed } : {};
+}
+
+/** Chats in the sandbox besides the linked one (threads it started, follow-ups), oldest first. */
+function otherChatsOf(sandbox: SandboxInfo | undefined, processId: string | undefined): { sandboxChats?: SandboxChat[] } {
+    const others = (sandbox?.chats ?? []).filter(c => c.processId !== processId);
+    return others.length > 0 ? { sandboxChats: others } : {};
 }
 
 function pullRequestsOf(sandbox: SandboxInfo): { pullRequests?: Array<{ name: string; url: string }> } {

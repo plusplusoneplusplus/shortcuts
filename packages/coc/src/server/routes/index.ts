@@ -522,9 +522,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         fetchPr: createPrStatusFetcher({ dataDir }),
         resolveWorkspaceRoot: async workspaceId => (await store.getWorkspaces()).find(workspace => workspace.id === workspaceId)?.rootPath,
-        getDependenciesEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.sentinelTodoDependencies === true,
-        getCategoriesEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.sentinelTodoCategories === true,
-        getExternalReferencesEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.sentinelTodoExternalReferences === true,
+        getDependenciesEnabled: () => false,
+        getCategoriesEnabled: () => false,
+        getExternalReferencesEnabled: () => false,
         decisions: decisionService,
         onCategoriesChange: ({ workspaceId, revision, affectedLedgers }) => {
             getWsServer().broadcastProcessEvent({
@@ -626,9 +626,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerSentinelTodoRoutes({ routes, service: sentinelTodos });
     registerSentinelPrOutcomeRoutes(routes, opts.sentinelPrOutcomes,
-        () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.sentinelPrOutcomeWake === true);
+        () => false);
     opts.setSentinelTodos?.(() => sentinelTodos);
-    const getCodaEnabled = () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.sentinelTodoScrubber === true;
+    const getCodaEnabled = () => false;
     const scrubber = new CodaStore(todoDb);
     const codaEngine = new CodaEngine({ todos: todoStore, scrubber, triggers: opts.sentinelOvertures });
     let codaScheduler: ScrubberScheduler | undefined;
@@ -666,10 +666,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             }
             await sentinelTodos.assertOwner(owner);
         } });
-    const getJobsEnabled = () => {
-        const config = opts.runtimeConfigService?.config ?? opts.resolvedConfig;
-        return config?.sentinel?.enabled === true && config?.features?.sentinelTodoJobs === true;
-    };
+    // Sentinel is retired: Refrains never run.
+    const getJobsEnabled = () => false;
     const scheduledJobs = new SentinelRefrainStore(todoDb);
     const refrainService = new SentinelRefrainService({
         jobs: scheduledJobs, todos: sentinelTodos, dataDir, store, getEnabled: getJobsEnabled,
@@ -826,7 +824,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Tracked Sentinel posts reserve per-request delegated jobs like create mode.
     opts.setSendMessage?.(createSendMessageCapability(store, bridge, {
         jobs: delegatedJobs, ready: delegatedResultsRestored,
-        enabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.sentinelFollowUpResults === true,
+        enabled: () => false,
     }));
 
     // excalidrawEnabled uses a live getter via runtimeConfigService so admin
@@ -943,7 +941,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const remoteReturn = new RemoteDelegationReturn({
         requests: remoteDelegationRequests, jobs: delegatedJobs, store, remotes: remoteServerRuntime,
         onRegistered: job => sentinelTodos.linkRemoteFollowUp(job),
-        enabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.sentinelRemoteResults === true,
+        enabled: () => false,
         onResult: async job => {
             sentinelTodoHooks.recordResult(job);
             await delegatedJobReviews.schedule(job);
@@ -992,7 +990,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         validateProvider: validateSendToConversationProvider,
         getEffortTiersForProvider,
         workspaceDirectory,
-        getRemoteResultsEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.sentinelRemoteResults === true,
+        getRemoteResultsEnabled: () => false,
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
     };
@@ -1320,7 +1318,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     };
     const enqueueMessagingChat = (workspaceId: string, message: string, taskId?: string) =>
         bridge.enqueue(messagingChatInput(workspaceId, message, taskId));
-    // Teams threads start new chats as the sentinel dispatcher unless a mode prefix says otherwise.
+    // Teams threads start new chats in Ask unless a mode prefix says otherwise.
     const enqueueTeamsChat = async (workspaceId: string, message: string, taskId?: string, mode?: MessagingChatMode, botControl?: CreateTaskInput['botControl'], images?: PreparedIncomingImages) => {
         const input = messagingChatInput(workspaceId, message, taskId, true, await resolveMessagingChatMode(undefined, mode));
         return enqueueWithResolvedDefaults({
@@ -1492,7 +1490,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         dataDir, store: mirrorStore, queue: queueFacade,
         db: store.getDatabase(),
         onSourceSettled: () => jobNotices.reconcile(undefined, true),
-        enabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.sentinelDesktopMirror === true,
+        enabled: () => false,
         adapters: [createTeamsMirrorAdapter(teamsMessagingManager),
             createWhatsAppMirrorAdapter(whatsappMessagingManager, whatsappBindings, ensureWhatsAppBindingsReady)],
     });

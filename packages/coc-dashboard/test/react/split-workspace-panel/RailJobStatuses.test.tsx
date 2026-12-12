@@ -59,7 +59,7 @@ describe('scoped rail job previews', () => {
         tick(200);
         const dialog = within(screen.getByRole('dialog'));
         expect(dialog.getAllByTestId('rail-job-mode').map(pill => pill.textContent?.trim()))
-            .toEqual(['Ask', 'Autopilot', 'Ralph', 'Sentinel']);
+            .toEqual(['Ask', 'Autopilot', 'Ralph', 'Ask']);
         for (const pill of dialog.getAllByTestId('rail-job-mode')) {
             expect(pill).toHaveClass('shrink-0', 'whitespace-nowrap', '!rounded-full');
             expect(pill.parentElement).toHaveClass('flex-wrap');

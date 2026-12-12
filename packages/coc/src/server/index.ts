@@ -579,10 +579,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         () => getBrowserRuntime?.(),
         () => browserState,
         () => toolInventoryStore,
-        () => runtimeConfigService.config.features.sentinelPrOutcomeWake
-            ? triggerInfra?.sentinelPrOutcomes.registerSubmission ?? (async () => ({
-                registered: false, warning: 'Native PR outcome monitoring is unavailable because triggers are disabled.',
-            })) : undefined,
+        // Sentinel is retired: PR outcome monitoring never registers.
+        () => undefined,
         () => getSentinelRefrainsCapability?.(),
         () => getSentinelRefrainCommandsCapability?.(),
         () => canvasExtensionRuntime,
@@ -700,8 +698,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     triggerInfra = await createTriggerInfrastructure({
         dataDir,
         scheduler: backgroundScheduler,
-        getPrOutcomeEnabled: () => runtimeConfigService.config.features.sentinelPrOutcomeWake === true,
-        getDateTimeEnabled: () => runtimeConfigService.config.features.sentinelTodoDateTimeTriggers === true,
+        getPrOutcomeEnabled: () => false,
+        getDateTimeEnabled: () => false,
         queueFacade,
         deliveryBridge: bridge,
         recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
@@ -827,20 +825,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // guarded on notes-dir absence, so re-toggling never re-seeds deleted notes.
     let prevMyWorkEnabled = runtimeConfigService.config.myWork?.enabled ?? false;
     let prevMyLifeEnabled = runtimeConfigService.config.myLife?.enabled ?? false;
-    let prevPrOutcomeEnabled = runtimeConfigService.config.features.sentinelPrOutcomeWake;
-    let prevDateTimeEnabled = runtimeConfigService.config.features.sentinelTodoDateTimeTriggers;
     runtimeConfigService.onChange((snapshot) => {
-        const nextPrOutcomeEnabled = snapshot.config.features.sentinelPrOutcomeWake;
-        const nextDateTimeEnabled = snapshot.config.features.sentinelTodoDateTimeTriggers;
-        if (nextDateTimeEnabled !== prevDateTimeEnabled) triggerInfra?.triggerManager.refreshDateTime();
-        prevDateTimeEnabled = nextDateTimeEnabled;
-        if (nextPrOutcomeEnabled !== prevPrOutcomeEnabled) {
-            if (nextPrOutcomeEnabled) void triggerInfra?.sentinelPrOutcomes.restore()
-                .then(() => triggerInfra?.triggerManager.armAll())
-                .catch(error => process.stderr.write(`[sentinel-pr-outcome] Native recovery failed: ${String(error)}\n`));
-            else triggerInfra?.triggerManager.armAll();
-        }
-        prevPrOutcomeEnabled = nextPrOutcomeEnabled;
         const nextMyWorkEnabled = snapshot.config.myWork?.enabled ?? false;
         if (nextMyWorkEnabled && !prevMyWorkEnabled) {
             try {

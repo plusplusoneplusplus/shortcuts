@@ -22,6 +22,7 @@ import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { isMacDesktopShell } from '../../hooks/ui/useDesktopShell';
 import { cn } from '../../ui';
 import { ProjectSidebar } from './ProjectSidebar';
+import { TitleBarNav, readSidebarCollapsed, writeSidebarCollapsed } from './TitleBarNav';
 import { AccountMenu } from './AccountMenu';
 import { NewProjectDialog } from './ProjectDialogs';
 import { DeleteProjectDialog, ProjectSettingsDialog, type ProjectMenuAction } from './ProjectMenu';
@@ -81,6 +82,11 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // Like the Claude app, there is no blank title strip: the real headers
     // start at the top of the window and the top row doubles as the drag area.
     const macTitleBar = useMemo(() => isMacDesktopShell(), []);
+    // Desktop: the title bar's sidebar button hides the left column; remembered per browser.
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readSidebarCollapsed());
+    const toggleSidebar = useCallback(() => {
+        setSidebarCollapsed(prev => { writeSidebarCollapsed(!prev); return !prev; });
+    }, []);
 
     // On phones the sidebar is a drawer; any navigation closes it.
     useEffect(() => { setDrawerOpen(false); }, [route]);
@@ -174,7 +180,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         );
     } else {
         main = <ProjectView scope={scope} chats={chats} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
-            remoteChatId={route.kind === 'remote-chat' ? route.linkId : null} />;
+            remoteChatId={route.kind === 'remote-chat' ? route.linkId : null}
+            remoteChatProcessId={route.kind === 'remote-chat' ? route.processId ?? null : null} />;
     }
 
     const sidebar = (
@@ -194,8 +201,10 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             footer={<AccountMenu onOpenSettings={onAdminOpen} onClassicLook={classicLook} />}
             className={isMobile ? 'w-[min(320px,85vw)] shadow-xl' : undefined}
             macTitleBar={macTitleBar}
+            titleBarNav={isMobile ? undefined : <TitleBarNav collapsed={false} onToggleSidebar={toggleSidebar} />}
         />
     );
+    const sidebarHidden = !isMobile && sidebarCollapsed;
     const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : project?.name ?? 'CoC';
 
     return (
@@ -211,7 +220,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 <div className="drag-region absolute inset-x-0 top-0 -z-10 h-10"
                     data-testid="projects-mac-titlebar" aria-hidden="true" />
             )}
-            {!isMobile && sidebar}
+            {!isMobile && !sidebarCollapsed && sidebar}
             {isMobile && drawerOpen && (
                 <div className="fixed inset-0 z-[1000] flex" data-testid="projects-sidebar-drawer">
                     {sidebar}
@@ -236,6 +245,14 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                                 + New
                             </a>
                         )}
+                    </div>
+                )}
+                {sidebarHidden && (
+                    // Sidebar hidden: its title bar controls move to a slim top row
+                    // here (clear of the traffic lights on macOS; the window drag area).
+                    <div className={cn('drag-region flex h-10 flex-none items-center border-b border-[#e0e0e0] pr-2 dark:border-[#2b2b2b]', macTitleBar ? 'pl-[84px]' : 'pl-2')}
+                        data-testid="projects-collapsed-bar">
+                        <TitleBarNav collapsed onToggleSidebar={toggleSidebar} />
                     </div>
                 )}
                 {switchError && <div role="alert" className="border-b border-[#fecaca] bg-[#fef2f2] px-4 py-2 text-[12px] text-[#b91c1c]">{switchError}</div>}
