@@ -86,7 +86,7 @@ test("a draft pull request runs the fast tier: Linux only, no full-tier jobs", (
 });
 
 test("a pull request runs the Rust suites only when it changes the Rust sources", () => {
-    for (const file of ["packages/coc-native/rust/sdks/teams-sdk", "packages/coc-native/rust/Cargo.lock", "scripts/ci/native-rust-checks.sh", ".github/workflows/ci.yml"]) {
+    for (const file of ["packages/coc-native/rust/sdks/messaging-sdk", "packages/coc-native/rust/Cargo.lock", "scripts/ci/native-rust-checks.sh", ".github/workflows/ci.yml"]) {
         const out = decide("pull_request", ["packages/coc/src/a.ts", file]);
         assert.equal(out.rust_changed, "true", file);
         assert.ok(!JSON.parse(out.skippable).includes("native-rust-checks"), file);

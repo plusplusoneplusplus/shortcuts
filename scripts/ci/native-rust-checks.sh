@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The coc-native Rust gate CI runs before building the addon: formatting,
 # clippy, the crate suites, and builds of the standalone crates outside the
-# workspace. The auth, Teams and WhatsApp SDKs (submodules under rust/sdks/)
+# workspace. The auth and messaging (Teams, WhatsApp) SDKs (submodules under rust/sdks/)
 # are tested in their own repos; here they only build as the addon's
 # dependencies. Run it from the repository root to reproduce CI locally.
 set -euo pipefail

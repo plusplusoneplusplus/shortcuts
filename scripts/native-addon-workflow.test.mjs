@@ -353,14 +353,17 @@ test('the coc-native TypeScript build stays free of the Rust toolchain', () => {
     assert.equal(pkg.scripts['ensure:native'], 'node scripts/ensure-native.mjs');
 });
 
-// The auth, Teams and WhatsApp SDKs live in their own repos (auth-sdk,
-// teams-sdk, whatsapp-sdk) and arrive as submodules under rust/sdks/. Their own
+// The auth SDK and the messaging SDK (Teams, WhatsApp) live in their own repos
+// (auth-sdk, messaging-sdk) and arrive as submodules under rust/sdks/. Their own
 // CI tests every feature set; here they only build as the addon's dependencies.
 test('native SDKs are submodules built as addon dependencies, tested in their own repos', () => {
     const modules = readFileSync(new URL('../.gitmodules', import.meta.url), 'utf8');
-    for (const repo of ['auth-sdk', 'teams-sdk', 'whatsapp-sdk']) {
+    for (const repo of ['auth-sdk', 'messaging-sdk']) {
         assert.ok(modules.includes(`path = packages/coc-native/rust/sdks/${repo}\n`), `${repo} submodule path`);
         assert.ok(modules.includes(`url = https://github.com/plusplusoneplusplus/${repo}.git`), `${repo} submodule url`);
+    }
+    for (const old of ['teams-sdk', 'whatsapp-sdk']) {
+        assert.ok(!modules.includes(`sdks/${old}`), `${old} merged into messaging-sdk`);
     }
     const rustRoot = new URL('../packages/coc-native/rust/', import.meta.url);
     for (const gone of ['auth', 'teams', 'whatsapp', 'messaging-connector']) {
@@ -369,13 +372,13 @@ test('native SDKs are submodules built as addon dependencies, tested in their ow
     const workspace = readFileSync(new URL('Cargo.toml', rustRoot), 'utf8');
     assert.match(workspace, /^members = \["core", "lsp", "napi", "skiff"\]$/m);
     assert.match(workspace, /^exclude = \["sdks"\]$/m);
-    // teams-sdk pins auth-sdk by git tag; the patch keeps one copy of `auth`.
+    // messaging-sdk's teams crate pins auth-sdk by git tag; the patch keeps one copy of `auth`.
     assert.match(workspace, /^\[patch\."https:\/\/github\.com\/plusplusoneplusplus\/auth-sdk"\]\r?\nauth = \{ path = "sdks\/auth-sdk" \}$/m);
     const addon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
-    assert.match(addon, /^teams = \{ path = "\.\.\/sdks\/teams-sdk", default-features = false \}$/m);
+    assert.match(addon, /^teams = \{ path = "\.\.\/sdks\/messaging-sdk\/crates\/teams", default-features = false \}$/m);
     assert.match(addon, /^auth = \{ path = "\.\.\/sdks\/auth-sdk", default-features = false \}$/m);
-    assert.match(addon, /^whatsapp = \{ path = "\.\.\/sdks\/whatsapp-sdk\/crates\/whatsapp" \}$/m);
-    assert.match(addon, /^messaging-connector = \{ path = "\.\.\/sdks\/whatsapp-sdk\/crates\/messaging-connector", features = \["napi"\] \}$/m);
+    assert.match(addon, /^whatsapp = \{ path = "\.\.\/sdks\/messaging-sdk\/crates\/whatsapp" \}$/m);
+    assert.match(addon, /^messaging-connector = \{ path = "\.\.\/sdks\/messaging-sdk\/crates\/messaging-connector", features = \["napi"\] \}$/m);
     const lock = readFileSync(new URL('Cargo.lock', rustRoot), 'utf8');
     assert.match(lock, /^name = "auth"\r?\nversion = "[^"]+"\r?\ndependencies/m, 'auth resolves to the submodule path, not a git source');
     assert.equal((lock.match(/^name = "auth"$/gm) ?? []).length, 1);
