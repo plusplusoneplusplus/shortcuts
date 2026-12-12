@@ -10,6 +10,7 @@ Hosted by `coc://canvas/<canvasId>` or, for artifact records, `coc://artifact/<c
 |------|------|
 | `canvas-panel-model.ts` | Pure prompt, filename, kind, and save-state helpers. |
 | `hooks/useCanvasRecord.ts` | Load, `reloadNonce`, live reconcile, debounced revision autosave, 409 conflict. |
+| `canvasRecordCache.ts` | Page-lifetime LRU of loaded/saved records (`CanvasEmbed` shares it). A reopen paints the cached copy and re-reads in the background; edits typed meanwhile are kept. Only 404/401/403 replace it with an error. |
 | `hooks/useCanvasVersions.ts` | Stepper. Restore writes a new revision. |
 | `hooks/useCanvasComments.ts` | Comments. Send uses the host `onSendToAi`. Late results stay bound to the original client. |
 | `hooks/useCanvasExport.ts` | Copy, download, Notes, HTML. Browser primitives are injectable. |

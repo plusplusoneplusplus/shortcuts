@@ -36,6 +36,7 @@ the rest:
 | Layer | Holds |
 |---|---|
 | `features/canvas/hooks/` | `useCanvasRecord` (load, live `canvas-updated` reconciliation, `reloadNonce`, debounced revision-checked autosave, 409 conflicts), `useCanvasVersions`, `useCanvasComments`, `useCanvasSelection`, `useCanvasExport`, `useCreateKustoCanvas` |
+| `features/canvas/canvasRecordCache.ts` | Page-lifetime LRU (30 records, content up to 4M chars) of records the page loaded or saved. `useCanvasRecord` and `CanvasEmbed` paint a cached copy at once and re-read in the background; a dirty draft is kept (newer revision sets `remoteUpdatePending`), and only 404/401/403 replace it with an error |
 | `canvas-panel-model.ts` | Pure helpers |
 | `features/canvas/components/` | Header, banners, body renderer, selection toolbar, comments panel |
 

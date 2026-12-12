@@ -94,7 +94,7 @@ Artifacts are the file-like records (`markdown`, `code`, `excalidraw`, `html`, `
 | GET | `/api/workspaces/:id/canvases` | Canvas and artifact descriptors, newest first; `?processId=` filters to one chat process |
 | GET | `/api/workspaces/:id/canvases/:canvasId` | Full record (descriptor + content) |
 | PUT | `/api/workspaces/:id/canvases/:canvasId` | Save content/edits/title with optional `expectedRevision`; stale revision → `409 revision-conflict` with current canvas/revision |
-| GET | `/api/workspaces/:id/canvases/:canvasId/versions` | Snapshot metadata (revision, editor, updatedAt) newest first; written per persisted revision, capped at 50 |
+| GET | `/api/workspaces/:id/canvases/:canvasId/versions` | Snapshot metadata (revision, editor, updatedAt) newest first; written per persisted revision, capped at 50. Read from each snapshot's head (content is the last key), so listing cost does not grow with content size |
 | GET | `/api/workspaces/:id/canvases/:canvasId/versions/:rev` | One full snapshot (metadata + content) |
 | GET | `/api/workspaces/:id/canvases/:canvasId/comments` | Anchored comments; `?status=open\|sent\|resolved` |
 | POST | `/api/workspaces/:id/canvases/:canvasId/comments` | Add anchored comment (anchor ≤500 chars, body ≤4000) |

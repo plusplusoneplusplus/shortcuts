@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CocApiError } from '@plusplusoneplusplus/coc-client';
 import type { Canvas, CocClient } from '@plusplusoneplusplus/coc-client';
 import { AUTOSAVE_DELAY_MS, type SaveState } from '../canvas-panel-model';
+import { forgetCanvas, readCachedCanvas, rememberCanvas } from '../canvasRecordCache';
 import type { CanvasUpdatedEvent } from '../../chat/hooks/useChatSSE';
 
 export interface UseCanvasRecordOptions {
@@ -64,6 +65,11 @@ export interface CanvasRecord {
     saveNow: () => Promise<boolean>;
 }
 
+/** True when the server says the canvas is gone or off-limits, not merely unreachable. */
+function isDefinitiveLoadError(err: unknown): boolean {
+    return err instanceof CocApiError && (err.status === 404 || err.status === 401 || err.status === 403);
+}
+
 /** A load failure the user can act on: a missing or forbidden canvas says so. */
 function canvasLoadErrorMessage(err: unknown): string {
     if (err instanceof CocApiError) {
@@ -91,17 +97,22 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
     const draftRef = useRef('');
     draftRef.current = draft;
 
+    /** Take a server copy as the clean current state. */
+    const applyLoaded = useCallback((loaded: Canvas) => {
+        setCanvas(loaded);
+        setDraft(loaded.content);
+        setDirty(false);
+        setSaveState('idle');
+        setRemoteUpdatePending(false);
+        setLoadError(null);
+        setLoadNonce(n => n + 1);
+    }, []);
+
     const reload = useCallback(async () => {
         try {
-            const loaded = await client.canvases.get(workspaceId, canvasId);
-            setCanvas(loaded);
-            setDraft(loaded.content);
-            setDirty(false);
-            setSaveState('idle');
-            setRemoteUpdatePending(false);
-            setLoadError(null);
-            setLoadNonce(n => n + 1);
+            applyLoaded(await client.canvases.get(workspaceId, canvasId));
         } catch (err) {
+            if (isDefinitiveLoadError(err)) forgetCanvas(workspaceId, canvasId);
             setLoadError(canvasLoadErrorMessage(err));
         } finally {
             setLoading(false);
@@ -109,15 +120,44 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
         // `client` is intentionally out of the dep list: it is memoized per
         // workspaceId, and adding it would re-run the load effect on unrelated
         // identity changes.
-    }, [workspaceId, canvasId]);
+    }, [workspaceId, canvasId, applyLoaded]);
 
-    // Initial load / canvas switch
+    // Initial load / canvas switch. A copy this page already loaded paints at
+    // once and is re-read in the background; edits typed meanwhile are never
+    // overwritten (a newer server revision flags a pending update instead).
     useEffect(() => {
-        setLoading(true);
-        setCanvas(null);
+        const cached = readCachedCanvas(workspaceId, canvasId);
+        setCanvas(cached);
+        setDraft(cached?.content ?? '');
+        setDirty(false);
         setLoadError(null);
-        void reload();
+        if (!cached) {
+            setLoading(true);
+            void reload();
+            return;
+        }
+        setLoading(false);
+        let cancelled = false;
+        client.canvases.get(workspaceId, canvasId)
+            .then(loaded => {
+                if (cancelled) return;
+                if (!dirtyRef.current) applyLoaded(loaded);
+                else if (loaded.revision > cached.revision) setRemoteUpdatePending(true);
+            })
+            .catch(err => {
+                // Unreachable: keep showing the cached copy. Gone: say so.
+                if (cancelled || !isDefinitiveLoadError(err)) return;
+                forgetCanvas(workspaceId, canvasId);
+                setLoadError(canvasLoadErrorMessage(err));
+            });
+        return () => { cancelled = true; };
+        // See `reload` for why `client` is not a dependency.
     }, [reload]);
+
+    // Every copy the server returned or accepted is what the next open shows first.
+    useEffect(() => {
+        if (canvas) rememberCanvas(workspaceId, canvas);
+    }, [workspaceId, canvas]);
 
     // Forced reload (pop-out window on focus). Skips the initial mount.
     const reloadNonceRef = useRef(reloadNonce);
