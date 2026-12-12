@@ -76,6 +76,7 @@ export function remoteChatNote(chat: RemoteProjectChat): string | null {
     if (chat.state === 'uncertain') return `${where} did not confirm the chat. Check it there before trying again.`;
     if (chat.online === false) return `${where} is offline.`;
     if (chat.sandboxStatus === 'removed') return 'The sandbox was removed.';
+    if (chat.sandboxStatus === 'parked') return `The sandbox was put away; its work is kept on ${chat.branch ?? 'its branch'}. Restore it to continue.`;
     return null;
 }
 
@@ -314,6 +315,32 @@ export function applyOutcome(result: SandboxApplyResult): string {
 }
 
 /** Create PRs / Apply / Discard for a ready sandbox, sent straight to the server that runs it. */
+/** Brings a parked sandbox back from its kept branches. */
+function RestoreSandbox({ chat, onChanged }: { chat: RemoteProjectChat; onChanged: () => void }) {
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const restore = async () => {
+        setBusy(true);
+        setError(null);
+        try {
+            await getCocClientFor(chat.baseUrl).request(`/sandboxes/${encodeURIComponent(chat.sandboxId)}/restore`, { method: 'POST' });
+            onChanged();
+        } catch (err) {
+            setError(getSpaCocClientErrorMessage(err, 'Could not restore the sandbox.'));
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <div className="flex flex-none items-center gap-2 px-4 py-1.5 text-[12px]" data-testid="projects-sandbox-restore-bar">
+            <button type="button" disabled={busy} onClick={() => void restore()} data-testid="projects-sandbox-restore" className="rounded border border-[#d0d0d0] px-2 py-0.5 hover:bg-[#f3f3f3] disabled:opacity-50 dark:border-[#3a3a3a] dark:hover:bg-[#2a2a2a]">
+                {busy ? 'Restoring…' : 'Restore sandbox'}
+            </button>
+            {error && <span role="alert" className="text-[#dc2626]">{error}</span>}
+        </div>
+    );
+}
+
 function SandboxActions({ project, chat, onChanged }: { project: ShellProject; chat: RemoteProjectChat; onChanged: () => void }) {
     const [busy, setBusy] = useState<'pr' | 'apply' | 'discard' | null>(null);
     const [results, setResults] = useState<SandboxPullRequestResult[] | null>(null);
@@ -459,6 +486,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, o
                 )}
             </div>
             {owned && chat.state === 'started' && chat.online && reachable && chat.sandboxStatus === 'ready' && <SandboxActions project={project} chat={chat} onChanged={reload} />}
+            {owned && chat.state === 'started' && chat.online && reachable && chat.sandboxStatus === 'parked' && <RestoreSandbox chat={chat} onChanged={reload} />}
             {note && <div role="status" data-testid="projects-remote-note" className="flex-none px-4 py-2 text-[12.5px]">{note}</div>}
             {forgetError && <div role="alert" className="px-4 text-[12px] text-[#dc2626]">{forgetError}</div>}
             {canShow && route && (

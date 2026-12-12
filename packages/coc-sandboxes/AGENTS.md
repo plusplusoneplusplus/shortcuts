@@ -2,8 +2,8 @@
 
 CoC's sandbox manager: turns repo URLs into a sandbox (one worktree per repo) from a shared clone cache, and owns that cache, quotas, disk checks and idle cleanup. Every CoC server, local or remote, uses the same manager.
 
-- `src/manager.ts`: `SandboxManager` (`acquire`, `get`, `list`, `save`, `release`, `sweepIdle`, `capabilities`, `isDirty`, `hasCommits`, `git`). Layout under `<location>`: `repos/<host>/<path>.git` bare clones, `<id>/<repo>/` worktrees on `coc/<slug>-<8hex>`.
-- Ports the host fills in: `SandboxRecordStore` (records by id; removed ones stay as `removed`), `SandboxActivity` (`isBusy`, `lastActivity`) and the `onPrepared` / `onRemoved` hooks.
+- `src/manager.ts`: `SandboxManager` (`acquire`, `get`, `list`, `save`, `release`, `restore`, `sweepIdle`, `recover`, `capabilities`, `isDirty`, `hasCommits`, `git`). `acquire` dedupes by `requestId` (24 h) and prepares at most `maxPreparing` (2) at once; every Git write to one clone goes through `withCloneLock`. `release({park})` snapshot-commits and parks a sandbox holding work (branch kept, folder gone); parked ones take no slot and expire after `parkDays` (30). The sweep also drops clones unused for `cacheDays` (30). Layout under `<location>`: `repos/<host>/<path>.git` bare clones, `<id>/<repo>/` worktrees on `coc/<slug>-<8hex>`.
+- Ports the host fills in: `SandboxRecordStore` (records by id; removed ones stay as `removed`), `SandboxActivity` (`isBusy`, `lastActivity`, `isResolved`) and the `onPrepared` / `onRemoved` hooks.
 - `src/repo-url.ts`: only network URLs (`https`, `http`, `ssh`, scp-style); local paths, `file://` and `ext::` are refused.
 - `src/location.ts`: `sandboxes.location` resolution. `src/refs.ts`: branch names and base-ref checks, shared with CoC's Work Item / Ralph worktrees.
 

@@ -101,6 +101,10 @@ export class SandboxService {
                 }
                 return latest;
             },
+            isResolved: async sandbox => {
+                const processes = await store.getAllProcesses({ workspaceId: sandbox.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
+                return processes.length > 0 && processes.every(isResolvedThread);
+            },
         };
         this.manager = new SandboxManager({
             dataDir: options.dataDir,
@@ -238,11 +242,22 @@ export class SandboxService {
         return results;
     }
 
+    /** Bring a parked sandbox back (`ready` again, its branches checked out). */
+    async restore(id: string): Promise<SandboxInfo> {
+        this.assertEnabled(this.manager.get(id));
+        return this.withChats(await this.manager.restore(id));
+    }
+
+    /** After a restart: fail sandboxes the last run left preparing, prune stale worktrees. */
+    async recover(): Promise<void> {
+        await this.manager.recover();
+    }
+
     /**
-     * Remove sandboxes with no chat activity for `idleDays` days. Kept: those
-     * with a chat still running, uncommitted changes, or commits that are in no
-     * pull request. Returns the removed ids. With hosting off, only local
-     * sandboxes are swept.
+     * Hourly upkeep: release sandboxes idle for `idleDays` days or whose chats
+     * are all resolved (parked when they hold work), remove sandboxes parked
+     * for 30 days and unused clones. Busy sandboxes are left alone. With hosting
+     * off, only local sandboxes are considered.
      */
     async sweepIdle(idleDays: number): Promise<string[]> {
         const hosting = this.options.isEnabled();
@@ -323,6 +338,14 @@ export class SandboxService {
         const chats: SandboxChat[] = processes.map(proc => toSandboxChat(proc));
         return { ...record, chats };
     }
+}
+
+/** A chat the user resolved (Projects look) and that has not run since. */
+function isResolvedThread(proc: AIProcess): boolean {
+    const resolution = (proc.metadata as { threadResolution?: { resolved?: boolean; at?: string } } | undefined)?.threadResolution;
+    if (resolution?.resolved !== true || !resolution.at) {return false;}
+    const last = proc.lastEventAt ?? proc.endTime ?? proc.startTime;
+    return !last || new Date(last).getTime() <= Date.parse(resolution.at);
 }
 
 /** A sandbox chat as listings show it: enough for a thread row and its stage. */

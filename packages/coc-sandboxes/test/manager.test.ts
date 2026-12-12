@@ -133,17 +133,69 @@ describe('SandboxManager', () => {
         await expect(manager.release(sandbox.id, { force: true })).resolves.toMatchObject({ status: 'removed' });
     });
 
-    it('sweeps idle sandboxes the filter includes, keeping recent and dirty ones', async () => {
+    it('sweeps idle sandboxes the filter includes: removes clean ones, parks dirty ones', async () => {
         const idle = await ready('idle');
         const dirty = await ready('dirty');
         const skipped = await ready('skipped');
         fs.writeFileSync(path.join(dirty.repos[0].path, 'new.txt'), 'x');
         now = '2026-12-20T00:00:00.000Z';
-        const removed = await manager.sweepIdle(7, record => record.id !== skipped.id);
-        expect(removed).toEqual([idle.id]);
+        const released = await manager.sweepIdle(7, record => record.id !== skipped.id);
+        expect(released.sort()).toEqual([idle.id, dirty.id].sort());
+        expect(manager.get(idle.id)?.status).toBe('removed');
+        expect(manager.get(dirty.id)?.status).toBe('parked');
 
         lastActivity = Date.parse('2026-12-19T00:00:00.000Z');
         expect(await manager.sweepIdle(7)).toEqual([]);
+    });
+
+    it('returns the first sandbox for a repeated requestId', async () => {
+        const first = await manager.acquire({ repos: [{ url: URL_APP }], requestId: 'start-1' });
+        const again = await manager.acquire({ repos: [{ url: URL_APP }], requestId: 'start-1' });
+        expect(again.id).toBe(first.id);
+        await manager.waitForPrepared(first.id);
+        expect(manager.list()).toHaveLength(1);
+    });
+
+    it('parks unsaved work on release with park, then restores it', async () => {
+        const sandbox = await ready();
+        fs.writeFileSync(path.join(sandbox.repos[0].path, 'wip.txt'), 'x');
+        const parked = await manager.release(sandbox.id, { park: true });
+        expect(parked.status).toBe('parked');
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        expect(removedHook).toEqual([sandbox.id]);
+        // Parked sandboxes take no slot.
+        for (let i = 0; i < 3; i++) {await ready(`t${i}`);}
+        await expect(manager.restore(sandbox.id)).rejects.toMatchObject({ status: 429 });
+        await manager.release(manager.list().find(r => r.title === 't0')!.id, { force: true });
+        const restored = await manager.restore(sandbox.id);
+        expect(restored.status).toBe('ready');
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'wip.txt'), 'utf-8')).toBe('x');
+    });
+
+    it('removes a clean sandbox for good even with park', async () => {
+        const sandbox = await ready();
+        expect((await manager.release(sandbox.id, { park: true })).status).toBe('removed');
+    });
+
+    it('fails sandboxes a previous run left preparing', async () => {
+        const stale: SandboxInfo = { id: 'sbold', title: 'old', status: 'preparing', workspaceId: 'sandbox-sbold', rootPath: path.join(manager.sandboxesDir, 'sbold'), branch: 'coc/old-1', repos: [], createdAt: now, updatedAt: now };
+        records.set(stale.id, stale);
+        fs.mkdirSync(stale.rootPath, { recursive: true });
+        await manager.recover();
+        expect(manager.get('sbold')).toMatchObject({ status: 'failed' });
+        expect(fs.existsSync(stale.rootPath)).toBe(false);
+    });
+
+    it('drops shared clones no sandbox has used for 30 days', async () => {
+        const sandbox = await ready();
+        await manager.release(sandbox.id);
+        const clone = clonePath(manager.sandboxesDir, URL_APP);
+        now = '2026-12-10T00:00:00.000Z';
+        await manager.sweepIdle(7);
+        expect(fs.existsSync(clone)).toBe(true);
+        now = '2027-01-15T00:00:00.000Z';
+        await manager.sweepIdle(7);
+        expect(fs.existsSync(clone)).toBe(false);
     });
 });
 
