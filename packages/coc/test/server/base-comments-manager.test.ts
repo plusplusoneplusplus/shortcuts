@@ -1,7 +1,8 @@
 /**
  * Verifies the shared CRUD methods in BaseCommentsManager:
  *   - getComments / getComment
- *   - writeComments (uses atomicWriteJSON, not inline tmp/rename)
+ *   - writeComments (documents table record per key)
+ *   - the one-time legacy JSON folder import
  *   - addCommentCore (UUID + timestamp generation)
  *   - updateComment
  *   - deleteComment
@@ -14,6 +15,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { sharedTestDatabase } from '../helpers/test-database';
 import {
     BaseCommentsManager,
     isValidWorkspaceId,
@@ -33,34 +36,14 @@ interface TestReply extends BaseReply {
     // inherits id, author, text, createdAt, isAI
 }
 
-interface TestStorage {
-    comments: TestComment[];
-    settings: { version: number };
-}
-
 class TestManager extends BaseCommentsManager<TestComment, TestReply> {
-    private readonly root: string;
-
-    constructor(dataDir: string) {
-        super();
-        this.root = dataDir;
+    constructor(db: NativeDatabase, dataDir: string) {
+        super(db, dataDir, 'test-comments');
     }
 
-    protected getWorkspaceDir(wsId: string): string {
-        return path.join(this.root, wsId);
-    }
-
-    protected buildStorage(comments: TestComment[]): TestStorage {
-        return { comments, settings: { version: 1 } };
-    }
-
-    // Expose protected helpers for testing
-    exposedGetStorageFile(wsId: string, key: string): string {
-        return this.getStorageFile(wsId, key);
-    }
-
-    exposedEnsureWorkspaceDir(wsId: string): void {
-        this.ensureWorkspaceDir(wsId);
+    /** Every stored key in the workspace (exposes the protected listing). */
+    keys(wsId: string): string[] {
+        return this.listRecords(wsId).map(([key]) => key);
     }
 
     async exposedAddCommentCore(
@@ -124,7 +107,7 @@ describe('BaseCommentsManager', () => {
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-base-manager-'));
-        manager = new TestManager(tmpDir);
+        manager = new TestManager(sharedTestDatabase(tmpDir), tmpDir);
     });
 
     afterEach(() => {
@@ -132,86 +115,71 @@ describe('BaseCommentsManager', () => {
     });
 
     // ------------------------------------------------------------------
-    // getStorageFile
-    // ------------------------------------------------------------------
-
-    describe('getStorageFile', () => {
-        it('builds path as <wsDir>/<key>.json', () => {
-            const file = manager.exposedGetStorageFile('ws1', 'abc123');
-            expect(file).toBe(path.join(tmpDir, 'ws1', 'abc123.json'));
-        });
-    });
-
-    // ------------------------------------------------------------------
-    // ensureWorkspaceDir
-    // ------------------------------------------------------------------
-
-    describe('ensureWorkspaceDir', () => {
-        it('creates the workspace directory if missing', () => {
-            const wsDir = path.join(tmpDir, 'newws');
-            expect(fs.existsSync(wsDir)).toBe(false);
-            manager.exposedEnsureWorkspaceDir('newws');
-            expect(fs.existsSync(wsDir)).toBe(true);
-        });
-
-        it('is idempotent (no error if dir already exists)', () => {
-            manager.exposedEnsureWorkspaceDir('newws');
-            expect(() => manager.exposedEnsureWorkspaceDir('newws')).not.toThrow();
-        });
-    });
-
-    // ------------------------------------------------------------------
-    // getComments (empty / absent file)
+    // getComments / writeComments
     // ------------------------------------------------------------------
 
     describe('getComments', () => {
-        it('returns [] when the file does not exist', async () => {
-            const result = await manager.getComments('ws1', 'missing-key');
-            expect(result).toEqual([]);
+        it('returns [] when the key has no record', async () => {
+            expect(await manager.getComments('ws1', 'missing-key')).toEqual([]);
+        });
+    });
+
+    describe('writeComments', () => {
+        const comment: TestComment = {
+            id: 'c1',
+            text: 'hello',
+            createdAt: '2024-01-01T00:00:00.000Z',
+            updatedAt: '2024-01-01T00:00:00.000Z',
+        };
+
+        it('stores the comments under the key, visible to a new manager', async () => {
+            await manager.writeComments('ws1', 'key1', [comment]);
+            const fresh = new TestManager(sharedTestDatabase(tmpDir), tmpDir);
+            expect((await fresh.getComments('ws1', 'key1')).map(c => c.text)).toEqual(['hello']);
+            expect(fresh.keys('ws1')).toEqual(['key1']);
         });
 
-        it('returns [] for a corrupted JSON file', async () => {
-            const dir = path.join(tmpDir, 'ws1');
-            fs.mkdirSync(dir, { recursive: true });
-            fs.writeFileSync(path.join(dir, 'bad.json'), 'NOT JSON', 'utf8');
-            const result = await manager.getComments('ws1', 'bad');
-            expect(result).toEqual([]);
+        it('removes the record when written with an empty list', async () => {
+            await manager.writeComments('ws1', 'key1', [comment]);
+            await manager.writeComments('ws1', 'key1', []);
+            expect(manager.keys('ws1')).toEqual([]);
+        });
+
+        it('keeps workspaces apart', async () => {
+            await manager.writeComments('ws1', 'key1', [comment]);
+            expect(await manager.getComments('ws2', 'key1')).toEqual([]);
         });
     });
 
     // ------------------------------------------------------------------
-    // writeComments (atomicWriteJSON: creates parent dir, tmp→rename)
+    // Legacy JSON import
     // ------------------------------------------------------------------
 
-    describe('writeComments', () => {
-        it('persists comments to disk in the correct storage envelope', async () => {
-            const comment: TestComment = {
-                id: 'c1',
-                text: 'hello',
-                createdAt: '2024-01-01T00:00:00.000Z',
-                updatedAt: '2024-01-01T00:00:00.000Z',
-            };
-            await manager.writeComments('ws1', 'key1', [comment]);
+    describe('legacy JSON import', () => {
+        const legacyDir = () => path.join(tmpDir, 'repos', 'ws1', 'test-comments');
 
-            const file = manager.exposedGetStorageFile('ws1', 'key1');
-            const raw = fs.readFileSync(file, 'utf8');
-            const storage: TestStorage = JSON.parse(raw);
-            expect(storage.settings).toEqual({ version: 1 });
-            expect(storage.comments).toHaveLength(1);
-            expect(storage.comments[0].text).toBe('hello');
+        function writeLegacy(name: string, content: string): void {
+            fs.mkdirSync(legacyDir(), { recursive: true });
+            fs.writeFileSync(path.join(legacyDir(), name), content, 'utf8');
+        }
+
+        it('imports every readable file, skips corrupted ones and keeps the folder as a backup', async () => {
+            writeLegacy('k1.json', JSON.stringify({ comments: [{ id: 'a', text: 'one', createdAt: 't', updatedAt: 't' }], settings: {} }));
+            writeLegacy('bad.json', 'NOT JSON');
+            writeLegacy('empty.json', JSON.stringify({ comments: [] }));
+
+            expect((await manager.getComments('ws1', 'k1')).map(c => c.text)).toEqual(['one']);
+            expect(manager.keys('ws1')).toEqual(['k1']);
+            expect(fs.existsSync(legacyDir())).toBe(false);
+            expect(fs.existsSync(path.join(`${legacyDir()}.imported`, 'k1.json'))).toBe(true);
         });
 
-        it('creates the workspace directory automatically (atomicWriteJSON)', async () => {
-            const wsDir = path.join(tmpDir, 'newws2');
-            expect(fs.existsSync(wsDir)).toBe(false);
-            await manager.writeComments('newws2', 'k', []);
-            expect(fs.existsSync(wsDir)).toBe(true);
-        });
+        it('does not overwrite a record that already exists', async () => {
+            await manager.writeComments('ws1', 'k1', [{ id: 'db', text: 'from db', createdAt: 't', updatedAt: 't' }]);
+            writeLegacy('k1.json', JSON.stringify({ comments: [{ id: 'file', text: 'from file', createdAt: 't', updatedAt: 't' }] }));
 
-        it('does not leave a .tmp file on success', async () => {
-            await manager.writeComments('ws1', 'key2', []);
-            const file = manager.exposedGetStorageFile('ws1', 'key2');
-            expect(fs.existsSync(`${file}.tmp`)).toBe(false);
+            const fresh = new TestManager(sharedTestDatabase(tmpDir), tmpDir);
+            expect((await fresh.getComments('ws1', 'k1')).map(c => c.text)).toEqual(['from db']);
         });
     });
 
