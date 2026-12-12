@@ -1152,6 +1152,8 @@ timeout: 300
                 'canvasExtensions:',
                 '  enabled: true',
                 '  singletonPerSession: false',
+                'plugins:',
+                '  enabled: true',
                 'kusto:',
                 '  enabled: true',
                 '  azureCli:',
@@ -1289,6 +1291,7 @@ timeout: 300
             expect(result.resolved.features.diffContentSearch).toBe(true);
             expect(result.resolved.features.chatPad).toBe(true);
             expect(result.resolved.canvasExtensions).toEqual({ enabled: true, singletonPerSession: false });
+            expect(result.resolved.plugins).toEqual({ enabled: true });
             expect(result.resolved.browserControl.enabled).toBe(true);
             // Saved false overrides the default-on frame, rich paste and background flags.
             expect(result.resolved.browserControl.framesEnabled).toBe(false);
@@ -1714,6 +1717,9 @@ timeout: 300
                   "output": "markdown",
                   "parallel": 12,
                   "persist": false,
+                  "plugins": {
+                    "enabled": false,
+                  },
                   "pullRequests": {
                     "autoClassifyTeam": true,
                     "enabled": true,
@@ -1926,6 +1932,7 @@ timeout: 300
                   "output": "file",
                   "parallel": "file",
                   "persist": "file",
+                  "plugins.enabled": "default",
                   "pullRequests.autoClassifyTeam": "file",
                   "pullRequests.enabled": "file",
                   "pullRequests.suggestions": "file",

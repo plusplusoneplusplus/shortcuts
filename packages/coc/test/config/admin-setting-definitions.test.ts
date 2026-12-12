@@ -1054,6 +1054,7 @@ describe('feature toggle settings-tab placement', () => {
         'canvas.enabled': 'features',
         'canvasExtensions.enabled': 'features',
         'canvasExtensions.singletonPerSession': 'features',
+        'plugins.enabled': 'features',
         'browserControl.backgroundEnabled': 'browser',
         'browserControl.navigationApprovalEnabled': 'browser',
         'browserControl.enabled': 'browser',
