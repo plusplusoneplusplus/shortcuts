@@ -22,6 +22,7 @@ import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     SandboxError,
     SandboxManager,
+    type GitCredentialSource,
     type SandboxActivity,
     type SandboxCopySource,
     type SandboxGitRunner,
@@ -33,6 +34,7 @@ import type {
     CreateSandboxRequest,
     SandboxPullRequestResult,
     SandboxCapabilities,
+    SandboxManagerStatus,
     SandboxChat,
     SandboxInfo,
     SandboxRepo,
@@ -62,6 +64,8 @@ export interface SandboxServiceOptions {
     git?: SandboxGitRunner;
     /** Runs a repo's setup command in its worktree (tests replace it). */
     runSetup?: SandboxSetupRunner;
+    /** This server's Git sign-ins for clone/fetch (GitHub, Azure DevOps). */
+    credentials?: GitCredentialSource;
     /** Opens a pull request from a worktree's current branch (tests replace it). */
     createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
     now?: () => string;
@@ -122,6 +126,8 @@ export class SandboxService {
             location: options.location,
             git: options.git,
             runSetup: options.runSetup,
+            credentials: options.credentials,
+            authHosts: ['github.com', 'dev.azure.com'],
             now: options.now,
             onPrepared: async sandbox => {
                 await store.registerWorkspace({ id: sandbox.workspaceId, name: sandbox.title, rootPath: sandbox.rootPath, virtual: true });
@@ -144,6 +150,11 @@ export class SandboxService {
 
     async capabilities(): Promise<SandboxCapabilities> {
         return { enabled: this.options.isEnabled(), ...await this.manager.capabilities() };
+    }
+
+    /** Capacity, per-repo usage, disk, warm cache and sign-ins, for picking a server. */
+    async status(): Promise<SandboxManagerStatus> {
+        return this.manager.status(this.options.isEnabled());
     }
 
     /**

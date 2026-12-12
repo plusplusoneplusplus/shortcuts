@@ -37,6 +37,24 @@ describe('SandboxDiskCard', () => {
         expect(screen.queryByRole('alert')).toBeNull();
     });
 
+    it('shows the clone cache and sign-ins when the machine reports status', async () => {
+        mocks.fetch.mockImplementation(async (url: string) => url.endsWith('/sandboxes/status')
+            ? new Response(JSON.stringify({
+                version: 1, state: 'ok', enabled: true,
+                capacity: { max: 10, active: 2, preparing: 0, parked: 3 },
+                perRepo: { default: 5, usage: [] },
+                disk: { location: '/data/sandboxes', freeBytes: 42 * GB, minFreeBytes: 5 * GB, cacheBytes: 2 * GB },
+                cachedRepos: [{ repo: 'github.com/acme/app' }, { repo: 'dev.azure.com/org/p/_git/r' }],
+                auth: [{ host: 'dev.azure.com', ok: false, how: 'az' }, { host: 'github.com', ok: true, how: 'gh' }],
+            }))
+            : caps());
+        render(<SandboxDiskCard />);
+        await flush();
+        await flush();
+        expect(screen.getByTestId('sandbox-cache').textContent).toBe('Clone cache: 2.0 GB for 2 repos. Parked sandboxes: 3.');
+        expect(screen.getByTestId('sandbox-auth').textContent).toBe('Sign-ins: dev.azure.com not signed in (az), github.com ok (gh)');
+    });
+
     it('warns when free space is below the amount to keep free', async () => {
         mocks.fetch.mockResolvedValue(caps({ freeBytes: 1 * GB }));
         render(<SandboxDiskCard />);
@@ -58,7 +76,7 @@ describe('SandboxDiskCard', () => {
         expect(screen.getByRole('alert').textContent).toContain('Unable to read sandbox status');
         fireEvent.click(screen.getByText('Refresh'));
         await flush();
-        expect(mocks.fetch).toHaveBeenCalledTimes(2);
+        expect(mocks.fetch.mock.calls.filter(([url]) => String(url).endsWith('/sandboxes/capabilities'))).toHaveLength(2);
         expect(screen.getByTestId('sandbox-disk-free').textContent).toBe('42.0 GB free');
     });
 });

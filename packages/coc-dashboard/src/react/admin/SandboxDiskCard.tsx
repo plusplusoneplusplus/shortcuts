@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { SandboxCapabilities } from '@plusplusoneplusplus/coc-client';
+import type { SandboxCapabilities, SandboxManagerStatus } from '@plusplusoneplusplus/coc-client';
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
 
@@ -18,6 +18,7 @@ export function formatGb(bytes: number): string {
 export function SandboxDiskCard() {
     const server = useAdminServer();
     const [caps, setCaps] = useState<SandboxCapabilities | null>(null);
+    const [status, setStatus] = useState<SandboxManagerStatus | null>(null);
     const [error, setError] = useState(false);
     const [refresh, setRefresh] = useState(0);
     useEffect(() => {
@@ -29,6 +30,11 @@ export function SandboxDiskCard() {
                 if (!response.ok) throw new Error('Sandbox status unavailable');
                 const next = await response.json() as SandboxCapabilities;
                 if (!controller.signal.aborted) setCaps(next);
+                // Cache and sign-in details; a machine on an older build has no status route.
+                const detail = await server.fetch(`${server.apiBase}/sandboxes/status`, { cache: 'no-store', signal: controller.signal })
+                    .then(more => more.ok ? more.json() as Promise<SandboxManagerStatus> : null)
+                    .catch(() => null);
+                if (!controller.signal.aborted) setStatus(detail?.version === 1 ? detail : null);
             } catch {
                 if (!controller.signal.aborted) setError(true);
             }
@@ -56,6 +62,16 @@ export function SandboxDiskCard() {
                     <p className="ar-hint">
                         Keeps {formatGb(caps.minFreeBytes)} free. Active sandboxes: {caps.activeSandboxes} of {caps.maxSandboxes}, at most {caps.maxPerRepo} per repo.
                     </p>
+                    {status && <>
+                        <p className="ar-hint" data-testid="sandbox-cache">
+                            Clone cache: {formatGb(status.disk.cacheBytes)} for {status.cachedRepos.length} {status.cachedRepos.length === 1 ? 'repo' : 'repos'}. Parked sandboxes: {status.capacity.parked}.
+                        </p>
+                        {status.auth.length > 0 && (
+                            <p className="ar-hint" data-testid="sandbox-auth">
+                                Sign-ins: {status.auth.map(entry => `${entry.host} ${entry.ok ? 'ok' : 'not signed in'}${entry.how && entry.how !== 'git' ? ` (${entry.how})` : ''}`).join(', ')}
+                            </p>
+                        )}
+                    </>}
                     {low && <p className="ar-teams-error" role="alert">Free space is below the amount to keep free, so new sandboxes will be refused.</p>}
                 </>}
                 {error && <p className="ar-teams-error" role="alert">Unable to read sandbox status from the configured machine. Refresh to retry.</p>}

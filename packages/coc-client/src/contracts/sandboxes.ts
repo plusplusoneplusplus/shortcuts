@@ -190,6 +190,51 @@ export interface SandboxCapabilities {
     minFreeBytes: number;
 }
 
+/** Can this server clone from a Git host with its own sign-in. */
+export interface SandboxHostAuth {
+    /** Lowercased host, e.g. `github.com` or `dev.azure.com`. */
+    host: string;
+    ok: boolean;
+    /** Which sign-in it uses: `gh`, `az`, or `git` (the machine's own Git credentials). */
+    how?: 'gh' | 'az' | 'git';
+}
+
+/**
+ * `GET /api/sandboxes/status`: what a caller needs to pick a server for a
+ * sandbox (capacity, per-repo usage, disk, warm cache, Git sign-ins).
+ */
+export interface SandboxManagerStatus {
+    version: 1;
+    /** `ok`, or why a new sandbox would be refused now. */
+    state: 'ok' | 'full' | 'low-disk' | 'hosting-off';
+    /** Whether this server hosts sandboxes for other servers. */
+    enabled: boolean;
+    capacity: {
+        max: number;
+        /** Sandboxes taking a slot (preparing, ready, failed). */
+        active: number;
+        preparing: number;
+        /** Parked sandboxes take no slot. */
+        parked: number;
+    };
+    perRepo: {
+        default: number;
+        /** Repos with at least one sandbox: `host/owner/repo`, how many take a slot, its limit. */
+        usage: Array<{ repo: string; active: number; limit: number }>;
+    };
+    disk: {
+        location: string;
+        freeBytes?: number;
+        minFreeBytes: number;
+        /** Bytes the shared clones take. */
+        cacheBytes: number;
+    };
+    /** Shared clones on disk (`host/owner/repo`) and when each was last fetched. A warm cache makes a server faster to start on. */
+    cachedRepos: Array<{ repo: string; lastFetchAt?: string }>;
+    /** Sign-in state for each host in the cache, plus github.com and dev.azure.com. */
+    auth: SandboxHostAuth[];
+}
+
 export interface SandboxListResponse {
     sandboxes: SandboxInfo[];
 }

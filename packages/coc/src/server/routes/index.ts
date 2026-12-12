@@ -160,6 +160,7 @@ import { RemoteProjectChats } from '../sandboxes/remote-project-chats';
 import { readRepoGroup } from '../workspaces/repo-group-workspace';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
+import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
 import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
 import { createNativeCliSessionProviders } from '../native-copilot-sessions/native-cli-provider-registry';
@@ -1682,6 +1683,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             maxPerRepo: () => sandboxesConfig()?.maxPerRepo ?? DEFAULT_CONFIG.sandboxes.maxPerRepo,
             repoLimits: () => sandboxesConfig()?.repoLimits,
             minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
+            credentials: createSandboxGitCredentials({ dataDir }),
         });
         registerSandboxRoutes(routes, sandboxService);
         void sandboxService.recover().catch(() => undefined);

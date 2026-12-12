@@ -38,6 +38,18 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
     });
 
     routes.push({
+        method: 'GET',
+        pattern: '/api/sandboxes/status',
+        handler: async (_req, res) => {
+            try {
+                sendJSON(res, 200, await service.status());
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
         method: 'POST',
         pattern: '/api/sandboxes',
         handler: async (req, res) => {
