@@ -39,6 +39,7 @@ import { mountMapEmbeds } from './mapEmbedMount';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../featureFlags';
 import { ImageLightbox } from '../ui/ImageLightbox';
 import { useInlineImageLightbox } from './useInlineImageLightbox';
+import { useLinkChips } from './link-chips/LinkChips';
 
 export interface MarkdownSectionData {
     heading: string;
@@ -119,6 +120,8 @@ export function MarkdownView({ html, sectionMarkdown, fullMarkdown, hideSectionC
     );
     useMermaid(containerRef, html, openMermaidInPanel);
     useSvgFences(containerRef, html);
+    // Chat and PR links get a state icon and a hover card.
+    const linkChips = useLinkChips(containerRef, html);
 
     useEffect(() => {
         const container = containerRef.current;
@@ -399,6 +402,7 @@ export function MarkdownView({ html, sectionMarkdown, fullMarkdown, hideSectionC
                     mountEl
                 )
             )}
+            {linkChips}
             <ImageLightbox src={lightboxSrc} onClose={closeLightbox} />
         </>
     );

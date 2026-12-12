@@ -1,0 +1,182 @@
+/**
+ * Link chips — data layer.
+ *
+ * Loads the chat / PR state a chip shows through the existing REST routes
+ * (`GET /processes/:id`, `GET /origins/:origin/pull-requests/:id`,
+ * `GET /origins/:origin/pull-request-chat-bindings`) and keeps it in a small
+ * page-wide cache: entries live for {@link LINK_CHIP_TTL_MS}, concurrent loads
+ * of one key share a request, and a failed load is remembered as `error` for
+ * the same TTL so a long transcript never retries in a loop.
+ */
+import { useEffect, useSyncExternalStore } from 'react';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import { getSpaCocClient } from '../../api/cocClient';
+import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
+import { getWorkspaceSelectionId, parseRemoteCloneKey } from '../../repos/cloneIdentity';
+import { resolveRepoOriginScope } from '../../repos/originScope';
+import type { RepoData } from '../../repos/repoGrouping';
+import { mapPrDetailToCardPr } from '../../features/chat/conversation/usePrChatStatusItems';
+import type { PrStatusCardPr } from '../../features/chat/conversation/PrStatusCard';
+import {
+    chatChipInfo,
+    prChipState,
+    remoteMatchesPr,
+    type ChatChipInfo,
+    type ChatChipProcess,
+    type ChatLinkRef,
+    type PrChipState,
+    type PrLinkRef,
+} from './linkChipModel';
+
+export const LINK_CHIP_TTL_MS = 60_000;
+
+export type LinkChipEntry<T> =
+    | { status: 'loading' }
+    | { status: 'ready'; value: T }
+    | { status: 'error' };
+
+interface Slot {
+    entry: LinkChipEntry<unknown>;
+    at: number;
+    promise?: Promise<void>;
+}
+
+const slots = new Map<string, Slot>();
+const listeners = new Set<() => void>();
+const LOADING: LinkChipEntry<never> = { status: 'loading' };
+
+function notify(): void {
+    for (const listener of listeners) {listener();}
+}
+
+function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+}
+
+/** Starts (or reuses) the load for `key`. Fresh entries and in-flight loads are reused. */
+export function loadLinkChip<T>(key: string, loader: () => Promise<T>, now = Date.now()): void {
+    const slot = slots.get(key);
+    if (slot?.promise) {return;}
+    if (slot && slot.entry.status !== 'loading' && now - slot.at < LINK_CHIP_TTL_MS) {return;}
+    const next: Slot = { entry: slot?.entry.status === 'ready' ? slot.entry : LOADING, at: now };
+    next.promise = loader().then(
+        value => { slots.set(key, { entry: { status: 'ready', value }, at: Date.now() }); },
+        () => { slots.set(key, { entry: { status: 'error' }, at: Date.now() }); },
+    ).finally(notify);
+    slots.set(key, next);
+}
+
+export function readLinkChip<T>(key: string): LinkChipEntry<T> {
+    return (slots.get(key)?.entry ?? LOADING) as LinkChipEntry<T>;
+}
+
+/** Test seam: forget every cached chip. */
+export function clearLinkChipCache(): void {
+    slots.clear();
+    notify();
+}
+
+/** Subscribes to one chip's entry, loading it when absent or stale. `key` null = nothing to load. */
+export function useLinkChip<T>(key: string | null, loader: () => Promise<T>): LinkChipEntry<T> {
+    const entry = useSyncExternalStore(subscribe, () => (key ? readLinkChip<T>(key) : LOADING));
+    useEffect(() => {
+        if (key) {loadLinkChip(key, loader);}
+        // `loader` is derived from `key`; reloading on its identity would refetch every render.
+    }, [key]);
+    return entry as LinkChipEntry<T>;
+}
+
+// ── Chats ────────────────────────────────────────────────────────────────────
+
+export interface ChatChipData {
+    info: ChatChipInfo;
+    /** The fetched chat, so the hover card can re-stage it once its PR count is known. */
+    process: ChatChipProcess;
+    /** The chat's owning workspace (its process metadata), for the PR count. */
+    workspaceId?: string;
+}
+
+export function chatChipKey(ref: ChatLinkRef): string {
+    return `chat:${ref.selectionId ?? ''}:${ref.processId}`;
+}
+
+function chatClient(ref: ChatLinkRef): { client: CocClient; workspace?: string } {
+    const remote = parseRemoteCloneKey(ref.selectionId);
+    return remote
+        ? { client: getCocClientForWorkspace(ref.selectionId), workspace: remote.workspaceId }
+        : { client: getSpaCocClient() };
+}
+
+export async function loadChatChip(ref: ChatLinkRef): Promise<ChatChipData> {
+    const { client, workspace } = chatClient(ref);
+    const result = await client.processes.get(ref.processId, {
+        ...(workspace ? { workspace } : {}),
+        exclude: ['conversation', 'toolCalls'],
+    }, { priority: 'low' });
+    const process = result?.process as unknown as ChatChipProcess | undefined;
+    if (!process) {throw new Error('Chat not found');}
+    return {
+        info: chatChipInfo(process),
+        process,
+        ...(process.metadata?.workspaceId ? { workspaceId: process.metadata.workspaceId } : {}),
+    };
+}
+
+export interface ChatPrCounts {
+    total: number;
+    open: number;
+}
+
+/**
+ * How many PRs a chat opened, and how many are still open: its PR chat bindings
+ * under its workspace's origin, each looked up like a PR link.
+ */
+export async function loadChatPrCounts(ref: ChatLinkRef, workspaceId: string, repos: readonly RepoData[]): Promise<ChatPrCounts> {
+    const repo = repos.find(r => r?.workspace?.id === workspaceId);
+    if (!repo) {return { total: 0, open: 0 };}
+    const { originId } = resolveRepoOriginScope(repo);
+    const selectionId = getWorkspaceSelectionId(repo.workspace);
+    const client = getCocClientForWorkspace(selectionId);
+    const response = await client.pullRequests.listChatBindingsForOrigin(originId, { taskId: ref.processId });
+    const prIds = Object.keys(response?.bindings ?? {});
+    const states = await Promise.all(prIds.map(prId => client.pullRequests
+        .getForOrigin(originId, prId, { workspaceId })
+        .then(detail => prChipState(mapPrDetailToCardPr(detail)?.status))
+        .catch(() => null)));
+    return { total: prIds.length, open: states.filter(s => s === 'open' || s === 'draft').length };
+}
+
+// ── Pull requests ────────────────────────────────────────────────────────────
+
+export interface PrChipData {
+    pr: PrStatusCardPr;
+    state: PrChipState;
+    createdAt?: string;
+}
+
+export function prChipKey(ref: PrLinkRef): string {
+    return `pr:${ref.url.split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase()}`;
+}
+
+/** The registered workspace whose remote is the PR's repo; local workspaces first. */
+export function findWorkspaceForPr(ref: PrLinkRef, repos: readonly RepoData[]): RepoData | null {
+    const matches = repos.filter(repo => remoteMatchesPr(repo?.gitInfo?.remoteUrl ?? repo?.workspace?.remoteUrl, ref));
+    return matches.find(repo => !parseRemoteCloneKey(getWorkspaceSelectionId(repo.workspace))) ?? matches[0] ?? null;
+}
+
+export async function loadPrChip(ref: PrLinkRef, repo: RepoData): Promise<PrChipData> {
+    const { originId, workspaceId } = resolveRepoOriginScope(repo);
+    const detail = await getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace))
+        .pullRequests.getForOrigin(originId, String(ref.number), { workspaceId });
+    const pr = mapPrDetailToCardPr(detail);
+    const state = prChipState(pr?.status);
+    if (!pr || !state) {throw new Error('Pull request details unavailable');}
+    const createdAt = readCreatedAt(detail);
+    return { pr, state, ...(createdAt ? { createdAt } : {}) };
+}
+
+function readCreatedAt(detail: unknown): string | undefined {
+    const value = (detail as { createdAt?: unknown } | null)?.createdAt;
+    return typeof value === 'string' ? value : undefined;
+}
