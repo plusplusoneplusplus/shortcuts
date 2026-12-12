@@ -114,6 +114,8 @@ describe('remote project chats', () => {
 
     async function settle(sandboxId: string) {
         await host.waitForPrepared(sandboxId);
+        // start() may have a pass in flight from before the sandbox was ready; wait it out, then run a fresh one.
+        await chats.advance();
         await chats.advance();
     }
 
