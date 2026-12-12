@@ -1018,6 +1018,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         isEnabled: () => options.mcp === true || runtimeConfigService.config.features.mcpServer === true,
         getClient: createLoopbackChatToolsClient(() => localBaseUrl),
         getRemotes: createRemoteChatToolsSource(remoteServerRuntime),
+        listServers: sendToConversationRuntime?.listServers ? () => sendToConversationRuntime!.listServers!() : undefined,
     });
     const server = http.createServer((req, res) => {
         if (!handleMcp(req, res)) {

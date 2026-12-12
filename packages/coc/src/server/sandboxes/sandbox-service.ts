@@ -152,9 +152,12 @@ export class SandboxService {
         return { enabled: this.options.isEnabled(), ...await this.manager.capabilities() };
     }
 
-    /** Capacity, per-repo usage, disk, warm cache and sign-ins, for picking a server. */
-    async status(): Promise<SandboxManagerStatus> {
-        return this.manager.status(this.options.isEnabled());
+    /**
+     * Capacity, per-repo usage, disk, warm cache and sign-ins, for picking a server.
+     * `forThisServer` answers for this server's own projects, which hosting off doesn't block.
+     */
+    async status(options: { forThisServer?: boolean } = {}): Promise<SandboxManagerStatus> {
+        return this.manager.status(options.forThisServer === true || this.options.isEnabled());
     }
 
     /**

@@ -38,6 +38,7 @@ import { QUEUE_PROCESS_PREFIX, toQueueProcessId } from '@plusplusoneplusplus/for
 import { z } from 'zod';
 import { buildQueueSubmitRequest, formatQueueCliError } from '../../commands/queue';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../servers/workspace-directory';
+import { LIST_REMOTE_SERVERS_DESCRIPTION, type ServerListRow } from '../servers/server-list';
 
 /** The slice of `CocClient` the chat tools use. */
 export interface ChatToolsClient {
@@ -76,6 +77,8 @@ export interface ChatToolsOptions {
     getRemotes?: () => ChatToolsRemote[];
     /** Per-server timeout for `list_workspaces` on remotes. */
     remoteListTimeoutMs?: number;
+    /** This machine and the registered remotes with sandbox capacity; absent → no `list_remote_servers`. */
+    listServers?: () => Promise<ServerListRow[]>;
 }
 
 /** Server name reported for this CoC server's own workspaces. */
@@ -123,6 +126,15 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         });
         return { workspaces, servers };
     }));
+
+    const listServers = options.listServers;
+    if (listServers) {
+        server.registerTool('list_remote_servers', {
+            title: 'List remote servers',
+            description: LIST_REMOTE_SERVERS_DESCRIPTION,
+            annotations: { readOnlyHint: true },
+        }, () => run(async () => ({ servers: await listServers() })));
+    }
 
     server.registerTool('start_chat', {
         title: 'Start chat',

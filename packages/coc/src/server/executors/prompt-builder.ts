@@ -38,6 +38,7 @@ import { createSystemOneTool, type SystemOneToolDeps } from '../llm-tools/system
 import { createSentinelTodosTool, createSentinelTodoTracking, MANUAL_TRACKING_GUIDANCE, SENTINEL_PR_OUTCOME_REVIEW_RULES, type SentinelTodosToolDeps } from '../llm-tools/sentinel-todos-tool';
 import { createSendToConversationTool, type EnqueueChatFn, type SendMessageFn, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { createListWorkspacesTool } from '../llm-tools/list-workspaces-tool';
+import { createListRemoteServersTool } from '../llm-tools/list-remote-servers-tool';
 import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/workspace-directory';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { createGetConversationTool } from '../llm-tools/get-conversation-tool';
@@ -458,8 +459,10 @@ export function buildSendToConversationAddon(
         directory, workspaceId, getDashboardDiscovery: runtime?.getDashboardDiscovery,
     });
 
+    const serverTools = runtime?.listServers ? [createListRemoteServersTool(runtime.listServers).tool] : [];
+
     // No prose suffix — the tool descriptions carry their own guidance.
-    return { tools: [tool, listTool], suffix: '' };
+    return { tools: [tool, listTool, ...serverTools], suffix: '' };
 }
 
 // ============================================================================

@@ -126,6 +126,10 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
             source: { type: 'string', enum: ['registered', 'dashboard'] },
         },
     },
+    list_remote_servers: {
+        type: 'object',
+        properties: {},
+    },
     ask_user: {
         type: 'object',
         properties: {

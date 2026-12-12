@@ -229,6 +229,8 @@ export interface SendToConversationRuntimeOptions {
     projectThreads?: ProjectThreadsCapability;
     /** A project's default model for threads its orchestrator starts (project settings). */
     projectThreadModel?: (projectId: string) => RepoGroupModelChoice | undefined;
+    /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
+    listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
 }
 
 export interface SendToConversationToolOptions {

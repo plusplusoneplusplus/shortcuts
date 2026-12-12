@@ -149,6 +149,7 @@ import { RemoteProjectChats } from '../sandboxes/remote-project-chats';
 import { readRepoGroup } from '../workspaces/repo-group-workspace';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
+import { createServerList } from '../servers/server-list';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
 import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
@@ -1572,6 +1573,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             credentials: createSandboxGitCredentials({ dataDir }),
         });
         registerSandboxRoutes(routes, sandboxService);
+        sendToConversationRuntime.listServers = createServerList({
+            remoteServers: remoteServerRuntime,
+            localStatus: () => sandboxService.status({ forThisServer: true }),
+            localName: () => opts.hostname || 'This computer',
+        });
         void sandboxService.recover().catch(() => undefined);
         const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;
         opts.backgroundScheduler?.register({
