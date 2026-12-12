@@ -177,6 +177,200 @@ paths:
                 $ref: '#/components/schemas/LogSourcesResponse'
 
 
+  /api/accounts:
+    get:
+      operationId: listAccounts
+      tags: [providers]
+      summary: List connected GitHub and Azure DevOps accounts
+      description: >-
+        Connected accounts (never their tokens), owner/organization rules,
+        per-repo and per-project bindings, and whether GitHub sign-in is set up.
+      responses:
+        '200':
+          description: Accounts, rules and bindings
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/accounts/github/sign-in:
+    post:
+      operationId: startGitHubAccountSignIn
+      tags: [providers]
+      summary: Start a GitHub device-flow sign-in
+      description: Returns a sign-in session with the user code to enter on GitHub. Poll /api/accounts/sign-in/{id}.
+      responses:
+        '200':
+          description: Sign-in session
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/accounts/github/token:
+    post:
+      operationId: addGitHubAccountToken
+      tags: [providers]
+      summary: Add a GitHub account from a personal access token
+      responses:
+        '200':
+          description: The connected account
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/accounts/ado:
+    post:
+      operationId: addAzureDevOpsAccount
+      tags: [providers]
+      summary: Connect an Azure DevOps account the Azure CLI already holds
+      responses:
+        '200':
+          description: The connected account
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/accounts/ado/cli-accounts:
+    get:
+      operationId: listAzureCliAccounts
+      tags: [providers]
+      summary: List the accounts signed in to the Azure CLI
+      responses:
+        '200':
+          description: Azure CLI accounts
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/accounts/ado/sign-in:
+    post:
+      operationId: startAzureCliSignIn
+      tags: [providers]
+      summary: Run az login with a device code
+      responses:
+        '200':
+          description: Sign-in session
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/accounts/sign-in/{id}:
+    get:
+      operationId: getAccountSignIn
+      tags: [providers]
+      summary: Get a sign-in session's status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Sign-in session
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          description: Unknown sign-in
+    delete:
+      operationId: cancelAccountSignIn
+      tags: [providers]
+      summary: Cancel a sign-in
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Cancelled
+        '404':
+          description: Unknown sign-in
+  /api/accounts/verify:
+    post:
+      operationId: verifyAccounts
+      tags: [providers]
+      summary: Re-check GitHub tokens and mark revoked accounts
+      responses:
+        '200':
+          description: Accounts, rules and bindings
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/accounts/rules:
+    put:
+      operationId: setAccountRules
+      tags: [providers]
+      summary: Replace the owner/organization account rules
+      responses:
+        '200':
+          description: Accounts, rules and bindings
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid rule patterns
+  /api/accounts/bindings:
+    put:
+      operationId: setAccountBinding
+      tags: [providers]
+      summary: Set or clear the account a repo or project uses on a host
+      responses:
+        '200':
+          description: Accounts, rules and bindings
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Missing scope, key or host
+  /api/accounts/{id}/default:
+    post:
+      operationId: setDefaultAccount
+      tags: [providers]
+      summary: Make an account its host's default
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Accounts, rules and bindings
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          description: Unknown account
+  /api/accounts/{id}:
+    delete:
+      operationId: removeAccount
+      tags: [providers]
+      summary: Remove an account and its stored token
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Removed
+        '404':
+          description: Unknown account
+
   /api/providers/config:
     get:
       operationId: getProviderConfig

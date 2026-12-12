@@ -34,6 +34,7 @@ import {
     type GitPullRequest,
 } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import { readProvidersConfig } from '../providers/providers-config';
+import { AccountNotSignedInError, getAccountsService } from '../accounts/accounts-service';
 
 export type PrQueryProvider = 'github' | 'ado';
 export type PrQueryStatus = 'open' | 'merged' | 'closed' | 'all';
@@ -672,7 +673,12 @@ async function createGitHubClient(
     throwIfAborted(signal);
     let token: string | undefined;
     try {
-        token = (await readProvidersConfig(dataDir)).providers.github?.token;
+        token = (await getAccountsService(dataDir).credentialsFor({ remoteUrl: `https://github.com/${identity.owner}/${identity.repo}` })).githubToken;
+    } catch (error) {
+        if (error instanceof AccountNotSignedInError) throw new PrQueryError('credentials-missing', error.message);
+    }
+    try {
+        token ??= (await readProvidersConfig(dataDir)).providers.github?.token;
     } catch {
         token = undefined;
     }
@@ -856,8 +862,16 @@ async function createAdoClient(
 ): Promise<PrProviderClient> {
     throwIfAborted(signal);
     let token: string;
+    let account;
     try {
-        token = await resolveAdoAccessTokenValue({ dataDir });
+        account = (await getAccountsService(dataDir).credentialsFor({
+            remoteUrl: `https://dev.azure.com/${identity.organization}/${identity.project}/_git/${identity.repo}`,
+        })).adoAccount;
+    } catch (error) {
+        if (error instanceof AccountNotSignedInError) throw new PrQueryError('credentials-missing', error.message);
+    }
+    try {
+        token = await resolveAdoAccessTokenValue({ dataDir, account });
     } catch {
         throwIfAborted(signal);
         throw new PrQueryError('credentials-missing', 'Azure DevOps is not signed in on this server (no Azure CLI account).');

@@ -8,7 +8,7 @@ import { ProviderType } from './providers/types';
 import { createGitHubPullRequestsAdapter } from './github/create-github-adapter';
 import { createAdoPullRequestsAdapter } from './ado/create-ado-adapter';
 import { getOrResolveAdoUserId } from './ado/ado-identity-resolver';
-import { resolveAdoAccessTokenValue, ADO_RESOURCE_ID } from './ado/ado-token-resolver';
+import { resolveAdoAccessTokenValue, ADO_RESOURCE_ID, type AdoCliAccount } from './ado/ado-token-resolver';
 
 /**
  * Provider credentials the factory reads. Structurally the `providers` part of
@@ -21,6 +21,15 @@ export interface GitProvidersCredentials {
     };
 }
 
+
+/** Credentials a caller already picked for this remote (connected accounts). */
+export interface PullRequestsServiceOptions {
+    dataDir?: string;
+    /** GitHub token of the chosen account; wins over `providers.github.token`. */
+    githubToken?: string;
+    /** Azure CLI account to ask tokens for; omitted = the active `az` account. */
+    adoAccount?: AdoCliAccount;
+}
 
 /** Sentinel returned when an ADO remote is detected but no credentials are available. */
 export interface AdoNoCredentialsSentinel {
@@ -148,12 +157,12 @@ export class ProviderFactory {
     static async createPullRequestsService(
         remoteUrl: string,
         config: GitProvidersCredentials,
-        options?: { dataDir?: string },
+        options?: PullRequestsServiceOptions,
     ): Promise<IPullRequestsService | AdoNoCredentialsSentinel | null> {
         const providerType = ProviderFactory.detectProviderType(remoteUrl);
 
         if (providerType === ProviderType.GitHub) {
-            const token = config.providers.github?.token;
+            const token = options?.githubToken ?? config.providers.github?.token;
             if (!token) {
                 return null;
             }
@@ -173,7 +182,7 @@ export class ProviderFactory {
                 return { error: 'no-ado-credentials' };
             }
 
-            const bearerToken = await resolveAdoAccessTokenValue({ dataDir: options?.dataDir });
+            const bearerToken = await resolveAdoAccessTokenValue({ dataDir: options?.dataDir, account: options?.adoAccount });
             const key = `ado|${orgUrl}|${parsed?.project ?? ''}|${parsed?.repo ?? ''}`.toLowerCase() + `|${bearerToken}`;
             return reuseService(key, () => createAdoPullRequestsAdapter({
                 orgUrl,

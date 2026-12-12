@@ -15,6 +15,7 @@ import type { IPullRequestsService } from '@plusplusoneplusplus/coc-git-provider
 import { createAdoPullRequestsAdapter, createGitHubPullRequestsAdapter, resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-git-providers';
 import { readProvidersConfig } from '../providers/providers-config';
 import type { PrIdentity, WatchedPrStatus } from './trigger-types';
+import { AccountNotSignedInError, getAccountsService, type AccountsService } from '../accounts/accounts-service';
 export { parsePullRequestUrl } from '@plusplusoneplusplus/coc-client';
 
 export interface PrStatusSnapshot {
@@ -51,13 +52,23 @@ export function createPrStatusFetcher(options: { dataDir: string }): PrStatusFet
 
 async function createService(dataDir: string, pr: PrIdentity): Promise<IPullRequestsService> {
     const [org, project, repo] = pr.repoPath.split('/');
+    const remoteUrl = pr.provider === 'github'
+        ? `https://${pr.host}/${org}/${project}`
+        : `https://dev.azure.com/${org}/${project}/_git/${repo}`;
+    let credentials: Awaited<ReturnType<AccountsService['credentialsFor']>>;
+    try {
+        credentials = await getAccountsService(dataDir).credentialsFor({ remoteUrl });
+    } catch (error) {
+        if (error instanceof AccountNotSignedInError) throw new PrCredentialsError(error.message);
+        throw error;
+    }
     if (pr.provider === 'github') {
-        const token = (await readProvidersConfig(dataDir)).providers.github?.token;
+        const token = credentials.githubToken ?? (await readProvidersConfig(dataDir)).providers.github?.token;
         if (!token) throw new PrCredentialsError('GitHub is not signed in on this server');
         return createGitHubPullRequestsAdapter({ token, owner: org, repo: project });
     }
     const orgUrl = pr.host === 'dev.azure.com' ? `https://dev.azure.com/${enc(org)}` : `https://${pr.host}`;
-    const token = await resolveAdoAccessTokenValue({ dataDir });
+    const token = await resolveAdoAccessTokenValue({ dataDir, account: credentials.adoAccount });
     return createAdoPullRequestsAdapter({ orgUrl, token, project, repo });
 }
 

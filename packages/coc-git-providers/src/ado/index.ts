@@ -9,6 +9,7 @@ export {
     warmAdoAccessToken,
     resetAdoTokenResolverForTests,
     type ResolveAdoAccessTokenOptions,
+    type AdoCliAccount,
     type ResolvedAdoAccessToken,
 } from './ado-token-resolver';
 export { getOrResolveAdoUserId, resolveAdoUserIdFromConnectionData, resetAdoIdentityCacheForTests } from './ado-identity-resolver';

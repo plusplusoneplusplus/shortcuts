@@ -81,6 +81,7 @@ import { registerMemoryRoutes } from '../memory/memory-routes';
 import { registerRepoRoutes } from '../repos/repo-routes';
 import { registerInstructionRoutes } from '../skills/instruction-handler';
 import { registerProviderRoutes } from '../providers/provider-routes';
+import { registerAccountsRoutes } from '../accounts/accounts-routes';
 import { registerPrRoutes, warmPullRequestWorkspaceCache } from '../repos/pr-routes';
 import { registerGenericClassificationRoutes } from '../repos/generic-classification-handler';
 import { registerLogsRoutes } from '../logging/logs-routes';
@@ -1001,6 +1002,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
     registerProviderRoutes(routes, dataDir);
+    registerAccountsRoutes(routes, dataDir);
     // Provider SDK install routes (on-demand install of @openai/codex-sdk and @anthropic-ai/claude-agent-sdk).
     // cocInstallDir is the package root so npm installs land in the same node_modules as coc.
     registerProviderInstallRoutes(routes, {
