@@ -4,10 +4,15 @@
  * projects and chats, the projects (repo groups) per server, then Recents (global chats, which belong to no project),
  * and a collapsed Repos section that keeps single repos and their chats
  * reachable.
+ *
+ * On desktop its right edge is a drag handle (same hook as the classic chat
+ * list): the width is clamped to SIDEBAR_MIN_WIDTH..SIDEBAR_MAX_WIDTH and
+ * remembered in localStorage. Double-click the edge to reset it.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type KeyboardEvent } from 'react';
 import { cn } from '../../ui';
+import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { ThreadStateDot } from './ThreadStateDot';
 import {
     GLOBAL_WORKSPACE_ID,
@@ -28,6 +33,11 @@ import {
 } from './projectsModel';
 
 export const REPOS_OPEN_KEY = 'coc-projects-shell-repos-open';
+export const SIDEBAR_WIDTH_KEY = 'coc-projects-shell-sidebar-width';
+export const SIDEBAR_DEFAULT_WIDTH = 264;
+export const SIDEBAR_MIN_WIDTH = 200;
+export const SIDEBAR_MAX_WIDTH = 480;
+const KEYBOARD_STEP = 16;
 
 export interface ProjectSidebarProps {
     /** Projects (repo groups) per server: Local first. */
@@ -46,7 +56,7 @@ export interface ProjectSidebarProps {
     onNewProject: () => void;
     /** Footer below the scrolling list (the Projects shell passes its AccountMenu). */
     footer?: ReactNode;
-    /** Overrides the column width (the phone drawer passes its own). */
+    /** Overrides the column width (the phone drawer passes its own); the column is then not resizable. */
     className?: string;
     /**
      * macOS desktop app: the window has no native title bar and the traffic
@@ -109,6 +119,17 @@ export function ProjectSidebar({
 }: ProjectSidebarProps) {
     const [reposOpen, setReposOpen] = useState(readReposOpen);
     const [recentsOpen, setRecentsOpen] = useState(true);
+    const resizable = className === undefined;
+    const { width, isDragging, handleMouseDown, handleTouchStart, resetWidth, setSize } = useResizablePanel({
+        initialWidth: SIDEBAR_DEFAULT_WIDTH,
+        minWidth: SIDEBAR_MIN_WIDTH,
+        maxWidth: SIDEBAR_MAX_WIDTH,
+        storageKey: resizable ? SIDEBAR_WIDTH_KEY : undefined,
+    });
+    const onHandleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); setSize(width - KEYBOARD_STEP); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); setSize(width + KEYBOARD_STEP); }
+    };
     const taskId = route.kind === 'chat' ? route.taskId : null;
     const newGlobal = route.kind === 'new-chat' && route.selectionId === GLOBAL_WORKSPACE_ID;
     const showServerLabels = projectSections.length > 1;
@@ -126,7 +147,8 @@ export function ProjectSidebar({
 
     return (
         <nav aria-label="CoC" data-testid="projects-sidebar"
-            className={cn('flex h-full flex-none flex-col border-r border-[#e0e0e0] bg-[#f7f7f7] dark:border-[#2b2b2b] dark:bg-[#181818]', className ?? 'w-[264px]')}>
+            className={cn('relative flex h-full flex-none flex-col border-r border-[#e0e0e0] bg-[#f7f7f7] dark:border-[#2b2b2b] dark:bg-[#181818]', className, isDragging && 'select-none')}
+            style={resizable ? { width } : undefined}>
             {macTitleBar ? (
                 <div className="drag-region flex h-10 flex-none items-center pl-[88px] pr-4 text-[15px] font-bold text-[#1e1e1e] dark:text-[#e0e0e0]"
                     data-testid="projects-sidebar-titlebar">CoC</div>
@@ -258,6 +280,17 @@ export function ProjectSidebar({
                 )}
             </div>
             {footer}
+            {resizable && (
+                // Starts below the header row so it never overlaps the window drag region.
+                <div role="separator" aria-orientation="vertical" aria-label="Resize sidebar"
+                    aria-valuenow={width} aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH}
+                    tabIndex={0} title="Drag to resize, double-click to reset"
+                    data-testid="projects-sidebar-resize-handle"
+                    onMouseDown={handleMouseDown} onTouchStart={handleTouchStart}
+                    onDoubleClick={resetWidth} onKeyDown={onHandleKeyDown}
+                    className={cn('absolute -right-[3px] bottom-0 top-10 z-10 w-[5px] cursor-col-resize transition-colors hover:bg-[#007acc]/30 focus-visible:bg-[#007acc]/50 focus-visible:outline-none [@media(pointer:coarse)]:hidden',
+                        isDragging && 'bg-[#007acc]/50')} />
+            )}
         </nav>
     );
 }

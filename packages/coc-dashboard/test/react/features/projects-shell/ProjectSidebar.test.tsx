@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { ProjectSidebar, REPOS_OPEN_KEY } from '../../../../src/react/features/projects-shell/ProjectSidebar';
+import { ProjectSidebar, REPOS_OPEN_KEY, SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SIDEBAR_WIDTH_KEY } from '../../../../src/react/features/projects-shell/ProjectSidebar';
 import { buildChats, buildProjectSections, splitProjects } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const { projectSections, repos } = splitProjects(buildProjectSections(
@@ -123,5 +123,61 @@ describe('ProjectSidebar macOS title bar', () => {
         renderSidebar();
         expect(screen.queryByTestId('projects-sidebar-titlebar')).toBeNull();
         expect(screen.getByText('CoC')).toBeTruthy();
+    });
+});
+
+describe('ProjectSidebar resizing', () => {
+    beforeEach(() => window.localStorage.clear());
+
+    const nav = () => screen.getByTestId('projects-sidebar') as HTMLElement;
+    const handle = () => screen.getByTestId('projects-sidebar-resize-handle');
+
+    it('starts at the default width and drags wider, remembering the width', () => {
+        renderSidebar();
+        expect(nav().style.width).toBe(`${SIDEBAR_DEFAULT_WIDTH}px`);
+        fireEvent.mouseDown(handle(), { clientX: 264 });
+        fireEvent.mouseMove(document, { clientX: 364 });
+        fireEvent.mouseUp(document);
+        expect(nav().style.width).toBe('364px');
+        expect(window.localStorage.getItem(SIDEBAR_WIDTH_KEY)).toBe('364');
+    });
+
+    it('stops at the minimum and maximum widths', () => {
+        renderSidebar();
+        fireEvent.mouseDown(handle(), { clientX: 264 });
+        fireEvent.mouseMove(document, { clientX: 0 });
+        expect(nav().style.width).toBe(`${SIDEBAR_MIN_WIDTH}px`);
+        fireEvent.mouseMove(document, { clientX: 2000 });
+        expect(nav().style.width).toBe(`${SIDEBAR_MAX_WIDTH}px`);
+        fireEvent.mouseUp(document);
+    });
+
+    it('restores a remembered width, clamped to the limits', () => {
+        window.localStorage.setItem(SIDEBAR_WIDTH_KEY, '320');
+        renderSidebar();
+        expect(nav().style.width).toBe('320px');
+    });
+
+    it('clamps an out-of-range remembered width', () => {
+        window.localStorage.setItem(SIDEBAR_WIDTH_KEY, '50');
+        renderSidebar();
+        expect(nav().style.width).toBe(`${SIDEBAR_MIN_WIDTH}px`);
+    });
+
+    it('resizes with arrow keys and resets on double-click', () => {
+        renderSidebar();
+        fireEvent.keyDown(handle(), { key: 'ArrowRight' });
+        expect(nav().style.width).toBe(`${SIDEBAR_DEFAULT_WIDTH + 16}px`);
+        fireEvent.keyDown(handle(), { key: 'ArrowLeft' });
+        fireEvent.keyDown(handle(), { key: 'ArrowLeft' });
+        expect(nav().style.width).toBe(`${SIDEBAR_DEFAULT_WIDTH - 16}px`);
+        fireEvent.doubleClick(handle());
+        expect(nav().style.width).toBe(`${SIDEBAR_DEFAULT_WIDTH}px`);
+    });
+
+    it('is not resizable when the caller sets its width (phone drawer)', () => {
+        renderSidebar({ className: 'w-[min(320px,85vw)]' });
+        expect(screen.queryByTestId('projects-sidebar-resize-handle')).toBeNull();
+        expect(nav().style.width).toBe('');
     });
 });
