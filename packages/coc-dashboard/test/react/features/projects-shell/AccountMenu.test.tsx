@@ -1,0 +1,147 @@
+/**
+ * Tests for the Projects shell footer account menu: the machine row, the
+ * quota ring, per-provider usage rows and the menu actions.
+ */
+
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
+import { AccountMenuView, buildUsageRows } from '../../../../src/react/features/projects-shell/AccountMenu';
+
+const NOW = Date.parse('2026-12-12T12:00:00Z');
+
+function window_(type: string, remaining: number, resetDate?: string): ProviderQuotaType {
+    return {
+        type, isUnlimitedEntitlement: false, usedRequests: Math.round((1 - remaining) * 100), entitlementRequests: 100,
+        remainingPercentage: remaining, usageAllowedWithExhaustedQuota: false, overage: 0, resetDate,
+    };
+}
+
+const quota: AgentProvidersQuotaResponse = {
+    lastUpdated: '2026-12-12T11:59:00Z',
+    providers: [
+        { id: 'claude', quotaTypes: [window_('five_hour', 0.38, '2026-12-12T14:10:00Z'), window_('seven_day', 0.9)] },
+        { id: 'copilot', quotaTypes: [window_('premium_interactions', 0.81)] },
+        { id: 'codex', quotaTypes: [{ ...window_('chat', 1), isUnlimitedEntitlement: true }] },
+        { id: 'opencode', quotaTypes: [], error: 'Not signed in' },
+    ],
+};
+
+function renderMenu(overrides: Partial<Parameters<typeof AccountMenuView>[0]> = {}) {
+    const props = {
+        machineName: 'devbox',
+        version: '3.5.66',
+        commit: 'a1b2c3d4e5',
+        wsStatus: 'open' as const,
+        quota,
+        theme: 'dark' as const,
+        onSelectTheme: vi.fn(),
+        onOpenSettings: vi.fn(),
+        onNavigate: vi.fn(),
+        onOpenDevTools: vi.fn(),
+        onClassicLook: vi.fn(),
+        bell: <button type="button" data-testid="bell-slot">bell</button>,
+        ...overrides,
+    };
+    render(<AccountMenuView {...props} />);
+    return props;
+}
+
+describe('buildUsageRows', () => {
+    it('summarises each provider by its tightest window, unlimited pools and errors', () => {
+        const rows = buildUsageRows(quota, NOW);
+        expect(rows.map(r => [r.id, r.label, r.remainingPercent])).toEqual([
+            ['claude', 'Claude', 38],
+            ['copilot', 'Copilot', 81],
+            ['codex', 'Codex', null],
+            ['opencode', 'OpenCode', null],
+        ]);
+        expect(rows[0].detail).toBe('5h · Reset 2026-12-12 14:10 · 2h 10m left');
+        expect(rows[2].detail).toBe('Unlimited');
+        expect(rows[3]).toMatchObject({ detail: 'Not signed in', error: true });
+    });
+
+    it('returns no rows before quota loads', () => {
+        expect(buildUsageRows(null)).toEqual([]);
+    });
+});
+
+describe('AccountMenuView', () => {
+    it('shows the machine row closed, with version, connection, quota ring and the bell', () => {
+        renderMenu();
+        const toggle = screen.getByTestId('projects-account-toggle');
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(toggle.textContent).toContain('devbox');
+        expect(toggle.textContent).toContain('CoC v3.5.66 · Connected');
+        expect(screen.getByTestId('projects-account-ring').getAttribute('title')).toBe('Claude 5h: 38% left');
+        expect(screen.getByTestId('projects-account-gauge').getAttribute('data-used-percent')).toBe('62');
+        expect(screen.getByTestId('bell-slot')).toBeTruthy();
+        expect(screen.queryByTestId('projects-account-menu')).toBeNull();
+    });
+
+    it('opens the menu with header, usage rows and actions', () => {
+        const props = renderMenu();
+        fireEvent.click(screen.getByTestId('projects-account-toggle'));
+        const menu = screen.getByTestId('projects-account-menu');
+        expect(menu.textContent).toContain('CoC v3.5.66 (a1b2c3d)');
+        expect(screen.getByTestId('projects-account-ws').textContent).toBe('Connected');
+        const rows = within(menu).getAllByTestId('projects-account-usage-row');
+        expect(rows.map(r => r.getAttribute('data-provider'))).toEqual(['claude', 'copilot', 'codex', 'opencode']);
+        expect(rows[0].textContent).toContain('38% left');
+
+        fireEvent.click(screen.getByTestId('projects-account-usage-details'));
+        expect(props.onNavigate).toHaveBeenLastCalledWith('#admin/agents');
+        expect(screen.queryByTestId('projects-account-menu')).toBeNull();
+    });
+
+    it('wires settings, providers, theme, tools, dev tools and classic look', () => {
+        const props = renderMenu();
+        const open = () => fireEvent.click(screen.getByTestId('projects-account-toggle'));
+
+        open();
+        fireEvent.click(screen.getByTestId('projects-settings'));
+        expect(props.onOpenSettings).toHaveBeenCalledOnce();
+
+        open();
+        fireEvent.click(screen.getByTestId('projects-account-providers'));
+        expect(props.onNavigate).toHaveBeenLastCalledWith('#admin/agents');
+
+        open();
+        expect(screen.getByTestId('projects-account-theme-dark').getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(screen.getByTestId('projects-account-theme-light'));
+        expect(props.onSelectTheme).toHaveBeenCalledWith('light');
+        expect(screen.getByTestId('projects-account-menu')).toBeTruthy();
+
+        expect(screen.queryByTestId('projects-account-tools-list')).toBeNull();
+        fireEvent.click(screen.getByTestId('projects-account-tools'));
+        fireEvent.click(screen.getByTestId('projects-account-tool-logs'));
+        expect(props.onNavigate).toHaveBeenLastCalledWith('#logs');
+
+        open();
+        fireEvent.click(screen.getByTestId('projects-account-tools'));
+        fireEvent.click(screen.getByTestId('projects-account-dev-tools'));
+        expect(props.onOpenDevTools).toHaveBeenCalledOnce();
+
+        open();
+        fireEvent.click(screen.getByTestId('projects-classic-look'));
+        expect(props.onClassicLook).toHaveBeenCalledOnce();
+    });
+
+    it('closes on Escape and on a click outside', () => {
+        renderMenu();
+        fireEvent.click(screen.getByTestId('projects-account-toggle'));
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('projects-account-menu')).toBeNull();
+        fireEvent.click(screen.getByTestId('projects-account-toggle'));
+        fireEvent.mouseDown(document.body);
+        expect(screen.queryByTestId('projects-account-menu')).toBeNull();
+    });
+
+    it('handles no version, a dropped connection and no quota yet', () => {
+        renderMenu({ version: null, commit: null, wsStatus: 'closed', quota: null, quotaLoading: true });
+        expect(screen.getByTestId('projects-account-toggle').textContent).toContain('CoC · Disconnected');
+        expect(screen.getByTestId('projects-account-ring').getAttribute('title')).toBe('Provider quota');
+        fireEvent.click(screen.getByTestId('projects-account-toggle'));
+        expect(screen.getByTestId('projects-account-usage').textContent).toBe('Loading quota…');
+    });
+});

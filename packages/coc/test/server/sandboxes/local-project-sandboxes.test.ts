@@ -79,8 +79,12 @@ describe('local project sandboxes', () => {
             now: () => new Date(now).toISOString(),
         });
         for (const [id, name, url] of [['ws-app', 'app', URL_APP], ['ws-docs', 'docs', URL_DOCS]]) {
+            // The user's own folder: a clone of the same repo.
             const rootPath = path.join(tmp, 'clones', name);
-            fs.mkdirSync(rootPath, { recursive: true });
+            execFileSync('git', ['clone', '-q', bare[url], rootPath]);
+            git(rootPath, 'config', 'user.email', 'test@test.com');
+            git(rootPath, 'config', 'user.name', 'Test');
+            git(rootPath, 'config', 'commit.gpgsign', 'false');
             await store.registerWorkspace({ id, name, rootPath, remoteUrl: url });
         }
         groupId = (await createRepoGroup(dataDir, store, {
@@ -179,5 +183,89 @@ describe('local project sandboxes', () => {
         now += 8 * 24 * 60 * 60 * 1000;
         expect(await service.sweepIdle(7)).toEqual([chat.sandboxId]);
         expect((await service.get(hosted.id))?.status).toBe('ready');
+    });
+
+    describe('apply to my folder', () => {
+        const folder = () => path.join(tmp, 'clones', 'app');
+
+        async function commitInSandbox(sandboxId: string, file: string, text: string) {
+            const app = (await service.get(sandboxId))!.repos.find(r => r.name === 'app')!;
+            git(app.path, 'config', 'user.email', 'test@test.com');
+            git(app.path, 'config', 'user.name', 'Test');
+            git(app.path, 'config', 'commit.gpgsign', 'false');
+            fs.writeFileSync(path.join(app.path, file), text);
+            git(app.path, 'add', '-A');
+            git(app.path, 'commit', '-q', '-m', `edit ${file}`);
+            return app;
+        }
+
+        async function apply(chatId: string, body: unknown = {}) {
+            return call(baseUrl, `/api/repo-groups/${groupId}/remote-chats/${chatId}/apply`, 'POST', body);
+        }
+
+        it('squashes the sandbox work into the folder as one commit', async () => {
+            const chat = await startChat('Add notes');
+            await commitInSandbox(chat.sandboxId, 'NOTES.md', 'one\n');
+            await commitInSandbox(chat.sandboxId, 'MORE.md', 'two\n');
+            const before = git(folder(), 'rev-parse', 'HEAD');
+
+            const res = await apply(chat.id);
+            expect(res.status).toBe(200);
+            const [result] = res.json().results;
+            expect(result).toMatchObject({ name: 'app', outcome: 'applied', folder: 'app' });
+            expect(result.commit).toBe(git(folder(), 'rev-parse', 'HEAD'));
+            expect(git(folder(), 'rev-list', '--count', `${before}..HEAD`)).toBe('1');
+            expect(git(folder(), 'log', '-1', '--format=%s')).toBe('Add notes');
+            expect(fs.readFileSync(path.join(folder(), 'NOTES.md'), 'utf-8')).toBe('one\n');
+            expect(git(folder(), 'status', '--porcelain')).toBe('');
+        });
+
+        it('keeps the sandbox commits with a merge commit', async () => {
+            const chat = await startChat('Add notes');
+            await commitInSandbox(chat.sandboxId, 'NOTES.md', 'one\n');
+            const res = await apply(chat.id, { mode: 'merge' });
+            expect(res.json().results[0].outcome).toBe('applied');
+            expect(git(folder(), 'log', '-1', '--format=%P').split(' ')).toHaveLength(2);
+        });
+
+        it('reports nothing to apply, uncommitted work and a dirty folder without touching it', async () => {
+            const chat = await startChat('Go');
+            expect((await apply(chat.id)).json().results[0].outcome).toBe('no-changes');
+
+            const app = await commitInSandbox(chat.sandboxId, 'NOTES.md', 'one\n');
+            fs.writeFileSync(path.join(app.path, 'DRAFT.md'), 'wip\n');
+            expect((await apply(chat.id)).json().results[0].outcome).toBe('uncommitted');
+            fs.rmSync(path.join(app.path, 'DRAFT.md'));
+
+            const before = git(folder(), 'rev-parse', 'HEAD');
+            fs.writeFileSync(path.join(folder(), 'README.md'), 'local edit\n');
+            expect((await apply(chat.id)).json().results[0].outcome).toBe('folder-dirty');
+            expect(git(folder(), 'rev-parse', 'HEAD')).toBe(before);
+            expect(fs.readFileSync(path.join(folder(), 'README.md'), 'utf-8')).toBe('local edit\n');
+        });
+
+        it('undoes a conflicting merge and leaves the folder as it was', async () => {
+            const chat = await startChat('Edit readme');
+            await commitInSandbox(chat.sandboxId, 'README.md', 'from the sandbox\n');
+            fs.writeFileSync(path.join(folder(), 'README.md'), 'from me\n');
+            git(folder(), 'commit', '-q', '-am', 'mine');
+            const before = git(folder(), 'rev-parse', 'HEAD');
+
+            expect((await apply(chat.id)).json().results[0].outcome).toBe('conflict');
+            expect(git(folder(), 'rev-parse', 'HEAD')).toBe(before);
+            expect(git(folder(), 'status', '--porcelain')).toBe('');
+            expect(fs.readFileSync(path.join(folder(), 'README.md'), 'utf-8')).toBe('from me\n');
+        });
+
+        it('says when the project has no folder for a repo', async () => {
+            const chat = await startChat('Go');
+            await commitInSandbox(chat.sandboxId, 'NOTES.md', 'one\n');
+            await store.updateWorkspace('ws-app', { remoteUrl: 'https://git.example.test/acme/other.git' });
+            expect((await apply(chat.id)).json().results[0]).toMatchObject({ name: 'app', outcome: 'no-folder' });
+        });
+
+        it('refuses unknown chats', async () => {
+            expect((await apply('rcnope')).status).toBe(404);
+        });
     });
 });

@@ -53,7 +53,7 @@ import { deriveOpenCanvasMemory, type OpenCanvasMemory } from './openCanvasMemor
 import { WhisperDiffDock, useWhisperDiffPanelState, useWhisperDiffState, WHISPER_DIFF_EVENT } from './whisper-diff';
 import type { WhisperDiffOpenContext } from './conversation/tool-calls/WhisperCollapsedGroup';
 import { useUnifiedPanelHostForChat } from '../repo-detail/unified-right-panel/unifiedPanelHost';
-import { useWorkspaceDockToggle } from '../repo-detail/WorkspaceDockToggle';
+import { setWorkspaceDockOpen, useWorkspaceDockToggle } from '../repo-detail/WorkspaceDockToggle';
 import { useUnifiedPanelTree } from '../repo-detail/unified-right-panel/unifiedPanelTree';
 import { openUnifiedPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { publishUnifiedCanvasEvent, routeUnifiedCanvasUpdate } from '../repo-detail/unified-right-panel/unifiedCanvasEvents';
@@ -1871,6 +1871,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     explorerDock.selectMode('explorer');
                 }
                 explorerTree.setOpen(true);
+                // A reveal, so a host that owns the panel (the Projects view) shows it.
+                setWorkspaceDockOpen(unifiedPanelHost.workspaceId, true);
             }
             return;
         }

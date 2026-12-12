@@ -56,7 +56,7 @@ import { decodeSegment, tokenizeHash } from '../../../layout/routePath';
  */
 
 import { useBreakpoint } from '../../../hooks/ui/useBreakpoint';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { AppAction } from '../../../contexts/AppContext';
 import { WorkspaceOwnerContext } from '../../../repos/workspaceOwnerContext';
 import {
@@ -78,6 +78,7 @@ import {
     SearchIcon,
     setWorkspaceDockExpanded,
     setWorkspaceDockOpen,
+    subscribeWorkspaceDockReveal,
     useWorkspaceDockExpanded,
     type DockTarget,
 } from '../WorkspaceDockToggle';
@@ -246,6 +247,22 @@ export interface UnifiedRightPanelProps {
     };
     /** The host's app dispatch; Git tab "Open" publishes Git routes with it and is hidden without it. */
     appDispatch?: (action: AppAction) => void;
+    /**
+     * Host-owned tabs shown first on the strip (the Projects view's Threads and
+     * Context). They cannot be closed or moved; while one is selected its
+     * content replaces the resource view. A host with these tabs owns the
+     * panel's visibility: chat switches and emptied strips never collapse it.
+     */
+    hostTabs?: readonly UnifiedPanelHostTab[];
+    /** Renders a hide (×) button at the end of the strip. */
+    onHide?: () => void;
+}
+
+export interface UnifiedPanelHostTab {
+    id: string;
+    label: string;
+    icon?: ReactNode;
+    content: ReactNode;
 }
 
 /** Basename of a workspace-relative path. */
@@ -263,6 +280,8 @@ export function UnifiedRightPanel({
     targets,
     repoGroup,
     appDispatch,
+    hostTabs,
+    onHide,
 }: UnifiedRightPanelProps) {
     const { isOpen, mode, target, width, maxWidth, isDragging, handleMouseDown, handleTouchStart } = dock;
     const { toasts, addToast, removeToast } = useToast();
@@ -299,9 +318,33 @@ export function UnifiedRightPanel({
     // its visit after this selection renders, and its pinned To-do starts active.
     const hasVisibleTabsRef = useRef(userTabCount > 0);
     hasVisibleTabsRef.current = userTabCount > 0;
+    const hostOwnsVisibility = (hostTabs?.length ?? 0) > 0;
     useEffect(() => {
+        if (hostOwnsVisibility) return;
         setWorkspaceDockOpen(workspaceId, hasVisibleTabsRef.current);
-    }, [workspaceId, chatId, pinnedId]);
+    }, [workspaceId, chatId, pinnedId, hostOwnsVisibility]);
+    // Which host tab is selected, or null for the resource tab `activeId`.
+    const [hostActiveId, setHostActiveId] = useState<string | null>(() => hostTabs?.[0]?.id ?? null);
+    const hostActive = hostActiveId !== null && (hostTabs ?? []).some(tab => tab.id === hostActiveId) ? hostActiveId : null;
+    // A resource shown from elsewhere (a chat link, the "+" menu, a reveal)
+    // takes over from the host tab — but a chat switch alone does not.
+    const hostSeen = useRef({ chatId, activeId, ids: new Set(tabs.map(tab => tab.id)) });
+    useEffect(() => {
+        const prev = hostSeen.current;
+        const ids = new Set(tabs.map(tab => tab.id));
+        hostSeen.current = { chatId, activeId, ids };
+        // The always-there Automation tab loading in is not something the user opened.
+        if (!hostOwnsVisibility || prev.chatId !== chatId || activeId === null || activeId === automationId) return;
+        if (prev.activeId !== activeId || tabs.some(tab => tab.id !== automationId && !prev.ids.has(tab.id))) setHostActiveId(null);
+    }, [hostOwnsVisibility, chatId, activeId, tabs, automationId]);
+    useEffect(() => {
+        if (!hostOwnsVisibility) return;
+        return subscribeWorkspaceDockReveal(workspaceId, () => setHostActiveId(null));
+    }, [hostOwnsVisibility, workspaceId]);
+    // Nothing left to show: fall back to the first host tab.
+    useEffect(() => {
+        if (hostOwnsVisibility && hostActive === null && activeId === null) setHostActiveId(hostTabs?.[0]?.id ?? null);
+    }, [hostOwnsVisibility, hostActive, activeId, hostTabs]);
     useEffect(() => {
         if (pinnedId !== null) activate(pinnedId);
     }, [pinnedId, activate]);
@@ -1002,9 +1045,10 @@ export function UnifiedRightPanel({
         if (!collapseCheckPending.current) return;
         collapseCheckPending.current = false;
         if (shouldCollapseAfterClose({ visibleTabCount: userTabCount, navigatorVisible: modeColumnVisible })) {
-            setWorkspaceDockOpen(workspaceId, false);
+            if (hostOwnsVisibility) setHostActiveId(hostTabs?.[0]?.id ?? null);
+            else setWorkspaceDockOpen(workspaceId, false);
         }
-    }, [tabs, userTabCount, modeColumnVisible, workspaceId]);
+    }, [tabs, userTabCount, modeColumnVisible, workspaceId, hostOwnsVisibility, hostTabs]);
 
     // "Reveal in Explorer" asks the tree to reveal a specific tab's file even when
     // the passive tracking above already points at it (and so would not re-fire).
@@ -2024,10 +2068,13 @@ export function UnifiedRightPanel({
                 <UnifiedPanelTabStrip
                     hideBrowserRepoLabels={isRepoGroupWorkspaceId(workspaceId)}
                     tabs={tabs}
-                    activeId={activeId}
+                    activeId={hostActive === null ? activeId : null}
                     dirtyIds={dirtyIds}
                     errorIds={errorIds}
-                    onActivate={activateWithNavigation}
+                    onActivate={hostOwnsVisibility ? (id => { setHostActiveId(null); activateWithNavigation(id); }) : activateWithNavigation}
+                    hostTabs={hostTabs}
+                    activeHostId={hostActive}
+                    onActivateHost={setHostActiveId}
                     onClose={requestClose}
                     onCloseMany={requestBulkClose}
                     onMove={move}
@@ -2054,7 +2101,15 @@ export function UnifiedRightPanel({
                             onSelectTarget={selectTarget}
                         />
                     )}
-                    trailing={toolbar === null ? navigatorControls('strip') : undefined}
+                    trailing={onHide ? (
+                        <>
+                            {toolbar === null && hostActive === null ? navigatorControls('strip') : null}
+                            <button type="button" onClick={onHide} aria-label="Hide panel" title="Hide panel" data-testid="unified-panel-hide"
+                                className="flex w-8 flex-shrink-0 cursor-pointer items-center justify-center border-none bg-transparent text-sm text-[#616161] hover:text-[#1f1f1f] dark:text-[#9d9d9d] dark:hover:text-white">
+                                ×
+                            </button>
+                        </>
+                    ) : toolbar === null ? navigatorControls('strip') : undefined}
                 />
 
                 {menuOpen && (
@@ -2098,7 +2153,14 @@ export function UnifiedRightPanel({
 
                 {/* Resource views on the left, the selected navigator mode on
                     the right — one row spanning everything below the strip. */}
-                <div className="flex min-h-0 min-w-0 flex-1" data-testid="unified-panel-content">
+                {hostTabs?.map(tab => tab.id === hostActive && (
+                    <div key={tab.id} className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid={`unified-panel-host-content-${tab.id}`}>
+                        {tab.content}
+                    </div>
+                ))}
+                {/* Hidden, not unmounted, behind a host tab: terminals and drafts survive. */}
+                <div className="flex min-h-0 min-w-0 flex-1" data-testid="unified-panel-content"
+                    style={hostActive === null ? undefined : { display: 'none' }}>
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                     {toolbar !== null && (
                         <UnifiedPanelToolbar

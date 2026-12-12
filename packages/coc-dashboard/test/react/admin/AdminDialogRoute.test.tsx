@@ -13,6 +13,7 @@ import { useEffect } from 'react';
 
 import { mockViewport } from '../../helpers/viewport-mock';
 import { renderWithProviders } from '../test-utils';
+import { useApp } from '../../../src/react/contexts/AppContext';
 
 // ── Mocks: keep the test about wiring, not about the heavy real views ──
 
@@ -215,6 +216,81 @@ describe('admin dialog routing', () => {
 
         expect(document.getElementById('view-admin')).toBeNull();
         expect(document.querySelector('[data-testid="repos-view-stub"]')).not.toBeNull();
+
+        unmount();
+    });
+});
+
+/**
+ * The Projects look doesn't mount the classic Router, which is what syncs the
+ * hash into `activeTab`. The dialog must still open and close from the hash.
+ */
+function ShellHarness({ classic }: { classic: boolean }) {
+    const admin = useAdminDialogRoute();
+    return (
+        <>
+            <button data-testid="gear" onClick={() => { window.location.hash = '#admin'; }}>⚙</button>
+            {classic ? <Router /> : <div data-testid="projects-shell-stub" />}
+            <AdminDialog open={admin.open} onClose={admin.close} />
+        </>
+    );
+}
+
+describe('admin dialog in the Projects look (no Router)', () => {
+    it('opens from the gear and closes again', () => {
+        setHash('#repos/my-repo/chats');
+        const { getByTestId, unmount } = renderWithProviders(<ShellHarness classic={false} />);
+        expect(document.getElementById('admin-dialog')).toBeNull();
+
+        setHash('#admin');
+        expect(document.getElementById('admin-dialog')).not.toBeNull();
+
+        fireEvent.click(getByTestId('dialog-close-btn'));
+        act(() => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+        expect(window.location.hash).toBe('#repos/my-repo/chats');
+        expect(document.getElementById('admin-dialog')).toBeNull();
+
+        unmount();
+    });
+
+    it('closes after switching from the classic look to the Projects look while open', () => {
+        setHash('#repos/my-repo/chats');
+        const { getByTestId, rerender, unmount } = renderWithProviders(<ShellHarness classic />);
+
+        setHash('#admin/settings/appearance');
+        expect(document.getElementById('admin-dialog')).not.toBeNull();
+
+        // The look toggle lives in Admin settings: the Router unmounts while
+        // the dialog stays open with activeTab still on 'admin'.
+        rerender(<ShellHarness classic={false} />);
+        expect(getByTestId('projects-shell-stub')).toBeTruthy();
+        expect(document.getElementById('admin-dialog')).not.toBeNull();
+
+        fireEvent.click(getByTestId('dialog-close-btn'));
+        act(() => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+        expect(window.location.hash).toBe('#repos/my-repo/chats');
+        expect(document.getElementById('admin-dialog')).toBeNull();
+
+        unmount();
+    });
+});
+
+describe('admin dialog keeps activeTab in step with the hash', () => {
+    function TabProbe() {
+        const { state } = useApp();
+        return <div data-testid="active-tab">{state.activeTab}</div>;
+    }
+
+    it('leaving an admin tool hash for #repos lands on the repos tab (classic look)', () => {
+        setHash('#repos');
+        const { getByTestId, unmount } = renderWithProviders(<><Harness /><TabProbe /></>);
+
+        setHash('#logs');
+        expect(getByTestId('active-tab').textContent).toBe('logs');
+
+        setHash('#repos');
+        expect(document.getElementById('admin-dialog')).toBeNull();
+        expect(getByTestId('active-tab').textContent).toBe('repos');
 
         unmount();
     });

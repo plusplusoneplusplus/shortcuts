@@ -18,6 +18,7 @@ vi.mock('../../../../src/react/hooks/ui/useBreakpoint', () => ({
 }));
 vi.mock('../../../../src/react/features/projects-shell/useProjectChats', () => ({
     useProjectChats: () => ({ chats: [], loading: false, error: null, reload: vi.fn() }),
+    useProjectMemberIds: () => [],
 }));
 vi.mock('../../../../src/react/features/projects-shell/InboxView', () => ({
     InboxView: () => null,
@@ -28,6 +29,9 @@ vi.mock('../../../../src/react/features/projects-shell/ProjectView', () => ({
 }));
 vi.mock('../../../../src/react/features/projects-shell/ProjectDialogs', () => ({
     NewProjectDialog: () => null,
+}));
+vi.mock('../../../../src/react/features/projects-shell/AccountMenu', () => ({
+    AccountMenu: () => <div data-testid="stub-account-menu" />,
 }));
 
 import { ProjectsShell } from '../../../../src/react/features/projects-shell/ProjectsShell';

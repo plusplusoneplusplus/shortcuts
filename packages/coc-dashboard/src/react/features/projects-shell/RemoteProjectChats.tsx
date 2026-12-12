@@ -11,10 +11,11 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type RemoteProjectChat, type RemoteServer, type SandboxPullRequestResult, type SandboxPullRequestsResponse } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxPullRequestResult, type SandboxPullRequestsResponse } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import {
+    applySandboxChat,
     forgetRemoteProjectChat,
     listRemoteProjectChats,
     startRemoteProjectChat,
@@ -202,10 +203,25 @@ export function pullRequestOutcome(result: SandboxPullRequestResult): string {
     }
 }
 
-/** Create PRs / Discard for a ready sandbox, sent straight to the server that runs it. */
+/** What applying a sandbox did to one repo's folder, in a few words. */
+export function applyOutcome(result: SandboxApplyResult): string {
+    const into = result.folder ? ` into ${result.folder}` : '';
+    switch (result.outcome) {
+        case 'applied': return `applied${into}${result.commit ? ` (${result.commit.slice(0, 7)})` : ''}`;
+        case 'no-changes': return 'no commits, skipped';
+        case 'uncommitted': return 'has uncommitted changes; ask the chat to commit them';
+        case 'no-folder': return 'no folder in this project for this repo';
+        case 'folder-dirty': return `${result.folder ?? 'the folder'} has uncommitted changes; commit or stash them first`;
+        case 'conflict': return `conflicts with ${result.folder ?? 'the folder'}; nothing was changed. Ask the chat to rebase, then try again`;
+        default: return result.error ? `failed: ${result.error}` : 'failed';
+    }
+}
+
+/** Create PRs / Apply / Discard for a ready sandbox, sent straight to the server that runs it. */
 function SandboxActions({ project, chat, onChanged }: { project: ShellProject; chat: RemoteProjectChat; onChanged: () => void }) {
-    const [busy, setBusy] = useState<'pr' | 'discard' | null>(null);
+    const [busy, setBusy] = useState<'pr' | 'apply' | 'discard' | null>(null);
     const [results, setResults] = useState<SandboxPullRequestResult[] | null>(null);
+    const [applied, setApplied] = useState<SandboxApplyResult[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [forceOffer, setForceOffer] = useState(false);
     const remote = getCocClientFor(chat.baseUrl);
@@ -219,6 +235,17 @@ function SandboxActions({ project, chat, onChanged }: { project: ShellProject; c
             onChanged();
         } catch (err) {
             setError(getSpaCocClientErrorMessage(err, 'Could not open pull requests.'));
+        } finally {
+            setBusy(null);
+        }
+    };
+    const apply = async () => {
+        setBusy('apply');
+        setError(null);
+        try {
+            setApplied(await applySandboxChat(project.workspaceId, chat.id));
+        } catch (err) {
+            setError(getSpaCocClientErrorMessage(err, 'Could not apply the changes.'));
         } finally {
             setBusy(null);
         }
@@ -245,6 +272,13 @@ function SandboxActions({ project, chat, onChanged }: { project: ShellProject; c
                     className="rounded-md bg-[#1e1e1e] px-2.5 py-1 font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
                     {busy === 'pr' ? 'Opening…' : chat.pullRequests?.length ? 'Update PRs' : 'Create PRs'}
                 </button>
+                {isLocalSandboxChat(chat) && (
+                    <button type="button" onClick={() => void apply()} disabled={busy !== null} data-testid="projects-sandbox-apply"
+                        title="Squash this chat's commits into your own folders' current branches"
+                        className="rounded-md border border-[#d4d4d4] px-2.5 py-1 disabled:opacity-40 dark:border-[#3c3c3c]">
+                        {busy === 'apply' ? 'Applying…' : 'Apply to my folders'}
+                    </button>
+                )}
                 <button type="button" onClick={() => void discard(false)} disabled={busy !== null} data-testid="projects-sandbox-discard"
                     className="rounded-md border border-[#d4d4d4] px-2.5 py-1 hover:border-[#dc2626] hover:text-[#dc2626] disabled:opacity-40 dark:border-[#3c3c3c]">
                     {busy === 'discard' ? 'Discarding…' : 'Discard sandbox'}
@@ -257,6 +291,11 @@ function SandboxActions({ project, chat, onChanged }: { project: ShellProject; c
             {results && (
                 <ul className="m-0 list-none p-0 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-sandbox-pr-results">
                     {results.map(r => <li key={r.name}>{r.name}: {pullRequestOutcome(r)}</li>)}
+                </ul>
+            )}
+            {applied && (
+                <ul className="m-0 list-none p-0 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-sandbox-apply-results">
+                    {applied.length === 0 ? <li>No writable repos to apply.</li> : applied.map(r => <li key={r.name}>{r.name}: {applyOutcome(r)}</li>)}
                 </ul>
             )}
             {error && (

@@ -217,12 +217,18 @@ hidden. It is laid out like the Claude app and is UI only:
   (local: this server's client; remote: read straight from the remote with
   `sourceBaseUrl` = the link's `baseUrl`). A
   ready sandbox shows Create PRs (`POST /api/sandboxes/:id/pr` on its server,
-  per-repo results, PR links) and Discard sandbox (`DELETE` on its server, then
+  per-repo results, PR links), for local sandboxes Apply to my folders (`POST .../remote-chats/:id/apply`, squash into the member folders, per-repo results), and Discard sandbox (`DELETE` on its server, then
   "Discard anyway" with `force` on uncommitted changes, then the link is forgotten).
 - Routes reuse `#repos/<selectionId>/…`: `/project` and `/chats` show the landing
   page, `/chats/<id>` a chat; `#inbox` and `#projects` are shell pages; any
   other hash opens a new global chat.
-- "Back to classic look" in the sidebar footer turns the flag off.
+- The sidebar footer is `AccountMenu.tsx` (the shell renders no TopBar or
+  status dock): a machine row (hostname, CoC version, connection dot, tightest
+  provider-quota ring) plus the notification bell. It opens a menu upward with
+  per-provider usage (`useAgentProvidersQuota`), Settings, AI providers
+  (`#admin/agents`), a Light/Dark/Auto switch (`ThemeProvider.selectTheme`),
+  Tools (the admin tool routes and Dev tools) and "Back to classic look", which
+  turns the flag off. `AccountMenuView` is the prop-only part for tests.
 
 ## Pop-out windows
 
