@@ -19,6 +19,8 @@ export interface SandboxRepoRequest {
     baseRef?: string;
     /** Check out detached for reading only; no branch is created. */
     readOnly?: boolean;
+    /** Shell command run in the repo's worktree once it is checked out (e.g. `npm ci`). */
+    setupCommand?: string;
 }
 
 /** Who asked for a sandbox. Informational: used to list a project's sandboxes, grants nothing. */
@@ -49,6 +51,18 @@ export interface SandboxRepo {
     baseSha?: string;
     /** Pull request opened from this repo's sandbox branch. */
     pullRequest?: { url: string; id: number };
+    /** Ignored files copied in from the project's own folder (local sandboxes). */
+    copied?: string[];
+    /** How the setup command went; absent when the repo has none. */
+    setup?: SandboxSetupResult;
+}
+
+/** Outcome of a repo's setup command; a failure leaves the sandbox usable. */
+export interface SandboxSetupResult {
+    command: string;
+    ok: boolean;
+    /** Last part of the command's output, or why copying/starting failed. */
+    output?: string;
 }
 
 /** `POST /api/sandboxes/:id/pr`: open a pull request for each writable repo with commits. */
@@ -178,6 +192,21 @@ export interface ProjectRunOn {
 }
 
 /**
+ * How a project prepares one repo's fresh sandbox (`group.json`
+ * `sandboxSetup`, keyed by member workspace id).
+ */
+export interface ProjectSandboxSetup {
+    /** Run in the worktree before the first turn, on any host. */
+    command?: string;
+    /**
+     * Git-ignored files or folders to copy from the project's own folder,
+     * e.g. `.env*`. A pattern without `/` matches at any depth. Local
+     * sandboxes only: a remote can't read this computer's files.
+     */
+    copy?: string[];
+}
+
+/**
  * State of a project chat started on a remote:
  * - `preparing`: the remote is making the sandbox; the first message waits here.
  * - `started`: the chat was queued on the remote (`processId` set).
@@ -210,6 +239,8 @@ export interface RemoteProjectChat {
     branch?: string;
     /** Pull requests opened from the sandbox, per repo. */
     pullRequests?: Array<{ name: string; url: string }>;
+    /** Repos whose setup command failed in the sandbox, with the end of its output. */
+    setupFailures?: Array<{ name: string; output?: string }>;
     sandboxStatus?: SandboxStatus;
     chatStatus?: string;
 }

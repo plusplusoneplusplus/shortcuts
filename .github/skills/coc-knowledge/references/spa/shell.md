@@ -206,7 +206,9 @@ hidden. It is laid out like the Claude app and is UI only:
 - Sandboxes (`RemoteProjectChats.tsx`): Context's "Run chats on" picks this
   computer in sandboxes (`runOn.serverId` `local`), this computer in the
   project folders (no `runOn`), or a remote server (repo-group `runOn`). New
-  local projects (`createProject`) start with `local`. With any `runOn`, the
+  local projects (`createProject`) start with `local`. With a `runOn`, Context
+  also shows "Sandbox setup" (`SandboxSetupEditor`): per member a setup command
+  and, for `local`, files to copy in (`sandboxSetup` PATCH). With any `runOn`, the
   local project's landing page swaps `NewChatArea` for `RemoteComposer` (POST
   `/api/repo-groups/:id/remote-chats`) and lists the sandbox chats with an
   "on <server>" badge ("This computer" for local). `#repos/<sel>/remote-chats/<linkId>` opens
@@ -214,7 +216,7 @@ hidden. It is laid out like the Claude app and is UI only:
   (local: this server's client; remote: read straight from the remote with
   `sourceBaseUrl` = the link's `baseUrl`). A
   ready sandbox shows Create PRs (`POST /api/sandboxes/:id/pr` on its server,
-  per-repo results, PR links), for local sandboxes Apply to my folders (`POST .../remote-chats/:id/apply`, squash into the member folders, per-repo results), and Discard sandbox (`DELETE` on its server, then
+  per-repo results, PR links), a warning per repo in `setupFailures`, for local sandboxes Apply to my folders (`POST .../remote-chats/:id/apply`, squash into the member folders, per-repo results), and Discard sandbox (`DELETE` on its server, then
   "Discard anyway" with `force` on uncommitted changes, then the link is forgotten).
 - Routes reuse `#repos/<selectionId>/…`: `/project` and `/chats` show the landing
   page, `/chats/<id>` a chat; `#inbox` and `#projects` are shell pages; any
