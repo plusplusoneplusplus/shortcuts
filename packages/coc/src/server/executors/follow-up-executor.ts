@@ -798,6 +798,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     ),
                     onTokenUsage: this.buildMidTurnTokenUsageHandler(processId),
                     onBackgroundTasksChanged: this.buildBackgroundTaskHandler(processId),
+                    onCompaction: this.buildCompactionHandler(processId),
                     onToolInventory: inventoryCapture?.onToolInventory,
                     // An MCP server can demand OAuth on any turn, not just the
                     // one that opened the session. This path used to omit the

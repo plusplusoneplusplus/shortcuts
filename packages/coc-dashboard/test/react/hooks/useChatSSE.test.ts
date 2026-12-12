@@ -651,6 +651,25 @@ describe('useChatSSE', () => {
         expect(item.toolCall).toMatchObject({ id: 'tool-9', status: 'failed', approvalOutcome: 'deny' });
     });
 
+    // ── compaction ────────────────────────────────────────────────────────
+    it('keeps one live timeline item per provider compaction, updated in place', () => {
+        let turns: ClientConversationTurn[] = [{ role: 'user', content: 'go', turnIndex: 0, timeline: [] }];
+        renderHook(() => useChatSSE(makeOptions({
+            setTurnsAndRef: next => { turns = typeof next === 'function' ? next(turns) : next; },
+        })));
+        act(() => MockEventSource.last._emit('compaction', { id: 'a1', phase: 'started', trigger: 'threshold', tokensBefore: 160000 }));
+        act(() => MockEventSource.last._emit('compaction', { id: 'a1', phase: 'completed', trigger: 'threshold', tokensAfter: 40000 }));
+        act(() => MockEventSource.last._emit('compaction', { phase: 'completed' }));
+
+        const reply = turns.at(-1)!;
+        expect(reply).toMatchObject({ role: 'assistant', streaming: true });
+        expect(reply.timeline).toHaveLength(1);
+        expect(reply.timeline![0]).toMatchObject({
+            type: 'compaction',
+            compaction: { id: 'a1', phase: 'completed', trigger: 'threshold', tokensBefore: 160000, tokensAfter: 40000 },
+        });
+    });
+
     // ── tool-progress ─────────────────────────────────────────────────────
     //
     // Progress must land on the existing running row: same name, args, parent,

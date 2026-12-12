@@ -645,6 +645,13 @@ export interface SendMessageOptions {
     onBackgroundTasksChanged?: (tasks: import('./streaming-session').BackgroundTasksInfo) => void;
 
     /**
+     * Callback for compactions the provider runs on its own during the turn.
+     * Observational only: it never changes how the turn runs. See
+     * {@link ProviderCompactionEvent}.
+     */
+    onCompaction?: (event: ProviderCompactionEvent) => void;
+
+    /**
      * CoC's own tools for this turn. Each tool has a name, optional
      * description/parameters, and a handler run in this process. Every provider
      * exposes them to its agent as the `coc_llm_tools` MCP server.
@@ -803,6 +810,36 @@ export interface ToolEvent {
      * the newest message is carried — never a history.
      */
     progressMessage?: string;
+}
+
+/**
+ * Lifecycle of a compaction the provider ran on its own inside a turn
+ * (Copilot infinite sessions, Claude Code auto-compact, Codex and Freehand
+ * auto-compaction). CoC's explicit `/compact` runs do not use this: they go
+ * through `ISDKService.compactSession`.
+ *
+ * Events with the same `id` describe one compaction: `started` (only from
+ * providers that announce it), then `completed` or `failed`. A provider that
+ * reports compaction only after the fact sends just the terminal event.
+ */
+export interface ProviderCompactionEvent {
+    /** Stable for one compaction attempt within the turn. */
+    id: string;
+    phase: 'started' | 'completed' | 'failed';
+    /**
+     * What started it: `threshold` (context crossed the provider's automatic
+     * threshold), `overflow` (the model rejected an over-long request) or
+     * `other`.
+     */
+    trigger: 'threshold' | 'overflow' | 'other';
+    /** `background` when the turn keeps running while it compacts. */
+    execution?: 'background' | 'blocking';
+    /** Context tokens before compaction, when known. */
+    tokensBefore?: number;
+    /** Context tokens after compaction (terminal events), when known. */
+    tokensAfter?: number;
+    /** Failure reason (for `failed`). */
+    error?: string;
 }
 
 // ============================================================================

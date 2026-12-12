@@ -15,7 +15,7 @@
  */
 
 import type { ConversationTurn, GenericProcessMetadata, ProcessStore, TimelineItem } from '@plusplusoneplusplus/forge';
-import type { ToolEvent, BackgroundTasksInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ToolEvent, BackgroundTasksInfo, ProviderCompactionEvent } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { MidTurnTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
@@ -630,6 +630,40 @@ export abstract class BaseExecutor {
             } catch {
                 // Non-fatal
             }
+        };
+    }
+
+    /**
+     * Builds the onCompaction handler for a given process.
+     * Keeps one 'compaction' timeline item per provider compaction in the
+     * streaming turn, updated in place as it settles, and relays each change
+     * as a 'compaction' process event. Observational: never fails the turn.
+     */
+    protected buildCompactionHandler(
+        processId: string,
+    ): (event: ProviderCompactionEvent) => void {
+        return (event: ProviderCompactionEvent) => {
+            try {
+                const streaming = this.sessions.getStreaming(processId);
+                const existing = streaming.timelineBuffer.find(item =>
+                    item.type === 'compaction' && item.compaction?.id === event.id);
+                const compaction: ProviderCompactionEvent = existing?.compaction
+                    ? { ...existing.compaction, ...event }
+                    : event;
+                if (existing) {
+                    existing.compaction = compaction;
+                } else {
+                    this.appendTimelineItem(processId, { type: 'compaction', timestamp: new Date(), compaction });
+                }
+                this.store.emitProcessEvent(processId, { type: 'compaction', compaction });
+            } catch (err) {
+                getLogger().debug(
+                    LogCategory.AI,
+                    `[BaseExecutor] Failed to record provider compaction for ${processId}: ${err instanceof Error ? err.message : String(err)}`,
+                );
+                return;
+            }
+            this.checkThrottleAndFlush(processId);
         };
     }
 

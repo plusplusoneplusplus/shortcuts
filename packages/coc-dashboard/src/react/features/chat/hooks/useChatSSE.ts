@@ -10,6 +10,7 @@ import type { ChatPadUpdatedEvent, ConversationSnapshotPayload, ProviderSessionP
 import type { ChatHistoryPage } from './useChatHistoryPaging';
 import { finishBrowserControlActivity } from '../../../shared/file-path/browser-control-activity';
 import { applyAcceptedSteering, reconcileSteering } from '../conversation/reconcileSteering';
+import { upsertCompactionTimelineItem } from '../conversation/providerCompaction';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 type SetPendingQueue = (updater: ((prev: QueuedMessage[]) => QueuedMessage[]) | QueuedMessage[]) => void;
@@ -506,6 +507,25 @@ export function useChatSSE({
                 if (Object.keys(processUpdates).length > 0) {
                     setProcessDetails?.(prev => prev ? { ...prev, ...processUpdates } : prev);
                 }
+            } catch { /* ignore */ }
+        });
+
+        // Provider-run compaction: one timeline item per compaction id on the
+        // streaming assistant turn, updated in place as it settles.
+        es.addEventListener('compaction', (event: Event) => {
+            try {
+                const compaction = JSON.parse((event as MessageEvent).data);
+                if (!compaction?.id) return;
+                setTurnsAndRef((prev) => {
+                    const { turns, assistantIndex } = ensureAssistantTurn(prev);
+                    const last = turns[assistantIndex];
+                    turns[assistantIndex] = {
+                        ...last,
+                        streaming: true,
+                        timeline: upsertCompactionTimelineItem(last.timeline || [], compaction),
+                    };
+                    return [...turns];
+                });
             } catch { /* ignore */ }
         });
 

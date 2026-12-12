@@ -8,7 +8,7 @@
 
 import { AIBackendType } from './types';
 import type { TaskPriority } from '../queue/types';
-import type { TokenUsage, Attachment, SupportedProvider } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage, Attachment, SupportedProvider, ProviderCompactionEvent } from '@plusplusoneplusplus/coc-agent-sdk';
 import type {
     CodeReviewProcessMetadata,
     DiscoveryProcessMetadata,
@@ -163,7 +163,13 @@ export interface CompleteGroupOptions {
  */
 export interface TimelineItem {
     /** Event type */
-    type: 'content' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'steering';
+    type: 'content' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'steering' | 'compaction';
+    /**
+     * A compaction the provider ran on its own during this turn (for
+     * 'compaction' items). One item per compaction, updated in place as it
+     * moves from `started` to `completed` or `failed`.
+     */
+    compaction?: ProviderCompactionEvent;
     /** When the event occurred */
     timestamp: Date;
     /** Text content (for 'content' events) */
@@ -187,6 +193,7 @@ export interface SerializedTimelineItem {
     type: TimelineItem['type'];
     timestamp: string;  // ISO string
     content?: string;
+    compaction?: ProviderCompactionEvent;
     toolCall?: SerializedToolCall;
     steeringId?: string;
     contentOffset?: number;

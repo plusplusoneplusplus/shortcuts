@@ -82,6 +82,7 @@ export function serializeProcess(process: AIProcess & Partial<TrackedProcessFiel
                 contentOffset: item.contentOffset,
                 timelineIndex: item.timelineIndex,
                 eventOffset: item.eventOffset,
+                ...(item.compaction ? { compaction: item.compaction } : {}),
                 toolCall: item.toolCall ? {
                     id: item.toolCall.id,
                     name: item.toolCall.name,
@@ -211,6 +212,7 @@ export function deserializeProcess(serialized: SerializedAIProcess): AIProcess {
                 contentOffset: item.contentOffset,
                 timelineIndex: item.timelineIndex,
                 eventOffset: item.eventOffset,
+                ...(item.compaction ? { compaction: item.compaction } : {}),
                 toolCall: item.toolCall ? {
                     id: item.toolCall.id,
                     name: item.toolCall.name,

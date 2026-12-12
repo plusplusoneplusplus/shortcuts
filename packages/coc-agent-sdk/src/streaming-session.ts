@@ -158,6 +158,8 @@ export interface StreamingSessionRunOptions {
     toolResultInterceptors?: Record<string, import('./types').ToolResultInterceptor>;
     /** Callback invoked whenever background task state changes (agents/shells start or stop). */
     onBackgroundTasksChanged?: (tasks: BackgroundTasksInfo) => void;
+    /** Provider-run compaction sink. See SendMessageOptions.onCompaction. */
+    onCompaction?: (event: import('./types').ProviderCompactionEvent) => void;
     idleTimeoutMs?: number;
     attachments?: Attachment[];
     deliveryMode?: DeliveryMode;
@@ -196,6 +198,9 @@ export class StreamingSession {
      * everything after it, even if steering/queuing emits more than one.
      */
     private userMessageEventId?: string;
+
+    /** Attempt id of a started compaction whose completion has not arrived. */
+    private pendingCompactionId?: string;
 
     // ── Steering ─────────────────────────────────────────────────────────────
     /** Steers sent into this run; each one adds a `user.message` event. */
@@ -433,6 +438,8 @@ export class StreamingSession {
             case 'tool.execution_start':      this.handleToolStart(event);     break;
             case 'tool.execution_complete':   this.handleToolComplete(event);  break;
             case 'tool.execution_progress':   this.handleToolProgress(event);  break;
+            case 'session.compaction_start':  this.handleCompactionStart(event);    break;
+            case 'session.compaction_complete': this.handleCompactionComplete(event); break;
             case 'session.background_tasks_changed':
                 this.handleBackgroundTasksChanged(); break;
             case 'assistant.intent':
@@ -583,6 +590,52 @@ export class StreamingSession {
         }
     }
 
+    /**
+     * Infinite-session compaction the SDK runs on its own. `threshold` runs in
+     * the background while the turn continues; the others block until done.
+     * Sub-agent compactions and manual ones (CoC's `/compact`, which reports
+     * through `compactSession`) are not forwarded.
+     */
+    private handleCompactionStart(event: ISessionEvent): void {
+        const data = compactionData(event);
+        if (event.agentId || data.trigger === 'manual') { return; }
+        const id = data.compactionAttemptId ?? event.id ?? `copilot-compaction-${Date.now()}`;
+        this.pendingCompactionId = id;
+        this.emitCompaction({
+            id,
+            phase: 'started',
+            ...copilotCompactionTrigger(data.trigger),
+            ...(typeof data.currentTokens === 'number' ? { tokensBefore: data.currentTokens } : {}),
+        });
+    }
+
+    private handleCompactionComplete(event: ISessionEvent): void {
+        const data = compactionData(event);
+        if (event.agentId || data.trigger === 'manual') { return; }
+        const id = data.compactionAttemptId ?? this.pendingCompactionId ?? event.id ?? `copilot-compaction-${Date.now()}`;
+        if (id === this.pendingCompactionId) { this.pendingCompactionId = undefined; }
+        const success = data.success === true;
+        const error = typeof data.error === 'string' ? data.error : data.outcomeReason ?? data.outcome;
+        this.emitCompaction({
+            id,
+            phase: success ? 'completed' : 'failed',
+            ...copilotCompactionTrigger(data.trigger),
+            ...(typeof data.preCompactionTokens === 'number' ? { tokensBefore: data.preCompactionTokens } : {}),
+            ...(success && typeof data.postCompactionTokens === 'number' ? { tokensAfter: data.postCompactionTokens } : {}),
+            ...(!success && error ? { error } : {}),
+        });
+    }
+
+    private emitCompaction(event: import('./types').ProviderCompactionEvent): void {
+        this.sessionLog.debug({ compaction: event }, 'Provider compaction');
+        if (!this.options.onCompaction) { return; }
+        try {
+            this.options.onCompaction(event);
+        } catch (cbError) {
+            this.sessionLog.debug({ err: cbError }, 'onCompaction callback error');
+        }
+    }
+
     private handleSessionError(event: ISessionEvent): void {
         const errorMessage = event.data?.message || 'Unknown session error';
         this.sessionLog.error({ errorMessage }, 'Session error');
@@ -704,4 +757,28 @@ export class StreamingSession {
             try { this.options.onToolEvent(toolEvent); } catch { /* non-fatal */ }
         }
     }
+}
+
+/** Fields of `session.compaction_start` / `session.compaction_complete` read here. */
+interface CopilotCompactionData {
+    compactionAttemptId?: string;
+    trigger?: string;
+    currentTokens?: number;
+    preCompactionTokens?: number;
+    postCompactionTokens?: number;
+    success?: boolean;
+    error?: unknown;
+    outcome?: string;
+    outcomeReason?: string;
+}
+
+function compactionData(event: ISessionEvent): CopilotCompactionData {
+    return (event.data ?? {}) as CopilotCompactionData;
+}
+
+/** Map the SDK's `CompactionTrigger` onto the provider-neutral trigger. */
+function copilotCompactionTrigger(trigger: string | undefined): Pick<import('./types').ProviderCompactionEvent, 'trigger' | 'execution'> {
+    if (trigger === 'threshold') { return { trigger: 'threshold', execution: 'background' }; }
+    if (trigger === 'context_limit_retry') { return { trigger: 'overflow', execution: 'blocking' }; }
+    return { trigger: 'other' };
 }

@@ -42,6 +42,7 @@ import { TurnArtifactCards } from '../../../shared/ArtifactCard';
 import { scanTurnForArtifacts } from '../../../utils/conversationScan';
 import { ScriptTerminalBlock } from './ScriptTerminalBlock';
 import { CompactionSummaryDisclosure } from './CompactionSummaryDisclosure';
+import { ProviderCompactionNotices } from './ProviderCompactionNotices';
 import { InjectedBlockChips } from './InjectedBlockChips';
 import { RepoGroupContextDisclosure } from './RepoGroupContextDisclosure';
 import { SentinelResultCard } from './SentinelResultCard';
@@ -2264,6 +2265,9 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                         flushContent();
                         return nodes;
                     })()}
+                    {!isUser && (
+                        <ProviderCompactionNotices timeline={turn.timeline} streaming={!!turn.streaming} />
+                    )}
                     {!isUser && turn.compactionSummary && (
                         <CompactionSummaryDisclosure summary={turn.compactionSummary} wsId={wsId} />
                     )}

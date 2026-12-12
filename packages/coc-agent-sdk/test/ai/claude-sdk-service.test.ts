@@ -2665,6 +2665,24 @@ describe('ClaudeSDKService.sendMessage', () => {
         }
     });
 
+    it('reports Claude auto-compaction during a turn through onCompaction', async () => {
+        queryFn.mockReturnValueOnce(makeMessages([
+            { type: 'system', subtype: 'status', status: 'compacting', uuid: 'u1', session_id: 's' },
+            { type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 170000, post_tokens: 25000 }, session_id: 's' },
+            { type: 'system', subtype: 'status', status: null, compact_result: 'success', uuid: 'u2', session_id: 's' },
+            { type: 'result', subtype: 'success', result: 'done' },
+        ]));
+        const onCompaction = vi.fn();
+
+        const result = await svc.sendMessage({ prompt: 'long task', onCompaction });
+
+        expect(result.success).toBe(true);
+        expect(onCompaction.mock.calls.map(([event]) => event)).toEqual([
+            { id: 'claude-compaction-1', phase: 'started', trigger: 'threshold' },
+            { id: 'claude-compaction-1', phase: 'completed', trigger: 'threshold', tokensBefore: 170000, tokensAfter: 25000 },
+        ]);
+    });
+
     // ------------------------------------------------------------------
     // permission_denied observability
     // ------------------------------------------------------------------

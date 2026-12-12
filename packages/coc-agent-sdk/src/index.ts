@@ -22,6 +22,7 @@ export {
     isPermissionApproved,
     READ_ONLY_SYSTEM_MESSAGE,
     ToolEvent,
+    ProviderCompactionEvent,
     ToolResultInterceptor,
     ModelInfo,
     ModelPolicy,

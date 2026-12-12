@@ -72,6 +72,9 @@ class TestExecutor extends BaseExecutor {
     public buildMidTurnTokenUsageHandlerPublic(processId: string) {
         return this.buildMidTurnTokenUsageHandler(processId);
     }
+    public buildCompactionHandlerPublic(processId: string) {
+        return this.buildCompactionHandler(processId);
+    }
 }
 
 // ============================================================================
@@ -603,6 +606,33 @@ describe('BaseExecutor', () => {
     // ========================================================================
     // Background task handler
     // ========================================================================
+
+    describe('buildCompactionHandler', () => {
+        it('keeps one timeline item per compaction, updated in place, and relays each change', () => {
+            const handler = executor.buildCompactionHandlerPublic('proc-c');
+            executor.appendTimelineItemPublic('proc-c', { type: 'content', timestamp: new Date(), content: 'working' });
+            handler({ id: 'a1', phase: 'started', trigger: 'threshold', execution: 'background', tokensBefore: 160000 });
+            handler({ id: 'a1', phase: 'completed', trigger: 'threshold', tokensAfter: 40000 });
+
+            const timeline = executor.getStreamingStatePublic('proc-c').timelineBuffer;
+            expect(timeline.map(item => item.type)).toEqual(['content', 'compaction']);
+            expect(timeline[1].compaction).toEqual({
+                id: 'a1', phase: 'completed', trigger: 'threshold', execution: 'background', tokensBefore: 160000, tokensAfter: 40000,
+            });
+            expect(store.emitProcessEvent).toHaveBeenLastCalledWith('proc-c', {
+                type: 'compaction',
+                compaction: timeline[1].compaction,
+            });
+        });
+
+        it('adds a separate item for a second compaction', () => {
+            const handler = executor.buildCompactionHandlerPublic('proc-c2');
+            handler({ id: 'a1', phase: 'completed', trigger: 'threshold' });
+            handler({ id: 'a2', phase: 'failed', trigger: 'overflow', error: 'nope' });
+            const timeline = executor.getStreamingStatePublic('proc-c2').timelineBuffer;
+            expect(timeline.map(item => item.compaction?.id)).toEqual(['a1', 'a2']);
+        });
+    });
 
     describe('buildBackgroundTaskHandler', () => {
         it('emits background-tasks ProcessOutputEvent with correct fields', () => {

@@ -15,7 +15,7 @@
  */
 
 import type { PermissionRequest } from '@github/copilot-sdk';
-import type { Attachment, MCPServerConfig, ReasoningEffort, SendMessageOptions, TokenUsage, ToolEvent } from '../types';
+import type { Attachment, MCPServerConfig, ReasoningEffort, ProviderCompactionEvent, SendMessageOptions, TokenUsage, ToolEvent } from '../types';
 import { denyAllPermissions, isPermissionApproved } from '../types';
 import type { ToolCall } from '../tool-call';
 import type {
@@ -80,6 +80,11 @@ export interface AcpAgentSpec {
 /** Reads one turn's usage from wherever the agent records it. */
 export interface AcpUsageReader {
     read(): Promise<TokenUsage | undefined>;
+    /**
+     * Compactions the agent ran on its own so far this turn, from the same
+     * records. Each call returns all of them; ids are stable across calls.
+     */
+    compactions?(): Promise<ProviderCompactionEvent[]>;
 }
 
 export interface AcpServiceOptions {
@@ -297,10 +302,24 @@ export class AcpSDKService implements ISDKService {
                 Boolean(capabilities.promptCapabilities?.image),
             );
             const usageReader = await this.startUsageTracking(sessionId, { model: options.model, reasoningEffort: options.reasoningEffort });
+            // Report each compaction once per phase; re-reported only when it changes.
+            const reportedCompactions = new Map<string, string>();
+            const reportCompactions = async (): Promise<void> => {
+                if (!usageReader?.compactions || !options.onCompaction) {return;}
+                for (const event of await usageReader.compactions().catch(() => [])) {
+                    const key = JSON.stringify(event);
+                    if (reportedCompactions.get(event.id) === key) {continue;}
+                    reportedCompactions.set(event.id, key);
+                    try { options.onCompaction(event); } catch { /* observational only */ }
+                }
+            };
             if (usageReader) {
                 usagePoll = createMidTurnUsagePoller({
                     callback: options.onTokenUsage,
-                    read: () => usageReader.read(),
+                    read: () => {
+                        void reportCompactions();
+                        return usageReader.read();
+                    },
                     intervalMs: this.serviceOptions.usagePollIntervalMs,
                     onError: err => getSDKLogger().debug({ provider, error: errorText(err) }, 'ACP mid-turn usage read failed'),
                 });
@@ -309,6 +328,7 @@ export class AcpSDKService implements ISDKService {
             const response = await connection.request<{ stopReason?: string }>('session/prompt', { sessionId, prompt });
             usagePoll?.dispose();
             options.onStreamingChunk?.('');
+            await reportCompactions();
             const tracked = usageReader ? await usageReader.read().catch(() => undefined) : undefined;
             if (tracked) {tokenUsage = { ...tokenUsage, ...tracked };}
 
