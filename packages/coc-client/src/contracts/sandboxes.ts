@@ -126,6 +126,14 @@ export interface SandboxChat {
     processId: string;
     title?: string;
     status: string;
+    /** First words of the opening prompt. */
+    promptPreview?: string;
+    /** The chat in this sandbox that started this one, when one did. */
+    parentProcessId?: string;
+    /** Last activity (last event, else start). */
+    activityAt?: string;
+    /** Unanswered ask-user questions: the chat is waiting on the user. */
+    pendingAskUserCount?: number;
 }
 
 export interface SandboxInfo {
@@ -243,6 +251,12 @@ export interface RemoteProjectChat {
     setupFailures?: Array<{ name: string; output?: string }>;
     sandboxStatus?: SandboxStatus;
     chatStatus?: string;
+    /** The linked chat's last activity, from the remote's live listing. */
+    activityAt?: string;
+    /** The linked chat's unanswered ask-user questions (waiting on the user). */
+    pendingAskUserCount?: number;
+    /** Other chats running in the same sandbox, such as threads the linked chat started. */
+    sandboxChats?: SandboxChat[];
     /** The project orchestrator chat that started this thread, when one did. */
     parentProcessId?: string;
 }

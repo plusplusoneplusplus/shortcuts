@@ -17,15 +17,15 @@ describe('createMessagingChatModeResolver', () => {
         await store.addProcess({ id, status: 'completed', metadata: { type: 'chat', mode }, conversationTurns: [] } as any);
     }
 
-    it('starts a new chat as the sentinel dispatcher and honours an explicit mode', async () => {
-        expect(await resolve(undefined)).toBe('sentinel');
+    it('starts a new chat in ask and honours an explicit mode', async () => {
+        expect(await resolve(undefined)).toBe('ask');
         expect(await resolve(undefined, 'autopilot')).toBe('autopilot');
         expect(await resolve(undefined, 'ask')).toBe('ask');
         expect(await resolve(undefined, 'ralph')).toBe('ralph');
-        expect(await resolve(undefined, 'sentinel')).toBe('sentinel');
+        expect(await resolve(undefined, 'sentinel')).toBe('ask');
     });
 
-    it('keeps an existing ask chat in ask for plain text (only new chats become sentinel)', async () => {
+    it('keeps an existing ask chat in ask for plain text ', async () => {
         await addChat('queue_old', 'ask');
         expect(await resolve('queue_old')).toBe('ask');
     });
@@ -54,12 +54,9 @@ describe('createMessagingChatModeResolver', () => {
         expect(await resolve('queue_t1')).toBe('ask');
     });
 
-    it('keeps a sentinel chat in sentinel', async () => {
+    it('continues a retired sentinel chat as ask', async () => {
         await addChat('queue_s', 'sentinel');
-        expect(await resolve('queue_s', 'ask')).toBe('sentinel');
-        expect(await resolve('queue_s', 'autopilot')).toBe('sentinel');
-        expect(await resolve('queue_s', 'ralph')).toBe('sentinel');
-        expect(await resolve('queue_s', 'sentinel')).toBe('sentinel');
-        expect(await resolve('queue_s')).toBe('sentinel');
+        expect(await resolve('queue_s')).toBe('ask');
+        expect(await resolve('queue_s', 'autopilot')).toBe('autopilot');
     });
 });

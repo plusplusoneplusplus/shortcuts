@@ -375,6 +375,8 @@ export function FollowUpInputArea({
             setSessionContextDropError('Wait for the dropped content to finish loading before sending.');
             return Promise.resolve();
         }
+        // Sending ends voice dictation; the draft as shown is what goes out.
+        dictation.stop();
         return mode === undefined ? send(content) : send(content, mode);
     }
     const inputWrapperRef = useRef<HTMLDivElement>(null);
@@ -403,7 +405,6 @@ export function FollowUpInputArea({
     const toolbarWidth = useContainerWidth(toolbarRef, { wideThreshold: 820, mediumThreshold: 640 });
     const isToolbarNarrow = toolbarWidth.width > 0 && !toolbarWidth.isWide;
     const isToolbarTight = toolbarWidth.width > 0 && toolbarWidth.isNarrow;
-    const isToolbarMinimal = toolbarWidth.width > 0 && toolbarWidth.width < 380;
     const modHeld = useModifierKey(inputWrapperRef as RefObject<HTMLElement>);
     // Global (unscoped) detection so chips show the "send" state even when input isn't focused.
     const chipsCtrlHeld = useModifierKey();
@@ -1086,17 +1087,26 @@ export function FollowUpInputArea({
         <button
             type="button"
             className={cn(
-                'shrink-0 rounded bg-[#f14c4c] text-white font-medium hover:bg-[#d93636] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-[#f14c4c]',
-                'h-8 px-2 lg:h-[24px] lg:px-1.5 text-[11px]',
+                'shrink-0 inline-flex items-center justify-center rounded-md bg-[#f14c4c] text-white hover:bg-[#d93636] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-[#f14c4c]',
+                'h-8 w-8 lg:h-[24px] lg:w-[26px]',
             )}
             onClick={() => {
                 if (!isCancelling) onStop?.();
             }}
             disabled={isCancelling}
             data-testid="activity-chat-stop-btn"
+            aria-label={isCancelling ? 'Stopping' : 'Stop'}
             title={isCancelling ? 'Stopping generation' : 'Stop generation'}
         >
-            {isCancelling ? 'Stopping...' : 'Stop'}
+            {isCancelling ? (
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="animate-spin">
+                    <path d="M8 2a6 6 0 1 0 6 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+            ) : (
+                <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor" />
+                </svg>
+            )}
         </button>
     );
 
@@ -1106,7 +1116,7 @@ export function FollowUpInputArea({
         <span
             role="status"
             className={cn(
-                'shrink-0 inline-flex items-center gap-1 rounded-md h-[22px] px-1.5 mr-1 self-center text-[10px] font-medium border',
+                'shrink-0 inline-flex items-center justify-center rounded-md h-[22px] w-[22px] mr-1 self-center text-[10px] font-medium border',
                 modHeld
                     ? 'bg-[#e8912d] text-white border-transparent'
                     : 'text-[#5a5a5a] dark:text-[#999999] border-[#d0d0d0] dark:border-[#3c3c3c]',
@@ -1118,7 +1128,7 @@ export function FollowUpInputArea({
                 : 'Enter queues for after this turn · hold Ctrl/Cmd to steer'}
         >
             <span aria-hidden="true">{modHeld ? '⚡' : '↵'}</span>
-            <span className={isToolbarMinimal ? 'sr-only' : undefined}>{modHeld ? 'Steer' : 'Queue'}</span>
+            <span className="sr-only">{modHeld ? 'Steer' : 'Queue'}</span>
         </span>
     );
 
@@ -1320,6 +1330,8 @@ export function FollowUpInputArea({
                             // painted as pills by the overlay; the text itself stays plain
                             // (AC-04).
                             pillPaths
+                            // Voice-dictated text shows in the grey phantom style while dictating.
+                            phantomFrom={dictation.phantomStart ?? undefined}
                             // Ghost text is suppressed while the file popup is open
                             // so Tab means exactly one thing (AC-05).
                             ghostText={fileMentions.menuVisible ? undefined : (slashCommands.activeCommandHint ?? ghost.completion)}
@@ -1355,7 +1367,7 @@ export function FollowUpInputArea({
                                 disabled={!onProviderChange || !!providerSwitchDisabledReason}
                                 disabledReason={providerSwitchDisabledReason ?? 'locked to this conversation'}
                                 mobileTapTarget={true}
-                                iconOnly={isToolbarMinimal}
+                                iconOnly
                                 buttonRef={providerChipRef}
                             />
                             <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
@@ -1648,13 +1660,17 @@ export function FollowUpInputArea({
                                     />
                                 </svg>
                             </button>
+                            </>}
+                            {/* Mic stays visible at every width (tight panes
+                                 included) whenever voice dictation is on. */}
                             <VoiceDictationButton
                                 disabled={inputDisabled}
                                 testIdPrefix="follow-up"
                                 onTranscript={dictation.onTranscript}
                                 onPartial={dictation.onPartial}
+                                onActiveChange={dictation.onActiveChange}
+                                controlRef={dictation.controlRef}
                             />
-                            </>}
                             <span aria-hidden="true" data-testid="chat-toolbar-divider-send" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                             <WarmIndicatorDot status={warmStatus} className="mr-1 self-center" />
                             {isActiveGeneration && deliveryModeHint}
@@ -1665,7 +1681,7 @@ export function FollowUpInputArea({
                                     onSend={(dm) => { void onSend(undefined, dm); }}
                                     label={selectedMode === 'ralph' ? 'Promote to Ralph' : 'Send'}
                                     mobileTapTarget={true}
-                                    iconOnly={isToolbarMinimal}
+                                    iconOnly
                                 />
                             )}
                         </div>

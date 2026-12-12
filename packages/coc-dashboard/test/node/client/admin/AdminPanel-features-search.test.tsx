@@ -330,86 +330,12 @@ describe('AdminPanel — Workspace Features search', () => {
         });
     });
 
-    it('opens Sentinel with the standard keyboard-focusable settings tab', async () => {
-        const user = userEvent.setup();
+    it('has no Sentinel settings tab', async () => {
         render(<AdminPanel />);
-        const tab = await screen.findByRole('tab', { name: /Sentinel/ });
-        tab.focus();
-        await user.keyboard('{Enter}');
-        expect(await screen.findByTestId('settings-tab-features-sentinel')).toBeTruthy();
-        expect(document.activeElement).toBe(tab);
-        expect(tab.getAttribute('aria-selected')).toBe('true');
-        expect(tab.classList.contains('ar-subtab')).toBe(true);
-        expect(window.location.hash).toBe('#admin/settings/sentinel');
+        await screen.findByRole('tab', { name: /Chat/ });
+        expect(screen.queryByRole('tab', { name: /Sentinel/ })).toBeNull();
+        expect(screen.queryByTestId('settings-subtab-sentinel')).toBeNull();
     });
-
-    it.each(['/api', '/api/agents/test-agent'])(
-        'loads and saves Sentinel through the existing Admin owner at %s, independently of other drafts',
-        async apiBase => {
-            routing.apiBase = apiBase;
-            routing.selectedRepoId = 'remote:test-server:test-repo';
-            getCocClientFor('https://remote.example.com');
-            window.location.hash = '#admin/settings/sentinel';
-            render(<AdminPanel />);
-            const sentinelCard = await screen.findByTestId('settings-tab-features-sentinel');
-            const mode = screen.getByTestId('toggle-sentinel-enabled') as HTMLInputElement;
-            expect(mode.checked).toBe(false);
-            for (const def of ADMIN_SETTING_DEFINITIONS.filter(d => getFeatureSettingTab(d) === 'sentinel' && !d.ui?.dependsOn)) {
-                const control = within(sentinelCard).getByTestId(def.ui!.testId) as HTMLInputElement;
-                expect(control.checked, def.key).toBe(def.default);
-                if (def.default === true) {
-                    expect(control.closest('.ar-row')?.querySelector('.ar-badge'), def.key).toBeNull();
-                }
-            }
-            expect(screen.queryByTestId('toggle-sentinel-result-cards-enabled')).toBeNull();
-            expect(mockFetch.mock.calls.some(([url]) => url === `${apiBase}/admin/config`)).toBe(true);
-            expect(mockFetch.mock.calls.some(([, opts]) => opts?.method === 'PUT')).toBe(false);
-            expect(within(sentinelCard).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
-
-            fireEvent.click(mode);
-            fireEvent.click(screen.getByTestId('settings-subtab-ai'));
-            const aiToggle = screen.getByTestId('toggle-ralph-enabled') as HTMLInputElement;
-            const aiBefore = aiToggle.checked;
-            fireEvent.click(aiToggle);
-            fireEvent.click(screen.getByTestId('settings-subtab-chat'));
-            fireEvent.click(screen.getByTestId('toggle-quick-ask-sidenotes-enabled'));
-            fireEvent.click(screen.getByTestId('settings-subtab-integrations'));
-            fireEvent.click(screen.getByTestId('toggle-kusto-enabled'));
-            fireEvent.click(screen.getByTestId('settings-subtab-features'));
-            fireEvent.click(screen.getByTestId('toggle-terminal-enabled'));
-            fireEvent.click(screen.getByTestId('settings-subtab-sentinel'));
-            expect((screen.getByTestId('toggle-sentinel-enabled') as HTMLInputElement).checked).toBe(true);
-
-            const card = screen.getByTestId('settings-tab-features-sentinel');
-            fireEvent.click(within(card).getByRole('button', { name: 'Cancel' }));
-            expect((screen.getByTestId('toggle-sentinel-enabled') as HTMLInputElement).checked).toBe(false);
-            fireEvent.click(screen.getByTestId('toggle-sentinel-todo-external-references-enabled'));
-            fireEvent.keyDown(window, { key: 's', ctrlKey: true });
-            await waitFor(() => expect(within(card).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true));
-
-            const puts = mockFetch.mock.calls.filter(([, opts]) => opts?.method === 'PUT');
-            expect(puts).toHaveLength(1);
-            expect(puts[0][0]).toBe(`${apiBase}/admin/config`);
-            const payload = JSON.parse(puts[0][1].body);
-            const defs = ADMIN_SETTING_DEFINITIONS.filter(def => getFeatureSettingTab(def) === 'sentinel');
-            expect(Object.keys(payload).sort()).toEqual(defs.map(def => def.key).sort());
-            expect(payload['features.sentinelTodoExternalReferences']).toBe(false);
-            expect(payload['sentinel.enabled']).toBe(false);
-            expect(payload).not.toHaveProperty('features.sentinelResultCards');
-
-            for (const [tab, testId, expected] of [
-                ['ai', 'toggle-ralph-enabled', !aiBefore],
-                ['chat', 'toggle-quick-ask-sidenotes-enabled', true],
-                ['integrations', 'toggle-kusto-enabled', true],
-                ['features', 'toggle-terminal-enabled', false],
-            ] as const) {
-                fireEvent.click(screen.getByTestId(`settings-subtab-${tab}`));
-                expect(screen.getByTestId(testId)).toHaveProperty('checked', expected);
-                const testIdCard = tab === 'features' ? 'settings-features' : `settings-tab-features-${tab}`;
-                expect(within(screen.getByTestId(testIdCard)).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
-            }
-        },
-    );
 
     it('keeps pending Appearance edits when canceling or saving the Features card', async () => {
         render(<AdminPanel />);
@@ -480,17 +406,6 @@ describe('AdminPanel — settings search', () => {
         const browserDef = ADMIN_SETTING_DEFINITIONS.find(def => def.ui && getFeatureSettingTab(def) === 'browser' && !def.ui.dependsOn)!;
         fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: browserDef.ui!.label } });
         expect(within(screen.getByTestId('admin-settings-search-section-browser')).getByTestId(browserDef.ui!.testId)).toBeTruthy();
-    });
-
-    it('lists every Sentinel setting once when searching the section name', async () => {
-        mockFetch.mockImplementation((url: string, opts?: any) => url.includes('/admin/config') && opts?.method !== 'PUT'
-            ? Promise.resolve(mockConfigResponse({ sentinel: { enabled: true } }))
-            : defaultFetchImpl(url, opts));
-        render(<AdminPanel />);
-        await search('sentinel');
-        for (const def of ADMIN_SETTING_DEFINITIONS.filter(d => d.ui && getFeatureSettingTab(d) === 'sentinel')) {
-            expect(screen.getAllByTestId(def.ui!.testId), def.key).toHaveLength(1);
-        }
     });
 
     it('covers settings outside the registry cards (AI & Execution, Dreams)', async () => {

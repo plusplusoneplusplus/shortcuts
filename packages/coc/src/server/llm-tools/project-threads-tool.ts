@@ -84,10 +84,20 @@ export async function listProjectThreads(deps: {
             threadId: link.id,
             ...(link.processId ? { processId: link.processId } : {}),
             where: 'sandbox',
-            status: link.chatStatus ?? link.state,
+            status: link.pendingAskUserCount ? 'waiting for the user' : link.chatStatus ?? link.state,
             ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
             ...(link.error ? { error: link.error } : {}),
         });
+        // Chats the thread started inside its sandbox.
+        for (const chat of link.sandboxChats ?? []) {
+            rows.push({
+                title: chat.title || chat.promptPreview || chat.processId,
+                threadId: link.id,
+                processId: chat.processId,
+                where: 'sandbox',
+                status: chat.pendingAskUserCount ? 'waiting for the user' : chat.status,
+            });
+        }
     }
     return rows;
 }

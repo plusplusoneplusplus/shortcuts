@@ -5,7 +5,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 vi.mock('../../../../src/react/contexts/AppContext', () => ({
     useApp: () => ({ state: { workspaces: [] }, dispatch: vi.fn() }),
@@ -41,7 +41,7 @@ function setBridge(bridge: { isDesktop?: boolean; platform?: string } | undefine
 }
 
 describe('ProjectsShell macOS title bar', () => {
-    afterEach(() => setBridge(undefined));
+    afterEach(() => { setBridge(undefined); window.localStorage.clear(); });
 
     it('puts the drag area behind the top row and clears the traffic lights in the sidebar on macOS desktop', () => {
         setBridge({ isDesktop: true, platform: 'darwin' });
@@ -54,7 +54,7 @@ describe('ProjectsShell macOS title bar', () => {
         const shell = screen.getByTestId('projects-shell');
         expect(shell.className).toContain('mac-titlebar-shell');
         expect(shell.firstElementChild).toBe(strip);
-        expect(screen.getByTestId('projects-sidebar-titlebar').className).toContain('pl-[88px]');
+        expect(screen.getByTestId('projects-sidebar-titlebar').className).toContain('pl-[84px]');
         expect(screen.getByTestId('stub-project-view')).toBeTruthy();
     });
 
@@ -64,5 +64,36 @@ describe('ProjectsShell macOS title bar', () => {
         expect(screen.queryByTestId('projects-mac-titlebar')).toBeNull();
         expect(screen.queryByTestId('projects-sidebar-titlebar')).toBeNull();
         expect(screen.getByTestId('projects-shell').className).not.toContain('mac-titlebar-shell');
+    });
+
+    it('hides the sidebar from the title bar button and brings it back from the collapsed bar, remembering the choice', () => {
+        setBridge({ isDesktop: true, platform: 'darwin' });
+        const { unmount } = render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        const titlebar = screen.getByTestId('projects-sidebar-titlebar');
+        expect(within(titlebar).getByTestId('projects-nav-back')).toBeTruthy();
+        expect(within(titlebar).getByTestId('projects-nav-forward')).toBeTruthy();
+        expect(screen.queryByTestId('projects-collapsed-bar')).toBeNull();
+
+        fireEvent.click(within(titlebar).getByRole('button', { name: 'Hide sidebar' }));
+        expect(screen.queryByTestId('projects-sidebar')).toBeNull();
+        const bar = screen.getByTestId('projects-collapsed-bar');
+        expect(bar.className).toContain('drag-region');
+        expect(bar.className).toContain('pl-[84px]');
+        expect(window.localStorage.getItem('coc-projects-shell-sidebar-collapsed')).toBe('1');
+
+        unmount();
+        render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        expect(screen.queryByTestId('projects-sidebar')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Show sidebar' }));
+        expect(screen.getByTestId('projects-sidebar')).toBeTruthy();
+        expect(screen.queryByTestId('projects-collapsed-bar')).toBeNull();
+        expect(window.localStorage.getItem('coc-projects-shell-sidebar-collapsed')).toBe('0');
+    });
+
+    it('keeps the controls in a browser, beside the CoC title, without the traffic light gap', () => {
+        setBridge(undefined);
+        render(<ProjectsShell onAdminOpen={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }));
+        expect(screen.getByTestId('projects-collapsed-bar').className).toContain('pl-2');
     });
 });

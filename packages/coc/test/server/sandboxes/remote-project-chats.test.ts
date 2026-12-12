@@ -61,6 +61,7 @@ describe('remote project chats', () => {
     let tmp: string;
     let localData: string;
     let host: SandboxService;
+    let hostStore: MockProcessStore;
     let remote: { server: http.Server; url: string };
     let local: { server: http.Server; url: string };
     let localStore: MockProcessStore;
@@ -76,7 +77,8 @@ describe('remote project chats', () => {
         const runner: SandboxGitRunner = async (args, cwd) =>
             execFileSync('git', ['-C', cwd, ...args.map(arg => bare[arg] ?? arg)], { encoding: 'utf-8' });
 
-        host = new SandboxService({ dataDir: path.join(tmp, 'remote'), store: createMockProcessStore(), isEnabled: () => true, maxSandboxes: () => 10, git: runner });
+        hostStore = createMockProcessStore();
+        host = new SandboxService({ dataDir: path.join(tmp, 'remote'), store: hostStore, isEnabled: () => true, maxSandboxes: () => 10, git: runner });
         const remoteRoutes: Route[] = [];
         registerSandboxRoutes(remoteRoutes, host);
         remote = await listen(remoteRoutes);
@@ -150,6 +152,23 @@ describe('remote project chats', () => {
         // Advancing again never queues a second time.
         await chats.advance();
         expect(startRemoteChat).toHaveBeenCalledTimes(1);
+    });
+
+    it('lists the linked chat\'s question and activity, and the other chats in its sandbox', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        await settle(created.sandboxId);
+        const workspaceId = (await host.get(created.sandboxId))!.workspaceId;
+        const base = { type: 'chat', metadata: { workspaceId } };
+        hostStore.processes.set('queue_task-1', { ...base, id: 'queue_task-1', status: 'running', title: 'Go', startTime: new Date('2026-12-12T10:00:00Z'),
+            lastEventAt: new Date('2026-12-12T10:30:00Z'), pendingAskUser: [{ id: 'q1', question: 'Which branch?' }] } as any);
+        hostStore.processes.set('kid', { ...base, id: 'kid', status: 'completed', promptPreview: 'Write the tests', parentProcessId: 'queue_task-1',
+            startTime: new Date('2026-12-12T10:10:00Z') } as any);
+
+        const [chat] = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
+        expect(chat).toMatchObject({ chatStatus: 'running', activityAt: '2026-12-12T10:30:00.000Z', pendingAskUserCount: 1 });
+        expect(chat.sandboxChats).toEqual([{
+            processId: 'kid', status: 'completed', promptPreview: 'Write the tests', parentProcessId: 'queue_task-1', activityAt: '2026-12-12T10:10:00.000Z',
+        }]);
     });
 
     it('sends each repo setup command to the remote but never the local copy list', async () => {

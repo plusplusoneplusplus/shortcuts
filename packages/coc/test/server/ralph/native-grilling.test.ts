@@ -208,24 +208,4 @@ describe('native Ralph grilling admission and recovery', () => {
         expect(remoteJobs.list('ws-parent')[0].terminal).toBeUndefined();
     });
 
-    it('records spec-ready separately from execution terminal and replays only registered receipts', async () => {
-        await admit();
-        await store.addProcess(createProcessFixture({ id: 'queue_parent', metadata: { workspaceId: 'ws-parent', mode: 'sentinel' } }));
-        const jobs = new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir);
-        const register = createSentinelDelegationEnqueue({ jobs, store, hasTask: id => !!queue.getTask(id) });
-        await register(task, async input => queue.enqueue(input));
-        const callback = vi.fn();
-        await process('## Goal\nBuild it');
-        results = new DelegatedJobResults({ jobs, store, dataDir, queue, sessions: new RalphSessionStore({ dataDir }), onResult: callback });
-        queue.markStarted('interview'); queue.markCompleted('interview', { response: '## Goal\nBuild it' });
-        await vi.waitFor(() => expect(jobs.list('ws-parent')[0].grilling?.result.reason).toBe('spec-ready'));
-        const row = jobs.list('ws-parent')[0];
-        expect(row.terminal).toBeUndefined();
-        expect(grillingResultJob(row)?.boundary).toBe('grill');
-        expect(jobs.recordResult('ws-parent', row.id, { terminalEventId: `ralph:${workspaceId}:${sessionId}:terminal`,
-            outcome: 'completed', summary: 'Executed', links: [] })).toBe(true);
-        expect(jobs.list('ws-parent')[0].grilling).toEqual(row.grilling);
-        expect(jobs.updateDelivery('ws-parent', row.id, 'pending', { state: 'queued', receiptId: 'spec-receipt' }, 'grill')).toBe(true);
-        expect(jobs.list('ws-parent')[0].terminal?.delivery.state).toBe('pending');
-    });
 });

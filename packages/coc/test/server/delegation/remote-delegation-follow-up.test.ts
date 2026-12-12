@@ -242,7 +242,7 @@ describe('sender-only destination follow-up HTTP admission', () => {
         expect(queues()).toHaveLength(0);
     });
 
-    it.each(['archived', 'deleted', 'workspace', 'sentinel', 'ralph', 'unresumable', 'stopped-no-session'] as const)(
+    it.each(['archived', 'deleted', 'workspace', 'ralph', 'unresumable', 'stopped-no-session'] as const)(
         'rejects %s targets without reviving or queuing them', async kind => {
             const claim = reserve();
             if (kind === 'archived') await store.updateProcess(processId, { archived: true });
