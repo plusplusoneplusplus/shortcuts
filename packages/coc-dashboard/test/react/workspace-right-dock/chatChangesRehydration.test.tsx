@@ -24,6 +24,11 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 
 // The diff body is stubbed to its raw text — these cases assert which files
 // render, not how a hunk is painted.
+vi.mock('../../../src/react/features/git/diff/MonacoFileDiffViewer', () => ({
+    MonacoFileDiffViewer: ({ modified, 'data-testid': testId }: any) => (
+        <pre data-testid={testId}>{modified}</pre>
+    ),
+}));
 vi.mock('../../../src/react/features/git/diff/UnifiedDiffViewer', () => ({
     UnifiedDiffViewer: ({ diff, 'data-testid': testId }: any) => (
         <pre data-testid={testId}>{diff}</pre>
@@ -33,9 +38,6 @@ vi.mock('../../../src/react/features/git/diff/UnifiedDiffViewer', () => ({
 // `UnifiedTabView` is rendered for real so the descriptor → props wiring is
 // covered, but only its `diff` branch matters here; the sibling views pull in
 // terminals, editors and canvases that have nothing to do with this.
-vi.mock('../../../src/react/features/git/hooks/useDiffEngine', () => ({
-    useDiffEngine: () => ['legacy', () => {}],
-}));
 vi.mock('../../../src/react/features/terminal/TerminalView', () => ({
     TerminalView: () => null,
 }));

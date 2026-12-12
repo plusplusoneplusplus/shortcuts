@@ -24,10 +24,6 @@ import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 import { ReviewContentSearchController } from '../../../../src/react/features/git/diff/reviewContentSearchController';
 
 const hideViewed = () => { const status = screen.getByLabelText('Change status filter') as HTMLSelectElement; fireEvent.change(status, { target: { value: `${status.value}:unviewed` } }); };
-let engine: 'legacy' | 'monaco' = 'legacy';
-vi.mock('../../../../src/react/features/git/hooks/useDiffEngine', () => ({
-    useDiffEngine: () => [engine, vi.fn()],
-}));
 
 vi.mock('../../../../src/react/shared/ModalJobAiControls', () => ({
     useModalJobAiSelection: () => ({
@@ -147,7 +143,6 @@ function makeClassification(overrides: Partial<UseClassificationReturn> = {}): U
 }
 
 beforeEach(() => {
-    engine = 'legacy';
     lastPanelProps = null;
     currentClassification = undefined;
     fetchReviewProgressMock.mockReset();
@@ -238,7 +233,6 @@ describe('PrFilesPanel — desktop adopts the shared FileDiffPanel', () => {
     });
 
     it('hides classification in Monaco and restores it on reported Classic fallback', () => {
-        engine = 'monaco';
         currentClassification = makeClassification();
         const props = {
             files: parsedFiles, diffText, workspaceId: 'ws-1', diffSource: makeSource(),
@@ -335,7 +329,7 @@ describe('PrFilesPanel — slim viewer fallbacks', () => {
 });
 
 describe('PrFilesPanel — hunk classification reaches the shared panel', () => {
-    it('forwards getHunkClassification and the active filters once results are ready', () => {
+    it('forwards getHunkClassification and the active filters once results are ready on the classic viewer', () => {
         currentClassification = makeClassification();
         render(
             <PrFilesPanel
@@ -346,6 +340,7 @@ describe('PrFilesPanel — hunk classification reaches the shared panel', () => 
                 classificationKey={{ type: 'pr', repoId: 'repo-1', identifier: '7:abc' }}
             />,
         );
+        act(() => lastPanelProps.onDiffEngineChange('legacy'));
 
         expect(lastPanelProps.getHunkClassification).toBe(currentClassification!.getHunkClassification);
         expect(Array.from(lastPanelProps.hunkActiveFilters)).toEqual(['logic']);

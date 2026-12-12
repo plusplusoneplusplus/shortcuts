@@ -1,8 +1,6 @@
 import React from 'react';
 import type { DiffViewMode } from '../hooks/useDiffViewMode';
-import type { DiffEngine } from '../hooks/useDiffEngine';
 import { useDiffWordWrap } from '../hooks/useDiffWordWrap';
-import { useDiffEngineToggleEnabled } from '../../../hooks/feature-flags/useDiffEngineToggleEnabled';
 import { DIFF_TOOLBAR_NARROW_HIDDEN } from './diffToolbarClasses';
 
 interface ToggleOption<T extends string> {
@@ -119,33 +117,6 @@ export function DiffViewToggle({ mode, onChange }: DiffViewToggleProps) {
         >
             {split ? <SplitViewIcon /> : <UnifiedViewIcon />}
         </button>
-    );
-}
-
-interface DiffEngineToggleProps {
-    engine: DiffEngine;
-    onChange: (engine: DiffEngine) => void;
-}
-
-const ENGINE_BUTTONS: [ToggleOption<DiffEngine>, ToggleOption<DiffEngine>] = [
-    { value: 'legacy', icon: '≡', label: 'Classic', title: 'Classic diff viewer' },
-    { value: 'monaco', icon: '✎', label: 'Editor', title: 'Editor diff viewer' },
-];
-
-/**
- * Shared Classic / Editor (Monaco) engine toggle for file diffs. Hidden unless
- * `features.diffEngineToggle` is on; `useDiffEngine` then reports the Editor.
- */
-export function DiffEngineToggle({ engine, onChange }: DiffEngineToggleProps) {
-    const enabled = useDiffEngineToggleEnabled();
-    if (!enabled) return null;
-    return (
-        <DiffToolbarToggle
-            value={engine}
-            onChange={onChange}
-            buttons={ENGINE_BUTTONS}
-            testId="diff-engine-toggle"
-        />
     );
 }
 

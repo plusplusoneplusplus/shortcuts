@@ -1061,7 +1061,6 @@ describe('feature toggle settings-tab placement', () => {
         'features.explorerEditorTabs': 'appearance',
         'features.diffFilePicker': 'appearance',
         'features.diffContentSearch': 'appearance',
-        'features.diffEngineToggle': 'appearance',
         'vimNavigation.enabled': 'appearance',
         'features.scopeSwitcher': 'appearance',
         'features.pinnedScopes': 'appearance',

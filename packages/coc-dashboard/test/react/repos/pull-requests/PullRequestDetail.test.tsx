@@ -3,9 +3,6 @@ import { render, screen, waitFor, act, fireEvent } from '@testing-library/react'
 import { mockViewport } from '../../../helpers/viewport-mock';
 import { getReviewChatPlacementStorageKey } from '../../../../src/react/features/git/commits/commitChatPlacement';
 import { extractFileDiffFromCombined } from '../../../../src/react/features/git/diff/diffSource';
-vi.mock('../../../../src/react/features/git/hooks/useDiffEngine', () => ({
-    useDiffEngine: () => ['legacy', vi.fn()],
-}));
 
 const panelOwner = vi.hoisted(() => ({ destination: undefined as string | undefined, workspace: undefined as string | undefined }));
 
@@ -18,7 +15,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
     isDiffFilePickerEnabled: () => true,
     isDiffContentSearchEnabled: () => false,
-    isDiffEngineToggleEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isContainerMode: () => false,
     getApiBase: () => '',

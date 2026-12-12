@@ -1,6 +1,6 @@
-import { enableDiffEngineToggleForEachTest, setDiffEngineToggleEnabled } from '../../../../helpers/diffEngineToggle';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useSyncExternalStore } from 'react';
 import type { DiffComment, DiffCommentContext, DiffCommentSelection } from '../../../../../src/comments/diff-comment-types';
 import type { UpdateDiffCommentRequest } from '../../../../../src/react/features/git/hooks/useDiffComments';
 import type { DiffSource } from '../../../../../src/react/features/git/diff/diffSource';
@@ -71,7 +71,6 @@ import { GitFileReview } from '../../../../../src/react/features/git/diff/GitFil
 import { FileDiffPanel } from '../../../../../src/react/features/git/diff/FileDiffPanel';
 import { computeDiffLines } from '../../../../../src/react/features/git/diff/UnifiedDiffViewer';
 import { createCommitDiffSource, createBranchRangeDiffSource, createPrDiffSource } from '../../../../../src/react/features/git/diff/diffSource';
-import { DIFF_ENGINE_STORAGE_KEY, __resetDiffEngineForTesting } from '../../../../../src/react/features/git/hooks/useDiffEngine';
 import { useFileDiffEngineState } from '../../../../../src/react/features/git/hooks/useFileDiffEngineState';
 import { LanguageDocumentStore, browserDocumentUri } from '../../../../../src/react/features/language-servers/documentStore';
 import { FakeClient } from '../../../language-servers/fakeLanguageTransport';
@@ -154,8 +153,25 @@ const createComment = vi.fn(async (_workspace: string, request: CreateRequest) =
 const askAI = vi.fn(async () => ({ aiResponse: 'AI answer' }));
 const fixWithAI = vi.fn(async () => ({ totalCount: 1 }));
 
+// Classic renders when the source cannot load both file versions, so tests
+// switch engines by dropping and restoring `fetchFileContent`.
+const patchOnly = { value: false, listeners: new Set<() => void>() };
+function setPatchOnly(value: boolean) {
+    patchOnly.value = value;
+    for (const listener of patchOnly.listeners) listener();
+}
+function useEngineSource(source: DiffSource): DiffSource {
+    const classic = useSyncExternalStore(
+        listener => { patchOnly.listeners.add(listener); return () => { patchOnly.listeners.delete(listener); }; },
+        () => patchOnly.value,
+    );
+    return classic ? { ...source, fetchFileContent: undefined } : source;
+}
+function EnginePanel({ source, filePath }: { source: DiffSource; filePath: string }) {
+    return <FileDiffPanel workspaceId="ws-a" filePath={filePath} source={useEngineSource(source)} createDiffEditor={createEditor} />;
+}
 function panel(source: DiffSource, filePath = PATH) {
-    return <FileDiffPanel workspaceId="ws-a" filePath={filePath} source={source} createDiffEditor={createEditor} />;
+    return <EnginePanel source={source} filePath={filePath} />;
 }
 async function mount(source: DiffSource) {
     let view!: ReturnType<typeof render>;
@@ -168,12 +184,9 @@ async function submit(text: string) {
     await act(async () => { fireEvent.click(screen.getByText('Submit')); });
 }
 async function toggleEngine(engine: 'legacy' | 'monaco') {
-    await act(async () => { fireEvent.click(screen.getByTestId('diff-engine-toggle')); });
+    await act(async () => { setPatchOnly(engine === 'legacy'); });
     if (engine === 'monaco') await act(async () => { fake().finishDiff(CHANGES); });
 }
-
-// Engine switching and saved Classic choices need the opt-in switch.
-enableDiffEngineToggleForEachTest();
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -184,8 +197,7 @@ beforeEach(() => {
     languageClient = new FakeClient();
     languageStore = new LanguageDocumentStore({ workspaceId: 'ws-a', client: languageClient.asClient() });
     localStorage.clear();
-    localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
-    __resetDiffEngineForTesting();
+    patchOnly.value = false;
     __resetDiffWordWrapForTesting();
     vi.stubGlobal('WebSocket', class {
         addEventListener() {}
@@ -534,8 +546,7 @@ describe.each<SourceKind>(['commit', 'branch-range', 'pull-request'])('%s Monaco
     });
 
     it('places a Classic-created comment on the same line when switching to Monaco', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'legacy');
-        __resetDiffEngineForTesting();
+        patchOnly.value = true;
         const source = makeSource(kind);
         await act(async () => { render(panel(source)); });
         const viewer = screen.getByTestId('file-diff-content');
@@ -587,9 +598,10 @@ it('keeps source file-line coordinates independent of the Classic patch preamble
 const classifyHunk = vi.fn(() => ({ category: 'logic' as const, intensity: 'high' as const }));
 function ClassifiedPanel({ source }: { source: DiffSource }) {
     const state = useFileDiffEngineState(`${source.cacheKey}:${PATH}`);
+    const engineSource = useEngineSource(source);
     return <>
         {state.classificationEnabled && <button data-testid="classify-control">Classify</button>}
-        <FileDiffPanel workspaceId="ws-a" filePath={PATH} source={source} createDiffEditor={createEditor}
+        <FileDiffPanel workspaceId="ws-a" filePath={PATH} source={engineSource} createDiffEditor={createEditor}
             onDiffEngineChange={state.onDiffEngineChange} getHunkClassification={classifyHunk} hunkActiveFilters={new Set()} />
     </>;
 }
@@ -607,23 +619,6 @@ it.each<SourceKind>(['commit', 'branch-range', 'pull-request'])(
         expect(classifyHunk).toHaveBeenCalled();
         await toggleEngine('monaco');
         expect(screen.queryByTestId('classify-control')).toBeNull();
-    },
-);
-
-it.each<SourceKind>(['commit', 'branch-range', 'pull-request'])(
-    '%s shows the Editor for a saved Classic choice while the engine switch is hidden', async kind => {
-        setDiffEngineToggleEnabled(false);
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'legacy');
-        __resetDiffEngineForTesting();
-        await act(async () => { render(<ClassifiedPanel source={makeSource(kind)} />); });
-        await act(async () => { fake().finishDiff(CHANGES); });
-        expect(fake().models[0].modified.text).toBe(MODIFIED);
-        expect(screen.queryByTestId('diff-engine-toggle')).toBeNull();
-        expect(screen.getByTestId('diff-view-toggle')).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Word wrap' })).toBeTruthy();
-        // Classification follows the engine on screen, not the hidden saved choice.
-        expect(screen.queryByTestId('classify-control')).toBeNull();
-        expect(localStorage.getItem(DIFF_ENGINE_STORAGE_KEY)).toBe('legacy');
     },
 );
 

@@ -1200,7 +1200,6 @@ timeout: 300
                 '  focusedDiff: true',
                 '  chatPad: true',
                 '  diffContentSearch: true',
-                '  diffEngineToggle: true',
                 '  diffFilePicker: false',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
@@ -1289,7 +1288,6 @@ timeout: 300
             expect(notFromFile).toEqual([]);
             expect(result.resolved.features.diffContentSearch).toBe(true);
             expect(result.resolved.features.chatPad).toBe(true);
-            expect(result.resolved.features.diffEngineToggle).toBe(true);
             expect(result.resolved.canvasExtensions).toEqual({ enabled: true, singletonPerSession: false });
             expect(result.resolved.browserControl.enabled).toBe(true);
             // Saved false overrides the default-on frame, rich paste and background flags.
@@ -1612,7 +1610,6 @@ timeout: 300
                     "composerWordHint": true,
                     "defaultChatStyle": "default",
                     "diffContentSearch": false,
-                    "diffEngineToggle": false,
                     "diffFilePicker": true,
                     "explorerDelete": true,
                     "explorerEditorTabs": true,
@@ -1888,7 +1885,6 @@ timeout: 300
                   "features.composerWordHint": "default",
                   "features.defaultChatStyle": "default",
                   "features.diffContentSearch": "default",
-                  "features.diffEngineToggle": "default",
                   "features.diffFilePicker": "default",
                   "features.explorerDelete": "default",
                   "features.explorerEditorTabs": "default",

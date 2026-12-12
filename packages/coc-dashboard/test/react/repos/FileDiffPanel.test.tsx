@@ -17,10 +17,8 @@ const mockAddComment = vi.fn();
 const mockUseDiffComments = vi.fn();
 const mockUseFileDiff = vi.fn();
 const mockQueueDispatch = vi.fn();
-const mockSetDiffEngine = vi.fn();
 const mockMonacoNext = vi.fn();
 const mockMonacoPrev = vi.fn();
-let mockDiffEngine: 'legacy' | 'monaco' = 'monaco';
 let mockMonacoProps: Record<string, any> | null = null;
 let mockCrossFileNavOptions: Record<string, any> | null = null;
 
@@ -30,10 +28,6 @@ vi.mock('../../../src/react/features/git/hooks/useDiffComments', () => ({
 
 vi.mock('../../../src/react/features/git/hooks/useFileDiff', () => ({
     useFileDiff: (...args: any[]) => mockUseFileDiff(...args),
-}));
-
-vi.mock('../../../src/react/features/git/hooks/useDiffEngine', () => ({
-    useDiffEngine: () => [mockDiffEngine, mockSetDiffEngine],
 }));
 
 vi.mock('../../../src/react/features/git/diff/MonacoFileDiffViewer', () => ({
@@ -125,11 +119,6 @@ vi.mock('../../../src/react/features/git/diff/DiffViewToggle', () => ({
     DiffViewToggle: ({ mode, onChange }: any) => (
         <button data-testid="diff-view-toggle" onClick={() => onChange(mode === 'unified' ? 'split' : 'unified')}>
             {mode}
-        </button>
-    ),
-    DiffEngineToggle: ({ engine, onChange }: any) => (
-        <button data-testid="diff-engine-toggle" onClick={() => onChange(engine === 'monaco' ? 'legacy' : 'monaco')}>
-            {engine}
         </button>
     ),
     DiffWordWrapToggle: () => <button data-testid="diff-word-wrap-toggle">Word wrap</button>,
@@ -335,7 +324,6 @@ describe('FileDiffPanel', () => {
         vi.clearAllMocks();
         setDiffFilePicker(true);
         mockViewMode = 'unified';
-        mockDiffEngine = 'monaco';
         mockMonacoProps = null;
         mockCrossFileNavOptions = null;
         mockUseDiffComments.mockReturnValue(makeCommentsHook());
@@ -477,15 +465,6 @@ describe('FileDiffPanel', () => {
             });
         });
 
-        it('keeps user-selected Classic on the patch viewer without loading paired content', () => {
-            mockDiffEngine = 'legacy';
-            const fetchFileContent = vi.fn().mockResolvedValue(content);
-            render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource({ fetchFileContent })} />);
-
-            expect(screen.getByTestId('file-diff-content')).toBeTruthy();
-            expect(screen.queryByTestId('file-diff-editor')).toBeNull();
-            expect(fetchFileContent).not.toHaveBeenCalled();
-        });
     });
 
     describe('Markdown Source / Rendered toggle', () => {
@@ -504,14 +483,6 @@ describe('FileDiffPanel', () => {
                 expect(toggle.getAttribute('data-value')).toBe('source');
                 expect(fetchFileContent).toHaveBeenCalledWith(fp);
             });
-
-        it('shows the toggle for markdown under the Classic engine too', async () => {
-            mockDiffEngine = 'legacy';
-            const fetchFileContent = vi.fn().mockResolvedValue(mdContent());
-            render(<FileDiffPanel workspaceId="ws1" filePath="docs/readme.md" source={makeBranchSource({ fetchFileContent })} />);
-            expect(await screen.findByTestId('markdown-diff-mode-toggle')).toBeTruthy();
-            expect(screen.getByTestId('file-diff-content')).toBeTruthy();
-        });
 
         it('hides the toggle for non-markdown files', async () => {
             const fetchFileContent = vi.fn().mockResolvedValue({ ...mdContent(), path: 'src/foo.ts' });
@@ -553,39 +524,28 @@ describe('FileDiffPanel', () => {
             expect(await screen.findByTestId('file-diff-editor')).toBeTruthy();
         });
 
-        it('Rendered replaces the classic line diff too', async () => {
-            mockDiffEngine = 'legacy';
-            const fetchFileContent = vi.fn().mockResolvedValue(mdContent());
-            render(<FileDiffPanel workspaceId="ws1" filePath="docs/readme.md" source={makeBranchSource({ fetchFileContent })} />);
-            fireEvent.click(await screen.findByTestId('markdown-diff-mode-toggle'));
-            expect(screen.getByTestId('markdown-rendered-diff')).toBeTruthy();
-            expect(screen.queryByTestId('file-diff-content')).toBeNull();
-        });
-
         it('Rendered is read-only: diff controls, find and comments come back only in Source', async () => {
-            mockDiffEngine = 'legacy';
             mockUseDiffComments.mockReturnValue(makeCommentsHook({
                 comments: [{ id: 'c1', selection: { startLine: 1, endLine: 1, side: 'new' }, comment: 'hi', status: 'open' }],
             }));
             const fetchFileContent = vi.fn().mockResolvedValue(mdContent());
             render(<FileDiffPanel workspaceId="ws1" filePath="docs/readme.md" source={makePrSource({ fetchFileContent })} />);
             const toggle = await screen.findByTestId('markdown-diff-mode-toggle');
-            const controls = ['hunk-nav-buttons', 'diff-engine-toggle', 'diff-view-toggle', 'full-context-toggle-btn', 'diff-mini-map'];
+            await screen.findByTestId('file-diff-editor');
+            const controls = ['hunk-nav-buttons', 'diff-view-toggle', 'diff-word-wrap-toggle'];
             for (const id of controls) expect(screen.getByTestId(id)).toBeTruthy();
             expect(mockFindShortcut.enabled).toBe(true);
 
             fireEvent.click(toggle);
             for (const id of controls) expect(screen.queryByTestId(id)).toBeNull();
-            expect(screen.queryByTestId('diff-word-wrap-toggle')).toBeNull();
             expect(screen.queryByTestId('trigger-add-comment')).toBeNull();
             expect(mockFindShortcut.enabled).toBe(false);
 
             fireEvent.click(screen.getByTestId('markdown-diff-mode-toggle'));
+            await screen.findByTestId('file-diff-editor');
             for (const id of controls) expect(screen.getByTestId(id)).toBeTruthy();
-            expect(screen.getByTestId('file-diff-content').getAttribute('data-comment-count')).toBe('1');
+            expect(mockMonacoProps?.comments).toHaveLength(1);
             expect(mockFindShortcut.enabled).toBe(true);
-            act(() => mockFindShortcut.onTrigger());
-            expect(screen.getByTestId('diff-find-widget')).toBeTruthy();
         });
 
         it.each([
@@ -664,14 +624,6 @@ describe('FileDiffPanel', () => {
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
 
         expect(screen.getByText('SideBySide')).toBeTruthy();
-    });
-
-    it('renders the shared engine preference control', () => {
-        render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
-
-        expect(screen.getByTestId('diff-engine-toggle').textContent).toBe('monaco');
-        fireEvent.click(screen.getByTestId('diff-engine-toggle'));
-        expect(mockSetDiffEngine).toHaveBeenCalledWith('legacy');
     });
 
     // ── Empty diff ──
@@ -933,7 +885,6 @@ describe('FileDiffPanel', () => {
         expect(screen.getByTestId('file-diff-path').querySelector('strong')!).toBeTruthy();
         expect(screen.getByTestId('file-position-indicator').textContent).toBe('1/2');
         expect(screen.getByTestId('hunk-nav-buttons')).toBeTruthy();
-        expect(screen.getByTestId('diff-engine-toggle')).toBeTruthy();
         expect(screen.getByTestId('diff-view-toggle')).toBeTruthy();
         expect(screen.getByTestId('toggle-comments-btn')).toBeTruthy();
         expect(screen.getByTestId('toggle-chat-btn')).toBeTruthy();
@@ -1257,9 +1208,8 @@ describe('FileDiffPanel', () => {
             expect(onNavigateToFile).not.toHaveBeenCalled();
         });
 
-        it.each(['monaco', 'legacy'] as const)('jumps to the selected file first hunk in %s mode without opening a panel tab', engine => {
+        it('jumps to the selected file first hunk without opening a panel tab', () => {
             setDiffFilePicker(true);
-            mockDiffEngine = engine;
             const onNavigateToFile = vi.fn();
             const source = makeCommitSource({ files });
             render(

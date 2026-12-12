@@ -7,8 +7,6 @@ export interface GlobalPreferences {
   recentRemotes?: string[];
   hasSeenWelcome?: boolean;
   dismissedTips?: string[];
-  /** Engine for the working-tree file diff. Absent means `monaco`. */
-  diffEngine?: 'legacy' | 'monaco';
   /** Wrap long lines in Monaco diffs. Absent means false. */
   diffWordWrap?: boolean;
   htmlEmbed?: {

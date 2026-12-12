@@ -11,14 +11,9 @@
  */
 /* @vitest-environment jsdom */
 
-import { enableDiffEngineToggleForEachTest, setDiffEngineToggleEnabled } from '../helpers/diffEngineToggle';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 
-const engine = vi.hoisted(() => ({ value: 'monaco' as 'monaco' | 'legacy', set: vi.fn() }));
-vi.mock('../../src/react/features/git/hooks/useDiffEngine', () => ({
-    useDiffEngine: () => [engine.value, engine.set],
-}));
 vi.mock('../../src/react/features/git/diff/UnifiedDiffViewer', () => ({
     UnifiedDiffViewer: ({ diff, fileName, 'data-testid': testId }: any) => (
         <pre data-testid={testId} data-file-name={fileName}>{diff}</pre>
@@ -88,12 +83,9 @@ function clickRow(path: string) {
     fireEvent.click(nav().querySelector(`[data-file-path="${path}"]`)!);
 }
 
-// Engine switching and saved Classic choices need the opt-in switch.
-enableDiffEngineToggleForEachTest();
 
 beforeEach(() => {
     cleanup();
-    engine.value = 'monaco';
     monacoMounts.count = 0;
     localStorage.clear();
 });
@@ -185,7 +177,6 @@ describe('WhisperDiffPanel — captured snapshot content', () => {
         expect(screen.getByTestId('monaco-modified').textContent).toBe(`${SNIPPET_GAP}\nnew line`);
         expect(JSON.parse(editor.getAttribute('data-labels')!)).toEqual({ original: ['', ''], modified: ['', ''] });
         expect(screen.queryByTestId('whisper-diff-viewer')).toBeNull();
-        expect(screen.getByTestId('diff-engine-toggle')).toBeInTheDocument();
     });
 
     it('keeps several anchored hunks apart with their captured line numbers', () => {
@@ -204,9 +195,9 @@ describe('WhisperDiffPanel — captured snapshot content', () => {
         });
     });
 
-    it('honours the Classic engine preference for a snippet edit', () => {
-        engine.value = 'legacy';
+    it('shows the captured snippet patch when the editor fails on a snippet edit', () => {
         renderPanel(stateFrom(BASE_CALLS, { focusPath: `${ROOT}/src/sub/edit.ts` }));
+        fireEvent.click(screen.getByTestId('monaco-fail'));
         expect(screen.queryByTestId('whisper-diff-editor')).toBeNull();
         expect(screen.getByTestId('whisper-diff-patch-only')).toBeInTheDocument();
         const patch = screen.getByTestId('whisper-diff-viewer').textContent ?? '';
@@ -233,15 +224,6 @@ describe('WhisperDiffPanel — captured snapshot content', () => {
         expect(screen.queryByTestId('whisper-diff-editor')).toBeNull();
     });
 
-    it('honours the Classic engine preference for a created file', () => {
-        engine.value = 'legacy';
-        renderPanel(stateFrom(BASE_CALLS, { focusPath: `${ROOT}/src/new.ts` }));
-        expect(screen.queryByTestId('whisper-diff-editor')).toBeNull();
-        expect(screen.getByTestId('whisper-diff-viewer').textContent).toContain('+export const a = 1;');
-        fireEvent.click(screen.getByTestId('diff-engine-toggle'));
-        expect(engine.set).toHaveBeenCalledWith('monaco');
-    });
-
     it('falls back to the classic diff when the editor fails, and Retry remounts it', () => {
         renderPanel(stateFrom(BASE_CALLS, { focusPath: `${ROOT}/src/new.ts` }));
         fireEvent.click(screen.getByTestId('monaco-fail'));
@@ -252,11 +234,9 @@ describe('WhisperDiffPanel — captured snapshot content', () => {
         expect(monacoMounts.count).toBe(2);
     });
 
-    it('hides only the engine switch by default and keeps editor fallback and its Retry', () => {
-        setDiffEngineToggleEnabled(false);
+    it('shows the layout and word wrap toggles and keeps editor fallback and its Retry', () => {
         renderPanel(stateFrom(BASE_CALLS, { focusPath: `${ROOT}/src/new.ts` }));
         expect(screen.getByTestId('whisper-diff-editor')).toBeInTheDocument();
-        expect(screen.queryByTestId('diff-engine-toggle')).toBeNull();
         expect(screen.getByTestId('diff-view-toggle')).toBeInTheDocument();
         expect(screen.getByTestId('diff-word-wrap-toggle')).toBeInTheDocument();
         fireEvent.click(screen.getByTestId('monaco-fail'));

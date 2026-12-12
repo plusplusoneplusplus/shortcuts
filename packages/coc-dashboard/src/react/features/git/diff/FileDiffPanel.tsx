@@ -13,8 +13,7 @@ import { UnifiedDiffViewer, HunkNavButtons, computeDiffLines } from './UnifiedDi
 import type { UnifiedDiffViewerHandle, DiffLine } from './UnifiedDiffViewer';
 import { SideBySideDiffViewer } from './SideBySideDiffViewer';
 import { useDiffViewMode } from '../hooks/useDiffViewMode';
-import { useDiffEngine } from '../hooks/useDiffEngine';
-import { DiffEngineToggle, DiffViewToggle, DiffWordWrapToggle, MarkdownDiffModeToggle, isMarkdownDiffPath } from './DiffViewToggle';
+import { DiffViewToggle, DiffWordWrapToggle, MarkdownDiffModeToggle, isMarkdownDiffPath } from './DiffViewToggle';
 import { DiffMiniMap } from './DiffMiniMap';
 import { MarkdownRenderedDiff } from './MarkdownRenderedDiff';
 import { DiffFindWidget } from './DiffFindWidget';
@@ -169,11 +168,10 @@ export function FileDiffPanel({
 
     // ── View mode ──
     const [viewMode, setViewMode] = useDiffViewMode();
-    const [diffEngine, setDiffEngine] = useDiffEngine();
     const [editorContent, setEditorContent] = useState<EditorContentState | null>(null);
     const [editorAttempt, setEditorAttempt] = useState(0);
     const [editorFailedKey, setEditorFailedKey] = useState<string | null>(null);
-    const wantsEditor = diffEngine === 'monaco' && source.fetchFileContent !== undefined;
+    const wantsEditor = source.fetchFileContent !== undefined;
     // Markdown files also load both sides so the Rendered mode can be offered.
     const wantsContent = wantsEditor || (isMarkdownDiffPath(filePath) && source.fetchFileContent !== undefined);
     const editorContentKey = `${workspaceId}\u0000${source.cacheKey}\u0000${filePath}\u0000${editorAttempt}`;
@@ -208,7 +206,7 @@ export function FileDiffPanel({
             ? { status: 'loaded', binary: currentEditorContent.content.binary, tooLarge: currentEditorContent.content.tooLarge }
             : { status: currentEditorContent.status };
     const engineSelection = resolveDiffEngineSelection({
-        preference: wantsEditor ? diffEngine : 'legacy',
+        editor: wantsEditor,
         content: contentLoadState,
         editorFailed: editorFailedKey === editorContentKey,
     });
@@ -587,7 +585,6 @@ export function FileDiffPanel({
                     {!markdownRendered && (
                         <>
                             <HunkNavButtons onPrev={handlePrev} onNext={handleNext} />
-                            <DiffEngineToggle engine={diffEngine} onChange={setDiffEngine} />
                             <DiffViewToggle mode={viewMode} onChange={setViewMode} />
                             {editorSides && <DiffWordWrapToggle />}
                         </>
@@ -683,7 +680,6 @@ export function FileDiffPanel({
                             {source.fetchFileContent && (
                                 <Button variant="secondary" size="sm" onClick={() => {
                                     retryEditor();
-                                    setDiffEngine('monaco');
                                 }}>
                                     Open in Editor view
                                 </Button>

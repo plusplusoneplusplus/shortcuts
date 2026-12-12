@@ -140,10 +140,6 @@ import { CommitDetail } from '../../../src/react/features/git/commits/CommitDeta
 import { FileDiffPanel } from '../../../src/react/features/git/diff/FileDiffPanel';
 // These tests cover the classic viewer; pin the Classic diff engine
 // (the working-tree default is the Monaco editor).
-vi.mock('../../../src/react/features/git/hooks/useDiffEngine', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../../../src/react/features/git/hooks/useDiffEngine')>()),
-    useDiffEngine: () => ['legacy', () => {}],
-}));
 
 import { WorkingTreeFileDiff } from '../../../src/react/features/git/working-tree/WorkingTreeFileDiff';
 import type { GitCommitItem } from '../../../src/react/features/git/commits/CommitList';

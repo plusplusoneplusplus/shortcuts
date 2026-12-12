@@ -178,8 +178,6 @@ async function openBranchRangeOverview(
         body: JSON.stringify({
             hasSeenWelcome: true,
             onboardingProgress: { dismissed: true, hasCompletedTour: true },
-            // Patch assertions intentionally exercise the Classic renderer.
-            diffEngine: 'legacy',
         }),
     });
     await mockGitRoutes(page, wsId, opts);

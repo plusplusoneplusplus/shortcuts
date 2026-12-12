@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-import { enableDiffEngineToggleForEachTest } from '../../helpers/diffEngineToggle';
 import React, { forwardRef, useImperativeHandle } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -63,7 +62,6 @@ vi.mock('../../../src/react/features/git/diff/MonacoFileDiffViewer', () => ({
 
 import { WorkingTreeFileDiff } from '../../../src/react/features/git/working-tree/WorkingTreeFileDiff';
 import { WorkingTreeAllFilesDiff } from '../../../src/react/features/git/working-tree/WorkingTreeAllFilesDiff';
-import { DIFF_ENGINE_STORAGE_KEY, __resetDiffEngineForTesting } from '../../../src/react/features/git/hooks/useDiffEngine';
 
 const props = { workspaceId: 'workspace', filePath: '/repo/a.ts', repoRoot: '/repo', stage: 'unstaged' as const };
 const target = (side: 'old' | 'new', line: number) => ({
@@ -74,15 +72,10 @@ const response = {
     base: { content: 'unchanged needle\nold\n', ref: 'INDEX', exists: true },
     head: { content: 'unchanged needle\nnew\n', ref: 'WORKTREE', exists: true },
 };
-// Engine switching and saved Classic choices need the opt-in switch.
-enableDiffEngineToggleForEachTest();
-
 beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'legacy');
     localStorage.setItem('coc-diff-view-mode', 'unified');
-    __resetDiffEngineForTesting();
     h.patch.mockReset().mockResolvedValue({ diff: '@@ -8,2 +12,2 @@\n same\n-old\n+new' });
     h.content.mockReset().mockResolvedValue(response);
     h.changes.mockReset().mockResolvedValue({ changes: [
@@ -95,25 +88,21 @@ beforeEach(() => {
 
 describe('mounted all-working-changes search with the real file pane', () => {
     const hostProps = { workspaceId: 'workspace', repoRoot: '/repo', onFileSelect: vi.fn() };
-    it('activates a stage-specific unchanged old-side hit and reveals it through explicit Editor fallback', async () => {
+    it('activates a stage-specific unchanged old-side hit and reveals it in the editor', async () => {
         render(<WorkingTreeAllFilesDiff {...hostProps} />);
-        await screen.findByTestId('classic');
+        await screen.findByTestId('editor');
         fireEvent.click(screen.getByRole('button', { name: 'Search review contents' }));
         fireEvent.change(screen.getByTestId('review-content-search-input'), { target: { value: 'needle' } });
         await screen.findByText('Searched 2 of 2 files');
         fireEvent.click(screen.getAllByRole('button', { name: 'a.ts, OLD line 1, column 11' })[1]);
         expect(screen.getByTestId('working-tree-file-diff-header').textContent).not.toContain('Unstaged diff');
         expect(h.patch).toHaveBeenCalledWith('workspace', props.filePath, { stage: 'unstaged', full: false });
-        expect((await screen.findByTestId('search-outside-patch')).textContent).toContain('OLD line 1');
-        fireEvent.click(screen.getByRole('button', { name: 'Open in Editor view' }));
-        await screen.findByTestId('editor');
+        expect(screen.queryByTestId('search-outside-patch')).toBeNull();
         await waitFor(() => expect(h.monaco.mock.calls.at(-1)![0].revealTarget).toEqual({ side: 'original', line: 1, column: 11 }));
         expect(h.monaco.mock.calls.at(-1)![0].original).toBe(response.base.content);
         expect(h.monaco.mock.calls.at(-1)![0].modified).toBe(response.head.content);
     });
     it('preserves a real dirty buffer across refresh and canceled result navigation', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
-        __resetDiffEngineForTesting();
         const dirty = vi.fn();
         const view = render(<WorkingTreeAllFilesDiff {...hostProps} onDirtyChange={dirty} refreshKey={0} />);
         await screen.findByTestId('editor');
@@ -138,6 +127,8 @@ describe('mounted all-working-changes search with the real file pane', () => {
 });
 
 describe('working-tree content search Classic coordinates', () => {
+    // The first content load fails, so the pane falls back to the classic patch.
+    beforeEach(() => { h.content.mockRejectedValueOnce(new Error('offline')); });
     it.each([
         ['old', 8, 1], ['new', 12, 1], ['old', 9, 2], ['new', 13, 3],
     ] as const)('maps %s source line %s to patch index %s with UTF-16 highlights', async (side, line, index) => {
@@ -146,7 +137,7 @@ describe('working-tree content search Classic coordinates', () => {
         expect(h.scroll).toHaveBeenLastCalledWith(index);
         expect(h.classic.mock.calls.at(-1)![0].matchRangesByLine.get(index)).toEqual([{ start: 2, end: 8, active: true }]);
         expect(h.hunk).not.toHaveBeenCalled();
-        expect(h.content).not.toHaveBeenCalled();
+        expect(h.content).toHaveBeenCalledTimes(1);
     });
     it('repeats fresh targets and re-applies the same coordinates when changing to split layout', async () => {
         const match = target('old', 9);
@@ -162,10 +153,10 @@ describe('working-tree content search Classic coordinates', () => {
         expect(h.scroll).toHaveBeenCalledTimes(count + 2);
         expect(h.scroll).toHaveBeenLastCalledWith(2);
     });
-    it('offers outside-hunk Editor navigation without reading until explicitly selected', async () => {
+    it('offers outside-hunk Editor navigation that retries the content read', async () => {
         render(<WorkingTreeFileDiff {...props} contentSearchTarget={target('old', 1)} />);
         expect((await screen.findByTestId('search-outside-patch')).textContent).toContain('OLD line 1');
-        expect(h.content).not.toHaveBeenCalled();
+        expect(h.content).toHaveBeenCalledTimes(1);
         fireEvent.click(screen.getByRole('button', { name: 'Open in Editor view' }));
         await screen.findByTestId('editor');
         await waitFor(() => expect(h.monaco.mock.calls.at(-1)![0].revealTarget).toEqual({ side: 'original', line: 1, column: 3 }));
@@ -178,6 +169,7 @@ describe('working-tree content search Classic coordinates', () => {
         h.scroll.mockClear();
         let finish!: (value: any) => void;
         h.patch.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        h.content.mockRejectedValueOnce(new Error('offline'));
         view.rerender(<WorkingTreeFileDiff {...props} filePath="/repo/b.ts"
             contentSearchTarget={{ ...target('new', 13), filePath: '/repo/b.ts' }} />);
         expect(h.scroll).not.toHaveBeenCalled();
@@ -193,7 +185,9 @@ describe('working-tree content search Classic coordinates', () => {
     });
     it('supports an equal-text / empty patch search target in Editor view', async () => {
         h.patch.mockResolvedValue({ diff: '' });
-        h.content.mockResolvedValue({ ...response, head: { ...response.head, content: response.base.content } });
+        h.content.mockReset()
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValue({ ...response, head: { ...response.head, content: response.base.content } });
         render(<WorkingTreeFileDiff {...props} contentSearchTarget={target('new', 1)} />);
         await screen.findByTestId('search-outside-patch');
         fireEvent.click(screen.getByRole('button', { name: 'Open in Editor view' }));
@@ -218,7 +212,7 @@ describe('header copy-path button', () => {
     it('copies the full untruncated path of the selected file in a remote multi-repo review', async () => {
         render(<WorkingTreeAllFilesDiff workspaceId="workspace" attachmentDestinationId="remote:b:workspace"
             filePath={deep} stage="unstaged" />);
-        await screen.findByTestId('classic');
+        await screen.findByTestId('working-tree-file-diff-header');
         const header = screen.getByTestId('working-tree-file-diff-header');
         // The visible label is abbreviated; the copy uses the full path.
         expect(header.textContent).toContain('…');
@@ -232,7 +226,7 @@ describe('header copy-path button', () => {
     it('reports a clipboard failure', async () => {
         writeText.mockRejectedValue(new Error('denied'));
         render(<WorkingTreeFileDiff {...props} />);
-        await screen.findByTestId('classic');
+        await screen.findByTestId('working-tree-file-diff-header');
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy file path' })));
         expect(writeText).toHaveBeenCalledExactlyOnceWith('/repo/a.ts');
         expect(screen.getByRole('status')).toHaveTextContent('Failed to copy file path.');

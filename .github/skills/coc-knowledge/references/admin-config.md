@@ -97,7 +97,6 @@ browser control. The registry derives validation, merge and source tracking.
 |------|---------|-------|
 | `diffFilePicker` | on | Searchable changed-file picker on multi-file diff header paths (Unified/Split banners, `FileDiffPanel`); live, explicit false restores passive paths |
 | `diffContentSearch` | off | Live opt-in for multi-file review content search; runtime `diffContentSearchEnabled`, under Appearance → Editors & Files |
-| `diffEngineToggle` | off | Live opt-in Classic/Editor switch in file diff toolbars; runtime `diffEngineToggleEnabled`. Off uses Monaco, with automatic Classic fallback; under Appearance → Editors & Files |
 | `quickAskSidenotes` | on | Quick Ask side-note endpoints (per-process one-shot AI lookups on assistant turns); SPA rendering also needs the compile-time `QUICK_ASK_SIDENOTES` flag |
 | `commitChatLens` | on | Desktop review-chat lens on commit and PR chat surfaces |
 | `commitChatLensDormantMode` | `'ghost'` | Enum `'ghost'` \| `'pill'` — how the lens recedes on pointer-out |

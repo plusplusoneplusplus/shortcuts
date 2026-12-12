@@ -31,7 +31,6 @@ const COMMIT_DIFF = [
     '+const two = Needle;',
 ].join('\n');
 
-vi.mock('../../src/react/features/git/hooks/useDiffEngine', () => ({ useDiffEngine: () => ['legacy', vi.fn()] }));
 vi.mock('../../src/react/features/git/hooks/useFileDiff', async () => {
     const { useState, useEffect } = await import('react');
     return { useFileDiff: () => {

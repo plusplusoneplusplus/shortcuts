@@ -1,15 +1,11 @@
 /**
- * Tests for DiffViewToggle — single toggle buttons for diff view mode and engine.
+ * Tests for DiffViewToggle — single toggle buttons for diff view mode and markdown mode.
  */
 
-import { enableDiffEngineToggleForEachTest } from '../../helpers/diffEngineToggle';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
-import { DiffViewToggle, DiffEngineToggle, MarkdownDiffModeToggle, isMarkdownDiffPath } from '../../../src/react/features/git/diff/DiffViewToggle';
-
-// Engine switching and saved Classic choices need the opt-in switch.
-enableDiffEngineToggleForEachTest();
+import { DiffViewToggle, MarkdownDiffModeToggle, isMarkdownDiffPath } from '../../../src/react/features/git/diff/DiffViewToggle';
 
 describe('DiffViewToggle', () => {
     it('is one icon-only button showing the current layout', () => {
@@ -50,23 +46,6 @@ describe('DiffViewToggle', () => {
         const unified = screen.getByTestId('diff-view-toggle');
         expect(unified.querySelector('svg path')?.getAttribute('d')).toBe('M4.5 5.5h7M4.5 8h7M4.5 10.5h7');
         expect(unified.className).not.toContain('bg-[#0078d4]/15');
-    });
-});
-
-describe('DiffEngineToggle', () => {
-    it('shows only the current engine and switches to the other on click', () => {
-        const onChange = vi.fn();
-        const { rerender } = render(<DiffEngineToggle engine="monaco" onChange={onChange} />);
-        const btn = screen.getByTestId('diff-engine-toggle');
-        expect(btn.textContent).toBe('✎Editor');
-        expect(screen.queryByText('Classic')).toBeNull();
-        fireEvent.click(btn);
-        expect(onChange).toHaveBeenLastCalledWith('legacy');
-        rerender(<DiffEngineToggle engine="legacy" onChange={onChange} />);
-        expect(screen.getByTestId('diff-engine-toggle').textContent).toBe('≡Classic');
-        expect(screen.getByTestId('diff-engine-toggle').getAttribute('title')).toBe('Classic diff viewer — switch to Editor');
-        fireEvent.click(screen.getByTestId('diff-engine-toggle'));
-        expect(onChange).toHaveBeenLastCalledWith('monaco');
     });
 });
 

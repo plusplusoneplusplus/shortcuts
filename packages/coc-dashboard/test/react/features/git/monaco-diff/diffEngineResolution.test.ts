@@ -18,7 +18,7 @@ const loaded = (flags: { binary?: boolean; tooLarge?: boolean } = {}) =>
 
 function resolve(input: Partial<DiffEngineResolutionInput>) {
     return resolveDiffEngineSelection({
-        preference: 'monaco', stage: 'unstaged', content: loaded(), editorFailed: false, ...input,
+        editor: true, stage: 'unstaged', content: loaded(), editorFailed: false, ...input,
     });
 }
 
@@ -28,10 +28,10 @@ describe('resolveDiffEngineSelection', () => {
         expect(resolve({ stage: 'staged' })).toEqual({ engine: 'monaco' });
     });
 
-    it('selects classic with no banner when the user chose Classic', () => {
-        expect(resolve({ preference: 'legacy' })).toEqual({ engine: 'legacy', fallback: null });
+    it('selects classic with no banner when the source has no two-sided content', () => {
+        expect(resolve({ editor: false })).toEqual({ engine: 'legacy', fallback: null });
         // Even content that would otherwise fall back is not reported as a fallback.
-        expect(resolve({ preference: 'legacy', content: { status: 'failed' }, editorFailed: true }))
+        expect(resolve({ editor: false, content: { status: 'failed' }, editorFailed: true }))
             .toEqual({ engine: 'legacy', fallback: null });
     });
 
@@ -107,7 +107,7 @@ describe('fallback source assertions', () => {
 
     describe.each(['commit', 'branch-range', 'pull-request'])('%s content resolution', () => {
         const resolveSource = (input: Partial<DiffEngineResolutionInput> = {}) =>
-            resolveDiffEngineSelection({ preference: 'monaco', content: loaded(), editorFailed: false, ...input });
+            resolveDiffEngineSelection({ editor: true, content: loaded(), editorFailed: false, ...input });
 
         it.each([
             [loaded({ binary: true }), false, 'binary'],
@@ -124,10 +124,10 @@ describe('fallback source assertions', () => {
             expect(resolveSource()).toEqual({ engine: 'monaco' });
         });
 
-        it('keeps precedence and suppresses fallback for user-selected Classic', () => {
+        it('keeps precedence and suppresses fallback for patch-only sources', () => {
             expect(resolveSource({ content: loaded({ binary: true, tooLarge: true }), editorFailed: true }))
                 .toEqual({ engine: 'legacy', fallback: 'binary' });
-            expect(resolveSource({ preference: 'legacy', content: { status: 'failed' }, editorFailed: true }))
+            expect(resolveSource({ editor: false, content: { status: 'failed' }, editorFailed: true }))
                 .toEqual({ engine: 'legacy', fallback: null });
         });
     });

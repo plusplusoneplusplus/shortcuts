@@ -145,11 +145,10 @@ describe('AC-06 source assertions', () => {
         expect(rule).toMatch(/stage === 'staged' && !models.modified.isWorkingCopy/);
     });
 
-    it('the original side is never editable, the modified side only via isEditableDiff, and the engine default is monaco', () => {
+    it('the original side is never editable, the modified side only via isEditableDiff', () => {
         const options = read('monacoDiffOptions.ts');
         expect(options).toMatch(/readOnly: !editable,\s*originalEditable: false,/);
         expect(options).toMatch(/requested && stage !== 'branch-range' && models\.modified\.isWorkingCopy/);
-        expect(readFileSync(join(SRC, 'features/git/hooks/useDiffEngine.ts'), 'utf8')).toMatch(/DEFAULT_DIFF_ENGINE: DiffEngine = 'monaco'/);
     });
 
     it('adds no TODOs and no Monaco value import', () => {

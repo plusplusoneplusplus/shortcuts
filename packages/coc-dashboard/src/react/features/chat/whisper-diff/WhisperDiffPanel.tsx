@@ -13,8 +13,8 @@
  * `whisperReviewModel`): a created file opens against an empty original;
  * snippet edits open as their captured snippets only, under a notice, with
  * line numbers only where the patch anchored them; deleted and
- * non-reconstructable files say that no diff was captured. The Classic engine
- * preference and editor failures fall back to the reconstructed patch.
+ * non-reconstructable files say that no diff was captured. Editor failures
+ * fall back to the reconstructed patch.
  *
  * Selection starts at the entry point's `focusPath` (a popover file row) or the
  * first file in tree order (the "N files" footer), and resets when a new open
@@ -29,10 +29,9 @@ import { ReviewFiles, type ReviewFileRenderContext } from '../../git/diff/Review
 import { UnifiedDiffViewer } from '../../git/diff/UnifiedDiffViewer';
 import { MonacoFileDiffViewer } from '../../git/diff/MonacoFileDiffViewer';
 import type { DiffEditorFactory } from '../../git/diff/monacoDiffEditorAdapter';
-import { DiffEngineToggle, DiffViewToggle, DiffWordWrapToggle } from '../../git/diff/DiffViewToggle';
+import { DiffViewToggle, DiffWordWrapToggle } from '../../git/diff/DiffViewToggle';
 import { DiffEngineFallbackBanner } from '../../git/diff/DiffEngineFallbackBanner';
 import { reviewFileParts } from '../../git/diff/gitReviewFiles';
-import { useDiffEngine } from '../../git/hooks/useDiffEngine';
 import { useDiffViewMode } from '../../git/hooks/useDiffViewMode';
 import type { CombinedWhisperDiffView, WhisperDiffState } from './useWhisperDiffState';
 import { buildWhisperReviewEntries, whisperReviewContentKey, type WhisperReviewEntry } from './whisperReviewModel';
@@ -118,7 +117,6 @@ function WhisperFileDiff({ entry, context, workspaceId, createDiffEditor }: {
     workspaceId: string;
     createDiffEditor?: DiffEditorFactory;
 }) {
-    const [engine, setEngine] = useDiffEngine();
     const [viewMode, setViewMode] = useDiffViewMode();
     const [attempt, setAttempt] = useState(0);
     const [failedAttempt, setFailedAttempt] = useState<number | null>(null);
@@ -126,7 +124,7 @@ function WhisperFileDiff({ entry, context, workspaceId, createDiffEditor }: {
     const { name, directory } = reviewFileParts(entry.file.path);
     const hasDiff = content.kind === 'whole' || content.kind === 'patch';
     const editorFailed = failedAttempt === attempt;
-    const showEditor = hasDiff && engine === 'monaco' && !editorFailed;
+    const showEditor = hasDiff && !editorFailed;
 
     return (
         <div className="flex flex-col flex-1 min-h-0 min-w-0" data-testid="whisper-diff-file" data-path={entry.file.path} data-content={content.kind}>
@@ -135,12 +133,11 @@ function WhisperFileDiff({ entry, context, workspaceId, createDiffEditor }: {
                     <strong className="truncate font-medium">{name}</strong>
                     <span className="truncate text-[10px] text-[#848484]">{directory}</span>
                 </span>
-                {hasDiff && <DiffEngineToggle engine={engine} onChange={setEngine} />}
                 {showEditor && <DiffViewToggle mode={viewMode} onChange={setViewMode} />}
                 {showEditor && <DiffWordWrapToggle />}
             </div>
             <div className={`flex-1 min-h-0 flex flex-col ${showEditor ? 'overflow-hidden' : 'overflow-auto px-1 py-1'}`} data-testid="whisper-diff-body">
-                {hasDiff && engine === 'monaco' && editorFailed && (
+                {hasDiff && editorFailed && (
                     <DiffEngineFallbackBanner reason="editorFailed" onRetry={() => setAttempt(value => value + 1)} />
                 )}
                 {content.kind === 'patch' && (

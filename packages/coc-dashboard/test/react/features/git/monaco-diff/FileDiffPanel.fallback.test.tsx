@@ -8,20 +8,15 @@ import type { DiffEditorFactory } from '../../../../../src/react/features/git/di
 import { createFakeDiffEditor, type FakeDiffEditor } from './fakeDiffEditorAdapter';
 import type { UnifiedDiffViewerHandle, UnifiedDiffViewerProps } from '../../../../../src/react/features/git/diff/UnifiedDiffViewer';
 
-let preference: 'monaco' | 'legacy';
 let viewMode: 'unified' | 'split';
 let comments: DiffComment[];
 const useComments = vi.fn();
 const usePatch = vi.fn();
 const requestFullDiff = vi.fn();
 const scrollClassicLine = vi.fn();
-const setEngine = vi.fn((engine: 'monaco' | 'legacy') => { preference = engine; });
 const setView = vi.fn((mode: 'unified' | 'split') => { viewMode = mode; });
 let classicProps: UnifiedDiffViewerProps | null;
 
-vi.mock('../../../../../src/react/features/git/hooks/useDiffEngine', () => ({
-    useDiffEngine: () => [preference, setEngine],
-}));
 vi.mock('../../../../../src/react/features/git/hooks/useDiffViewMode', () => ({
     useDiffViewMode: () => [viewMode, setView],
 }));
@@ -160,7 +155,6 @@ async function mount(source: DiffSource, factory: DiffEditorFactory = createEdit
 
 beforeEach(() => {
     vi.clearAllMocks();
-    preference = 'monaco';
     viewMode = 'unified';
     comments = [];
     classicProps = null;
@@ -220,9 +214,8 @@ describe('review content match navigation', () => {
     });
 
     it.each(['unified', 'split'] as const)('Classic %s maps the matching side to the exact patch index and highlights it', async mode => {
-        preference = 'legacy';
         viewMode = mode;
-        const source = makeSource('commit');
+        const source = { ...makeSource('commit'), fetchFileContent: undefined };
         const target = match({ side: 'old', startColumn: 2, endColumn: 4 });
         let view!: ReturnType<typeof render>;
         await act(async () => { view = render(panel(source, target)); });
@@ -234,18 +227,19 @@ describe('review content match navigation', () => {
         expect(classicProps?.matchRangesByLine?.get(2)).toEqual([{ start: 2, end: 5, active: true }]);
         view.rerender(panel(source, null));
         expect(classicProps?.matchRangesByLine?.size).toBe(0);
-        expect(source.fetchFileContent).not.toHaveBeenCalled();
     });
 
-    it('offers Editor for a line outside the Classic patch and then reveals that same target', async () => {
-        preference = 'legacy';
-        const source = makeSource('pull-request');
+    it('offers Editor for a line outside the Classic fallback patch and then reveals that same target', async () => {
+        const fetchContent = vi.fn()
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockImplementation(async () => content());
+        const source = makeSource('pull-request', fetchContent);
         const target = match({ line: 20 });
         await act(async () => { render(panel(source, target)); });
         expect(screen.getByTestId('search-outside-patch').textContent).toContain('NEW line 20');
         expect(scrollClassicLine).not.toHaveBeenCalled();
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Open in Editor view' })); });
-        expect(setEngine).toHaveBeenCalledWith('monaco');
+        expect(fetchContent).toHaveBeenCalledTimes(2);
         expect(screen.queryByTestId('search-outside-patch')).toBeNull();
         expect(fakes[0].revealedPositions).toEqual([{ side: 'modified', line: 20, column: 3 }]);
     });
@@ -685,15 +679,6 @@ describe.each<SourceKind>(['commit', 'branch-range', 'pull-request'])('%s fallba
         expect(screen.queryByTestId('diff-truncation-banner')).toBeNull();
     });
 
-    it('uses Classic without a fallback banner when explicitly selected', async () => {
-        preference = 'legacy';
-        const fetchContent = vi.fn(async () => content());
-        await mount(makeSource(kind, fetchContent));
-        expect(screen.getByTestId('classic-viewer')).toBeTruthy();
-        expect(screen.queryByTestId('diff-engine-fallback-banner')).toBeNull();
-        expect(fetchContent).not.toHaveBeenCalled();
-        expect(fakes).toHaveLength(0);
-    });
 });
 
 it('clears a sticky editor failure when navigating to another file or source revision', async () => {
@@ -741,7 +726,7 @@ it('keeps patch-only sources on Classic without reporting a failed load', async 
     expect(screen.queryByTestId('diff-engine-fallback-banner')).toBeNull();
 });
 
-it('preserves comments in split fallback and removes the banner when Classic is selected', async () => {
+it('preserves comments in split fallback', async () => {
     viewMode = 'split';
     const source = makeSource('branch-range', vi.fn(async () => content({ binary: true })));
     comments = [commentFor(source)];
@@ -749,10 +734,6 @@ it('preserves comments in split fallback and removes the banner when Classic is 
     expect(screen.getByTestId('classic-split-viewer')).toBeTruthy();
     expect(classicProps?.comments).toBe(comments);
     expect(screen.getByTestId('diff-engine-fallback-banner')).toBeTruthy();
-    preference = 'legacy';
-    view.rerender(<FileDiffPanel workspaceId="ws-a" filePath="src/a.ts" source={source} />);
-    expect(screen.queryByTestId('diff-engine-fallback-banner')).toBeNull();
-    expect(screen.getByTestId('classic-split-viewer')).toBeTruthy();
 });
 
 it('waits for a retry response without reusing old failure state or full-context controls', async () => {

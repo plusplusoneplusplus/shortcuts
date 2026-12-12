@@ -7,7 +7,6 @@
  * not loaded; the editor is the owned test adapter.
  */
 
-import { enableDiffEngineToggleForEachTest } from '../../../../helpers/diffEngineToggle';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { DiffComment } from '../../../../../src/comments/diff-comment-types';
@@ -85,10 +84,6 @@ vi.mock('../../../../../src/react/repos/cloneRouting', () => ({
 }));
 
 import { WorkingTreeFileDiff } from '../../../../../src/react/features/git/working-tree/WorkingTreeFileDiff';
-import {
-    DIFF_ENGINE_STORAGE_KEY,
-    __resetDiffEngineForTesting,
-} from '../../../../../src/react/features/git/hooks/useDiffEngine';
 import type { DiffEditorFactory } from '../../../../../src/react/features/git/diff/monacoDiffEditorAdapter';
 import { UnifiedPanelHostProvider, type UnifiedPanelHost } from '../../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { clearUnifiedChatCanvasActions, publishUnifiedChatCanvasActions } from '../../../../../src/react/features/repo-detail/unified-right-panel/unifiedChatCanvasActions';
@@ -133,16 +128,11 @@ async function renderEditor(host?: UnifiedPanelHost | null) {
 
 const zoneOf = (id: string) => [...fake().zones.values()].find(z => z.domNode.querySelector(`[data-comment-id="${id}"]`));
 
-// Engine switching and saved Classic choices need the opt-in switch.
-enableDiffEngineToggleForEachTest();
-
 beforeEach(() => {
     fakes = [];
     for (const fn of Object.values(hooks)) if (typeof fn === 'function' && 'mockClear' in fn) fn.mockClear();
     hooks.comments = [comment('c1')];
     localStorage.clear();
-    localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
-    __resetDiffEngineForTesting();
     clients['ws-a'] = makeClient();
 });
 
@@ -321,21 +311,6 @@ describe('WorkingTreeFileDiff — comments in the editor', () => {
         act(() => { fireEvent.click(within(screen.getByTestId('comment-sidebar')).getByTestId('comment-card-f1')); });
         expect(strip.querySelector('[data-file-comment-id="f1"]')!.classList.contains('ring-2')).toBe(true);
         expect(fake().revealedLines).toEqual([]);
-        view.unmount();
-    });
-
-    it('switching to Classic removes every zone; switching back re-adds each thread once', async () => {
-        const view = await renderEditor();
-        const firstEditor = fake();
-        await act(async () => { fireEvent.click(screen.getByTestId('diff-engine-toggle')); });
-        expect(firstEditor.zones.size).toBe(0);
-        expect(firstEditor.disposals).toBe(1);
-        await act(async () => { fireEvent.click(screen.getByTestId('diff-engine-toggle')); });
-        await act(async () => {});
-        await act(async () => { fake().finishDiff(CHANGES); });
-        expect(fake()).not.toBe(firstEditor);
-        expect(fake().zones.size).toBe(1);
-        expect(fake().zoneLog.filter(e => e.op === 'add')).toHaveLength(1);
         view.unmount();
     });
 });

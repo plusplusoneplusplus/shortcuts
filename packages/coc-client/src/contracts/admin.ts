@@ -108,7 +108,6 @@ export interface AdminResolvedConfig {
     gitCommitLookup?: boolean;
     diffFilePicker?: boolean;
     diffContentSearch?: boolean;
-    diffEngineToggle?: boolean;
     chatPad?: boolean;
     commitChatLens?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill';
@@ -211,7 +210,6 @@ export interface AdminConfigUpdate {
   'workItems.workflow.enabled'?: boolean;
   'features.diffFilePicker'?: boolean;
   'features.diffContentSearch'?: boolean;
-  'features.diffEngineToggle'?: boolean;
   'features.chatPad'?: boolean;
   'features.commitChatLens'?: boolean;
   'features.commitChatLensDormantMode'?: 'ghost' | 'pill';
@@ -288,8 +286,6 @@ export interface RuntimeDashboardConfig {
     diffFilePickerEnabled: boolean;
     /** Full-content multi-file review search (`features.diffContentSearch`), default off. */
     diffContentSearchEnabled: boolean;
-    /** Classic/Editor switch in file diff toolbars (`features.diffEngineToggle`), default off. */
-    diffEngineToggleEnabled: boolean;
     /** Chat Pad sticky note (`features.chatPad`), default off. */
     chatPadEnabled: boolean;
     commitChatLensEnabled: boolean;
