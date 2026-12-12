@@ -3,10 +3,10 @@
  *
  * CoC has no user account, so the footer row stands for this machine: its
  * name (version in its tooltip), a connection dot and a ring for the tightest provider
- * quota, with the notification bell beside it. Clicking the row opens a menu
+ * quota. Clicking the row opens a menu
  * upward with per-provider usage, Settings, a theme switch, the
  * admin tools and "Back to classic look". It brings back the status cluster
- * (quota, bell, theme, dev tools, connection) the classic look's dock shows.
+ * (quota, theme, dev tools, connection) the classic look's dock shows.
  *
  * `AccountMenuView` is pure (props only) so it can be tested without the app's
  * providers; `AccountMenu` wires it to them.
@@ -19,7 +19,6 @@ import { useApp } from '../../contexts/AppContext';
 import { useTheme, type Theme } from '../../layout/ThemeProvider';
 import { wsStatusConfig } from '../../layout/StatusActions';
 import type { WsStatus } from '../../hooks/useWebSocket';
-import { NotificationBell } from '../../shared/NotificationBell';
 import { useAgentProvidersQuota } from '../../shared/useAgentProvidersQuota';
 import { PROVIDER_LABELS, formatResetDate, renderQuotaPie } from '../../shared/AgentProviderQuotaIndicator';
 import {
@@ -91,12 +90,10 @@ export interface AccountMenuViewProps {
     onNavigate: (hash: string) => void;
     onOpenDevTools: () => void;
     onClassicLook: () => void;
-    /** The notification bell, rendered beside the row. */
-    bell?: React.ReactNode;
 }
 
 export function AccountMenuView(props: AccountMenuViewProps) {
-    const { machineName, version, commit, wsStatus, quota, quotaLoading, theme, onSelectTheme, onOpenSettings, onNavigate, onOpenDevTools, onClassicLook, bell } = props;
+    const { machineName, version, commit, wsStatus, quota, quotaLoading, theme, onSelectTheme, onOpenSettings, onNavigate, onOpenDevTools, onClassicLook } = props;
     const [open, setOpen] = useState(false);
     const [toolsOpen, setToolsOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
@@ -209,7 +206,6 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                 </span>
                 <span aria-hidden="true" className="flex-none text-[11px] text-[#8a8a8a]">{open ? '⌃' : '⌄'}</span>
             </button>
-            {bell}
         </div>
     );
 }
@@ -245,7 +241,6 @@ export function AccountMenu({ onOpenSettings, onClassicLook }: { onOpenSettings:
                 onNavigate={hash => { window.location.hash = hash; }}
                 onOpenDevTools={() => setDevToolsOpen(true)}
                 onClassicLook={onClassicLook}
-                bell={<NotificationBell placement="up" />}
             />
             <DevToolsDialog open={devToolsOpen} onClose={() => setDevToolsOpen(false)} />
         </>

@@ -12,6 +12,7 @@ import { vi, expect, beforeEach } from 'vitest';
 import { setDefaultResultOrder } from 'node:dns';
 import * as matchers from '@testing-library/jest-dom/matchers';
 import { _clearConfigCache } from '../src/react/api/staticConfigCache';
+import { clearCanvasCache } from '../src/react/features/canvas/canvasRecordCache';
 
 expect.extend(matchers);
 
@@ -19,12 +20,13 @@ expect.extend(matchers);
 // fork worker. macOS can otherwise time out on ::1 before trying IPv4.
 setDefaultResultOrder('ipv4first');
 
-// The static-config client cache is a module-level singleton that persists for
-// the lifetime of a test file. Clear it before every test so a provider/
-// workspace config cached by one test never leaks into the next and silently
-// suppresses an expected refetch.
+// The static-config client cache and the loaded-canvas cache are module-level
+// singletons that persist for the lifetime of a test file. Clear them before
+// every test so a config or canvas cached by one test never leaks into the
+// next and silently suppresses an expected fetch or loading state.
 beforeEach(() => {
     _clearConfigCache();
+    clearCanvasCache();
 });
 
 // Mock @excalidraw/excalidraw — the package imports open-color.json without

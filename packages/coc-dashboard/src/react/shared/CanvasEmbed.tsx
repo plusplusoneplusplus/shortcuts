@@ -11,6 +11,7 @@ import { openUnifiedPanelTab } from '../features/repo-detail/unified-right-panel
 import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
 import { ExcalidrawPreview } from './ExcalidrawPreview';
 import { useKustoEmbedGroup } from './KustoEmbedGroup';
+import { readCachedCanvas, rememberCanvas } from '../features/canvas/canvasRecordCache';
 
 export interface CanvasEmbedProps {
     workspaceId: string;
@@ -105,7 +106,8 @@ export function CanvasEmbed({ workspaceId, canvasId, disclosureState }: CanvasEm
 function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEmbedProps) {
     const { conversationMode } = useChatRenderContext();
     const client = useCocClient(workspaceId);
-    const [canvas, setCanvas] = useState<Canvas | null>(null);
+    // A copy this page already loaded shows at once while the fetch below refreshes it.
+    const [canvas, setCanvas] = useState<Canvas | null>(() => readCachedCanvas(workspaceId, canvasId));
     const [error, setError] = useState<string | null>(null);
     const bodyId = useId();
     const group = useKustoEmbedGroup();
@@ -127,12 +129,14 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
 
     useEffect(() => {
         let cancelled = false;
-        setCanvas(null);
+        setCanvas(readCachedCanvas(workspaceId, canvasId));
         setError(null);
 
         client.canvases.get(workspaceId, canvasId)
             .then(loaded => {
-                if (!cancelled) setCanvas(loaded);
+                if (cancelled) return;
+                rememberCanvas(workspaceId, loaded);
+                setCanvas(loaded);
             })
             .catch(err => {
                 if (!cancelled) {
