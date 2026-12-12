@@ -6,9 +6,7 @@
  */
 
 import * as crypto from 'crypto';
-import * as fs from 'fs';
-import * as path from 'path';
-import { getRepoDataPath } from '../../paths';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { BaseCommentsManager } from './base-comments-manager';
 
 // ============================================================================
@@ -92,29 +90,12 @@ export interface DocumentContext {
     filePath?: string;
 }
 
-/**
- * Storage format (matches extension's format).
- */
-export interface CommentsStorage {
-    comments: TaskComment[];
-    settings: {
-        showResolved: boolean;
-        highlightColor: string;
-    };
-}
-
 // ============================================================================
 // Constants
 // ============================================================================
 
-/** Sub-directory name for task comments storage. */
+/** Documents collection for task comments, also the legacy JSON folder name. */
 export const COMMENTS_DIR_NAME = 'tasks-comments';
-
-/** Default settings for new comment storage files. */
-export const DEFAULT_SETTINGS: CommentsStorage['settings'] = {
-    showResolved: true,
-    highlightColor: '#ffeb3b',
-};
 
 // ============================================================================
 // TaskCommentsManager
@@ -125,74 +106,34 @@ export const DEFAULT_SETTINGS: CommentsStorage['settings'] = {
  * Mirrors extension's CommentsManager but for server-side use.
  */
 export class TaskCommentsManager extends BaseCommentsManager<TaskComment, TaskCommentReply> {
-    private readonly dataDir: string;
-
     /**
-     * @param dataDir - Root data directory (e.g. ~/.coc)
+     * @param db      - Shared SQLite database (`ProcessStore.getDatabase()`)
+     * @param dataDir - Root data directory (e.g. ~/.coc), for the one-time legacy import
      */
-    constructor(dataDir: string) {
-        super();
-        this.dataDir = dataDir;
-    }
-
-    /** Get comments directory for a workspace. */
-    protected getWorkspaceDir(workspaceId: string): string {
-        return getRepoDataPath(this.dataDir, workspaceId, COMMENTS_DIR_NAME);
-    }
-
-    /** Build the storage envelope for serialization. */
-    protected buildStorage(comments: TaskComment[]): CommentsStorage {
-        return { comments, settings: DEFAULT_SETTINGS };
+    constructor(db: NativeDatabase, dataDir: string) {
+        super(db, dataDir, COMMENTS_DIR_NAME);
     }
 
     /**
-     * Hash file path to create storage filename.
+     * Hash file path to create the storage key.
      * Uses SHA-256 for consistent, collision-resistant hashes.
      */
     hashFilePath(filePath: string): string {
         return crypto.createHash('sha256').update(filePath).digest('hex');
     }
 
-    /** Get storage file path for a task file (hashes the taskPath). */
-    protected override getStorageFile(workspaceId: string, taskPath: string): string {
-        const hash = this.hashFilePath(taskPath);
-        return path.join(this.getWorkspaceDir(workspaceId), `${hash}.json`);
-    }
-
     /**
-     * Get storage file path with fallback to legacy `.vscode/tasks/`-prefixed hash.
-     * Tries the current hash first; if the file doesn't exist, tries the legacy path.
+     * Read all comments for a task file. Falls back to the key of the old
+     * `.vscode/tasks/`-prefixed path when the current one has none.
      */
-    getStorageFileWithFallback(workspaceId: string, taskPath: string): { file: string; usedLegacy: boolean } {
-        const primary = this.getStorageFile(workspaceId, taskPath);
-        if (fs.existsSync(primary)) {
-            return { file: primary, usedLegacy: false };
-        }
-        // Fallback: try the old `.vscode/tasks/` prefix
-        const legacyPath = '.vscode/tasks/' + taskPath;
-        const legacyFile = path.join(
-            this.getWorkspaceDir(workspaceId),
-            `${this.hashFilePath(legacyPath)}.json`
-        );
-        if (fs.existsSync(legacyFile)) {
-            return { file: legacyFile, usedLegacy: true };
-        }
-        return { file: primary, usedLegacy: false };
+    override async getComments(workspaceId: string, taskPath: string): Promise<TaskComment[]> {
+        return this.readRecord(workspaceId, this.hashFilePath(taskPath))
+            ?? this.readRecord(workspaceId, this.hashFilePath('.vscode/tasks/' + taskPath))
+            ?? [];
     }
 
-    /** Read all comments for a task file, with fallback to legacy hash. */
-    override async getComments(workspaceId: string, taskPath: string): Promise<TaskComment[]> {
-        const { file } = this.getStorageFileWithFallback(workspaceId, taskPath);
-        if (!fs.existsSync(file)) {
-            return [];
-        }
-        try {
-            const content = await fs.promises.readFile(file, 'utf8');
-            const storage: CommentsStorage = JSON.parse(content);
-            return storage.comments || [];
-        } catch {
-            return [];
-        }
+    override async writeComments(workspaceId: string, taskPath: string, comments: TaskComment[]): Promise<void> {
+        return super.writeComments(workspaceId, this.hashFilePath(taskPath), comments);
     }
 
     /** Add a new comment. */
@@ -206,10 +147,7 @@ export class TaskCommentsManager extends BaseCommentsManager<TaskComment, TaskCo
 
     /** Delete all comments for a task file. */
     async deleteAllComments(workspaceId: string, taskPath: string): Promise<void> {
-        const file = this.getStorageFile(workspaceId, taskPath);
-        if (fs.existsSync(file)) {
-            await fs.promises.unlink(file);
-        }
+        this.deleteRecord(workspaceId, this.hashFilePath(taskPath));
     }
 
     /**
@@ -217,28 +155,10 @@ export class TaskCommentsManager extends BaseCommentsManager<TaskComment, TaskCo
      * Returns a map of filePath → comment count.
      */
     async getCommentCounts(workspaceId: string): Promise<Record<string, number>> {
-        const wsDir = this.getWorkspaceDir(workspaceId);
-        if (!fs.existsSync(wsDir)) {
-            return {};
-        }
         const counts: Record<string, number> = {};
-        let entries: string[];
-        try {
-            entries = await fs.promises.readdir(wsDir);
-        } catch {
-            return {};
-        }
-        for (const entry of entries) {
-            if (!entry.endsWith('.json')) continue;
-            try {
-                const content = await fs.promises.readFile(path.join(wsDir, entry), 'utf8');
-                const storage: CommentsStorage = JSON.parse(content);
-                const comments = storage.comments || [];
-                if (comments.length > 0 && comments[0].filePath) {
-                    counts[comments[0].filePath] = comments.length;
-                }
-            } catch {
-                // Skip corrupted files
+        for (const [, comments] of this.listRecords(workspaceId)) {
+            if (comments.length > 0 && comments[0].filePath) {
+                counts[comments[0].filePath] = comments.length;
             }
         }
         return counts;

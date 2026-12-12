@@ -99,7 +99,7 @@ Product names: **Refrains** (wire `jobs`), **Coda** (wire `scrubber`), **Overtur
 - Workspace watches share `NativeWatchService`: one OS watch per real root. Workflow watchers share the workspace `.vscode` root and do not watch the repository root recursively The repository root is watched recursively only on demand, by `ExplorerWatcher` while a socket watches its Explorer.
 - Quick Open uses the server index for the current root and `showIgnored` variant. Payload caps do not cap candidates. The fuzzy reference is `test/support/fuzzy-file-score.ts`.
 - Register persisted families in `src/server/storage/snapshot/` and pass `test/server/snapshot-domain-contract.test.ts`.
-- New per-workspace JSON-record stores use `DocumentCollection` (`src/server/storage/document-collection.ts`, the shared `documents` table) rather than their own JSON files.
+- New per-workspace JSON-record stores use `DocumentCollection` (`src/server/storage/document-collection.ts`, the shared `documents` table) rather than their own JSON files. Task and diff comments are stored this way (`BaseCommentsManager`, built with `store.getDatabase()`); note comments stay in their `.comments.json` sidecar for git sync.
 
 ## Messaging and secrets
 

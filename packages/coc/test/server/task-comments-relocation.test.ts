@@ -4,7 +4,7 @@
  * and that edge cases (no anchor, missing file, no drift, unfound text) are handled correctly.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -12,10 +12,10 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { TaskCommentsManager } from '../../src/server/tasks/comments/task-comments-handler';
-import type { TaskComment, CommentsStorage, CommentAnchor } from '../../src/server/tasks/comments/task-comments-handler';
+import type { TaskComment, CommentAnchor } from '../../src/server/tasks/comments/task-comments-handler';
 import { createAnchorData, needsRelocationCheck } from '@plusplusoneplusplus/forge';
 import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
-import { createTestDatabase } from '../helpers/test-database';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 // ============================================================================
 // HTTP Helpers
@@ -152,36 +152,23 @@ function makeUnanchoredComment(id: string): TaskComment {
     };
 }
 
-/** Write a comments storage file directly (bypassing the manager). */
-function writeCommentsFile(
+/** Store comments directly, bypassing the REST routes. */
+async function writeCommentsFile(
     dataDir: string,
     wsId: string,
     taskPath: string,
     comments: TaskComment[]
-): void {
-    const manager = new TaskCommentsManager(dataDir);
-    const hash = manager.hashFilePath(taskPath);
-    const wsDir = path.join(dataDir, 'repos', wsId, 'tasks-comments');
-    fs.mkdirSync(wsDir, { recursive: true });
-    const storage: CommentsStorage = {
-        comments,
-        settings: { showResolved: true, highlightColor: '#ffeb3b' },
-    };
-    fs.writeFileSync(path.join(wsDir, `${hash}.json`), JSON.stringify(storage, null, 2), 'utf8');
+): Promise<void> {
+    await new TaskCommentsManager(sharedTestDatabase(dataDir), dataDir).writeComments(wsId, taskPath, comments);
 }
 
-/** Read comments storage file directly from disk. */
+/** Read stored comments directly, bypassing the REST routes. */
 function readCommentsFile(
     dataDir: string,
     wsId: string,
     taskPath: string
-): TaskComment[] {
-    const manager = new TaskCommentsManager(dataDir);
-    const hash = manager.hashFilePath(taskPath);
-    const file = path.join(dataDir, 'repos', wsId, 'tasks-comments', `${hash}.json`);
-    const content = fs.readFileSync(file, 'utf8');
-    const storage: CommentsStorage = JSON.parse(content);
-    return storage.comments;
+): Promise<TaskComment[]> {
+    return new TaskCommentsManager(sharedTestDatabase(dataDir), dataDir).getComments(wsId, taskPath);
 }
 
 // ============================================================================
@@ -214,7 +201,7 @@ describe('Task Comments Anchor Relocation', () => {
         fs.writeFileSync(path.join(taskRootDir, taskPath), ORIGINAL_CONTENT, 'utf8');
 
         // Create a minimal process store mock that resolves our workspace
-        const db = createTestDatabase();
+        const db = sharedTestDatabase(dataDir);
         const mockStore = {
             getDatabase: () => db,
             getWorkspaces: async () => [{ id: wsId, rootPath: workspaceDir }],
@@ -250,7 +237,7 @@ describe('Task Comments Anchor Relocation', () => {
 
     it('relocates stale comments when file content has drifted', async () => {
         const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        writeCommentsFile(dataDir, wsId, taskPath, [comment]);
+        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
 
         // Shift the file content down by inserting lines before the target
         fs.writeFileSync(path.join(taskRootDir, taskPath), SHIFTED_CONTENT, 'utf8');
@@ -267,7 +254,7 @@ describe('Task Comments Anchor Relocation', () => {
 
     it('skips relocation when comment has no anchor', async () => {
         const comment = makeUnanchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        writeCommentsFile(dataDir, wsId, taskPath, [comment]);
+        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
 
         const resp = await getJSON(`${baseUrl}/api/comments/${wsId}/${taskPath}`);
         expect(resp.status).toBe(200);
@@ -280,7 +267,7 @@ describe('Task Comments Anchor Relocation', () => {
 
     it('skips relocation when file is missing', async () => {
         const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        writeCommentsFile(dataDir, wsId, taskPath, [comment]);
+        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
 
         // Delete the source file
         fs.unlinkSync(path.join(taskRootDir, taskPath));
@@ -296,7 +283,7 @@ describe('Task Comments Anchor Relocation', () => {
 
     it('skips relocation when text has not drifted', async () => {
         const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        writeCommentsFile(dataDir, wsId, taskPath, [comment]);
+        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
 
         // File content is still original — no drift
         const resp = await getJSON(`${baseUrl}/api/comments/${wsId}/${taskPath}`);
@@ -312,7 +299,7 @@ describe('Task Comments Anchor Relocation', () => {
 
     it('leaves selection unchanged when anchor text is completely removed', async () => {
         const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        writeCommentsFile(dataDir, wsId, taskPath, [comment]);
+        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
 
         // Replace file content with version that removes the anchored text
         fs.writeFileSync(path.join(taskRootDir, taskPath), REMOVED_CONTENT, 'utf8');
@@ -328,7 +315,7 @@ describe('Task Comments Anchor Relocation', () => {
 
     it('persists relocated positions so second GET does not re-relocate', async () => {
         const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        writeCommentsFile(dataDir, wsId, taskPath, [comment]);
+        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
 
         // Shift the file content
         fs.writeFileSync(path.join(taskRootDir, taskPath), SHIFTED_CONTENT, 'utf8');
@@ -340,7 +327,7 @@ describe('Task Comments Anchor Relocation', () => {
         expect(comments1[0].selection.startLine).toBe(10);
 
         // Verify persisted to disk
-        const diskComments = readCommentsFile(dataDir, wsId, taskPath);
+        const diskComments = await readCommentsFile(dataDir, wsId, taskPath);
         expect(diskComments[0].selection.startLine).toBe(10);
         expect(diskComments[0].anchor!.originalLine).toBe(10);
 
@@ -369,7 +356,7 @@ describe('Task Comments Anchor Relocation', () => {
     it('handles mix of anchored and unanchored comments', async () => {
         const anchored = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
         const unanchored = makeUnanchoredComment('ffffffff-bbbb-cccc-dddd-eeeeeeeeeeee');
-        writeCommentsFile(dataDir, wsId, taskPath, [anchored, unanchored]);
+        await writeCommentsFile(dataDir, wsId, taskPath, [anchored, unanchored]);
 
         // Shift the file content
         fs.writeFileSync(path.join(taskRootDir, taskPath), SHIFTED_CONTENT, 'utf8');
@@ -388,25 +375,17 @@ describe('Task Comments Anchor Relocation', () => {
         expect(unchangedUnanchored.selection.startLine).toBe(3);
     });
 
-    it('does not write to disk when no comments need relocation', async () => {
+    it('does not rewrite comments when none need relocation', async () => {
         const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-        writeCommentsFile(dataDir, wsId, taskPath, [comment]);
+        await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
 
-        // Note the mtime before the GET
-        const manager = new TaskCommentsManager(dataDir);
-        const hash = manager.hashFilePath(taskPath);
-        const storageFile = path.join(dataDir, 'repos', wsId, 'tasks-comments', `${hash}.json`);
-        const statBefore = fs.statSync(storageFile);
-
-        // Small delay to make mtime difference detectable
-        await new Promise(r => setTimeout(r, 50));
+        const writeSpy = vi.spyOn(TaskCommentsManager.prototype, 'writeComments');
 
         // File unchanged → needsRelocationCheck returns false → no write
         const resp = await getJSON(`${baseUrl}/api/comments/${wsId}/${taskPath}`);
         expect(resp.status).toBe(200);
-
-        const statAfter = fs.statSync(storageFile);
-        expect(statAfter.mtimeMs).toBe(statBefore.mtimeMs);
+        expect(writeSpy).not.toHaveBeenCalled();
+        writeSpy.mockRestore();
     });
 });
 
@@ -420,7 +399,7 @@ describe('TaskCommentsManager.writeComments accessibility', () => {
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-reloc-mgr-'));
-        manager = new TaskCommentsManager(tmpDir);
+        manager = new TaskCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
     });
 
     afterEach(() => {

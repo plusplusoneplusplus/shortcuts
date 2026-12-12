@@ -72,7 +72,7 @@ export class CommitChatExecutor extends ChatBaseExecutor {
 
         // Inject add_diff_comment tool when we have enough context
         if (this.dataDir && wsId && commitHash && workingDirectory) {
-            const manager = new DiffCommentsManager(this.dataDir);
+            const manager = new DiffCommentsManager(this.store.getDatabase(), this.dataDir);
             const { tool } = createAddDiffCommentTool({
                 manager,
                 workspaceId: wsId,

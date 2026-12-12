@@ -105,8 +105,8 @@ export function registerWorkItemExecutionRoutes(ctx: WorkItemExecutionRouteConte
     const commandCtx: WorkItemExecutionCommandContext = ctx;
     const commentCtx: WorkItemCommentResolutionContext = {
         ...ctx,
-        taskCommentsManager: new TaskCommentsManager(dataDir ?? ''),
-        diffCommentsManager: new DiffCommentsManager(dataDir ?? ''),
+        taskCommentsManager: new TaskCommentsManager(ctx.processStore.getDatabase(), dataDir ?? ''),
+        diffCommentsManager: new DiffCommentsManager(ctx.processStore.getDatabase(), dataDir ?? ''),
     };
 
     // POST /api/origins/:originId/work-items/:wid/execute — Execute work item

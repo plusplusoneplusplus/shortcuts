@@ -25,15 +25,19 @@ displayed on the card either way.
 
 ## Storage
 
-```
-{dataDir}/tasks-comments/{workspaceId}/{sha256(filePath)}.json
-```
+Task and diff comments live in the shared SQLite `documents` table
+(`BaseCommentsManager` over `DocumentCollection`), collections `tasks-comments`
+and `diff-comments`. Each record holds every comment for one key: the SHA-256 of
+the task file path, or of the diff context for diff comments. Notes keep their
+own `<note>.comments.json` sidecar so comments travel with the notes repo.
+Comments are metadata only — they never affect task execution or pipeline
+results.
 
-One file per task file, named by the SHA-256 of the file path, scoped to a
-workspace by a deterministic workspace ID. Comments are plain JSON and can be
-created or edited programmatically. They are metadata only — they never affect
-task execution or pipeline results — and are not synced across machines; commit
-the directory or `.gitignore` it depending on whether the team shares them.
+The first time a workspace's comments are touched, its old JSON folder
+(`{dataDir}/repos/{workspaceId}/tasks-comments/` or `.../diff-comments/`, one
+`{key}.json` per key) is imported in one transaction and renamed to
+`<folder>.imported` as a backup; unreadable files are skipped and logged. A
+record looks like:
 
 ```json
 {
