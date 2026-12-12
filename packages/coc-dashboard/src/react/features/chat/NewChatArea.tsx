@@ -83,6 +83,7 @@ import {
     isSelectableProvider,
     mergeAutoProviderRoutingContext,
     shouldSendProviderOverride,
+    type ResolvedComposerAiSelection,
 } from '../../utils/providerSelection';
 import {
     cycleChatProvider,
@@ -138,14 +139,19 @@ export interface NewChatAreaProps {
     onBack?: () => void;
     /**
      * Start the project's orchestrator: the server runs it as a read-only
-     * Sentinel chat (`context.orchestrator`), so the composer offers no mode.
+     * Ask chat (`context.orchestrator`), so the composer offers no mode.
      */
     orchestrator?: boolean;
     /** Replaces the empty-state hero above the composer (see InitialChatComposer). */
     hero?: InitialChatComposerProps['hero'];
+    /**
+     * Project default AI pick (project settings): preselected instead of the
+     * last-used provider until the user picks one themselves.
+     */
+    defaultAiSelection?: ResolvedComposerAiSelection;
 }
 
-/** The orchestrator composer shows one fixed mode; the server runs it as Sentinel. */
+/** The orchestrator always runs as read-only Ask; its composer hides the mode picker. */
 const ORCHESTRATOR_COMPOSER_MODES: readonly ChatMode[] = ['ask'];
 
 /**
@@ -220,6 +226,8 @@ export interface InitialChatComposerProps {
      * surface-visible, feature-enabled mode.
      */
     allowedModes?: readonly ChatMode[];
+    /** Hide the mode picker entirely (the chat runs in a fixed mode, e.g. a project orchestrator). */
+    hideModeSelector?: boolean;
     /**
      * Text automatically prepended to the submitted prompt, ahead of any
      * attached-context blocks and the typed input. When non-empty it counts as
@@ -253,6 +261,8 @@ export interface InitialChatComposerProps {
      * the shared component never branches on any feature.
      */
     interceptSubmit?: (rawInput: string) => boolean;
+    /** Preselected AI pick (a project's default) until the user picks a provider. */
+    defaultAiSelection?: ResolvedComposerAiSelection;
 }
 
 const PROVIDER_LABELS: Record<ChatProvider, string> = {
@@ -284,7 +294,7 @@ function getEffortLabel(effort: EffortLevel | null): string {
     return effort ? EFFORT_LEVEL_LABELS[effort] : 'Auto';
 }
 
-export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrator = false, hero }: NewChatAreaProps) {
+export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrator = false, hero, defaultAiSelection }: NewChatAreaProps) {
     const { dispatch: queueDispatch } = useQueue();
     const { state: appState } = useApp();
     const { updateOnboarding } = useOnboardingPreferences();
@@ -308,7 +318,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
             priority: 'normal',
             payload: {
                 kind: 'chat',
-                mode: (orchestrator ? 'sentinel' : submission.mode) as any,
+                mode: (orchestrator ? 'ask' : submission.mode) as any,
                 prompt: submission.prompt,
                 workingDirectory: submission.workingDirectory,
                 workspaceId: submission.workspaceId,
@@ -360,8 +370,10 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
             onSubmitted={handleSubmitted}
             settingsLayout="responsive"
             hero={hero}
+            defaultAiSelection={defaultAiSelection}
             {...(orchestrator ? {
                 allowedModes: ORCHESTRATOR_COMPOSER_MODES,
+                hideModeSelector: true,
                 enableRalphDirectGoal: false,
                 placeholder: 'Message the orchestrator. It plans and starts threads; it never changes files itself.',
                 testIdPrefix: 'orchestrator-chat',
@@ -390,11 +402,13 @@ export function InitialChatComposer({
     enableRalphDirectGoal = true,
     settingsLayout = 'full',
     allowedModes,
+    hideModeSelector = false,
     pendingPrefix,
     onClearPendingPrefix,
     accessoryAboveInput,
     browserAnnotationOwner,
     interceptSubmit,
+    defaultAiSelection,
 }: InitialChatComposerProps) {
     const annotationChips = useBrowserAnnotationChips(browserAnnotationOwner);
     const [input, setInput] = useState('');
@@ -421,6 +435,7 @@ export function InitialChatComposer({
     const [pendingSeedContext, setPendingSeedContext] = useState<{ destinationId: string; payload: SessionContextAttachmentDragPayload }[]>([]);
     const [skills, setSkills] = useState<SkillItem[]>([]);
     const [selectedProvider, setSelectedProvider] = useState<ChatProvider>(() => getSelectableComposerDefaultProvider([]));
+    const defaultProvider: ChatProvider | undefined = defaultAiSelection?.autoProviderRouting ? 'auto' : defaultAiSelection?.provider;
     const [effortOverride, setEffortOverride] = useState<EffortLevel | null>(null);
     const [selectedEffortTier, setSelectedEffortTier] = useState<EffortTierKey>('medium');
     // Exact model + effort picked instead of a tier; cleared by a tier pick or provider change.
@@ -686,6 +701,28 @@ export function InitialChatComposer({
         }
     }, [workspaceId]);
 
+    // A project's default AI pick: once its provider is selected, preselect its
+    // tier, or its exact model and effort. A pick the user makes afterwards wins.
+    const seededDefaultRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (!defaultAiSelection || !defaultProvider || selectedProvider !== defaultProvider) return;
+        const key = `${workspaceId ?? ''}|${JSON.stringify(defaultAiSelection)}`;
+        if (seededDefaultRef.current === key) return;
+        seededDefaultRef.current = key;
+        const tier = defaultAiSelection.effortTier;
+        if (tier === 'very-low' || tier === 'low' || tier === 'medium' || tier === 'high') {
+            setSelectedEffortTier(tier);
+        } else if (defaultAiSelection.model) {
+            modelCommand.setModelOverride(defaultAiSelection.model);
+            const effort = defaultAiSelection.reasoningEffort;
+            if (effort === 'low' || effort === 'medium' || effort === 'high' || effort === 'xhigh') {
+                setEffortOverride(effort);
+                userPickedForModelRef.current = { provider: defaultProvider, modelId: defaultAiSelection.model };
+            }
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [defaultAiSelection, defaultProvider, selectedProvider, workspaceId]);
+
     // When the selected tier becomes unconfigured (e.g., admin removed it), fall back
     // to the first available configured tier so the composer stays functional.
     useEffect(() => {
@@ -733,9 +770,9 @@ export function InitialChatComposer({
         const picked = pickedProviderRef.current;
         const last = picked?.client === cloneClient && picked.workspaceId === workspaceId
             ? picked.provider
-            : repoPreferences?.lastChatProvider;
+            : defaultProvider ?? repoPreferences?.lastChatProvider;
         setSelectedProvider(isChatProvider(last) && isSelectableProvider(last, agentProviders) ? last : fallbackProvider);
-    }, [workspaceId, agentProviders, cloneClient, repoPreferences]);
+    }, [workspaceId, agentProviders, cloneClient, repoPreferences, defaultProvider]);
 
     // When agentProviders load and selected provider becomes unavailable, fall back to the default provider.
     useEffect(() => {
@@ -1560,6 +1597,7 @@ export function InitialChatComposer({
                             {renderChatStyleControl()}
                         </div>
                     )}
+                    {!hideModeSelector && (
                     <div className="space-y-1" data-testid="compact-ai-settings-mode-control">
                         <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">Mode / workflow</div>
                         <ModePillSelector
@@ -1569,6 +1607,7 @@ export function InitialChatComposer({
                             onChange={setSelectedMode}
                         />
                     </div>
+                    )}
                     {/* In effort-tier mode the tier pick supplies both model and
                          reasoning effort, so the standalone model picker is redundant —
                          hide it here, matching the full-layout logic above. */}
@@ -1945,15 +1984,19 @@ export function InitialChatComposer({
                                     iconOnly
                                 />
                                 <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
-                                <div data-testid="mode-selector" className="shrink-0 mr-0.5">
-                                    <ModePillSelector
-                                        options={modePillOptions}
-                                        workflowOptions={workflowModeOptions}
-                                        value={selectedMode}
-                                        onChange={setSelectedMode}
-                                    />
-                                </div>
-                                <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
+                                {!hideModeSelector && (
+                                    <>
+                                        <div data-testid="mode-selector" className="shrink-0 mr-0.5">
+                                            <ModePillSelector
+                                                options={modePillOptions}
+                                                workflowOptions={workflowModeOptions}
+                                                value={selectedMode}
+                                                onChange={setSelectedMode}
+                                            />
+                                        </div>
+                                        <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
+                                    </>
+                                )}
                                 {/* Model picker + effort pill (legacy) vs Effort Tier selector.
                                      When effortLevels.enabled is true and the active provider has
                                      at least one tier configured, the tier selector replaces both

@@ -23,6 +23,9 @@ export const REPO_GROUP_FILE_NAME = 'group.json';
 /** Longest per-member description accepted on write. */
 export const REPO_GROUP_DESCRIPTION_MAX_LENGTH = 280;
 
+/** Longest project instructions accepted on write. */
+export const PROJECT_INSTRUCTIONS_MAX_LENGTH = 16_000;
+
 /** Shape of the persisted `group.json` membership file. */
 export interface RepoGroupFile {
     /** Human-readable group name (also the workspace name). */
@@ -70,6 +73,60 @@ export interface RepoGroupFile {
     color?: string;
     /** When the project was archived (ISO time); absent = active. Archiving hides it, nothing is deleted. */
     archivedAt?: string;
+    /** Rules every chat in the project reads (orchestrator and threads, sandbox threads too). */
+    instructions?: string;
+    /** Default AI selection for the orchestrator and for threads it starts. */
+    models?: RepoGroupModels;
+    /** Per-project override of `chat.usageLimitAutoRetry`; absent = follow the global setting. */
+    usageLimitAutoRetry?: boolean;
+}
+
+/** A provider/model/effort pick, shaped like the dashboard composer's resolved selection. */
+export interface RepoGroupModelChoice {
+    provider?: string;
+    model?: string;
+    reasoningEffort?: string;
+    effortTier?: string;
+    autoProviderRouting?: true;
+}
+
+export interface RepoGroupModels {
+    orchestrator?: RepoGroupModelChoice;
+    threads?: RepoGroupModelChoice;
+}
+
+const MODEL_CHOICE_VALUE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$/;
+
+/** A model choice, or undefined when it picks nothing. Tolerates junk. */
+export function parseModelChoice(value: unknown): RepoGroupModelChoice | undefined {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+    const raw = value as Record<string, unknown>;
+    const pick = (key: string) => typeof raw[key] === 'string' && MODEL_CHOICE_VALUE.test(raw[key] as string) ? raw[key] as string : undefined;
+    const auto = raw.autoProviderRouting === true;
+    const provider = auto ? undefined : pick('provider');
+    const model = auto ? undefined : pick('model');
+    const reasoningEffort = auto ? undefined : pick('reasoningEffort');
+    const effortTier = pick('effortTier');
+    if (!auto && !provider) return undefined;
+    return {
+        ...(provider ? { provider } : {}),
+        ...(model ? { model } : {}),
+        ...(reasoningEffort ? { reasoningEffort } : {}),
+        ...(effortTier ? { effortTier } : {}),
+        ...(auto ? { autoProviderRouting: true as const } : {}),
+    };
+}
+
+function parseModels(value: unknown): RepoGroupModels | undefined {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+    const raw = value as Record<string, unknown>;
+    const orchestrator = parseModelChoice(raw.orchestrator);
+    const threads = parseModelChoice(raw.threads);
+    return orchestrator || threads ? { ...(orchestrator ? { orchestrator } : {}), ...(threads ? { threads } : {}) } : undefined;
+}
+
+function parseInstructions(value: unknown): string | undefined {
+    return typeof value === 'string' && value.trim() ? value.slice(0, PROJECT_INSTRUCTIONS_MAX_LENGTH) : undefined;
 }
 
 /** Icon and color keys are short lowercase slugs; the dashboard owns what they draw. */
@@ -93,6 +150,15 @@ export function projectAppearance(file: Pick<RepoGroupFile, 'icon' | 'color' | '
         ...(file.icon ? { projectIcon: file.icon } : {}),
         ...(file.color ? { projectColor: file.color } : {}),
         ...(file.archivedAt ? { archivedAt: file.archivedAt } : {}),
+    };
+}
+
+/** Project settings fields for the single-project API responses. */
+export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'models' | 'usageLimitAutoRetry'>): Pick<RepoGroupFile, 'instructions' | 'models' | 'usageLimitAutoRetry'> {
+    return {
+        ...(file.instructions ? { instructions: file.instructions } : {}),
+        ...(file.models ? { models: file.models } : {}),
+        ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
     };
 }
 
@@ -298,6 +364,9 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(file.icon ? { icon: file.icon } : {}),
         ...(file.color ? { color: file.color } : {}),
         ...(file.archivedAt ? { archivedAt: file.archivedAt } : {}),
+        ...(file.instructions ? { instructions: file.instructions } : {}),
+        ...(file.models ? { models: file.models } : {}),
+        ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
     };
     fs.writeFileSync(groupFilePath(dataDir, groupId), JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
@@ -393,6 +462,8 @@ export function readRepoGroup(
         const icon = parseAppearanceKey(parsed.icon);
         const color = parseAppearanceKey(parsed.color);
         const archivedAt = parseArchivedAt(parsed.archivedAt);
+        const instructions = parseInstructions(parsed.instructions);
+        const models = parseModels(parsed.models);
         return {
             name: parsed.name,
             members,
@@ -406,6 +477,9 @@ export function readRepoGroup(
             ...(icon ? { icon } : {}),
             ...(color ? { color } : {}),
             ...(archivedAt ? { archivedAt } : {}),
+            ...(instructions ? { instructions } : {}),
+            ...(models ? { models } : {}),
+            ...(typeof parsed.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: parsed.usageLimitAutoRetry } : {}),
         };
     } catch {
         return undefined;
@@ -488,6 +562,14 @@ export interface RepoGroupAppearanceUpdate {
     archived?: boolean;
 }
 
+/** Project settings: `null` (or an empty string / empty choice) clears each. */
+export interface RepoGroupSettingsUpdate {
+    instructions?: string | null;
+    /** Partial: only the roles named change; `null` clears that role. */
+    models?: { orchestrator?: RepoGroupModelChoice | null; threads?: RepoGroupModelChoice | null };
+    usageLimitAutoRetry?: boolean | null;
+}
+
 export async function updateRepoGroup(
     dataDir: string,
     store: ProcessStore,
@@ -501,7 +583,7 @@ export async function updateRepoGroup(
         runOn?: RepoGroupRunOn | null;
         /** Partial patch per member; `null` or an empty entry clears it. */
         sandboxSetup?: Record<string, RepoGroupSandboxSetup | null>;
-    } & RepoGroupAppearanceUpdate,
+    } & RepoGroupAppearanceUpdate & RepoGroupSettingsUpdate,
     options: { exclusiveWriter?: boolean } = {},
 ): Promise<RepoGroupFile | undefined> {
     return withRepoGroupMutation(dataDir, () => updateRepoGroupUnlocked(dataDir, store, groupId, updates, options));
@@ -511,7 +593,7 @@ async function updateRepoGroupUnlocked(
     dataDir: string,
     store: ProcessStore,
     groupId: string,
-    updates: { name?: string; members?: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: RepoGroupRunOn | null; sandboxSetup?: Record<string, RepoGroupSandboxSetup | null> } & RepoGroupAppearanceUpdate,
+    updates: { name?: string; members?: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: RepoGroupRunOn | null; sandboxSetup?: Record<string, RepoGroupSandboxSetup | null> } & RepoGroupAppearanceUpdate & RepoGroupSettingsUpdate,
     options: { exclusiveWriter?: boolean },
 ): Promise<RepoGroupFile | undefined> {
     const current = readRepoGroup(dataDir, groupId);
@@ -549,6 +631,10 @@ async function updateRepoGroupUnlocked(
         color: updates.color === null ? undefined : updates.color !== undefined ? checkAppearanceKey('color', updates.color) : current.color,
         archivedAt: updates.archived === undefined ? current.archivedAt
             : updates.archived ? (current.archivedAt ?? new Date().toISOString()) : undefined,
+        instructions: updates.instructions === undefined ? current.instructions : checkInstructions(updates.instructions),
+        models: patchModels(current.models, updates.models),
+        usageLimitAutoRetry: updates.usageLimitAutoRetry === undefined ? current.usageLimitAutoRetry
+            : updates.usageLimitAutoRetry ?? undefined,
     };
     writeGroupFile(dataDir, groupId, next);
     if (next.name !== current.name) {
@@ -560,6 +646,26 @@ async function updateRepoGroupUnlocked(
 function checkAppearanceKey(field: 'icon' | 'color', value: string): string {
     if (!isProjectAppearanceKey(value)) throw new RepoGroupValidationError(`${field} must be a short lowercase key`);
     return value;
+}
+
+function checkInstructions(value: string | null): string | undefined {
+    if (value === null || !value.trim()) return undefined;
+    if (value.length > PROJECT_INSTRUCTIONS_MAX_LENGTH) {
+        throw new RepoGroupValidationError(`instructions must be at most ${PROJECT_INSTRUCTIONS_MAX_LENGTH} characters`);
+    }
+    return value;
+}
+
+function patchModels(current: RepoGroupModels | undefined, patch: RepoGroupSettingsUpdate['models']): RepoGroupModels | undefined {
+    if (!patch) return current;
+    const next: RepoGroupModels = { ...current };
+    for (const role of ['orchestrator', 'threads'] as const) {
+        if (patch[role] === undefined) continue;
+        const choice = parseModelChoice(patch[role]);
+        if (choice) next[role] = choice;
+        else delete next[role];
+    }
+    return next.orchestrator || next.threads ? next : undefined;
 }
 
 function patchSandboxSetup(

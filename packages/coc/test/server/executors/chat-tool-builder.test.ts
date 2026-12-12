@@ -134,6 +134,7 @@ describe('buildChatToolBundle', () => {
             'ask_user',
             'get_conversation',
             'query_pull_request',
+            'react',
             'read_artifact',
             'read_canvas',
             'run_tool_script',

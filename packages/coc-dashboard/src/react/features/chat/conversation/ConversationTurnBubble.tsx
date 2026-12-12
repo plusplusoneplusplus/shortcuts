@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { isReactToolName } from './reactions';
 import { USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-client';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
 import { CONTEXT_TRIGGER_CLASS, formatTokenCount } from '../../../ui/ContextUsagePopover';
@@ -117,6 +118,8 @@ interface ConversationTurnBubbleProps {
     onGoToTurnReference?: (reference: TurnReference, fromTurnIndex?: number) => Promise<boolean>;
     /** Called when user selects "Attach as context" from the right-click menu. */
     onAttachContext?: (turnIndex: number, role: 'user' | 'assistant', snippet: string) => void;
+    /** Send a reply to selected text in this turn as a normal chat message (selection pill "Reply"). */
+    onReplyToSelection?: (selectedText: string, reply: string) => void;
     /** Called when user pins/unpins a turn. */
     onPinTurn?: (turnIndex: number, pinned: boolean) => void;
     /** Called when user archives/unarchives a turn. */
@@ -186,6 +189,8 @@ interface ConversationTurnBubbleProps {
     onFollowUpSidenote?: (id: string, question: string) => void;
     /** Re-run one turn of a side-note thread after a failure. */
     onRetrySidenoteTurn?: (id: string, turnIndex: number) => void;
+    /** Emoji the AI reacted to this user turn with (`react` tool). */
+    reaction?: string;
     /**
      * Active conversation provider used only as a display fallback for turns
      * recorded before per-turn provider attribution existed.
@@ -1387,7 +1392,7 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
     );
 }
 
-export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationMode, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, noteEdits, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn }: ConversationTurnBubbleProps) {
+export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationMode, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, noteEdits, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn, reaction }: ConversationTurnBubbleProps) {
     const unifiedPanelHost = useUnifiedPanelHostForChat(taskId);
     const isUser = turn.role === 'user';
     const assistantProvider = turn.provider ?? provider;
@@ -1746,6 +1751,8 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
 
         // Hide suggest_follow_ups — its output is rendered as suggestion chips, not as a tool call.
         if (toolCall.toolName === 'suggest_follow_ups') return null;
+        // Hide react — the emoji renders under the user's message.
+        if (isReactToolName(toolCall.toolName)) return null;
 
         if (isPadSetToolName(toolCall.toolName)) {
             return <PadSetLine key={toolId} tools={[toolCall]} />;
@@ -1816,7 +1823,8 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
             turn.isError && 'error',
             turn.interrupted && 'interrupted',
             turn.archived && 'opacity-50',
-            'py-1.5'
+            'py-1.5',
+            isUser && reaction && 'pb-9'
         )}
             {...(wsId ? { 'data-ws-id': wsId } : {})}
             {...(taskId ? { 'data-chat-id': taskId } : {})}
@@ -2390,19 +2398,21 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                             />
                         ));
                     })()}
-                    {quickAskSidenotesEnabled && !isUser && turnIndex != null && (
+                    {(quickAskSidenotesEnabled || onReplyToSelection) && !isUser && turnIndex != null && (
                         <QuickAskTurnLayer
                             containerRef={sidenoteContentRef}
                             turnIndex={turnIndex}
                             streaming={turn.streaming}
-                            notes={(sidenotes ?? []).filter(n => n.turnIndex === turnIndex)}
+                            askEnabled={quickAskSidenotesEnabled}
+                            onReply={onReplyToSelection}
+                            notes={quickAskSidenotesEnabled ? (sidenotes ?? []).filter(n => n.turnIndex === turnIndex) : []}
                             onAsk={(sel, question) => onCreateSidenote?.(sel, question)}
                             onRetry={id => onRetrySidenote?.(id)}
                             onDelete={id => onDeleteSidenote?.(id)}
                             onCopy={(note, text) => onCopySidenote?.(note, text)}
                             onFollowUp={onFollowUpSidenote}
                             onRetryTurn={onRetrySidenoteTurn}
-                            onAttachContext={onAttachContext}
+                            onAttachContext={quickAskSidenotesEnabled ? onAttachContext : undefined}
                         />
                     )}
                     {!isUser && turn.streaming && (
@@ -2413,6 +2423,17 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                     )}
                     </>)}
                 </div>
+                {isUser && reaction && (
+                    <span
+                        className="turn-reaction absolute top-full right-2 mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm leading-5 select-none bg-[#f3f4f6] text-[#57606a] dark:bg-[#2a2a2c] dark:text-[#9aa0a6] border border-[#e5e7eb] dark:border-[#3c3c3c]"
+                        data-testid="turn-reaction"
+                        title={`AI reacted with ${reaction}`}
+                        aria-label={`AI reacted with ${reaction}`}
+                    >
+                        <span aria-hidden="true">{reaction}</span>
+                        <span className="text-xs tabular-nums" aria-hidden="true">1</span>
+                    </span>
+                )}
             </div>
             {/* Zoomable lightbox for inline images in the user-content path
                 (assistant content renders its own via MarkdownView). Portals to

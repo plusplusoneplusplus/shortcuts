@@ -9,6 +9,15 @@ export interface QueuedMessage {
     images?: string[];
 }
 
+/**
+ * Whether a chat is its project's orchestrator. It always runs in one fixed
+ * read-only mode, so its header and composer hide the mode, status, and
+ * provider controls.
+ */
+export function isProjectOrchestratorChat(task: any, metadataProcess: any): boolean {
+    return metadataProcess?.metadata?.orchestrator === true || task?.payload?.context?.orchestrator === true;
+}
+
 export function buildMetadataProcess(task: any, processDetails: any, processId: string | null): any {
     if (!task) return null;
     const provider = task.provider ?? task.payload?.provider;

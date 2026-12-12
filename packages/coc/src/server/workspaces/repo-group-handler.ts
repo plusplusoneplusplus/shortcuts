@@ -37,11 +37,13 @@ import {
     deleteRepoGroup,
     isProjectAppearanceKey,
     projectAppearance,
+    projectSettings,
     readRepoGroup,
     resolveRepoGroupMembers,
     updateRepoGroup,
     updateRepoGroupThreads,
     RepoGroupValidationError,
+    type RepoGroupSettingsUpdate,
 } from './repo-group-workspace';
 import { getRepoGroupAccess, withRepoGroupMutation } from './repo-group-exclusive-writer';
 import { startSafePull, type SafePullDepsFactory, type SafePullResult } from '../git/safe-pull';
@@ -479,6 +481,7 @@ export function registerRepoGroupRoutes(
                     ...(file.threadMarks ? { threadMarks: file.threadMarks } : {}),
                     ...(file.sandboxSetup ? { sandboxSetup: file.sandboxSetup } : {}),
                     ...projectAppearance(file),
+                    ...projectSettings(file),
                 });
             } catch (err) {
                 handleAPIError(res, err);
@@ -519,6 +522,15 @@ export function registerRepoGroupRoutes(
             if (body.archived !== undefined && typeof body.archived !== 'boolean') {
                 return handleAPIError(res, badRequest('archived must be a boolean'));
             }
+            if (body.instructions !== undefined && body.instructions !== null && typeof body.instructions !== 'string') {
+                return handleAPIError(res, badRequest('instructions must be a string or null'));
+            }
+            if (body.models !== undefined && (typeof body.models !== 'object' || body.models === null || Array.isArray(body.models))) {
+                return handleAPIError(res, badRequest('models must be an object of { orchestrator, threads }'));
+            }
+            if (body.usageLimitAutoRetry !== undefined && body.usageLimitAutoRetry !== null && typeof body.usageLimitAutoRetry !== 'boolean') {
+                return handleAPIError(res, badRequest('usageLimitAutoRetry must be a boolean or null'));
+            }
             try {
                 const id = decodeURIComponent(match![1]);
                 const updated = await updateRepoGroup(dataDir, store, id, {
@@ -531,6 +543,9 @@ export function registerRepoGroupRoutes(
                     icon: body.icon as string | null | undefined,
                     color: body.color as string | null | undefined,
                     archived: body.archived as boolean | undefined,
+                    instructions: body.instructions as string | null | undefined,
+                    models: body.models as RepoGroupSettingsUpdate['models'],
+                    usageLimitAutoRetry: body.usageLimitAutoRetry as boolean | null | undefined,
                 }, { exclusiveWriter: deps.getExclusiveWriterEnabled?.() === true });
                 if (!updated) {
                     return handleAPIError(res, notFound('Project'));
@@ -545,6 +560,7 @@ export function registerRepoGroupRoutes(
                     ...(updated.threadMarks ? { threadMarks: updated.threadMarks } : {}),
                     ...(updated.sandboxSetup ? { sandboxSetup: updated.sandboxSetup } : {}),
                     ...projectAppearance(updated),
+                    ...projectSettings(updated),
                 });
             } catch (err) {
                 handleAPIError(res, err instanceof RepoGroupValidationError ? badRequest(err.message) : err);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { getUserTurnReaction } from './conversation/reactions';
 import { Spinner } from '../../ui';
 import { ConversationTurnBubble } from './conversation/ConversationTurnBubble';
 import { projectSteeringSections } from './conversation/steeringSections';
@@ -108,6 +109,8 @@ export interface ConversationAreaProps {
     onCancelSelection?: () => void;
     /** Called when user selects "Attach as context" from a bubble's context menu. */
     onAttachContext?: (turnIndex: number, role: 'user' | 'assistant', snippet: string) => void;
+    /** Send a reply to selected assistant text as a normal message in this chat; omit when the chat can't send. */
+    onReplyToSelection?: (selectedText: string, reply: string) => void;
     /** Called when user pins/unpins a turn via context menu. */
     onPinTurn?: (turnIndex: number, pinned: boolean) => void;
     /** Called when user archives/unarchives a turn via context menu. */
@@ -260,6 +263,7 @@ export function ConversationArea({
     onCopySelected,
     onCancelSelection,
     onAttachContext,
+    onReplyToSelection,
     onPinTurn,
     onArchiveTurn,
     onRewindTurn,
@@ -612,6 +616,7 @@ export function ConversationArea({
                                                     turnIndex={idx}
                                                     onGoToTurnReference={goToTurnReference}
                                                     onAttachContext={onAttachContext}
+                                                    onReplyToSelection={onReplyToSelection}
                                                     onPinTurn={onPinTurn}
                                                     onArchiveTurn={onArchiveTurn}
                                                     onRewindTurn={onRewindTurn}
@@ -634,6 +639,7 @@ export function ConversationArea({
                                                     onCopySidenote={onCopySidenote}
                                                     onFollowUpSidenote={onFollowUpSidenote}
                                                     onRetrySidenoteTurn={onRetrySidenoteTurn}
+                                                    reaction={getUserTurnReaction(sortedTurns, i)}
                                                 />
                                             </div>
                                         </div>
