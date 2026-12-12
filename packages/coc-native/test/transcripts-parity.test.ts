@@ -176,19 +176,31 @@ describe('event loop', () => {
             fs.mkdirSync(path.join(dir, 'big'));
             fs.writeFileSync(path.join(dir, 'big', 'events.jsonl'), lines.join('\n'));
 
-            let maxGap = 0;
+            // Timer ticks while the native call is in flight. A parse that ran on
+            // the JS thread would leave no ticks and one gap as long as the call.
+            // Shared CI runners deschedule the process for 100+ ms at times, so
+            // judge the typical gap (median) and the share of the call that a
+            // single stall covers, never an absolute worst-case gap.
+            const gaps: number[] = [];
             let last = performance.now();
             const timer = setInterval(() => {
                 const now = performance.now();
-                maxGap = Math.max(maxGap, now - last);
+                gaps.push(now - last);
                 last = now;
             }, 5);
+            const start = performance.now();
             const json = await loadNativeTranscripts().readCopilotSessionState(dir, 'big');
+            const elapsed = performance.now() - start;
             clearInterval(timer);
             const turns = JSON.parse(json!) as unknown[];
 
             expect(turns).toHaveLength(20_000);
-            expect(maxGap).toBeLessThan(50);
+            const sorted = [...gaps].sort((a, b) => a - b);
+            const median = sorted[Math.floor(sorted.length / 2)];
+            const maxGap = sorted[sorted.length - 1];
+            expect(gaps.length).toBeGreaterThanOrEqual(5);
+            expect(median).toBeLessThan(20);
+            expect(maxGap).toBeLessThan(elapsed * 0.75);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
