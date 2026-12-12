@@ -21,7 +21,7 @@ import { TaskCommentsManager } from './task-comments-manager';
 import type { TaskComment, DocumentContext } from './task-comments-manager';
 import { relocateCommentsIfNeeded } from './task-comments-relocation';
 import { buildEnrichedPrompt, buildBatchResolvePrompt, buildAIPrompt, DEFAULT_AI_COMMANDS } from './task-comments-ai';
-import { invokeCommentAI } from './comments-ai-helpers';
+import { invokeOneShotAI } from '../../core/one-shot-ai';
 
 // Re-export types and classes so existing importers don't break
 export type { TaskComment, TaskCommentReply, CommentAnchor, DocumentContext, CommentsStorage } from './task-comments-manager';
@@ -345,7 +345,7 @@ export function registerTaskCommentsRoutes(routes: Route[], dataDir: string, bri
                     prompt = buildAIPrompt(comment, question);
                 }
 
-                const aiResult = await invokeCommentAI(prompt);
+                const aiResult = await invokeOneShotAI(prompt);
                 if (!aiResult.success) {
                     return sendError(res, aiResult.unavailable ? 503 : 502, aiResult.error);
                 }

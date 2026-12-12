@@ -6,14 +6,20 @@
  * `createCLIAIInvoker`, whose MCP default is tuned for agentic work and so
  * started ambient MCP servers for requests that can never use them.
  *
- * This module owns the one contract. Text-only asks route through the SDK's
- * `transform` primitive, which already owns the right isolation defaults. Asks
- * that carry attachments cannot use `transform` (it takes none), so they fall
- * back to the invoker with MCP explicitly disabled. Both branches are MCP-free
- * and permission-denied, so callers see one behaviour.
+ * This module owns the one contract for every background ask: comment AI,
+ * commit messages, side-notes, workflow and schedule-instruction drafting,
+ * work item drafts. A bare prompt routes through the SDK's `transform`
+ * primitive, which already owns the right isolation defaults. An ask that
+ * needs more than a prompt and a model (attachments, a system message, a
+ * working directory or a specific provider service) runs as a one-turn
+ * session through the invoker with MCP explicitly disabled. Both branches are
+ * MCP-free and permission-denied, so callers see one behaviour.
+ *
+ * Agentic work that needs tools (task generation, discovery, workflow
+ * execution) does not belong here.
  */
 
-import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Attachment, ISDKService, SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 
 /** Timeout for a one-shot lookup (ms). Kept short — this is a cheap ask. */
 export const ONE_SHOT_AI_TIMEOUT_MS = 60000;
@@ -42,6 +48,16 @@ export interface OneShotAIOptions {
      * the lifetime of the attached files.
      */
     attachments?: Attachment[];
+    /** System message for the session (append to or replace the provider's). */
+    systemMessage?: SystemMessageConfig;
+    /** Working directory the session starts in (e.g. the repo, for its instructions). */
+    workingDirectory?: string;
+    /**
+     * Provider service to ask, e.g. the server's configured AI service. It is
+     * checked with `isAvailable()` first; unavailable maps to
+     * `unavailable: true`. Omitted means the Copilot provider.
+     */
+    aiService?: ISDKService;
 }
 
 /**
@@ -60,20 +76,26 @@ export async function invokeOneShotAI(
     options: OneShotAIOptions = {},
 ): Promise<OneShotAIResult> {
     const timeoutMs = options.timeoutMs ?? ONE_SHOT_AI_TIMEOUT_MS;
-    const attachments = options.attachments;
+    const { attachments, systemMessage, workingDirectory, aiService } = options;
 
     try {
-        // Attachment path: `transform` takes no attachments, so use the invoker
-        // with MCP explicitly off rather than inheriting its agentic default.
-        if (attachments && attachments.length > 0) {
+        // Session path: `transform` takes only a prompt and a model, so anything
+        // more uses the invoker with MCP explicitly off rather than inheriting
+        // its agentic default.
+        if ((attachments && attachments.length > 0) || systemMessage || workingDirectory || aiService) {
+            if (aiService && !(await aiService.isAvailable()).available) {
+                return { success: false, error: 'AI service unavailable', unavailable: true };
+            }
             const { createCLIAIInvoker } = await import('../../ai-invoker');
             const invoker = createCLIAIInvoker({
                 approvePermissions: false,
                 model: options.model,
-                attachments,
+                ...(attachments && attachments.length > 0 ? { attachments } : {}),
+                ...(workingDirectory ? { workingDirectory } : {}),
+                ...(aiService ? { aiService } : {}),
                 loadMcpConfig: false,
             });
-            const result = await invoker(prompt, { timeoutMs });
+            const result = await invoker(prompt, { timeoutMs, ...(systemMessage ? { systemMessage } : {}) });
             if (!result.success) {
                 return { success: false, error: result.error || 'AI request failed', unavailable: false };
             }

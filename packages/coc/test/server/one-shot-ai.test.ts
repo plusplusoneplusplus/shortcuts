@@ -1,8 +1,9 @@
 /**
  * Unit tests for the shared `invokeOneShotAI` helper.
  *
- * Covers path selection (transform when there are no attachments, the CLI
- * invoker when there are), the MCP-free contract on both paths, and the
+ * Covers path selection (transform for a bare prompt, the CLI invoker session
+ * when there are attachments, a system message, a working directory or a
+ * provider service), the MCP-free contract on both paths, and the
  * success/unavailable result mapping the HTTP handlers depend on.
  */
 
@@ -110,6 +111,43 @@ describe('invokeOneShotAI', () => {
             expect(invokerCalls).toBe(1);
             expect(transformCalls).toBe(0);
             expect(capturedInvokerPrompt).toBe('describe this');
+        });
+    });
+
+    describe('session options', () => {
+        const providerService = (available: boolean) => ({ isAvailable: vi.fn(async () => ({ available })) }) as any;
+
+        it('runs a session with the system message and working directory', async () => {
+            const systemMessage = { mode: 'replace' as const, content: 'You are terse.' };
+            const result = await invokeOneShotAI('draft', { systemMessage, workingDirectory: '/repo', timeoutMs: 500 });
+
+            expect(result).toEqual({ success: true, response: 'invoked' });
+            expect(transformCalls).toBe(0);
+            expect(capturedFactoryOptions).toEqual({ approvePermissions: false, model: undefined, workingDirectory: '/repo', loadMcpConfig: false });
+            expect(capturedInvokerOptions).toEqual({ timeoutMs: 500, systemMessage });
+        });
+
+        it('asks the given provider service after checking it is available', async () => {
+            const service = providerService(true);
+            await invokeOneShotAI('draft', { aiService: service, model: 'claude-x' });
+
+            expect(service.isAvailable).toHaveBeenCalledTimes(1);
+            expect(capturedFactoryOptions.aiService).toBe(service);
+            expect(capturedFactoryOptions.model).toBe('claude-x');
+            expect(capturedFactoryOptions.loadMcpConfig).toBe(false);
+        });
+
+        it('maps an unavailable provider service to unavailable:true without asking', async () => {
+            const result = await invokeOneShotAI('draft', { aiService: providerService(false) });
+
+            expect(result).toEqual({ success: false, error: 'AI service unavailable', unavailable: true });
+            expect(invokerCalls).toBe(0);
+        });
+
+        it('maps a provider availability check that throws to unavailable:true', async () => {
+            const service = { isAvailable: async () => { throw new Error('boom'); } } as any;
+
+            expect(await invokeOneShotAI('draft', { aiService: service })).toEqual({ success: false, error: 'AI service unavailable', unavailable: true });
         });
     });
 

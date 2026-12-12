@@ -2,7 +2,7 @@
  * Tests for the enriched POST /api/comments/:wsId/:taskPath/:id/ask-ai endpoint.
  * Covers commandId branching, document context, custom questions, and fallback logic.
  *
- * Uses vi.mock for the ai-invoker module (dynamic import in handler).
+ * Mocks the shared one-shot AI call (invokeOneShotAI).
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -14,20 +14,21 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import type { TaskComment } from '../../src/server/tasks/comments/task-comments-handler';
 
-// Mock the ai-invoker module used by the ask-ai handler via dynamic import
-let mockAIResponse = { success: true, response: 'AI mock response' };
-let mockAIThrow = false;
+// Mock the shared one-shot AI call used by the ask-ai handler
+let mockAIResponse: { success: boolean; response?: string; error?: string } = { success: true, response: 'AI mock response' };
+let mockAIUnavailable = false;
 let capturedPrompt = '';
 
-vi.mock('../../src/ai-invoker', () => ({
-    createCLIAIInvoker: () => {
-        return async (prompt: string) => {
-            capturedPrompt = prompt;
-            if (mockAIThrow) {
-                throw new Error('AI unavailable');
-            }
-            return mockAIResponse;
-        };
+vi.mock('../../src/server/core/one-shot-ai', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    invokeOneShotAI: async (prompt: string) => {
+        capturedPrompt = prompt;
+        if (mockAIUnavailable) {
+            return { success: false, error: 'AI service unavailable', unavailable: true };
+        }
+        return mockAIResponse.success
+            ? { success: true, response: mockAIResponse.response ?? '' }
+            : { success: false, error: mockAIResponse.error ?? 'AI request failed', unavailable: false };
     },
 }));
 
@@ -100,7 +101,7 @@ describe('POST /ask-ai', () => {
         server = await createExecutionServer({ port: 0, dataDir: tmpDir });
         baseUrl = server.url;
         mockAIResponse = { success: true, response: 'AI mock response' };
-        mockAIThrow = false;
+        mockAIUnavailable = false;
         capturedPrompt = '';
     });
 
@@ -224,7 +225,7 @@ describe('POST /ask-ai', () => {
     // AI service unavailable (503)
     // ------------------------------------------------------------------
     it('returns 503 when AI service is unavailable', async () => {
-        mockAIThrow = true;
+        mockAIUnavailable = true;
         const commentId = await createComment();
         const res = await postJSON(askAiUrl(commentId), {
             commandId: 'clarify',
@@ -233,7 +234,7 @@ describe('POST /ask-ai', () => {
     });
 
     it('returns 503 when AI service is unavailable (legacy path)', async () => {
-        mockAIThrow = true;
+        mockAIUnavailable = true;
         const commentId = await createComment();
         const res = await postJSON(askAiUrl(commentId), {
             question: 'test',

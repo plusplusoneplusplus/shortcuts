@@ -18,6 +18,9 @@ import { DiffCommentsManager } from '../../src/server/tasks/comments/diff-commen
 import type { DiffCommentContext } from '@plusplusoneplusplus/forge';
 import type { DiffComment } from '@plusplusoneplusplus/forge';
 
+const invokeOneShotAI = vi.hoisted(() => vi.fn());
+vi.mock('../../src/server/core/one-shot-ai', async (importOriginal) => ({ ...(await importOriginal<object>()), invokeOneShotAI }));
+
 // ============================================================================
 // HTTP Helpers
 // ============================================================================
@@ -984,32 +987,28 @@ describe('Diff Comments REST API', () => {
             const { comment } = JSON.parse(createRes.body);
             const manager = new DiffCommentsManager(tmpDir);
             const key = manager.hashContext(makeContext());
-
-            // Mock the AI invoker module
-            const mockInvoker = vi.fn().mockResolvedValue({
-                success: true,
-                response: 'AI suggestion text',
-            });
-            vi.doMock('../../src/ai-invoker', () => ({
-                createCLIAIInvoker: () => mockInvoker,
-            }));
+            invokeOneShotAI.mockResolvedValueOnce({ success: true, response: 'AI suggestion text' });
 
             const res = await postJSON(askAiUrl(key, comment.id), {
                 question: 'What does this code do?',
             });
-            // The real AI invoker may fail in tests (no AI available), so accept 200 or 503
-            if (res.status === 200) {
-                const body = JSON.parse(res.body);
-                expect(body.aiResponse).toBeDefined();
-                expect(body.reply).toBeDefined();
-                expect(body.reply.isAI).toBe(true);
-                expect(body.reply.author).toBe('AI');
-            } else {
-                // AI service unavailable is acceptable in test environment
-                expect([502, 503]).toContain(res.status);
-            }
+            expect(res.status).toBe(200);
+            const body = JSON.parse(res.body);
+            expect(body.aiResponse).toBe('AI suggestion text');
+            expect(body.reply.isAI).toBe(true);
+            expect(body.reply.author).toBe('AI');
+            expect(invokeOneShotAI).toHaveBeenCalledWith(expect.stringContaining('What does this code do?'));
+        });
 
-            vi.doUnmock('../../src/ai-invoker');
+        it('maps an unavailable AI service to 503 and a provider failure to 502', async () => {
+            const createRes = await postJSON(collectionUrl(), makePostBody());
+            const { comment } = JSON.parse(createRes.body);
+            const key = new DiffCommentsManager(tmpDir).hashContext(makeContext());
+
+            invokeOneShotAI.mockResolvedValueOnce({ success: false, error: 'AI service unavailable', unavailable: true });
+            expect((await postJSON(askAiUrl(key, comment.id), { question: 'q' })).status).toBe(503);
+            invokeOneShotAI.mockResolvedValueOnce({ success: false, error: 'refused', unavailable: false });
+            expect((await postJSON(askAiUrl(key, comment.id), { question: 'q' })).status).toBe(502);
         });
 
         it('returns 404 when comment does not exist', async () => {

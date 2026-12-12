@@ -18,7 +18,7 @@ import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
 import { isValidWorkspaceId } from './base-comments-manager';
 import { DiffCommentsManager, isValidStorageKey, isValidContext } from './diff-comments-manager';
 import { buildDiffEnrichedPrompt, buildDiffAIPrompt, buildMultiFileBatchResolvePrompt, DEFAULT_AI_COMMANDS } from './diff-comments-ai';
-import { invokeCommentAI } from './comments-ai-helpers';
+import { invokeOneShotAI } from '../../core/one-shot-ai';
 
 // Re-export types and classes so existing importers don't break
 export type { DiffCommentReply, DiffCommentsStorage } from './diff-comments-manager';
@@ -496,7 +496,7 @@ export function registerDiffCommentsRoutes(
                     prompt = buildDiffAIPrompt(comment, question);
                 }
 
-                const aiResult = await invokeCommentAI(prompt);
+                const aiResult = await invokeOneShotAI(prompt);
                 if (!aiResult.success) {
                     return sendError(res, aiResult.unavailable ? 503 : 502, aiResult.error);
                 }

@@ -11,7 +11,8 @@ import type { ISDKService, MCPServerConfig } from '@plusplusoneplusplus/coc-agen
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { RunWorkflowPayload } from '../tasks/task-types';
 import { TaskDefs } from '@plusplusoneplusplus/coc-client';
-import { denyAllPermissions, loadEffectiveMcpConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import { loadEffectiveMcpConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import { invokeOneShotAI } from '../core/one-shot-ai';
 import { sendJSON, sendError, parseBody } from '../core/api-handler';
 import type { Route } from '../types';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
@@ -73,25 +74,19 @@ ${WORKFLOW_SCHEMA_REFERENCE}`;
                 if (!aiService) {
                     return sendError(res, 503, 'AI service not configured');
                 }
-                const service = aiService;
-                const available = await service.isAvailable();
-                if (!available.available) {
-                    return sendError(res, 503, 'AI service unavailable');
-                }
-
-                const result = await service.sendMessage({
-                    prompt: systemPrompt + '\n\n' + userPrompt,
+                const result = await invokeOneShotAI(systemPrompt + '\n\n' + userPrompt, {
+                    aiService,
                     model: model || undefined,
                     workingDirectory: ws.rootPath,
                     timeoutMs: GENERATION_TIMEOUT_MS,
-                    onPermissionRequest: denyAllPermissions,
                 });
-
                 if (!result.success) {
-                    return sendError(res, 500, 'Workflow generation failed: ' + (result.error || 'Unknown error'));
+                    if (result.unavailable) { return sendError(res, 503, 'AI service unavailable'); }
+                    if (result.error.toLowerCase().includes('timeout')) { return sendError(res, 504, 'Workflow generation timed out'); }
+                    return sendError(res, 500, 'Workflow generation failed: ' + result.error);
                 }
 
-                const raw = result.response || '';
+                const raw = result.response;
                 const extractedYaml = extractYamlFromResponse(raw);
 
                 let valid = true;
@@ -181,25 +176,19 @@ Return the complete modified workflow YAML.`;
                 if (!aiService) {
                     return sendError(res, 503, 'AI service not configured');
                 }
-                const service = aiService;
-                const available = await service.isAvailable();
-                if (!available.available) {
-                    return sendError(res, 503, 'AI service unavailable');
-                }
-
-                const result = await service.sendMessage({
-                    prompt: systemPrompt + '\n\n' + userPrompt,
+                const result = await invokeOneShotAI(systemPrompt + '\n\n' + userPrompt, {
+                    aiService,
                     model: model || undefined,
                     workingDirectory: ws.rootPath,
                     timeoutMs: GENERATION_TIMEOUT_MS,
-                    onPermissionRequest: denyAllPermissions,
                 });
-
                 if (!result.success) {
-                    return sendError(res, 500, 'Workflow refinement failed: ' + (result.error || 'Unknown error'));
+                    if (result.unavailable) { return sendError(res, 503, 'AI service unavailable'); }
+                    if (result.error.toLowerCase().includes('timeout')) { return sendError(res, 504, 'Workflow refinement timed out'); }
+                    return sendError(res, 500, 'Workflow refinement failed: ' + result.error);
                 }
 
-                const raw = result.response || '';
+                const raw = result.response;
                 const extractedYaml = extractYamlFromResponse(raw);
 
                 let valid = true;
