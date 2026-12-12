@@ -258,17 +258,17 @@ afterEach(() => {
 });
 
 describe('ChatDetail Chat Pad', () => {
-    it('loads the pad for the chat process and floats it clear of the minimap', async () => {
+    it('loads the pad for the chat process and floats it at the top-right beside the minimap rail', async () => {
         await renderChat({ rows: [row('r1', 'Request ID', 'abc-123')], note: '', revision: 2 });
         const card = await screen.findByTestId('chat-pad-card');
         expect(card.textContent).toContain('Request ID');
         expect(card.textContent).toContain('abc-123');
         expect(padRequests.some(u => u.includes('/processes/proc-1/pad'))).toBe(true);
         expect(screen.getByTestId('conversation-minimap')).toBeTruthy();
-        expect(card.style.right).toBe('44px');
+        expect(card.style.right).toBe('16px');
     });
 
-    it('floats at the top-right without the minimap inset in floating chats', async () => {
+    it('floats at the top-right in floating chats, which have no minimap rail', async () => {
         await renderChat({ rows: [row('r1', 'Request ID', 'abc-123')], note: '', revision: 2 }, { variant: 'floating' });
         const card = await screen.findByTestId('chat-pad-card');
         expect(screen.queryByTestId('conversation-minimap')).toBeNull();

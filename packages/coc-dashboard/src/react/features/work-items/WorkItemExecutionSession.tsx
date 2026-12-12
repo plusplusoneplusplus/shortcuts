@@ -389,7 +389,6 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
                         turns={turns}
                         scrollContainerRef={scrollRef}
                         turnsContainerRef={turnsContainerRef}
-                        isStreaming={isRunning}
                     />
                 </div>
             )}

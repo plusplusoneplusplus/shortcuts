@@ -41,12 +41,15 @@ errors. Other composer errors revoke a preceding message retry.
 
 An IntersectionObserver loads shared `PAGE_TURNS` pages through the owner client, with
 one in-flight read, layout anchoring and automatic capped backoff. Hash `turn`/`turnIndex`,
-`coc-jump-to-turn`, minimap and pinned navigation load contiguous pages before highlighting.
+`coc-jump-to-turn` and pinned navigation load contiguous pages before highlighting.
 Pins have an independent owner-scoped read; find searches loaded turns. `navigateToTurn`
 resolves whether it highlighted the turn; an optional `accept` check rejects a loaded turn
 and cancels background retries so a failed verification never jumps later. `ChatDetail` mounts
 the conversation minimap only after hydration for non-Sentinel displayed modes, resolved
-from owner-scoped process state independently of pinned Sentinel origins. Owner/chat changes
+from owner-scoped process state independently of pinned Sentinel origins.
+`ConversationMiniMap` is a non-interactive 6px rail (chats with 5+ turns) absolutely placed
+over the scroll container's right padding, just inside any native scrollbar: a 2px track,
+one tick per user turn at its real scroll offset, and a thumb for the visible range. Owner/chat changes
 abort requests and discard delayed results. Flag-off hydration and rendering remain full-history;
 hash turn links and explicit turn targets scroll/highlight those already-loaded turns without page reads.
 
@@ -260,9 +263,8 @@ generating, and saves with `PUT` + `expectedRevision` (409 adopts the server pad
 the open draft). `useChatPadView` keeps per-chat expanded/collapsed/hidden state in
 localStorage key `coc-chat-pad-view`; an AI write reopens a hidden pad, and overflow
 **Show pad** (every tier, only while the flag is on) reveals it even when empty.
-`ChatPadCard` is an absolute 260px sticky note in the thread view's inner row next to
-`ConversationMiniMap`, inset by `CONVERSATION_MINIMAP_WIDTH` when the minimap shows; it
-never shifts messages, caps at 50% height and scrolls. It is hidden while empty, collapses
+`ChatPadCard` is an absolute 260px sticky note 16px from the right of the thread view's
+inner row; it never shifts messages, caps at 50% height and scrolls. It is hidden while empty, collapses
 to a `📌 N` pill that pulses on AI writes, flashes AI-changed rows green for
 `PAD_FLASH_MS`, copies values, and edits keys/values/note inline (Enter/blur saves, Esc
 cancels, **+ Add**, hover delete). On mobile (`mobile={isMobile}`) it is always the pill
