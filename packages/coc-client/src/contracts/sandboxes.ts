@@ -105,6 +105,8 @@ export interface SandboxInfo {
     sizeBytes?: number;
     /** Chats in this sandbox; present on list and get responses. */
     chats?: SandboxChat[];
+    /** Made for one of this server's own projects; works even when hosting for other servers is off. */
+    local?: boolean;
 }
 
 export interface SandboxCapabilities {
@@ -134,9 +136,15 @@ export interface SandboxResponse {
 
 // ── Local side: a project whose chats run on a remote ─────────────────────────
 
-/** Where a local project's new chats run (`group.json` `runOn`). Absent = this server. */
+/** `ProjectRunOn.serverId` for a sandbox on this server rather than on a remote. */
+export const LOCAL_SANDBOX_SERVER_ID = 'local';
+
+/**
+ * Where a local project's new chats run (`group.json` `runOn`). Absent = in the
+ * project folder on this server, editing the member folders directly.
+ */
 export interface ProjectRunOn {
-    /** Remote server registry id on this server. */
+    /** Remote server registry id, or {@link LOCAL_SANDBOX_SERVER_ID} for a sandbox on this server. */
     serverId: string;
 }
 

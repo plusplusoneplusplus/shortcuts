@@ -442,6 +442,7 @@ export function registerRepoGroupRoutes(
                     members: body.members,
                     descriptions: body.descriptions,
                     readOnly: body.readOnly,
+                    runOn: body.runOn as { serverId: string } | null | undefined,
                 }, { exclusiveWriter: deps.getExclusiveWriterEnabled?.() === true });
                 await deps.onGroupRegistered?.(ws);
                 broadcast(ws.id, 'added');
