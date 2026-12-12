@@ -542,6 +542,36 @@ describe('UnifiedPanelTabStrip', () => {
             expect(screen.queryByRole('button', { name: /tabs$/ })).toBeNull();
         });
 
+        it('puts Automation beside the host tabs as one more fixed pill, before the divider', () => {
+            const files = sampleFileTabs();
+            const automation = cocPageTab('automation', 'coc://automation', 'Automation');
+            const hostTabs = [{ id: 'threads', label: 'Threads' }, { id: 'context', label: 'Context' }];
+            const props = renderStrip({ tabs: [automation, ...files], activeId: automation.id, fixedId: automation.id, hostTabs });
+
+            const host = screen.getByTestId('unified-panel-host-tabs');
+            expect(Array.from(host.querySelectorAll('[role="tab"]')).map(tab => tab.getAttribute('aria-label')))
+                .toEqual(['Threads', 'Context', 'Automation']);
+            const pill = within(host).getByRole('tab', { name: 'Automation' });
+            expect(pill.className).toContain('unified-panel-host-tab');
+            expect(pill).toHaveAttribute('aria-selected', 'true');
+            expect(within(host).queryByRole('button', { name: /^Close/ })).toBeNull();
+            expect(sectionIds()).toEqual([['other', files.map(tab => tab.id)]]);
+            expect(host.querySelector('.unified-panel-host-divider')).not.toBeNull();
+
+            fireEvent.click(pill);
+            expect(props.onActivate).toHaveBeenCalledWith(automation.id);
+        });
+
+        it('draws no host divider when Automation is the only panel tab', () => {
+            const automation = cocPageTab('automation', 'coc://automation', 'Automation');
+            renderStrip({ tabs: [automation], activeId: null, fixedId: automation.id, activeHostId: 'threads',
+                hostTabs: [{ id: 'threads', label: 'Threads' }, { id: 'context', label: 'Context' }] });
+            const host = screen.getByTestId('unified-panel-host-tabs');
+            expect(within(host).getByRole('tab', { name: 'Automation' })).toHaveAttribute('aria-selected', 'false');
+            expect(host.querySelector('.unified-panel-host-divider')).toBeNull();
+            expect(document.querySelectorAll('[data-strip-section]')).toHaveLength(0);
+        });
+
         it('shows every tab of a long section and no divider for a single section', () => {
             let state = EMPTY_UNIFIED_PANEL;
             for (let index = 0; index < 8; index++) {
