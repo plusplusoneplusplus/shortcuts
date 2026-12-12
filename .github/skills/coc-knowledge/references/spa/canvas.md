@@ -94,7 +94,9 @@ not unlink the canvas — it stays in the `+` menu and in transcript links.
 Markdown Preview and Edit selections use `shared/SelectionActionsGroup`, the code
 selection pill. `useCanvasSelection` owns native range/textarea tracking, clipped
 positioning, focus retention and dismissal. Content, revision, mode and owner changes
-revoke actions; history is read-only. Comments keep selected text as their anchor.
+revoke actions; history is read-only. Comments keep selected text as their anchor and
+use the shared comment route (`client.comments`, `kind=artifact`, key = record id); they
+are stored in the record's `comments.json`, so they move and are deleted with it.
 Attachment appends the selection with canvas id and revision through `onAttachToChat`;
 non-Markdown Ask AI uses `onAskAi`. Neither sends a message.
 

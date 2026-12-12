@@ -35,7 +35,7 @@ export function CanvasCommentsPanel({ comments, openComments, sending, onSend, o
             {comments.map(comment => (
                 <div key={comment.id} className="px-3 py-1.5 border-t border-[#ececec] dark:border-[#333335] text-[11px]" data-testid={`canvas-comment-${comment.id}`}>
                     <div className="flex items-center gap-2">
-                        <span className="flex-1 italic text-[#848484] truncate">“{comment.anchorText}”</span>
+                        <span className="flex-1 italic text-[#848484] truncate">“{comment.selectedText}”</span>
                         <span className={`text-[9px] uppercase shrink-0 ${comment.status === 'open' ? 'text-sky-600' : comment.status === 'sent' ? 'text-amber-600' : 'text-emerald-600'}`}>
                             {comment.status}
                         </span>
@@ -49,7 +49,7 @@ export function CanvasCommentsPanel({ comments, openComments, sending, onSend, o
                             ✕
                         </button>
                     </div>
-                    <div>{comment.body}</div>
+                    <div>{comment.comment}</div>
                 </div>
             ))}
         </div>

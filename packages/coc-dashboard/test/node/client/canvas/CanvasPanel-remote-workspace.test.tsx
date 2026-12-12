@@ -37,11 +37,13 @@ const mocks = vi.hoisted(() => {
 vi.mock('../../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
         canvases: { ...mocks.local },
+        comments: { list: mocks.local.listComments, create: mocks.local.addComment, update: mocks.local.setCommentStatus, delete: mocks.local.deleteComment },
         notes: { saveContent: mocks.local.notesSaveContent },
         processes: { sendMessage: mocks.local.sendMessage },
     }),
     getCocClientFor: () => ({
         canvases: mocks.remote,
+        comments: { list: mocks.remote.listComments, create: mocks.remote.addComment, update: mocks.remote.setCommentStatus, delete: mocks.remote.deleteComment },
         notes: { saveContent: mocks.remote.notesSaveContent },
         processes: { sendMessage: mocks.remote.sendMessage },
     }),
@@ -89,7 +91,7 @@ describe('CanvasPanel on a remote workspace', () => {
         ]);
         mocks.remote.getVersion.mockReset().mockResolvedValue({ revision: 1, editor: 'user', content: '# rev1' });
         mocks.remote.listComments.mockReset().mockResolvedValue([]);
-        mocks.remote.addComment.mockReset().mockImplementation((_ws: string, _id: string, body: any) =>
+        mocks.remote.addComment.mockReset().mockImplementation((_ws: string, _kind: string, _id: string, body: any) =>
             Promise.resolve({ id: 'c-new', status: 'open', ...body }));
         mocks.remote.setCommentStatus.mockReset();
         mocks.remote.deleteComment.mockReset().mockResolvedValue(undefined);
@@ -115,7 +117,7 @@ describe('CanvasPanel on a remote workspace', () => {
 
         expect(mocks.remote.get).toHaveBeenCalledWith('ws-remote', 'doc-abc123');
         await waitFor(() => expect(mocks.remote.listVersions).toHaveBeenCalledWith('ws-remote', 'doc-abc123'));
-        expect(mocks.remote.listComments).toHaveBeenCalledWith('ws-remote', 'doc-abc123');
+        expect(mocks.remote.listComments).toHaveBeenCalledWith('ws-remote', 'artifact', 'doc-abc123');
     });
 
     it('autosaves an edit to the remote server against the remote revision', async () => {
@@ -151,7 +153,7 @@ describe('CanvasPanel on a remote workspace', () => {
         fireEvent.click(screen.getByTestId('canvas-panel-comment-submit'));
 
         await waitFor(() => expect(mocks.remote.addComment).toHaveBeenCalledWith(
-            'ws-remote', 'doc-abc123', { anchorText: '# Remo', body: 'tighten this' },
+            'ws-remote', 'artifact', 'doc-abc123', { selectedText: '# Remo', comment: 'tighten this' },
         ));
     });
 

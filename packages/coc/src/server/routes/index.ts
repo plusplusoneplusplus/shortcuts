@@ -61,6 +61,7 @@ import { registerAdminRoutes } from '../admin/admin-handler';
 import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
 import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
 import { registerCommentRoutes } from '../comments/comment-routes';
+import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
 import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
 import { SentinelTodoStore } from '../sentinel-todos/sentinel-todo-store';
 import { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';
@@ -1111,6 +1112,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         createTaskCommentKind(dataDir, bridge, store),
         createDiffCommentKind(dataDir, bridge, store, getWsServer),
         createNoteCommentKind(dataDir, store, bridge),
+        createArtifactCommentKind(dataDir),
     ]);
     const canvasMutations = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled, () => bridge.runOwnerScript);
     registerCanvasExtensionRoutes(routes, { dataDir, processStore: store, runtime: opts.canvasExtensionRuntime });

@@ -146,7 +146,7 @@ describe('CanvasSelectionToolbar', () => {
 });
 
 function comment(id: string, overrides: Record<string, unknown> = {}) {
-    return { id, anchorText: `anchor-${id}`, body: `body-${id}`, status: 'open', ...overrides } as any;
+    return { id, selectedText: `anchor-${id}`, comment: `body-${id}`, status: 'open', ...overrides } as any;
 }
 
 describe('CanvasCommentsPanel', () => {

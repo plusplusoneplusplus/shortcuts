@@ -1,6 +1,6 @@
 /** URL builders for the shared comment route (`/api/workspaces/:ws/comments`). */
 
-export type CommentKindName = 'file' | 'diff' | 'note';
+export type CommentKindName = 'file' | 'diff' | 'note' | 'artifact';
 
 function query(kind: CommentKindName, key?: string, extra: Record<string, string> = {}): string {
     const params = new URLSearchParams({ kind, ...(key !== undefined ? { key } : {}), ...extra });

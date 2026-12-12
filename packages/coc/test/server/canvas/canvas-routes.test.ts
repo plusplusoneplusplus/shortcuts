@@ -165,52 +165,6 @@ describe('canvas routes', () => {
         expect(missing.status).toBe(404);
     });
 
-    it('adds, lists, patches, and deletes comments', async () => {
-        const c = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'alpha beta' });
-
-        const created = await request(handler, 'POST', `/api/workspaces/${WS}/canvases/${c.id}/comments`, {
-            anchorText: 'alpha',
-            body: 'rename this',
-        });
-        expect(created.status).toBe(201);
-        const commentId = created.body.comment.id;
-        expect(created.body.comment.status).toBe('open');
-
-        const listed = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${c.id}/comments?status=open`);
-        expect(listed.status).toBe(200);
-        expect(listed.body.comments).toHaveLength(1);
-
-        const patched = await request(handler, 'PATCH', `/api/workspaces/${WS}/canvases/${c.id}/comments/${commentId}`, {
-            status: 'sent',
-        });
-        expect(patched.status).toBe(200);
-        expect(patched.body.comment.status).toBe('sent');
-
-        const openAfter = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${c.id}/comments?status=open`);
-        expect(openAfter.body.comments).toHaveLength(0);
-
-        const deleted = await request(handler, 'DELETE', `/api/workspaces/${WS}/canvases/${c.id}/comments/${commentId}`);
-        expect(deleted.status).toBe(200);
-        const afterDelete = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${c.id}/comments`);
-        expect(afterDelete.body.comments).toHaveLength(0);
-    });
-
-    it('validates comment payloads and unknown targets', async () => {
-        const c = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'text' });
-
-        const noBody = await request(handler, 'POST', `/api/workspaces/${WS}/canvases/${c.id}/comments`, { anchorText: 'text' });
-        expect(noBody.status).toBe(400);
-
-        const badStatus = await request(handler, 'PATCH', `/api/workspaces/${WS}/canvases/${c.id}/comments/whatever`, { status: 'bogus' });
-        expect(badStatus.status).toBe(400);
-
-        const missingCanvas = await request(handler, 'POST', `/api/workspaces/${WS}/canvases/missing-000000/comments`, { anchorText: 'a', body: 'b' });
-        expect(missingCanvas.status).toBe(404);
-
-        const missingComment = await request(handler, 'PATCH', `/api/workspaces/${WS}/canvases/${c.id}/comments/nope`, { status: 'sent' });
-        expect(missingComment.status).toBe(404);
-    });
-
     it('404s extension routes for a non-extension canvas', async () => {
         const md = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'hi' });
         const ext = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${md.id}/extension`);
@@ -268,20 +222,6 @@ describe('canvas routes', () => {
             expect(stale.status).toBe(409);
             expect(stale.body.error).toBe('revision-conflict');
             expect(stale.body.currentRevision).toBe(2);
-        });
-
-        it('round-trips comments on an excalidraw canvas', async () => {
-            const c = store.createCanvas({ workspaceId: WS, title: 'Arch', content: scene('box1'), type: 'excalidraw' });
-
-            const created = await request(handler, 'POST', `/api/workspaces/${WS}/canvases/${c.id}/comments`, {
-                anchorText: 'box1',
-                body: 'tweak this box',
-            });
-            expect(created.status).toBe(201);
-
-            const listed = await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${c.id}/comments`);
-            expect(listed.body.comments).toHaveLength(1);
-            expect(listed.body.comments[0].body).toBe('tweak this box');
         });
     });
 });

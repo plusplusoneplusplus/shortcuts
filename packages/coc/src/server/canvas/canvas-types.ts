@@ -127,14 +127,21 @@ export interface CanvasVersion extends CanvasVersionMeta {
     content: string;
 }
 
+/** `sent`: delivered to the owning chat, waiting for the AI to act on it. */
 export type CanvasCommentStatus = 'open' | 'sent' | 'resolved';
 
+/**
+ * A comment on a canvas or artifact record (`kind=artifact` on the shared
+ * comment route), stored in the record's `comments.json`.
+ */
 export interface CanvasComment {
     id: string;
-    /** Excerpt of the canvas text the comment is anchored to. */
-    anchorText: string;
-    body: string;
+    /** Excerpt of the record text the comment is anchored to. */
+    selectedText: string;
+    comment: string;
     status: CanvasCommentStatus;
+    aiResponse?: string;
+    replies?: Array<{ id: string; author: string; text: string; createdAt: string; updatedAt?: string; isAI?: boolean }>;
     createdAt: string;
     updatedAt: string;
 }

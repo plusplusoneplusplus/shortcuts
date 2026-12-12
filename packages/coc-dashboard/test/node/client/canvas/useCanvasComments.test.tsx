@@ -19,7 +19,7 @@ function makeCanvas(overrides: Record<string, unknown> = {}) {
 }
 
 function comment(id: string, overrides: Record<string, unknown> = {}) {
-    return { id, anchorText: `anchor-${id}`, body: `body-${id}`, status: 'open', ...overrides } as any;
+    return { id, selectedText: `anchor-${id}`, comment: `body-${id}`, status: 'open', ...overrides } as any;
 }
 
 describe('useCanvasComments', () => {
@@ -33,12 +33,12 @@ describe('useCanvasComments', () => {
 
     beforeEach(() => {
         listComments = vi.fn().mockResolvedValue([]);
-        addComment = vi.fn().mockImplementation((_ws, _id, body) => Promise.resolve({ id: 'c-new', status: 'open', ...body }));
+        addComment = vi.fn().mockImplementation((_ws, _kind, _id, body) => Promise.resolve({ id: 'c-new', status: 'open', ...body }));
         deleteComment = vi.fn().mockResolvedValue(undefined);
-        setCommentStatus = vi.fn().mockImplementation((_ws, _id, commentId) => Promise.resolve(comment(commentId, { status: 'sent' })));
+        setCommentStatus = vi.fn().mockImplementation((_ws, _kind, _id, commentId) => Promise.resolve(comment(commentId, { status: 'sent' })));
         onAskAi = vi.fn();
         onSendToAi = vi.fn().mockResolvedValue(undefined);
-        client = { canvases: { listComments, addComment, deleteComment, setCommentStatus } };
+        client = { comments: { list: listComments, create: addComment, delete: deleteComment, update: setCommentStatus } };
     });
 
     function mount(props: Record<string, unknown> = {}) {
@@ -111,7 +111,7 @@ describe('useCanvasComments', () => {
 
         await act(async () => { await result.current.submitComment(); });
 
-        expect(addComment).toHaveBeenCalledWith('ws-1', 'doc-abc123', { anchorText: 'anchor here', body: 'please tighten this' });
+        expect(addComment).toHaveBeenCalledWith('ws-1', 'artifact', 'doc-abc123', { selectedText: 'anchor here', comment: 'please tighten this' });
         expect(result.current.comments).toHaveLength(1);
         expect(result.current.commentAnchor).toBeNull();
     });
@@ -151,7 +151,7 @@ describe('useCanvasComments', () => {
         await waitFor(() => expect(result.current.comments).toHaveLength(2));
 
         await act(async () => { await result.current.deleteComment('c1'); });
-        expect(deleteComment).toHaveBeenCalledWith('ws-1', 'doc-abc123', 'c1');
+        expect(deleteComment).toHaveBeenCalledWith('ws-1', 'artifact', 'doc-abc123', 'c1');
         expect(result.current.comments.map(c => c.id)).toEqual(['c2']);
 
         deleteComment.mockRejectedValue(new Error('offline'));
@@ -190,7 +190,7 @@ describe('useCanvasComments', () => {
 
     it('keeps a comment untouched when only its status write fails', async () => {
         listComments.mockResolvedValue([comment('c1'), comment('c2')]);
-        setCommentStatus.mockImplementation((_ws, _id, commentId) => commentId === 'c1'
+        setCommentStatus.mockImplementation((_ws, _kind, _id, commentId) => commentId === 'c1'
             ? Promise.resolve(comment('c1', { status: 'sent' }))
             : Promise.reject(new Error('flaky')));
         const { result } = mount();
@@ -228,7 +228,7 @@ describe('useCanvasComments', () => {
         let finish!: (comments: any[]) => void;
         listComments.mockReturnValue(new Promise(resolve => { finish = resolve; }));
         const { result, rerender } = mount();
-        const otherClient = { canvases: { ...client.canvases, listComments: vi.fn().mockResolvedValue([comment('other-owner')]) } };
+        const otherClient = { comments: { ...client.comments, list: vi.fn().mockResolvedValue([comment('other-owner')]) } };
         rerender({ canvas: makeCanvas(), canvasId: 'doc-abc123', loadNonce: 1, ownerClient: otherClient } as any);
         await waitFor(() => expect(result.current.comments.map(c => c.id)).toEqual(['other-owner']));
         await act(async () => { finish([comment('late-original')]); });
@@ -243,7 +243,7 @@ describe('useCanvasComments', () => {
         act(() => result.current.setCommentDraft('original comment'));
         let pending!: Promise<void>;
         act(() => { pending = result.current.submitComment(); });
-        const otherClient = { canvases: { ...client.canvases, listComments: vi.fn().mockResolvedValue([]) } };
+        const otherClient = { comments: { ...client.comments, list: vi.fn().mockResolvedValue([]) } };
         rerender({ canvas: makeCanvas(), canvasId: 'doc-abc123', loadNonce: 1, ownerClient: otherClient } as any);
         act(() => result.current.startComment('new anchor'));
         act(() => result.current.setCommentDraft('new draft'));
@@ -251,7 +251,7 @@ describe('useCanvasComments', () => {
         expect(result.current.comments).toEqual([]);
         expect(result.current.commentAnchor).toBe('new anchor');
         expect(result.current.commentDraft).toBe('new draft');
-        expect(addComment).toHaveBeenCalledExactlyOnceWith('ws-1', 'doc-abc123', { anchorText: 'original anchor', body: 'original comment' });
+        expect(addComment).toHaveBeenCalledExactlyOnceWith('ws-1', 'artifact', 'doc-abc123', { selectedText: 'original anchor', comment: 'original comment' });
     });
 
     it('marks comments sent only after acceptance and keeps an in-flight send on its original server', async () => {
@@ -265,11 +265,11 @@ describe('useCanvasComments', () => {
         expect(result.current.sendingComments).toBe(true);
         expect(setCommentStatus).not.toHaveBeenCalled();
         const otherStatus = vi.fn();
-        const otherClient = { canvases: { ...client.canvases, listComments: vi.fn().mockResolvedValue([comment('same-id')]), setCommentStatus: otherStatus } };
+        const otherClient = { comments: { ...client.comments, list: vi.fn().mockResolvedValue([comment('same-id')]), update: otherStatus } };
         rerender({ canvas: makeCanvas(), canvasId: 'doc-abc123', loadNonce: 1, ownerClient: otherClient } as any);
         await waitFor(() => expect(result.current.openComments).toHaveLength(1));
         await act(async () => { accept(); await pending; });
-        expect(setCommentStatus).toHaveBeenCalledExactlyOnceWith('ws-1', 'doc-abc123', 'same-id', 'sent');
+        expect(setCommentStatus).toHaveBeenCalledExactlyOnceWith('ws-1', 'artifact', 'doc-abc123', 'same-id', { status: 'sent' });
         expect(otherStatus).not.toHaveBeenCalled();
         expect(result.current.comments[0].status).toBe('open');
         expect(result.current.sendingComments).toBe(false);
