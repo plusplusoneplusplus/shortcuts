@@ -28,6 +28,11 @@ interface AccountsSectionProps {
 
 const POLL_MS = 2000;
 
+/** Tolerate partial responses (older servers, test doubles) so the cards never crash. */
+function normalizeState(s: Partial<AccountsState> | null | undefined): AccountsState {
+    return { accounts: s?.accounts ?? [], rules: s?.rules ?? [], bindings: s?.bindings ?? [], githubSignIn: s?.githubSignIn === true };
+}
+
 export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
     const server = useAdminServer();
     const api = useMemo(() => accountsApi(server.client), [server.client]);
@@ -36,7 +41,7 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
 
     const refresh = useCallback(async () => {
         try {
-            setState(await api.list());
+            setState(normalizeState(await api.list()));
             setLoadError(null);
         } catch (err) {
             setLoadError(getSpaCocClientErrorMessage(err, 'Could not load accounts'));
@@ -47,7 +52,7 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
     const run = useCallback(async (action: () => Promise<unknown>, success?: string) => {
         try {
             const result = await action();
-            if (result && typeof result === 'object' && 'accounts' in result) setState(result as AccountsState);
+            if (result && typeof result === 'object' && 'accounts' in result) setState(normalizeState(result as Partial<AccountsState>));
             else await refresh();
             if (success) onSuccess(success);
         } catch (err) {

@@ -79,6 +79,12 @@ describe('AccountsSection', () => {
         expect(mocks.request).toHaveBeenCalledWith('/accounts/github/token', { method: 'POST', body: { token: 'ghp_x', host: undefined } });
     });
 
+    it('renders empty cards when the server returns a partial state', async () => {
+        route({ 'GET /accounts': () => ({}) });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        expect(await screen.findByTestId('accounts-github-empty')).toBeTruthy();
+    });
+
     it('connects an Azure CLI account', async () => {
         route({
             'GET /accounts': () => state({ accounts: [] }),
