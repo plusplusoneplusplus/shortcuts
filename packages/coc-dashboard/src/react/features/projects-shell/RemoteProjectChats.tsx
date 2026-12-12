@@ -29,20 +29,23 @@ import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 
-/** The project's remote chats, refreshed while the page is visible. Null project skips fetching. */
-export function useRemoteProjectChats(projectId: string | null) {
+/**
+ * The project's sandbox chats, refreshed while the page is visible. Null
+ * project skips fetching; `baseUrl` reads a project another server owns.
+ */
+export function useRemoteProjectChats(projectId: string | null, baseUrl?: string) {
     const [chats, setChats] = useState<RemoteProjectChat[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [tick, setTick] = useState(0);
-    useEffect(() => { setChats(null); setError(null); }, [projectId]);
+    useEffect(() => { setChats(null); setError(null); }, [projectId, baseUrl]);
     useEffect(() => {
         if (!projectId) return;
         let live = true;
-        listRemoteProjectChats(projectId)
+        listRemoteProjectChats(projectId, baseUrl)
             .then(list => { if (live) { setChats(list); setError(null); } })
             .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load remote chats.')); });
         return () => { live = false; };
-    }, [projectId, tick]);
+    }, [projectId, baseUrl, tick]);
     useEffect(() => {
         if (!projectId) return;
         const timer = window.setInterval(() => {
@@ -86,6 +89,20 @@ export function remoteChatLabel(chat: RemoteProjectChat): string {
 /** Whether a chat's sandbox is on this server. */
 export function isLocalSandboxChat(chat: Pick<RemoteProjectChat, 'serverId'>): boolean {
     return chat.serverId === LOCAL_SANDBOX_SERVER_ID;
+}
+
+/**
+ * Where to read a sandbox chat from: `{}` for this server, a server's URL and
+ * clone key, or null while unreachable. In a project another server owns,
+ * that server's own sandboxes ("local" to it) are read through it.
+ */
+export function sandboxChatRoute(project: Pick<ShellProject, 'baseUrl' | 'serverId'>, chat: Pick<RemoteProjectChat, 'serverId' | 'workspaceId' | 'baseUrl'>): { baseUrl?: string; selectionId?: string } | null {
+    if (isLocalSandboxChat(chat)) {
+        return project.baseUrl
+            ? { baseUrl: project.baseUrl, selectionId: buildRemoteCloneKey(project.serverId ?? project.baseUrl, chat.workspaceId) }
+            : {};
+    }
+    return chat.baseUrl ? { baseUrl: chat.baseUrl, selectionId: buildRemoteCloneKey(chat.serverId, chat.workspaceId) } : null;
 }
 
 /** Help line under the Run chats on select. */
@@ -394,15 +411,17 @@ function SandboxActions({ project, chat, onChanged }: { project: ShellProject; c
 }
 
 /** One remote chat: its status line, then the transcript read from the remote server. */
-export function RemoteChatPane({ project, linkId, embedded = false, onHeaderMetadataChange }: {
+export function RemoteChatPane({ project, linkId, processId, embedded = false, onHeaderMetadataChange }: {
     project: ShellProject;
     linkId: string;
+    /** Another chat in the link's sandbox (a thread the linked chat started); default the linked chat. */
+    processId?: string | null;
     /** Inside the Threads panel: the host draws the header and owns the route. */
     embedded?: boolean;
     onHeaderMetadataChange?: (meta: ChatHeaderMetadata | null) => void;
 }) {
     const chatProps = embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange } : {};
-    const { chats, error, reload } = useRemoteProjectChats(project.workspaceId);
+    const { chats, error, reload } = useRemoteProjectChats(project.workspaceId, project.baseUrl);
     const chat = chats?.find(c => c.id === linkId) ?? null;
     const [forgetError, setForgetError] = useState<string | null>(null);
     if (chats === null && !error) return <div className="p-6 text-[13px] text-[#616161]" data-testid="projects-remote-chat-view">Loading…</div>;
@@ -424,27 +443,30 @@ export function RemoteChatPane({ project, linkId, embedded = false, onHeaderMeta
             reload();
         }
     };
-    const local = isLocalSandboxChat(chat);
-    const reachable = local || !!chat.baseUrl;
-    const canShow = chat.state === 'started' && chat.processId && reachable;
+    const route = sandboxChatRoute(project, chat);
+    const reachable = route !== null;
+    // Create PRs, Apply and Remove act through this server: only for its own projects.
+    const owned = !project.baseUrl;
+    const shownId = processId || chat.processId;
+    const canShow = chat.state === 'started' && shownId && reachable;
     return (
         <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-remote-chat-view">
             <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
                 <span className="rounded-full bg-[#eef4fb] px-2 py-0.5 text-[#0b5cad] dark:bg-[#1f2a36] dark:text-[#7ab8ff]">on {chat.serverLabel ?? chat.serverId}</span>
                 {chat.branch && <span className="truncate font-mono">{chat.branch}</span>}
-                {(chat.state === 'failed' || chat.sandboxStatus === 'removed') && (
+                {owned && (chat.state === 'failed' || chat.sandboxStatus === 'removed') && (
                     <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="ml-auto hover:text-[#dc2626]">Remove from project</button>
                 )}
             </div>
-            {chat.state === 'started' && chat.online && reachable && chat.sandboxStatus === 'ready' && <SandboxActions project={project} chat={chat} onChanged={reload} />}
+            {owned && chat.state === 'started' && chat.online && reachable && chat.sandboxStatus === 'ready' && <SandboxActions project={project} chat={chat} onChanged={reload} />}
             {note && <div role="status" data-testid="projects-remote-note" className="flex-none px-4 py-2 text-[12.5px]">{note}</div>}
             {forgetError && <div role="alert" className="px-4 text-[12px] text-[#dc2626]">{forgetError}</div>}
-            {canShow && (
+            {canShow && route && (
                 <div className="flex min-h-0 flex-1 flex-col">
-                    {local
-                        ? <ChatDetail key={`local|${chat.processId}`} taskId={chat.processId!} workspaceId={chat.workspaceId} {...chatProps} />
-                        : <ChatDetail key={`${chat.baseUrl}|${chat.processId}`} taskId={chat.processId!} workspaceId={chat.workspaceId}
-                            sourceBaseUrl={chat.baseUrl} sourceSelectionId={buildRemoteCloneKey(chat.serverId, chat.workspaceId)} {...chatProps} />}
+                    {route.baseUrl
+                        ? <ChatDetail key={`${route.baseUrl}|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId}
+                            sourceBaseUrl={route.baseUrl} sourceSelectionId={route.selectionId} {...chatProps} />
+                        : <ChatDetail key={`local|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId} {...chatProps} />}
                 </div>
             )}
         </div>

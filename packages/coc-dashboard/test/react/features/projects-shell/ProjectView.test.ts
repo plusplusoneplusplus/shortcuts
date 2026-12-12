@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxThreadState, scopeHasThreads, timeAgo } from '../../../../src/react/features/projects-shell/ProjectView';
+import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChildThreads, sandboxThreadState, scopeHasThreads, timeAgo } from '../../../../src/react/features/projects-shell/ProjectView';
 import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, threadStage } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const chats = buildChats([
@@ -141,6 +141,37 @@ describe('panelThreads with an orchestrator', () => {
         expect(groupThreads(items, '')[0]).toMatchObject({ label: 'Ready for review', items: [{ id: 'sandbox:rc1' }] });
     });
 
+    it('puts a sandbox thread that asks a question under Waiting on you, at its chat\'s last activity', () => {
+        const items = panelThreads(withOrchestrator, { kind: 'project', project }, null, {
+            orchestratorId: 'orch',
+            sandbox: [{
+                id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Rename tab', state: 'started',
+                chatStatus: 'running', pendingAskUserCount: 1, activityAt: '2026-12-10T12:00:00Z', createdAt: '', updatedAt: '2026-12-10T11:00:00Z',
+            }],
+        });
+        expect(items.at(-1)).toMatchObject({ id: 'sandbox:rc1', state: 'needs-you', activityAt: '2026-12-10T12:00:00Z' });
+        expect(groupThreads(items, '')[0]).toMatchObject({ label: 'Waiting on you', items: [{ id: 'sandbox:rc1' }] });
+    });
+
+    it('lists the other chats in a thread\'s sandbox as threads', () => {
+        const link = {
+            id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Rename tab', state: 'started' as const,
+            processId: 'p1', chatStatus: 'completed', createdAt: '', updatedAt: '2026-12-10T11:00:00Z',
+            sandboxChats: [
+                { processId: 'p2', status: 'running', title: 'Write tests', parentProcessId: 'p1', activityAt: '2026-12-10T11:30:00Z' },
+                { processId: 'p3', status: 'completed', promptPreview: 'Check docs', parentProcessId: 'p2', pendingAskUserCount: 2 },
+                { processId: 'p4', status: 'failed' },
+            ],
+        };
+        expect(sandboxChildThreads(link)).toEqual([
+            { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Started by Rename tab', state: 'working', activityAt: '2026-12-10T11:30:00Z' },
+            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Started by Write tests', state: 'needs-you', activityAt: '2026-12-10T11:00:00Z' },
+            { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: 'In the sandbox of Rename tab', state: 'failed', activityAt: '2026-12-10T11:00:00Z' },
+        ]);
+        const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
+        expect(items.map(i => i.id)).toEqual(['sandbox:rc1', 'sandbox:rc1:p2', 'sandbox:rc1:p3', 'sandbox:rc1:p4']);
+    });
+
     it('never lists sandbox threads for a global chat', () => {
         expect(panelThreads(withOrchestrator, { kind: 'global' }, 'orch', { sandbox: [{ id: 'x' } as never] }).map(i => i.id)).toEqual(['kid']);
     });
@@ -155,6 +186,7 @@ describe('sandboxThreadState', () => {
         expect(sandboxThreadState({ state: 'started', chatStatus: 'completed' })).toBe('done');
         expect(sandboxThreadState({ state: 'started', chatStatus: 'cancelled' })).toBe('cancelled');
         expect(sandboxThreadState({ state: 'started' })).toBe('working');
+        expect(sandboxThreadState({ state: 'started', chatStatus: 'running', pendingAskUserCount: 1 })).toBe('needs-you');
     });
 });
 
