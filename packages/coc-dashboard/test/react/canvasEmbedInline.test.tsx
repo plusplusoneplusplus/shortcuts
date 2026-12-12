@@ -39,6 +39,7 @@ import { KustoEmbedGroupProvider } from '../../src/react/shared/KustoEmbedGroup'
 import { chatMarkdownToHtml } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import { ConversationArea } from '../../src/react/features/chat/ConversationArea';
 import { CANVAS_HOST_VERSION } from '../../src/react/features/canvas/canvas-host-contract';
+import { readCachedCanvas, rememberCanvas } from '../../src/react/features/canvas/canvasRecordCache';
 
 mocks.client = {
     canvases: {
@@ -64,6 +65,21 @@ describe('inline canvas:// embed', () => {
         cleanup();
         vi.clearAllMocks();
         vi.unstubAllGlobals();
+    });
+
+    it('shows a copy this page already loaded at once, then the server copy, and remembers it', async () => {
+        const doc = { id: 'plan', workspaceId: 'ws-1', title: 'Plan', type: 'markdown', revision: 1, content: '# Cached plan' } as Canvas;
+        rememberCanvas('ws-1', doc);
+        let resolve!: (canvas: Canvas) => void;
+        mocks.get.mockReturnValue(new Promise<Canvas>(r => { resolve = r; }));
+
+        render(<CanvasEmbed workspaceId="ws-1" canvasId="plan" />);
+
+        expect(screen.getByText('# Cached plan')).toBeTruthy();
+        expect(screen.queryByTestId('canvas-embed-loading')).toBeNull();
+        await act(async () => { resolve({ ...doc, revision: 2, content: '# Fresh plan' }); });
+        expect(screen.getByText('# Fresh plan')).toBeTruthy();
+        expect(readCachedCanvas('ws-1', 'plan')?.revision).toBe(2);
     });
 
     it('shows a message for Copilot extensions without rendering their persisted JSON or opening a guest', async () => {
