@@ -2145,3 +2145,58 @@ describe('durable job link ownership at admission', () => {
             expect(enqueueChat).not.toHaveBeenCalled();
         });
 });
+
+describe('createSendToConversationTool — project orchestrator threads', () => {
+    const thread = { id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 'sb', workspaceId: 'sandbox-sb', title: 'Fix it', state: 'preparing', createdAt: '', updatedAt: '' };
+
+    it('starts an orchestrator\'s new chat as a sandbox thread in its project', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { tool, enqueueChat } = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        const result = await tool.handler({ content: 'Fix the bug', mode: 'autopilot' }, invocationStub);
+        expect(result).toMatchObject({ threadId: 'rc1', state: 'preparing' });
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({
+            projectId: 'group-p', parentProcessId: DEFAULT_PARENT_ID, content: 'Fix the bug', mode: 'autopilot',
+        }));
+        expect(enqueueChat).not.toHaveBeenCalled();
+    });
+
+    it('falls back to a project-folder chat when the project does not use sandboxes', async () => {
+        const start = vi.fn().mockResolvedValue(undefined);
+        const { tool, enqueueChat } = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        asSuccess(await tool.handler({ content: 'Fix the bug' }, invocationStub));
+        expect(start).toHaveBeenCalled();
+        expect(enqueueChat).toHaveBeenCalled();
+    });
+
+    it('never routes an ordinary chat or an explicit target through project threads', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const plain = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'], runtime: { projectThreads: { start, list: vi.fn() } } });
+        asSuccess(await plain.tool.handler({ content: 'x' }, invocationStub));
+        const explicit = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        asSuccess(await explicit.tool.handler({ content: 'x', workspaceId: 'group-p' }, invocationStub));
+        expect(start).not.toHaveBeenCalled();
+    });
+
+    it('reports a sandbox start failure without enqueueing elsewhere', async () => {
+        const start = vi.fn().mockRejectedValue(new Error('These repos have no remote URL'));
+        const { tool, enqueueChat } = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        expect(await tool.handler({ content: 'x' }, invocationStub)).toMatchObject({ error: expect.stringContaining('no remote URL') });
+        expect(enqueueChat).not.toHaveBeenCalled();
+    });
+});

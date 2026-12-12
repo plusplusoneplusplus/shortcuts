@@ -197,12 +197,20 @@ hidden. It is laid out like the Claude app and is UI only:
   `processes.summaries` for the group workspace and each member repo, so chats
   started before the Projects look (which live in member workspaces) still
   show; a member's chat opens against its own workspace (`taskWorkspaceId`).
-- Main area (`ProjectView`): the open chat (`ChatDetail`), or a landing page with
-  a project chip ("No project" or a project; changing it re-targets the draft),
-  recent project chats and `NewChatArea`. The right panel has Threads (an
+- Main area (`ProjectView`): the open chat (`ChatDetail`). A project (repo
+  group) with no chat open shows its one orchestrator (`OrchestratorPane`): the
+  group's `orchestratorProcessId`, or `NewChatArea orchestrator` to start it
+  (queued with `context.orchestrator`; the server runs it as a read-only Sentinel
+  and records it on the group). Global chats and single repos get a landing page
+  with a project chip ("No project" or a project; changing it re-targets the
+  draft), recent chats and `NewChatArea`. The right panel has Threads (an
   Artifacts strip from `artifacts.list`: the whole local project, or the open
   global chat's own; a card opens `CanvasPanel` in the panel. Then search and
-  state groups; a thread opens inside the panel with "Open in main") and
+  stage groups: Ready for review (done with a PR), Waiting on you (question or
+  failed), Working, Idle, Resolved (cancelled, collapsed). It lists the project's
+  chats and their threads without the orchestrator itself, plus the project's
+  sandbox threads with PR chips; a thread opens inside the panel with "Open full
+  width", a sandbox thread as `RemoteChatPane`) and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
   `processes.move`). For a global chat, Threads lists only the sessions it
   started (`parentProcessId`).

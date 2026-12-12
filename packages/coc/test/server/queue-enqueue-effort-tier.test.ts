@@ -3,6 +3,7 @@ import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     prepareTaskForEnqueue,
+    normalizeOrchestratorRequest,
     resolveEffortTierConfig,
 } from '../../src/server/routes/queue-enqueue';
 import type { QueueRouteContext } from '../../src/server/routes/queue-shared';
@@ -462,5 +463,28 @@ describe('prepareTaskForEnqueue', () => {
             isAutoProviderRoutingActive: () => false,
         }))).rejects.toThrow('Auto provider routing requires features.autoAgentProviderRouting: true');
         expect(resolveDefaultProvider).not.toHaveBeenCalled();
+    });
+});
+
+describe('normalizeOrchestratorRequest', () => {
+    it('runs a project orchestrator request as a Sentinel chat', () => {
+        const payload: any = { kind: 'chat', mode: 'autopilot', prompt: 'hi', workspaceId: 'group-proj', context: { orchestrator: true, files: ['a'] } };
+        normalizeOrchestratorRequest(payload);
+        expect(payload.mode).toBe('sentinel');
+        expect(payload.context).toEqual({ files: ['a'], orchestrator: true });
+    });
+
+    it('drops the request outside a project', () => {
+        const payload: any = { kind: 'chat', mode: 'autopilot', prompt: 'hi', workspaceId: 'ws-repo', context: { orchestrator: true } };
+        normalizeOrchestratorRequest(payload);
+        expect(payload.mode).toBe('autopilot');
+        expect(payload.context).toBeUndefined();
+    });
+
+    it('drops a non-true flag and keeps other context', () => {
+        const payload: any = { kind: 'chat', mode: 'ask', prompt: 'hi', workspaceId: 'group-proj', context: { orchestrator: 'yes', skills: ['s'] } };
+        normalizeOrchestratorRequest(payload);
+        expect(payload.mode).toBe('ask');
+        expect(payload.context).toEqual({ skills: ['s'] });
     });
 });

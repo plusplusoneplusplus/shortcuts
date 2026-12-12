@@ -24,7 +24,7 @@ function jsonResponse(data: unknown): Partial<Response> {
 function mockTaskTreeApi(tree: unknown, counts: Record<string, number> | Error = {}): void {
     mockFetch.mockImplementation((input: string | URL | Request) => {
         const url = String(input);
-        if (url.includes('comment-counts')) {
+        if (url.includes('/comments/counts')) {
             if (counts instanceof Error) return Promise.reject(counts);
             return Promise.resolve(jsonResponse({ counts }));
         }

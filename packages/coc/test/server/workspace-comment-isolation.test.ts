@@ -14,6 +14,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import * as api from '../helpers/comment-urls';
 
 // ============================================================================
 // HTTP Helpers
@@ -112,18 +113,18 @@ describe('Workspace Comment Isolation', () => {
     }
 
     function commentsUrl(wsId: string, fp = filePath) {
-        return `${server!.url}/api/comments/${wsId}/${fp}`;
+        return api.commentsUrl(server!.url, wsId, 'file', fp);
     }
 
     function commentUrl(wsId: string, commentId: string, fp = filePath) {
-        return `${server!.url}/api/comments/${wsId}/${fp}/${commentId}`;
+        return api.commentUrl(server!.url, wsId, 'file', fp, commentId);
     }
 
     // ========================================================================
     // GET isolation
     // ========================================================================
 
-    it('GET /api/comments/A/path → returns only A\'s comments', async () => {
+    it('GET file comments of A → returns only A\'s comments', async () => {
         await startServer();
 
         await postJSON(commentsUrl(wsIdA), makeCommentData({ comment: 'Comment in A' }));
@@ -136,7 +137,7 @@ describe('Workspace Comment Isolation', () => {
         expect(body.comments.every((c: any) => c.comment.includes('A'))).toBe(true);
     });
 
-    it('GET /api/comments/B/path → returns only B\'s comments (not A\'s)', async () => {
+    it('GET file comments of B → returns only B\'s comments (not A\'s)', async () => {
         await startServer();
 
         await postJSON(commentsUrl(wsIdA), makeCommentData({ comment: 'Only in A' }));
@@ -168,7 +169,7 @@ describe('Workspace Comment Isolation', () => {
     // POST isolation
     // ========================================================================
 
-    it('POST /api/comments/A → not returned by GET /api/comments/B', async () => {
+    it('POST to A is not returned by GET of B', async () => {
         await startServer();
 
         const postRes = await postJSON(commentsUrl(wsIdA), makeCommentData({ comment: 'Exclusive to A' }));
@@ -225,7 +226,7 @@ describe('Workspace Comment Isolation', () => {
     // Diff comments isolation
     // ========================================================================
 
-    it('Diff comments: /api/diff-comments/A/:path → isolated from /api/diff-comments/B/:path', async () => {
+    it('Diff comments in workspace A are not listed for workspace B', async () => {
         await startServer();
 
         const diffContext = {
@@ -243,10 +244,10 @@ describe('Workspace Comment Isolation', () => {
             status: 'open',
         };
 
-        await postJSON(`${server!.url}/api/diff-comments/${wsIdA}`, diffCommentData);
+        await postJSON(api.commentsUrl(server!.url, wsIdA, 'diff'), diffCommentData);
 
         // B's diff comments should be empty
-        const resB = await request(`${server!.url}/api/diff-comments/${wsIdB}`);
+        const resB = await request(api.commentsUrl(server!.url, wsIdB, 'diff'));
         expect(resB.status).toBe(200);
         const bodyB = JSON.parse(resB.body);
         // Either empty array or no comments from A

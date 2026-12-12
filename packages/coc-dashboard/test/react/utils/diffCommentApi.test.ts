@@ -1,12 +1,11 @@
 /**
- * Verifies computeStorageKey, buildDiffCommentUrl, patchDiffComment,
+ * Verifies computeStorageKey, listDiffCommentsForRange, patchDiffComment,
  * and deleteDiffCommentById.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
     computeStorageKey,
-    buildDiffCommentUrl,
     listDiffCommentsForRange,
     patchDiffComment,
     deleteDiffCommentById,
@@ -107,27 +106,6 @@ describe('computeStorageKey', () => {
 });
 
 // ============================================================================
-// buildDiffCommentUrl
-// ============================================================================
-
-describe('buildDiffCommentUrl', () => {
-    it('includes wsId, storageKey, and commentId in the URL', () => {
-        const url = buildDiffCommentUrl('ws-1', 'key123', 'comment-abc');
-        expect(url).toContain('/diff-comments/ws-1/key123/comment-abc');
-    });
-
-    it('URL-encodes wsId with special characters', () => {
-        const url = buildDiffCommentUrl('ws/1', 'key', 'cid');
-        expect(url).toContain(encodeURIComponent('ws/1'));
-    });
-
-    it('URL-encodes commentId with special characters', () => {
-        const url = buildDiffCommentUrl('ws', 'key', 'id with spaces');
-        expect(url).toContain(encodeURIComponent('id with spaces'));
-    });
-});
-
-// ============================================================================
 // listDiffCommentsForRange
 // ============================================================================
 
@@ -140,7 +118,7 @@ describe('listDiffCommentsForRange', () => {
 
         expect(fetchMock).toHaveBeenCalledOnce();
         const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toContain('/diff-comments/ws-1');
+        expect(url).toContain('/workspaces/ws-1/comments');
         expect(url).toContain('oldRef=abc%5E');
         expect(url).toContain('newRef=abc');
         expect(init?.method ?? 'GET').toBe('GET');
@@ -161,7 +139,7 @@ describe('listDiffCommentsForRange', () => {
 
         const [url] = fetchMock.mock.calls[0];
         expect(String(url)).toContain('http://127.0.0.1:4321');
-        expect(String(url)).toContain('/diff-comments/ws-remote');
+        expect(String(url)).toContain('/workspaces/ws-remote/comments');
     });
 
     it('a LOCAL workspace still uses a relative, same-origin URL', async () => {
@@ -172,7 +150,7 @@ describe('listDiffCommentsForRange', () => {
 
         const [url] = fetchMock.mock.calls[0];
         expect(String(url)).not.toContain('http://');
-        expect(String(url)).toContain('/diff-comments/ws-local');
+        expect(String(url)).toContain('/workspaces/ws-local/comments');
     });
 
     it('throws when the response is not ok', async () => {

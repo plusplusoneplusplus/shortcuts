@@ -7,7 +7,6 @@
  */
 
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
-import { getApiBase } from './config';
 import type { DiffComment, DiffCommentContext } from '../../comments/diff-comment-types';
 import type { UpdateDiffCommentRequest } from '../features/git/hooks/useDiffComments';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
@@ -35,15 +34,6 @@ export async function computeStorageKey(ctx: DiffCommentContext): Promise<string
 }
 
 // ============================================================================
-// URL builders
-// ============================================================================
-
-/** Per-comment URL for PATCH / DELETE / ask-ai. */
-export function buildDiffCommentUrl(wsId: string, storageKey: string, commentId: string): string {
-    return `${getApiBase()}/diff-comments/${encodeURIComponent(wsId)}/${storageKey}/${encodeURIComponent(commentId)}`;
-}
-
-// ============================================================================
 // Fetch helpers
 // ============================================================================
 
@@ -61,8 +51,7 @@ export async function listDiffCommentsForRange(
     newRef: string,
     client?: CocClient,
 ): Promise<DiffComment[]> {
-    const data = await (client ?? getCocClientForWorkspace(wsId)).git.listDiffComments(wsId, { oldRef, newRef });
-    return (data.comments ?? []) as DiffComment[];
+    return await (client ?? getCocClientForWorkspace(wsId)).comments.listAll(wsId, 'diff', { oldRef, newRef }) as DiffComment[];
 }
 
 export async function patchDiffComment(
@@ -74,8 +63,7 @@ export async function patchDiffComment(
 ): Promise<DiffComment> {
     // Route to the workspace's clone (AC-07): remote clones hit their own server,
     // local/unknown ids resolve to the default origin (unchanged).
-    const data = await (client ?? getCocClientForWorkspace(wsId)).git.updateDiffComment(wsId, storageKey, id, updates);
-    return data.comment as DiffComment;
+    return await (client ?? getCocClientForWorkspace(wsId)).comments.update(wsId, 'diff', storageKey, id, updates) as DiffComment;
 }
 
 export async function deleteDiffCommentById(
@@ -84,5 +72,5 @@ export async function deleteDiffCommentById(
     id: string,
     client?: CocClient,
 ): Promise<void> {
-    await (client ?? getCocClientForWorkspace(wsId)).git.deleteDiffComment(wsId, storageKey, id);
+    await (client ?? getCocClientForWorkspace(wsId)).comments.delete(wsId, 'diff', storageKey, id);
 }

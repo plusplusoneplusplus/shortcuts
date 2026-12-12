@@ -4,7 +4,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import React, { useEffect } from 'react';
 
 const h = vi.hoisted(() => ({
-    client: { git: { getWorkingTreeChanges: vi.fn(), getWorkingTreeFileContent: vi.fn(), listDiffComments: vi.fn(), revertWorkingTreeChange: vi.fn() } },
+    client: { git: { getWorkingTreeChanges: vi.fn(), getWorkingTreeFileContent: vi.fn(), revertWorkingTreeChange: vi.fn() }, comments: { listAll: vi.fn() } },
     endpoint: undefined as string | undefined,
     unresolved: false,
     searchEnabled: false,
@@ -19,7 +19,7 @@ vi.mock('../../src/react/hooks/feature-flags/useDiffContentSearchEnabled', () =>
     useDiffContentSearchEnabled: () => h.searchEnabled,
 }));
 vi.mock('../../src/react/features/git/diff/diffSource', () => ({
-    getGitReviewClient: (...args: unknown[]) => { h.reviewClientFor(...args); return { git: { createDiffComment: h.createComment } }; },
+    getGitReviewClient: (...args: unknown[]) => { h.reviewClientFor(...args); return { comments: { create: h.createComment } }; },
 }));
 vi.mock('../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen', () => ({
     openUnifiedPanelTab: h.openTab,
@@ -65,7 +65,7 @@ beforeEach(() => {
     vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText }, configurable: true } }));
     vi.clearAllMocks(); h.endpoint = undefined; h.unresolved = false; h.searchEnabled = false;
     h.client.git.getWorkingTreeChanges.mockResolvedValue({ changes: CHANGES });
-    h.client.git.listDiffComments.mockResolvedValue({ comments: [] });
+    h.client.comments.listAll.mockResolvedValue([]);
     h.save.mockResolvedValue(true);
     h.client.git.getWorkingTreeFileContent.mockReset().mockImplementation(async (_workspace, path, stage) => ({
         path, fileName: path.split('/').pop(), binary: false, tooLarge: false,
@@ -238,7 +238,7 @@ describe('WorkingTreeAllFilesDiff shared review', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: /Submit/ }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(h.reviewClientFor).toHaveBeenCalledWith('ws-1', 'remote:b:ws-1');
-        expect(h.createComment).toHaveBeenCalledWith('ws-1', {
+        expect(h.createComment).toHaveBeenCalledWith('ws-1', 'diff', undefined, {
             context: { repositoryId: 'ws-1', filePath: '/repo/a.ts', oldRef: 'INDEX', newRef: 'working-tree' },
             scope: 'file', selectedText: '', comment: 'Whole file note', category: 'general',
         });

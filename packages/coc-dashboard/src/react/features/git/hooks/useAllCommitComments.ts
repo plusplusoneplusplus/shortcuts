@@ -75,13 +75,13 @@ export function useAllCommitComments(wsId: string, hash: string, routingTarget?:
     const resolveWithAI = useCallback(async (userContext?: string, skills?: string[]) => {
         setResolving(true);
         try {
-            const response = await cloneClient.git.resolveDiffCommentsWithAI(wsId, {
+            const response = await cloneClient.comments.resolve(wsId, 'diff', undefined, {
                 oldRef: `${hash}^`,
                 newRef: hash,
                 ...(userContext ? { userContext } : {}),
                 ...(skills?.length ? { skills } : {}),
             });
-            if (response.taskId) await pollTaskResult(cloneClient, response.taskId as string);
+            if (response.taskId) await pollTaskResult(cloneClient, response.taskId);
             await fetchComments();
         } finally {
             setResolving(false);
@@ -97,7 +97,7 @@ export function useAllCommitComments(wsId: string, hash: string, routingTarget?:
         if (!comment) return;
         setAiLoadingIds(prev => new Set(prev).add(id));
         try {
-            const response = await cloneClient.git.resolveDiffCommentsWithAI(wsId, {
+            const response = await cloneClient.comments.resolve(wsId, 'diff', undefined, {
                 oldRef: comment.context.oldRef,
                 newRef: comment.context.newRef,
                 filePath: comment.context.filePath,
@@ -105,7 +105,7 @@ export function useAllCommitComments(wsId: string, hash: string, routingTarget?:
                 ...(userContext ? { userContext } : {}),
                 ...(skills?.length ? { skills } : {}),
             });
-            if (response.taskId) await pollTaskResult(cloneClient, response.taskId as string);
+            if (response.taskId) await pollTaskResult(cloneClient, response.taskId);
             await fetchComments();
         } catch (err: any) {
             setAiErrors(prev => new Map(prev).set(id, err.message));

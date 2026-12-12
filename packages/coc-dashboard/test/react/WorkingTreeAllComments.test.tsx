@@ -10,13 +10,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 
 const mockListDiffComments = vi.fn();
-const defaultClient = { git: { listDiffComments: (...args: any[]) => mockListDiffComments('default', ...args) } };
+const defaultClient = { comments: { listAll: async (ws: string, _kind: string, query: unknown) => ((await mockListDiffComments('default', ws, query))?.comments ?? []) } };
 // Real clients are cached per owner; a fresh object per call would re-run the read effect forever.
 const ownerClients = new Map<string, unknown>();
 const mockGetGitReviewClient = vi.fn((_ws: string, target: string | null | undefined) => {
     const key = String(target);
     if (!ownerClients.has(key)) {
-        ownerClients.set(key, { git: { listDiffComments: (...args: any[]) => mockListDiffComments(`owner:${key}`, ...args) } });
+        ownerClients.set(key, { comments: { listAll: async (ws: string, _kind: string, query: unknown) => ((await mockListDiffComments(`owner:${key}`, ws, query))?.comments ?? []) } });
     }
     return ownerClients.get(key);
 });

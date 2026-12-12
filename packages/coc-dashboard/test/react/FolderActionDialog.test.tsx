@@ -55,7 +55,7 @@ const mockTree = {
 
 function setupFetch(tree = mockTree) {
     return vi.fn().mockImplementation((url: string, opts?: any) => {
-        if (url.includes('comment-counts')) {
+        if (url.includes('/comments/counts')) {
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         }
         if (url.includes('tasks/content')) {
@@ -603,7 +603,7 @@ describe('TasksPanel folder dialog actions', () => {
                     text: () => Promise.resolve('Internal error'),
                 });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -655,7 +655,7 @@ describe('TasksPanel folder dialog actions', () => {
         // Tree should be refreshed (additional tasks fetch)
         await waitFor(() => {
             const taskFetches = fetchSpy.mock.calls.filter((call: any[]) =>
-                call[0].includes('/tasks') && !call[0].includes('comment-counts') && !call[0].includes('/archive')
+                call[0].includes('/tasks') && !call[0].includes('/comments/counts') && !call[0].includes('/archive')
             );
             expect(taskFetches.length).toBeGreaterThanOrEqual(2);
         });

@@ -20,9 +20,11 @@ import { mockViewport } from '../../helpers/viewport-mock';
 const mockFetchApi = vi.fn();
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
+        comments: {
+            totals: () => Promise.resolve({}),
+            counts: () => Promise.resolve({}),
+        },
         git: {
-            getDiffCommentTotals: () => Promise.resolve({ totals: {} }),
-            getDiffCommentCounts: () => Promise.resolve({ counts: {} }),
             listCommitFiles: (workspaceId: string, hash: string) =>
                 mockFetchApi(`/workspaces/${encodeURIComponent(workspaceId)}/git/commits/${hash}/files`),
         },

@@ -11,10 +11,9 @@ const state = vi.hoisted(() => {
             createChatBindingForOrigin: vi.fn(),
             startFreshChatForOrigin: vi.fn(),
         },
-        git: { listDiffComments: vi.fn(), createDiffComment: vi.fn(), askDiffCommentAI: vi.fn() },
-        tasks: {
-            listComments: vi.fn(), getCommentCounts: vi.fn(), createComment: vi.fn(),
-            updateComment: vi.fn(), deleteComment: vi.fn(), askCommentAI: vi.fn(),
+        comments: {
+            list: vi.fn(), listAll: vi.fn(), counts: vi.fn(), create: vi.fn(),
+            update: vi.fn(), delete: vi.fn(), askAI: vi.fn(),
         },
     });
     const local = makeClient();
@@ -105,9 +104,9 @@ beforeEach(() => {
         client.pullRequests.getChatBindingForOrigin.mockResolvedValue({ taskId: null });
         client.pullRequests.createChatBindingForOrigin.mockResolvedValue({});
         client.pullRequests.startFreshChatForOrigin.mockResolvedValue({});
-        client.git.listDiffComments.mockResolvedValue({ comments: [] });
-        client.tasks.listComments.mockResolvedValue([]);
-        client.tasks.getCommentCounts.mockResolvedValue({});
+        client.comments.listAll.mockResolvedValue([]);
+        client.comments.list.mockResolvedValue([]);
+        client.comments.counts.mockResolvedValue({});
     }
 });
 
@@ -256,30 +255,12 @@ describe('PR binding ownership', () => {
 });
 
 describe('comment domain contracts and cancellation', () => {
-    it('reports malformed polled AI results without changing comment status', async () => {
-        state.local.git.listDiffComments.mockResolvedValue({ comments: [comment] });
-        state.local.git.askDiffCommentAI.mockResolvedValueOnce({ taskId: 'ai-task' });
-        state.local.queue.getTask.mockResolvedValueOnce({ task: { status: 'completed', result: { unexpected: true } } });
-        const { result } = renderHook(() => useDiffComments('workspace', context));
-        await waitFor(() => expect(result.current.loading).toBe(false));
-        vi.useFakeTimers();
-        try {
-            let pending!: Promise<void>;
-            await act(async () => { pending = result.current.askAI('comment'); });
-            await act(async () => { await vi.advanceTimersByTimeAsync(1000); await pending; });
-            expect(result.current.aiErrors.get('comment')).toBe('Invalid diff comment AI response');
-            expect(result.current.comments).toEqual([comment]);
-        } finally {
-            vi.useRealTimers();
-        }
-    });
-
     it('ignores a superseded refresh failure without replacing the latest comments', async () => {
         const { result } = renderHook(() => useDiffComments('workspace', context));
         await waitFor(() => expect(result.current.loading).toBe(false));
-        const old = deferred<{ comments: typeof comment[] }>();
-        state.local.git.listDiffComments.mockReturnValueOnce(old.promise)
-            .mockResolvedValueOnce({ comments: [comment] });
+        const old = deferred<typeof comment[]>();
+        state.local.comments.listAll.mockReturnValueOnce(old.promise)
+            .mockResolvedValueOnce([comment]);
         let pending!: Promise<void>;
         act(() => { pending = result.current.refresh(); });
         await act(async () => { await result.current.refresh(); });
@@ -289,35 +270,12 @@ describe('comment domain contracts and cancellation', () => {
         expect(result.current.loading).toBe(false);
     });
 
-    it('stops diff AI polling before another request after the owner changes', async () => {
-        state.local.git.askDiffCommentAI.mockResolvedValueOnce({ taskId: 'ai-task' });
-        const { result, rerender } = renderHook(() => useDiffComments('workspace', context));
-        await waitFor(() => expect(result.current.loading).toBe(false));
-        vi.useFakeTimers();
-        try {
-            let pending!: Promise<void>;
-            await act(async () => { pending = result.current.askAI('comment'); });
-            state.active = state.remote;
-            rerender();
-            await act(async () => {
-                await vi.advanceTimersByTimeAsync(1000);
-                await pending;
-            });
-            expect(state.local.queue.getTask).not.toHaveBeenCalled();
-            expect(state.remote.queue.getTask).not.toHaveBeenCalled();
-            expect(result.current.aiLoadingIds.size).toBe(0);
-            expect(result.current.aiErrors.size).toBe(0);
-        } finally {
-            vi.useRealTimers();
-        }
-    });
-
     it('isolates diff reads and mutations across owner changes and closes stale subscriptions', async () => {
-        const read = deferred<{ comments: typeof comment[] }>();
-        const create = deferred<{ comment: typeof comment }>();
-        state.local.git.listDiffComments.mockReturnValueOnce(read.promise);
-        state.local.git.createDiffComment.mockReturnValueOnce(create.promise);
-        state.remote.git.listDiffComments.mockResolvedValue({ comments: [{ ...comment, id: 'remote' }] });
+        const read = deferred<typeof comment[]>();
+        const create = deferred<typeof comment>();
+        state.local.comments.listAll.mockReturnValueOnce(read.promise);
+        state.local.comments.create.mockReturnValueOnce(create.promise);
+        state.remote.comments.listAll.mockResolvedValue([{ ...comment, id: 'remote' }]);
         const { result, rerender, unmount } = renderHook(() => useDiffComments('workspace', context));
         const oldSocket = Socket.instances[0];
         let pending!: Promise<unknown>;
@@ -328,22 +286,22 @@ describe('comment domain contracts and cancellation', () => {
         expect(oldSocket.closed).toBe(true);
         expect(Socket.instances.at(-1)?.url).toContain('remote.example');
         await act(async () => {
-            read.resolve({ comments: [comment] });
-            create.resolve({ comment });
+            read.resolve([comment]);
+            create.resolve(comment);
             await pending;
         });
         expect(result.current.comments.map(item => item.id)).toEqual(['remote']);
-        const calls = state.remote.git.listDiffComments.mock.calls.length;
+        const calls = state.remote.comments.listAll.mock.calls.length;
         act(() => oldSocket.emit('message', { type: 'diff-comment-updated', context }));
-        expect(state.remote.git.listDiffComments).toHaveBeenCalledTimes(calls);
+        expect(state.remote.comments.listAll).toHaveBeenCalledTimes(calls);
         unmount();
         expect(Socket.instances.every(socket => socket.closed)).toBe(true);
     });
 
     it('keeps diff context filtering and event matching separate from task file events', async () => {
-        state.local.git.listDiffComments.mockResolvedValue({
-            comments: [comment, { ...comment, id: 'other', context: { ...context, filePath: 'other.ts' } }],
-        });
+        state.local.comments.listAll.mockResolvedValue(
+            [comment, { ...comment, id: 'other', context: { ...context, filePath: 'other.ts' } }],
+        );
         const { result } = renderHook(() => useDiffComments('workspace', context));
         await waitFor(() => expect(result.current.loading).toBe(false));
         expect(result.current.comments).toEqual([comment]);
@@ -355,39 +313,39 @@ describe('comment domain contracts and cancellation', () => {
             socket.emit('message', { type: 'comment-resolved', filePath: context.filePath });
             socket.emit('message', { type: 'diff-comment-updated', context: { ...context, newRef: 'other' } });
         });
-        expect(state.local.git.listDiffComments).toHaveBeenCalledTimes(1);
+        expect(state.local.comments.listAll).toHaveBeenCalledTimes(1);
         await act(async () => socket.emit('message', { type: 'diff-comment-updated', context }));
-        expect(state.local.git.listDiffComments).toHaveBeenCalledTimes(2);
+        expect(state.local.comments.listAll).toHaveBeenCalledTimes(2);
     });
 
     it('task comments retain page-origin routing, task status updates, counts, and file event contracts', async () => {
         state.active = state.remote;
-        state.local.tasks.getCommentCounts.mockResolvedValue({ 'task.md': 2 });
-        state.local.tasks.updateComment.mockResolvedValue({ ...taskComment, status: 'resolved' });
+        state.local.comments.counts.mockResolvedValue({ 'task.md': 2 });
+        state.local.comments.update.mockResolvedValue({ ...taskComment, status: 'resolved' });
         const { result } = renderHook(() => useTaskComments('workspace', 'task.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
         expect(result.current.commentCounts).toEqual({ 'task.md': 2 });
-        expect(state.local.tasks.listComments).toHaveBeenCalledWith('workspace', 'task.md');
-        expect(state.remote.tasks.listComments).not.toHaveBeenCalled();
+        expect(state.local.comments.list).toHaveBeenCalledWith('workspace', 'file', 'task.md');
+        expect(state.remote.comments.list).not.toHaveBeenCalled();
         await act(async () => { await result.current.resolveComment('comment'); });
-        expect(state.local.tasks.updateComment).toHaveBeenCalledWith('workspace', 'task.md', 'comment', { status: 'resolved' });
+        expect(state.local.comments.update).toHaveBeenCalledWith('workspace', 'file', 'task.md', 'comment', { status: 'resolved' });
         const socket = Socket.instances[0];
         act(() => socket.emit('open'));
         expect(JSON.parse(socket.sent[0])).toEqual({ type: 'subscribe-file', filePath: 'task.md' });
         act(() => socket.emit('message', { type: 'diff-comment-updated', context }));
-        expect(state.local.tasks.listComments).toHaveBeenCalledTimes(1);
+        expect(state.local.comments.list).toHaveBeenCalledTimes(1);
         await act(async () => socket.emit('message', { type: 'comment-resolved', filePath: 'task.md' }));
-        expect(state.local.tasks.listComments).toHaveBeenCalledTimes(2);
-        expect(state.local.tasks.getCommentCounts).toHaveBeenCalledTimes(2);
+        expect(state.local.comments.list).toHaveBeenCalledTimes(2);
+        expect(state.local.comments.counts).toHaveBeenCalledTimes(2);
     });
 
     it('task owner changes suppress late read, AI errors, and count results', async () => {
         const read = deferred<typeof taskComment[]>();
         const counts = deferred<Record<string, number>>();
         const ai = deferred<{ aiResponse: string }>();
-        state.local.tasks.listComments.mockReturnValueOnce(read.promise);
-        state.local.tasks.getCommentCounts.mockReturnValueOnce(counts.promise);
-        state.local.tasks.askCommentAI.mockReturnValueOnce(ai.promise);
+        state.local.comments.list.mockReturnValueOnce(read.promise);
+        state.local.comments.counts.mockReturnValueOnce(counts.promise);
+        state.local.comments.askAI.mockReturnValueOnce(ai.promise);
         const { result, rerender } = renderHook(({ wsId }) => useTaskComments(wsId, 'task.md'),
             { initialProps: { wsId: 'first' } });
         let pending!: Promise<void>;
@@ -407,9 +365,9 @@ describe('comment domain contracts and cancellation', () => {
     });
 
     it('does not apply an old task status response to a new file with the same comment id', async () => {
-        state.local.tasks.listComments.mockResolvedValue([taskComment]);
+        state.local.comments.list.mockResolvedValue([taskComment]);
         const update = deferred<typeof taskComment>();
-        state.local.tasks.updateComment.mockReturnValueOnce(update.promise);
+        state.local.comments.update.mockReturnValueOnce(update.promise);
         const { result, rerender } = renderHook(({ path }) => useTaskComments('workspace', path),
             { initialProps: { path: 'first.md' } });
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -423,7 +381,7 @@ describe('comment domain contracts and cancellation', () => {
     });
 
     it('finishes duplicate status calls immediately and clears tracking on errors', async () => {
-        state.local.git.listDiffComments.mockResolvedValue({ comments: [comment] });
+        state.local.comments.listAll.mockResolvedValue([comment]);
         const update = deferred<typeof comment>();
         state.patch.mockReturnValueOnce(update.promise);
         const { result } = renderHook(() => useDiffComments('workspace', context));
@@ -450,7 +408,7 @@ describe('comment domain contracts and cancellation', () => {
     });
 
     it('finishes duplicate deletes immediately while retaining the first request tracking', async () => {
-        state.local.git.listDiffComments.mockResolvedValue({ comments: [comment] });
+        state.local.comments.listAll.mockResolvedValue([comment]);
         const deletion = deferred<void>();
         state.remove.mockReturnValueOnce(deletion.promise);
         const { result } = renderHook(() => useDiffComments('workspace', context));

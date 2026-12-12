@@ -1,0 +1,54 @@
+/**
+ * Project orchestrator profile (Projects look).
+ *
+ * A project's orchestrator is its one Sentinel chat (`metadata.orchestrator`).
+ * It reads, plans and starts threads; it never changes anything itself. That is
+ * enforced here by taking tools away, not only by the read-only prompt:
+ *
+ * - provider built-ins that write files, run commands or spawn in-turn agents
+ *   go into the turn's `excludedTools` (Copilot excludes them, Claude passes
+ *   them as `disallowedTools`);
+ * - CoC tools that act on the outside world are dropped from the tool bundle.
+ *
+ * What stays: reading and searching code, web search, artifacts,
+ * `send_to_conversation` (threads), `sentinel_todos` / `sentinel_jobs`,
+ * `search_conversations` / `get_conversation`, `project_threads`, `ask_user`
+ * and `scheduleWakeup`.
+ */
+
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+
+/** Provider built-in tools an orchestrator turn must not offer. */
+export const ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS: readonly string[] = [
+    // Copilot / generic
+    'bash', 'powershell', 'shell', 'create', 'edit', 'write', 'apply_patch', 'task',
+    'run_in_terminal', 'terminal', 'execute', 'run_subagent',
+    // Claude Code
+    'Bash', 'BashOutput', 'KillShell', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Task', 'Agent',
+];
+
+/** CoC tools an orchestrator turn must not offer. */
+export const ORCHESTRATOR_EXCLUDED_LLM_TOOLS: readonly string[] = [
+    'browser', 'create_pull_request', 'cron', 'pad_set',
+    'manage_canvas', 'invoke_canvas_action', 'extension_canvas',
+    'execute_kusto_command', 'mcp_call', 'run_tool_script',
+];
+
+export const ORCHESTRATOR_GUIDANCE = [
+    'You are this project\'s orchestrator. You cannot edit files, run commands or open pull requests: those tools are removed from this chat.',
+    'Every change, command or investigation that needs them is a thread: start it with `send_to_conversation` (create mode, omit `workspaceId`), ' +
+        'use autopilot for changes and ask for analysis, then say in one line what you started.',
+    'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one. ' +
+        'Follow up in an existing thread (its processId) rather than starting a duplicate.',
+].join('\n');
+
+/** Whether `processId` is a project orchestrator. Never throws. */
+export async function isOrchestratorProcess(store: ProcessStore, processId: string | undefined, workspaceId?: string): Promise<boolean> {
+    if (!processId) return false;
+    try {
+        const process = await store.getProcess(processId, workspaceId);
+        return (process?.metadata as { orchestrator?: unknown } | undefined)?.orchestrator === true;
+    } catch {
+        return false;
+    }
+}

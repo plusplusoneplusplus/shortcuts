@@ -76,7 +76,7 @@ Execution routes (`/execute`, `/api/ralph-launch`, `/api/processes/:id/ralph-sta
 | GET | `/api/workspaces/:id/endev/status` | Cached EnDev xDPU eligibility; `?refresh=true` revalidates |
 | POST | `/api/workspaces/:id/endev/revalidate` | Force EnDev xDPU revalidation |
 | POST | `/api/repo-groups` | Create virtual group; members must be registered non-virtual repos, description/read-only keys must be members |
-| GET | `/api/repo-groups/:id` | Resolved membership and description/read-only metadata; missing members marked stale |
+| GET | `/api/repo-groups/:id` | Resolved membership and description/read-only metadata; missing members marked stale; `orchestratorProcessId` once the project has an orchestrator (the first `POST /api/queue` chat with `context.orchestrator: true` in the group, run as `sentinel`; kept unless that chat is gone; the flag is dropped outside repo groups) |
 | GET | `/api/repo-groups/:id/search` | Search live member indexes by `q`; ranked cross-repo results and completeness status, `limit` 1–200 |
 | GET | `/api/repo-groups/:id/chats` | Read-only owning-server group/member feed with `ownerWorkspaceId` rows; non-search returns first-page active rows/pins and activity-ordered history; body FTS `q` paginates one global activity-ordered sequence across all statuses with owner/canonical ties and plain `snippets`; `limit` 1–200, `owners`, `statuses`, `archived`, `type`; cursor binds membership, filters and activity snapshot (409 `STALE_CURSOR` on changes); exact counts/unread, partial for unavailable sources |
 | POST | `/api/repo-groups/:id/git/pull-all` | Unattended `pull --rebase` (current branch) of every live member, 3 at a time, via the shared `safe-pull` rules (skip in-flight/dirty/mid-operation, abort conflicted rebase; same job record/broadcast as manual Pull); waits, then returns `results[]` in member order with `outcome` (auto-pull outcomes + `skipped-stale`), `message`, `updated` |
@@ -472,7 +472,21 @@ Repo automation files (`.github/schedules/*.yaml`) hold their timer and events i
 |--------|------|-------------|
 | GET/POST | `/api/workspaces/:id/tasks` | List tasks / create task file |
 | GET/PUT/DELETE | `/api/workspaces/:id/tasks/:path` | Read / update / delete task |
-| GET/POST | `/api/workspaces/:id/tasks/:path/comments` | List / add task comments |
+
+## Comments
+
+Task file comments and diff comments share one route family; a target is `(kind, key)` in the query. `kind=file` keys by task file path, `kind=diff` by the diff storage key (SHA-256 of the diff context; create takes the `context` in the body instead of a key). `server/comments/comment-routes.ts` holds the routes, and each kind plugs in a `CommentKindHandler` (`createTaskCommentKind`, `createDiffCommentKind`). Diff changes broadcast `diff-comment-updated`. The typed client is `client.comments`.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/workspaces/:id/comments?kind=&key=` | Comments on one target; `kind=diff` without `key` lists the workspace (`?oldRef=&newRef=` filters) |
+| POST | `/api/workspaces/:id/comments?kind=&key=` | Create → `201 { comment }`; diff: no key, `scope: 'file'` for a whole-file comment |
+| GET/PATCH/DELETE | `/api/workspaces/:id/comments/:cid?kind=&key=` | One comment / update / delete (`204`) |
+| POST | `/api/workspaces/:id/comments/:cid/replies?kind=&key=` | Add reply → `201 { reply }` |
+| POST | `/api/workspaces/:id/comments/:cid/ask-ai?kind=&key=` | One-shot AI answer (`commandId`, `customQuestion`); stored as `aiResponse` plus an AI reply |
+| POST | `/api/workspaces/:id/comments/resolve?kind=&key=` | Start a Resolve with AI chat → `202 { taskId, totalCount? }`. File: needs `key` and `documentContent`, optional `commentId`. Diff: `oldRef`/`newRef` plus optional `filePath` or `commentId` |
+| GET | `/api/workspaces/:id/comments/counts?kind=` | `{ counts }`: file per task path; diff per file in a range (`oldRef`, `newRef`, `status`) |
+| GET | `/api/workspaces/:id/comments/totals?kind=diff&commits=` | `{ totals }` per commit (`status` filter) |
 
 ## Notes
 
