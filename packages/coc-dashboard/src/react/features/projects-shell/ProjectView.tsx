@@ -27,7 +27,7 @@ import { UnifiedRightPanel, type UnifiedPanelHostTab } from '../repo-detail/unif
 import { UnifiedPanelHostProvider } from '../repo-detail/unified-right-panel/unifiedPanelHost';
 import { useWorkspaceDock } from '../repo-detail/useWorkspaceDock';
 import { subscribeWorkspaceDockReveal } from '../repo-detail/WorkspaceDockToggle';
-import { repoGroupDockTargets } from '../../repos/RepoGroupView';
+import { repoGroupDockTargets } from '../../repos/repoGroupDockTargets';
 import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
 import { AttachDialog } from './ProjectDialogs';
 import { ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
