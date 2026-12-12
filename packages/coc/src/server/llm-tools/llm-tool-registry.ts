@@ -108,6 +108,13 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         enabledByDefault: true,
     },
     {
+        name: 'list_remote_servers',
+        label: 'List Remote Servers',
+        description: 'Lists this computer and the registered remote CoC servers with their connection and sandbox capacity.',
+        enabledByDefault: true,
+        readOnly: true,
+    },
+    {
         name: 'ask_user',
         label: 'Ask User',
         description: 'Poses interactive questions to the user during execution.',

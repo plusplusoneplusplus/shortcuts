@@ -115,6 +115,8 @@ describe('repo sandbox host', () => {
     it('reports manager status, with the cache once a repo is cloned', async () => {
         enabled = false;
         expect((await request(baseUrl, '/api/sandboxes/status')).json()).toMatchObject({ version: 1, state: 'hosting-off', enabled: false, cachedRepos: [] });
+        // Hosting off doesn't block this server's own projects.
+        expect(await service.status({ forThisServer: true })).toMatchObject({ state: 'ok', enabled: true });
         enabled = true;
         await createReady({ repos: [{ url: URL_APP }] });
         const status = (await request(baseUrl, '/api/sandboxes/status')).json();

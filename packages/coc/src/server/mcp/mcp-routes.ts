@@ -14,6 +14,7 @@ import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { isLoopbackOrigin } from '../shared/cors';
 import { getServerLogger } from '../logging/server-logger';
 import type { RemoteServerSource } from '../servers/workspace-directory';
+import type { ServerListRow } from '../servers/server-list';
 import { createChatToolsServer, type ChatToolsClient, type ChatToolsRemote } from './chat-tools';
 
 export const MCP_PATH = '/mcp';
@@ -25,6 +26,8 @@ export interface McpRouteOptions {
     getClient: () => ChatToolsClient;
     /** Registered remote CoC servers whose workspaces the tools also expose. */
     getRemotes?: () => ChatToolsRemote[];
+    /** This machine and the registered remotes with sandbox capacity (`list_remote_servers`). */
+    listServers?: () => Promise<ServerListRow[]>;
 }
 
 /**
@@ -96,7 +99,7 @@ async function handleMcpRequest(req: http.IncomingMessage, res: http.ServerRespo
         return;
     }
 
-    const server = createChatToolsServer(options.getClient(), { getRemotes: options.getRemotes });
+    const server = createChatToolsServer(options.getClient(), { getRemotes: options.getRemotes, listServers: options.listServers });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
         void transport.close();

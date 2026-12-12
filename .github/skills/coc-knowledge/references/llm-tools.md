@@ -52,6 +52,7 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `search-conversations-tool.ts` | `search_conversations` | FTS5 transcript search, recent metadata browsing, and workspace-scoped displayed-title lookup — see below. |
 | `send-to-conversation-tool.ts` | `send_to_conversation` | Create/post dispatch and explicit local cancellation — see below. |
 | `list-workspaces-tool.ts` | `list_workspaces` | Read-only local + remote repo/group discovery for `send_to_conversation` targets — see below. |
+| `list-remote-servers-tool.ts` | `list_remote_servers` | Read-only list of this machine and the registered remotes with sandbox capacity — see below. |
 | `canvas-tools.ts` | `write_artifact`, `save_artifact_file`, `read_artifact`, `read_canvas` | Artifacts and canvas reads — see below. |
 | `canvas-extension-tools.ts` | `extension_canvas`, `list_canvas_capabilities`, `manage_canvas`, `invoke_canvas_action` | Live-gated installed-extension factories; persistence and runtime contracts are in [Canvas](spa/canvas.md#copilot-canvas-extension-discovery-and-runtime). Executor capabilities bind the exact conversation and add a discovery-only system catalog. |
 | `kusto-tools.ts` | `kusto_query`, `execute_kusto_query`, `execute_kusto_command` | Kusto/KQL against Azure Data Explorer — see below. |
@@ -521,6 +522,19 @@ and as the review's pending/task ID. Admission resolves the parent's follow-up m
 the pending message or task. Drain reconciles accepted tasks and persisted turns; executor
 correlation repair shares admission. `emitDeliveryEvents` shares intent emission with HTTP
 delivery. Reused receipts produce no new realtime events.
+
+### list_remote_servers
+
+Built in the `send_to_conversation` addon when the runtime has `listServers` (wired by the
+route layer next to `SandboxService`); own registry toggle, enabled by default, read-only.
+`createServerList` (`src/server/servers/server-list.ts`) returns this machine first
+(`id: "local"`, status from `SandboxService.status({ forThisServer: true })`, so hosting off
+doesn't block its own projects) and then each registered remote: `id`, `name`, `kind`,
+`connection` (`online` | `connecting` | `not-connected` | `offline`) and, for online remotes,
+a summary of their `GET /api/sandboxes/status` (4s each): `state`, `slots`, `perRepo`,
+`disk` in GB, `cachedRepos`, `signIns`. Idle tunnels are never connected. The disk location
+and endpoints are dropped. A failed read sets `error` (a 404 means an older CoC). The same
+rows back the `/mcp` `list_remote_servers` tool ([mcp-settings.md](mcp-settings.md)).
 
 ### list_workspaces
 

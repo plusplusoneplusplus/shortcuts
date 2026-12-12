@@ -1,0 +1,126 @@
+/**
+ * `list_remote_servers`: every machine a thread can run on (this one first, as
+ * `local`, then each registered remote CoC server) with its connection state
+ * and sandbox capacity, so an agent can pick a `server` for a sandbox thread.
+ *
+ * Capacity comes from each server's own `GET /api/sandboxes/status`. Listing
+ * never connects an idle tunnel, and rows never carry paths, URLs or
+ * credentials (the disk location is dropped).
+ */
+
+import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-client';
+import type { RemoteServerSource } from './workspace-directory';
+
+export const LOCAL_SERVER_ROW_ID = 'local';
+
+export type ServerConnection = 'online' | 'connecting' | 'not-connected' | 'offline';
+
+export interface ServerSandboxSummary {
+    /** `ok`, or why a new sandbox would be refused now. */
+    state: SandboxManagerStatus['state'];
+    slots: SandboxManagerStatus['capacity'];
+    perRepo: SandboxManagerStatus['perRepo'];
+    disk: { freeGb?: number; minFreeGb: number; cacheGb: number };
+    /** Repos already cloned there (`host/owner/repo`); a warm cache starts faster. */
+    cachedRepos: SandboxManagerStatus['cachedRepos'];
+    /** Git sign-in per host; a server that can't sign in to a repo's host can't clone it. */
+    signIns: SandboxManagerStatus['auth'];
+}
+
+export interface ServerListRow {
+    /** `local`, or the remote's registry id (the `server` argument for a sandbox thread). */
+    id: string;
+    name: string;
+    kind: 'local' | 'url' | 'devtunnel' | 'ssh';
+    connection: ServerConnection;
+    sandboxes?: ServerSandboxSummary;
+    /** Why `sandboxes` is missing. */
+    error?: string;
+}
+
+export interface ServerListOptions {
+    remoteServers?: RemoteServerSource;
+    /** This server's manager status, answered for its own projects. */
+    localStatus?: () => Promise<SandboxManagerStatus>;
+    localName?: () => string;
+    fetchImpl?: typeof fetch;
+    /** Per-remote timeout. Default 4s. */
+    timeoutMs?: number;
+}
+
+const GB = 1024 ** 3;
+
+function toGb(bytes: number): number {
+    return Math.round((bytes / GB) * 10) / 10;
+}
+
+export function summarizeSandboxStatus(status: SandboxManagerStatus): ServerSandboxSummary {
+    return {
+        state: status.state,
+        slots: status.capacity,
+        perRepo: status.perRepo,
+        disk: {
+            ...(status.disk.freeBytes === undefined ? {} : { freeGb: toGb(status.disk.freeBytes) }),
+            minFreeGb: toGb(status.disk.minFreeBytes),
+            cacheGb: toGb(status.disk.cacheBytes),
+        },
+        cachedRepos: status.cachedRepos,
+        signIns: status.auth,
+    };
+}
+
+function toConnection(status: string | undefined): ServerConnection {
+    if (status === 'online' || status === 'connecting') {return status;}
+    if (status === 'idle' || status === undefined) {return 'not-connected';}
+    return 'offline';
+}
+
+function errorText(err: unknown): string {
+    return err instanceof Error ? err.message : String(err);
+}
+
+export function createServerList(options: ServerListOptions): () => Promise<ServerListRow[]> {
+    const fetchImpl = options.fetchImpl ?? fetch;
+    const timeoutMs = options.timeoutMs ?? 4_000;
+
+    async function localRow(): Promise<ServerListRow> {
+        const row: ServerListRow = { id: LOCAL_SERVER_ROW_ID, name: options.localName?.() || 'This computer', kind: 'local', connection: 'online' };
+        if (!options.localStatus) {return { ...row, error: 'Sandboxes are unavailable on this server.' };}
+        try {
+            return { ...row, sandboxes: summarizeSandboxStatus(await options.localStatus()) };
+        } catch (err) {
+            return { ...row, error: `Sandbox status unavailable: ${errorText(err)}` };
+        }
+    }
+
+    async function remoteStatus(baseUrl: string): Promise<SandboxManagerStatus> {
+        const response = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/api/sandboxes/status`, { signal: AbortSignal.timeout(timeoutMs) });
+        if (response.status === 404) {throw new Error('this server runs an older CoC without sandbox status');}
+        if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
+        return await response.json() as SandboxManagerStatus;
+    }
+
+    return async () => {
+        const remotes = options.remoteServers?.list() ?? [];
+        return Promise.all([
+            localRow(),
+            ...remotes.map(async (server): Promise<ServerListRow> => {
+                const row: ServerListRow = { id: server.id, name: server.label || server.id, kind: server.kind, connection: toConnection(server.status) };
+                if (row.connection !== 'online' || !server.effectiveUrl) {return row;}
+                try {
+                    return { ...row, sandboxes: summarizeSandboxStatus(await remoteStatus(server.effectiveUrl)) };
+                } catch (err) {
+                    return { ...row, error: `Sandbox status unavailable: ${errorText(err)}` };
+                }
+            }),
+        ]);
+    };
+}
+
+/** Tool description shared by the chat tool and the `/mcp` tool. */
+export const LIST_REMOTE_SERVERS_DESCRIPTION =
+    'List the machines a thread can run on: this one (`id: "local"`) and each registered remote CoC server. '
+    + 'Each row has `id`, `name`, `kind`, `connection` (`online` | `connecting` | `not-connected` | `offline`) and, when the server answered, '
+    + '`sandboxes`: `state` (`ok`, or why a new sandbox would be refused: `full`, `low-disk`, `hosting-off`), `slots` (max, active, preparing, parked), '
+    + '`perRepo` limits and usage, `disk` in GB, `cachedRepos` (repos already cloned there start faster) and `signIns` per Git host '
+    + '(a server that is not signed in to a repo\'s host cannot clone it). `error` says why `sandboxes` is missing. Read-only.';

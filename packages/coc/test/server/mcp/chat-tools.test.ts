@@ -65,6 +65,15 @@ describe('CoC MCP chat tools', () => {
         expect(byName.start_chat.inputSchema.required).toEqual(expect.arrayContaining(['prompt', 'workspaceId']));
     });
 
+    it('offers list_remote_servers only when the server list is wired', async () => {
+        const rows = [{ id: 'local', name: 'laptop', kind: 'local', connection: 'online' }];
+        const c = await connect(makeClient(), { listServers: async () => rows as any });
+        const tool = (await c.listTools()).tools.find(t => t.name === 'list_remote_servers');
+        expect(tool?.annotations?.readOnlyHint).toBe(true);
+        const result = await c.callTool({ name: 'list_remote_servers', arguments: {} }) as { content: Array<{ text: string }> };
+        expect(JSON.parse(result.content[0].text)).toEqual({ servers: rows });
+    });
+
     it('list_workspaces returns id, name and root path only', async () => {
         const { json } = await call(makeClient(), 'list_workspaces');
         expect(json).toEqual({
