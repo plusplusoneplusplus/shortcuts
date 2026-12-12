@@ -110,6 +110,11 @@ describe('pooled native process reads', () => {
                 .toBe(JSON.stringify(control));
             expect((await db.getProcessSummaries({ workspaceId: 'ws-b' })).rows[0].bot_control_json).toBeNull();
             expect((await db.getProcessSummaries({ workspaceId: 'ws-b' })).rows[0].folder_id).toBeNull();
+            expect((await db.getProcessSummaries({ workspaceId: 'ws-a' })).rows[0].thread_resolution_json).toBeNull();
+            db.prepare("UPDATE processes SET metadata = json_set(metadata, '$.threadResolution', json(?)) WHERE id = 'one'")
+                .run('{"resolved":true,"at":"2026-02-03T00:00:00.000Z"}');
+            expect(JSON.parse((await db.getProcessSummaries({ workspaceId: 'ws-a' })).rows[0].thread_resolution_json as string))
+                .toEqual({ resolved: true, at: '2026-02-03T00:00:00.000Z' });
             const raw = new (loadNativeSqlite().NativeDatabaseHandle)(path.join(dir, 'processes.db'));
             try {
                 const filter = { workspaceId: 'ws-a' };

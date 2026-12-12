@@ -180,6 +180,68 @@ export interface ProcessSummaryLike {
     activityAt?: string;
     archived?: boolean;
     pendingAskUserCount?: number;
+    /** The chat's last Resolve / Reopen (Projects look). */
+    resolution?: ThreadResolution;
+}
+
+/** A Resolve or Reopen mark: `at` is when it was set; later activity reopens a resolved chat. */
+export interface ThreadResolution {
+    resolved: boolean;
+    at: string;
+}
+
+/** Where a chat stands, as the Projects look lists it. */
+export type ThreadStage = 'review' | 'waiting' | 'working' | 'idle' | 'resolved';
+
+export const THREAD_STAGE_LABELS: Record<ThreadStage, string> = {
+    review: 'Ready for review',
+    waiting: 'Waiting on you',
+    working: 'Working',
+    idle: 'Idle',
+    resolved: 'Resolved',
+};
+
+export interface StageInput {
+    state: ThreadState;
+    activityAt?: string;
+    resolution?: ThreadResolution;
+    pullRequests?: readonly unknown[];
+}
+
+/**
+ * Whether a chat counts as resolved: cancelled, or finished (done or failed)
+ * with no activity since its cutoff. The cutoff is its own Resolve mark, none
+ * after a Reopen, else `adoptedAt` (a project's switch to the Projects look).
+ * A view rule only: continuing a resolved chat reopens it by itself.
+ */
+export function isThreadResolved(item: StageInput, adoptedAt?: string): boolean {
+    if (item.state === 'cancelled') return true;
+    if (item.state !== 'done' && item.state !== 'failed') return false;
+    const mark = item.resolution;
+    const cutoff = mark ? (mark.resolved ? mark.at : undefined) : adoptedAt;
+    if (!cutoff) return false;
+    const activity = Date.parse(item.activityAt ?? '');
+    return !Number.isFinite(activity) || activity <= Date.parse(cutoff);
+}
+
+/** A chat's stage: live from its run state, question and PRs, except Resolved. */
+export function threadStage(item: StageInput, adoptedAt?: string): ThreadStage {
+    if (isThreadResolved(item, adoptedAt)) return 'resolved';
+    switch (item.state) {
+        case 'working': case 'queued': return 'working';
+        case 'needs-you': case 'failed': return 'waiting';
+        default: return item.pullRequests?.length ? 'review' : 'idle';
+    }
+}
+
+/** True when someone marked the chat resolved and it has had no activity since: it leaves Recents. */
+export function isMarkedResolved(summary: ProcessSummaryLike): boolean {
+    return summary.resolution?.resolved === true && isThreadResolved(summaryStageInput(summary));
+}
+
+/** A summary's stage input. */
+export function summaryStageInput(summary: ProcessSummaryLike): StageInput {
+    return { state: threadState(summary), activityAt: summary.activityAt ?? summary.startTime, ...(summary.resolution ? { resolution: summary.resolution } : {}) };
 }
 
 export function threadState(summary: ProcessSummaryLike): ThreadState {

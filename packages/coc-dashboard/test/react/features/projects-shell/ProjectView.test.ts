@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { groupThreads, panelThreads, prLabel, sandboxThreadState, scopeHasThreads, timeAgo } from '../../../../src/react/features/projects-shell/ProjectView';
-import { buildChats, buildProjectSections } from '../../../../src/react/features/projects-shell/projectsModel';
+import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxThreadState, scopeHasThreads, timeAgo } from '../../../../src/react/features/projects-shell/ProjectView';
+import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, threadStage } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const chats = buildChats([
     { id: 'c1', title: 'Add retry', promptPreview: 'Add retry to checkout', status: 'completed', startTime: '2026-12-10T10:00:00Z' },
@@ -36,6 +36,82 @@ describe('panelThreads', () => {
         expect(panelThreads(chats, { kind: 'global' }, 't1').map(i => i.id)).toEqual(['t1']);
         expect(panelThreads(chats, { kind: 'global' }, 'c2')).toEqual([]);
         expect(panelThreads(chats, { kind: 'global' }, null)).toEqual([]);
+    });
+});
+
+describe('panelThreads for a single repo', () => {
+    const repo = buildProjectSections([{ id: 'ws-r', name: 'R', rootPath: '/r' }])[0].projects[0];
+
+    it('lists only the open chat\'s threads, like a global chat', () => {
+        expect(repo.kind).toBe('repo');
+        expect(panelThreads(chats, { kind: 'project', project: repo }, 'c1').map(i => i.id)).toEqual(['t1']);
+        expect(panelThreads(chats, { kind: 'project', project: repo }, null)).toEqual([]);
+    });
+});
+
+describe('isThreadResolved', () => {
+    const item = (state: any, activityAt?: string, resolution?: { resolved: boolean; at: string }) => ({ state, activityAt, resolution });
+    const adoptedAt = '2026-12-12T00:00:00Z';
+
+    it('resolves finished chats older than adoptedAt, keeps live and newer ones open', () => {
+        expect(isThreadResolved(item('done', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(true);
+        expect(isThreadResolved(item('failed', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(true);
+        expect(isThreadResolved(item('done', undefined), adoptedAt)).toBe(true);
+        expect(isThreadResolved(item('done', '2026-12-12T01:00:00Z'), adoptedAt)).toBe(false);
+        expect(isThreadResolved(item('working', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(false);
+        expect(isThreadResolved(item('needs-you', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(false);
+        expect(isThreadResolved(item('cancelled', '2026-12-13T00:00:00Z'))).toBe(true);
+        expect(isThreadResolved(item('done', '2026-12-11T00:00:00Z'))).toBe(false);
+    });
+
+    it('lets a Resolve or Reopen mark override adoptedAt until newer activity', () => {
+        expect(isThreadResolved(item('done', '2026-12-11T00:00:00Z', { resolved: false, at: '2026-12-12T02:00:00Z' }), adoptedAt)).toBe(false);
+        expect(isThreadResolved(item('done', '2026-12-12T01:00:00Z', { resolved: true, at: '2026-12-12T02:00:00Z' }), adoptedAt)).toBe(true);
+        expect(isThreadResolved(item('done', '2026-12-12T03:00:00Z', { resolved: true, at: '2026-12-12T02:00:00Z' }), adoptedAt)).toBe(false);
+    });
+
+    it('maps every state to a stage', () => {
+        expect(threadStage(item('working'))).toBe('working');
+        expect(threadStage(item('queued'))).toBe('working');
+        expect(threadStage(item('needs-you'))).toBe('waiting');
+        expect(threadStage(item('failed', '2026-12-12T03:00:00Z'))).toBe('waiting');
+        expect(threadStage(item('done', '2026-12-12T03:00:00Z'))).toBe('idle');
+        expect(threadStage({ ...item('done', '2026-12-12T03:00:00Z'), pullRequests: [{}] })).toBe('review');
+        expect(threadStage(item('done', '2026-12-11T00:00:00Z'), adoptedAt)).toBe('resolved');
+    });
+
+    it('drops only chats someone marked resolved from Recents', () => {
+        expect(isMarkedResolved({ id: 'a', status: 'completed', activityAt: '2026-12-12T01:00:00Z', resolution: { resolved: true, at: '2026-12-12T02:00:00Z' } })).toBe(true);
+        expect(isMarkedResolved({ id: 'b', status: 'completed', activityAt: '2026-12-12T03:00:00Z', resolution: { resolved: true, at: '2026-12-12T02:00:00Z' } })).toBe(false);
+        expect(isMarkedResolved({ id: 'c', status: 'cancelled' })).toBe(false);
+    });
+
+    it('applies a chat\'s own mark in any scope, and session marks first', () => {
+        const marked = buildChats([
+            { id: 'g1', title: 'G', status: 'completed', startTime: '2026-12-10T10:00:00Z', resolution: { resolved: true, at: '2026-12-11T00:00:00Z' } },
+            { id: 'g2', title: 'Kid', status: 'completed', parentProcessId: 'g1', startTime: '2026-12-10T10:05:00Z' },
+        ]);
+        expect(panelThreads(marked, { kind: 'project', project }, null).find(i => i.id === 'g1')?.resolved).toBe(true);
+        const session = panelThreads(marked, { kind: 'global' }, 'g1', { resolutions: { g2: { resolved: true, at: '2026-12-11T00:00:00Z' } } });
+        expect(session.map(i => [i.id, i.resolved])).toEqual([['g2', true]]);
+    });
+
+    it('moves old project chats to Resolved in the overview', () => {
+        const items = panelThreads(chats, { kind: 'project', project }, null, { threads: { adoptedAt: '2026-12-10T09:30:00Z' } });
+        expect(groupThreads(items, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Waiting on you', ['c3']],
+            ['Working', ['t1']],
+            ['Idle', ['c1']],
+            ['Resolved', ['c2']],
+        ]);
+    });
+});
+
+describe('filterRepoChats', () => {
+    it('matches title or opening prompt, ignoring case, keeping order', () => {
+        expect(filterRepoChats(chats, '').map(c => c.summary.id)).toEqual(chats.map(c => c.summary.id));
+        expect(filterRepoChats(chats, 'CHECKOUT').map(c => c.summary.id)).toEqual(['c1']);
+        expect(filterRepoChats(chats, 'slow').map(c => c.summary.id)).toEqual(['c2']);
     });
 });
 

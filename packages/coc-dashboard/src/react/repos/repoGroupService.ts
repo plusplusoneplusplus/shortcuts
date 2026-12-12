@@ -65,8 +65,29 @@ export interface RepoGroupDetails {
     runOn?: ProjectRunOn;
     /** The project's orchestrator chat (Projects look), once it has one. */
     orchestratorProcessId?: string;
+    /** When the project was first shown in the Projects look; older finished chats count as resolved threads. */
+    adoptedAt?: string;
+    /** Per-thread Resolve / Reopen, keyed by thread id. */
+    threadMarks?: Record<string, ProjectThreadMark>;
     /** How each member's fresh sandbox is prepared, keyed by member workspace id. */
     sandboxSetup?: Record<string, ProjectSandboxSetup>;
+}
+
+export interface ProjectThreadMark {
+    resolved: boolean;
+    /** When it was marked: later activity reopens a resolved thread. */
+    at: string;
+}
+
+export type ProjectThreadsState = Pick<RepoGroupDetails, 'adoptedAt' | 'threadMarks'>;
+
+/** Stamp the project's adoptedAt (once), or resolve / reopen one thread. */
+export function updateProjectThreads(
+    groupId: string,
+    body: { adopt: true } | { threadId: string; resolved: boolean },
+    baseUrl?: string,
+): Promise<ProjectThreadsState> {
+    return getCocClientFor(baseUrl).request(`/repo-groups/${encodeURIComponent(groupId)}/threads`, { method: 'POST', body });
 }
 
 /** Sentinel server id for the dashboard's own (local) registry. */

@@ -114,6 +114,30 @@ describe('Pin & Archive REST API', () => {
         });
     }
 
+    describe('PATCH /api/processes/:id/resolve', () => {
+        it('stores the mark on the chat, keeps its metadata, and lists it in summaries', async () => {
+            await addProcess('chat-1');
+            const res = await patchJSON(`${baseUrl}/api/processes/chat-1/resolve`, { resolved: true });
+            expect(res.status).toBe(200);
+            const { resolution } = JSON.parse(res.body);
+            expect(resolution.resolved).toBe(true);
+            const stored = await store.getProcess('chat-1');
+            expect(stored?.metadata).toEqual(expect.objectContaining({ workspaceId: wsId, threadResolution: resolution }));
+
+            const summaries = JSON.parse((await getJSON(`${baseUrl}/api/processes/summaries?workspace=${wsId}`)).body).summaries;
+            expect(summaries.find((s: any) => s.id === 'chat-1').resolution).toEqual(resolution);
+
+            const reopened = JSON.parse((await patchJSON(`${baseUrl}/api/processes/chat-1/resolve`, { resolved: false })).body);
+            expect(reopened.resolution.resolved).toBe(false);
+        });
+
+        it('rejects a missing flag and 404s an unknown chat', async () => {
+            await addProcess('chat-2');
+            expect((await patchJSON(`${baseUrl}/api/processes/chat-2/resolve`, {})).status).toBe(400);
+            expect((await patchJSON(`${baseUrl}/api/processes/nope/resolve`, { resolved: true })).status).toBe(404);
+        });
+    });
+
     // ── Pin tests ──────────────────────────────────────────────────────
 
     describe('PATCH /api/processes/:id/pin', () => {

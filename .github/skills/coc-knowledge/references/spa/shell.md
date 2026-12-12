@@ -203,17 +203,33 @@ hidden. It is laid out like the Claude app and is UI only:
   (queued with `context.orchestrator`; the server runs it as a read-only Sentinel
   and records it on the group). Global chats and single repos get a landing page
   with a project chip ("No project" or a project; changing it re-targets the
-  draft), recent chats and `NewChatArea`. The right panel has Threads (an
-  Artifacts strip from `artifacts.list`: the whole local project, or the open
-  global chat's own; a card opens `CanvasPanel` in the panel. Then search and
+  draft) and `NewChatArea`; a global landing lists recent chats, a single repo's
+  home lists all its chats (searchable, newest 200 rendered), and an open repo
+  chat gets a "‹ <repo> chats" back bar. An open repo or global chat's right
+  panel has only its own resource tabs (`scopeHasThreads` false). A project's
+  panel always shows, with Threads (an
+  Artifacts strip from `artifacts.list` for the whole local project; a card
+  opens `CanvasPanel` in the panel. Then search and
   stage groups: Ready for review (done with a PR), Waiting on you (question or
-  failed), Working, Idle, Resolved (cancelled, collapsed). It lists the project's
+  failed), Working, Idle, Resolved (collapsed). It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
   sandbox threads with PR chips; a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
-  `processes.move`). For a global chat, Threads lists only the sessions it
-  started (`parentProcessId`).
+  `processes.move`).
+- Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
+  on you (question or failed), Ready for review (done with a PR), Idle, and
+  Resolved (`isThreadResolved`): cancelled, or done/failed with no activity
+  since the cutoff, which is the chat's own Resolve mark
+  (`summary.resolution`, from `metadata.threadResolution` via
+  `PATCH /api/processes/:id/resolve`; sandbox threads use the group's
+  `threadMarks` via `POST /api/repo-groups/:id/threads`), none after Reopen,
+  else the group's `adoptedAt`. Opening a project with no `adoptedAt` stamps it,
+  so chats that finished before the Projects look land in Resolved. New
+  activity reopens a chat by itself. Hover Resolve / Reopen on Threads rows and
+  repo home rows (resolved chats collapse under "Show resolved"); chats marked
+  resolved leave sidebar Recents (`isMarkedResolved`), and Inbox skips resolved
+  chats.
 - Sandboxes (`RemoteProjectChats.tsx`): Context's "Run chats on" picks this
   computer in sandboxes (`runOn.serverId` `local`), this computer in the
   project folders (no `runOn`), or a remote server (repo-group `runOn`). New

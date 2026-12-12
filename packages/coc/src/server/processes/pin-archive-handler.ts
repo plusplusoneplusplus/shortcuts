@@ -15,7 +15,7 @@ import { projectQueueJobModes } from '../shared/queue-job-mode';
 // ============================================================================
 
 /** Narrow interface for the pin/archive store methods. */
-export interface PinArchiveStore extends Pick<ProcessStore, 'getDatabase'> {
+export interface PinArchiveStore extends Pick<ProcessStore, 'getDatabase'>, Partial<Pick<ProcessStore, 'getProcess' | 'updateProcess'>> {
     pinProcess(id: string, pinnedAt: string): void;
     unpinProcess(id: string): void;
     archiveProcess(id: string): void;
@@ -72,6 +72,32 @@ export function registerPinArchiveRoutes(
                 store.archiveProcess(processId);
                 sendJSON(res, 200, { id: processId, archived: true });
             }
+        },
+    });
+
+    // PATCH /api/processes/:id/resolve — Projects look: mark a finished chat
+    // resolved or reopen it (metadata.threadResolution = {resolved, at: now}).
+    // A turn after `at` shows the chat in its live state again.
+    routes.push({
+        method: 'PATCH',
+        pattern: /^\/api\/processes\/([^/]+)\/resolve$/,
+        handler: async (_req, res, match) => {
+            const processId = decodeURIComponent(match![1]);
+            const body = await parseBodyOrReject(_req, res);
+            if (body === null) return;
+            const resolved = (body as { resolved?: unknown }).resolved;
+            if (typeof resolved !== 'boolean') {
+                sendJSON(res, 400, { error: 'Body must contain resolved: boolean' });
+                return;
+            }
+            const process = await store.getProcess?.(processId);
+            if (!process || !store.updateProcess) {
+                sendJSON(res, 404, { error: 'Process not found' });
+                return;
+            }
+            const resolution = { resolved, at: new Date().toISOString() };
+            await store.updateProcess(processId, { metadata: { ...(process.metadata ?? {}), threadResolution: resolution } as typeof process.metadata });
+            sendJSON(res, 200, { id: processId, resolution });
         },
     });
 

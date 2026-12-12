@@ -324,6 +324,8 @@ export interface ProcessIndexEntry {
     pinnedAt?: string;
     /** Whether the process is archived. */
     archived?: boolean;
+    /** Projects look: the chat's last Resolve / Reopen (`metadata.threadResolution`). */
+    resolution?: { resolved: boolean; at: string };
     /** Chat mode used by list visibility filters. */
     mode?: string;
     /** Work-item owner used to keep work-item chats out of the Chats tab. */
