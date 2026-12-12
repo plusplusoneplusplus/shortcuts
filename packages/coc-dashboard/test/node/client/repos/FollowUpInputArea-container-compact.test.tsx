@@ -398,11 +398,11 @@ describe('FollowUpInputArea – container-driven compact footer', () => {
             expect(screen.getByTestId('chat-toolbar-overflow-btn')).toBeTruthy();
         });
 
-        it('keeps provider and Send labels down to 380px', () => {
+        it('keeps provider and Send icon-only at 420px too', () => {
             setContainerWidth(420);
             render(<FollowUpInputArea {...defaultProps()} />);
-            expect(screen.getByTestId('agent-selector-chip-label')).toBeTruthy();
-            expect(screen.getByTestId('activity-chat-send-btn').getAttribute('data-icon-only')).toBe('false');
+            expect(screen.queryByTestId('agent-selector-chip-label')).toBeNull();
+            expect(screen.getByTestId('activity-chat-send-btn').getAttribute('data-icon-only')).toBe('true');
         });
     });
 
@@ -420,12 +420,12 @@ describe('FollowUpInputArea – container-driven compact footer', () => {
             expect(screen.getByTestId('activity-chat-send-btn').getAttribute('data-icon-only')).toBe('true');
         });
 
-        it('keeps full labels when width is unmeasured (0)', () => {
+        it('keeps the full toolbar and icon-only Send when width is unmeasured (0)', () => {
             setContainerWidth(0);
             render(<FollowUpInputArea {...defaultProps()} />);
-            expect(screen.getByTestId('agent-selector-chip-label')).toBeTruthy();
+            expect(screen.queryByTestId('agent-selector-chip-label')).toBeNull();
             expect(screen.getByTestId('mode-selector')).toBeTruthy();
-            expect(screen.getByTestId('activity-chat-send-btn').getAttribute('data-icon-only')).toBe('false');
+            expect(screen.getByTestId('activity-chat-send-btn').getAttribute('data-icon-only')).toBe('true');
         });
     });
 
