@@ -33,11 +33,22 @@ export interface VoiceModelEntry {
     error?: string;
 }
 
+export interface VoiceInstallState {
+    status: 'running' | 'failed' | 'done';
+    step: string;
+    receivedBytes?: number;
+    totalBytes?: number;
+    error?: string;
+}
+
 export interface VoiceModelsResponse {
     selected: string;
     engine: 'whisper-cpp' | 'foundry-local';
     binary?: string;
     problem?: string;
+    installer?: 'zip' | 'brew' | 'none';
+    homebrewInstallCommand?: string;
+    install?: VoiceInstallState;
     models: VoiceModelEntry[];
 }
 
@@ -121,7 +132,30 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
         return () => { mounted.current = false; };
     }, [load]);
 
-    const downloading = !!data?.models.some(m => m.download);
+    const installing = data?.install?.status === 'running';
+    const downloading = !!data?.models.some(m => m.download) || installing;
+    // Tell the person once when an install they started here finishes.
+    const sawInstallRunning = useRef(false);
+    useEffect(() => {
+        if (installing) { sawInstallRunning.current = true; return; }
+        if (!sawInstallRunning.current || !data?.install) return;
+        sawInstallRunning.current = false;
+        if (data.install.status === 'done') addToast('whisper.cpp installed', 'success');
+    }, [installing, data?.install, addToast]);
+
+    const install = async () => {
+        setBusy('install');
+        try {
+            const res = await adminServer.fetch(adminServer.resolveUrl('/api/voice/install'), { method: 'POST' });
+            if (!res.ok && res.status !== 409) throw new Error(`HTTP ${res.status}`);
+            if (res.ok && mounted.current) apply(await res.json() as VoiceModelsResponse);
+            else await load();
+        } catch (err) {
+            if (mounted.current) setError(`Could not start the install: ${(err as Error).message}`);
+        } finally {
+            if (mounted.current) setBusy(null);
+        }
+    };
     useEffect(() => {
         if (!downloading) return;
         const timer = setInterval(() => { void load(); }, POLL_MS);
@@ -174,15 +208,43 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                     </p>
                 </div>
             )}
-            {data?.problem && (
+            {data?.problem && data && (
                 <div className="ar-section" data-testid="voice-models-binary-missing">
                     <p style={{ color: 'var(--ar-danger)' }}>whisper.cpp is not installed on this machine, so dictation can't run yet.</p>
+                    {data.installer && data.installer !== 'none' && (
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '6px 0' }}>
+                            <button
+                                type="button"
+                                className="ar-btn ar-btn-primary ar-btn-sm"
+                                disabled={installing || busy !== null}
+                                onClick={() => { void install(); }}
+                                data-testid="voice-install"
+                            >
+                                {installing ? 'Installing...' : data.install?.status === 'failed' ? 'Retry install' : 'Install whisper.cpp'}
+                            </button>
+                            {installing && data.install && (
+                                <span className="ar-muted" role="status" data-testid="voice-install-status">
+                                    {data.install.step}
+                                    {data.install.receivedBytes !== undefined && (() => {
+                                        const pct = downloadPercent({ receivedBytes: data.install!.receivedBytes!, totalBytes: data.install!.totalBytes });
+                                        return pct !== undefined ? ` ${pct}%` : '';
+                                    })()}
+                                </span>
+                            )}
+                        </div>
+                    )}
+                    {data.install?.status === 'failed' && data.install.error && (
+                        <p style={{ color: 'var(--ar-danger)' }} data-testid="voice-install-error">Install failed: {data.install.error}</p>
+                    )}
                     <p className="ar-muted">
-                        macOS: run <code className="ar-mono">brew install whisper-cpp</code>. Windows: download whisper-bin-x64.zip from the whisper.cpp releases page and set voice.whisperPath in the CoC config.
+                        {data.installer === 'zip' && <>Install downloads the official whisper.cpp build for Windows into the CoC data folder. </>}
+                        {data.installer === 'brew' && <>Install runs <code className="ar-mono">brew install whisper-cpp</code>. It needs Homebrew; to install Homebrew, run <code className="ar-mono">{data.homebrewInstallCommand}</code> in Terminal. </>}
+                        {(data.installer ?? 'none') === 'none' && <>Install whisper.cpp with your package manager (for example <code className="ar-mono">brew install whisper-cpp</code>), or set voice.whisperPath in the CoC config. </>}
                     </p>
                     <button
                         type="button"
                         className="ar-btn ar-btn-sm"
+                        disabled={installing}
                         onClick={() => { void load(); }}
                         data-testid="voice-models-check-again"
                     >

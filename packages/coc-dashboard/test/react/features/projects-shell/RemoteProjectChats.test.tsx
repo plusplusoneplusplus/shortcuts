@@ -26,6 +26,7 @@ import {
     RemoteChatRows,
     RemoteComposer,
     RunOnPicker,
+    applyOutcome,
     remoteChatLabel,
     remoteChatNote,
 } from '../../../../src/react/features/projects-shell/RemoteProjectChats';
@@ -182,6 +183,25 @@ describe('RemoteChatPane', () => {
         expect(screen.getByTestId('projects-sandbox-actions')).toBeInTheDocument();
     });
 
+    it('applies a local sandbox to the project folders and shows each repo result', async () => {
+        request.mockImplementation((path: string) => Promise.resolve(path.endsWith('/apply')
+            ? { results: [{ name: 'app', outcome: 'applied', folder: 'app', commit: 'abcdef1234' }, { name: 'lib', outcome: 'conflict', folder: 'lib' }] }
+            : { chats: [chat({ serverId: 'local', serverLabel: 'This computer', baseUrl: undefined })] }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        fireEvent.click(await screen.findByTestId('projects-sandbox-apply'));
+        const results = await screen.findByTestId('projects-sandbox-apply-results');
+        expect(results).toHaveTextContent('app: applied into app (abcdef1)');
+        expect(results).toHaveTextContent('lib: conflicts with lib; nothing was changed');
+        expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats/rc1/apply', { method: 'POST', body: { mode: 'squash' } });
+    });
+
+    it('offers apply only for sandboxes on this computer', async () => {
+        request.mockResolvedValue({ chats: [chat()] });
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        await screen.findByTestId('projects-sandbox-actions');
+        expect(screen.queryByTestId('projects-sandbox-apply')).toBeNull();
+    });
+
     it('shows progress while the sandbox is prepared', async () => {
         request.mockResolvedValue({ chats: [chat({ state: 'preparing', processId: undefined })] });
         render(<RemoteChatPane project={project} linkId="rc1" />);
@@ -241,5 +261,14 @@ describe('RemoteChatPane', () => {
         request.mockResolvedValue({ chats: [] });
         render(<RemoteChatPane project={project} linkId="rc1" />);
         expect(await screen.findByText('This remote chat is not linked to the project any more.')).toBeInTheDocument();
+    });
+});
+
+describe('applyOutcome', () => {
+    it('describes each outcome', () => {
+        expect(applyOutcome({ name: 'a', outcome: 'no-changes' })).toBe('no commits, skipped');
+        expect(applyOutcome({ name: 'a', outcome: 'folder-dirty', folder: 'app' })).toContain('app has uncommitted changes');
+        expect(applyOutcome({ name: 'a', outcome: 'no-folder' })).toContain('no folder');
+        expect(applyOutcome({ name: 'a', outcome: 'failed', error: 'boom' })).toBe('failed: boom');
     });
 });

@@ -256,6 +256,16 @@ export function findChatForTask(chats: readonly ShellChat[], taskId: string | nu
     return null;
 }
 
+/**
+ * The workspace a chat or thread lives in. A project lists its members' chats
+ * too, and those must open against their own workspace, not the project's.
+ */
+export function taskWorkspaceId(chats: readonly ShellChat[], taskId: string | null | undefined, fallback: string): string {
+    const found = findChatForTask(chats, taskId);
+    const summary = found?.thread?.summary ?? found?.chat.summary;
+    return summary?.workspaceId || fallback;
+}
+
 // ── Routes ───────────────────────────────────────────────────────────────────
 
 /**

@@ -13,6 +13,8 @@
  * members are always ids from the one server that owns the group.
  */
 import type {
+    SandboxApplyResult,
+    SandboxApplyResponse,
     CocRequestOptions,
     ExplorerContentSearchOptions,
     ExplorerRepoGroupContentSearchResponse,
@@ -226,4 +228,11 @@ export async function startRemoteProjectChat(groupId: string, body: StartRemoteP
 /** Forget a remote chat link (the remote sandbox is left as is). */
 export function forgetRemoteProjectChat(groupId: string, chatId: string): Promise<void> {
     return getSpaCocClient().request<void>(`/repo-groups/${encodeURIComponent(groupId)}/remote-chats/${encodeURIComponent(chatId)}`, { method: 'DELETE' });
+}
+
+/** Bring a local sandbox chat's commits into the project's own folders (squash by default). */
+export async function applySandboxChat(groupId: string, chatId: string, mode: 'squash' | 'merge' = 'squash'): Promise<SandboxApplyResult[]> {
+    const res = await getSpaCocClient().request<SandboxApplyResponse>(
+        `/repo-groups/${encodeURIComponent(groupId)}/remote-chats/${encodeURIComponent(chatId)}/apply`, { method: 'POST', body: { mode } });
+    return res.results;
 }

@@ -100,4 +100,26 @@ describe('voice routes', () => {
         expect((await fetch(`${base}/api/voice/models/download`, { method: 'POST', body: JSON.stringify({ model: 'huge' }) })).status).toBe(400);
         expect((await fetch(`${base}/api/voice/models/huge`, { method: 'DELETE' })).status).toBe(400);
     });
+
+    it('starts a one-click whisper.cpp install and reports it in the model list', async () => {
+        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-voice-routes-'));
+        const routes: Route[] = [];
+        let finish!: () => void;
+        registerVoiceRoutes(routes, {
+            dataDir,
+            getConfig: () => ({ enabled: true, whisperPath: path.join(os.tmpdir(), 'no-such-whisper') }),
+            installDeps: { platform: 'darwin', findBrew: () => 'brew', run: () => new Promise<void>(r => { finish = r; }) },
+        });
+        server = http.createServer(createRouter({ routes, spaHtml: '' }));
+        await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', () => resolve()));
+        const base = `http://127.0.0.1:${(server!.address() as { port: number }).port}`;
+        const started = await fetch(`${base}/api/voice/install`, { method: 'POST' });
+        expect(started.status).toBe(202);
+        expect((await started.json()).install).toMatchObject({ status: 'running' });
+        expect((await fetch(`${base}/api/voice/install`, { method: 'POST' })).status).toBe(409);
+        finish();
+        await vi.waitFor(async () => {
+            expect((await (await fetch(`${base}/api/voice/models`)).json()).install.status).toBe('done');
+        });
+    });
 });

@@ -136,6 +136,23 @@ describe('ThemeProvider', () => {
         });
     });
 
+    it('selectTheme picks a theme directly and persists it', async () => {
+        function SelectBtn() {
+            const { theme, selectTheme } = useTheme();
+            return <button data-theme-value={theme} onClick={() => selectTheme('light')}>Light</button>;
+        }
+        const { getByRole } = render(
+            <ThemeProvider>
+                <SelectBtn />
+            </ThemeProvider>
+        );
+        act(() => { getByRole('button').click(); });
+        await waitFor(() => {
+            expect(getByRole('button').getAttribute('data-theme-value')).toBe('light');
+            expect(localStorage.getItem('ai-dash-theme')).toBe('light');
+        });
+    });
+
     it('force "dark" theme applies dark class regardless of system preference', async () => {
         localStorage.setItem('ai-dash-theme', 'dark');
         window.matchMedia = makeMatchMedia(false); // system says light

@@ -320,6 +320,15 @@ export interface UnifiedPanelTabStripProps {
      * repo scope does not come and go with the breadcrumb toolbar.
      */
     leadingControls?: ReactNode;
+    /**
+     * Host tabs pinned before the resource tabs (the Projects view's Threads
+     * and Context). Never closable or movable; outside the scrolling row so
+     * they stay reachable however many tabs are open.
+     */
+    hostTabs?: readonly { id: string; label: string; icon?: ReactNode }[];
+    /** The selected host tab, or null when a resource tab is selected. */
+    activeHostId?: string | null;
+    onActivateHost?: (id: string) => void;
     className?: string;
 }
 
@@ -347,6 +356,9 @@ export function UnifiedPanelTabStrip({
     onOpenMenu,
     trailing,
     leadingControls,
+    hostTabs,
+    activeHostId = null,
+    onActivateHost,
     className,
 }: UnifiedPanelTabStripProps) {
     const tabRefs = useRef(new Map<string, HTMLDivElement>());
@@ -509,6 +521,24 @@ export function UnifiedPanelTabStrip({
             )}
             data-testid="unified-panel-tab-strip"
         >
+            {hostTabs && hostTabs.length > 0 && (
+                <div role="tablist" aria-label="Panel views" className="flex flex-shrink-0 items-center gap-0.5 px-1.5" data-testid="unified-panel-host-tabs">
+                    {hostTabs.map(tab => (
+                        <button key={tab.id} type="button" role="tab" aria-selected={tab.id === activeHostId}
+                            onClick={() => onActivateHost?.(tab.id)} data-testid={`unified-panel-host-tab-${tab.id}`}
+                            className={cn(
+                                'flex h-[26px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border-none px-2.5 text-xs',
+                                tab.id === activeHostId
+                                    ? 'bg-[#e4e4e4] font-semibold text-[#1f1f1f] dark:bg-[#37373d] dark:text-white'
+                                    : 'bg-transparent text-[#616161] hover:bg-[#ececec] dark:text-[#9d9d9d] dark:hover:bg-[#2a2d2e]',
+                            )}>
+                            {tab.icon && <span aria-hidden="true" className="flex-shrink-0">{tab.icon}</span>}
+                            {tab.label}
+                        </button>
+                    ))}
+                    {tabs.length > 0 && <span aria-hidden="true" className="ml-1 h-4 w-px bg-[#d0d0d0] dark:bg-[#454545]" />}
+                </div>
+            )}
             <div className="group/strip relative flex min-w-0 flex-1">
             <div
                 ref={listRef}

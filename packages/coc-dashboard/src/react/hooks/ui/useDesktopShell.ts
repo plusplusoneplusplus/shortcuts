@@ -15,3 +15,21 @@ export function isDesktopShell(): boolean {
         (window as { cocDesktop?: { isDesktop?: boolean } }).cocDesktop?.isDesktop === true
     );
 }
+
+/**
+ * True inside the Electron desktop shell on macOS. There the window uses
+ * `hiddenInset`: no native title bar, and the traffic lights overlay the
+ * top-left of the page, so the SPA must provide its own drag strip (which also
+ * gives double-click-to-zoom) and keep its controls clear of the lights.
+ * Falls back to navigator.platform for builds whose preload doesn't expose
+ * cocDesktop.platform yet.
+ */
+export function isMacDesktopShell(): boolean {
+    return (
+        isDesktopShell() &&
+        (
+            (window as { cocDesktop?: { platform?: string } }).cocDesktop?.platform === 'darwin' ||
+            /Mac/.test(navigator.platform)
+        )
+    );
+}

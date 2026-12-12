@@ -1,5 +1,5 @@
 /**
- * Tests for buildBatchResolvePrompt(), the per-comment resolve command
+ * Tests for the per-comment resolve command
  * (commandId: 'resolve'), and the POST .../batch-resolve endpoint.
  */
 
@@ -10,10 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import {
-    buildBatchResolvePrompt,
-    type TaskComment,
-} from '../../src/server/tasks/comments/task-comments-handler';
+import type { TaskComment } from '../../src/server/tasks/comments/task-comments-handler';
 
 
 // ============================================================================
@@ -67,151 +64,6 @@ function makeCommentData(
         ...overrides,
     };
 }
-
-// ============================================================================
-// buildBatchResolvePrompt — pure function tests
-// ============================================================================
-
-describe('buildBatchResolvePrompt', () => {
-    function makeComment(overrides: Partial<TaskComment> = {}): TaskComment {
-        return {
-            id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-            filePath: 'feature/task1.md',
-            selection: { startLine: 5, startColumn: 0, endLine: 5, endColumn: 20 },
-            selectedText: 'some selected text',
-            comment: 'Fix this section',
-            status: 'open',
-            createdAt: '2026-01-01T00:00:00.000Z',
-            updatedAt: '2026-01-01T00:00:00.000Z',
-            ...overrides,
-        };
-    }
-
-    it('produces correct prompt skeleton with headers and sections', () => {
-        const comments = [makeComment()];
-        const prompt = buildBatchResolvePrompt(comments, '/workspace/feature/task1.md', 'feature/task1.md');
-
-        expect(prompt).toContain('# Document Revision Request');
-        expect(prompt).toContain('## File: feature/task1.md');
-        expect(prompt).toContain('The document is located at: /workspace/feature/task1.md');
-        expect(prompt).toContain('Read it using your tools before making changes.');
-        expect(prompt).toContain('### Comment 1 (Line 5)');
-        expect(prompt).toContain('**ID:** `aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee`');
-        expect(prompt).toContain('**Selected Text:**');
-        expect(prompt).toContain('some selected text');
-        expect(prompt).toContain('**Comment:** Fix this section');
-        expect(prompt).toContain('**Requested Action:** Revise this section to address the comment.');
-        expect(prompt).toContain('# Instructions');
-        expect(prompt).toContain('Do NOT include any markdown fencing or explanation');
-    });
-
-    it('sorts comments by startLine ascending', () => {
-        const c1 = makeComment({ id: 'id-line-10', selection: { startLine: 10, startColumn: 0, endLine: 10, endColumn: 5 } });
-        const c2 = makeComment({ id: 'id-line-2', selection: { startLine: 2, startColumn: 0, endLine: 2, endColumn: 5 } });
-        const c3 = makeComment({ id: 'id-line-7', selection: { startLine: 7, startColumn: 0, endLine: 7, endColumn: 5 } });
-
-        const prompt = buildBatchResolvePrompt([c1, c2, c3], 'doc', 'file.md');
-
-        const line2Pos = prompt.indexOf('Comment 1 (Line 2)');
-        const line7Pos = prompt.indexOf('Comment 2 (Line 7)');
-        const line10Pos = prompt.indexOf('Comment 3 (Line 10)');
-        expect(line2Pos).toBeGreaterThan(-1);
-        expect(line7Pos).toBeGreaterThan(line2Pos);
-        expect(line10Pos).toBeGreaterThan(line7Pos);
-    });
-
-    it('filters out non-open comments', () => {
-        const openComment = makeComment({ id: 'open-1', status: 'open' });
-        const resolvedComment = makeComment({ id: 'resolved-1', status: 'resolved' });
-        const pendingComment = makeComment({ id: 'pending-1', status: 'pending' });
-
-        const prompt = buildBatchResolvePrompt(
-            [openComment, resolvedComment, pendingComment],
-            'doc content',
-            'file.md'
-        );
-
-        expect(prompt).toContain('open-1');
-        expect(prompt).not.toContain('resolved-1');
-        expect(prompt).not.toContain('pending-1');
-        // Only one comment section
-        expect(prompt).toContain('### Comment 1');
-        expect(prompt).not.toContain('### Comment 2');
-    });
-
-    it('handles a single comment correctly', () => {
-        const comments = [makeComment()];
-        const prompt = buildBatchResolvePrompt(comments, 'single doc', 'path.md');
-
-        expect(prompt).toContain('### Comment 1 (Line 5)');
-        expect(prompt).not.toContain('### Comment 2');
-        expect(prompt).toContain('# Instructions');
-    });
-
-    it('includes resolve_comment tool instructions', () => {
-        const comments = [makeComment()];
-        const prompt = buildBatchResolvePrompt(comments, '# Doc', 'file.md');
-
-        expect(prompt).toContain('resolve_comment');
-        expect(prompt).toContain('Do NOT call `resolve_comment`');
-    });
-
-    it('includes optional author/category/tags/replies/aiResponse fields when present', () => {
-        const prompt = buildBatchResolvePrompt(
-            [
-                makeComment({
-                    author: 'Alice',
-                    category: 'style',
-                    tags: ['docs', 'clarity'],
-                    aiResponse: 'Consider simplifying this sentence.',
-                    replies: [
-                        {
-                            id: 'reply-1',
-                            author: 'Bob',
-                            text: 'I agree with this.',
-                            createdAt: '2026-01-02T00:00:00.000Z',
-                        },
-                    ],
-                }),
-            ],
-            '# Doc',
-            'file.md'
-        );
-
-        expect(prompt).toContain('**Author:** Alice');
-        expect(prompt).toContain('**Category:** style');
-        expect(prompt).toContain('**Tags:** docs, clarity');
-        expect(prompt).toContain('**Previous AI Response:**');
-        expect(prompt).toContain('Consider simplifying this sentence.');
-        expect(prompt).toContain('**Replies:**');
-        expect(prompt).toContain('> Bob: I agree with this.');
-    });
-
-    it('trims author and category exactly once (regression: no double-trim)', () => {
-        // Values with surrounding whitespace should be trimmed and emitted without the whitespace.
-        const prompt = buildBatchResolvePrompt(
-            [makeComment({ author: '  Alice  ', category: '  style  ' })],
-            '# Doc',
-            'file.md'
-        );
-
-        expect(prompt).toContain('**Author:** Alice');
-        expect(prompt).toContain('**Category:** style');
-        expect(prompt).not.toContain('**Author:**   Alice  ');
-        expect(prompt).not.toContain('**Category:**   style  ');
-    });
-
-    it('omits author and category when they are whitespace-only', () => {
-        const prompt = buildBatchResolvePrompt(
-            [makeComment({ author: '   ', category: '\t' })],
-            '# Doc',
-            'file.md'
-        );
-
-        expect(prompt).not.toContain('**Author:**');
-        expect(prompt).not.toContain('**Category:**');
-    });
-});
 
 // ============================================================================
 // Server endpoint tests

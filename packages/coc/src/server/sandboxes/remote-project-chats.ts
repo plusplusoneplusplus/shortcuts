@@ -26,6 +26,8 @@
 import { randomBytes } from 'crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type {
+    ApplySandboxRequest,
+    SandboxApplyResult,
     RemoteProjectChat,
     SandboxInfo,
     StartRemoteProjectChatRequest,
@@ -36,7 +38,8 @@ import { readRepoGroup } from '../workspaces/repo-group-workspace';
 import { RemoteChatAdmissionError, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
 import { buildChatTaskSpec } from '../llm-tools/send-to-conversation-tool';
 import type { ChatProvider } from '../tasks/task-types';
-import { SandboxError, type SandboxService } from './sandbox-service';
+import { SandboxError, repoKey, type SandboxService } from './sandbox-service';
+import { parseSandboxRepoUrl } from './sandbox-url';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 
 const COLLECTION = 'remote-project-chats';
@@ -66,7 +69,7 @@ export interface RemoteProjectChatsOptions {
     /** This server's durable identity, sent as the sandbox origin. */
     serverIdentity: string;
     /** This server's sandboxes, for projects that run on this computer. */
-    sandboxes?: Pick<SandboxService, 'create' | 'get' | 'list'>;
+    sandboxes?: Pick<SandboxService, 'create' | 'get' | 'list' | 'applyToFolders'>;
     /** Queue a `POST /api/queue` chat body on this server; resolves to the process id. */
     enqueueLocalChat?: (taskSpec: Record<string, unknown>) => Promise<string>;
     scheduler?: BackgroundScheduler;
@@ -200,6 +203,35 @@ export class RemoteProjectChats {
             }
         }
         return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    }
+
+    /**
+     * Bring a local sandbox chat's work into the project's own folders: each
+     * sandbox repo goes to the member folder with the same repo URL.
+     */
+    async apply(projectId: string, chatId: string, request: ApplySandboxRequest = {}): Promise<SandboxApplyResult[]> {
+        const link = this.links.get(projectId, chatId);
+        if (!link) throw new SandboxError(404, 'Chat not found');
+        if (link.serverId !== LOCAL_SANDBOX_SERVER_ID || !this.options.sandboxes) {
+            throw new SandboxError(400, 'Only chats in sandboxes on this computer can be applied to its folders');
+        }
+        const sandbox = await this.options.sandboxes.get(link.sandboxId);
+        if (!sandbox) throw new SandboxError(404, 'The sandbox was removed');
+        const group = readRepoGroup(this.options.dataDir, projectId);
+        const workspaces = new Map((await this.options.store.getWorkspaces()).map(ws => [ws.id, ws]));
+        const byKey = new Map<string, { name: string; path: string }>();
+        for (const memberId of group?.members ?? []) {
+            const ws = workspaces.get(memberId);
+            const parsed = parseSandboxRepoUrl(ws?.remoteUrl);
+            if (ws?.rootPath && parsed.ok && !byKey.has(repoKey(parsed.value))) byKey.set(repoKey(parsed.value), { name: ws.name, path: ws.rootPath });
+        }
+        const folders = new Map<string, { name: string; path: string }>();
+        for (const repo of sandbox.repos) {
+            const parsed = parseSandboxRepoUrl(repo.url);
+            const folder = parsed.ok ? byKey.get(repoKey(parsed.value)) : undefined;
+            if (folder) folders.set(repo.name, folder);
+        }
+        return this.options.sandboxes.applyToFolders(link.sandboxId, folders, { mode: request.mode === 'merge' ? 'merge' : 'squash' });
     }
 
     /** Forget a link (the remote sandbox is left alone). */

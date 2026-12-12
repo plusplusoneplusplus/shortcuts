@@ -28,6 +28,7 @@ import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { execGitAsync, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type {
+    SandboxApplyResult,
     CreateSandboxPullRequestsRequest,
     CreateSandboxRequest,
     SandboxPullRequestResult,
@@ -260,6 +261,34 @@ export class SandboxService {
     }
 
     /**
+     * Bring a local sandbox's work into the project's own folders: per writable
+     * repo with commits, fetch the sandbox branch into the folder given for it
+     * (keyed by repo name) and squash or merge it into the folder's current
+     * branch. A dirty folder or sandbox is left alone; a conflict is undone,
+     * so the folder ends exactly as it was.
+     */
+    async applyToFolders(
+        id: string,
+        folders: Map<string, { name: string; path: string }>,
+        options: { mode?: 'squash' | 'merge' } = {},
+    ): Promise<SandboxApplyResult[]> {
+        const record = this.records.get(RECORDS_KEY, id);
+        if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+        if (!record.local) {throw new SandboxError(400, 'Only sandboxes on this computer can be applied to its folders');}
+        if (record.status !== 'ready') {throw new SandboxError(409, 'The sandbox is not ready');}
+        const running = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation'] });
+        if (running.length > 0) {throw new SandboxError(409, 'A chat in this sandbox is still running');}
+
+        const results: SandboxApplyResult[] = [];
+        for (const repo of record.repos) {
+            if (repo.readOnly) {continue;}
+            const folder = folders.get(repo.name);
+            results.push(await this.applyRepo(repo, record, folder, options.mode === 'merge' ? 'merge' : 'squash'));
+        }
+        return results;
+    }
+
+    /**
      * Remove sandboxes with no chat activity for `idleDays` days. Kept: those
      * with a chat still running, uncommitted changes, or commits that are in no
      * pull request. Returns the removed ids. With hosting off, only local
@@ -309,6 +338,40 @@ export class SandboxService {
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             return { result: { name: repo.name, outcome: 'failed', error: message.slice(0, 2000) } };
+        }
+    }
+
+    private async applyRepo(
+        repo: SandboxRepo,
+        record: SandboxInfo,
+        folder: { name: string; path: string } | undefined,
+        mode: 'squash' | 'merge',
+    ): Promise<SandboxApplyResult> {
+        const base: SandboxApplyResult = { name: repo.name, outcome: 'failed', ...(folder ? { folder: folder.name } : {}) };
+        try {
+            if (await this.isDirty(repo)) {return { ...base, outcome: 'uncommitted' };}
+            if (!(await this.hasCommits(repo))) {return { ...base, outcome: 'no-changes' };}
+            if (!folder) {return { ...base, outcome: 'no-folder' };}
+            if ((await this.git(['status', '--porcelain'], folder.path)).trim()) {return { ...base, outcome: 'folder-dirty' };}
+            await this.git(['fetch', '--no-tags', repo.path, record.branch], folder.path);
+            const merge = mode === 'squash'
+                ? ['merge', '--squash', 'FETCH_HEAD']
+                : ['merge', '--no-ff', '-m', `Merge ${record.branch}: ${record.title}`, 'FETCH_HEAD'];
+            try {
+                await this.git(merge, folder.path);
+                if (mode === 'squash') {await this.git(['commit', '-m', record.title], folder.path);}
+            } catch (error) {
+                const conflicted = (await this.git(['diff', '--name-only', '--diff-filter=U'], folder.path).catch(() => '')).trim().length > 0;
+                // Undo whatever the merge left (index, working tree, MERGE_HEAD); the folder was clean.
+                await this.git(['reset', '--merge'], folder.path).catch(() => undefined);
+                if (conflicted) {return { ...base, outcome: 'conflict' };}
+                const message = error instanceof Error ? error.message : String(error);
+                return { ...base, error: message.slice(0, 2000) };
+            }
+            return { ...base, outcome: 'applied', commit: (await this.git(['rev-parse', 'HEAD'], folder.path)).trim() };
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            return { ...base, error: message.slice(0, 2000) };
         }
     }
 

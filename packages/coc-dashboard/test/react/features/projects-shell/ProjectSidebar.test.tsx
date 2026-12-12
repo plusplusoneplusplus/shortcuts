@@ -31,8 +31,7 @@ function renderSidebar(overrides: Partial<Parameters<typeof ProjectSidebar>[0]> 
         pinned: [] as string[],
         onTogglePin: vi.fn(),
         onNewProject: vi.fn(),
-        onOpenSettings: vi.fn(),
-        onClassicLook: vi.fn(),
+        footer: <div data-testid="sidebar-footer-slot" />,
         ...overrides,
     };
     render(<ProjectSidebar {...props} />);
@@ -72,15 +71,12 @@ describe('ProjectSidebar', () => {
         expect(window.localStorage.getItem(REPOS_OPEN_KEY)).toBe('1');
     });
 
-    it('wires new project, search, settings and classic look', () => {
+    it('wires new project and search, and renders the footer slot', () => {
         const props = renderSidebar();
         expect(screen.getByTestId('projects-search').getAttribute('href')).toBe('#search');
         fireEvent.click(screen.getByTestId('projects-new-project'));
-        fireEvent.click(screen.getByTestId('projects-settings'));
-        fireEvent.click(screen.getByTestId('projects-classic-look'));
         expect(props.onNewProject).toHaveBeenCalledOnce();
-        expect(props.onOpenSettings).toHaveBeenCalledOnce();
-        expect(props.onClassicLook).toHaveBeenCalledOnce();
+        expect(screen.getByTestId('sidebar-footer-slot')).toBeTruthy();
     });
 
     it('offers a first project when there are none', () => {
@@ -108,5 +104,24 @@ describe('ProjectSidebar', () => {
         fireEvent.click(within(screen.getByTestId('projects-pinned')).getByRole('button', { name: 'Unpin Empty project' }));
         expect(props.onTogglePin).toHaveBeenLastCalledWith('project:group-p');
         expect(screen.getAllByRole('button', { name: 'Unpin Empty project' })).toHaveLength(2);
+    });
+});
+
+describe('ProjectSidebar macOS title bar', () => {
+    beforeEach(() => window.localStorage.clear());
+
+    it('makes the header row a drag strip that clears the traffic lights on macOS desktop', () => {
+        renderSidebar({ macTitleBar: true });
+        const bar = screen.getByTestId('projects-sidebar-titlebar');
+        expect(bar.textContent).toBe('CoC');
+        expect(bar.className).toContain('drag-region');
+        expect(bar.className).toContain('pl-[88px]');
+        expect(bar.className).toContain('h-10');
+    });
+
+    it('keeps the plain header elsewhere', () => {
+        renderSidebar();
+        expect(screen.queryByTestId('projects-sidebar-titlebar')).toBeNull();
+        expect(screen.getByText('CoC')).toBeTruthy();
     });
 });

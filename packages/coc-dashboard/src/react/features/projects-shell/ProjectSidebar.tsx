@@ -6,7 +6,7 @@
  * reachable.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { cn } from '../../ui';
 import { ThreadStateDot } from './ThreadStateDot';
 import {
@@ -44,10 +44,16 @@ export interface ProjectSidebarProps {
     pinned: string[];
     onTogglePin: (key: string) => void;
     onNewProject: () => void;
-    onOpenSettings: () => void;
-    onClassicLook: () => void;
+    /** Footer below the scrolling list (the Projects shell passes its AccountMenu). */
+    footer?: ReactNode;
     /** Overrides the column width (the phone drawer passes its own). */
     className?: string;
+    /**
+     * macOS desktop app: the window has no native title bar and the traffic
+     * lights sit over the top-left corner, so the header row clears them and
+     * acts as the window's drag handle (double-click zooms).
+     */
+    macTitleBar?: boolean;
 }
 
 const ROW = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 [@media(pointer:coarse)]:py-2 text-left text-[13px] text-[#1e1e1e] no-underline dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]';
@@ -99,7 +105,7 @@ function readReposOpen(): boolean {
 
 export function ProjectSidebar({
     projectSections, repos, recents, route, activeSelectionId, inboxCount, pinned, onTogglePin,
-    onNewProject, onOpenSettings, onClassicLook, className,
+    onNewProject, footer, className, macTitleBar = false,
 }: ProjectSidebarProps) {
     const [reposOpen, setReposOpen] = useState(readReposOpen);
     const [recentsOpen, setRecentsOpen] = useState(true);
@@ -121,7 +127,12 @@ export function ProjectSidebar({
     return (
         <nav aria-label="CoC" data-testid="projects-sidebar"
             className={cn('flex h-full flex-none flex-col border-r border-[#e0e0e0] bg-[#f7f7f7] dark:border-[#2b2b2b] dark:bg-[#181818]', className ?? 'w-[264px]')}>
-            <div className="px-4 pb-1 pt-3 text-[15px] font-bold text-[#1e1e1e] dark:text-[#e0e0e0]">CoC</div>
+            {macTitleBar ? (
+                <div className="drag-region flex h-10 flex-none items-center pl-[88px] pr-4 text-[15px] font-bold text-[#1e1e1e] dark:text-[#e0e0e0]"
+                    data-testid="projects-sidebar-titlebar">CoC</div>
+            ) : (
+                <div className="drag-region px-4 pb-1 pt-3 text-[15px] font-bold text-[#1e1e1e] dark:text-[#e0e0e0]">CoC</div>
+            )}
             <div className="flex flex-col gap-0.5 px-2 pt-1">
                 <a href={NEW_GLOBAL_CHAT_HASH} data-testid="projects-new-chat" className={cn(ROW, newGlobal && ACTIVE)}>
                     <Icon name="new" /><span>New chat</span>
@@ -246,12 +257,7 @@ export function ProjectSidebar({
                     </>
                 )}
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-[#e0e0e0] px-3 py-2 dark:border-[#2b2b2b]">
-                <button type="button" onClick={onOpenSettings} data-testid="projects-settings"
-                    className="text-[12px] text-[#616161] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:text-white">Settings</button>
-                <button type="button" onClick={onClassicLook} data-testid="projects-classic-look"
-                    className="text-[12px] text-[#0078d4] hover:underline dark:text-[#3794ff]">Back to classic look</button>
-            </div>
+            {footer}
         </nav>
     );
 }

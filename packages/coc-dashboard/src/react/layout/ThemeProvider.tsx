@@ -7,11 +7,13 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import { getSpaCocClient } from '../api/cocClient';
 
-type Theme = 'auto' | 'dark' | 'light';
+export type Theme = 'auto' | 'dark' | 'light';
 
 interface ThemeContextValue {
     theme: Theme;
     toggleTheme: () => void;
+    /** Pick a theme directly (persisted like {@link toggleTheme}). */
+    selectTheme: (theme: Theme) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -83,8 +85,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         });
     }, []);
 
+    const selectTheme = useCallback((next: Theme) => {
+        setTheme(next);
+        localStorage.setItem('ai-dash-theme', next);
+        persistThemeToServer(next);
+    }, []);
+
     return (
-        <ThemeContext.Provider value={{ theme, toggleTheme }}>
+        <ThemeContext.Provider value={{ theme, toggleTheme, selectTheme }}>
             {children}
         </ThemeContext.Provider>
     );

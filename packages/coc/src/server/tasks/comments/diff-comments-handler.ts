@@ -13,11 +13,12 @@ import { sendJSON, sendError, parseBody } from '../../core/api-handler';
 import * as path from 'path';
 import type { Route } from '../../types';
 import type { ProcessWebSocketServer } from '../../streaming/websocket';
-import type { ProcessStore, CreateTaskInput } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
 import { isValidWorkspaceId } from './base-comments-manager';
 import { DiffCommentsManager, isValidStorageKey, isValidContext } from './diff-comments-manager';
-import { buildDiffEnrichedPrompt, buildDiffAIPrompt, buildMultiFileBatchResolvePrompt, DEFAULT_AI_COMMANDS } from './diff-comments-ai';
+import { buildDiffEnrichedPrompt, buildDiffAIPrompt, DEFAULT_AI_COMMANDS } from './diff-comments-ai';
+import { buildDiffResolvePrompt, diffCommentResolveItem, enqueueCommentResolution } from '../../comments/comment-resolution';
 import { invokeOneShotAI } from '../../core/one-shot-ai';
 
 // Re-export types and classes so existing importers don't break
@@ -106,43 +107,19 @@ export function registerDiffCommentsRoutes(
         newRef: string,
         skills?: string[],
     ): Promise<string | undefined> {
-        const wsRootPath = await resolveWorkspaceRootPath(wsId) || process.cwd();
-        bridge.getOrCreateBridge(wsRootPath);
-        const queueManager = bridge.registry.getQueueForRepo(wsRootPath);
-        const totalComments = files.reduce((sum, f) => sum + f.commentIds.length, 0);
-        const input: CreateTaskInput = {
-            type: 'chat',
-            priority: 'normal',
-            // repoId is required so the task's resulting process inherits the
-            // workspace_id column (process-lifecycle-runner falls back to
-            // task.repoId when payload.workspaceId is missing). Without it,
-            // the conversation is invisible to the workspace history endpoint
-            // that powers the Activity tab.
-            repoId: wsId,
-            payload: {
-                kind: 'chat',
-                mode: 'autopilot',
-                prompt,
-                tools: ['resolve-comments'],
-                workspaceId: wsId,
-                workingDirectory: wsRootPath,
-                context: {
-                    files: files.map(f => path.resolve(wsRootPath, f.filePath)),
-                    resolveDiffCommentsMulti: {
-                        files,
-                        wsId,
-                        oldRef,
-                        newRef,
-                    },
-                    ...(skills?.length ? { skills } : {}),
-                },
-            },
-            config: {},
+        const rootPath = await resolveWorkspaceRootPath(wsId) || process.cwd();
+        return enqueueCommentResolution(bridge, {
+            workspaceId: wsId,
+            rootPath,
+            prompt,
+            mode: 'autopilot',
+            files: files.map(f => f.filePath),
+            binding: { resolveDiffCommentsMulti: { files, wsId, oldRef, newRef } },
+            skills,
             displayName: files.length === 1
                 ? `Resolve diff comments: ${files[0].filePath}`
                 : `Resolve diff comments: ${files.length} files (${oldRef}..${newRef})`,
-        };
-        return queueManager.enqueue(input);
+        });
     }
 
     // ------------------------------------------------------------------
@@ -611,7 +588,10 @@ export function registerDiffCommentsRoutes(
                         .map(tc => tc.comment),
                 }));
 
-                const prompt = buildMultiFileBatchResolvePrompt(fileEntries, oldRef, newRef, userContext);
+                const prompt = buildDiffResolvePrompt({
+                    files: fileEntries.map(f => ({ filePath: f.filePath, items: f.comments.filter(c => c.status === 'open').map(diffCommentResolveItem) })),
+                    oldRef, newRef, userContext,
+                });
                 if (!prompt) {
                     return sendError(res, 400, 'No open comments found');
                 }

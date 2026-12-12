@@ -13,7 +13,7 @@
  * `workspaceId` once its status is `ready`.
  */
 
-import type { CreateSandboxPullRequestsRequest, CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
+import type { ApplySandboxRequest, CreateSandboxPullRequestsRequest, CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
 import type { RemoteProjectChats } from './remote-project-chats';
 import { readJsonBody } from '../shared/router';
 import { sendJSON, sendError } from '../core/api-handler';
@@ -118,6 +118,7 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
  *
  *   GET    /api/repo-groups/:id/remote-chats           links + live remote state
  *   POST   /api/repo-groups/:id/remote-chats           {content, mode?, provider?, model?, title?} → 202
+ *   POST   /api/repo-groups/:id/remote-chats/:chatId/apply  {mode?} → {results}: local sandbox into the member folders
  *   DELETE /api/repo-groups/:id/remote-chats/:chatId   forget a link (remote sandbox untouched)
  */
 export function registerRemoteProjectChatRoutes(routes: Route[], chats: RemoteProjectChats): void {
@@ -145,6 +146,24 @@ export function registerRemoteProjectChatRoutes(routes: Route[], chats: RemotePr
             }
             try {
                 sendJSON(res, 202, { chat: await chats.start(decodeURIComponent(match![1]), body ?? ({} as StartRemoteProjectChatRequest)) });
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/repo-groups\/([^/]+)\/remote-chats\/([A-Za-z0-9]+)\/apply$/,
+        handler: async (req, res, match) => {
+            let body: ApplySandboxRequest;
+            try {
+                body = await readJsonBody<ApplySandboxRequest>(req, MAX_BODY_BYTES);
+            } catch {
+                return sendError(res, 400, 'Invalid JSON body');
+            }
+            try {
+                sendJSON(res, 200, { results: await chats.apply(decodeURIComponent(match![1]), match![2], body ?? {}) });
             } catch (error) {
                 fail(res, error);
             }
