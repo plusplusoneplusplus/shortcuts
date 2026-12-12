@@ -40,7 +40,6 @@ function renderMenu(overrides: Partial<Parameters<typeof AccountMenuView>[0]> = 
         onNavigate: vi.fn(),
         onOpenDevTools: vi.fn(),
         onClassicLook: vi.fn(),
-        bell: <button type="button" data-testid="bell-slot">bell</button>,
         ...overrides,
     };
     render(<AccountMenuView {...props} />);
@@ -67,7 +66,7 @@ describe('buildUsageRows', () => {
 });
 
 describe('AccountMenuView', () => {
-    it('shows the machine row closed, with version, connection, quota ring and the bell', () => {
+    it('shows the machine row closed, with version, connection and quota ring', () => {
         renderMenu();
         const toggle = screen.getByTestId('projects-account-toggle');
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
@@ -75,7 +74,6 @@ describe('AccountMenuView', () => {
         expect(toggle.getAttribute('title')).toBe('devbox · CoC v3.5.66 · Connected');
         expect(screen.getByTestId('projects-account-ring').getAttribute('title')).toBe('Claude 5h: 38% left');
         expect(screen.getByTestId('projects-account-gauge').getAttribute('data-used-percent')).toBe('62');
-        expect(screen.getByTestId('bell-slot')).toBeTruthy();
         expect(screen.queryByTestId('projects-account-menu')).toBeNull();
     });
 

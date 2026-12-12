@@ -234,7 +234,7 @@ hidden. It is laid out like the Claude app and is UI only:
   other hash opens a new global chat.
 - The sidebar footer is `AccountMenu.tsx` (the shell renders no TopBar or
   status dock): a one-line machine row (hostname, connection dot, tightest
-  provider-quota ring; version in the tooltip) plus the notification bell. It
+  provider-quota ring; version in the tooltip); no notification bell. It
   opens a menu upward with per-provider usage (`useAgentProvidersQuota`, Usage
   details -> `#admin/agents`), Settings, a Light/Dark/Auto switch (`ThemeProvider.selectTheme`),
   Tools (the admin tool routes and Dev tools) and "Back to classic look", which
