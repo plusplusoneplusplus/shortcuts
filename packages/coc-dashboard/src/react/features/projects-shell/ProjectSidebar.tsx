@@ -12,6 +12,8 @@
 
 import { useState, type ReactNode, type KeyboardEvent } from 'react';
 import { cn } from '../../ui';
+import { useQuickSwitcherEnabled } from '../../hooks/feature-flags/useQuickSwitcherEnabled';
+import { openQuickSwitcher } from '../../layout/quick-switcher/quickSwitcherEvents';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { ThreadStateDot } from './ThreadStateDot';
 import { ProjectIcon } from './projectAppearance';
@@ -136,6 +138,7 @@ export function ProjectSidebar({
     projectSections, repos, recents, route, activeSelectionId, inboxCount, pinned, onTogglePin,
     onNewProject, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
 }: ProjectSidebarProps) {
+    const quickSwitcherEnabled = useQuickSwitcherEnabled();
     const [reposOpen, setReposOpen] = useState(() => readOpen(REPOS_OPEN_KEY));
     const [archivedOpen, setArchivedOpen] = useState(() => readOpen(ARCHIVED_OPEN_KEY));
     const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -217,7 +220,7 @@ export function ProjectSidebar({
                 <a href={NEW_GLOBAL_CHAT_HASH} data-testid="projects-new-chat" className={cn(ROW, newGlobal && ACTIVE)}>
                     <Icon name="new" /><span>New chat</span>
                 </a>
-                <a href={SEARCH_HASH} data-testid="projects-search" className={cn(ROW, route.kind === 'search' && ACTIVE)}>
+                <a href={SEARCH_HASH} onClick={event => { if (quickSwitcherEnabled && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openQuickSwitcher(); } }} data-testid="projects-search" className={cn(ROW, route.kind === 'search' && ACTIVE)}>
                     <Icon name="search" /><span>Search</span>
                 </a>
                 <a href={PROJECTS_HASH} data-testid="projects-all" className={cn(ROW, route.kind === 'projects' && ACTIVE)}>

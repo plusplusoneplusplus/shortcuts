@@ -38,6 +38,13 @@ describe('buildQuickSwitcherItems', () => {
         expect(items.find(i => i.key === 'chat:c')).toMatchObject({ detail: 'This machine' });
     });
 
+
+    it('uses only supported Projects shell destinations', () => {
+        const items = buildQuickSwitcherItems([], [], { projectsShell: true });
+        expect(items.find(item => item.label === 'New chat')?.hash).toBe('#repos/global-workspace-00/chats');
+        expect(items.find(item => item.label === 'Scheduled')?.hash).toBe('#scheduled');
+        expect(items.some(item => item.hash === '#logs')).toBe(false);
+    });
     it('skips archived, child and malformed chats and falls back to a title', () => {
         const items = buildQuickSwitcherItems([], [
             { id: 'a', workspaceId: 'w', archived: true },
@@ -72,12 +79,13 @@ describe('rankQuickSwitcherItems', () => {
         { id: 'new', workspaceId: 'w1', title: 'release prep', activityAt: '2026-12-01T00:00:00Z' },
     ]);
 
-    it('orders an empty query as workspaces, recent chats, then pages', () => {
+    it('offers recent chats, actions and workspaces for an empty query', () => {
         const results = rankQuickSwitcherItems(items, '');
         const keys = results.map(r => r.item.key);
-        expect(keys.slice(0, 4)).toEqual(['workspace:w1', 'workspace:w2', 'chat:new', 'chat:old']);
-        expect(keys[4]).toMatch(/^page:/);
-        expect(results.map(r => r.section).slice(0, 5)).toEqual(['Workspaces', 'Workspaces', 'Chats', 'Chats', 'Pages']);
+        expect(keys.slice(0, 2)).toEqual(['chat:new', 'chat:old']);
+        expect(keys[2]).toMatch(/^page:/);
+        expect(results.slice(0, 3).map(r => r.section)).toEqual(['Recents', 'Recents', 'Actions']);
+        expect(keys.slice(-2)).toEqual(['workspace:w1', 'workspace:w2']);
     });
 
     it('puts recently used items first in a Recent section, newest first, without duplicates', () => {
@@ -89,9 +97,10 @@ describe('rankQuickSwitcherItems', () => {
         ]);
         const results = rankQuickSwitcherItems(used, '', undefined, now);
         expect(results.slice(0, 3).map(r => [r.item.key, r.section])).toEqual([
-            ['chat:old', 'Recent'], ['workspace:w2', 'Recent'], ['page:admin', 'Recent'],
+            ['chat:old', 'Recents'], ['workspace:w2', 'Recents'], ['page:admin', 'Recents'],
         ]);
-        expect(results.slice(3, 5).map(r => [r.item.key, r.section])).toEqual([['workspace:w1', 'Workspaces'], ['chat:new', 'Chats']]);
+        expect(results[3]).toMatchObject({ item: { key: 'chat:new' }, section: 'Recents' });
+        expect(results.at(-1)).toMatchObject({ item: { key: 'workspace:w1' }, section: 'Projects & repos' });
         expect(results.filter(r => r.item.key === 'workspace:w2')).toHaveLength(1);
         // Visiting a chat does not count as using its workspace.
         expect(used.find(i => i.key === 'workspace:w1')?.lastUsed).toBeUndefined();
@@ -101,7 +110,7 @@ describe('rankQuickSwitcherItems', () => {
         const many = buildQuickSwitcherItems(Array.from({ length: 12 }, (_, i) => ws(`w${i}`, `ws ${i}`)), []);
         const used = applyQuickSwitcherRecents(many, many.filter(i => i.kind === 'workspace').map((i, n) => ({ hash: i.hash, at: 1000 + n })));
         const results = rankQuickSwitcherItems(used, '');
-        expect(results.filter(r => r.section === 'Recent')).toHaveLength(QUICK_SWITCHER_RECENT_LIMIT);
+        expect(results.filter(r => r.section === 'Recents')).toHaveLength(QUICK_SWITCHER_RECENT_LIMIT);
         expect(results[0].item.key).toBe('workspace:w11');
     });
 
