@@ -50,7 +50,8 @@ export interface UsageLimitRetryDeps {
     store: ProcessStore;
     /** Wakeup plumbing; undefined when Cron & Wakeups is off. */
     getWakeups: () => UsageLimitRetryWakeups | undefined;
-    isEnabled: () => boolean;
+    /** Whether to retry this chat: the global setting, or its project's override. */
+    isEnabled: (process: AIProcess) => boolean;
     /** Fresh quota for one provider, used when the error states no reset time. */
     getProviderQuota?: (provider: string) => Promise<ProviderQuotaResult | undefined>;
     now?: () => number;
@@ -138,7 +139,7 @@ export class UsageLimitRetryService {
         if (this.handling.has(key)) return;
 
         const wakeups = this.deps.getWakeups();
-        if (!this.deps.isEnabled() || !wakeups || !isUsageLimitError(process.error)) {
+        if (!this.deps.isEnabled(process) || !wakeups || !isUsageLimitError(process.error)) {
             if (state) await this.cancel(process.id);
             return;
         }

@@ -9,7 +9,7 @@ tools per invocation; conversation-level tool data is explicitly owner-qualified
 
 `llm-tool-registry.ts` owns `LLM_TOOL_REGISTRY`, the list of user-toggleable tools. Each entry
 has `name`, `label`, `description`, `enabledByDefault`, and optional `scriptable` (default true;
-false for `ask_user`, `suggest_follow_ups`, `create_pull_request`, `send_to_conversation`,
+false for `ask_user`, `suggest_follow_ups`, `react`, `create_pull_request`, `send_to_conversation`,
 `browser`, `pad_set`). Exports: `DEFAULT_DISABLED_LLM_TOOLS`, `getEffectiveDefaultDisabledTools()`,
 `filterDisabledLlmTools()`, `isScriptableLlmTool()` (unregistered tools are never scriptable).
 The folder has no barrel `index.ts`; import each tool module directly.
@@ -77,6 +77,7 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `system-one-tool.ts` | `system_one` | Quick yes/no, choice, or score judgments over refs to earlier tool results, files, or short text — see below. |
 | `get-conversation-tool.ts` | `get_conversation` | Full transcript by processId, compacted to a token budget via 5 progressive levels. Supports `fromTurn`/`toTurn` paging. |
 | `suggest-follow-ups-tool.ts` | `suggest_follow_ups` | Emits follow-up action suggestions after an AI response. |
+| `react-tool.ts` | `react` | One emoji reaction on the user message being answered — see below. |
 | `create-pull-request-tool.ts` | `create_pull_request` | Opens a GitHub/ADO PR for the chat's repo or selected writable group member via the shared `git/create-pull-request-service.ts` (commits mode in a temp worktree, or current branch) and writes the chat ↔ PR binding. Autopilot/Ralph write turns only — ask mode and Ralph final-check never receive it (the one intentional ask/autopilot tool-block difference). |
 | `tavily-web-search-tool.ts` | `tavily_web_search` | Live web search via Tavily. Key from `~/.coc/providers.json`. Disabled by default. |
 | `submit-coda-findings-tool.ts` | `submit_scrub_findings` | One structured findings batch from an owner-bound Coda child chat. |
@@ -131,6 +132,15 @@ to three actions; ordinary modes retain exact-three guidance/schema. Both descri
 share `FOLLOW_UP_ACTION_GUIDANCE`: the answer stays in visible text, but the model must not
 announce, list, recap or comment on the suggestions, since the tool renders them. Suggestions grant
 no execution authority. Click handling is covered in [chat-composer.md](spa/chat-composer.md).
+
+### react
+
+`{ emoji }` only; the handler rejects empty values, letters, digits or whitespace. Offered
+wherever ask_user is wired (interactive chats, not unattended scripts or PR outcome reviews),
+on by default, never scriptable or approval-gated. Nothing is stored: the dashboard's
+`conversation/reactions.ts` reads completed `react` calls (bare or MCP-prefixed names) from the
+assistant turns after a user turn, last one wins, renders a pill under that user bubble, and
+hides the tool call in the reply.
 
 ### search_conversations
 

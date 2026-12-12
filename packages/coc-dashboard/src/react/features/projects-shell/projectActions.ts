@@ -7,7 +7,7 @@
 
 import { LOCAL_SANDBOX_SERVER_ID, type WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
-import { createRepoGroup, deleteRepoGroup, getRepoGroup, updateRepoGroup } from '../../repos/repoGroupService';
+import { createRepoGroup, deleteRepoGroup, getRepoGroup, updateRepoGroup, type RepoGroupDetails } from '../../repos/repoGroupService';
 import { registerWorkspace } from '../../repos/repositoryService';
 
 /** Last path segment of a folder path, on either separator. */
@@ -63,14 +63,27 @@ export async function renameProject(groupId: string, name: string, baseUrl?: str
     await updateRepoGroup(groupId, { name: trimmed }, baseUrl);
 }
 
-/** Save the settings dialog: name, icon and color (`null` clears icon or color). */
-export async function saveProjectSettings(
+/** Save the Icon and color dialog (`null` clears icon or color). */
+export async function saveProjectAppearance(
     groupId: string,
-    values: { name?: string; icon: string | null; color: string | null },
+    values: { icon: string | null; color: string | null },
     baseUrl?: string,
 ): Promise<void> {
-    const name = values.name?.trim();
-    await updateRepoGroup(groupId, { ...(name ? { name } : {}), icon: values.icon, color: values.color }, baseUrl);
+    await updateRepoGroup(groupId, { icon: values.icon, color: values.color }, baseUrl);
+}
+
+/** Window event fired after a project's settings are saved: `detail.groupId`. */
+export const PROJECT_SETTINGS_SAVED_EVENT = 'coc:project-settings-saved';
+
+/** Save one change from the Project settings dialog, then tell open views to reload. */
+export async function saveProjectSettingsPatch(
+    groupId: string,
+    patch: Parameters<typeof updateRepoGroup>[1],
+    baseUrl?: string,
+): Promise<RepoGroupDetails> {
+    const details = await updateRepoGroup(groupId, patch, baseUrl);
+    window.dispatchEvent(new CustomEvent(PROJECT_SETTINGS_SAVED_EVENT, { detail: { groupId } }));
+    return details;
 }
 
 /** Archive hides a project under Archived; nothing is deleted. */
