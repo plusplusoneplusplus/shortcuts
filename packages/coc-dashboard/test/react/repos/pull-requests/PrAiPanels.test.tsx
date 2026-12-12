@@ -125,6 +125,22 @@ describe('PrReviewSummaryPanel', () => {
         expect(el.innerHTML).toContain('<code>inline code</code>');
         expect(el.querySelector('ul')).not.toBeNull();
     });
+
+    it('does not run raw HTML or script links from a PR description', () => {
+        const summary = buildPrReviewSummary({
+            pr: { ...samplePr, description: '<img src=x onerror="alert(1)">\n\n[click](javascript:alert(1))' },
+            diffStats: { additions: 1, deletions: 0, changedFiles: 1 },
+            checks: [],
+            reviewers: [],
+            threads: [],
+        });
+
+        render(<PrReviewSummaryPanel summary={summary} />);
+        const el = screen.getByTestId('pr-review-summary-copy');
+        expect(el.querySelector('img')).toBeNull();
+        expect(el.textContent).toContain('<img src=x');
+        expect(el.querySelector('a')?.getAttribute('href')).toBe('#');
+    });
 });
 
 describe('PrConversationPanel', () => {

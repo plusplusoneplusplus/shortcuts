@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { escapeHtmlAttribute, escapeHtmlText } from '@plusplusoneplusplus/tiptap-kit/html';
 import { escapeHtml } from '../../../src/react/utils/format';
 import { escapeHtml as encodeHtml } from '../../../src/react/features/dev-tools/logic/encoders';
-import { renderAskUserMarkdown } from '../../../src/react/features/chat/AskUserMarkdown';
+import { renderSafeMarkdown } from '../../../src/shared/markdown/safeMarkdown';
 
 describe('HTML escaping contexts', () => {
     it.each([
@@ -27,7 +27,7 @@ describe('HTML escaping contexts', () => {
     });
 
     it('escapes raw Ask User HTML as text without encoding its quote delimiters', () => {
-        const html = renderAskUserMarkdown(`<span title="'">unsafe</span>`);
+        const html = renderSafeMarkdown(`<span title="'">unsafe</span>`);
         expect(html).toContain(`&lt;span title="'"&gt;unsafe&lt;/span&gt;`);
         expect(html).not.toContain('<span');
     });

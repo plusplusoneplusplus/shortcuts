@@ -4,25 +4,11 @@
  */
 
 import { useMemo } from 'react';
-import { Marked } from 'marked';
-import { mathMarkedExtension } from '@plusplusoneplusplus/tiptap-kit/math';
+import { renderSafeMarkdown } from '../../../shared/markdown/safeMarkdown';
 import { cn } from '../../ui';
 import { ReviewerBadge } from './ReviewerBadge';
 import type { Reviewer } from './pr-utils';
 import type { PrReviewFindingTag, PrReviewSummary } from './pr-detail-summary';
-
-const summaryMarked = new Marked({
-    gfm: true,
-    breaks: true,
-    renderer: {
-        link(href: string, _title: string | null | undefined, text: string) {
-            if (href && /^mailto:/i.test(href)) {
-                return `<span>${text}</span>`;
-            }
-            return `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-        },
-    },
-}).use(mathMarkedExtension);
 
 interface PrReviewSummaryPanelProps {
     summary: PrReviewSummary;
@@ -102,7 +88,7 @@ export function PrReviewSummaryPanel({ summary, reviewers, labels }: PrReviewSum
 
 export function PrDescription({ description }: { description: string }) {
     const summaryHtml = useMemo(
-        () => description ? String(summaryMarked.parse(description)) : '',
+        () => description ? renderSafeMarkdown(description, { breaks: true }) : '',
         [description],
     );
     return (
