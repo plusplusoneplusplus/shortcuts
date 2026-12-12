@@ -199,6 +199,59 @@ describe('SandboxManager', () => {
     });
 });
 
+describe('SandboxManager status and sign-ins', () => {
+    let tmp: string;
+
+    beforeEach(() => {
+        tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-status-')));
+    });
+    afterEach(() => {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    it('sends the host sign-in header on clone and fetch only, and reports status', async () => {
+        const remote = makeRemote(tmp);
+        const records = new Map<string, SandboxInfo>();
+        const envs: Array<{ args: string[]; env?: Record<string, string> }> = [];
+        const manager = new SandboxManager({
+            dataDir: path.join(tmp, 'data'),
+            records: { get: id => records.get(id), put: r => { records.set(r.id, r); }, list: () => [...records.values()] },
+            activity: { isBusy: async () => false, lastActivity: async () => 0 },
+            maxSandboxes: () => 1,
+            git: async (args, cwd, opts) => {
+                envs.push({ args, env: opts?.env });
+                return execFileSync('git', ['-C', cwd, ...args.map(a => (a === URL_APP ? remote : a))], { encoding: 'utf-8' });
+            },
+            credentials: {
+                headerFor: async host => (host === 'git.example.test' ? 'Authorization: Bearer t0k' : undefined),
+                check: async host => ({ host, ok: host !== 'dev.azure.com', how: host === 'dev.azure.com' ? 'az' : 'git' }),
+            },
+            authHosts: ['dev.azure.com'],
+        });
+        const sandbox = await manager.acquire({ repos: [{ url: URL_APP }] });
+        await manager.waitForPrepared(sandbox.id);
+        const network = envs.filter(call => call.args[0] === 'clone' || call.args[0] === 'fetch');
+        expect(network.length).toBeGreaterThan(0);
+        for (const call of network) {
+            expect(call.env).toEqual({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://git.example.test/.extraheader', GIT_CONFIG_VALUE_0: 'Authorization: Bearer t0k' });
+        }
+        expect(envs.filter(call => call.args[0] === 'worktree').every(call => !call.env)).toBe(true);
+
+        const status = await manager.status(true);
+        expect(status).toMatchObject({
+            version: 1,
+            state: 'full',
+            capacity: { max: 1, active: 1, preparing: 0, parked: 0 },
+            perRepo: { default: 5, usage: [{ repo: 'git.example.test/acme/app', active: 1, limit: 5 }] },
+            cachedRepos: [{ repo: 'git.example.test/acme/app' }],
+            auth: [{ host: 'dev.azure.com', ok: false, how: 'az' }, { host: 'git.example.test', ok: true, how: 'git' }],
+        });
+        expect(status.disk.cacheBytes).toBeGreaterThan(0);
+        expect(status.cachedRepos[0].lastFetchAt).toBeTruthy();
+        expect((await manager.status(false)).state).toBe('hosting-off');
+    });
+});
+
 describe('refs', () => {
     it('builds stable coc/<slug>-<8hex> branch names', () => {
         expect(slugifyBranchComponent('  Fix: Login Bug!! ')).toBe('fix-login-bug');

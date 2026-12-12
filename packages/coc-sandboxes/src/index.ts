@@ -12,6 +12,7 @@ export {
     type SandboxCopySource,
     type SandboxGitRunner,
     type SandboxSetupRunner,
+    type GitCredentialSource,
 } from './manager';
 export { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 export { resolveSandboxLocation } from './location';
