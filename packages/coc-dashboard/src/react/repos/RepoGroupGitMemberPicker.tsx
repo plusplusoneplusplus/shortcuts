@@ -245,7 +245,10 @@ export function RepoGroupGitMemberPicker({
 
     return (
         <div
-            className="relative min-w-0 shrink"
+            // A flex box, not a block: an inline-flex trigger inside a block
+            // never shrinks below its content, so a narrow Git column drew the
+            // `/ branch` breadcrumb on top of the repo name instead of truncating it.
+            className="relative flex min-w-[4.5rem] shrink"
             data-testid="repo-group-git-member-picker"
             data-selected-member={selectedId ?? ''}
             onKeyDown={onKeyDown}
