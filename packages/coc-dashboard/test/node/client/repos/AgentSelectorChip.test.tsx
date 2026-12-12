@@ -443,4 +443,53 @@ describe('AgentSelectorChip', () => {
             expect(copilotOption.getAttribute('aria-selected')).toBe('false');
         });
     });
+
+    describe('hover tip', () => {
+        it('names the provider and its model when the icon-only chip is hovered', async () => {
+            render(<AgentSelectorChip providers={[COPILOT, CODEX_ENABLED]} loading={false}
+                selected="codex" onChange={vi.fn()} iconOnly model="gpt-5.5" />);
+            expect(screen.getByTestId('agent-selector-chip-btn').hasAttribute('title')).toBe(false);
+
+            fireEvent.mouseEnter(screen.getByTestId('agent-selector-chip-container'));
+            const tip = await screen.findByTestId('agent-selector-hover-tip');
+            expect(tip.getAttribute('role')).toBe('tooltip');
+            expect(screen.getByTestId('hover-tip-heading').textContent).toBe('Codex');
+            expect(screen.getAllByTestId('hover-tip-line').map(l => l.textContent))
+                .toEqual(['Model: gpt-5.5', 'Click to switch provider']);
+            expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-describedby')).toBe(tip.id);
+
+            fireEvent.mouseLeave(screen.getByTestId('agent-selector-chip-container'));
+            expect(screen.queryByTestId('agent-selector-hover-tip')).toBeNull();
+        });
+
+        it('shows the lock reason for a disabled chip and skips a missing model', async () => {
+            render(<AgentSelectorChip providers={[COPILOT, CODEX_ENABLED]} loading={false}
+                selected="codex" onChange={vi.fn()} iconOnly disabled disabledReason="locked to this conversation" />);
+
+            fireEvent.mouseEnter(screen.getByTestId('agent-selector-chip-container'));
+            await screen.findByTestId('agent-selector-hover-tip');
+            expect(screen.getAllByTestId('hover-tip-line').map(l => l.textContent))
+                .toEqual(['Locked: locked to this conversation']);
+        });
+
+        it('uses the provider list label for providers without a built-in name', async () => {
+            render(<AgentSelectorChip
+                providers={[COPILOT, { id: 'opencode', label: 'OpenCode', enabled: true, available: true }]}
+                loading={false} selected="opencode" onChange={vi.fn()} iconOnly />);
+            expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toBe('Agent: OpenCode (click to switch)');
+            fireEvent.mouseEnter(screen.getByTestId('agent-selector-chip-container'));
+            await screen.findByTestId('agent-selector-hover-tip');
+            expect(screen.getByTestId('hover-tip-heading').textContent).toBe('OpenCode');
+        });
+
+        it('closes when the provider menu opens', async () => {
+            render(<AgentSelectorChip providers={[COPILOT, CODEX_ENABLED]} loading={false}
+                selected="codex" onChange={vi.fn()} iconOnly model="gpt-5.5" />);
+            fireEvent.mouseEnter(screen.getByTestId('agent-selector-chip-container'));
+            await screen.findByTestId('agent-selector-hover-tip');
+            fireEvent.click(screen.getByTestId('agent-selector-chip-btn'));
+            expect(screen.getByTestId('agent-selector-menu')).toBeTruthy();
+            expect(screen.queryByTestId('agent-selector-hover-tip')).toBeNull();
+        });
+    });
 });

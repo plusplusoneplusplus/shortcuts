@@ -12,6 +12,7 @@ import { useRef, useState, useEffect, useId, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useAnchoredPanelPosition, type AnchoredPanelPlacement } from '../../shared/useAnchoredPanelPosition';
 import { cn } from '../../ui/cn';
+import { HoverTip, useHoverTip } from '../../ui/HoverTip';
 import type { AgentSelectorProvider, ChatProvider, ConcreteChatProvider } from '../../utils/providerSelection';
 export type { AgentSelectorProvider, ChatProvider, ConcreteChatProvider };
 
@@ -36,6 +37,8 @@ export interface AgentSelectorChipProps {
     buttonRef?: RefObject<HTMLButtonElement>;
     /** Composers open upward; inline/modal job controls prefer below. */
     menuPlacement?: AnchoredPanelPlacement;
+    /** Model the chat runs (or will run) on, shown in the hover tip. */
+    model?: string;
 }
 
 function CodexIcon() {
@@ -82,6 +85,15 @@ function AutoIcon() {
     );
 }
 
+const PROVIDER_LABELS: Record<string, string> = {
+    auto: 'Auto', copilot: 'Copilot', codex: 'Codex', claude: 'Claude', opencode: 'OpenCode', freehand: 'Freehand',
+};
+
+/** Display name of a provider: the caller's label when listed, else a built-in name. */
+export function providerLabel(id: ChatProvider, providers: readonly AgentSelectorProvider[] = []): string {
+    return providers.find(p => p.id === id)?.label || PROVIDER_LABELS[id] || id;
+}
+
 function ProviderIcon({ id }: { id: string }) {
     if (id === 'auto') return <AutoIcon />;
     if (id === 'codex') return <CodexIcon />;
@@ -89,7 +101,7 @@ function ProviderIcon({ id }: { id: string }) {
     return <CopilotIcon />;
 }
 
-export function AgentSelectorChip({ providers, loading, selected, onChange, disabled, disabledReason, mobileTapTarget = false, iconOnly = false, labelClassName, buttonRef, menuPlacement = 'up' }: AgentSelectorChipProps) {
+export function AgentSelectorChip({ providers, loading, selected, onChange, disabled, disabledReason, mobileTapTarget = false, iconOnly = false, labelClassName, buttonRef, menuPlacement = 'up', model }: AgentSelectorChipProps) {
     const [open, setOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
     const localButtonRef = useRef<HTMLButtonElement>(null);
@@ -121,21 +133,17 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
         return () => document.removeEventListener('mousedown', handleClick);
     }, [open]);
 
-    const selectedLabel = selected === 'auto'
-        ? 'Auto'
-        : selected === 'codex'
-            ? 'Codex'
-            : selected === 'claude'
-                ? 'Claude'
-                : 'Copilot';
+    const selectedLabel = providerLabel(selected, providers);
     const title = loading
         ? 'Loading agent providers'
         : disabled
             ? `Agent: ${selectedLabel}${disabledReason ? ` (${disabledReason})` : ''}`
             : `Agent: ${selectedLabel} (click to switch)`;
+    const hover = useHoverTip(triggerRef, open);
+    const trimmedModel = model?.trim();
 
     return (
-        <div ref={containerRef} className="relative shrink-0" data-testid="agent-selector-chip-container">
+        <div ref={containerRef} className="relative shrink-0" data-testid="agent-selector-chip-container" {...hover.containerProps}>
             <button
                 ref={triggerRef}
                 type="button"
@@ -156,12 +164,12 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
                     'min-w-0 max-w-[40vw] sm:max-w-[140px] transition-colors',
                     'disabled:opacity-50 disabled:cursor-not-allowed',
                 )}
-                title={title}
                 data-testid="agent-selector-chip-btn"
                 aria-haspopup="listbox"
                 aria-expanded={open}
                 aria-controls={open ? menuId : undefined}
                 aria-label={title}
+                aria-describedby={hover.describedBy}
             >
                 <ProviderIcon id={selected} />
                 {!iconOnly && (
@@ -286,6 +294,15 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
                     })}
                 </div>, document.body,
             )}
+            <HoverTip
+                hover={hover}
+                heading={loading ? 'Loading agent providers' : selectedLabel}
+                lines={loading ? [] : [
+                    selected === 'auto' ? 'Provider and model picked when the chat is scheduled' : trimmedModel && `Model: ${trimmedModel}`,
+                    disabled ? (disabledReason ? `Locked: ${disabledReason}` : 'Locked') : 'Click to switch provider',
+                ]}
+                data-testid="agent-selector-hover-tip"
+            />
         </div>
     );
 }

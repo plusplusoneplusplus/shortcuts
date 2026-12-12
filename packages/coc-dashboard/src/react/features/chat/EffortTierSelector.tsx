@@ -22,6 +22,7 @@ import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { openConfiguration, effortTierSettingsHash } from '../../admin/openConfiguration';
 import { cn } from '../../ui/cn';
 import { useAnchoredPanelPosition } from '../../shared/useAnchoredPanelPosition';
+import { HoverTip, useHoverTip } from '../../ui/HoverTip';
 import type { EffortTierKey, LocalEffortTiersMap } from '../../hooks/useProviderEffortTiers';
 import type { ModelInfo } from '../../hooks/useModels';
 
@@ -66,6 +67,23 @@ function buildTierTitle(tier: EffortTierKey, tiers: LocalEffortTiersMap, autoPro
     const entry = tiers[tier];
     if (!entry?.model) return `${label}: Not configured in Admin`;
     return `${label}\nModel: ${entry.model}\nReasoning effort: ${formatReasoningEffort(entry.reasoningEffort)}`;
+}
+
+/** Heading + detail lines for the trigger's hover tip: the model and effort the chip stands for. */
+export function effortTierTip(
+    tier: EffortTierKey, tiers: LocalEffortTiersMap, autoProviderMode: boolean, custom: CustomModelEffort | null,
+): { heading: string; lines: string[] } {
+    if (custom) {
+        return {
+            heading: 'Custom model & effort',
+            lines: [`Model: ${custom.model}`, `Reasoning effort: ${formatReasoningEffort(custom.reasoningEffort ?? '')}`, 'Overrides the effort tier'],
+        };
+    }
+    const heading = `Effort: ${TIER_LABELS[tier]}`;
+    if (autoProviderMode) return { heading, lines: ['Provider and model resolved by Auto at scheduling time'] };
+    const entry = tiers[tier];
+    if (!entry?.model) return { heading, lines: ['Not configured in Admin'] };
+    return { heading, lines: [`Model: ${entry.model}`, `Reasoning effort: ${formatReasoningEffort(entry.reasoningEffort)}`] };
 }
 
 export interface EffortTierSelectorProps {
@@ -140,6 +158,8 @@ export function EffortTierSelector({
         triggerRef, panelRef: menuRef, anchorKey: view,
     });
 
+    const hover = useHoverTip(triggerRef, open);
+
     useEffect(() => {
         if (!open) setView('tiers');
     }, [open]);
@@ -163,9 +183,7 @@ export function EffortTierSelector({
     const selectedLabel = activeCustom
         ? `${modelLabel(activeCustom.model, models)} · ${effortChipLabel(activeCustom.reasoningEffort)}`
         : TIER_LABELS[selectedTier];
-    const selectedTitle = activeCustom
-        ? `Custom\nModel: ${activeCustom.model}\nReasoning effort: ${formatReasoningEffort(activeCustom.reasoningEffort ?? '')} (overrides tier)`
-        : buildTierTitle(selectedTier, tiers, autoProviderMode);
+    const tip = effortTierTip(selectedTier, tiers, autoProviderMode, activeCustom);
     const draftModel = models.find(m => m.id === draft.model);
 
     function openCustomPanel() {
@@ -266,6 +284,7 @@ export function EffortTierSelector({
             className={cn('relative shrink-0', className)}
             data-testid={testId}
             data-tier-value={selectedTier}
+            {...hover.containerProps}
             onKeyDown={event => {
                 if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
                 if (event.key === 'Escape' && open) {
@@ -303,12 +322,12 @@ export function EffortTierSelector({
                         : 'sm:max-w-[140px]',
                     'disabled:opacity-50 disabled:cursor-not-allowed',
                 )}
-                title={activeCustom ? selectedTitle : `Effort tier: ${selectedTitle}`}
                 data-testid="effort-tier-trigger-btn"
                 data-custom={activeCustom ? 'true' : undefined}
                 aria-haspopup="listbox"
                 aria-expanded={open}
                 aria-label={activeCustom ? `Custom model and effort: ${selectedLabel}` : `Effort tier: ${selectedLabel}`}
+                aria-describedby={hover.describedBy}
             >
                 <span aria-hidden="true" className={cn('font-mono text-[10px] font-semibold text-[#848484] dark:text-[#999]', mobileTapTarget ? 'inline sm:hidden' : 'hidden')}>
                     E
@@ -454,6 +473,7 @@ export function EffortTierSelector({
                 </div>,
                 containerRef.current?.closest('[aria-modal="true"]') ?? document.body,
             )}
+            <HoverTip hover={hover} heading={tip.heading} lines={tip.lines} data-testid="effort-tier-hover-tip" />
         </div>
     );
 }

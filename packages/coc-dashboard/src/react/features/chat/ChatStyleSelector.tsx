@@ -23,6 +23,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { openConfiguration } from '../../admin/openConfiguration';
 import { cn } from '../../ui/cn';
+import { HoverTip, useHoverTip } from '../../ui/HoverTip';
 import { CHAT_STYLES, CHAT_STYLE_LABELS, type ChatStyle } from '@plusplusoneplusplus/coc-client';
 
 /** One-line behavior description shown on each dropdown row. */
@@ -67,6 +68,8 @@ export function ChatStyleSelector({
     const testId = rest['data-testid'] ?? 'chat-style-selector';
     const [open, setOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
+    const triggerRef = useRef<HTMLButtonElement>(null);
+    const hover = useHoverTip(triggerRef, open);
 
     useEffect(() => {
         if (!open) return;
@@ -87,8 +90,10 @@ export function ChatStyleSelector({
             className={cn('relative shrink-0', className)}
             data-testid={testId}
             data-style-value={selectedStyle}
+            {...hover.containerProps}
         >
             <button
+                ref={triggerRef}
                 type="button"
                 disabled={disabled}
                 onClick={() => setOpen(o => !o)}
@@ -101,11 +106,11 @@ export function ChatStyleSelector({
                     'min-w-0 max-w-[40vw] sm:max-w-[140px] transition-colors',
                     'disabled:opacity-50 disabled:cursor-not-allowed',
                 )}
-                title="Choose how the response is written."
                 data-testid="chat-style-trigger-btn"
                 aria-haspopup="listbox"
                 aria-expanded={open}
                 aria-label={`Style: ${selectedLabel}`}
+                aria-describedby={hover.describedBy}
             >
                 <span aria-hidden="true" className={cn('font-mono text-[10px] font-semibold text-[#848484] dark:text-[#999]', mobileTapTarget ? 'inline sm:hidden' : 'hidden')}>
                     S
@@ -209,6 +214,12 @@ export function ChatStyleSelector({
                     </button>
                 </div>
             )}
+            <HoverTip
+                hover={hover}
+                heading={`Style: ${selectedLabel}`}
+                lines={[CHAT_STYLE_DESCRIPTIONS[selectedStyle] ?? CHAT_STYLE_DESCRIPTIONS.default]}
+                data-testid="chat-style-hover-tip"
+            />
         </div>
     );
 }

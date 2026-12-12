@@ -435,6 +435,10 @@ export function FollowUpInputArea({
     const canRetrieveConversations = canRetrieveConversationsProp ?? localCanRetrieveConversations;
     const currentProvider = activeProvider ?? 'copilot';
     const composerProvider = selectedProvider ?? currentProvider;
+    // Model named in the provider chip's hover tip: what the next turn runs on.
+    const composerModel = useEffortTierMode && effortTierMap && selectedEffortTier
+        ? (customModelEffort?.model ?? effortTierMap[selectedEffortTier]?.model)
+        : (modelCommand?.modelOverride || (composerProvider === currentProvider ? sessionModel : undefined));
     const cancelProviderSwitch = () => {
         if (providerSwitchTarget) {
             recordProviderSwitchUiTelemetry({
@@ -1220,6 +1224,7 @@ export function FollowUpInputArea({
                                 mobileTapTarget={true}
                                 iconOnly
                                 buttonRef={providerChipRef}
+                                model={composerModel}
                             />
                             <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                             {/* Mode pill selector — desktop (≥1024px viewport) with

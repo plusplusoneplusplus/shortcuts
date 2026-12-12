@@ -796,6 +796,11 @@ export function InitialChatComposer({
     // Derive effort options from the currently effective model's supported efforts.
     const effectiveModelId = validModelOverride ?? defaultModelId;
     const effectiveModelInfo = availableModels.find(m => m.id === effectiveModelId);
+    // Model named in the provider chip's hover tip.
+    const composerModel = autoProviderSelected ? undefined
+        : useEffortTierMode
+            ? (activeCustomModelEffort?.model ?? effortTierMap[selectedEffortTier]?.model)
+            : (effectiveModelInfo?.name || effectiveModelId || undefined);
     const effortOptions = buildEffortOptionsForModel(effectiveModelInfo?.supportedReasoningEfforts);
     // Disable the effort picker when the model's capabilities explicitly report no reasoning support.
     const effortPickerDisabled = Boolean(effectiveModelInfo && effectiveModelInfo.capabilities?.supports.reasoningEffort === false);
@@ -1573,6 +1578,7 @@ export function InitialChatComposer({
                                 disabled={sending}
                                 mobileTapTarget
                                 iconOnly
+                                model={composerModel}
                             />
                         </div>
                         <div className="min-w-0 flex-1 space-y-1" data-testid="compact-ai-settings-effort-control">
@@ -1968,6 +1974,7 @@ export function InitialChatComposer({
                                     onChange={handleProviderChange}
                                     disabled={sending}
                                     iconOnly
+                                    model={composerModel}
                                 />
                                 <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                                 {!hideModeSelector && (

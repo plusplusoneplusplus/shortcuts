@@ -177,7 +177,7 @@ describe('FollowUpInputArea – disabled AgentSelectorChip', () => {
         const chip = screen.getByTestId('agent-selector-chip-btn');
 
         expect(chip.querySelector('[data-testid="agent-selector-chip-label"]')).toBeNull();
-        expect(chip).toHaveAttribute('title', 'Agent: Codex (locked to this conversation)');
+        expect(chip).toHaveAttribute('aria-label', 'Agent: Codex (locked to this conversation)');
 
         chip.click();
         expect(screen.queryByTestId('agent-selector-menu')).toBeNull();
