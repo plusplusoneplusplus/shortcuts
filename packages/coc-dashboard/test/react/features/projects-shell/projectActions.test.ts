@@ -38,7 +38,13 @@ describe('projectActions', () => {
     it('creates an empty project as a repo group with no members', async () => {
         createRepoGroup.mockResolvedValue({ workspace: { id: 'group-p', name: 'P' } });
         await expect(createProject('  P  ', [])).resolves.toEqual({ id: 'group-p', name: 'P' });
-        expect(createRepoGroup).toHaveBeenCalledWith({ name: 'P', members: [] }, undefined);
+        expect(createRepoGroup).toHaveBeenCalledWith({ name: 'P', members: [], runOn: { serverId: 'local' } }, undefined);
+    });
+
+    it('leaves a remote server\'s new project on its default', async () => {
+        createRepoGroup.mockResolvedValue({ workspace: { id: 'group-p', name: 'P' } });
+        await createProject('P', [], 'http://remote:4000');
+        expect(createRepoGroup).toHaveBeenCalledWith({ name: 'P', members: [] }, 'http://remote:4000');
     });
 
     it('refuses a blank project name', async () => {

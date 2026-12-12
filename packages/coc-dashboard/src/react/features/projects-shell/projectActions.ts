@@ -5,7 +5,7 @@
  * projects route to their owning server through `baseUrl`.
  */
 
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
 import { createRepoGroup, getRepoGroup, updateRepoGroup } from '../../repos/repoGroupService';
 import { registerWorkspace } from '../../repos/repositoryService';
@@ -28,11 +28,17 @@ export async function registerFolder(folderPath: string, baseUrl?: string): Prom
     return registerWorkspace({ name: folderName(rootPath), rootPath }, baseUrl);
 }
 
-/** Create a project (a repo group) with the given members; members may be empty. */
+/**
+ * Create a project (a repo group) with the given members; members may be empty.
+ * A project on this server runs its chats in sandboxes here by default, each
+ * chat in its own worktrees; Run chats on can switch it back to the folders.
+ */
 export async function createProject(name: string, members: string[], baseUrl?: string): Promise<WorkspaceInfo> {
     const trimmed = name.trim();
     if (!trimmed) throw new Error('Enter a project name.');
-    const { workspace } = await createRepoGroup({ name: trimmed, members }, baseUrl);
+    const { workspace } = await createRepoGroup({
+        name: trimmed, members, ...(baseUrl ? {} : { runOn: { serverId: LOCAL_SANDBOX_SERVER_ID } }),
+    }, baseUrl);
     return workspace;
 }
 

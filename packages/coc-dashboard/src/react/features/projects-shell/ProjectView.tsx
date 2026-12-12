@@ -18,7 +18,7 @@ import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import type { ProjectRunOn } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn } from '@plusplusoneplusplus/coc-client';
 import { getRepoGroup, type RepoGroupMember } from '../../repos/repoGroupService';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, useRemoteProjectChats } from './RemoteProjectChats';
 import { cn } from '../../ui';
@@ -410,7 +410,7 @@ function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectCho
 function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: ShellChat[]; choices: ProjectChoice[] }) {
     const project = scope.kind === 'project' ? scope.project : null;
     const recent = chats.slice(0, 6);
-    // A local project set to run its chats on a remote server gets the remote composer.
+    // A local project that runs its chats in sandboxes (here or on a remote) gets the sandbox composer.
     const localGroup = project && project.kind === 'group' && !project.baseUrl ? project : null;
     const { runOn } = useGroupMembers(localGroup);
     const remote = useRemoteProjectChats(localGroup ? localGroup.workspaceId : null);
@@ -442,7 +442,9 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
             </div>
             <div className="flex min-h-0 flex-1 flex-col">
                 {localGroup && runOn
-                    ? <RemoteComposer project={localGroup} serverLabel={remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
+                    ? <RemoteComposer project={localGroup} serverLabel={runOn.serverId === LOCAL_SANDBOX_SERVER_ID
+                        ? 'this computer'
+                        : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
                     : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)} />}
             </div>
         </div>

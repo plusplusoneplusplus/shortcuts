@@ -32,7 +32,7 @@ import type { RepoEventPoller } from '../schedule/repo-events/repo-event-poller'
 import { registerApiRoutes } from '../core/api-handler';
 import { registerQueueRoutes } from '../queue/queue-handler';
 import { prepareTaskForEnqueue } from './queue-enqueue';
-import { enqueueViaBridge } from './queue-shared';
+import { enqueueViaBridge, validateAndParseTask } from './queue-shared';
 import type { QueueGlobalState } from './queue-shared';
 import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { cancelConversation } from '../processes/cancel-conversation';
@@ -1671,10 +1671,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         opts.backgroundScheduler?.register({
             id: 'sandboxes:idle-sweep',
             when: { every: 60 * 60 * 1000 },
-            enabled: () => sandboxesConfig()?.hostEnabled === true && idleDays() > 0,
+            // Local sandboxes (this server's own projects) are swept even with hosting off.
+            enabled: () => idleDays() > 0,
             run: async () => { await sandboxService.sweepIdle(idleDays()); },
         });
-        // Local projects whose chats run in a sandbox on a remote server (group.json runOn).
+        // Local projects whose chats run in sandboxes (group.json runOn): on a
+        // remote server, or on this one (runOn.serverId 'local').
         registerRemoteProjectChatRoutes(routes, new RemoteProjectChats({
             dataDir,
             store,
@@ -1682,6 +1684,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             directory: workspaceDirectory,
             serverIdentity: getOrCreateServerIdentity(dataDir),
             scheduler: opts.backgroundScheduler,
+            sandboxes: sandboxService,
+            enqueueLocalChat: async taskSpec => {
+                const validation = validateAndParseTask(taskSpec);
+                if (!validation.valid || !validation.input) throw new Error(validation.error ?? 'Invalid chat task');
+                await prepareEnqueueTask(validation.input);
+                return toQueueProcessId(await enqueueViaBridge(validation.input, bridge, queueGlobalState, globalWorkspaceRootPath, store));
+            },
         }));
     }
 
