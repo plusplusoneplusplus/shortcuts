@@ -378,6 +378,15 @@ describe('AdoPullRequestsAdapter', () => {
         });
     });
 
+    describe('getFileBytes', () => {
+        it('reads the file at the commit with a rooted path', async () => {
+            const svc = makeMockService({ getFileBytes: vi.fn().mockResolvedValue(Buffer.from('x')) });
+            const a = new AdoPullRequestsAdapter(svc, 'p', 'r');
+            expect(Buffer.from(await a.getFileBytes('ws', 'src/a.ts', 'sha1')).toString()).toBe('x');
+            expect(svc.getFileBytes).toHaveBeenCalledWith('r', '/src/a.ts', 'sha1', 'p');
+        });
+    });
+
     describe('setAutoMerge', () => {
         it.each([['merge', 1], ['squash', 2], ['rebase', 3]] as const)('sets auto-complete with the %s strategy', async (mergeMethod, mergeStrategy) => {
             const svc = makeMockService();

@@ -1,23 +1,21 @@
 /**
  * createCiLogFetcher / pure-helper Tests (AC-02)
  *
- * Covers the production failing-check log fetcher: run-id extraction from check
+ * Covers the production failing-check log fetcher: run parsing from check
  * `detailsUrl`s, de-duplication across jobs of one run, last-N-lines truncation,
  * and the fetcher's fault-tolerant contract (resolve `undefined` rather than
- * throw when there is no repo root, no resolvable run, or `gh` fails). The
- * impure pieces (workspace-root resolution + `gh` invocation) are injected so
- * the test needs no real subprocess or repo.
+ * throw when there is no token, no resolvable run, or the GitHub API fails).
+ * `fetch` and the token resolver are injected, so the test needs no network.
  */
 
-import { describe, it, expect } from 'vitest';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { describe, it, expect, vi } from 'vitest';
 import {
     createCiLogFetcher,
     extractGithubRunId,
-    collectFailingRunIds,
+    collectFailingRuns,
+    parseGithubActionsRun,
     truncateToLastLines,
     DEFAULT_MAX_LOG_LINES,
-    type CiLogCommandRunner,
 } from '../../../src/server/triggers/ci-log-fetcher';
 import type { CiCheckSnapshot } from '../../../src/server/triggers/ci-failure-evaluator';
 
@@ -27,6 +25,26 @@ const failing = (id: string, detailsUrl?: string): CiCheckSnapshot => ({
     status: 'failure',
     ...(detailsUrl ? { detailsUrl } : {}),
 });
+
+type Job = { id: number; name: string; conclusion: string };
+
+/** Fake GitHub API: `jobs` per run id, log text per job id; anything else 404s. */
+function fakeGitHub(jobs: Record<string, Job[]>, logs: Record<number, string | Error>) {
+    const respond = (status: number, body: unknown) => ({
+        ok: status < 400, status, headers: { get: () => null },
+        json: async () => body, text: async () => String(body),
+    });
+    return vi.fn(async (url: string, _init?: { headers?: Record<string, string> }) => {
+        const runMatch = url.match(/\/actions\/runs\/(\d+)\/jobs/);
+        if (runMatch) return jobs[runMatch[1]] ? respond(200, { jobs: jobs[runMatch[1]] }) : respond(404, 'missing');
+        const jobMatch = url.match(/\/actions\/jobs\/(\d+)\/logs$/);
+        const log = jobMatch ? logs[Number(jobMatch[1])] : undefined;
+        if (log instanceof Error) throw log;
+        return log === undefined ? respond(404, 'missing') : respond(200, log);
+    });
+}
+
+const request = (failingChecks: CiCheckSnapshot[]) => ({ workspaceId: 'ws1', originId: 'o1', prId: '7', failingChecks });
 
 describe('extractGithubRunId', () => {
     it('extracts the run id from a job URL', () => {
@@ -45,18 +63,24 @@ describe('extractGithubRunId', () => {
     });
 });
 
-describe('collectFailingRunIds', () => {
-    it('de-duplicates run ids across jobs of the same run, preserving order', () => {
-        const ids = collectFailingRunIds([
+describe('parseGithubActionsRun / collectFailingRuns', () => {
+    it('parses host, owner, repo and run id', () => {
+        expect(parseGithubActionsRun('https://GHE.example.com/o/r/actions/runs/5/job/6'))
+            .toEqual({ host: 'ghe.example.com', owner: 'o', repo: 'r', runId: '5' });
+        expect(parseGithubActionsRun('https://github.com/o/r/runs/5')).toBeUndefined();
+        expect(parseGithubActionsRun()).toBeUndefined();
+    });
+    it('de-duplicates runs across jobs of the same run, preserving order', () => {
+        const runs = collectFailingRuns([
             failing('a', 'https://github.com/o/r/actions/runs/100/job/1'),
             failing('b', 'https://github.com/o/r/actions/runs/100/job/2'),
             failing('c', 'https://github.com/o/r/actions/runs/200/job/3'),
             failing('d'), // no URL — skipped
         ]);
-        expect(ids).toEqual(['100', '200']);
+        expect(runs.map(r => r.runId)).toEqual(['100', '200']);
     });
-    it('returns an empty array when no check has a resolvable run id', () => {
-        expect(collectFailingRunIds([failing('a'), failing('b', 'https://github.com/o/r/runs/5')])).toEqual([]);
+    it('returns an empty array when no check has a resolvable run', () => {
+        expect(collectFailingRuns([failing('a'), failing('b', 'https://github.com/o/r/runs/5')])).toEqual([]);
     });
 });
 
@@ -83,145 +107,91 @@ describe('truncateToLastLines', () => {
 });
 
 describe('createCiLogFetcher', () => {
-    const repoRootResolver = async () => '/repo/root';
+    const getToken = vi.fn(async () => 'tok');
 
-    it('runs `gh run view --log-failed` per unique run and returns a labeled, truncated excerpt', async () => {
-        const calls: Array<{ file: string; args: readonly string[]; cwd: string }> = [];
-        const runCommand: CiLogCommandRunner = async (file, args, options) => {
-            calls.push({ file, args, cwd: options.cwd });
-            const runId = args[2];
-            return { stdout: `failed step output for run ${runId}\nError: boom`, stderr: '' };
-        };
-        const fetch = createCiLogFetcher({
-            store: {} as unknown as ProcessStore,
-            resolveRepoRoot: repoRootResolver,
-            runCommand,
-        });
+    it('downloads failed-job logs per unique run through the REST API and labels them', async () => {
+        const fetch = fakeGitHub({
+            100: [{ id: 1, name: 'build', conclusion: 'failure' }, { id: 2, name: 'lint', conclusion: 'success' }],
+            200: [{ id: 3, name: 'test', conclusion: 'timed_out' }],
+        }, { 1: 'step output\nError: boom', 2: 'should not be read', 3: 'tests timed out' });
+        const fetcher = createCiLogFetcher({ dataDir: '/unused', fetch, getToken });
 
-        const excerpt = await fetch({
-            workspaceId: 'ws1',
-            originId: 'o1',
-            prId: '7',
-            failingChecks: [
-                failing('a', 'https://github.com/o/r/actions/runs/100/job/1'),
-                failing('b', 'https://github.com/o/r/actions/runs/100/job/2'),
-                failing('c', 'https://github.com/o/r/actions/runs/200/job/3'),
-            ],
-        });
+        const excerpt = await fetcher(request([
+            failing('a', 'https://github.com/o/r/actions/runs/100/job/1'),
+            failing('b', 'https://github.com/o/r/actions/runs/100/job/2'),
+            failing('c', 'https://github.com/o/r/actions/runs/200/job/3'),
+        ]));
 
-        // one gh call per unique run id (100, 200), in the resolved repo root
-        expect(calls).toHaveLength(2);
-        expect(calls[0]).toEqual({ file: 'gh', args: ['run', 'view', '100', '--log-failed'], cwd: '/repo/root' });
-        expect(calls[1].args).toEqual(['run', 'view', '200', '--log-failed']);
-        expect(excerpt).toContain('gh run view 100 --log-failed');
-        expect(excerpt).toContain('gh run view 200 --log-failed');
+        const urls = fetch.mock.calls.map(call => call[0]);
+        expect(urls).toEqual([
+            'https://api.github.com/repos/o/r/actions/runs/100/jobs?filter=latest&per_page=100',
+            'https://api.github.com/repos/o/r/actions/jobs/1/logs',
+            'https://api.github.com/repos/o/r/actions/runs/200/jobs?filter=latest&per_page=100',
+            'https://api.github.com/repos/o/r/actions/jobs/3/logs',
+        ]);
+        expect(fetch.mock.calls[0][1]?.headers?.Authorization).toBe('Bearer tok');
+        expect(getToken).toHaveBeenCalledWith('https://github.com/o/r', 'ws1');
+        expect(excerpt).toContain('===== build (run 100) =====');
         expect(excerpt).toContain('Error: boom');
+        expect(excerpt).toContain('===== test (run 200) =====');
+        expect(excerpt).not.toContain('should not be read');
     });
 
-    it('returns undefined when no check has a resolvable run id (no gh call)', async () => {
-        let called = false;
-        const fetch = createCiLogFetcher({
-            store: {} as unknown as ProcessStore,
-            resolveRepoRoot: repoRootResolver,
-            runCommand: async () => { called = true; return { stdout: 'x', stderr: '' }; },
-        });
-        const excerpt = await fetch({ workspaceId: 'ws1', originId: 'o1', prId: '7', failingChecks: [failing('a')] });
-        expect(excerpt).toBeUndefined();
-        expect(called).toBe(false);
+    it('uses the GitHub Enterprise API base for other hosts', async () => {
+        const fetch = fakeGitHub({ 9: [] }, {});
+        await createCiLogFetcher({ dataDir: '/unused', fetch, getToken })(request([failing('a', 'https://ghe.example.com/o/r/actions/runs/9')]));
+        expect(fetch.mock.calls[0][0]).toBe('https://ghe.example.com/api/v3/repos/o/r/actions/runs/9/jobs?filter=latest&per_page=100');
     });
 
-    it('returns undefined when the repo root cannot be resolved (no gh call)', async () => {
-        let called = false;
-        const fetch = createCiLogFetcher({
-            store: {} as unknown as ProcessStore,
-            resolveRepoRoot: async () => undefined,
-            runCommand: async () => { called = true; return { stdout: 'x', stderr: '' }; },
-        });
-        const excerpt = await fetch({
-            workspaceId: 'ws1',
-            originId: 'o1',
-            prId: '7',
-            failingChecks: [failing('a', 'https://github.com/o/r/actions/runs/100/job/1')],
-        });
-        expect(excerpt).toBeUndefined();
-        expect(called).toBe(false);
+    it('returns undefined without calling GitHub when no check has a run or no token exists', async () => {
+        const fetch = fakeGitHub({}, {});
+        expect(await createCiLogFetcher({ dataDir: '/unused', fetch, getToken })(request([failing('a')]))).toBeUndefined();
+        const noToken = createCiLogFetcher({ dataDir: '/unused', fetch, getToken: async () => undefined });
+        expect(await noToken(request([failing('a', 'https://github.com/o/r/actions/runs/100/job/1')]))).toBeUndefined();
+        expect(fetch).not.toHaveBeenCalled();
     });
 
-    it('tolerates a failing gh invocation per run and skips it (never throws)', async () => {
-        const runCommand: CiLogCommandRunner = async (_file, args) => {
-            if (args[2] === '100') throw new Error('gh: not installed');
-            return { stdout: 'ok output for 200', stderr: '' };
-        };
-        const fetch = createCiLogFetcher({
-            store: {} as unknown as ProcessStore,
-            resolveRepoRoot: repoRootResolver,
-            runCommand,
-        });
-        const excerpt = await fetch({
-            workspaceId: 'ws1',
-            originId: 'o1',
-            prId: '7',
-            failingChecks: [
-                failing('a', 'https://github.com/o/r/actions/runs/100/job/1'),
-                failing('b', 'https://github.com/o/r/actions/runs/200/job/2'),
-            ],
-        });
+    it('tolerates a failing run or job and keeps the others (never throws)', async () => {
+        const fetch = fakeGitHub({
+            200: [{ id: 3, name: 'test', conclusion: 'failure' }, { id: 4, name: 'e2e', conclusion: 'failure' }],
+        }, { 3: new Error('socket hang up'), 4: 'ok output for 200' });
+        const excerpt = await createCiLogFetcher({ dataDir: '/unused', fetch, getToken })(request([
+            failing('a', 'https://github.com/o/r/actions/runs/100/job/1'), // jobs list 404s
+            failing('b', 'https://github.com/o/r/actions/runs/200/job/3'),
+        ]));
         expect(excerpt).toContain('ok output for 200');
-        expect(excerpt).not.toContain('run 100'); // the failed run produced nothing
+        expect(excerpt).not.toContain('run 100');
     });
 
-    it('returns undefined when every gh invocation fails', async () => {
-        const fetch = createCiLogFetcher({
-            store: {} as unknown as ProcessStore,
-            resolveRepoRoot: repoRootResolver,
-            runCommand: async () => { throw new Error('boom'); },
-        });
-        const excerpt = await fetch({
-            workspaceId: 'ws1',
-            originId: 'o1',
-            prId: '7',
-            failingChecks: [failing('a', 'https://github.com/o/r/actions/runs/100/job/1')],
-        });
-        expect(excerpt).toBeUndefined();
+    it('returns undefined when the token resolver throws', async () => {
+        const fetcher = createCiLogFetcher({ dataDir: '/unused', fetch: fakeGitHub({}, {}), getToken: async () => { throw new Error('needs sign-in'); } });
+        expect(await fetcher(request([failing('a', 'https://github.com/o/r/actions/runs/100/job/1')]))).toBeUndefined();
     });
 
     it('truncates the combined excerpt to the configured maxLines', async () => {
         const big = Array.from({ length: 100 }, (_, i) => `row ${i}`).join('\n');
-        const fetch = createCiLogFetcher({
-            store: {} as unknown as ProcessStore,
-            resolveRepoRoot: repoRootResolver,
-            runCommand: async () => ({ stdout: big, stderr: '' }),
-            maxLines: 10,
-        });
-        const excerpt = await fetch({
-            workspaceId: 'ws1',
-            originId: 'o1',
-            prId: '7',
-            failingChecks: [failing('a', 'https://github.com/o/r/actions/runs/100/job/1')],
-        });
-        expect(excerpt).toBeDefined();
+        const fetch = fakeGitHub({ 100: [{ id: 1, name: 'build', conclusion: 'failure' }] }, { 1: big });
+        const excerpt = await createCiLogFetcher({ dataDir: '/unused', fetch, getToken, maxLines: 10 })(
+            request([failing('a', 'https://github.com/o/r/actions/runs/100/job/1')]),
+        );
         expect((excerpt as string).split('\n')).toHaveLength(11); // 10 kept + 1 marker
         expect(excerpt).toMatch(/truncated: showing last 10 of/);
     });
 
-    it('default resolver reads the workspace root path from the process store', async () => {
-        const store = {
-            getWorkspaces: async () => [
-                { id: 'ws1', name: 'ws1', rootPath: '/from/store' },
-                { id: 'other', name: 'other', rootPath: '/nope' },
-            ],
-        } as unknown as ProcessStore;
-        let seenCwd = '';
-        const fetch = createCiLogFetcher({
-            store,
-            runCommand: async (_file, _args, options) => { seenCwd = options.cwd; return { stdout: 'out', stderr: '' }; },
-        });
-        await fetch({
-            workspaceId: 'ws1',
-            originId: 'o1',
-            prId: '7',
-            failingChecks: [failing('a', 'https://github.com/o/r/actions/runs/100/job/1')],
-        });
-        expect(seenCwd).toBe('/from/store');
+    it('defaults to the connected-account token for the repository', async () => {
+        const fs = await import('fs/promises');
+        const os = await import('os');
+        const path = await import('path');
+        const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-ci-log-'));
+        try {
+            await fs.writeFile(path.join(dataDir, 'providers.json'), JSON.stringify({ providers: { github: { token: 'legacy' } } }));
+            const fetch = fakeGitHub({ 100: [] }, {});
+            await createCiLogFetcher({ dataDir, fetch })(request([failing('a', 'https://github.com/o/r/actions/runs/100')]));
+            expect(fetch.mock.calls[0][1]?.headers?.Authorization).toBe('Bearer legacy');
+        } finally {
+            const { resetAccountsServicesForTests } = await import('../../../src/server/accounts/accounts-service');
+            resetAccountsServicesForTests();
+            await fs.rm(dataDir, { recursive: true, force: true });
+        }
     });
 });

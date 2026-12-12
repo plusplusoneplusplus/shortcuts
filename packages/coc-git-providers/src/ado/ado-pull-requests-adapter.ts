@@ -779,6 +779,10 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
         }
     }
 
+    async getFileBytes(repositoryId: string, filePath: string, commitSha: string): Promise<Uint8Array> {
+        return this.service.getFileBytes(this.repo ?? repositoryId, `/${filePath.replace(/^\/+/, '')}`, commitSha, this.project);
+    }
+
     async setAutoMerge(
         repositoryId: string,
         pullRequestId: number | string,

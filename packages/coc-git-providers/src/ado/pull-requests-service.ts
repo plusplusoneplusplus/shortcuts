@@ -542,6 +542,26 @@ export class AdoPullRequestsService {
         }
     }
 
+    /** Raw bytes of a file at a commit; rejects when it does not exist. */
+    async getFileBytes(repositoryId: string, filePath: string, commitId: string, project?: string): Promise<Buffer> {
+        const api = await this.getGitApi();
+        const stream = await api.getItemContent(
+            repositoryId,
+            filePath,
+            project,
+            undefined, undefined, false, false, false,
+            { version: commitId, versionType: GitVersionType.Commit },
+        );
+        if (!stream) throw new Error('ADO returned no file content stream');
+        const chunks: Buffer[] = [];
+        await new Promise<void>((resolve, reject) => {
+            stream.on('data', (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+            stream.on('end', resolve);
+            stream.on('error', reject);
+        });
+        return Buffer.concat(chunks);
+    }
+
     // ── internals ────────────────────────────────────────────
 
     private async getGitApi(): Promise<IGitApi> {

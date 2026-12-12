@@ -32,6 +32,7 @@ import {
     type PullRequestsServiceOptions,
 } from '@plusplusoneplusplus/coc-git-providers';
 import { AccountsStore } from './accounts-store';
+import { readProvidersConfig } from '../providers/providers-config';
 
 /**
  * Client id of CoC's GitHub OAuth App (device flow enabled). Not a secret.
@@ -407,4 +408,14 @@ export async function pullRequestsServiceOptions(
 ): Promise<PullRequestsServiceOptions> {
     const { githubToken, adoAccount } = await getAccountsService(dataDir).credentialsFor(context);
     return { dataDir, githubToken, adoAccount };
+}
+
+/**
+ * The GitHub token for a remote: the connected account the resolver picks,
+ * else the legacy providers.json token. `undefined` when neither exists.
+ * Throws {@link AccountNotSignedInError} when the chosen account needs sign-in.
+ */
+export async function githubTokenFor(dataDir: string, context: AccountContext): Promise<string | undefined> {
+    const { githubToken } = await getAccountsService(dataDir).credentialsFor(context);
+    return githubToken ?? (await readProvidersConfig(dataDir)).providers.github?.token;
 }
