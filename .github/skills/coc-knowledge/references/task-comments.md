@@ -64,6 +64,15 @@ record looks like:
 }
 ```
 
+## REST route
+
+Task and diff comments are served by one route family,
+`/api/workspaces/:id/comments?kind=file|diff&key=...` (see
+[rest-api.md](rest-api.md#comments)); the dashboard calls it through
+`client.comments`. Kinds plug in through `CommentKindHandler` in
+`server/comments/comment-routes.ts`, which owns validation, CRUD, replies, Ask AI
+and change notifications once.
+
 ## AI prompt generation
 
 Accumulated comments on a task result generate a structured prompt carrying task

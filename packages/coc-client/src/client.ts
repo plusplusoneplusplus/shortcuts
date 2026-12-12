@@ -1,4 +1,4 @@
-import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, DbBrowserClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, CronsClient, LanguageServersClient, MemoryClient, MyWorkClient, NativeCliSessionsClient, NativeCopilotSessionsClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, SentinelTodosClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, TriggersClient, WorkflowClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, CommentsClient, DbBrowserClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, CronsClient, LanguageServersClient, MemoryClient, MyWorkClient, NativeCliSessionsClient, NativeCopilotSessionsClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, SentinelTodosClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, TriggersClient, WorkflowClient, WorkItemsClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -13,6 +13,7 @@ export class CocClient {
   readonly decisions: DecisionsClient;
   readonly dreams: DreamsClient;
   readonly explorer: ExplorerClient;
+  readonly comments: CommentsClient;
   readonly git: GitClient;
   readonly health: HealthClient;
   readonly languageServers: LanguageServersClient;
@@ -58,6 +59,7 @@ export class CocClient {
     this.decisions = new DecisionsClient(this.transport);
     this.dreams = new DreamsClient(this.transport);
     this.explorer = new ExplorerClient(this.transport);
+    this.comments = new CommentsClient(this.transport);
     this.git = new GitClient(this.transport);
     this.health = new HealthClient(this.transport);
     this.languageServers = new LanguageServersClient(this.transport);

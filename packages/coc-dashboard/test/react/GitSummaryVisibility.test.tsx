@@ -4,8 +4,8 @@ import type { BranchRangeInfo } from '../../src/react/features/git/branches/Bran
 import type { WorkingTreeChange } from '../../src/react/features/git/working-tree/WorkingTree';
 
 const h = vi.hoisted(() => {
-    const local = { git: { getWorkingTreeChanges: vi.fn(), listDiffComments: vi.fn() } };
-    const remote = { git: { getWorkingTreeChanges: vi.fn(), listDiffComments: vi.fn() } };
+    const local = { git: { getWorkingTreeChanges: vi.fn() }, comments: { listAll: vi.fn() } };
+    const remote = { git: { getWorkingTreeChanges: vi.fn() }, comments: { listAll: vi.fn() } };
     return { local, remote, getClient: vi.fn(), useClient: vi.fn(), commentCounts: new Map() };
 });
 
@@ -48,7 +48,7 @@ beforeEach(() => {
     vi.resetAllMocks();
     for (const client of [h.local, h.remote]) {
         client.git.getWorkingTreeChanges.mockResolvedValue({ changes: [] });
-        client.git.listDiffComments.mockResolvedValue({ comments: [] });
+        client.comments.listAll.mockResolvedValue([]);
     }
     h.useClient.mockImplementation((id: string) => id === 'remote/ws' ? h.remote : h.local);
     h.getClient.mockImplementation((id: string) => id === 'remote/ws' ? h.remote : h.local);

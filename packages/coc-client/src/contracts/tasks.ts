@@ -32,9 +32,6 @@ export interface TaskTreeOptions {
   showArchived?: boolean;
 }
 
-export interface TaskCommentCountsResponse {
-  counts: Record<string, number>;
-}
 
 export interface CreateTaskRequest {
   name: string;
@@ -206,13 +203,7 @@ export interface TaskComment {
   [key: string]: unknown;
 }
 
-export interface ListTaskCommentsResponse {
-  comments: TaskComment[];
-}
 
-export interface TaskCommentResponse {
-  comment: TaskComment;
-}
 
 export interface CreateTaskCommentRequest {
   filePath: string;
@@ -240,9 +231,6 @@ export interface AddTaskCommentReplyRequest {
   isAI?: boolean;
 }
 
-export interface AddTaskCommentReplyResponse {
-  reply: TaskCommentReply;
-}
 
 export interface DocumentContext {
   surroundingLines?: string;
@@ -251,28 +239,20 @@ export interface DocumentContext {
   filePath?: string;
 }
 
+/** Ask AI about one comment: a built-in command (`clarify`, `go-deeper`, ...) or a custom question. */
 export interface AskTaskCommentAIRequest {
   commandId?: string;
   customQuestion?: string;
   question?: string;
   documentContext?: DocumentContext;
-  documentContent?: string;
-  userContext?: string;
-  skills?: string[];
 }
 
-export interface AskTaskCommentAIResponse {
-  aiResponse?: string;
-  reply?: TaskCommentReply;
-  taskId?: string;
-}
 
-export interface BatchResolveTaskCommentsRequest {
+/** Resolve with AI for task file comments: one comment, or every open comment when `commentId` is omitted. */
+export interface ResolveTaskCommentsRequest {
   documentContent: string;
+  commentId?: string;
   userContext?: string;
   skills?: string[];
 }
 
-export interface BatchResolveTaskCommentsResponse {
-  taskId: string;
-}

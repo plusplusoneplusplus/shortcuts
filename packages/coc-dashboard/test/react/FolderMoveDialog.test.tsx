@@ -68,7 +68,7 @@ function makeTree(): TaskFolder {
 function setupFetch(tree?: TaskFolder) {
     const t = tree || makeTree();
     return vi.fn().mockImplementation((url: string, opts?: any) => {
-        if (url.includes('comment-counts')) {
+        if (url.includes('/comments/counts')) {
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         }
         if (url.includes('tasks/content')) {
@@ -435,7 +435,7 @@ describe('TasksPanel Move Folder action', () => {
                     text: () => Promise.resolve('Internal error'),
                 });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: makeTree() }) });

@@ -1,7 +1,7 @@
 /**
  * useCommitCommentTotals — fetch open and resolved comment counts per commit hash.
  *
- * Calls GET /api/diff-comment-totals/:wsId?commits=hash1,hash2,... twice
+ * Calls GET /api/workspaces/:ws/comments/totals?kind=diff&commits=hash1,hash2,... twice
  * (once for status=open, once for status=resolved) and returns a
  * Map<commitHash, { open: number; resolved: number }>.
  * Returns an empty Map while loading or on error — comment counts are
@@ -41,12 +41,8 @@ export function useCommitCommentTotals(
         }
         const commits = commitsKey.split(',').filter(Boolean);
         Promise.all([
-            cloneClient.git
-                .getDiffCommentTotals(wsId, { commits, status: 'open' })
-                .then(data => data.totals),
-            cloneClient.git
-                .getDiffCommentTotals(wsId, { commits, status: 'resolved' })
-                .then(data => data.totals),
+            cloneClient.comments.totals(wsId, 'diff', { commits, status: 'open' }),
+            cloneClient.comments.totals(wsId, 'diff', { commits, status: 'resolved' }),
         ])
             .then(([openTotals, resolvedTotals]) => {
                 const map = new Map<string, CommitCommentCounts>();

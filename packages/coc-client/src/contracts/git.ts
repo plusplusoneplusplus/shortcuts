@@ -486,28 +486,8 @@ export interface GitDiffComment {
   [key: string]: unknown;
 }
 
-export interface GitDiffCommentsResponse {
-  comments: GitDiffComment[];
-}
 
-export interface GitDiffCommentResponse {
-  comment: GitDiffComment;
-}
 
-export interface GitDiffCommentReplyResponse {
-  reply: GitDiffCommentReply;
-}
 
-export interface GitDiffCommentCountsResponse {
-  counts: Record<string, number>;
-}
 
-export interface GitDiffCommentTotalsResponse {
-  totals: Record<string, number>;
-}
 
-export interface GitDiffCommentResolveResponse {
-  taskId?: string;
-  totalCount?: number;
-  aiResponse?: string;
-}

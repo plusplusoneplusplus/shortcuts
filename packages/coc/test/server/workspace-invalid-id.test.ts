@@ -135,8 +135,8 @@ describe('Invalid Workspace ID → 404 NOT 500', () => {
         await assert404('GET', `${server.url}/api/workspaces/${nonexistent}/mcp-config`);
     });
 
-    it('GET /api/comments/:wsId/path for nonexistent workspace → 200 with empty array or 404 (not 500)', async () => {
-        const res = await request(`${server.url}/api/comments/${nonexistent}/path/to/file.md`);
+    it('GET file comments for nonexistent workspace → 200 with empty array or 404 (not 500)', async () => {
+        const res = await request(`${server.url}/api/workspaces/${nonexistent}/comments?kind=file&key=path%2Fto%2Ffile.md`);
         // Comments for a non-registered workspace should gracefully return
         // either 404 or empty array — never 500
         expect(res.status).not.toBe(500);

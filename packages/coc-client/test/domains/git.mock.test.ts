@@ -150,34 +150,6 @@ describe('GitClient mock server contract', () => {
       normalizedSourceRemoteUrl: exported.normalizedSourceRemoteUrl,
     });
   });
-
-  it('calls diff-comment routes through encoded comment identifiers', async () => {
-    mock = await startMockServer();
-    const storageKey = 'a'.repeat(64);
-    mock.on('GET', '/api/diff-comments/repo-a', { body: { comments: [] } });
-    mock.on('PATCH', `/api/diff-comments/repo-a/${storageKey}/comment%2Fid`, {
-      body: { comment: { id: 'comment/id', status: 'resolved' } },
-    });
-    mock.on('POST', '/api/diff-comments/repo-a/resolve-with-ai', { status: 202, body: { taskId: 'task-1', totalCount: 2 } });
-    const client = createClient(mock);
-
-    await expect(client.git.listDiffComments('repo-a', { oldRef: 'abc^', newRef: 'abc' })).resolves.toEqual({ comments: [] });
-    await expect(client.git.updateDiffComment('repo-a', storageKey, 'comment/id', { status: 'resolved' })).resolves.toEqual({
-      comment: { id: 'comment/id', status: 'resolved' },
-    });
-    await expect(client.git.resolveDiffCommentsWithAI('repo-a', { oldRef: 'abc^', newRef: 'abc' })).resolves.toEqual({
-      taskId: 'task-1',
-      totalCount: 2,
-    });
-
-    expectGetRequest(mock.requests[0], '/api/diff-comments/repo-a', { oldRef: 'abc^', newRef: 'abc' });
-    expect(mock.requests[1]).toMatchObject({
-      method: 'PATCH',
-      path: `/api/diff-comments/repo-a/${storageKey}/comment%2Fid`,
-      body: { status: 'resolved' },
-    });
-    expectPostRequest(mock.requests[2], '/api/diff-comments/repo-a/resolve-with-ai', { oldRef: 'abc^', newRef: 'abc' });
-  });
 });
 
 function createClient(mock: MockServer): CocClient {

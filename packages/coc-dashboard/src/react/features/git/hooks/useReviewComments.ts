@@ -82,9 +82,9 @@ export function useReviewComments(wsId: string, scope: ReviewCommentScope | null
         if (!reviewKey || !refs) return;
         setLoading(true);
         try {
-            const data = await client.git.listDiffComments(wsId, refs);
+            const comments = await client.comments.listAll(wsId, 'diff', refs);
             if (mountedRef.current && generation === generationRef.current) {
-                setComments((data.comments ?? []) as DiffComment[]);
+                setComments(comments as DiffComment[]);
                 setError(null);
             }
         } catch (err: any) {

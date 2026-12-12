@@ -4,16 +4,16 @@
  * Regression: resolving a single work-item plan comment with AI must enqueue the
  * task on the workspace's OWN server.
  *
- * Bug: `handleResolveSingleComment` posted
- * `/comments/:wsId/:taskPath/batch-resolve` through the local-origin `fetchApi`.
+ * Bug: `handleResolveSingleComment` posted its resolve request through the
+ * local-origin `fetchApi`.
  * The server route only validates the workspace id SHAPE (`isValidWorkspaceId`) —
  * it never resolves the workspace — so for a REMOTE clone the local server
  * answered 200 after enqueuing the AI resolve task against its own dataDir and
  * queue, under the remote workspace's id. Cross-host execution, silently.
  *
- * Fix: route through `requestForWorkspace(workspaceId, …)`. A LOCAL (unregistered)
- * id misses the clone registry and falls back to the page-origin client, so local
- * behavior stays byte-for-byte unchanged.
+ * Fix: call `/workspaces/:ws/comments/resolve` through the workspace's clone
+ * client. A LOCAL (unregistered) id misses the clone registry and falls back to
+ * the page-origin client, so local behavior is unchanged.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -133,13 +133,13 @@ describe('WorkItemPlanSection — single-comment AI resolve routing', () => {
         await clickResolveComment();
 
         await waitFor(() => {
-            expect(urls.some(u => u.includes('/batch-resolve'))).toBe(true);
+            expect(urls.some(u => u.includes('/comments/resolve'))).toBe(true);
         });
 
-        const url = urls.find(u => u.includes('/batch-resolve'))!;
+        const url = urls.find(u => u.includes('/comments/resolve'))!;
         expect(url.startsWith(REMOTE_BASE)).toBe(true);
-        expect(url).toContain(`/comments/${REMOTE_WS}/`);
-        expect(url).toContain(encodeURIComponent(`__wi-plan__/${WORK_ITEM_ID}`));
+        expect(url).toContain(`/workspaces/${REMOTE_WS}/comments/resolve`);
+        expect(new URL(url).searchParams.get('key')).toBe(`__wi-plan__/${WORK_ITEM_ID}`);
     });
 
     it('posts the document content and the single comment id', async () => {
@@ -150,15 +150,15 @@ describe('WorkItemPlanSection — single-comment AI resolve routing', () => {
         await clickResolveComment();
 
         await waitFor(() => {
-            expect(urls.some(u => u.includes('/batch-resolve'))).toBe(true);
+            expect(urls.some(u => u.includes('/comments/resolve'))).toBe(true);
         });
 
-        const call = fetchSpy.mock.calls.find(c => String(c[0]).includes('/batch-resolve'))!;
+        const call = fetchSpy.mock.calls.find(c => String(c[0]).includes('/comments/resolve'))!;
         const init = call[1] as RequestInit;
         expect(init.method).toBe('POST');
         expect(JSON.parse(String(init.body))).toEqual({
             documentContent: PLAN.content,
-            singleCommentId: OPEN_COMMENT.id,
+            commentId: OPEN_COMMENT.id,
         });
     });
 
@@ -167,12 +167,12 @@ describe('WorkItemPlanSection — single-comment AI resolve routing', () => {
         await clickResolveComment();
 
         await waitFor(() => {
-            expect(urls.some(u => u.includes('/batch-resolve'))).toBe(true);
+            expect(urls.some(u => u.includes('/comments/resolve'))).toBe(true);
         });
 
-        const url = urls.find(u => u.includes('/batch-resolve'))!;
+        const url = urls.find(u => u.includes('/comments/resolve'))!;
         expect(url.startsWith(REMOTE_BASE)).toBe(false);
         expect(url.startsWith('http://127.0.0.1')).toBe(false);
-        expect(url).toContain(`/comments/${LOCAL_WS}/`);
+        expect(url).toContain(`/workspaces/${LOCAL_WS}/comments/resolve`);
     });
 });
