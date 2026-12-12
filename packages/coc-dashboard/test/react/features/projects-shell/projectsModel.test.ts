@@ -181,6 +181,14 @@ describe('buildInbox', () => {
         ], now);
         expect(items.map(i => i.summary.id)).toEqual(['ask', 'fail', 'w']);
     });
+
+    it('leaves out failures someone resolved', () => {
+        const now = Date.parse('2026-12-10T12:00:00Z');
+        const items = buildInbox([
+            { id: 'fail', status: 'failed', activityAt: '2026-12-10T11:00:00Z', resolution: { resolved: true, at: '2026-12-10T11:30:00Z' } },
+        ], now);
+        expect(items).toEqual([]);
+    });
 });
 
 describe('folderName', () => {

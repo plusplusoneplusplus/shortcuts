@@ -810,6 +810,30 @@ describe('Project Handler', () => {
         });
     });
 
+    describe('POST /api/repo-groups/:id/threads', () => {
+        it('adopts once, marks threads, and echoes both on GET', async () => {
+            const { workspace } = await createGroup();
+            const url = `${baseUrl}/api/repo-groups/${workspace.id}/threads`;
+            const adopted = JSON.parse((await postJSON(url, { adopt: true })).body);
+            expect(adopted.adoptedAt).toMatch(/^\d{4}-/);
+            expect(JSON.parse((await postJSON(url, { adopt: true })).body).adoptedAt).toBe(adopted.adoptedAt);
+
+            const marked = await postJSON(url, { threadId: 'queue_1', resolved: true });
+            expect(marked.status).toBe(200);
+            expect(JSON.parse(marked.body).threadMarks.queue_1.resolved).toBe(true);
+
+            const details = JSON.parse((await request(`${baseUrl}/api/repo-groups/${workspace.id}`)).body);
+            expect(details.adoptedAt).toBe(adopted.adoptedAt);
+            expect(details.threadMarks.queue_1.resolved).toBe(true);
+        });
+
+        it('rejects a bad mark and 404s an unknown project', async () => {
+            const { workspace } = await createGroup();
+            expect((await postJSON(`${baseUrl}/api/repo-groups/${workspace.id}/threads`, { threadId: 'x' })).status).toBe(400);
+            expect((await postJSON(`${baseUrl}/api/repo-groups/group-nope/threads`, { adopt: true })).status).toBe(404);
+        });
+    });
+
     describe('DELETE /api/projects/:id', () => {
         it('deregisters the workspace but leaves the group directory on disk', async () => {
             const { workspace } = await createGroup();

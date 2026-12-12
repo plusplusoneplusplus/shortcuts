@@ -361,6 +361,7 @@ fn with_summary_page<T>(
              COALESCE(json_array_length(json_extract(metadata, '$.__pendingAskUser')), 0) AS pending_ask_user_count, \
              json_extract(metadata, '$.compaction') AS compaction_json, \
              metadata -> '$.botControl' AS bot_control_json, \
+             json_extract(metadata, '$.threadResolution') AS thread_resolution_json, \
              (SELECT m.group_id FROM task_group_members m \
               JOIN task_groups g ON g.workspace_id = m.workspace_id AND g.group_id = m.group_id \
               WHERE g.type = 'chat-folder' AND m.process_id = processes.id \
