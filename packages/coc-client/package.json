@@ -20,11 +20,11 @@
     "test:contract": "vitest run test/contract"
   },
   "dependencies": {
-    "tldts": "^7.4.19"
+    "tldts": "^7.6.6"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "@types/ws": "^8.18.1",
+    "@types/ws": "^8.18.2",
     "typescript": "^5.3.0",
     "vitest": "^4.1.10",
     "ws": "^8.21.1"
