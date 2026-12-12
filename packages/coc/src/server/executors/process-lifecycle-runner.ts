@@ -92,7 +92,6 @@ import {
 import { deriveScriptTitle } from './title-generator';
 import { BaseExecutor } from './base-executor';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';
-import { getRefrainTaskContext } from '../sentinel-refrains/refrain-metadata';
 import type { LifecycleRuntime } from './executor-runtime-contracts';
 import { validateBotControlMetadata } from '../messaging/bot-control-metadata';
 import { processOperationAdmission } from '../processes/process-operation-admission';
@@ -404,6 +403,13 @@ function applyEffortTierForProvider(task: QueuedTask, provider: ChatProvider, op
 // ProcessLifecycleRunner
 // ============================================================================
 
+const LEGACY_REFRAIN_ERROR = 'Sentinel refrains were removed; this queued job will not run.';
+
+/** A refrain job queued before Sentinel was removed; it never runs. */
+function isLegacyRefrainTask(task: Pick<QueuedTask, 'payload'>): boolean {
+    return !!(task.payload.context as { sentinelScheduledJob?: unknown } | undefined)?.sentinelScheduledJob;
+}
+
 export class ProcessLifecycleRunner extends BaseExecutor {
     private readonly onGenerateTitle: (processId: string, turns: ConversationTurn[]) => void;
     /** Active AI provider recorded on new processes for attribution. */
@@ -494,14 +500,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         }
 
         // Follow-up: reuse the existing process
-        if (getRefrainTaskContext(task)) {
-            try {
-                const jobs = this.runtime.getSentinelRefrains?.();
-                if (!jobs) throw new Error('Sentinel jobs are unavailable');
-                await jobs.guard(task);
-            } catch (error) {
-                return { success: false, error: error instanceof Error ? error : new Error(String(error)), durationMs: Date.now() - startTime };
-            }
+        if (isLegacyRefrainTask(task)) {
+            return { success: false, error: new Error(LEGACY_REFRAIN_ERROR), durationMs: Date.now() - startTime };
         }
         let trackedContext = task.payload.context as Record<string, unknown> | undefined;
         const ralphSession = (trackedContext?.ralph as { sessionId?: string } | undefined)?.sessionId;
@@ -615,7 +615,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         }
                         return { success: true, result: 'PR outcome review retained or skipped', durationMs: Date.now() - startTime };
                     }
-                    if (getRefrainTaskContext(task)) await this.runtime.getSentinelRefrains?.()?.guard(task);
                     await opts.executeFollowUpFn(
                         followUpPayload.processId!,
                         followUpPayload.prompt,
@@ -634,9 +633,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         // later metadata change from retargeting a message
                         // that is already queued.
                         {
-                            ...(getRefrainTaskContext(task)?.kind === 'run' ? { sentinelScheduledJob: true } : {}),
-                            // Server-queued gate-paused notices grant no job authority.
-                            ...(getRefrainTaskContext(task)?.kind === 'notice' ? { sentinelJobNotice: true } : {}),
                             ...(userTurnPersisted ? { userTurnPersisted: true } : {}),
                             ...(imageTempDir ? { imageTempDir } : {}),
                             ...(followUpPayload.provider ? { requestedProvider: followUpPayload.provider } : {}),
@@ -826,7 +822,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             ...(spawnedFromProcessId ? { parentProcessId: spawnedFromProcessId } : {}),
             metadata: {
                 type: task.type,
-                ...this.runtime.getSentinelRefrains?.()?.metadataForTask(task),
                 queueTaskId: task.id,
                 ...(botControl ? { botControl } : {}),
                 priority: task.priority,
@@ -983,7 +978,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 if (!admission) throw new Error('Tracked dependency admission is unavailable');
                 await admission.guard(task, 'start');
             }
-            if (getRefrainTaskContext(task)) await this.runtime.getSentinelRefrains?.()?.guard(task);
+            if (isLegacyRefrainTask(task)) throw new Error(LEGACY_REFRAIN_ERROR);
             const result = await opts.executeByTypeFn(task, prompt);
             if (taskChatStyle !== undefined
                 && !(result && typeof result === 'object' && 'success' in result && result.success === false)) {

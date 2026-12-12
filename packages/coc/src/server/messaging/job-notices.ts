@@ -19,7 +19,6 @@ import * as fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { toQueueProcessId, toTaskId, type AIProcess, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { readAutoCompact } from '../processes/auto-compact';
-import { isRefrainProcess } from '../sentinel-refrains/refrain-metadata';
 import type { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { getRepoDataPath } from '../paths';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
@@ -240,7 +239,7 @@ export class MessagingJobNotices {
         if (typeof processId !== 'string' || typeof workspaceId !== 'string' || !processId || !workspaceId
             || (task.repoId && task.repoId !== workspaceId)) return;
         const proc = await this.deps.store.getProcess(processId, workspaceId);
-        if (!proc || proc.id !== processId || proc.metadata?.workspaceId !== workspaceId || isRefrainProcess(proc)) return;
+        if (!proc || proc.id !== processId || proc.metadata?.workspaceId !== workspaceId) return;
         const turnIndex = readAutoCompact(proc.metadata)?.lastEvaluatedTurnIndex;
         if (turnIndex === undefined) return;
         const origin = await this.deps.locateAutoCompactionOrigin!(proc, turnIndex);

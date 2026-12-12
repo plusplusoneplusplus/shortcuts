@@ -171,12 +171,4 @@ describe('owner scripts reach the owner workspace MCP servers', () => {
         await waitForExit(run.result as number);
     });
 
-    it('runs Sentinel refrain gates with the owner servers and closes them after the gate', async () => {
-        await addOwner('ws-s', 'sentinel-s', 'alpha', { mode: 'sentinel', provider: 'copilot' });
-        const pid = await router.runRefrainGate({
-            workspaceId: 'ws-s', processId: 'sentinel-s', code: PID_SCRIPT, state: null,
-        }) as number;
-        expect(pid).toBeGreaterThan(0);
-        await waitForExit(pid);
-    });
 });

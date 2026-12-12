@@ -150,7 +150,6 @@ interface CloseHandlerDeps {
     repoTreeService?: { dispose(): void };
     agentProvidersQuotaCache?: { dispose(): void };
     quotaPauseWatcher?: { dispose(): void };
-    sentinelRefrainsShutdown?: () => Promise<void>;
     containerLink?: { stop(): void };
     activeSockets: Set<import('net').Socket>;
     server: http.Server;
@@ -177,7 +176,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         scheduleManager.dispose();
         deps.watchService.dispose();
         deps.scheduleInfraDispose();
-        await deps.sentinelRefrainsShutdown?.();
         deps.cronExecutor?.shutdownAll();
         deps.cronInfraDispose?.();
         deps.turnPerformanceInfraDispose?.();
@@ -356,9 +354,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let getSentinelTodosCapability: (() => import('./sentinel-todos/sentinel-todo-service').SentinelTodoService | undefined) | undefined;
     let getSentinelDependencyAdmissionCapability: import('./executors/executor-runtime-contracts').ExecutorRuntimeCapabilities['getSentinelDependencyAdmission'];
 
-    let getSentinelCodaCapability: (() => import('./sentinel-coda/coda-runs').CodaRunService | undefined) | undefined;
-    let getSentinelRefrainsCapability: (() => import('./sentinel-refrains/refrain-service').SentinelRefrainService | undefined) | undefined;
-    let getSentinelRefrainCommandsCapability: import('./executors/executor-runtime-contracts').ExecutorRuntimeCapabilities['getSentinelRefrainCommands'];
 
     // Native Teams sign-in always needs pending lifecycle routes.
     const mcpOauthEnabled = resolvedConfig.mcpOauth.enabled === true;
@@ -574,15 +569,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         () => launchRalphCapability,
         () => getSentinelTodosCapability?.(),
         () => kustoRuntime,
-        () => getSentinelCodaCapability?.(),
         () => getSentinelDependencyAdmissionCapability?.(),
         () => getBrowserRuntime?.(),
         () => browserState,
         () => toolInventoryStore,
         // Sentinel is retired: PR outcome monitoring never registers.
         () => undefined,
-        () => getSentinelRefrainsCapability?.(),
-        () => getSentinelRefrainCommandsCapability?.(),
         () => canvasExtensionRuntime,
     );
     const canvasExtensionCallbacks = createCanvasExtensionCallbacks({
@@ -882,7 +874,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     let localBaseUrl = formatLocalBaseUrl(host, port);
     const routes: Route[] = [];
-    const { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, codaReady, sentinelRefrainsShutdown, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -928,14 +920,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         setAskUserQuestionRelay: (relay) => { askUserQuestionRelay = relay; },
         setSentinelTodos: (get) => { getSentinelTodosCapability = get; },
         setSentinelDependencyAdmission: (get) => { getSentinelDependencyAdmissionCapability = get; },
-        setSentinelCoda: (get) => { getSentinelCodaCapability = get; },
-        setSentinelRefrains: (get) => { getSentinelRefrainsCapability = get; },
-        setSentinelRefrainCommands: (get) => { getSentinelRefrainCommandsCapability = get; },
         setSendToConversationRuntime: (runtime) => { sendToConversationRuntime = runtime; },
         notesSearchService,
     });
     const unsubscribeCanvasRunsConfig = runtimeConfigService.onChange(() => canvasMutations.syncConfig());
-    await codaReady;
+    await startupReady;
     // Restore auto-commit timers for all workspaces that had it enabled
     notesGitTimerManager.startAll(store, dataDir).catch(() => { /* best-effort */ });
     // Arm server-side git auto-pull for every repo whose preference enables it.
@@ -1233,7 +1222,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             teamsMessagingManager,
             teamsIc3OwnCommands, teamsReactions,
             whatsappMessagingManager,
-            sentinelRefrainsShutdown,
             syncEngines,
             workItemGitHubPullPoller,
             workItemAzureBoardsPullPoller,

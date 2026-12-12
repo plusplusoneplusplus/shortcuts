@@ -77,29 +77,6 @@ describe('createQueueInfrastructure', () => {
         expect(typeof result.activateQueueProcessing).toBe('function');
     });
 
-    it('forwards the late-bound scrubber capability into the queue runtime', () => {
-        let service: unknown;
-        const getScrubber = vi.fn(() => service as any);
-        const args: Parameters<typeof createQueueInfrastructure> = [
-            store, dataDir, { queue: { autoStart: false } }, DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer,
-        ];
-        args[22] = getScrubber;
-        const result = createQueueInfrastructure(...args);
-        try {
-            // Inspect the runtime passed to repo executors; late binding must survive construction.
-            const runtime = (result.bridge as any).defaultOptions.runtime;
-            expect(runtime.getSentinelCoda).toBe(getScrubber);
-            expect(runtime.getSentinelCoda()).toBeUndefined();
-            service = { markRunning: vi.fn(), submit: vi.fn() };
-            expect(runtime.getSentinelCoda()).toBe(service);
-            service = undefined;
-            expect(runtime.getSentinelCoda()).toBeUndefined();
-        } finally {
-            result.queuePersistence.dispose();
-            result.bridge.dispose();
-        }
-    });
-
     it('applies historyLimit option to registry maxHistorySize', () => {
         const { registry } = createQueueInfrastructure(
             store,
@@ -221,7 +198,7 @@ describe('createQueueInfrastructure', () => {
         const args: Parameters<typeof createQueueInfrastructure> = [
             store, dataDir, { queue: { autoStart: false } }, DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer,
         ];
-        args[30] = getCanvasExtensionRuntime;
+        args[27] = getCanvasExtensionRuntime;
         const result = createQueueInfrastructure(...args);
         try {
             const runtime = (result.bridge as unknown as {
@@ -242,7 +219,7 @@ describe('createQueueInfrastructure', () => {
         const args: Parameters<typeof createQueueInfrastructure> = [
             store, dataDir, { queue: { autoStart: false } }, DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer,
         ];
-        args[26] = getInventory;
+        args[25] = getInventory;
         const result = createQueueInfrastructure(...args);
         try {
             const runtime = (result.bridge as unknown as {

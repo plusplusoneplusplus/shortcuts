@@ -70,7 +70,7 @@ import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetr
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { pendingMessageTask } from '../processes/queued-pending-message';
 import { cancelQueuedCompaction, compactProcess } from '../processes/compact-process';
-import { autoCompactSettingsLockedReason, isSentinelProcess, parseAutoCompactSettings, resumeAutoCompact, saveAutoCompactSettings } from '../processes/auto-compact';
+import { isSentinelProcess, parseAutoCompactSettings, resumeAutoCompact, saveAutoCompactSettings } from '../processes/auto-compact';
 import { ADDITIONAL_INSTRUCTIONS_METADATA_KEY, parseAdditionalInstructionsRequest, readAdditionalInstructions, saveAdditionalInstructions } from '../processes/sentinel-additional-instructions';
 import { cancelConversation } from '../processes/cancel-conversation';
 import { projectProcessBotControl, projectProcessIndexBotControl } from '../processes/bot-control-read-model';
@@ -917,8 +917,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             const wsId = parseQueryParams(req.url || '/').workspaceId;
             const proc = await resolveProcess(store, decodeURIComponent(match[1]), wsId);
             if (!proc) return void handleAPIError(res, notFound('Process'));
-            const locked = autoCompactSettingsLockedReason(proc);
-            if (locked) return void handleAPIError(res, new APIError(422, locked, 'AUTO_COMPACT_JOB_MANAGED'));
             const body = await parseBodyOrReject(req, res);
             if (body === null) return;
             const settings = parseAutoCompactSettings(body);

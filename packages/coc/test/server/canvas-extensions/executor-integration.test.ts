@@ -115,7 +115,7 @@ await joinSession({ tools: [{ name: 'echo_text', description: 'Echo text.',
         expect(vi.mocked(store.getWorkspaces).mock.calls).toHaveLength(reads);
         expect(startHost).not.toHaveBeenCalled();
     });
-    it.each([{ browserOnly: true }, { sentinelPrOutcomeReview: true }, { codaFindings: { name: 'submit_scrub_findings' } }])(
+    it.each([{ browserOnly: true }, { sentinelPrOutcomeReview: true }])(
         'omits tools and catalog for restricted turns: %j', async restrictions => {
             const ctx = await context(restrictions);
             expect(extensionNames(ctx)).toEqual([]);
