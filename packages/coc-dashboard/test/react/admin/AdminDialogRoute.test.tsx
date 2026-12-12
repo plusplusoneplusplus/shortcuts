@@ -219,3 +219,57 @@ describe('admin dialog routing', () => {
         unmount();
     });
 });
+
+/**
+ * The Projects look doesn't mount the classic Router, which is what syncs the
+ * hash into `activeTab`. The dialog must still open and close from the hash.
+ */
+function ShellHarness({ classic }: { classic: boolean }) {
+    const admin = useAdminDialogRoute();
+    return (
+        <>
+            <button data-testid="gear" onClick={() => { window.location.hash = '#admin'; }}>⚙</button>
+            {classic ? <Router /> : <div data-testid="projects-shell-stub" />}
+            <AdminDialog open={admin.open} onClose={admin.close} />
+        </>
+    );
+}
+
+describe('admin dialog in the Projects look (no Router)', () => {
+    it('opens from the gear and closes again', () => {
+        setHash('#repos/my-repo/chats');
+        const { getByTestId, unmount } = renderWithProviders(<ShellHarness classic={false} />);
+        expect(document.getElementById('admin-dialog')).toBeNull();
+
+        setHash('#admin');
+        expect(document.getElementById('admin-dialog')).not.toBeNull();
+
+        fireEvent.click(getByTestId('dialog-close-btn'));
+        act(() => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+        expect(window.location.hash).toBe('#repos/my-repo/chats');
+        expect(document.getElementById('admin-dialog')).toBeNull();
+
+        unmount();
+    });
+
+    it('closes after switching from the classic look to the Projects look while open', () => {
+        setHash('#repos/my-repo/chats');
+        const { getByTestId, rerender, unmount } = renderWithProviders(<ShellHarness classic />);
+
+        setHash('#admin/settings/appearance');
+        expect(document.getElementById('admin-dialog')).not.toBeNull();
+
+        // The look toggle lives in Admin settings: the Router unmounts while
+        // the dialog stays open with activeTab still on 'admin'.
+        rerender(<ShellHarness classic={false} />);
+        expect(getByTestId('projects-shell-stub')).toBeTruthy();
+        expect(document.getElementById('admin-dialog')).not.toBeNull();
+
+        fireEvent.click(getByTestId('dialog-close-btn'));
+        act(() => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+        expect(window.location.hash).toBe('#repos/my-repo/chats');
+        expect(document.getElementById('admin-dialog')).toBeNull();
+
+        unmount();
+    });
+});
