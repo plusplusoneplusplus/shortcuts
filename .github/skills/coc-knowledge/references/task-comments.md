@@ -83,9 +83,15 @@ Task, diff, note and artifact comments are served by one route family,
 `client.comments`. Kinds plug in through `CommentKindHandler` in
 `server/comments/comment-routes.ts` by reading and writing a target's comment
 list; the routes own validation, CRUD, reply add/edit/delete, Ask AI and change
-notifications once. The notes editor shows a note comment as a thread
+notifications once. The notes editor keeps a note comment as a thread
 (`features/notes/noteCommentsApi.ts`): the comment is the first message, replies
 follow, and deleting the first message deletes the comment.
+
+Every kind renders on one card, `tasks/comments/CommentCard.tsx`: task panels,
+diff overlays, the notes `CommentsSidebar` (a thread maps to the card as comment +
+replies) and the artifact `CanvasCommentsPanel`. Actions appear only when their
+callback is given (resolve/reopen, edit, Ask AI, reply input, reply edit/delete);
+`selected` highlights the card, and a `sent` status shows an amber dot.
 
 ## AI prompt generation
 

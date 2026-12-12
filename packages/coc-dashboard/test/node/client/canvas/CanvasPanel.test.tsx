@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { CocApiError } from '@plusplusoneplusplus/coc-client';
 
 const mocks = vi.hoisted(() => ({
@@ -1015,7 +1015,7 @@ describe('CanvasPanel', () => {
         expect(message).toContain('expand step 2');
         expect(message).toContain('write_artifact');
         await waitFor(() => expect(screen.queryByTestId('canvas-panel-send-comments')).toBeNull());
-        expect(screen.getByTestId('canvas-comment-c1').textContent).toContain('sent');
+        expect(within(screen.getByTestId('canvas-comment-c1')).getByTestId('comment-status-dot').getAttribute('title')).toBe('Sent to chat');
     });
 
     it('renders code canvases with a language chip, fenced preview, and Monaco editing', async () => {

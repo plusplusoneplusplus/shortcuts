@@ -18,8 +18,8 @@ const THREAD_OPEN: CommentThread = {
     anchor: { quotedText: 'highlighted text here', prefix: 'some context before ', suffix: ' some context after' },
     status: 'open',
     comments: [
-        { id: 'c1', body: 'This needs review', createdAt: '2024-01-15T10:00:00Z' },
-        { id: 'c2', body: 'I agree', createdAt: '2024-01-15T10:05:00Z' },
+        { id: 'thread-1', content: 'This needs review', createdAt: '2024-01-15T10:00:00Z' },
+        { id: 'c2', content: 'I agree', createdAt: '2024-01-15T10:05:00Z' },
     ],
     createdAt: '2024-01-15T10:00:00Z',
 };
@@ -29,7 +29,7 @@ const THREAD_RESOLVED: CommentThread = {
     anchor: { quotedText: 'another passage', prefix: 'before text ', suffix: ' after text' },
     status: 'resolved',
     comments: [
-        { id: 'c3', body: 'Fixed the typo', createdAt: '2024-01-14T08:00:00Z' },
+        { id: 'thread-2', content: 'Fixed the typo', createdAt: '2024-01-14T08:00:00Z' },
     ],
     createdAt: '2024-01-14T08:00:00Z',
 };
@@ -222,7 +222,9 @@ describe('CommentsSidebar', () => {
     });
 
     describe('thread list', () => {
-        it('renders a CommentThreadCard for each thread', () => {
+        const OPEN_ONLY = { threads: [THREAD_OPEN], totalCount: 1, openCount: 1 };
+
+        it('renders a shared comment card for each thread', () => {
             renderSidebar(makeMockComments({
                 threads: [THREAD_OPEN, THREAD_RESOLVED],
                 totalCount: 2,
@@ -230,216 +232,137 @@ describe('CommentsSidebar', () => {
                 resolvedCount: 1,
             }));
 
-            expect(screen.getByTestId('comment-thread-thread-1')).toBeInTheDocument();
-            expect(screen.getByTestId('comment-thread-thread-2')).toBeInTheDocument();
+            expect(screen.getByTestId('comment-card-thread-1')).toBeInTheDocument();
+            expect(screen.getByTestId('comment-card-thread-2')).toBeInTheDocument();
         });
 
-        it('passes isSelected=true for matching selectedThreadId', () => {
-            renderSidebar(
-                makeMockComments({
-                    threads: [THREAD_OPEN],
-                    totalCount: 1,
-                    openCount: 1,
-                }),
-                'Notebook1/Page1',
-                'thread-1',
-            );
+        it('shows the quoted text, first message as the comment and later messages as replies', () => {
+            renderSidebar(makeMockComments(OPEN_ONLY));
 
-            const card = screen.getByTestId('comment-thread-thread-1');
-            expect(card.className).toContain('border-l-[#0078d4]');
+            const card = screen.getByTestId('comment-card-thread-1');
+            expect(card.textContent).toContain('highlighted text here');
+            expect(card.textContent).toContain('This needs review');
+            expect(screen.getByTestId('comment-reply-c2').textContent).toContain('I agree');
+            expect(screen.queryByTestId('comment-reply-thread-1')).not.toBeInTheDocument();
         });
 
-        it('calls selectThread when card is clicked', () => {
-            const comments = makeMockComments({
-                threads: [THREAD_OPEN],
-                totalCount: 1,
-                openCount: 1,
-            });
-            renderSidebar(comments);
+        it('highlights the selected thread', () => {
+            renderSidebar(makeMockComments(OPEN_ONLY), 'Notebook1/Page1', 'thread-1');
 
-            fireEvent.click(screen.getByTestId('comment-thread-thread-1'));
-            expect(comments.selectThread).toHaveBeenCalledWith('thread-1');
+            expect(screen.getByTestId('comment-card-thread-1').className).toContain('ring-1');
         });
 
-        it('notifies the host view via onThreadSelect when a card is clicked', () => {
-            const comments = makeMockComments({
-                threads: [THREAD_OPEN],
-                totalCount: 1,
-                openCount: 1,
-            });
+        it('does not highlight unselected threads', () => {
+            renderSidebar(makeMockComments(OPEN_ONLY));
+
+            expect(screen.getByTestId('comment-card-thread-1').className).not.toContain('ring-1');
+        });
+
+        it('dims resolved threads', () => {
+            renderSidebar(makeMockComments({ threads: [THREAD_RESOLVED], totalCount: 1, resolvedCount: 1 }));
+
+            expect(screen.getByTestId('comment-card-thread-2').className).toContain('opacity-70');
+        });
+
+        it('calls selectThread and onThreadSelect when a card is clicked', () => {
+            const comments = makeMockComments(OPEN_ONLY);
             const { onThreadSelect } = renderSidebar(comments);
 
-            fireEvent.click(screen.getByTestId('comment-thread-thread-1'));
+            fireEvent.click(screen.getByTestId('comment-card-thread-1'));
+            expect(comments.selectThread).toHaveBeenCalledWith('thread-1');
             expect(onThreadSelect).toHaveBeenCalledWith('thread-1');
         });
     });
 
     describe('thread actions', () => {
-        it('calls resolveThread when Resolve button is clicked', () => {
-            const comments = makeMockComments({
-                threads: [THREAD_OPEN],
-                totalCount: 1,
-                openCount: 1,
-            });
+        it('resolves an open thread', () => {
+            const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 });
             renderSidebar(comments);
 
-            fireEvent.mouseDown(screen.getByTestId('resolve-thread-thread-1'));
+            fireEvent.click(screen.getByRole('button', { name: 'Resolve' }));
             expect(comments.resolveThread).toHaveBeenCalledWith('thread-1');
+            expect(comments.selectThread).not.toHaveBeenCalled();
         });
 
-        it('calls reopenThread when Reopen button is clicked', () => {
-            const comments = makeMockComments({
-                threads: [THREAD_RESOLVED],
-                totalCount: 1,
-                resolvedCount: 1,
-            });
+        it('reopens a resolved thread', () => {
+            const comments = makeMockComments({ threads: [THREAD_RESOLVED], totalCount: 1, resolvedCount: 1 });
             renderSidebar(comments);
 
-            fireEvent.mouseDown(screen.getByTestId('reopen-thread-thread-2'));
+            fireEvent.click(screen.getByRole('button', { name: 'Reopen' }));
             expect(comments.reopenThread).toHaveBeenCalledWith('thread-2');
         });
 
-        it('calls deleteThread when Delete button is clicked', () => {
-            const comments = makeMockComments({
-                threads: [THREAD_OPEN],
-                totalCount: 1,
-                openCount: 1,
-            });
+        it('deletes a thread after confirming', () => {
+            const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 });
             renderSidebar(comments);
 
-            fireEvent.mouseDown(screen.getByTestId('delete-thread-thread-1'));
+            fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+            expect(comments.deleteThread).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByText('Confirm'));
             expect(comments.deleteThread).toHaveBeenCalledWith('thread-1');
+        });
+
+        it('edits the first message by thread id', () => {
+            const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 });
+            renderSidebar(comments);
+
+            fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+            fireEvent.change(screen.getByTestId('comment-edit-textarea'), { target: { value: 'Edited text' } });
+            fireEvent.click(screen.getByText('Save'));
+            expect(comments.editComment).toHaveBeenCalledWith('thread-1', 'thread-1', 'Edited text');
         });
     });
 
-    describe('reply', () => {
-        it('calls addComment when reply input Enter is pressed', () => {
-            const comments = makeMockComments({
-                threads: [THREAD_OPEN],
-                totalCount: 1,
-                openCount: 1,
-            });
+    describe('replies', () => {
+        it('adds a reply on Enter and clears the input', () => {
+            const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 });
             renderSidebar(comments);
 
-            const input = screen.getByTestId('reply-input-thread-1').querySelector('input')!;
+            const input = screen.getByTestId('comment-reply-input-thread-1') as HTMLInputElement;
             fireEvent.change(input, { target: { value: 'My reply' } });
             fireEvent.keyDown(input, { key: 'Enter' });
 
             expect(comments.addComment).toHaveBeenCalledWith('thread-1', 'My reply');
-        });
-
-        it('clears reply input after submission', () => {
-            const comments = makeMockComments({
-                threads: [THREAD_OPEN],
-                totalCount: 1,
-                openCount: 1,
-            });
-            renderSidebar(comments);
-
-            const input = screen.getByTestId('reply-input-thread-1').querySelector('input')! as HTMLInputElement;
-            fireEvent.change(input, { target: { value: 'My reply' } });
-            fireEvent.keyDown(input, { key: 'Enter' });
-
             expect(input.value).toBe('');
         });
 
-        it('does not submit empty reply', () => {
-            const comments = makeMockComments({
-                threads: [THREAD_OPEN],
-                totalCount: 1,
-                openCount: 1,
-            });
+        it('does not submit an empty reply', () => {
+            const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 });
             renderSidebar(comments);
 
-            const input = screen.getByTestId('reply-input-thread-1').querySelector('input')!;
-            fireEvent.keyDown(input, { key: 'Enter' });
-
+            fireEvent.keyDown(screen.getByTestId('comment-reply-input-thread-1'), { key: 'Enter' });
             expect(comments.addComment).not.toHaveBeenCalled();
         });
-    });
 
-    describe('comment editing', () => {
-        it('enters edit mode on edit button click', () => {
-            renderSidebar(makeMockComments({
-                threads: [THREAD_OPEN],
-                totalCount: 1,
-                openCount: 1,
-            }));
-
-            fireEvent.mouseDown(screen.getByTestId('edit-comment-c1'));
-
-            expect(screen.getByTestId('edit-input-c1')).toBeInTheDocument();
-        });
-
-        it('calls editComment on Enter in edit input', () => {
-            const comments = makeMockComments({
-                threads: [THREAD_OPEN],
-                totalCount: 1,
-                openCount: 1,
-            });
+        it('edits a reply on Enter', () => {
+            const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 });
             renderSidebar(comments);
 
-            fireEvent.mouseDown(screen.getByTestId('edit-comment-c1'));
+            fireEvent.click(screen.getByTestId('edit-reply-c2'));
+            const input = screen.getByTestId('edit-reply-input-c2');
+            fireEvent.change(input, { target: { value: 'Edited reply' } });
+            fireEvent.keyDown(input, { key: 'Enter' });
 
-            const editInput = screen.getByTestId('edit-input-c1') as HTMLInputElement;
-            fireEvent.change(editInput, { target: { value: 'Edited text' } });
-            fireEvent.keyDown(editInput, { key: 'Enter' });
-
-            expect(comments.editComment).toHaveBeenCalledWith('thread-1', 'c1', 'Edited text');
+            expect(comments.editComment).toHaveBeenCalledWith('thread-1', 'c2', 'Edited reply');
         });
 
-        it('exits edit mode on Escape', () => {
-            renderSidebar(makeMockComments({
-                threads: [THREAD_OPEN],
-                totalCount: 1,
-                openCount: 1,
-            }));
-
-            fireEvent.mouseDown(screen.getByTestId('edit-comment-c1'));
-            expect(screen.getByTestId('edit-input-c1')).toBeInTheDocument();
-
-            fireEvent.keyDown(screen.getByTestId('edit-input-c1'), { key: 'Escape' });
-            expect(screen.queryByTestId('edit-input-c1')).not.toBeInTheDocument();
-        });
-
-        it('calls deleteComment on per-comment delete button', () => {
-            const comments = makeMockComments({
-                threads: [THREAD_OPEN],
-                totalCount: 1,
-                openCount: 1,
-            });
+        it('leaves reply edit mode on Escape without saving', () => {
+            const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 });
             renderSidebar(comments);
 
-            fireEvent.mouseDown(screen.getByTestId('delete-comment-c1'));
-            expect(comments.deleteComment).toHaveBeenCalledWith('thread-1', 'c1');
-        });
-    });
+            fireEvent.click(screen.getByTestId('edit-reply-c2'));
+            fireEvent.keyDown(screen.getByTestId('edit-reply-input-c2'), { key: 'Escape' });
 
-    describe('styling', () => {
-        it('selected thread has border-l-[#0078d4] class', () => {
-            renderSidebar(
-                makeMockComments({
-                    threads: [THREAD_OPEN],
-                    totalCount: 1,
-                    openCount: 1,
-                }),
-                'Notebook1/Page1',
-                'thread-1',
-            );
-
-            const card = screen.getByTestId('comment-thread-thread-1');
-            expect(card.className).toContain('border-l-[#0078d4]');
+            expect(screen.queryByTestId('edit-reply-input-c2')).not.toBeInTheDocument();
+            expect(comments.editComment).not.toHaveBeenCalled();
         });
 
-        it('resolved thread has opacity-60 class', () => {
-            renderSidebar(makeMockComments({
-                threads: [THREAD_RESOLVED],
-                totalCount: 1,
-                resolvedCount: 1,
-            }));
+        it('deletes a reply', () => {
+            const comments = makeMockComments({ threads: [THREAD_OPEN], totalCount: 1, openCount: 1 });
+            renderSidebar(comments);
 
-            const card = screen.getByTestId('comment-thread-thread-2');
-            expect(card.className).toContain('opacity-60');
+            fireEvent.click(screen.getByTestId('delete-reply-c2'));
+            expect(comments.deleteComment).toHaveBeenCalledWith('thread-1', 'c2');
         });
     });
 
