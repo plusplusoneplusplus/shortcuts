@@ -74,7 +74,18 @@ const ITEM_BASE = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-
 const ITEM = `${ITEM_BASE} text-[#1e1e1e] dark:text-[#cccccc]`;
 const SEP = 'my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]';
 const MENU = 'rounded-[10px] border border-[#d0d0d0] bg-white p-1.5 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]';
-const THEMES: { id: Theme; label: string }[] = [{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }, { id: 'auto', label: 'Auto' }];
+const SVG = { width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
+const SunIcon = () => (
+    <svg {...SVG}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></svg>
+);
+const MoonIcon = () => <svg {...SVG}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>;
+const MonitorIcon = () => <svg {...SVG}><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /></svg>;
+/** Icon-only so the switch fits a narrow sidebar; the label is the tooltip. */
+const THEMES: { id: Theme; label: string; Icon: () => JSX.Element }[] = [
+    { id: 'light', label: 'Light', Icon: SunIcon },
+    { id: 'dark', label: 'Dark', Icon: MoonIcon },
+    { id: 'auto', label: 'System', Icon: MonitorIcon },
+];
 
 export interface AccountMenuViewProps {
     machineName: string;
@@ -163,13 +174,13 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                         <span aria-hidden="true" className="w-4 text-center">{'⚙\uFE0E'}</span>Settings
                     </button>
                     <div className={cn(ITEM, 'hover:bg-transparent dark:hover:bg-transparent')}>
-                        <span aria-hidden="true" className="w-4 text-center">{'◐\uFE0E'}</span>Theme
-                        <span className="ml-auto flex overflow-hidden rounded-md border border-[#d0d0d0] text-[11px] dark:border-[#3c3c3c]" role="group" aria-label="Theme">
+                        <span aria-hidden="true" className="w-4 flex-none text-center">{'◐\uFE0E'}</span><span className="flex-none">Theme</span>
+                        <span className="ml-auto flex flex-none overflow-hidden rounded-md border border-[#d0d0d0] dark:border-[#3c3c3c]" role="group" aria-label="Theme">
                             {THEMES.map(t => (
-                                <button key={t.id} type="button" aria-pressed={theme === t.id} data-testid={`projects-account-theme-${t.id}`}
+                                <button key={t.id} type="button" aria-pressed={theme === t.id} aria-label={t.label} title={t.label} data-testid={`projects-account-theme-${t.id}`}
                                     onClick={() => onSelectTheme(t.id)}
-                                    className={cn('px-2 py-0.5', theme === t.id ? 'bg-[#e4e4e4] font-semibold dark:bg-[#37373d] dark:text-white' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]')}>
-                                    {t.label}
+                                    className={cn('flex h-6 w-6 items-center justify-center', theme === t.id ? 'bg-[#e4e4e4] text-[#1e1e1e] dark:bg-[#37373d] dark:text-white' : 'text-[#8a8a8a] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]')}>
+                                    <t.Icon />
                                 </button>
                             ))}
                         </span>
