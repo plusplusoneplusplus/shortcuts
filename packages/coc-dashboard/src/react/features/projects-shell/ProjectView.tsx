@@ -31,6 +31,7 @@ import {
     GLOBAL_WORKSPACE_ID,
     chatHash,
     findChatForTask,
+    taskWorkspaceId,
     newChatHash,
     projectHash,
     type ShellChat,
@@ -345,7 +346,7 @@ function SidePanel({ scope, chats, taskId, choices, onClose }: { scope: ChatScop
                         <a href={chatHash(selection, open.id)} className="flex-none text-[12px] text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">Open in main</a>
                     </div>
                     <div className="flex min-h-0 flex-1 flex-col">
-                        <ChatDetail key={open.id} taskId={open.id} workspaceId={scopeWorkspace(scope)} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
+                        <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
                     </div>
                 </div>
             )}
@@ -469,6 +470,8 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
     // A global chat's panel only lists what that chat started: skip it on a new global chat.
     const showPanel = scope.kind === 'project' || taskId !== null;
+    // Member repos' chats open against their own workspace.
+    const chatWorkspace = taskWorkspaceId(chats, taskId, workspaceId);
     return (
         <ChatPreferencesProvider workspaceId={workspaceId}>
             <div className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind}>
@@ -476,7 +479,7 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
                     {remoteChatId && scope.kind === 'project'
                         ? <RemoteChatPane project={scope.project} linkId={remoteChatId} />
                         : taskId
-                        ? <ChatDetail key={`${selection}|${taskId}`} taskId={taskId} workspaceId={workspaceId} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
+                        ? <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
                 {showPanel && panelOpen && <SidePanel scope={scope} chats={chats} taskId={taskId} choices={choices} onClose={() => setPanelOpen(false)} />}
