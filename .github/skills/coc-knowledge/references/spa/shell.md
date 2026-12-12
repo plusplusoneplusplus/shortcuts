@@ -193,7 +193,10 @@ hidden. It is laid out like the Claude app and is UI only:
 - A project is a repo group (possibly empty); its chats get the member repos as
   context. Single registered repos are not projects in this look; they stay
   reachable from the Repos section. Create/attach/detach use the repo-group API
-  (`projectActions.ts`).
+  (`projectActions.ts`). A project's chat list (`useProjectChats`) reads
+  `processes.summaries` for the group workspace and each member repo, so chats
+  started before the Projects look (which live in member workspaces) still
+  show; a member's chat opens against its own workspace (`taskWorkspaceId`).
 - Main area (`ProjectView`): the open chat (`ChatDetail`), or a landing page with
   a project chip ("No project" or a project; changing it re-targets the draft),
   recent project chats and `NewChatArea`. The right panel has Threads (an

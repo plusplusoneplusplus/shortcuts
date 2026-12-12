@@ -27,7 +27,7 @@ import { InboxView, useInbox } from './InboxView';
 import { ScheduledView } from './ScheduledView';
 import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
-import { useProjectChats } from './useProjectChats';
+import { useProjectChats, useProjectMemberIds } from './useProjectChats';
 import {
     GLOBAL_WORKSPACE_ID,
     NEW_GLOBAL_CHAT_HASH,
@@ -100,7 +100,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const scope: ChatScope | null = global ? { kind: 'global' } : project ? { kind: 'project', project } : null;
 
     const recentsState = useProjectChats(GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_ID);
-    const projectState = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null);
+    const memberIds = useProjectMemberIds(project);
+    const projectState = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null, memberIds);
     const chats = global ? recentsState.chats : projectState.chats;
     const inbox = useInbox();
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
