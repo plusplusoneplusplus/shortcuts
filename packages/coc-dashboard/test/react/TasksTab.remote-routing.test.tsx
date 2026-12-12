@@ -57,7 +57,7 @@ function makeFetchSpy(urls: string[]) {
     return vi.fn((input: string | URL | Request) => {
         const url = String(input);
         urls.push(url);
-        if (url.includes('comment-counts')) {
+        if (url.includes('/comments/counts')) {
             return Promise.resolve(jsonResponse({ counts: {} }));
         }
         if (url.includes('/tasks/settings')) {

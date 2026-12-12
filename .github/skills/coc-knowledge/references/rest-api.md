@@ -472,7 +472,21 @@ Repo automation files (`.github/schedules/*.yaml`) hold their timer and events i
 |--------|------|-------------|
 | GET/POST | `/api/workspaces/:id/tasks` | List tasks / create task file |
 | GET/PUT/DELETE | `/api/workspaces/:id/tasks/:path` | Read / update / delete task |
-| GET/POST | `/api/workspaces/:id/tasks/:path/comments` | List / add task comments |
+
+## Comments
+
+Task file comments and diff comments share one route family; a target is `(kind, key)` in the query. `kind=file` keys by task file path, `kind=diff` by the diff storage key (SHA-256 of the diff context; create takes the `context` in the body instead of a key). `server/comments/comment-routes.ts` holds the routes, and each kind plugs in a `CommentKindHandler` (`createTaskCommentKind`, `createDiffCommentKind`). Diff changes broadcast `diff-comment-updated`. The typed client is `client.comments`.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/workspaces/:id/comments?kind=&key=` | Comments on one target; `kind=diff` without `key` lists the workspace (`?oldRef=&newRef=` filters) |
+| POST | `/api/workspaces/:id/comments?kind=&key=` | Create → `201 { comment }`; diff: no key, `scope: 'file'` for a whole-file comment |
+| GET/PATCH/DELETE | `/api/workspaces/:id/comments/:cid?kind=&key=` | One comment / update / delete (`204`) |
+| POST | `/api/workspaces/:id/comments/:cid/replies?kind=&key=` | Add reply → `201 { reply }` |
+| POST | `/api/workspaces/:id/comments/:cid/ask-ai?kind=&key=` | One-shot AI answer (`commandId`, `customQuestion`); stored as `aiResponse` plus an AI reply |
+| POST | `/api/workspaces/:id/comments/resolve?kind=&key=` | Start a Resolve with AI chat → `202 { taskId, totalCount? }`. File: needs `key` and `documentContent`, optional `commentId`. Diff: `oldRef`/`newRef` plus optional `filePath` or `commentId` |
+| GET | `/api/workspaces/:id/comments/counts?kind=` | `{ counts }`: file per task path; diff per file in a range (`oldRef`, `newRef`, `status`) |
+| GET | `/api/workspaces/:id/comments/totals?kind=diff&commits=` | `{ totals }` per commit (`status` filter) |
 
 ## Notes
 

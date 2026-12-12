@@ -105,7 +105,7 @@ function setupFetch(tree = mockTree) {
         if (url.includes('tasks/settings')) {
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ folderPath: '/test/repos/abc/tasks' }) });
         }
-        if (url.includes('comment-counts')) {
+        if (url.includes('/comments/counts')) {
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         }
         if (url.includes('tasks/content')) {
@@ -487,7 +487,7 @@ describe('Folder context menu', () => {
 
     it('"Generate Task with AI" calls onOpenGenerateDialog and closes context menu', async () => {
         global.fetch = vi.fn().mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             if (url.includes('/models')) {
@@ -543,7 +543,7 @@ describe('Folder context menu', () => {
 
     it('"Run Skill" in Queue submenu opens EnqueueDialog with context', async () => {
         global.fetch = vi.fn().mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             if (url.includes('/models')) {
@@ -578,7 +578,7 @@ describe('Folder context menu', () => {
 
     it('"Generate Task with AI" does not call any folder mutation', async () => {
         const fetchTracker = vi.fn().mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             if (url.includes('/models')) {

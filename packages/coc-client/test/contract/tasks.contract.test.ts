@@ -54,21 +54,21 @@ describe('tasks contract', () => {
     const tree = await harness.client.tasks.getTree(workspaceId, { showArchived: true });
     expect(tree?.children.some(child => child.name === 'feature')).toBe(true);
 
-    const comment = await harness.client.tasks.createComment(workspaceId, 'feature/first-task.plan.md', {
+    const comment = await harness.client.comments.create(workspaceId, 'file', 'feature/first-task.plan.md', {
       filePath: 'feature/first-task.plan.md',
       selection: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 6 },
       selectedText: 'status',
       comment: 'Review this status.',
     });
     expect(comment).toMatchObject({ status: 'open', comment: 'Review this status.' });
-    await expect(harness.client.tasks.getCommentCounts(workspaceId))
+    await expect(harness.client.comments.counts(workspaceId, 'file'))
       .resolves.toMatchObject({ 'feature/first-task.plan.md': 1 });
 
-    await harness.client.tasks.updateComment(workspaceId, 'feature/first-task.plan.md', comment.id, { status: 'resolved' });
-    await expect(harness.client.tasks.listComments(workspaceId, 'feature/first-task.plan.md'))
+    await harness.client.comments.update(workspaceId, 'file', 'feature/first-task.plan.md', comment.id, { status: 'resolved' });
+    await expect(harness.client.comments.list(workspaceId, 'file', 'feature/first-task.plan.md'))
       .resolves.toEqual([expect.objectContaining({ id: comment.id, status: 'resolved' })]);
 
-    await expect(harness.client.tasks.deleteComment(workspaceId, 'feature/first-task.plan.md', comment.id)).resolves.toBeUndefined();
+    await expect(harness.client.comments.delete(workspaceId, 'file', 'feature/first-task.plan.md', comment.id)).resolves.toBeUndefined();
     await expect(harness.client.tasks.delete(workspaceId, { path: 'feature/first-task.plan.md' })).resolves.toBeUndefined();
   });
 });

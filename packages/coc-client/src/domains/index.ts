@@ -3,6 +3,8 @@ export { AgentProvidersClient } from './agent-providers';
 export type { ProviderInstallStatusResponse, ProviderInstallResponse } from './agent-providers';
 export { ArtifactsClient } from './artifacts';
 export { CanvasesClient } from './canvases';
+export { CommentsClient } from './comments';
+export type { AskCommentAIResponse, CommentKind, CommentKinds, CommentOf, ResolveCommentsResponse } from './comments';
 export { DbBrowserClient } from './db-browser';
 export { DecisionsClient } from './decisions';
 export { DreamsClient } from './dreams';

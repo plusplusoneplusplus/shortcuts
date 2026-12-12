@@ -184,7 +184,7 @@ describe('TaskTree folderMap wiring', () => {
             if (url.includes('tasks/settings')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ folderPath: '/data/repos/abc/tasks' }) });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: treeWithFolder }) });

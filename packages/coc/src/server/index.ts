@@ -1359,9 +1359,10 @@ export type { ChatPayload } from './tasks/task-types';
 export { isChatPayload, hasTaskGenerationContext } from './tasks/task-types';
 export { resolveTaskRoot, ensureTaskRoot, resolveAllTaskRoots } from './tasks/task-root-resolver';
 export type { TaskRootInfo, TaskRootOptions } from './tasks/task-root-resolver';
-export { registerTaskCommentsRoutes, TaskCommentsManager } from './tasks/comments/task-comments-handler';
+export { createTaskCommentKind, TaskCommentsManager } from './tasks/comments/task-comments-handler';
 export type { TaskComment, CommentAnchor } from './tasks/comments/task-comments-handler';
-export { registerDiffCommentsRoutes, DiffCommentsManager } from './tasks/comments/diff-comments-handler';
+export { createDiffCommentKind, DiffCommentsManager } from './tasks/comments/diff-comments-handler';
+export { registerCommentRoutes } from './comments/comment-routes';
 
 // Preferences
 export { registerPreferencesRoutes, readPreferences, writePreferences, validatePreferences } from './preferences-handler';

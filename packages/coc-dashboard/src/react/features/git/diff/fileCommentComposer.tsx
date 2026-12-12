@@ -51,7 +51,7 @@ export function useFileCommentComposer(): {
         setError(null);
         const { workspaceId, routingTarget, context } = current.target;
         try {
-            await getGitReviewClient(workspaceId, routingTarget).git.createDiffComment(workspaceId, {
+            await getGitReviewClient(workspaceId, routingTarget).comments.create(workspaceId, 'diff', undefined, {
                 context, scope: 'file', selectedText: '', comment: text, category,
             });
             notifyReviewComments(context);

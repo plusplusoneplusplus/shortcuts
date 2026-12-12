@@ -41,7 +41,7 @@ describe('useTaskComments', () => {
     it('fetches comments on mount', async () => {
         const comment = makeComment();
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
@@ -57,7 +57,7 @@ describe('useTaskComments', () => {
 
     it('sets error on fetch failure', async () => {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             return Promise.resolve({ ok: false, status: 500, statusText: 'Server Error' });
@@ -75,7 +75,7 @@ describe('useTaskComments', () => {
         const created = makeComment({ id: 'c2', comment: 'new' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'POST') {
@@ -104,7 +104,7 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'DELETE') {
@@ -129,7 +129,7 @@ describe('useTaskComments', () => {
         const resolved = makeComment({ id: 'c1', status: 'resolved' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'PATCH') {
@@ -153,7 +153,7 @@ describe('useTaskComments', () => {
         const reopened = makeComment({ id: 'c1', status: 'open' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'PATCH') {
@@ -176,7 +176,7 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'POST' && url.includes('ask-ai')) {
@@ -204,7 +204,7 @@ describe('useTaskComments', () => {
         let capturedBody: any;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'POST' && url.includes('ask-ai')) {
@@ -230,7 +230,7 @@ describe('useTaskComments', () => {
         let capturedBody: any;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'POST' && url.includes('ask-ai')) {
@@ -257,7 +257,7 @@ describe('useTaskComments', () => {
         const ctx = { filePath: 'foo.md', nearestHeading: '## Intro' };
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'POST' && url.includes('ask-ai')) {
@@ -282,7 +282,7 @@ describe('useTaskComments', () => {
         let resolveFetch!: (v: any) => void;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'POST' && url.includes('ask-ai')) {
@@ -316,7 +316,7 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'POST' && url.includes('ask-ai')) {
@@ -339,7 +339,7 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'POST' && url.includes('ask-ai')) {
@@ -362,7 +362,7 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'POST' && url.includes('ask-ai')) {
@@ -386,7 +386,7 @@ describe('useTaskComments', () => {
         let callCount = 0;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'POST' && url.includes('ask-ai')) {
@@ -419,7 +419,7 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'POST' && url.includes('ask-ai')) {
@@ -447,7 +447,7 @@ describe('useTaskComments', () => {
         let capturedBody: any;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'POST' && url.includes('ask-ai')) {
@@ -472,7 +472,7 @@ describe('useTaskComments', () => {
 
     it('fetches comment counts', async () => {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: { 'task1.md': 3 } }) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
@@ -487,16 +487,16 @@ describe('useTaskComments', () => {
     // resolveWithAI (fire-and-forget)
     // ======================================================================
 
-    it('resolveWithAI — happy path: POSTs to batch-resolve and returns totalCount', async () => {
+    it('resolveWithAI — happy path: POSTs to comments/resolve and returns totalCount', async () => {
         const c1 = makeComment({ id: 'c1', status: 'open' });
         const c2 = makeComment({ id: 'c2', status: 'open', comment: 'second' });
         let capturedBody: any;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
-            if (opts?.method === 'POST' && url.includes('batch-resolve')) {
+            if (opts?.method === 'POST' && url.includes('/comments/resolve')) {
                 capturedBody = JSON.parse(opts.body);
                 return Promise.resolve({
                     ok: true,
@@ -522,10 +522,10 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1', status: 'open' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
-            if (opts?.method === 'POST' && url.includes('batch-resolve')) {
+            if (opts?.method === 'POST' && url.includes('/comments/resolve')) {
                 return Promise.resolve({ ok: false, status: 500 });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
@@ -545,10 +545,10 @@ describe('useTaskComments', () => {
         let queuePolled = false;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
-            if (opts?.method === 'POST' && url.includes('batch-resolve')) {
+            if (opts?.method === 'POST' && url.includes('/comments/resolve')) {
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({ taskId: 'resolve-task-1' }),
@@ -580,15 +580,15 @@ describe('useTaskComments', () => {
     // fixWithAI (fire-and-forget)
     // ======================================================================
 
-    it('fixWithAI — happy path: POSTs to ask-ai with commandId resolve', async () => {
+    it('fixWithAI — happy path: POSTs to comments/resolve with the comment id', async () => {
         const comment = makeComment({ id: 'c1', status: 'open' });
         let capturedBody: any;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
+            if (opts?.method === 'POST' && url.includes('/comments/resolve')) {
                 capturedBody = JSON.parse(opts.body);
                 return Promise.resolve({
                     ok: true,
@@ -607,7 +607,7 @@ describe('useTaskComments', () => {
         });
 
         expect(fixResult).toEqual({});
-        expect(capturedBody.commandId).toBe('resolve');
+        expect(capturedBody.commentId).toBe('c1');
         expect(capturedBody.documentContent).toBe('original content');
     });
 
@@ -615,10 +615,10 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1', status: 'open' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
+            if (opts?.method === 'POST' && url.includes('/comments/resolve')) {
                 return Promise.resolve({ ok: false, status: 500 });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
@@ -638,10 +638,10 @@ describe('useTaskComments', () => {
         let queuePolled = false;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
+            if (opts?.method === 'POST' && url.includes('/comments/resolve')) {
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({ taskId: 'fix-task-1' }),
@@ -686,7 +686,7 @@ describe('useTaskComments', () => {
         });
 
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [c1, c2, resolved] }) });
@@ -724,7 +724,7 @@ describe('useTaskComments', () => {
         });
 
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [resolved] }) });
@@ -750,7 +750,7 @@ describe('useTaskComments', () => {
         let resolvePatch!: (v: any) => void;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'PATCH') {
@@ -784,7 +784,7 @@ describe('useTaskComments', () => {
         let resolvePatch!: (v: any) => void;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'PATCH') {
@@ -822,7 +822,7 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1', status: 'open' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'PATCH') {
@@ -846,7 +846,7 @@ describe('useTaskComments', () => {
         let resolveDelete!: (v: any) => void;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'DELETE') {
@@ -879,7 +879,7 @@ describe('useTaskComments', () => {
         let resolveDelete!: (v: any) => void;
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'DELETE') {
@@ -916,7 +916,7 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
 
         fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
             }
             if (opts?.method === 'DELETE') {

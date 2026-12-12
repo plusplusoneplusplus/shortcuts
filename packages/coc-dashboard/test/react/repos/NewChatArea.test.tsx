@@ -158,7 +158,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 vi.mock('../../../src/react/api/cocClient', () => {
     const makeClient = (baseUrl?: string) => ({
         options: { baseUrl: baseUrl ?? '', apiBasePath: '/api' },
-        git: { getWorkingTreeChanges: async () => ({ changes: workingChangesDrag.changes }), listDiffComments: async () => ({ comments: [] }) },
+        git: { getWorkingTreeChanges: async () => ({ changes: workingChangesDrag.changes }), }, comments: { listAll: async () => [] },
         health: { get: async () => (await mockFetch(`${baseUrl ?? ''}/api/health`)).json() },
         request: async (path: string) => (await mockFetch(`${baseUrl ?? ''}/api${path}`)).json(),
         queue: {
