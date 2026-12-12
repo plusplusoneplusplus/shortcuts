@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Canvas, CanvasComment, CocClient } from '@plusplusoneplusplus/coc-client';
+import type { Canvas, CanvasComment, CocClient, UpdateCanvasCommentRequest } from '@plusplusoneplusplus/coc-client';
 import { buildAskAiPrompt, buildCommentsMessage } from '../canvas-panel-model';
 
 export interface UseCanvasCommentsOptions {
@@ -41,6 +41,8 @@ export interface CanvasComments {
     cancelComment: () => void;
     submitComment: () => Promise<void>;
     deleteComment: (commentId: string) => Promise<void>;
+    updateComment: (commentId: string, request: UpdateCanvasCommentRequest) => Promise<void>;
+    replyToComment: (commentId: string, text: string) => Promise<void>;
     sendComments: () => Promise<void>;
 }
 
@@ -115,6 +117,22 @@ export function useCanvasComments({
         } catch { /* keep the comment on failure */ }
     }, [client, workspaceId, canvasId, owner]);
 
+    const updateComment = useCallback(async (commentId: string, request: UpdateCanvasCommentRequest) => {
+        try {
+            const updated = await client.comments.update(workspaceId, 'artifact', canvasId, commentId, request);
+            if (ownerRef.current !== owner) return;
+            setComments(prev => prev.map(c => c.id === commentId ? updated : c));
+        } catch { /* keep the comment as it was on failure */ }
+    }, [client, workspaceId, canvasId, owner]);
+
+    const replyToComment = useCallback(async (commentId: string, text: string) => {
+        try {
+            const reply = await client.comments.addReply(workspaceId, 'artifact', canvasId, commentId, { text, author: 'You' });
+            if (ownerRef.current !== owner) return;
+            setComments(prev => prev.map(c => c.id === commentId ? { ...c, replies: [...(c.replies ?? []), reply] } : c));
+        } catch { /* the reply box keeps nothing on failure; the user can retry */ }
+    }, [client, workspaceId, canvasId, owner]);
+
     const openComments = comments.filter(c => c.status === 'open');
 
     const sendComments = useCallback(async () => {
@@ -147,6 +165,8 @@ export function useCanvasComments({
         cancelComment,
         submitComment,
         deleteComment,
+        updateComment,
+        replyToComment,
         sendComments,
     };
 }

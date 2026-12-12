@@ -1,5 +1,6 @@
 import { Spinner } from '../../../ui/Spinner';
-import { CommentThreadCard } from './CommentThreadCard';
+import { CommentCard, type CardComment } from '../../../tasks/comments/CommentCard';
+import { NOTE_REPLY_AUTHOR, type CommentThread } from '../noteCommentsApi';
 import type { UseCommentsReturn, CommentFilter } from './useComments';
 import './commentsPanel.css';
 
@@ -11,6 +12,20 @@ export interface CommentsSidebarProps {
     comments: UseCommentsReturn;
     /** Callback to trigger AI batch-resolve for all open comments. */
     onResolveWithAI?: () => Promise<void>;
+}
+
+/** A note thread on the shared comment card: the first message is the comment, the rest are replies. */
+function threadToCard(thread: CommentThread): CardComment {
+    const [first, ...rest] = thread.comments;
+    return {
+        id: thread.id,
+        selectedText: thread.anchor.quotedText,
+        comment: first?.content ?? '',
+        status: thread.status,
+        author: NOTE_REPLY_AUTHOR,
+        createdAt: thread.createdAt,
+        replies: rest.map(m => ({ id: m.id, author: NOTE_REPLY_AUTHOR, text: m.content, createdAt: m.createdAt })),
+    };
 }
 
 const FILTER_TABS: Array<{ name: CommentFilter; label: string }> = [
@@ -124,20 +139,21 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                     data-testid="comments-thread-list"
                 >
                     {comments.threads.map(thread => (
-                        <CommentThreadCard
+                        <CommentCard
                             key={thread.id}
-                            thread={thread}
-                            isSelected={thread.id === selectedThreadId}
-                            onSelect={() => {
+                            comment={threadToCard(thread)}
+                            selected={thread.id === selectedThreadId}
+                            onClick={() => {
                                 comments.selectThread(thread.id);
                                 onThreadSelect(thread.id);
                             }}
-                            onResolve={() => comments.resolveThread(thread.id)}
-                            onReopen={() => comments.reopenThread(thread.id)}
-                            onDelete={() => comments.deleteThread(thread.id)}
-                            onAddComment={(c) => comments.addComment(thread.id, c)}
-                            onEditComment={(cid, c) => comments.editComment(thread.id, cid, c)}
-                            onDeleteComment={(cid) => comments.deleteComment(thread.id, cid)}
+                            onResolve={() => { void comments.resolveThread(thread.id); }}
+                            onUnresolve={() => { void comments.reopenThread(thread.id); }}
+                            onEdit={text => { void comments.editComment(thread.id, thread.id, text); }}
+                            onDelete={() => { void comments.deleteThread(thread.id); }}
+                            onReply={text => { void comments.addComment(thread.id, text); }}
+                            onEditReply={(replyId, text) => { void comments.editComment(thread.id, replyId, text); }}
+                            onDeleteReply={replyId => { void comments.deleteComment(thread.id, replyId); }}
                         />
                     ))}
                 </div>

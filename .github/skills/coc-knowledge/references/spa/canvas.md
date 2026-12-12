@@ -96,7 +96,9 @@ selection pill. `useCanvasSelection` owns native range/textarea tracking, clippe
 positioning, focus retention and dismissal. Content, revision, mode and owner changes
 revoke actions; history is read-only. Comments keep selected text as their anchor and
 use the shared comment route (`client.comments`, `kind=artifact`, key = record id); they
-are stored in the record's `comments.json`, so they move and are deleted with it.
+are stored in the record's `comments.json`, so they move and are deleted with it. The
+comments panel shows them on the shared `CommentCard` with resolve, reopen, edit, reply
+and delete.
 Attachment appends the selection with canvas id and revision through `onAttachToChat`;
 non-Markdown Ask AI uses `onAskAi`. Neither sends a message.
 

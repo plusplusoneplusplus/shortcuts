@@ -577,3 +577,71 @@ describe('CommentCard — send resolve prompt to current chat', () => {
         expect((screen.getByRole('button', { name: 'Copy resolve prompt' }) as HTMLButtonElement).disabled).toBe(false);
     });
 });
+
+describe('CommentCard — shared card options', () => {
+    const generic = {
+        id: 'g1',
+        selectedText: 'quoted',
+        comment: 'generic comment',
+        status: 'open',
+        createdAt: new Date().toISOString(),
+        replies: [{ id: 'r1', author: 'You', text: 'first reply', createdAt: new Date().toISOString() }],
+    };
+
+    it('hides actions whose callbacks are not given', () => {
+        render(<CommentCard comment={generic} onDelete={noop} onClick={noop} />);
+        expect(screen.queryByRole('button', { name: 'Resolve' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+        expect(screen.queryByTestId('comment-reply-input-g1')).toBeNull();
+        expect(screen.queryByTestId('edit-reply-r1')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
+    });
+
+    it('marks the selected card', () => {
+        const { rerender } = render(<CommentCard comment={generic} onDelete={noop} onClick={noop} />);
+        expect(screen.getByTestId('comment-card-g1').className).not.toContain('ring-1');
+        rerender(<CommentCard comment={generic} selected onDelete={noop} onClick={noop} />);
+        expect(screen.getByTestId('comment-card-g1').className).toContain('ring-1');
+    });
+
+    it('shows a sent status dot', () => {
+        render(<CommentCard comment={{ ...generic, status: 'sent' }} onDelete={noop} onClick={noop} />);
+        expect(screen.getByTestId('comment-status-dot').getAttribute('title')).toBe('Sent to chat');
+    });
+
+    it('sends a trimmed reply on Enter without selecting the card', () => {
+        const onReply = vi.fn();
+        const onClick = vi.fn();
+        render(<CommentCard comment={generic} onDelete={noop} onClick={onClick} onReply={onReply} />);
+        const input = screen.getByTestId('comment-reply-input-g1') as HTMLInputElement;
+        fireEvent.click(input);
+        fireEvent.change(input, { target: { value: '  thanks  ' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onReply).toHaveBeenCalledWith('thanks');
+        expect(input.value).toBe('');
+        expect(onClick).not.toHaveBeenCalled();
+    });
+
+    it('edits and deletes replies by id', () => {
+        const onEditReply = vi.fn();
+        const onDeleteReply = vi.fn();
+        render(<CommentCard comment={generic} onDelete={noop} onClick={noop} onEditReply={onEditReply} onDeleteReply={onDeleteReply} />);
+
+        fireEvent.click(screen.getByTestId('edit-reply-r1'));
+        const input = screen.getByTestId('edit-reply-input-r1');
+        fireEvent.change(input, { target: { value: 'changed' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onEditReply).toHaveBeenCalledWith('r1', 'changed');
+
+        fireEvent.click(screen.getByTestId('delete-reply-r1'));
+        expect(onDeleteReply).toHaveBeenCalledWith('r1');
+    });
+
+    it('does not save an unchanged reply edit', () => {
+        const onEditReply = vi.fn();
+        render(<CommentCard comment={generic} onDelete={noop} onClick={noop} onEditReply={onEditReply} />);
+        fireEvent.click(screen.getByTestId('edit-reply-r1'));
+        fireEvent.keyDown(screen.getByTestId('edit-reply-input-r1'), { key: 'Enter' });
+        expect(onEditReply).not.toHaveBeenCalled();
+    });
+});

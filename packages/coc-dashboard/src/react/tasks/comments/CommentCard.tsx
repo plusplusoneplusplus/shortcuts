@@ -1,8 +1,10 @@
 /**
- * CommentCard — renders a single comment with quote, body, badges, replies, actions.
+ * CommentCard — the one comment card for every comment kind (task, diff, note,
+ * artifact): quote, body, AI response, replies, reply box and actions.
  *
  * Action buttons use a compact icon-only style (similar to Word/Google Docs)
- * with tooltip titles for discoverability.
+ * with tooltip titles for discoverability. Optional handlers hide their
+ * actions, so a surface shows only what its kind supports.
  */
 
 import { useEffect, useState } from 'react';
@@ -11,20 +13,40 @@ import { CommentReply } from './CommentReply';
 import { MarkdownView } from '../../shared/MarkdownView';
 import { renderMarkdownToHtml } from '../../../diff/markdown-renderer';
 import { AICommandMenu } from './AICommandMenu';
-import type { AnyComment } from '../../../comments/shared-comment-types';
-import { isDiffComment } from '../../../comments/shared-comment-types';
+import type { AnyCommentReply } from '../../../comments/shared-comment-types';
 import { formatRelativeTime } from '../../utils/format';
 
 const ACTION_BTN = 'inline-flex items-center justify-center w-6 h-6 rounded transition-colors text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
 
+/** The fields the card shows; every comment kind's record has them. */
+export interface CardComment {
+    id: string;
+    selectedText?: string;
+    comment: string;
+    /** `open`, `resolved`, or a kind's own state (diff `orphaned`, artifact `sent`: delivered to the chat, waiting for the AI). */
+    status: string;
+    author?: string;
+    createdAt: string;
+    aiResponse?: string;
+    replies?: AnyCommentReply[];
+    /** Diff comments: the file the comment is on (shown with `showFilePath`). */
+    context?: { filePath: string };
+}
+
 export interface CommentCardProps {
-    comment: AnyComment;
-    onResolve: () => void;
-    onUnresolve: () => void;
-    onEdit: (text: string) => void;
+    comment: CardComment;
+    onResolve?: () => void;
+    onUnresolve?: () => void;
+    onEdit?: (text: string) => void;
     onDelete: () => void;
-    onAskAI: (commandId: string, customQuestion?: string) => void;
+    onAskAI?: (commandId: string, customQuestion?: string) => void;
     onClick: () => void;
+    /** Highlights the card (e.g. the comment selected in the document). */
+    selected?: boolean;
+    /** Adds a reply box. */
+    onReply?: (text: string) => void;
+    onEditReply?: (replyId: string, text: string) => void;
+    onDeleteReply?: (replyId: string) => void;
     aiLoading?: boolean;
     aiError?: string | null;
     onClearAiError?: () => void;
@@ -58,7 +80,12 @@ export function CommentCard({
     showFilePath = false,
     getResolvePrompt,
     onSendResolvePrompt,
+    selected,
+    onReply,
+    onEditReply,
+    onDeleteReply,
 }: CommentCardProps) {
+    const [replyText, setReplyText] = useState('');
     const [editing, setEditing] = useState(false);
     const [editText, setEditText] = useState(comment.comment);
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -89,7 +116,7 @@ export function CommentCard({
     const handleSave = () => {
         const trimmed = editText.trim();
         if (trimmed && trimmed !== comment.comment) {
-            onEdit(trimmed);
+            onEdit?.(trimmed);
         }
         setEditing(false);
     };
@@ -99,6 +126,7 @@ export function CommentCard({
             className={cn(
                 'group/card flex flex-col gap-1.5 p-2.5 rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-xs cursor-pointer transition-colors',
                 'hover:border-[#0078d4]/40 dark:hover:border-[#3794ff]/40',
+                selected && 'border-[#0078d4] dark:border-[#3794ff] ring-1 ring-[#0078d4]/40 dark:ring-[#3794ff]/40',
                 isResolved && 'opacity-70',
             )}
             onClick={onClick}
@@ -108,12 +136,13 @@ export function CommentCard({
         >
             {/* Header: status dot + author + time + actions */}
             <div className="flex items-center gap-1.5">
-                <span className={cn('w-2 h-2 rounded-full shrink-0', isResolved ? 'bg-green-500' : 'bg-[#0078d4]')}
-                    title={isResolved ? 'Resolved' : 'Open'} />
+                <span className={cn('w-2 h-2 rounded-full shrink-0', isResolved ? 'bg-green-500' : comment.status === 'sent' ? 'bg-amber-500' : 'bg-[#0078d4]')}
+                    title={isResolved ? 'Resolved' : comment.status === 'sent' ? 'Sent to chat' : 'Open'}
+                    data-testid="comment-status-dot" />
                 <span className="text-[10px] text-[#848484] truncate">{comment.author || 'Anonymous'}</span>
                 <span className="text-[10px] text-[#a0a0a0] ml-auto shrink-0">{formatRelativeTime(comment.createdAt)}</span>
             </div>
-            {showFilePath && isDiffComment(comment) && (
+            {showFilePath && comment.context && (
                 <span className="text-[10px] font-mono text-[#848484] truncate" title={comment.context.filePath}>
                     {comment.context.filePath.split('/').pop()}
                 </span>
@@ -192,8 +221,34 @@ export function CommentCard({
                         </button>
                     )}
                     {visibleReplies.map(r => (
-                        <CommentReply key={r.id} reply={r} />
+                        <CommentReply
+                            key={r.id}
+                            reply={r}
+                            onEdit={onEditReply ? text => onEditReply(r.id, text) : undefined}
+                            onDelete={onDeleteReply ? () => onDeleteReply(r.id) : undefined}
+                        />
                     ))}
+                </div>
+            )}
+
+            {onReply && (
+                <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                    <input
+                        type="text"
+                        value={replyText}
+                        onChange={e => setReplyText(e.target.value)}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter' && replyText.trim()) {
+                                e.preventDefault();
+                                onReply(replyText.trim());
+                                setReplyText('');
+                            }
+                        }}
+                        placeholder="Reply…"
+                        aria-label="Reply"
+                        data-testid={`comment-reply-input-${comment.id}`}
+                        className="flex-1 text-xs px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc]"
+                    />
                 </div>
             )}
 
@@ -210,17 +265,21 @@ export function CommentCard({
                         🔧
                     </button>
                 )}
-                <AICommandMenu
-                    onCommand={(cmdId, q) => q !== undefined ? onAskAI(cmdId, q) : onAskAI(cmdId)}
-                    loading={aiLoading}
-                    triggerClassName={ACTION_BTN}
-                />
-                {isResolved ? (
-                    <button className={ACTION_BTN} onClick={onUnresolve} disabled={isResolving} title="Reopen" aria-label="Reopen">🔓</button>
-                ) : (
-                    <button className={ACTION_BTN} onClick={onResolve} disabled={isResolving} title="Resolve" aria-label="Resolve">✅</button>
+                {onAskAI && (
+                    <AICommandMenu
+                        onCommand={(cmdId, q) => q !== undefined ? onAskAI(cmdId, q) : onAskAI(cmdId)}
+                        loading={aiLoading}
+                        triggerClassName={ACTION_BTN}
+                    />
                 )}
-                <button className={ACTION_BTN} onClick={() => { setEditing(true); setEditText(comment.comment); }} title="Edit" aria-label="Edit">✏️</button>
+                {isResolved ? (
+                    onUnresolve && <button className={ACTION_BTN} onClick={onUnresolve} disabled={isResolving} title="Reopen" aria-label="Reopen">🔓</button>
+                ) : (
+                    onResolve && <button className={ACTION_BTN} onClick={onResolve} disabled={isResolving} title="Resolve" aria-label="Resolve">✅</button>
+                )}
+                {onEdit && (
+                    <button className={ACTION_BTN} onClick={() => { setEditing(true); setEditText(comment.comment); }} title="Edit" aria-label="Edit">✏️</button>
+                )}
                 {confirmDelete ? (
                     <>
                         <Button size="sm" variant="danger" onClick={onDelete} disabled={isDeleting} className="!px-1.5 !py-0.5 !text-[10px]">Confirm</Button>
