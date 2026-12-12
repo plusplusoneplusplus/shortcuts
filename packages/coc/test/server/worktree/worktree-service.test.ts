@@ -25,6 +25,7 @@ import {
     slugifyBranchComponent,
     type GitRunner,
 } from '../../../src/server/worktree/worktree-service';
+import { WORKTREE_TIMEOUT } from '@plusplusoneplusplus/forge';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 const FIXED_NOW = '2026-07-08T12:00:00.000Z';
@@ -79,6 +80,7 @@ describe('GitWorktreeService', () => {
     let sourceRepo: string;
     let service: GitWorktreeService;
     let gitCalls: string[][];
+    let gitTimeouts: Map<string, number | undefined>;
     let spyRunner: GitRunner;
 
     beforeEach(() => {
@@ -88,8 +90,10 @@ describe('GitWorktreeService', () => {
         commitFile(sourceRepo, 'README.md', 'hello\n', 'init');
 
         gitCalls = [];
-        spyRunner = async (args, repoRoot) => {
+        gitTimeouts = new Map();
+        spyRunner = async (args, repoRoot, options) => {
             gitCalls.push(args);
+            gitTimeouts.set(args.slice(0, 2).join(' '), options?.timeout);
             return git(repoRoot, ...args);
         };
         service = new GitWorktreeService({ dataDir, db: sharedTestDatabase(dataDir), git: spyRunner, now: () => FIXED_NOW });
@@ -136,6 +140,9 @@ describe('GitWorktreeService', () => {
             // Persisted to the index.
             const stored = await service.getWorktree('ws-a', 'run-1');
             expect(stored?.branch).toBe(metadata.branch);
+
+            // A large checkout is not cut off at the default 30 s git timeout.
+            expect(gitTimeouts.get('worktree add')).toBe(WORKTREE_TIMEOUT);
         });
 
         it('does not switch the source checkout branch or change its HEAD/dirty state', async () => {

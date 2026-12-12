@@ -43,7 +43,7 @@ const cases: Array<[string, () => Promise<unknown>, string[], number, boolean]> 
     ['short SHA', () => pullRequestGit.shortSha(repo, 'a'), ['rev-parse', '--short', 'a'], 30_000, false],
     ['subject', () => pullRequestGit.commitSubject(repo, 'a'), ['log', '-1', '--pretty=%s', 'a'], 30_000, false],
     ['add worktree', () => pullRequestGit.addWorktree(repo, 'topic', '/temp/worktree', 'main'), ['worktree', 'add', '-b', 'topic', '/temp/worktree', 'origin/main'], 600_000, false],
-    ['remove worktree', () => pullRequestGit.removeWorktree(repo, '/temp/worktree'), ['worktree', 'remove', '--force', '/temp/worktree'], 30_000, false],
+    ['remove worktree', () => pullRequestGit.removeWorktree(repo, '/temp/worktree'), ['worktree', 'remove', '--force', '/temp/worktree'], 600_000, false],
     ['delete branch', () => pullRequestGit.deleteBranch(repo, 'topic'), ['branch', '-D', 'topic'], 30_000, false],
     ['pick', () => pullRequestGit.cherryPick(repo, 'a'), ['cherry-pick', 'a'], 600_000, false],
     ['skip', () => pullRequestGit.skipCherryPick(repo), ['cherry-pick', '--skip'], 600_000, false],

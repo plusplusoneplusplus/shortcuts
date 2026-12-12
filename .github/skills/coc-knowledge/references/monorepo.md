@@ -215,8 +215,13 @@ shares its range files and summaries.
 CoC PR submission injects Forge `pullRequestGit` separately from `gh`/`az`.
 Host operations use Rust; WSL uses `runGitViaWsl` with argv `env` overrides.
 Default branch: symbolic origin HEAD, remote HEAD (15s, no prompt), then `main`.
-Fetch/push: 600s, no prompt. Worktree paths retain WSL identity; provider CLIs
-use the caller's checkout. Forge `discoverGitRepoRoot` handles host/WSL discovery
+Fetch/push: 600s, no prompt. Provider CLIs use the caller's checkout.
+
+Every linked worktree (PR submission, `worktree/worktree-service.ts`, sandboxes)
+is created and removed through Forge `git/worktrees.ts` (`addWorktree` with a new
+branch or `--detach`, `removeWorktree` with optional `--force`). Both use a 600s
+timeout so a large checkout is never cut off, translate the target path for a WSL
+repository, and take the caller's git runner so tests can inject one. Forge `discoverGitRepoRoot` handles host/WSL discovery
 from files or directories.
 
 Full-text working-tree snapshots read object IDs through Forge `readGitBlob`, with

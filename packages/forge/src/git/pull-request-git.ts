@@ -1,5 +1,6 @@
 import { execGitAsync, type ExecGitOptions } from './exec';
-import { resolveWorkspaceExecutionContext, translatePathForExecution, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
+import { addWorktree, removeWorktree, worktreeExecutionPath } from './worktrees';
+import { resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 
 const LOCAL_TIMEOUT = 30_000;
 const LONG_RUNNING_TIMEOUT = 600_000;
@@ -18,11 +19,6 @@ async function runNative(repoRoot: string, args: string[], options?: ExecGitOpti
     })).trim();
 }
 
-function worktreePath(repoRoot: string, filePath: string): string {
-    const context = resolveWorkspaceExecutionContext(repoRoot);
-    return context.kind === 'wsl' ? translatePathForExecution(filePath, context) : filePath;
-}
-
 /**
  * Typed Git operations for PR submission. Host execution uses Rust's execGit;
  * WSL routing and path translation stay in Forge. CLI authentication stays with
@@ -30,6 +26,7 @@ function worktreePath(repoRoot: string, filePath: string): string {
  * Callers that inject their own git runner keep these exact commands.
  */
 export function createPullRequestGit(run: PullRequestGitRunner = runNative) {
+    const worktreeRunner = (args: string[], repoRoot: string, options?: ExecGitOptions) => run(repoRoot, args, options);
     return {
         remoteUrl: (repoRoot: string): Promise<string> => run(repoRoot, ['config', '--get', 'remote.origin.url']),
         async defaultBranch(repoRoot: string): Promise<string> {
@@ -67,15 +64,14 @@ export function createPullRequestGit(run: PullRequestGitRunner = runNative) {
         shortSha: (repoRoot: string, sha: string): Promise<string> => run(repoRoot, ['rev-parse', '--short', sha]),
         commitSubject: (repoRoot: string, sha: string): Promise<string> => run(repoRoot, ['log', '-1', '--pretty=%s', sha]),
         async addWorktree(repoRoot: string, branch: string, filePath: string, base: string): Promise<string> {
-            const executionPath = worktreePath(repoRoot, filePath);
-            const hostPath = translatePathForHostFilesystem(executionPath, resolveWorkspaceExecutionContext(repoRoot));
-            await run(repoRoot, ['worktree', 'add', '-b', branch, executionPath, `origin/${base}`], { timeout: LONG_RUNNING_TIMEOUT });
+            const hostPath = translatePathForHostFilesystem(worktreeExecutionPath(repoRoot, filePath), resolveWorkspaceExecutionContext(repoRoot));
+            await addWorktree(repoRoot, { path: filePath, branch, base: `origin/${base}` }, worktreeRunner);
             // A Windows temp directory still belongs to this distro's Git worktree.
             // Its UNC alias keeps all subsequent operations on the WSL path.
             return hostPath;
         },
-        removeWorktree: (repoRoot: string, filePath: string): Promise<string> =>
-            run(repoRoot, ['worktree', 'remove', '--force', worktreePath(repoRoot, filePath)]),
+        removeWorktree: (repoRoot: string, filePath: string): Promise<void> =>
+            removeWorktree(repoRoot, filePath, { force: true }, worktreeRunner),
         deleteBranch: (repoRoot: string, branch: string): Promise<string> => run(repoRoot, ['branch', '-D', branch]),
         cherryPick: (repoRoot: string, sha: string): Promise<string> => run(repoRoot, ['cherry-pick', sha], { timeout: LONG_RUNNING_TIMEOUT }),
         skipCherryPick: (repoRoot: string): Promise<string> => run(repoRoot, ['cherry-pick', '--skip'], { timeout: LONG_RUNNING_TIMEOUT }),
