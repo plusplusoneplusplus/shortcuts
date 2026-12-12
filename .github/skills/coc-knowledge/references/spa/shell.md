@@ -230,6 +230,16 @@ hidden. It is laid out like the Claude app and is UI only:
   repo home rows (resolved chats collapse under "Show resolved"); chats marked
   resolved leave sidebar Recents (`isMarkedResolved`), and Inbox skips resolved
   chats.
+- Project settings (`ProjectSettingsDialog.tsx`, from the project ⋯ menu's
+  Settings and the orchestrator header gear): left nav General / Environment /
+  Advanced. General saves each field on its own through
+  `saveProjectSettingsPatch` (fires `coc:project-settings-saved`, which reloads
+  `useGroupMembers`): name and icon, instructions (Save button, count to
+  16,000), per-role default models (`ModalJobAiControls`; local projects only;
+  `NewChatArea defaultAiSelection` preselects them for the orchestrator and the
+  project's new chats), the usage-limit retry override, Archive and Delete.
+  Environment renders `ContextTab`; Advanced shows ids and the orchestrator link.
+  The ⋯ menu's "Icon and color" keeps the small `ProjectAppearanceDialog`.
 - Sandboxes (`RemoteProjectChats.tsx`): Context's "Run chats on" picks this
   computer in sandboxes (`runOn.serverId` `local`), this computer in the
   project folders (no `runOn`), or a remote server (repo-group `runOn`). New

@@ -834,4 +834,22 @@ describe('NewChatArea – Effort Tier selector', () => {
         expect(lowOption.getAttribute('aria-disabled')).toBe('true');
         expect(lowOption.getAttribute('data-configured')).toBe('false');
     });
+
+    it('preselects a project default provider and tier over the last-used ones', async () => {
+        localStorage.setItem('coc:effort-tier:ws-1', 'low');
+        mockRepoPreferences = { lastChatProvider: 'copilot' };
+        mockAgentProviders = [
+            { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
+            { id: 'codex', label: 'Codex', enabled: true, available: true },
+        ];
+        mockEffortLevelsEnabled = true;
+        mockEffortTiers = {
+            low: { model: 'fast', reasoningEffort: 'low' },
+            medium: { model: 'balanced', reasoningEffort: null },
+            high: { model: 'deep', reasoningEffort: 'high' },
+        };
+        render(<NewChatArea workspaceId="ws-1" defaultAiSelection={{ provider: 'codex', effortTier: 'high' }} />);
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Codex'));
+        await waitFor(() => expect(screen.getByTestId('effort-tier-trigger-btn').textContent).toContain('Effort: High'));
+    });
 });

@@ -32,6 +32,7 @@ import type {
     WorkspaceInfo,
 } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
+import type { ResolvedComposerAiSelection } from '../utils/providerSelection';
 
 /** A group member as resolved against the live workspace registry. */
 export interface RepoGroupMember {
@@ -71,6 +72,20 @@ export interface RepoGroupDetails {
     threadMarks?: Record<string, ProjectThreadMark>;
     /** How each member's fresh sandbox is prepared, keyed by member workspace id. */
     sandboxSetup?: Record<string, ProjectSandboxSetup>;
+    /** Rules every chat in the project reads (project settings). */
+    instructions?: string;
+    /** Default AI picks for the orchestrator and for threads (project settings). */
+    models?: ProjectModels;
+    /** Per-project usage-limit auto-retry; absent = the global Chat setting. */
+    usageLimitAutoRetry?: boolean;
+}
+
+/** Longest project instructions, mirrored from the server. */
+export const PROJECT_INSTRUCTIONS_MAX_LENGTH = 16_000;
+
+export interface ProjectModels {
+    orchestrator?: ResolvedComposerAiSelection;
+    threads?: ResolvedComposerAiSelection;
 }
 
 export interface ProjectThreadMark {
@@ -238,6 +253,10 @@ export function updateRepoGroup(groupId: string, updates: {
     color?: string | null;
     /** Archive (hide) or unarchive the project; nothing is deleted. */
     archived?: boolean;
+    /** Project settings; `null` clears each (a model role left out keeps its pick). */
+    instructions?: string | null;
+    models?: { orchestrator?: ResolvedComposerAiSelection | null; threads?: ResolvedComposerAiSelection | null };
+    usageLimitAutoRetry?: boolean | null;
 }, baseUrl?: string, client = getCocClientFor(baseUrl)): Promise<RepoGroupDetails> {
     return client.request(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: updates });
 }

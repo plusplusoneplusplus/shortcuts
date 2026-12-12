@@ -151,6 +151,15 @@ export class RemoteProjectChats {
         if (missing.length > 0) throw new SandboxError(400, `These repos have no remote URL, so they can't run in a sandbox: ${missing.join(', ')}`);
         if (repos.length === 0) throw new SandboxError(400, 'Add a repo to the project first');
 
+        // A thread that names no model gets the project's default thread model.
+        const preset = !request.provider && !request.model && !request.effortTier ? group.models?.threads : undefined;
+        if (preset && !preset.autoProviderRouting) {
+            request = {
+                ...request,
+                ...(preset.provider ? { provider: preset.provider } : {}),
+                ...(preset.effortTier ? { effortTier: preset.effortTier } : preset.model ? { model: preset.model, reasoningEffort: preset.reasoningEffort } : {}),
+            };
+        }
         const title = (request.title?.trim() || content.split('\n')[0]).slice(0, 80);
         let sandbox: SandboxInfo | undefined;
         try {

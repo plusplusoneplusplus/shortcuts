@@ -19,7 +19,7 @@ import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
-import { getRepoGroup, updateProjectThreads, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
+import { getRepoGroup, updateProjectThreads, type ProjectModels, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, useRemoteProjectChats } from './RemoteProjectChats';
 import { cn, Dialog } from '../../ui';
 import { ChatHeaderExtraActionsProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
@@ -41,7 +41,7 @@ import { ThreadStageBadge, ThreadStateBadge, ThreadStateDot } from './ThreadStat
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { ProjectIcon } from './projectAppearance';
-import { detachFromProject } from './projectActions';
+import { detachFromProject, PROJECT_SETTINGS_SAVED_EVENT } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import {
     GLOBAL_WORKSPACE_ID,
@@ -91,12 +91,23 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
     const [orchestratorId, setOrchestratorId] = useState<string | null>(null);
     const [threadsState, setThreadsState] = useState<ProjectThreadsState>({});
     const [sandboxSetup, setSandboxSetup] = useState<Record<string, ProjectSandboxSetup> | undefined>(undefined);
+    const [models, setModels] = useState<ProjectModels | undefined>(undefined);
     const [error, setError] = useState<string | null>(null);
     const [tick, setTick] = useState(0);
     const groupId = project?.kind === 'group' ? project.workspaceId : null;
     const baseUrl = project?.baseUrl;
+    // Project settings saved elsewhere (the settings dialog): load again.
+    useEffect(() => {
+        if (!groupId) return;
+        const onSaved = (event: Event) => {
+            if ((event as CustomEvent<{ groupId?: string }>).detail?.groupId === groupId) setTick(t => t + 1);
+        };
+        window.addEventListener(PROJECT_SETTINGS_SAVED_EVENT, onSaved);
+        return () => window.removeEventListener(PROJECT_SETTINGS_SAVED_EVENT, onSaved);
+    }, [groupId]);
     useEffect(() => {
         setMembers(null);
+        setModels(undefined);
         setRunOn(undefined);
         setOrchestratorId(null);
         setThreadsState({});
@@ -110,6 +121,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
                 setRunOn(details.runOn);
                 setOrchestratorId(details.orchestratorProcessId ?? null);
                 setSandboxSetup(details.sandboxSetup);
+                setModels(details.models);
                 setThreadsState({ adoptedAt: details.adoptedAt, threadMarks: details.threadMarks });
                 setError(null);
                 // First time in the Projects look: chats that already finished become resolved threads.
@@ -127,7 +139,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         if (!groupId) return;
         updateProjectThreads(groupId, { threadId, resolved }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
     }, [groupId, baseUrl]);
-    return { members, runOn, orchestratorId, sandboxSetup, threadsState, markThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    return { members, runOn, orchestratorId, sandboxSetup, models, threadsState, markThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
 }
 
 /** Resolve / Reopen for this server's chats; the returned marks apply until the chat list catches up. */
@@ -188,7 +200,7 @@ export function MoveChat({ scope, taskId, choices, bare = false }: { scope: Chat
     );
 }
 
-function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[] }) {
+export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[] }) {
     const project = scope.kind === 'project' ? scope.project : null;
     const { members, runOn, sandboxSetup, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
@@ -673,7 +685,7 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     const recent = [...open, ...(showResolved ? resolved : [])].slice(0, isRepo ? REPO_HOME_ROWS : 6);
     // A local project that runs its chats in sandboxes (here or on a remote) gets the sandbox composer.
     const localGroup = project && project.kind === 'group' && !project.baseUrl ? project : null;
-    const { runOn } = useGroupMembers(localGroup);
+    const { runOn, models } = useGroupMembers(localGroup);
     const remote = useRemoteProjectChats(localGroup ? localGroup.workspaceId : null);
     return (
         <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
@@ -751,7 +763,8 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                         serverLabel={runOn.serverId === LOCAL_SANDBOX_SERVER_ID
                             ? 'this computer'
                             : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
-                    : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)} />}
+                    : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)}
+                        defaultAiSelection={models?.threads} />}
             </div>
         </div>
     );
@@ -762,7 +775,7 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
  * threads but never changes anything itself, or the composer that starts it.
  */
 function OrchestratorPane({ project }: { project: ShellProject }) {
-    const { members, orchestratorId, error } = useGroupMembers(project);
+    const { members, orchestratorId, models, error } = useGroupMembers(project);
     if (members === null && !error) {
         return <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-orchestrator-loading">Loading…</div>;
     }
@@ -784,7 +797,8 @@ function OrchestratorPane({ project }: { project: ShellProject }) {
                 {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
             </div>
             <div className="flex min-h-0 flex-1 flex-col">
-                <NewChatArea key={project.selectionId} workspaceId={project.workspaceId} sourceSelectionId={project.selectionId} orchestrator />
+                <NewChatArea key={project.selectionId} workspaceId={project.workspaceId} sourceSelectionId={project.selectionId} orchestrator
+                    defaultAiSelection={models?.orchestrator} />
             </div>
         </div>
     );

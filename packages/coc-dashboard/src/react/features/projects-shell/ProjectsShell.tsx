@@ -24,9 +24,10 @@ import { cn } from '../../ui';
 import { ProjectSidebar } from './ProjectSidebar';
 import { AccountMenu } from './AccountMenu';
 import { NewProjectDialog } from './ProjectDialogs';
-import { DeleteProjectDialog, ProjectSettingsDialog, type ProjectMenuAction } from './ProjectMenu';
-import { deleteProject, renameProject, saveProjectSettings, setProjectArchived } from './projectActions';
-import { ProjectView, type ChatScope } from './ProjectView';
+import { DeleteProjectDialog, ProjectAppearanceDialog, type ProjectMenuAction } from './ProjectMenu';
+import { ProjectSettingsDialog } from './ProjectSettingsDialog';
+import { deleteProject, renameProject, saveProjectAppearance, setProjectArchived } from './projectActions';
+import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, useInbox } from './InboxView';
 import { ScheduledView } from './ScheduledView';
@@ -242,17 +243,24 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 {menuError && <div role="alert" className="border-b border-[#fecaca] bg-[#fef2f2] px-4 py-2 text-[12px] text-[#b91c1c]" data-testid="projects-menu-error">{menuError}</div>}
                 <div className="min-h-0 flex-1">{main}</div>
             </main>
-            <ProjectSettingsDialog
-                project={settingsFor?.project ?? null}
-                appearanceOnly={settingsFor?.appearanceOnly}
+            <ProjectAppearanceDialog
+                project={settingsFor?.appearanceOnly ? settingsFor.project : null}
                 onClose={() => setSettingsFor(null)}
                 onSave={async (target, values) => {
-                    await saveProjectSettings(target.workspaceId, {
-                        ...(settingsFor?.appearanceOnly ? {} : { name: values.name }), icon: values.icon, color: values.color,
-                    }, target.baseUrl);
+                    await saveProjectAppearance(target.workspaceId, { icon: values.icon, color: values.color }, target.baseUrl);
                     setSettingsFor(null);
                     refreshProjects();
                 }}
+            />
+            <ProjectSettingsDialog
+                project={settingsFor && !settingsFor.appearanceOnly ? settingsFor.project : null}
+                onClose={() => setSettingsFor(null)}
+                onArchive={target => {
+                    archive(target, true).catch(err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not archive the project.')));
+                }}
+                onDelete={target => setDeleteFor(target)}
+                onAppearanceSaved={refreshProjects}
+                renderEnvironment={target => <ContextTab scope={{ kind: 'project', project: target }} taskId={null} choices={[]} />}
             />
             <DeleteProjectDialog
                 project={deleteFor}

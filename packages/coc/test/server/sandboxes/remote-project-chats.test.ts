@@ -167,6 +167,14 @@ describe('remote project chats', () => {
         expect(startRemoteChat.mock.calls[1][0].body.config).toEqual({ effortTier: 'low' });
     });
 
+    it('uses the project\'s default thread model when the first message names none', async () => {
+        await updateRepoGroup(localData, localStore, groupId, { models: { threads: { provider: 'codex', effortTier: 'high', model: 'tier-model' } } });
+        const created = await chats.start(groupId, { content: 'Fix it' });
+        await settle(created.sandboxId);
+        expect(startRemoteChat.mock.calls[0][0].body.payload).toMatchObject({ provider: 'codex' });
+        expect(startRemoteChat.mock.calls[0][0].body.config).toEqual({ effortTier: 'high' });
+    });
+
     it('sends each repo setup command to the remote but never the local copy list', async () => {
         await updateRepoGroup(localData, localStore, groupId, {
             sandboxSetup: { 'ws-app': { command: `node -e "require('fs').writeFileSync('ran.txt', 'ok')"`, copy: ['.env*'] } },

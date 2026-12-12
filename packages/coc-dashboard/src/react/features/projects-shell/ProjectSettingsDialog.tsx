@@ -1,0 +1,330 @@
+/**
+ * ProjectSettingsDialog — the Projects look's Project settings window, like
+ * the Claude app's: a left nav (General, Environment, Advanced) and one page
+ * per section. Each change saves on its own; nothing waits for a Save button
+ * except the instructions, which save when the user presses Save.
+ *
+ * General: name and icon, project instructions (every chat in the project
+ * reads them), default models for the orchestrator and for threads, the
+ * usage-limit auto-retry override, Archive and Delete. Environment: the repos
+ * and where chats run (the same controls as the Context tab). Advanced: ids
+ * and paths for reference.
+ */
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Dialog, cn } from '../../ui';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { getRepoGroup, PROJECT_INSTRUCTIONS_MAX_LENGTH, type RepoGroupDetails } from '../../repos/repoGroupService';
+import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
+import type { ResolvedComposerAiSelection } from '../../utils/providerSelection';
+import { AppearancePicker } from './ProjectMenu';
+import { ProjectIcon } from './projectAppearance';
+import { saveProjectSettingsPatch } from './projectActions';
+import { chatHash, type ShellProject } from './projectsModel';
+
+export type ProjectSettingsSection = 'general' | 'environment' | 'advanced';
+
+const SECTIONS: Array<{ id: ProjectSettingsSection; label: string; icon: ReactNode }> = [
+    { id: 'general', label: 'General', icon: <><circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" /></> },
+    { id: 'environment', label: 'Environment', icon: <path d="M4.5 12.5a3.5 3.5 0 1 1 .9-6.9A4 4 0 0 1 13 7a2.75 2.75 0 0 1-.5 5.5z" /> },
+    { id: 'advanced', label: 'Advanced', icon: <path d="M10 2.5a3 3 0 0 0-3.3 4L2.5 10.7v2.8h2.8l4.2-4.2a3 3 0 0 0 4-3.3l-1.8 1.8-2-.5-.5-2z" /> },
+];
+
+const FIELD = 'rounded-lg border border-[#d4d4d4] bg-[#fafafa] text-[13px] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]';
+const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
+
+export interface ProjectSettingsDialogProps {
+    project: ShellProject | null;
+    onClose: () => void;
+    /** Archive the project (the dialog closes first). */
+    onArchive: (project: ShellProject) => void;
+    /** Open the Delete confirmation (the dialog closes first). */
+    onDelete: (project: ShellProject) => void;
+    /** Name, icon or color changed: the sidebar list must refresh. */
+    onAppearanceSaved: () => void;
+    /** The Environment page: the project's repos and where its chats run. */
+    renderEnvironment: (project: ShellProject) => ReactNode;
+}
+
+export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, onAppearanceSaved, renderEnvironment }: ProjectSettingsDialogProps) {
+    const [section, setSection] = useState<ProjectSettingsSection>('general');
+    const [details, setDetails] = useState<RepoGroupDetails | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    useEffect(() => {
+        setSection('general');
+        setDetails(null);
+        setLoadError(null);
+        if (!project) return;
+        let live = true;
+        getRepoGroup(project.workspaceId, project.baseUrl)
+            .then(next => { if (live) setDetails(next); })
+            .catch(err => { if (live) setLoadError(getSpaCocClientErrorMessage(err, 'Could not load the project settings.')); });
+        return () => { live = false; };
+    }, [project]);
+    if (!project) return null;
+
+    return (
+        <Dialog open onClose={onClose} title="Project settings" id="project-settings-dialog" borderless
+            className="max-w-[880px] h-[min(640px,85vh)]"
+            renderHeader={() => (
+                <div className="flex flex-none items-center justify-between border-b border-[#e5e5e5] px-5 py-3 dark:border-[#3c3c3c]">
+                    <h2 className="m-0 text-[15px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">Project settings</h2>
+                    <button type="button" onClick={onClose} aria-label="Close" data-testid="project-settings-close"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-lg leading-none text-[#616161] hover:bg-black/5 dark:text-[#a0a0a0] dark:hover:bg-white/10">×</button>
+                </div>
+            )}>
+            <div className="flex h-full min-h-0" data-testid="project-settings">
+                <nav className="flex w-[190px] flex-none flex-col gap-0.5 border-r border-[#e5e5e5] p-3 dark:border-[#3c3c3c]" aria-label="Project settings sections">
+                    {SECTIONS.map(item => (
+                        <button key={item.id} type="button" onClick={() => setSection(item.id)} aria-current={section === item.id ? 'page' : undefined}
+                            data-testid={`project-settings-nav-${item.id}`}
+                            className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]',
+                                section === item.id && 'bg-[#ececec] font-semibold dark:bg-[#2d2d2d]')}>
+                            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">{item.icon}</svg>
+                            {item.label}
+                        </button>
+                    ))}
+                </nav>
+                <div className="min-w-0 flex-1 overflow-y-auto px-6 py-5">
+                    {loadError && <div role="alert" className="text-[12px] text-[#dc2626]">{loadError}</div>}
+                    {!loadError && !details && <div className={MUTED}>Loading…</div>}
+                    {details && section === 'general' && (
+                        <GeneralSection project={project} details={details} onDetails={setDetails} onAppearanceSaved={onAppearanceSaved}
+                            onArchive={() => { onClose(); onArchive(project); }} onDelete={() => { onClose(); onDelete(project); }} />
+                    )}
+                    {details && section === 'environment' && (
+                        <div className="flex flex-col gap-2" data-testid="project-settings-environment">
+                            <h3 className="m-0 text-[14px] font-semibold">Environment</h3>
+                            <p className={cn('m-0', MUTED)}>The repos and folders every chat here gets, and where new chats run.</p>
+                            <div className="-mx-3">{renderEnvironment(project)}</div>
+                        </div>
+                    )}
+                    {details && section === 'advanced' && <AdvancedSection project={project} details={details} onClose={onClose} />}
+                </div>
+            </div>
+        </Dialog>
+    );
+}
+
+/** Runs one save at a time and reports its outcome next to the field. */
+function useSaver(project: ShellProject, onDetails: (details: RepoGroupDetails) => void) {
+    const [status, setStatus] = useState<{ field: string; state: 'saving' | 'saved' | 'error'; message?: string } | null>(null);
+    const save = useCallback(async (field: string, patch: Parameters<typeof saveProjectSettingsPatch>[1]): Promise<boolean> => {
+        setStatus({ field, state: 'saving' });
+        try {
+            onDetails(await saveProjectSettingsPatch(project.workspaceId, patch, project.baseUrl));
+            setStatus({ field, state: 'saved' });
+            return true;
+        } catch (err) {
+            setStatus({ field, state: 'error', message: getSpaCocClientErrorMessage(err, 'Could not save.') });
+            return false;
+        }
+    }, [project, onDetails]);
+    const note = (field: string) => status?.field !== field ? null : (
+        <span role={status.state === 'error' ? 'alert' : 'status'} data-testid={`project-settings-status-${field}`}
+            className={cn('text-[11.5px]', status.state === 'error' ? 'text-[#dc2626]' : 'text-[#8a8a8a]')}>
+            {status.state === 'saving' ? 'Saving…' : status.state === 'saved' ? 'Saved' : status.message}
+        </span>
+    );
+    return { save, note };
+}
+
+function Row({ label, sub, children, testId }: { label: ReactNode; sub?: ReactNode; children: ReactNode; testId?: string }) {
+    return (
+        <div className="flex items-center justify-between gap-4 py-2" data-testid={testId}>
+            <div className="min-w-0">
+                <div className="text-[13px] font-medium">{label}</div>
+                {sub && <div className={cn('mt-0.5', MUTED)}>{sub}</div>}
+            </div>
+            <div className="flex flex-none items-center gap-2">{children}</div>
+        </div>
+    );
+}
+
+function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArchive, onDelete }: {
+    project: ShellProject;
+    details: RepoGroupDetails;
+    onDetails: (details: RepoGroupDetails) => void;
+    onAppearanceSaved: () => void;
+    onArchive: () => void;
+    onDelete: () => void;
+}) {
+    const { save, note } = useSaver(project, onDetails);
+    const [name, setName] = useState(details.name);
+    const [icon, setIcon] = useState<string | null>(project.icon ?? null);
+    const [color, setColor] = useState<string | null>(project.color ?? null);
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const [instructions, setInstructions] = useState(details.instructions ?? '');
+    const instructionsDirty = instructions !== (details.instructions ?? '');
+    const local = !project.baseUrl;
+
+    const saveName = async () => {
+        const trimmed = name.trim();
+        if (!trimmed) { setName(details.name); return; }
+        if (trimmed !== details.name && await save('name', { name: trimmed })) onAppearanceSaved();
+    };
+    const saveAppearance = async (next: { icon: string | null; color: string | null }) => {
+        setIcon(next.icon);
+        setColor(next.color);
+        if (await save('name', next)) onAppearanceSaved();
+    };
+
+    const retry = details.usageLimitAutoRetry;
+    return (
+        <div className="flex flex-col" data-testid="project-settings-general">
+            <h3 className="m-0 mb-2 text-[14px] font-semibold">General</h3>
+
+            <Row label="Name and icon" testId="project-settings-name-row">
+                {note('name')}
+                <div className={cn('flex w-[280px] items-center gap-2 px-1.5 py-1', FIELD)}>
+                    <button type="button" onClick={() => setPickerOpen(v => !v)} aria-expanded={pickerOpen} aria-label="Change icon and color"
+                        data-testid="project-settings-icon" className="flex rounded-md hover:opacity-80">
+                        <ProjectIcon icon={icon ?? undefined} color={color ?? undefined} />
+                    </button>
+                    <input value={name} onChange={e => setName(e.target.value)} onBlur={saveName} aria-label="Project name"
+                        onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { e.stopPropagation(); setName(details.name); } }}
+                        data-testid="project-settings-name" className="min-w-0 flex-1 bg-transparent py-0.5 text-[13px] outline-none" />
+                </div>
+            </Row>
+            {pickerOpen && (
+                <div className="mb-2 flex flex-col gap-3 rounded-lg border border-[#e5e5e5] p-3 dark:border-[#3c3c3c]" data-testid="project-settings-appearance">
+                    <AppearancePicker icon={icon} color={color}
+                        onIcon={next => saveAppearance({ icon: next, color })}
+                        onColor={next => saveAppearance({ icon, color: next })} />
+                </div>
+            )}
+
+            <div className="flex flex-col gap-1.5 py-2" data-testid="project-settings-instructions-row">
+                <div className="text-[13px] font-medium">Project instructions</div>
+                <div className={MUTED}>Rules every chat in this project reads and follows: the orchestrator and every thread, including threads in sandboxes.</div>
+                <textarea value={instructions} onChange={e => setInstructions(e.target.value)} maxLength={PROJECT_INSTRUCTIONS_MAX_LENGTH} rows={6}
+                    placeholder="For example: open a pull request for every change and keep CI green."
+                    data-testid="project-settings-instructions" aria-label="Project instructions"
+                    className={cn('mt-1 w-full resize-y px-3 py-2 leading-[1.45] outline-none focus:border-[#0078d4]', FIELD)} />
+                <div className="flex items-center justify-end gap-3">
+                    {note('instructions')}
+                    <span className="text-[11.5px] text-[#8a8a8a]" data-testid="project-settings-instructions-count">
+                        {instructions.length.toLocaleString()} / {PROJECT_INSTRUCTIONS_MAX_LENGTH.toLocaleString()}
+                    </span>
+                    {instructionsDirty && (
+                        <>
+                            <button type="button" onClick={() => setInstructions(details.instructions ?? '')} className="text-[12px] text-[#616161] hover:underline">Discard</button>
+                            <button type="button" onClick={() => save('instructions', { instructions: instructions.trim() ? instructions : null })}
+                                data-testid="project-settings-instructions-save"
+                                className="rounded-md bg-[#0078d4] px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-[#106ebe]">Save</button>
+                        </>
+                    )}
+                </div>
+            </div>
+
+            <div className="pt-3 text-[13px] font-medium">Models</div>
+            {local ? (
+                <>
+                    <ModelRow label="Orchestrator" sub="New orchestrator chats start with this." role="orchestrator"
+                        value={details.models?.orchestrator} note={note('orchestrator')}
+                        onChange={value => save('orchestrator', { models: { orchestrator: value } })} />
+                    <ModelRow label="Threads" sub="Threads the orchestrator starts, and new chats here, use this." role="threads"
+                        value={details.models?.threads} note={note('threads')}
+                        onChange={value => save('threads', { models: { threads: value } })} />
+                </>
+            ) : (
+                <div className={cn('py-2', MUTED)}>Set default models on the server that owns this project.</div>
+            )}
+
+            <div className="my-3 border-t border-[#ececec] dark:border-[#333]" />
+            <Row label="Continue threads automatically when usage limits reset"
+                sub="Retries a chat that stopped on a provider usage limit once the quota is back." testId="project-settings-usage-limit">
+                {note('usageLimit')}
+                <select value={retry === undefined ? 'default' : retry ? 'on' : 'off'} aria-label="Continue threads when usage limits reset"
+                    data-testid="project-settings-usage-limit-select"
+                    onChange={e => save('usageLimit', { usageLimitAutoRetry: e.target.value === 'default' ? null : e.target.value === 'on' })}
+                    className={cn('px-2 py-1', FIELD)}>
+                    <option value="default">Use the Chat setting</option>
+                    <option value="on">On</option>
+                    <option value="off">Off</option>
+                </select>
+            </Row>
+            <Row label="Archive project" sub="Hides it under Archived in the sidebar. Nothing is deleted.">
+                <button type="button" onClick={onArchive} data-testid="project-settings-archive"
+                    className="rounded-lg border border-[#d4d4d4] px-3 py-1 text-[12.5px] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:hover:bg-[#2a2d2e]">Archive</button>
+            </Row>
+            <div className="pt-3 text-[13px] font-medium">Danger zone</div>
+            <Row label="Delete project" sub="Removes the project. Its chats, threads, files and repos are kept.">
+                <button type="button" onClick={onDelete} data-testid="project-settings-delete"
+                    className="rounded-lg border border-[#f6caca] bg-[#fdecec] px-3 py-1 text-[12.5px] text-[#c62828] hover:bg-[#fbdcdc] dark:border-[#5c2b2b] dark:bg-[#3a1f1f] dark:text-[#f28b82]">Delete</button>
+            </Row>
+        </div>
+    );
+}
+
+/**
+ * One role's default model. Unset = the composer's usual pick (last used);
+ * "Choose" sets one, "Use last used" clears it. Changes save as they are made.
+ */
+function ModelRow({ label, sub, role, value, note, onChange }: {
+    label: string;
+    sub: string;
+    role: 'orchestrator' | 'threads';
+    value: ResolvedComposerAiSelection | undefined;
+    note: ReactNode;
+    onChange: (value: ResolvedComposerAiSelection | null) => Promise<boolean>;
+}) {
+    const [editing, setEditing] = useState(!!value);
+    const selection = useModalJobAiSelection({ mode: 'task', initialSelection: value });
+    const resolvedKey = JSON.stringify(selection.resolved);
+    const savedKey = useRef(JSON.stringify(value ?? null));
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
+    // Save each change the user makes to the pick, a moment after the last one.
+    useEffect(() => {
+        if (!editing || !selection.dirty || resolvedKey === savedKey.current) return;
+        const timer = setTimeout(() => {
+            savedKey.current = resolvedKey;
+            void onChangeRef.current(JSON.parse(resolvedKey) as ResolvedComposerAiSelection);
+        }, 400);
+        return () => clearTimeout(timer);
+    }, [editing, selection.dirty, resolvedKey]);
+
+    return (
+        <Row label={label} sub={sub} testId={`project-settings-model-${role}`}>
+            {note}
+            {editing ? (
+                <>
+                    <div className={cn('flex items-center px-1.5 py-1', FIELD)}>
+                        <ModalJobAiControls selection={selection} testIdPrefix={`project-settings-${role}`} />
+                    </div>
+                    <button type="button" data-testid={`project-settings-model-${role}-clear`} title="Use the composer's last-used pick"
+                        onClick={async () => { if (await onChange(null)) { savedKey.current = 'null'; setEditing(false); } }}
+                        className="text-[12px] text-[#616161] hover:underline dark:text-[#a0a0a0]">Clear</button>
+                </>
+            ) : (
+                <>
+                    <span className={MUTED}>Last used</span>
+                    <button type="button" data-testid={`project-settings-model-${role}-choose`}
+                        onClick={async () => {
+                            if (await onChange(selection.resolved)) { savedKey.current = resolvedKey; setEditing(true); }
+                        }}
+                        className="rounded-lg border border-[#d4d4d4] px-3 py-1 text-[12.5px] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:hover:bg-[#2a2d2e]">Choose</button>
+                </>
+            )}
+        </Row>
+    );
+}
+
+function AdvancedSection({ project, details, onClose }: { project: ShellProject; details: RepoGroupDetails; onClose: () => void }) {
+    const rows: Array<[string, ReactNode]> = [
+        ['Project ID', <code key="id" className="text-[12px]">{project.workspaceId}</code>],
+        ['Server', project.serverLabel ?? 'This computer'],
+        ...(project.rootPath ? [['Project folder', <code key="root" className="break-all text-[12px]">{project.rootPath}</code>] as [string, ReactNode]] : []),
+        ['Orchestrator chat', details.orchestratorProcessId
+            ? <a key="orch" href={chatHash(project.selectionId, details.orchestratorProcessId)} onClick={onClose} data-testid="project-settings-orchestrator-link"
+                className="text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">Open</a>
+            : <span key="none" className={MUTED}>Not started yet</span>],
+    ];
+    return (
+        <div className="flex flex-col" data-testid="project-settings-advanced">
+            <h3 className="m-0 mb-2 text-[14px] font-semibold">Advanced</h3>
+            {rows.map(([label, value]) => <Row key={label} label={label}>{value}</Row>)}
+        </div>
+    );
+}

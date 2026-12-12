@@ -83,6 +83,7 @@ import {
     isSelectableProvider,
     mergeAutoProviderRoutingContext,
     shouldSendProviderOverride,
+    type ResolvedComposerAiSelection,
 } from '../../utils/providerSelection';
 import {
     cycleChatProvider,
@@ -141,6 +142,11 @@ export interface NewChatAreaProps {
      * Sentinel chat (`context.orchestrator`), so the composer offers no mode.
      */
     orchestrator?: boolean;
+    /**
+     * Project default AI pick (project settings): preselected instead of the
+     * last-used provider until the user picks one themselves.
+     */
+    defaultAiSelection?: ResolvedComposerAiSelection;
 }
 
 /** The orchestrator composer shows one fixed mode; the server runs it as Sentinel. */
@@ -246,6 +252,8 @@ export interface InitialChatComposerProps {
      * the shared component never branches on any feature.
      */
     interceptSubmit?: (rawInput: string) => boolean;
+    /** Preselected AI pick (a project's default) until the user picks a provider. */
+    defaultAiSelection?: ResolvedComposerAiSelection;
 }
 
 const PROVIDER_LABELS: Record<ChatProvider, string> = {
@@ -277,7 +285,7 @@ function getEffortLabel(effort: EffortLevel | null): string {
     return effort ? EFFORT_LEVEL_LABELS[effort] : 'Auto';
 }
 
-export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrator = false }: NewChatAreaProps) {
+export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrator = false, defaultAiSelection }: NewChatAreaProps) {
     const { dispatch: queueDispatch } = useQueue();
     const { state: appState } = useApp();
     const { updateOnboarding } = useOnboardingPreferences();
@@ -352,6 +360,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
             onSubmit={handleSubmit}
             onSubmitted={handleSubmitted}
             settingsLayout="responsive"
+            defaultAiSelection={defaultAiSelection}
             {...(orchestrator ? {
                 allowedModes: ORCHESTRATOR_COMPOSER_MODES,
                 enableRalphDirectGoal: false,
@@ -386,6 +395,7 @@ export function InitialChatComposer({
     accessoryAboveInput,
     browserAnnotationOwner,
     interceptSubmit,
+    defaultAiSelection,
 }: InitialChatComposerProps) {
     const annotationChips = useBrowserAnnotationChips(browserAnnotationOwner);
     const [input, setInput] = useState('');
@@ -408,6 +418,7 @@ export function InitialChatComposer({
     const [pendingSeedContext, setPendingSeedContext] = useState<{ destinationId: string; payload: SessionContextAttachmentDragPayload }[]>([]);
     const [skills, setSkills] = useState<SkillItem[]>([]);
     const [selectedProvider, setSelectedProvider] = useState<ChatProvider>(() => getSelectableComposerDefaultProvider([]));
+    const defaultProvider: ChatProvider | undefined = defaultAiSelection?.autoProviderRouting ? 'auto' : defaultAiSelection?.provider;
     const [effortOverride, setEffortOverride] = useState<EffortLevel | null>(null);
     const [selectedEffortTier, setSelectedEffortTier] = useState<EffortTierKey>('medium');
     // Exact model + effort picked instead of a tier; cleared by a tier pick or provider change.
@@ -673,6 +684,28 @@ export function InitialChatComposer({
         }
     }, [workspaceId]);
 
+    // A project's default AI pick: once its provider is selected, preselect its
+    // tier, or its exact model and effort. A pick the user makes afterwards wins.
+    const seededDefaultRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (!defaultAiSelection || !defaultProvider || selectedProvider !== defaultProvider) return;
+        const key = `${workspaceId ?? ''}|${JSON.stringify(defaultAiSelection)}`;
+        if (seededDefaultRef.current === key) return;
+        seededDefaultRef.current = key;
+        const tier = defaultAiSelection.effortTier;
+        if (tier === 'very-low' || tier === 'low' || tier === 'medium' || tier === 'high') {
+            setSelectedEffortTier(tier);
+        } else if (defaultAiSelection.model) {
+            modelCommand.setModelOverride(defaultAiSelection.model);
+            const effort = defaultAiSelection.reasoningEffort;
+            if (effort === 'low' || effort === 'medium' || effort === 'high' || effort === 'xhigh') {
+                setEffortOverride(effort);
+                userPickedForModelRef.current = { provider: defaultProvider, modelId: defaultAiSelection.model };
+            }
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [defaultAiSelection, defaultProvider, selectedProvider, workspaceId]);
+
     // When the selected tier becomes unconfigured (e.g., admin removed it), fall back
     // to the first available configured tier so the composer stays functional.
     useEffect(() => {
@@ -720,9 +753,9 @@ export function InitialChatComposer({
         const picked = pickedProviderRef.current;
         const last = picked?.client === cloneClient && picked.workspaceId === workspaceId
             ? picked.provider
-            : repoPreferences?.lastChatProvider;
+            : defaultProvider ?? repoPreferences?.lastChatProvider;
         setSelectedProvider(isChatProvider(last) && isSelectableProvider(last, agentProviders) ? last : fallbackProvider);
-    }, [workspaceId, agentProviders, cloneClient, repoPreferences]);
+    }, [workspaceId, agentProviders, cloneClient, repoPreferences, defaultProvider]);
 
     // When agentProviders load and selected provider becomes unavailable, fall back to the default provider.
     useEffect(() => {
