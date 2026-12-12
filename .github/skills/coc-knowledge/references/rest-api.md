@@ -167,6 +167,7 @@ A local project (repo group) with a `runOn` starts each chat in its own sandbox:
 |---|---|---|
 | GET | `/api/repo-groups/:id/remote-chats` | Links newest first (local and remote; `serverLabel` "This computer" for local), merged with the host's live sandbox list: `online`, `baseUrl` (a remote's URL, while online; absent for local), `branch`, `sandboxStatus`, `chatStatus`, `pullRequests` (`{name, url}` per repo); an offline remote returns the last known link with `online: false` |
 | POST | `/api/repo-groups/:id/remote-chats` | `{content, mode?, provider?, model?, title?}` → `202 {chat}` in `preparing`. `400` empty content, no `runOn`, or members without a URL; `409` unknown or offline server; a local sandbox's own limit errors keep their status (`429`) |
+| POST | `/api/repo-groups/:id/remote-chats/:chatId/apply` | Local sandboxes only: `{mode?: 'squash'\|'merge'}` (default squash, commit message = sandbox title) → `{results[]}` per writable repo: fetch the sandbox branch into the member folder with the same repo URL and merge it into that folder's current branch. `applied` (`commit`), `no-changes`, `uncommitted` (sandbox), `no-folder`, `folder-dirty` (untouched), `conflict` (undone with `reset --merge`, folder as it was), `failed`. `400` remote link, `404` unknown chat or removed sandbox, `409` not ready or a chat still running |
 | DELETE | `/api/repo-groups/:id/remote-chats/:chatId` | Forget the link; the remote sandbox is left as is |
 ## Git Worktrees
 
