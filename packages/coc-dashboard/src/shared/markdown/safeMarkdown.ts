@@ -21,6 +21,8 @@ import { htmlLineBreakMarkedExtension } from '../htmlLineBreaks';
 export interface SafeMarkdownOptions {
     /** Treat single newlines as line breaks (GitHub comment style). Default false. */
     breaks?: boolean;
+    /** Show `mailto:` links as plain text instead of links. Default false. */
+    mailtoAsText?: boolean;
 }
 
 function escapeAttr(value: string): string {
@@ -41,7 +43,7 @@ export function sanitizeMarkdownUrl(href: string | null | undefined): string {
     return '#';
 }
 
-function createSafeMarked(breaks: boolean): Marked {
+function createSafeMarked(breaks: boolean, mailtoAsText: boolean): Marked {
     return new Marked({
         gfm: true,
         breaks,
@@ -50,6 +52,7 @@ function createSafeMarked(breaks: boolean): Marked {
                 return escapeHtml(raw);
             },
             link(href: string, title: string | null | undefined, text: string): string {
+                if (mailtoAsText && /^mailto:/i.test((href ?? '').trim())) return `<span>${text}</span>`;
                 const safeHref = sanitizeMarkdownUrl(href);
                 const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
                 const isExternal = /^https?:\/\//i.test(safeHref);
@@ -66,13 +69,15 @@ function createSafeMarked(breaks: boolean): Marked {
     }).use(mathMarkedExtension, htmlLineBreakMarkedExtension);
 }
 
-const instances = new Map<boolean, Marked>();
+const instances = new Map<string, Marked>();
 function marked(options?: SafeMarkdownOptions): Marked {
     const breaks = options?.breaks === true;
-    let instance = instances.get(breaks);
+    const mailtoAsText = options?.mailtoAsText === true;
+    const key = `${breaks}|${mailtoAsText}`;
+    let instance = instances.get(key);
     if (!instance) {
-        instance = createSafeMarked(breaks);
-        instances.set(breaks, instance);
+        instance = createSafeMarked(breaks, mailtoAsText);
+        instances.set(key, instance);
     }
     return instance;
 }

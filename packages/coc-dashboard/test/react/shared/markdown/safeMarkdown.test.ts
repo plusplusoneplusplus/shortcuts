@@ -32,6 +32,11 @@ describe('safeMarkdown', () => {
         expect(renderSafeMarkdown('a\nb', { breaks: true })).toContain('<br>');
     });
 
+    it('keeps mailto links unless asked to show them as text', () => {
+        expect(renderSafeMarkdownInline('[mail](mailto:a@b.c)')).toContain('<a href="mailto:a@b.c"');
+        expect(renderSafeMarkdownInline('[mail](mailto:a@b.c)', { mailtoAsText: true })).toBe('<span>mail</span>');
+    });
+
     it('renders inline without a paragraph', () => {
         expect(renderSafeMarkdownInline('**bold**')).toBe('<strong>bold</strong>');
     });
