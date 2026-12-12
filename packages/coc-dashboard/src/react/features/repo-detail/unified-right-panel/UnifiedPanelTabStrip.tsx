@@ -157,10 +157,18 @@ const RALPH_ICON = (
     </svg>
 );
 
+export const AUTOMATION_ICON = (
+    // A lightning bolt: schedules, PR watches and Sentinel rules that run on their own.
+    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-icon="automation-bolt">
+        <path d="M9.2 1.8 3.6 9h4l-1 5.2L12.4 7h-4z" />
+    </svg>
+);
+
 const COC_PAGE_ICONS: Readonly<Record<CocAddress['kind'], JSX.Element>> = {
     settings: SETTINGS_ICON,
     terminal: TERMINAL_ICON,
     todo: TODO_ICON,
+    automation: AUTOMATION_ICON,
     canvas: CANVAS_ICON,
     artifact: ARTIFACT_ICON,
     notes: NOTES_ICON,

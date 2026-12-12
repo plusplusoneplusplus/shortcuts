@@ -15,6 +15,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { UnifiedPanelTabStrip } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedPanelTabStrip';
 import { POINTER_CONTEXT_DRAG_MIME } from '../../../src/react/features/chat/sessionContextDrag';
 import { canvasPageInput } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedBrowserTabs';
+import { chatAutomationTabInput } from '../../../src/react/features/repo-detail/unified-right-panel/chatAutomationModel';
 import { cocPageKindOf } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelAddresses';
 import {
     ALL_UNIFIED_TAB_KINDS,
@@ -142,6 +143,14 @@ describe('UnifiedPanelTabStrip', () => {
         const tabs = visibleTabs(state, CHAT);
         renderStrip({ tabs });
         expect(tabNode(tabs[0]).querySelector('svg[data-icon="canvas-palette"]')).toBeTruthy();
+    });
+
+    it('draws the Automation tab with the bolt icon', () => {
+        const state = openTab(EMPTY_UNIFIED_PANEL, chatAutomationTabInput({ ownerWorkspaceId: WS, processId: 'p1' }, CHAT));
+        const tabs = visibleTabs(state, CHAT);
+        expect(cocPageKindOf(tabs[0].browserUrl)).toBe('automation');
+        renderStrip({ tabs });
+        expect(tabNode(tabs[0]).querySelector('svg[data-icon="automation-bolt"]')).toBeTruthy();
     });
 
     it('marks the active tab for assistive tech, not only with color', () => {
