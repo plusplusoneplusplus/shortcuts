@@ -386,7 +386,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # The auth, Teams and WhatsApp SDKs are submodules under rust/sdks/.
+          # The auth and messaging (Teams, WhatsApp) SDKs are submodules under rust/sdks/.
           submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
         with:

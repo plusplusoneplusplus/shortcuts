@@ -304,12 +304,13 @@ configuration. Output is JSON Lines with masked secrets;
 does not migrate consumers, and is not bundled into Node or desktop installers.
 See [CLI usage](../../../../packages/coc-native/rust/sdks/auth-sdk/README.md).
 
-The teams-sdk submodule at `packages/coc-native/rust/sdks/teams-sdk` provides
+The messaging-sdk submodule at `packages/coc-native/rust/sdks/messaging-sdk` provides
+the `whatsapp` and `messaging-connector` crates and, in `crates/teams`,
 the `teams` library and chat executable, with its own CI,
 and always includes MCP and IC3/Trouter. Default features enable Graph and the CLI;
 library-only consumers disable defaults and optionally enable `graph`.
-It is installed separately with `cargo install --locked --git https://github.com/plusplusoneplusplus/teams-sdk`. Usage and authentication contracts belong in the
-[Teams SDK instructions](../../../../packages/coc-native/rust/sdks/teams-sdk/AGENTS.md).
+It is installed separately with `cargo install --locked --git https://github.com/plusplusoneplusplus/messaging-sdk teams`. Usage and authentication contracts belong in the
+[Teams SDK instructions](../../../../packages/coc-native/rust/sdks/messaging-sdk/crates/teams/AGENTS.md).
 The addon's `src/teams.ts` exposes one account-pinned session with `connect`, `request`, and `dispose`. One caller-owned credential provider serves reads and writes; see the
 [Teams boundary contract](../../../../packages/coc-native/AGENTS.md#teams-capability).
 
