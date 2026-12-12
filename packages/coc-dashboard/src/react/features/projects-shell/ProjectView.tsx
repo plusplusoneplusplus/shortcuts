@@ -664,9 +664,9 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                             return (
                                 <div key={chat.summary.id} className="contents">
                                     {isRepo && index === open.length && <div className="px-1 pt-2 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">Resolved</div>}
-                                    <div className="group/chat relative">
+                                    <div className="group/chat flex items-center gap-1">
                                         <a href={chatHash(project.selectionId, chat.summary.id)} data-testid="projects-landing-chat"
-                                            className={cn('flex items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]',
+                                            className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]',
                                                 stage === 'resolved' && 'opacity-70')}>
                                             <span className="min-w-0 flex-1 truncate">{chat.title}</span>
                                             {chat.threads.length > 0 && <span className="text-[11px] text-[#8a8a8a]">{chat.threads.length} thread{chat.threads.length === 1 ? '' : 's'}</span>}
@@ -675,7 +675,7 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                                         </a>
                                         {isRepo && finished && !project.baseUrl && (
                                             <button type="button" data-testid="projects-chat-resolve" onClick={() => markChat(chat.summary.id, stage !== 'resolved')}
-                                                className="absolute right-[150px] top-1/2 hidden -translate-y-1/2 rounded-md border border-[#d4d4d4] bg-white px-1.5 text-[11px] text-[#616161] hover:border-[#a0a0a0] group-hover/chat:block dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0]">
+                                                className="flex-none rounded-md border border-[#d4d4d4] bg-white px-1.5 text-[11px] text-[#616161] opacity-0 hover:border-[#a0a0a0] focus:opacity-100 group-hover/chat:opacity-100 dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0]">
                                                 {stage === 'resolved' ? 'Reopen' : 'Resolve'}
                                             </button>
                                         )}
