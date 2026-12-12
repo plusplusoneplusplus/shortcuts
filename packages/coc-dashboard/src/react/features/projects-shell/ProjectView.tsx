@@ -38,6 +38,8 @@ import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
 import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
 import { ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
+import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
+import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { detachFromProject } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import {
@@ -389,7 +391,9 @@ function ThreadGroups({ items, taskId, onOpen }: { items: ThreadItem[]; taskId: 
 function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellChat[]; taskId: string | null }) {
     const [openId, setOpenId] = useState<string | null>(null);
     const [openArtifact, setOpenArtifact] = useState<{ id: string; title: string } | null>(null);
+    const [openMeta, setOpenMeta] = useState<ChatHeaderMetadata | null>(null);
     useEffect(() => { setOpenId(null); setOpenArtifact(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => setOpenMeta(null), [openId]);
     const project = scope.kind === 'project' ? scope.project : null;
     const { orchestratorId } = useGroupMembers(project?.kind === 'group' ? project : null, chats.length);
     const sandbox = useRemoteProjectChats(project?.kind === 'group' && !project.baseUrl ? project.workspaceId : null);
@@ -402,27 +406,26 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
     const refreshKey = items.map(i => `${i.id}:${i.state}:${i.activityAt ?? ''}`).join('|');
     const artifacts = useArtifacts(artifactWorkspace, scope.kind === 'global' ? taskId ?? undefined : undefined, refreshKey) ?? [];
 
-    if (open) {
-        return (
-            <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-thread">
-                <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
-                    <button type="button" onClick={() => setOpenId(null)} aria-label="Back to threads" data-testid="projects-panel-back"
-                        className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
-                    <span className="min-w-0 flex-1 truncate font-medium">{open.title}</span>
-                    <a href={open.linkId ? remoteChatHash(selection, open.linkId) : chatHash(selection, open.id)}
-                        className="flex-none text-[12px] text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">Open full width</a>
-                </div>
-                <div className="flex min-h-0 flex-1 flex-col">
-                    {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
-                    <UnifiedPanelHostProvider host={null}>
-                        {open.linkId && project
-                            ? <RemoteChatPane key={open.linkId} project={project} linkId={open.linkId} />
-                            : <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />}
-                    </UnifiedPanelHostProvider>
-                </div>
+    const back = () => setOpenId(null);
+    // The opened thread, Claude-app style: one header row, then the live
+    // transcript and composer. The list stays mounted underneath (hidden), so
+    // going back lands where the user left it.
+    const threadView = open && (
+        <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
+            onKeyDown={event => backOnEscape(event, back)}>
+            <ThreadPanelHeader title={open.title} state={open.state} pullRequests={open.pullRequests} meta={openMeta} onBack={back} prLabel={prLabel}
+                href={open.linkId ? remoteChatHash(selection, open.linkId) : chatHash(selection, open.id)} />
+            <div className="flex min-h-0 flex-1 flex-col">
+                {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
+                <UnifiedPanelHostProvider host={null}>
+                    {open.linkId && project
+                        ? <RemoteChatPane key={open.linkId} project={project} linkId={open.linkId} embedded onHeaderMetadataChange={setOpenMeta} />
+                        : <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))}
+                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} standalone hideHeader onHeaderMetadataChange={setOpenMeta} />}
+                </UnifiedPanelHostProvider>
             </div>
-        );
-    }
+        </div>
+    );
     if (openArtifact && artifactWorkspace) {
         return (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-artifact">
@@ -438,7 +441,9 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
         );
     }
     return (
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]">
+        <>
+        {threadView}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
             <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: a.id, title: a.title || 'Untitled' })} />
             {items.length === 0
                 ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">
@@ -446,6 +451,7 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
                   </div>
                 : <ThreadGroups items={items} taskId={taskId} onOpen={setOpenId} />}
         </div>
+        </>
     );
 }
 

@@ -10,6 +10,7 @@
  *     with the sandbox's results: Create PRs and Discard (sent to that server).
  */
 
+import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { useCallback, useEffect, useState } from 'react';
 import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxPullRequestResult, type SandboxPullRequestsResponse } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
@@ -393,7 +394,14 @@ function SandboxActions({ project, chat, onChanged }: { project: ShellProject; c
 }
 
 /** One remote chat: its status line, then the transcript read from the remote server. */
-export function RemoteChatPane({ project, linkId }: { project: ShellProject; linkId: string }) {
+export function RemoteChatPane({ project, linkId, embedded = false, onHeaderMetadataChange }: {
+    project: ShellProject;
+    linkId: string;
+    /** Inside the Threads panel: the host draws the header and owns the route. */
+    embedded?: boolean;
+    onHeaderMetadataChange?: (meta: ChatHeaderMetadata | null) => void;
+}) {
+    const chatProps = embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange } : {};
     const { chats, error, reload } = useRemoteProjectChats(project.workspaceId);
     const chat = chats?.find(c => c.id === linkId) ?? null;
     const [forgetError, setForgetError] = useState<string | null>(null);
@@ -434,9 +442,9 @@ export function RemoteChatPane({ project, linkId }: { project: ShellProject; lin
             {canShow && (
                 <div className="flex min-h-0 flex-1 flex-col">
                     {local
-                        ? <ChatDetail key={`local|${chat.processId}`} taskId={chat.processId!} workspaceId={chat.workspaceId} />
+                        ? <ChatDetail key={`local|${chat.processId}`} taskId={chat.processId!} workspaceId={chat.workspaceId} {...chatProps} />
                         : <ChatDetail key={`${chat.baseUrl}|${chat.processId}`} taskId={chat.processId!} workspaceId={chat.workspaceId}
-                            sourceBaseUrl={chat.baseUrl} sourceSelectionId={buildRemoteCloneKey(chat.serverId, chat.workspaceId)} />}
+                            sourceBaseUrl={chat.baseUrl} sourceSelectionId={buildRemoteCloneKey(chat.serverId, chat.workspaceId)} {...chatProps} />}
                 </div>
             )}
         </div>
