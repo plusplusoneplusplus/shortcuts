@@ -333,9 +333,10 @@ export function UnifiedRightPanel({
         const prev = hostSeen.current;
         const ids = new Set(tabs.map(tab => tab.id));
         hostSeen.current = { chatId, activeId, ids };
-        if (!hostOwnsVisibility || prev.chatId !== chatId || activeId === null) return;
-        if (prev.activeId !== activeId || tabs.some(tab => !prev.ids.has(tab.id))) setHostActiveId(null);
-    }, [hostOwnsVisibility, chatId, activeId, tabs]);
+        // The always-there Automation tab loading in is not something the user opened.
+        if (!hostOwnsVisibility || prev.chatId !== chatId || activeId === null || activeId === automationId) return;
+        if (prev.activeId !== activeId || tabs.some(tab => tab.id !== automationId && !prev.ids.has(tab.id))) setHostActiveId(null);
+    }, [hostOwnsVisibility, chatId, activeId, tabs, automationId]);
     useEffect(() => {
         if (!hostOwnsVisibility) return;
         return subscribeWorkspaceDockReveal(workspaceId, () => setHostActiveId(null));
