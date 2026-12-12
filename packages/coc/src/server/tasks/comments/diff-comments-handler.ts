@@ -22,8 +22,8 @@ import { buildDiffResolvePrompt, diffCommentResolveItem, enqueueCommentResolutio
 import { invokeOneShotAI } from '../../core/one-shot-ai';
 
 // Re-export types and classes so existing importers don't break
-export type { DiffCommentReply, DiffCommentsStorage } from './diff-comments-manager';
-export { DiffCommentsManager } from './diff-comments-manager';
+export type { DiffCommentReply } from './diff-comments-manager';
+export { DiffCommentsManager, hashDiffContext } from './diff-comments-manager';
 
 // ============================================================================
 // URL Patterns
@@ -76,20 +76,19 @@ const resolveWithAiPattern = /^\/api\/diff-comments\/([a-zA-Z0-9_-]+)\/resolve-w
  * @param routes - Shared route table
  * @param dataDir - Directory for comment storage (e.g. ~/.coc)
  * @param bridge - Multi-repo queue bridge (reserved for future AI integration)
- * @param store - Optional process store (reserved for future workspace resolution)
+ * @param store - Process store: comment storage and workspace resolution
  * @param getWsServer - Optional WebSocket server accessor (reserved for future events)
  */
 export function registerDiffCommentsRoutes(
     routes: Route[],
     dataDir: string,
     bridge: MultiRepoQueueRouter,
-    store?: ProcessStore,
+    store: ProcessStore,
     getWsServer?: () => ProcessWebSocketServer | undefined
 ): void {
-    const manager = new DiffCommentsManager(dataDir);
+    const manager = new DiffCommentsManager(store.getDatabase(), dataDir);
 
     async function resolveWorkspaceRootPath(wsId: string): Promise<string | undefined> {
-        if (!store) return undefined;
         try {
             const workspaces = await store.getWorkspaces();
             const ws = workspaces.find((w: any) => w.id === wsId.trim());

@@ -71,8 +71,8 @@ describe('AccountMenuView', () => {
         renderMenu();
         const toggle = screen.getByTestId('projects-account-toggle');
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
-        expect(toggle.textContent).toContain('devbox');
-        expect(toggle.textContent).toContain('CoC v3.5.66 · Connected');
+        expect(screen.getByTestId('projects-account-name').textContent).toBe('devbox');
+        expect(toggle.getAttribute('title')).toBe('devbox · CoC v3.5.66 · Connected');
         expect(screen.getByTestId('projects-account-ring').getAttribute('title')).toBe('Claude 5h: 38% left');
         expect(screen.getByTestId('projects-account-gauge').getAttribute('data-used-percent')).toBe('62');
         expect(screen.getByTestId('bell-slot')).toBeTruthy();
@@ -94,7 +94,7 @@ describe('AccountMenuView', () => {
         expect(screen.queryByTestId('projects-account-menu')).toBeNull();
     });
 
-    it('wires settings, providers, theme, tools, dev tools and classic look', () => {
+    it('wires settings, theme, tools, dev tools and classic look', () => {
         const props = renderMenu();
         const open = () => fireEvent.click(screen.getByTestId('projects-account-toggle'));
 
@@ -103,10 +103,7 @@ describe('AccountMenuView', () => {
         expect(props.onOpenSettings).toHaveBeenCalledOnce();
 
         open();
-        fireEvent.click(screen.getByTestId('projects-account-providers'));
-        expect(props.onNavigate).toHaveBeenLastCalledWith('#admin/agents');
-
-        open();
+        expect(screen.queryByTestId('projects-account-providers')).toBeNull();
         expect(screen.getByTestId('projects-account-theme-dark').getAttribute('aria-pressed')).toBe('true');
         fireEvent.click(screen.getByTestId('projects-account-theme-light'));
         expect(props.onSelectTheme).toHaveBeenCalledWith('light');
@@ -139,7 +136,7 @@ describe('AccountMenuView', () => {
 
     it('handles no version, a dropped connection and no quota yet', () => {
         renderMenu({ version: null, commit: null, wsStatus: 'closed', quota: null, quotaLoading: true });
-        expect(screen.getByTestId('projects-account-toggle').textContent).toContain('CoC · Disconnected');
+        expect(screen.getByTestId('projects-account-toggle').getAttribute('title')).toBe('devbox · CoC · Disconnected');
         expect(screen.getByTestId('projects-account-ring').getAttribute('title')).toBe('Provider quota');
         fireEvent.click(screen.getByTestId('projects-account-toggle'));
         expect(screen.getByTestId('projects-account-usage').textContent).toBe('Loading quota…');

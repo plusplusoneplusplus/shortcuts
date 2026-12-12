@@ -1,21 +1,21 @@
 /**
- * BaseCommentsManager — shared CRUD layer for comment managers.
+ * BaseCommentsManager — shared CRUD layer for task and diff comments.
  *
- * Eliminates the ~70% duplication between TaskCommentsManager and
- * DiffCommentsManager by providing generic, storage-key-agnostic
- * implementations of getComments, writeComments, updateComment,
- * deleteComment, getComment, addReply, and a protected addCommentCore
- * helper.
- *
- * Sub-classes must implement:
- *   - getWorkspaceDir(wsId)  — workspace-specific storage directory
- *   - buildStorage(comments) — wraps comments in the concrete storage envelope
+ * Comments are kept in the SQLite `documents` table, one record per storage
+ * key (`{ comments: [...] }`), in a collection each subclass names. The first
+ * time a workspace is touched, its legacy JSON folder
+ * (`<dataDir>/repos/<wsId>/<dir>/<key>.json`) is imported in one transaction
+ * and renamed to `<dir>.imported`, so the old files stay as a backup and are
+ * never imported twice.
  */
 
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { atomicWriteJSON } from '../../shared/fs-utils';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { getRepoDataPath } from '../../paths';
+import { DocumentCollection } from '../../storage/document-collection';
+import { getServerLogger } from '../../logging/server-logger';
 
 // ============================================================================
 // Minimal base-type constraints
@@ -57,9 +57,14 @@ export function isValidWorkspaceId(wsId: string): boolean {
 // BaseCommentsManager
 // ============================================================================
 
+/** One stored record: every comment for one storage key. */
+interface CommentsRecord<TComment> {
+    comments: TComment[];
+}
+
 /**
- * Abstract base class that provides storage-key-agnostic CRUD operations
- * for comment managers.
+ * Base class that provides storage-key-agnostic CRUD operations for comment
+ * managers.
  *
  * @typeParam TComment - Concrete comment type (must extend BaseComment).
  * @typeParam TReply   - Concrete reply type (must extend BaseReply).
@@ -68,54 +73,82 @@ export abstract class BaseCommentsManager<
     TComment extends BaseComment,
     TReply extends BaseReply = BaseReply,
 > {
-    /**
-     * Return the directory that holds comment JSON files for `wsId`.
-     * Called by getStorageFile, ensureWorkspaceDir, and getCommentCounts.
-     */
-    protected abstract getWorkspaceDir(wsId: string): string;
+    private readonly records: DocumentCollection<CommentsRecord<TComment>>;
+    private readonly importedWorkspaces = new Set<string>();
 
     /**
-     * Wrap the comments array in the concrete storage envelope
-     * (e.g. `{ comments, settings: DEFAULT_SETTINGS }`).
-     * The result is serialised to JSON by writeComments.
+     * @param db         - Shared SQLite database (`ProcessStore.getDatabase()`).
+     * @param dataDir    - Root data directory (e.g. ~/.coc), for the legacy import.
+     * @param collection - Documents collection, also the legacy folder name.
      */
-    protected abstract buildStorage(comments: TComment[]): unknown;
-
-    // ------------------------------------------------------------------
-    // File-system helpers
-    // ------------------------------------------------------------------
-
-    /** Get the storage file path for an opaque `key`. */
-    protected getStorageFile(wsId: string, key: string): string {
-        return path.join(this.getWorkspaceDir(wsId), `${key}.json`);
+    protected constructor(db: NativeDatabase, private readonly dataDir: string, collection: string) {
+        this.records = new DocumentCollection(db, collection);
     }
 
-    /** Ensure the workspace directory exists (synchronous). */
-    protected ensureWorkspaceDir(wsId: string): void {
-        const dir = this.getWorkspaceDir(wsId);
-        if (!fs.existsSync(dir)) {
-            fs.mkdirSync(dir, { recursive: true });
+    // ------------------------------------------------------------------
+    // Storage
+    // ------------------------------------------------------------------
+
+    /** Import the workspace's legacy JSON folder once, then keep it as `<dir>.imported`. */
+    private importLegacy(wsId: string): void {
+        if (this.importedWorkspaces.has(wsId)) return;
+        this.importedWorkspaces.add(wsId);
+        const dir = getRepoDataPath(this.dataDir, wsId, this.records.collection);
+        let entries: string[];
+        try {
+            entries = fs.readdirSync(dir).filter(name => name.endsWith('.json'));
+        } catch {
+            return;
         }
+        const imported: Array<[string, TComment[]]> = [];
+        for (const entry of entries) {
+            try {
+                const storage = JSON.parse(fs.readFileSync(path.join(dir, entry), 'utf8'));
+                const comments = Array.isArray(storage?.comments) ? storage.comments as TComment[] : [];
+                if (comments.length > 0) imported.push([entry.slice(0, -'.json'.length), comments]);
+            } catch (error) {
+                getServerLogger().warn({ err: error, collection: this.records.collection, wsId, entry },
+                    '[comments] Skipping unreadable legacy comments file');
+            }
+        }
+        this.records.transaction(() => {
+            for (const [key, comments] of imported) {
+                if (!this.records.get(wsId, key)) this.records.put(wsId, key, { comments });
+            }
+        });
+        try {
+            fs.renameSync(dir, `${dir}.imported`);
+        } catch (error) {
+            getServerLogger().warn({ err: error, collection: this.records.collection, wsId },
+                '[comments] Could not rename the imported legacy comments folder');
+        }
+    }
+
+    /** Comments stored under `key`, or undefined when there is no record. */
+    protected readRecord(wsId: string, key: string): TComment[] | undefined {
+        this.importLegacy(wsId);
+        return this.records.get(wsId, key)?.comments;
+    }
+
+    /** Every `[key, comments]` record in the workspace. */
+    protected listRecords(wsId: string): Array<[string, TComment[]]> {
+        this.importLegacy(wsId);
+        return this.records.listIds(wsId).map(key => [key, this.records.get(wsId, key)?.comments ?? []]);
+    }
+
+    /** Remove the record for `key`. */
+    protected deleteRecord(wsId: string, key: string): void {
+        this.importLegacy(wsId);
+        this.records.delete(wsId, key);
     }
 
     // ------------------------------------------------------------------
     // CRUD — read
     // ------------------------------------------------------------------
 
-    /**
-     * Read all comments for a given `key`.
-     * Sub-classes may override (e.g. to add a legacy-path fallback).
-     */
+    /** Read all comments for a given `key`. */
     async getComments(wsId: string, key: string): Promise<TComment[]> {
-        const file = this.getStorageFile(wsId, key);
-        if (!fs.existsSync(file)) return [];
-        try {
-            const content = await fs.promises.readFile(file, 'utf8');
-            const storage = JSON.parse(content);
-            return storage.comments || [];
-        } catch {
-            return [];
-        }
+        return this.readRecord(wsId, key) ?? [];
     }
 
     /** Get a single comment by ID. Returns null if not found. */
@@ -128,16 +161,12 @@ export abstract class BaseCommentsManager<
     // CRUD — write
     // ------------------------------------------------------------------
 
-    /**
-     * Atomically write comments to the storage file for `key`.
-     * Uses the shared atomicWriteJSON helper (tmp → rename).
-     * atomicWriteJSON creates the parent directory automatically.
-     */
+    /** Replace every comment stored under `key`. An empty list removes the record. */
     async writeComments(wsId: string, key: string, comments: TComment[]): Promise<void> {
-        const file = this.getStorageFile(wsId, key);
-        await atomicWriteJSON(file, this.buildStorage(comments));
+        this.importLegacy(wsId);
+        if (comments.length === 0) this.records.delete(wsId, key);
+        else this.records.put(wsId, key, { comments });
     }
-
     /**
      * Shared core logic for adding a new comment.
      * Generates a UUID and ISO timestamps, then writes atomically.

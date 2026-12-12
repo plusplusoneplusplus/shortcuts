@@ -80,7 +80,7 @@ describe('DiffCommentsManager.getCommentTotals — extended format', () => {
     let manager: DiffCommentsManager;
 
     beforeEach(() => {
-        manager = new DiffCommentsManager(tmpDir);
+        manager = new DiffCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
     });
 
     it('returns flat count per SHA when no status filter', async () => {

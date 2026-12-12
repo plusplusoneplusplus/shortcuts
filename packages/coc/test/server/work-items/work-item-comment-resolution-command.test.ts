@@ -89,8 +89,8 @@ describe('resolveWorkItemCommentsCommand', () => {
     beforeEach(async () => {
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-resolve-cmd-'));
         store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
-        taskCommentsManager = new TaskCommentsManager(tmpDir);
-        diffCommentsManager = new DiffCommentsManager(tmpDir);
+        taskCommentsManager = new TaskCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
+        diffCommentsManager = new DiffCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
         enqueued = undefined;
         enqueue = vi.fn(async (task: any) => { enqueued = task; return 'task-resolve-1'; });
         ctx = {

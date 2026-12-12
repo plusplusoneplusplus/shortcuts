@@ -1,10 +1,7 @@
 /**
  * HTTP API routes for CRUD operations on task file comments.
- * Stores comments in JSON files under the CoC data directory,
- * compatible with the extension's comment storage format.
- *
- * Storage layout:
- *   {dataDir}/repos/{workspaceId}/tasks-comments/{sha256(filePath)}.json
+ * Comments are stored by TaskCommentsManager in the SQLite `documents`
+ * table (collection `tasks-comments`, one record per sha256(filePath)).
  */
 
 import * as path from 'path';
@@ -24,7 +21,7 @@ import { buildDocumentResolvePrompt, enqueueCommentResolution, taskCommentResolv
 import { invokeOneShotAI } from '../../core/one-shot-ai';
 
 // Re-export types and classes so existing importers don't break
-export type { TaskComment, TaskCommentReply, CommentAnchor, DocumentContext, CommentsStorage } from './task-comments-manager';
+export type { TaskComment, TaskCommentReply, CommentAnchor, DocumentContext } from './task-comments-manager';
 export { TaskCommentsManager } from './task-comments-manager';
 
 // ============================================================================
@@ -66,16 +63,15 @@ function findMissingField(body: any): string | null {
  * @param routes - Shared route table
  * @param dataDir - Directory for comment storage (e.g. ~/.coc)
  * @param bridge - Multi-repo queue bridge for async AI execution
- * @param store - Optional process store for workspace resolution
+ * @param store - Process store: comment storage and workspace resolution
  */
-export function registerTaskCommentsRoutes(routes: Route[], dataDir: string, bridge: MultiRepoQueueRouter, store?: ProcessStore, getWsServer?: () => ProcessWebSocketServer | undefined): void {
-    const manager = new TaskCommentsManager(dataDir);
+export function registerTaskCommentsRoutes(routes: Route[], dataDir: string, bridge: MultiRepoQueueRouter, store: ProcessStore, getWsServer?: () => ProcessWebSocketServer | undefined): void {
+    const manager = new TaskCommentsManager(store.getDatabase(), dataDir);
 
     /**
      * Resolve workspace rootPath from a workspace ID via the process store.
      */
     async function resolveWorkspaceRootPath(wsId: string): Promise<string | undefined> {
-        if (!store) return undefined;
         try {
             const workspaces = await store.getWorkspaces();
             const ws = workspaces.find((w: any) => w.id === wsId.trim());
@@ -90,7 +86,6 @@ export function registerTaskCommentsRoutes(routes: Route[], dataDir: string, bri
      * Returns the task root directory (e.g. ~/.coc/repos/<repoId>/tasks).
      */
     async function resolveTaskRootPath(wsId: string): Promise<string | undefined> {
-        if (!store) return undefined;
         try {
             const workspaces = await store.getWorkspaces();
             const ws = workspaces.find((w: any) => w.id === wsId.trim());

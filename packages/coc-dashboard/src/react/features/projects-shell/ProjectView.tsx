@@ -436,36 +436,17 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
 
 interface PanelProps { scope: ChatScope; chats: ShellChat[]; taskId: string | null; choices: ProjectChoice[]; onClose: () => void }
 
-/** Remote projects: Threads and Context only (the resource panel works on this server's workspaces). */
-function SidePanel({ scope, chats, taskId, choices, onClose }: PanelProps) {
-    const [tab, setTab] = useState<'threads' | 'context'>('threads');
-    const tabButton = (id: 'threads' | 'context', label: string) => (
-        <button type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} data-testid={`projects-panel-tab-${id}`}
-            className={cn('rounded-md px-2.5 py-1 text-[12.5px]', tab === id ? 'bg-[#e4e4e4] font-semibold dark:bg-[#37373d]' : 'text-[#616161] hover:bg-[#ececec] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]')}>
-            {label}
-        </button>
-    );
-    return (
-        <aside aria-label="Threads and context" data-testid="projects-side-panel"
-            className="hidden w-[min(560px,45vw)] flex-none flex-col border-l border-[#e0e0e0] bg-[#fafafa] lg:flex dark:border-[#2b2b2b] dark:bg-[#1b1b1b]">
-            <div className="flex h-11 flex-none items-center gap-1 border-b border-[#e0e0e0] px-2 dark:border-[#2b2b2b]" role="tablist">
-                {tabButton('threads', 'Threads')}
-                {tabButton('context', 'Context')}
-                <button type="button" onClick={onClose} aria-label="Hide panel" data-testid="projects-panel-close"
-                    className="ml-auto rounded-md px-2 py-1 text-[14px] text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">×</button>
-            </div>
-            {tab === 'context' && <div className="min-h-0 flex-1 overflow-y-auto"><ContextTab scope={scope} taskId={taskId} choices={choices} /></div>}
-            {tab === 'threads' && <ThreadsPane scope={scope} chats={chats} taskId={taskId} />}
-        </aside>
-    );
-}
-
 const THREADS_ICON = <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M5 6h6M5 8.5h6M5 11h4" /></svg>;
 const CONTEXT_ICON = <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M8 4.5C6.5 3.3 4.5 3 2 3v9.5c2.5 0 4.5.3 6 1.5 1.5-1.2 3.5-1.5 6-1.5V3c-2.5 0-4.5.3-6 1.5zM8 4.5V14" /></svg>;
 
+/** Remote clone key the panel routes through, or null for this server. */
+function scopeRoutingRef(scope: ChatScope): string | null {
+    return scope.kind === 'project' && scope.project.baseUrl ? scope.project.selectionId : null;
+}
+
 /**
- * Local projects and global chats: the classic right panel, with Threads and
- * Context as its first two tabs. Its file, tool and web tabs follow the open
+ * The classic right panel, with Threads and Context as its first two tabs
+ * (local and remote projects alike: a remote one routes through its server). Its file, tool and web tabs follow the open
  * chat, "+" is the classic resource menu, and the left edge is its resize handle.
  */
 function ResourcePanel({ scope, chats, taskId, choices, onClose, open }: PanelProps & { open: boolean }) {
@@ -482,7 +463,7 @@ function ResourcePanel({ scope, chats, taskId, choices, onClose, open }: PanelPr
         <div className="hidden h-full flex-none lg:flex" data-testid="projects-side-panel" style={open ? undefined : { display: 'none' }}>
             <UnifiedRightPanel
                 workspaceId={workspaceId}
-                routingRef={null}
+                routingRef={scopeRoutingRef(scope)}
                 chatId={taskId}
                 dock={{ ...dock, isOpen: open }}
                 workspaceRootPath={project?.kind === 'repo' ? project.rootPath : undefined}
@@ -492,6 +473,7 @@ function ResourcePanel({ scope, chats, taskId, choices, onClose, open }: PanelPr
                     name: project.name,
                     liveRepoCount: members?.filter(member => !member.stale).length ?? 0,
                     members: members ?? undefined,
+                    ...(project.baseUrl ? { baseUrl: project.baseUrl } : {}),
                 } : undefined}
                 hostTabs={hostTabs}
                 onHide={onClose}
@@ -631,14 +613,13 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
     const showPanel = scope.kind === 'project' || taskId !== null;
     // Member repos' chats open against their own workspace.
     const chatWorkspace = taskWorkspaceId(chats, taskId, workspaceId);
-    // Local scopes host the classic right panel: chat file links, diffs and
-    // canvases open as its tabs instead of squeezing the chat.
-    const hostsResources = !baseUrl;
-    const unifiedHost = useMemo(() => (hostsResources && showPanel ? { workspaceId, chatId: taskId } : null),
-        [hostsResources, showPanel, workspaceId, taskId]);
+    // The classic right panel hosts this chat: file links, diffs and canvases
+    // open as its tabs instead of squeezing the chat.
+    const routingRef = scopeRoutingRef(scope);
+    const unifiedHost = useMemo(() => (showPanel ? { workspaceId, chatId: taskId, routingRef } : null),
+        [showPanel, workspaceId, taskId, routingRef]);
     // Anything revealing the panel (a file link, a canvas) shows it again.
-    useEffect(() => hostsResources ? subscribeWorkspaceDockReveal(workspaceId, () => setPanelOpen(true)) : undefined,
-        [hostsResources, workspaceId, setPanelOpen]);
+    useEffect(() => subscribeWorkspaceDockReveal(workspaceId, () => setPanelOpen(true)), [workspaceId, setPanelOpen]);
     return (
         <ChatPreferencesProvider workspaceId={workspaceId}>
             <UnifiedPanelHostProvider host={unifiedHost}>
@@ -652,8 +633,7 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
                         ? <OrchestratorPane project={scope.project} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
-                {showPanel && hostsResources && <ResourcePanel scope={scope} chats={chats} taskId={taskId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} />}
-                {showPanel && !hostsResources && panelOpen && <SidePanel scope={scope} chats={chats} taskId={taskId} choices={choices} onClose={() => setPanelOpen(false)} />}
+                {showPanel && <ResourcePanel scope={scope} chats={chats} taskId={taskId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} />}
                 {showPanel && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
                         className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">

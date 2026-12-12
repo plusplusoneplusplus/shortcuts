@@ -231,10 +231,10 @@ hidden. It is laid out like the Claude app and is UI only:
   page, `/chats/<id>` a chat; `#inbox` and `#projects` are shell pages; any
   other hash opens a new global chat.
 - The sidebar footer is `AccountMenu.tsx` (the shell renders no TopBar or
-  status dock): a machine row (hostname, CoC version, connection dot, tightest
-  provider-quota ring) plus the notification bell. It opens a menu upward with
-  per-provider usage (`useAgentProvidersQuota`), Settings, AI providers
-  (`#admin/agents`), a Light/Dark/Auto switch (`ThemeProvider.selectTheme`),
+  status dock): a one-line machine row (hostname, connection dot, tightest
+  provider-quota ring; version in the tooltip) plus the notification bell. It
+  opens a menu upward with per-provider usage (`useAgentProvidersQuota`, Usage
+  details -> `#admin/agents`), Settings, a Light/Dark/Auto switch (`ThemeProvider.selectTheme`),
   Tools (the admin tool routes and Dev tools) and "Back to classic look", which
   turns the flag off. `AccountMenuView` is the prop-only part for tests.
 

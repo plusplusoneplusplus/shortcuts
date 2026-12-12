@@ -2,7 +2,8 @@
 /**
  * Unit tests for diff comment storage key generation.
  *
- * Tests `DiffCommentsManager.hashContext()` from diff-comments-handler,
+ * Tests `hashDiffContext()` from diff-comments-handler (the key
+ * `DiffCommentsManager.hashContext()` uses),
  * which computes a stable SHA-256 hex key from a DiffCommentContext.
  *
  * Key invariants:
@@ -12,14 +13,14 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { DiffCommentsManager } from '../../../../coc/src/server/tasks/comments/diff-comments-handler';
+import { hashDiffContext } from '../../../../coc/src/server/tasks/comments/diff-comments-handler';
 import type { DiffCommentContext } from '../../../src/comments/diff-comment-types';
 
 // ============================================================================
 // Fixture
 // ============================================================================
 
-const mgr = new DiffCommentsManager('/tmp/test-data');
+const mgr = { hashContext: hashDiffContext };
 
 const ctx: DiffCommentContext = {
     repositoryId: 'repo-abc',
@@ -56,9 +57,8 @@ describe('DiffCommentsManager.hashContext — stability', () => {
         expect(k1).toBe(k2);
     });
 
-    it('is stable across different manager instances with same context', () => {
-        const mgr2 = new DiffCommentsManager('/other/path');
-        expect(mgr2.hashContext(ctx)).toBe(mgr.hashContext(ctx));
+    it('is stable for an equal but distinct context object', () => {
+        expect(hashDiffContext({ ...ctx })).toBe(mgr.hashContext(ctx));
     });
 });
 

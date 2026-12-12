@@ -7,9 +7,7 @@
  */
 
 import * as crypto from 'crypto';
-import * as fs from 'fs';
-import * as path from 'path';
-import { getRepoDataPath } from '../../paths';
+import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { BaseCommentsManager } from './base-comments-manager';
 import type { DiffComment, DiffCommentContext } from '@plusplusoneplusplus/forge';
 
@@ -30,24 +28,12 @@ export interface DiffCommentReply {
     isAI?: boolean;
 }
 
-export interface DiffCommentsStorage {
-    comments: DiffComment[];
-    settings: {
-        showResolved: boolean;
-    };
-}
-
 // ============================================================================
 // Constants
 // ============================================================================
 
-/** Sub-directory name for diff comments storage. */
+/** Documents collection for diff comments, also the legacy JSON folder name. */
 export const DIFF_COMMENTS_DIR_NAME = 'diff-comments';
-
-/** Default settings for new diff comment storage files. */
-export const DEFAULT_DIFF_SETTINGS: DiffCommentsStorage['settings'] = {
-    showResolved: true,
-};
 
 // ============================================================================
 // Validation Helpers
@@ -70,6 +56,29 @@ export function isValidContext(ctx: any): ctx is DiffCommentContext {
     );
 }
 
+/**
+ * Derive a diff comment storage key from a diff context.
+ *
+ * Fields are concatenated without a separator — clients must use the same
+ * concatenation order to produce matching keys.
+ *
+ * Normal diff:    sha256(repositoryId + oldRef + newRef + filePath)
+ * Working-tree:   sha256(repositoryId + filePath + 'working-tree')
+ *                 (oldRef is omitted; 'working-tree' sentinel is appended)
+ */
+export function hashDiffContext(ctx: DiffCommentContext): string {
+    if (ctx.newRef === 'working-tree') {
+        return crypto
+            .createHash('sha256')
+            .update(ctx.repositoryId + ctx.filePath + 'working-tree')
+            .digest('hex');
+    }
+    return crypto
+        .createHash('sha256')
+        .update(ctx.repositoryId + ctx.oldRef + ctx.newRef + ctx.filePath)
+        .digest('hex');
+}
+
 // ============================================================================
 // DiffCommentsManager
 // ============================================================================
@@ -80,47 +89,17 @@ export function isValidContext(ctx: any): ctx is DiffCommentContext {
  * Extends BaseCommentsManager for shared CRUD, read, and write logic.
  */
 export class DiffCommentsManager extends BaseCommentsManager<DiffComment, DiffCommentReply> {
-    private readonly dataDir: string;
-
     /**
-     * @param dataDir - Root data directory (e.g. ~/.coc)
+     * @param db      - Shared SQLite database (`ProcessStore.getDatabase()`)
+     * @param dataDir - Root data directory (e.g. ~/.coc), for the one-time legacy import
      */
-    constructor(dataDir: string) {
-        super();
-        this.dataDir = dataDir;
+    constructor(db: NativeDatabase, dataDir: string) {
+        super(db, dataDir, DIFF_COMMENTS_DIR_NAME);
     }
 
-    /** Return the workspace directory (repos/<wsId>/diff-comments). */
-    protected getWorkspaceDir(wsId: string): string {
-        return getRepoDataPath(this.dataDir, wsId, DIFF_COMMENTS_DIR_NAME);
-    }
-
-    /** Wrap comments in the diff-specific storage envelope. */
-    protected buildStorage(comments: DiffComment[]): DiffCommentsStorage {
-        return { comments, settings: DEFAULT_DIFF_SETTINGS };
-    }
-
-    /**
-     * Derive a storage key from a diff context.
-     *
-     * Fields are concatenated without a separator — clients must use the same
-     * concatenation order to produce matching keys.
-     *
-     * Normal diff:    sha256(repositoryId + oldRef + newRef + filePath)
-     * Working-tree:   sha256(repositoryId + filePath + 'working-tree')
-     *                 (oldRef is omitted; 'working-tree' sentinel is appended)
-     */
+    /** Storage key for a diff context; see {@link hashDiffContext}. */
     hashContext(ctx: DiffCommentContext): string {
-        if (ctx.newRef === 'working-tree') {
-            return crypto
-                .createHash('sha256')
-                .update(ctx.repositoryId + ctx.filePath + 'working-tree')
-                .digest('hex');
-        }
-        return crypto
-            .createHash('sha256')
-            .update(ctx.repositoryId + ctx.oldRef + ctx.newRef + ctx.filePath)
-            .digest('hex');
+        return hashDiffContext(ctx);
     }
 
     /**
@@ -152,43 +131,21 @@ export class DiffCommentsManager extends BaseCommentsManager<DiffComment, DiffCo
         wsId: string,
         options?: { oldRef?: string; newRef?: string; statuses?: string[] }
     ): Promise<Record<string, number>> {
-        const wsDir = this.getWorkspaceDir(wsId);
-        if (!fs.existsSync(wsDir)) {
-            return {};
-        }
         const counts: Record<string, number> = {};
-        let entries: string[];
-        try {
-            entries = await fs.promises.readdir(wsDir);
-        } catch {
-            return {};
-        }
-        for (const entry of entries) {
-            if (!entry.endsWith('.json')) continue;
-            try {
-                const content = await fs.promises.readFile(path.join(wsDir, entry), 'utf8');
-                const storage: DiffCommentsStorage = JSON.parse(content);
-                let comments = storage.comments || [];
-
-                // Filter by ref range when requested
-                if (options?.oldRef !== undefined || options?.newRef !== undefined) {
-                    comments = comments.filter(c => {
-                        if (options?.oldRef !== undefined && c.context?.oldRef !== options.oldRef) return false;
-                        if (options?.newRef !== undefined && c.context?.newRef !== options.newRef) return false;
-                        return true;
-                    });
-                }
-
-                if (options?.statuses && options.statuses.length > 0) {
-                    comments = comments.filter(c => options.statuses!.includes(c.status));
-                }
-
-                if (comments.length === 0) continue;
-                const key = entry.slice(0, -5); // strip ".json"
-                counts[key] = comments.length;
-            } catch {
-                // Skip corrupted files
+        for (const [key, stored] of this.listRecords(wsId)) {
+            let comments = stored;
+            // Filter by ref range when requested
+            if (options?.oldRef !== undefined || options?.newRef !== undefined) {
+                comments = comments.filter(c => {
+                    if (options?.oldRef !== undefined && c.context?.oldRef !== options.oldRef) return false;
+                    if (options?.newRef !== undefined && c.context?.newRef !== options.newRef) return false;
+                    return true;
+                });
             }
+            if (options?.statuses && options.statuses.length > 0) {
+                comments = comments.filter(c => options.statuses!.includes(c.status));
+            }
+            if (comments.length > 0) counts[key] = comments.length;
         }
         return counts;
     }
@@ -196,7 +153,7 @@ export class DiffCommentsManager extends BaseCommentsManager<DiffComment, DiffCo
     /**
      * Get total active comment counts per commit hash.
      *
-     * Scans all storage files in the workspace and groups comment counts by
+     * Scans every stored record in the workspace and groups comment counts by
      * `context.newRef` (commit hash).  Only hashes present in `commitHashes`
      * are included in the result, and only entries with a count > 0 are returned.
      *
@@ -211,66 +168,27 @@ export class DiffCommentsManager extends BaseCommentsManager<DiffComment, DiffCo
     ): Promise<Record<string, number>> {
         if (commitHashes.length === 0) return {};
         const hashSet = new Set(commitHashes);
-        const wsDir = this.getWorkspaceDir(wsId);
-        if (!fs.existsSync(wsDir)) {
-            return {};
-        }
-        let entries: string[];
-        try {
-            entries = await fs.promises.readdir(wsDir);
-        } catch {
-            return {};
-        }
         const totals: Record<string, number> = {};
-        for (const entry of entries) {
-            if (!entry.endsWith('.json')) continue;
-            try {
-                const content = await fs.promises.readFile(path.join(wsDir, entry), 'utf8');
-                const storage: DiffCommentsStorage = JSON.parse(content);
-                let comments = storage.comments || [];
-
-                if (options?.statuses && options.statuses.length > 0) {
-                    comments = comments.filter(c => options.statuses!.includes(c.status));
+        for (const [, stored] of this.listRecords(wsId)) {
+            const comments = options?.statuses && options.statuses.length > 0
+                ? stored.filter(c => options.statuses!.includes(c.status))
+                : stored;
+            for (const comment of comments) {
+                const ref = comment.context?.newRef;
+                if (ref && hashSet.has(ref)) {
+                    totals[ref] = (totals[ref] ?? 0) + 1;
                 }
-
-                for (const comment of comments) {
-                    const ref = comment.context?.newRef;
-                    if (ref && hashSet.has(ref)) {
-                        totals[ref] = (totals[ref] ?? 0) + 1;
-                    }
-                }
-            } catch {
-                // Skip corrupted files
             }
         }
         return totals;
     }
 
     /**
-     * List all comments in a workspace across all storage files.
+     * List all comments in a workspace across all storage keys.
      */
     async listAllComments(wsId: string): Promise<DiffComment[]> {
-        const wsDir = this.getWorkspaceDir(wsId);
-        if (!fs.existsSync(wsDir)) {
-            return [];
-        }
-        let entries: string[];
-        try {
-            entries = await fs.promises.readdir(wsDir);
-        } catch {
-            return [];
-        }
         const all: DiffComment[] = [];
-        for (const entry of entries) {
-            if (!entry.endsWith('.json')) continue;
-            try {
-                const content = await fs.promises.readFile(path.join(wsDir, entry), 'utf8');
-                const storage: DiffCommentsStorage = JSON.parse(content);
-                all.push(...(storage.comments || []));
-            } catch {
-                // Skip corrupted files
-            }
-        }
+        for (const [, comments] of this.listRecords(wsId)) all.push(...comments);
         return all;
     }
 }

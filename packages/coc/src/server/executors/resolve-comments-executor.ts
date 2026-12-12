@@ -84,7 +84,7 @@ export class ResolveCommentsExecutor extends ChatBaseExecutor {
             if (this.dataDir && rc?.wsId && commentIds.length > 0) {
                 try {
                     const { TaskCommentsManager } = await import('../tasks/comments/task-comments-handler');
-                    const mgr = new TaskCommentsManager(this.dataDir);
+                    const mgr = new TaskCommentsManager(this.store.getDatabase(), this.dataDir);
                     const wsServer = this.getWsServer?.();
                     await Promise.all(
                         commentIds.map(async (id) => {
@@ -111,7 +111,7 @@ export class ResolveCommentsExecutor extends ChatBaseExecutor {
             if (this.dataDir && rdcm?.wsId && commentIds.length > 0) {
                 try {
                     const { DiffCommentsManager } = await import('../tasks/comments/diff-comments-manager');
-                    const manager = new DiffCommentsManager(this.dataDir);
+                    const manager = new DiffCommentsManager(this.store.getDatabase(), this.dataDir);
                     const wsServer = this.getWsServer?.();
                     // Build a commentId→storageKey lookup from files[]
                     const commentToStorageKey = new Map<string, string>();
