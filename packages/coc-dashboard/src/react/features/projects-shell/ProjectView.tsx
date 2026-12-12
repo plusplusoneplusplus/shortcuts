@@ -13,7 +13,7 @@
  * project before the first send.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
@@ -23,6 +23,11 @@ import { getRepoGroup, type RepoGroupMember } from '../../repos/repoGroupService
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, useRemoteProjectChats } from './RemoteProjectChats';
 import { cn } from '../../ui';
 import { CanvasPanel } from '../canvas/CanvasPanel';
+import { UnifiedRightPanel, type UnifiedPanelHostTab } from '../repo-detail/unified-right-panel/UnifiedRightPanel';
+import { UnifiedPanelHostProvider } from '../repo-detail/unified-right-panel/unifiedPanelHost';
+import { useWorkspaceDock } from '../repo-detail/useWorkspaceDock';
+import { subscribeWorkspaceDockReveal } from '../repo-detail/WorkspaceDockToggle';
+import { repoGroupDockTargets } from '../../repos/repoGroupDockTargets';
 import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
 import { AttachDialog } from './ProjectDialogs';
 import { ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
@@ -311,8 +316,8 @@ function ThreadGroups({ items, taskId, onOpen }: { items: ThreadItem[]; taskId: 
     );
 }
 
-function SidePanel({ scope, chats, taskId, choices, onClose }: { scope: ChatScope; chats: ShellChat[]; taskId: string | null; choices: ProjectChoice[]; onClose: () => void }) {
-    const [tab, setTab] = useState<'threads' | 'context'>('threads');
+/** The Threads tab: the thread list and artifact strip, or one opened thread or artifact. */
+function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellChat[]; taskId: string | null }) {
     const [openId, setOpenId] = useState<string | null>(null);
     const [openArtifact, setOpenArtifact] = useState<{ id: string; title: string } | null>(null);
     useEffect(() => { setOpenId(null); setOpenArtifact(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -325,16 +330,64 @@ function SidePanel({ scope, chats, taskId, choices, onClose }: { scope: ChatScop
     const refreshKey = items.map(i => `${i.id}:${i.state}:${i.activityAt ?? ''}`).join('|');
     const artifacts = useArtifacts(artifactWorkspace, scope.kind === 'global' ? taskId ?? undefined : undefined, refreshKey) ?? [];
 
+    if (open) {
+        return (
+            <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-thread">
+                <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
+                    <button type="button" onClick={() => setOpenId(null)} aria-label="Back to threads" data-testid="projects-panel-back"
+                        className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
+                    <span className="min-w-0 flex-1 truncate font-medium">{open.title}</span>
+                    <a href={chatHash(selection, open.id)} className="flex-none text-[12px] text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">Open in main</a>
+                </div>
+                <div className="flex min-h-0 flex-1 flex-col">
+                    {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
+                    <UnifiedPanelHostProvider host={null}>
+                        <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
+                    </UnifiedPanelHostProvider>
+                </div>
+            </div>
+        );
+    }
+    if (openArtifact && artifactWorkspace) {
+        return (
+            <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-artifact">
+                <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
+                    <button type="button" onClick={() => setOpenArtifact(null)} aria-label="Back to threads" data-testid="projects-panel-back"
+                        className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
+                    <span className="min-w-0 flex-1 truncate font-medium">{openArtifact.title}</span>
+                </div>
+                <div className="flex min-h-0 flex-1 flex-col">
+                    <CanvasPanel key={`${artifactWorkspace}|${openArtifact.id}`} workspaceId={artifactWorkspace} routingRef={null} canvasId={openArtifact.id} liveEvent={null} />
+                </div>
+            </div>
+        );
+    }
+    return (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]">
+            <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: a.id, title: a.title || 'Untitled' })} />
+            {items.length === 0
+                ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">
+                    {scope.kind === 'global' ? 'This chat has not started any threads.' : 'No threads in this project yet.'}
+                  </div>
+                : <ThreadGroups items={items} taskId={taskId} onOpen={setOpenId} />}
+        </div>
+    );
+}
+
+interface PanelProps { scope: ChatScope; chats: ShellChat[]; taskId: string | null; choices: ProjectChoice[]; onClose: () => void }
+
+/** Remote projects: Threads and Context only (the resource panel works on this server's workspaces). */
+function SidePanel({ scope, chats, taskId, choices, onClose }: PanelProps) {
+    const [tab, setTab] = useState<'threads' | 'context'>('threads');
     const tabButton = (id: 'threads' | 'context', label: string) => (
-        <button type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setOpenId(null); setOpenArtifact(null); }} data-testid={`projects-panel-tab-${id}`}
+        <button type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} data-testid={`projects-panel-tab-${id}`}
             className={cn('rounded-md px-2.5 py-1 text-[12.5px]', tab === id ? 'bg-[#e4e4e4] font-semibold dark:bg-[#37373d]' : 'text-[#616161] hover:bg-[#ececec] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]')}>
             {label}
         </button>
     );
-
     return (
         <aside aria-label="Threads and context" data-testid="projects-side-panel"
-            className={cn('hidden flex-none flex-col border-l border-[#e0e0e0] bg-[#fafafa] lg:flex dark:border-[#2b2b2b] dark:bg-[#1b1b1b]', open || openArtifact ? 'w-[min(560px,45vw)]' : 'w-[320px]')}>
+            className="hidden w-[min(560px,45vw)] flex-none flex-col border-l border-[#e0e0e0] bg-[#fafafa] lg:flex dark:border-[#2b2b2b] dark:bg-[#1b1b1b]">
             <div className="flex h-11 flex-none items-center gap-1 border-b border-[#e0e0e0] px-2 dark:border-[#2b2b2b]" role="tablist">
                 {tabButton('threads', 'Threads')}
                 {tabButton('context', 'Context')}
@@ -342,40 +395,48 @@ function SidePanel({ scope, chats, taskId, choices, onClose }: { scope: ChatScop
                     className="ml-auto rounded-md px-2 py-1 text-[14px] text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">×</button>
             </div>
             {tab === 'context' && <div className="min-h-0 flex-1 overflow-y-auto"><ContextTab scope={scope} taskId={taskId} choices={choices} /></div>}
-            {tab === 'threads' && open && (
-                <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-thread">
-                    <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
-                        <button type="button" onClick={() => setOpenId(null)} aria-label="Back to threads" data-testid="projects-panel-back"
-                            className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
-                        <span className="min-w-0 flex-1 truncate font-medium">{open.title}</span>
-                        <a href={chatHash(selection, open.id)} className="flex-none text-[12px] text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">Open in main</a>
-                    </div>
-                    <div className="flex min-h-0 flex-1 flex-col">
-                        <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
-                    </div>
-                </div>
-            )}
-            {tab === 'threads' && openArtifact && artifactWorkspace && (
-                <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-artifact">
-                    <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
-                        <button type="button" onClick={() => setOpenArtifact(null)} aria-label="Back to threads" data-testid="projects-panel-back"
-                            className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
-                        <span className="min-w-0 flex-1 truncate font-medium">{openArtifact.title}</span>
-                    </div>
-                    <div className="flex min-h-0 flex-1 flex-col">
-                        <CanvasPanel key={`${artifactWorkspace}|${openArtifact.id}`} workspaceId={artifactWorkspace} routingRef={null} canvasId={openArtifact.id} liveEvent={null} />
-                    </div>
-                </div>
-            )}
-            {tab === 'threads' && !open && !openArtifact && <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: a.id, title: a.title || 'Untitled' })} />}
-            {tab === 'threads' && !open && !openArtifact && (
-                items.length === 0
-                    ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">
-                        {scope.kind === 'global' ? 'This chat has not started any threads.' : 'No threads in this project yet.'}
-                      </div>
-                    : <ThreadGroups items={items} taskId={taskId} onOpen={setOpenId} />
-            )}
+            {tab === 'threads' && <ThreadsPane scope={scope} chats={chats} taskId={taskId} />}
         </aside>
+    );
+}
+
+const THREADS_ICON = <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M5 6h6M5 8.5h6M5 11h4" /></svg>;
+const CONTEXT_ICON = <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M8 4.5C6.5 3.3 4.5 3 2 3v9.5c2.5 0 4.5.3 6 1.5 1.5-1.2 3.5-1.5 6-1.5V3c-2.5 0-4.5.3-6 1.5zM8 4.5V14" /></svg>;
+
+/**
+ * Local projects and global chats: the classic right panel, with Threads and
+ * Context as its first two tabs. Its file, tool and web tabs follow the open
+ * chat, "+" is the classic resource menu, and the left edge is its resize handle.
+ */
+function ResourcePanel({ scope, chats, taskId, choices, onClose, open }: PanelProps & { open: boolean }) {
+    const workspaceId = scopeWorkspace(scope);
+    const project = scope.kind === 'project' ? scope.project : null;
+    const { members } = useGroupMembers(project);
+    const targets = useMemo(() => (project?.kind === 'group' && members ? repoGroupDockTargets(workspaceId, members) : undefined), [project?.kind, members, workspaceId]);
+    const dock = useWorkspaceDock(workspaceId, targets);
+    const hostTabs = useMemo<UnifiedPanelHostTab[]>(() => [
+        { id: 'threads', label: 'Threads', icon: THREADS_ICON, content: <ThreadsPane scope={scope} chats={chats} taskId={taskId} /> },
+        { id: 'context', label: 'Context', icon: CONTEXT_ICON, content: <div className="min-h-0 flex-1 overflow-y-auto bg-[#fafafa] dark:bg-[#1b1b1b]"><ContextTab scope={scope} taskId={taskId} choices={choices} /></div> },
+    ], [scope, chats, taskId, choices]);
+    return (
+        <div className="hidden h-full flex-none lg:flex" data-testid="projects-side-panel" style={open ? undefined : { display: 'none' }}>
+            <UnifiedRightPanel
+                workspaceId={workspaceId}
+                routingRef={null}
+                chatId={taskId}
+                dock={{ ...dock, isOpen: open }}
+                workspaceRootPath={project?.kind === 'repo' ? project.rootPath : undefined}
+                targets={targets}
+                repoGroup={project?.kind === 'group' ? {
+                    id: workspaceId,
+                    name: project.name,
+                    liveRepoCount: members?.filter(member => !member.stale).length ?? 0,
+                    members: members ?? undefined,
+                } : undefined}
+                hostTabs={hostTabs}
+                onHide={onClose}
+            />
+        </div>
     );
 }
 
@@ -477,8 +538,17 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
     const showPanel = scope.kind === 'project' || taskId !== null;
     // Member repos' chats open against their own workspace.
     const chatWorkspace = taskWorkspaceId(chats, taskId, workspaceId);
+    // Local scopes host the classic right panel: chat file links, diffs and
+    // canvases open as its tabs instead of squeezing the chat.
+    const hostsResources = !baseUrl;
+    const unifiedHost = useMemo(() => (hostsResources && showPanel ? { workspaceId, chatId: taskId } : null),
+        [hostsResources, showPanel, workspaceId, taskId]);
+    // Anything revealing the panel (a file link, a canvas) shows it again.
+    useEffect(() => hostsResources ? subscribeWorkspaceDockReveal(workspaceId, () => setPanelOpen(true)) : undefined,
+        [hostsResources, workspaceId, setPanelOpen]);
     return (
         <ChatPreferencesProvider workspaceId={workspaceId}>
+            <UnifiedPanelHostProvider host={unifiedHost}>
             <div className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind}>
                 <div className="flex min-w-0 flex-1 flex-col">
                     {remoteChatId && scope.kind === 'project'
@@ -487,7 +557,8 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
                         ? <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
-                {showPanel && panelOpen && <SidePanel scope={scope} chats={chats} taskId={taskId} choices={choices} onClose={() => setPanelOpen(false)} />}
+                {showPanel && hostsResources && <ResourcePanel scope={scope} chats={chats} taskId={taskId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} />}
+                {showPanel && !hostsResources && panelOpen && <SidePanel scope={scope} chats={chats} taskId={taskId} choices={choices} onClose={() => setPanelOpen(false)} />}
                 {showPanel && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
                         className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">
@@ -495,6 +566,7 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
                     </button>
                 )}
             </div>
+            </UnifiedPanelHostProvider>
         </ChatPreferencesProvider>
     );
 }
