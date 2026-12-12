@@ -168,9 +168,28 @@ export function openWorkspaceDock(workspaceId: string): void {
  */
 export function setWorkspaceDockOpen(workspaceId: string, open: boolean): void {
     const storageKey = workspaceDockOpenStorageKey(workspaceId);
+    if (open) dockRevealListeners.get(workspaceId)?.forEach(listener => listener());
     if (!open) setWorkspaceDockExpanded(workspaceId, false);
     if (readDockOpen(storageKey) === open) return;
     writeDockOpen(storageKey, open);
+}
+
+const dockRevealListeners = new Map<string, Set<() => void>>();
+
+/**
+ * Called whenever something asks `workspaceId`'s dock to show (a chat link, a
+ * reveal), even when it is already open. A host that owns the panel's
+ * visibility and leading tabs (the Projects view) uses it to switch to the
+ * revealed resource.
+ */
+export function subscribeWorkspaceDockReveal(workspaceId: string, listener: () => void): () => void {
+    let listeners = dockRevealListeners.get(workspaceId);
+    if (!listeners) dockRevealListeners.set(workspaceId, listeners = new Set());
+    listeners.add(listener);
+    return () => {
+        listeners!.delete(listener);
+        if (listeners!.size === 0) dockRevealListeners.delete(workspaceId);
+    };
 }
 
 /** Flip a workspace dock's visibility from outside React (the Ctrl/Cmd+\ shortcut). */
