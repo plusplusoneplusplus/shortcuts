@@ -15,11 +15,20 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
     getCocClientFor: () => ({ request }),
     getSpaCocClientErrorMessage: (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback),
 }));
-vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
-    ChatDetail: (props: { taskId: string; workspaceId: string; sourceBaseUrl?: string; sourceSelectionId?: string }) => (
-        <div data-testid="chat-detail" data-task={props.taskId} data-ws={props.workspaceId} data-base={props.sourceBaseUrl} data-sel={props.sourceSelectionId} />
-    ),
-}));
+vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
+    const { useContext } = await import('react');
+    const { WorkspaceOwnerContext } = await import('../../../../src/react/repos/workspaceOwnerContext');
+    return {
+        ChatDetail: (props: { taskId: string; workspaceId: string; sourceBaseUrl?: string; sourceSelectionId?: string }) => {
+            // The owner context is what routes the chat's file previews and explorer reads.
+            const owner = useContext(WorkspaceOwnerContext);
+            return (
+                <div data-testid="chat-detail" data-task={props.taskId} data-ws={props.workspaceId} data-base={props.sourceBaseUrl} data-sel={props.sourceSelectionId}
+                    data-owner-ws={owner?.workspaceId} data-owner-base={owner?.baseUrl} data-owner-sel={owner?.selectionId} />
+            );
+        },
+    };
+});
 
 import {
     RemoteChatPane,
@@ -173,6 +182,10 @@ describe('RemoteChatPane', () => {
         expect(detail).toHaveAttribute('data-ws', 'sandbox-sb1');
         expect(detail).toHaveAttribute('data-base', 'http://remote:4000');
         expect(detail).toHaveAttribute('data-sel', 'remote:srv:sandbox-sb1');
+        // The sandbox workspace only exists on the remote, so its file previews must be read there.
+        expect(detail).toHaveAttribute('data-owner-ws', 'sandbox-sb1');
+        expect(detail).toHaveAttribute('data-owner-base', 'http://remote:4000');
+        expect(detail).toHaveAttribute('data-owner-sel', 'remote:srv:sandbox-sb1');
         expect(screen.getByText('coc/fix-login-sb1')).toBeInTheDocument();
         expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats');
     });
@@ -185,6 +198,7 @@ describe('RemoteChatPane', () => {
         expect(detail).toHaveAttribute('data-ws', 'sandbox-sb1');
         expect(detail).not.toHaveAttribute('data-base');
         expect(detail).not.toHaveAttribute('data-sel');
+        expect(detail).not.toHaveAttribute('data-owner-ws');
         expect(screen.getByTestId('projects-sandbox-actions')).toBeInTheDocument();
     });
 
@@ -201,6 +215,7 @@ describe('RemoteChatPane', () => {
         const detail = await screen.findByTestId('chat-detail');
         expect(detail).toHaveAttribute('data-base', 'http://devbox:4000');
         expect(detail).toHaveAttribute('data-sel', 'remote:devbox:sandbox-sb1');
+        expect(detail).toHaveAttribute('data-owner-base', 'http://devbox:4000');
         expect(screen.queryByTestId('projects-sandbox-actions')).toBeNull();
     });
 

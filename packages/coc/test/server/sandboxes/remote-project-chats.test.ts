@@ -156,6 +156,30 @@ describe('remote project chats', () => {
         expect(startRemoteChat).toHaveBeenCalledTimes(1);
     });
 
+    it('sends this server\'s uploads the first message names by path along as attachments', async () => {
+        const upload = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-attach-'));
+        try {
+            const image = path.join(upload, 'image.jpg');
+            const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
+            fs.writeFileSync(image, bytes);
+            const created = await chats.start(groupId, { content: `Build the palette. Reference screenshot at ${image} if accessible.` });
+            await settle(created.sandboxId);
+            const payload = startRemoteChat.mock.calls[0][0].body.payload;
+            expect(payload.prompt).toBe('Build the palette. Reference screenshot at image.jpg (attached to this message) if accessible.');
+            expect(payload.attachments).toEqual([
+                { name: 'image.jpg', mimeType: 'image/jpeg', size: bytes.length, dataUrl: `data:image/jpeg;base64,${bytes.toString('base64')}` },
+            ]);
+        } finally {
+            fs.rmSync(upload, { recursive: true, force: true });
+        }
+    });
+
+    it('sends no attachments when the first message names no upload', async () => {
+        const created = await chats.start(groupId, { content: `Read ${path.join(tmp, 'clones', 'app', 'README.md')}` });
+        await settle(created.sandboxId);
+        expect(startRemoteChat.mock.calls[0][0].body.payload).not.toHaveProperty('attachments');
+    });
+
     it('sends the project instructions with the sandbox and the thread model with its first message', async () => {
         await updateRepoGroup(localData, localStore, groupId, { instructions: 'Keep PRs small.' });
         const created = await chats.start(groupId, { content: 'Fix it', provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' });

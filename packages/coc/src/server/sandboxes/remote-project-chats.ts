@@ -43,6 +43,7 @@ import type { ChatProvider } from '../tasks/task-types';
 import { SandboxError, repoKey, type SandboxCopySource, type SandboxService } from './sandbox-service';
 import { parseSandboxRepoUrl } from '@plusplusoneplusplus/coc-sandboxes';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
+import { findLocalAttachmentPaths, forwardLocalAttachments } from './forward-attachments';
 
 const COLLECTION = 'remote-project-chats';
 const ADVANCE_JOB_ID = 'remote-project-chats:advance';
@@ -58,6 +59,11 @@ interface PendingStart {
     model?: string;
     reasoningEffort?: string;
     effortTier?: string;
+    /**
+     * This server's upload files the message names by path (`<tmpdir>/coc-attach-*`),
+     * sent along as attachments because a remote server can't read them.
+     */
+    attachmentPaths?: string[];
 }
 
 /** Stored link: the public shape plus the first message while it waits. */
@@ -162,6 +168,7 @@ export class RemoteProjectChats {
             };
         }
         const title = (request.title?.trim() || content.split('\n')[0]).slice(0, 80);
+        const attachmentPaths = group.runOn.serverId === LOCAL_SANDBOX_SERVER_ID ? [] : findLocalAttachmentPaths(content);
         let sandbox: SandboxInfo | undefined;
         try {
             sandbox = await host.create({ repos, title, origin: { server: this.options.serverIdentity, project: projectId, ...(group.instructions ? { instructions: group.instructions } : {}) } }, copy);
@@ -192,6 +199,7 @@ export class RemoteProjectChats {
                 ...(request.model ? { model: request.model } : {}),
                 ...(typeof request.reasoningEffort === 'string' && request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
                 ...(typeof request.effortTier === 'string' && request.effortTier ? { effortTier: request.effortTier } : {}),
+                ...(attachmentPaths.length > 0 ? { attachmentPaths } : {}),
             },
         };
         this.links.put(projectId, link.id, link);
@@ -320,18 +328,24 @@ export class RemoteProjectChats {
         }
         const pending = link.pending;
         if (!pending) return this.finish(link, { state: 'failed', error: 'The first message was lost' });
+        // Uploads this server holds go along as attachments; the remote decodes them into its own temp dir.
+        const forwarded = pending.attachmentPaths?.length
+            ? forwardLocalAttachments(pending.content, pending.attachmentPaths)
+            : { content: pending.content, attachments: [] };
         try {
-            const processId = await host.startChat(buildChatTaskSpec({
-                    workspaceId: sandbox.workspaceId,
-                    mode: pending.mode,
-                    content: pending.content,
-                    priority: 'normal',
-                    title: link.title,
-                    ...(pending.provider ? { provider: pending.provider as ChatProvider } : {}),
-                    ...(pending.model ? { model: pending.model } : {}),
-                    ...(pending.reasoningEffort ? { reasoningEffort: pending.reasoningEffort } : {}),
-                    ...(!pending.model && pending.effortTier ? { effortTier: pending.effortTier as SendToConversationEffortTier } : {}),
-                }));
+            const taskSpec = buildChatTaskSpec({
+                workspaceId: sandbox.workspaceId,
+                mode: pending.mode,
+                content: forwarded.content,
+                priority: 'normal',
+                title: link.title,
+                ...(pending.provider ? { provider: pending.provider as ChatProvider } : {}),
+                ...(pending.model ? { model: pending.model } : {}),
+                ...(pending.reasoningEffort ? { reasoningEffort: pending.reasoningEffort } : {}),
+                ...(!pending.model && pending.effortTier ? { effortTier: pending.effortTier as SendToConversationEffortTier } : {}),
+            });
+            if (forwarded.attachments.length > 0) (taskSpec.payload as Record<string, unknown>).attachments = forwarded.attachments;
+            const processId = await host.startChat(taskSpec);
             await this.finish(link, { state: 'started', processId, sandboxStatus: 'ready', branch: sandbox.branch });
         } catch (error) {
             const uncertain = error instanceof RemoteChatAdmissionError && error.dispatchState === 'uncertain';
