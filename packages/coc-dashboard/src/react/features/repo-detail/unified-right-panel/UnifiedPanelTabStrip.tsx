@@ -5,6 +5,7 @@
  * Renders the session owned by `useUnifiedPanelTabs` in fixed sections:
  * Automation, Git, Canvas and Artifacts, then everything else
  * (`stripSections`). A thin divider marks where each non-empty section starts;
+ * beside host tabs (Threads, Context) the Automation tab joins them instead;
  * every tab is always rendered and the row scrolls when it runs out of room.
  *
  * Three details that are easy to lose:
@@ -395,7 +396,14 @@ export function UnifiedPanelTabStrip({
         setDropIndicator(null);
     }, []);
     const [contextMenu, setContextMenu] = useState<{ tabId: string; x: number; y: number } | null>(null);
-    const sections = useMemo(() => stripSections(tabs), [tabs]);
+    // Beside host tabs, the always-present Automation tab is one more fixed
+    // view next to Threads and Context, so it leaves the resource row.
+    const hostFixedTab = hostTabs && hostTabs.length > 0 && fixedId
+        ? tabs.find(tab => tab.id === fixedId) ?? null : null;
+    const sections = useMemo(
+        () => stripSections(hostFixedTab ? tabs.filter(tab => tab.id !== hostFixedTab.id) : tabs),
+        [tabs, hostFixedTab],
+    );
     const stripTabs = useMemo(() => sections.flatMap(entry => entry.tabs), [sections]);
     // Numbered in render order, so a hint always names the tab its digit selects.
     const shortcutsOn = browserShortcuts !== null;
@@ -546,7 +554,18 @@ export function UnifiedPanelTabStrip({
                             <span className="unified-panel-host-tab-label">{tab.label}</span>
                         </button>
                     ))}
-                    {tabs.length > 0 && <span aria-hidden="true" className="unified-panel-host-divider ml-1 h-4 w-px bg-[#d0d0d0] dark:bg-[#454545]" />}
+                    {hostFixedTab && (
+                        <button key={hostFixedTab.id} type="button" role="tab" aria-selected={hostFixedTab.id === activeId}
+                            aria-label={hostFixedTab.label} title={hostFixedTab.label}
+                            onClick={() => onActivate(hostFixedTab.id)} data-testid={`unified-panel-tab-${hostFixedTab.id}`}
+                            data-tab-id={hostFixedTab.id} data-kind={hostFixedTab.kind}
+                            data-active={hostFixedTab.id === activeId ? '' : undefined}
+                            className="unified-panel-pill unified-panel-host-tab flex cursor-pointer items-center gap-1.5 whitespace-nowrap border-none text-xs">
+                            <span aria-hidden="true" className="flex-shrink-0"><UnifiedTabIcon tab={hostFixedTab} /></span>
+                            <span className="unified-panel-host-tab-label" data-testid={`unified-panel-tab-label-${hostFixedTab.id}`}>{hostFixedTab.label}</span>
+                        </button>
+                    )}
+                    {stripTabs.length > 0 && <span aria-hidden="true" className="unified-panel-host-divider ml-1 h-4 w-px bg-[#d0d0d0] dark:bg-[#454545]" />}
                 </div>
             )}
             <div className="group/strip relative flex min-w-0 flex-1">
