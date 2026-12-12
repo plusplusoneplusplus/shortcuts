@@ -435,6 +435,57 @@ describe('AdoPullRequestsAdapter', () => {
             expect(reviewers[0].identity.id).toBe('user-2');
             expect(reviewers[0].vote).toBe('approved');
         });
+
+        it('answers from the PR read it shares with getPullRequest (one request)', async () => {
+            const svc = makeMockService();
+            const a = new AdoPullRequestsAdapter(svc, 'my-project');
+            await Promise.all([a.getPullRequest('repo-id', 42), a.getReviewers('repo-id', 42)]);
+            expect(svc.getPullRequestById).toHaveBeenCalledOnce();
+            expect(svc.getReviewers).not.toHaveBeenCalled();
+        });
+
+        it('falls back to the reviewers endpoint when the PR payload has no reviewers', async () => {
+            const svc = makeMockService({
+                getPullRequestById: vi.fn().mockResolvedValue({ ...mockAdoPr, reviewers: undefined }),
+            });
+            const a = new AdoPullRequestsAdapter(svc, 'my-project');
+            expect(await a.getReviewers('repo-id', 42)).toHaveLength(1);
+            expect(svc.getReviewers).toHaveBeenCalledWith('repo-id', 42, 'my-project');
+        });
+
+        it('re-reads the PR after a write to it', async () => {
+            const svc = makeMockService();
+            const a = new AdoPullRequestsAdapter(svc, 'my-project');
+            await a.getPullRequest('repo-id', 42);
+            await a.updatePullRequest('repo-id', 42, { title: 'T' });
+            await a.getReviewers('repo-id', 42);
+            expect(svc.getPullRequestById).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    describe('lazy current user id', () => {
+        it('resolves the user id only when a call needs it, once', async () => {
+            const svc = makeMockService();
+            const resolveUserId = vi.fn().mockResolvedValue('me-id');
+            const a = new AdoPullRequestsAdapter(svc, 'my-project', undefined, resolveUserId);
+            await a.getPullRequest('repo-id', 42);
+            await a.getChecks('repo-id', 42);
+            expect(resolveUserId).not.toHaveBeenCalled();
+            await a.listPullRequests('repo-id');
+            await a.listPullRequests('repo-id', { scope: 'mine' });
+            expect(resolveUserId).toHaveBeenCalledOnce();
+            expect(svc.listPullRequests).toHaveBeenLastCalledWith('repo-id', expect.objectContaining({ creatorId: 'me-id' }), 'my-project', undefined, undefined);
+        });
+
+        it('retries a lookup that found no user', async () => {
+            const svc = makeMockService();
+            const resolveUserId = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce('me-id');
+            const a = new AdoPullRequestsAdapter(svc, 'my-project', undefined, resolveUserId);
+            await a.listPullRequests('repo-id');
+            await a.listPullRequests('repo-id');
+            expect(resolveUserId).toHaveBeenCalledTimes(2);
+            expect(svc.listPullRequests).toHaveBeenLastCalledWith('repo-id', expect.objectContaining({ creatorId: 'me-id' }), 'my-project', undefined, undefined);
+        });
     });
 
     // ── addReviewers ─────────────────────────────────────────
@@ -607,6 +658,33 @@ describe('AdoPullRequestsAdapter', () => {
     // ── getChecks ────────────────────────────────────────────
 
     describe('getChecks', () => {
+        // The PR read carries no head here, so the head comes from iterations;
+        // the PR-payload head path has its own test below.
+        const makeChecksService = (overrides: Parameters<typeof makeMockService>[0] = {}) => makeMockService({
+            getPullRequestById: vi.fn().mockResolvedValue({ ...mockAdoPr, lastMergeSourceCommit: undefined }),
+            ...overrides,
+        });
+
+        it('takes the head commit from the shared PR read and fetches both status sources at once', async () => {
+            let releaseStatuses!: (v: unknown[]) => void;
+            const svc = makeMockService({
+                getPullRequestById: vi.fn().mockResolvedValue({ ...mockAdoPr, lastMergeSourceCommit: { commitId: 'pr-head' } }),
+                getPullRequestStatuses: vi.fn().mockReturnValue(new Promise(resolve => { releaseStatuses = resolve; })),
+                getPullRequestIterations: vi.fn(),
+                getCommitStatuses: vi.fn().mockResolvedValue([sampleCommitStatus]),
+            });
+            const a = new AdoPullRequestsAdapter(svc, 'my-project');
+            await a.getPullRequest('repo-id', 42);
+            const pending = a.getChecks('repo-id', 42);
+            // Commit statuses start while PR statuses are still in flight.
+            await vi.waitFor(() => expect(svc.getCommitStatuses).toHaveBeenCalledWith('repo-id', 'pr-head', 'my-project', false, undefined));
+            releaseStatuses([samplePrStatus]);
+            expect(await pending).toHaveLength(2);
+            expect(svc.getPullRequestIterations).not.toHaveBeenCalled();
+            // Detail and checks shared one PR read.
+            expect(svc.getPullRequestById).toHaveBeenCalledOnce();
+        });
+
         const samplePrStatus = {
             id: 7001,
             state: 2, // Succeeded
@@ -634,7 +712,7 @@ describe('AdoPullRequestsAdapter', () => {
         };
 
         it('maps PR statuses and commit statuses into the canonical PullRequestCheck shape', async () => {
-            const svc = makeMockService({
+            const svc = makeChecksService({
                 getPullRequestStatuses: vi.fn().mockResolvedValue([samplePrStatus]),
                 getPullRequestIterations: vi.fn().mockResolvedValue([iteration]),
                 getCommitStatuses: vi.fn().mockResolvedValue([sampleCommitStatus]),
@@ -673,7 +751,7 @@ describe('AdoPullRequestsAdapter', () => {
             [6, 'warning'],                  // PartiallySucceeded
             [99 as unknown as number, 'unknown'],
         ] as const)('maps ADO state %d to %s', async (state, expected) => {
-            const svc = makeMockService({
+            const svc = makeChecksService({
                 getPullRequestStatuses: vi.fn().mockResolvedValue([{ ...samplePrStatus, state }]),
             });
             const a = new AdoPullRequestsAdapter(svc, 'my-project');
@@ -694,7 +772,7 @@ describe('AdoPullRequestsAdapter', () => {
                 updatedDate: new Date('2024-02-01T10:00:00Z'),
                 description: 'newer',
             };
-            const svc = makeMockService({
+            const svc = makeChecksService({
                 getPullRequestStatuses: vi.fn().mockResolvedValue([older, newer]),
             });
             const a = new AdoPullRequestsAdapter(svc, 'my-project');
@@ -704,7 +782,7 @@ describe('AdoPullRequestsAdapter', () => {
         });
 
         it('returns PR statuses even when iteration lookup fails', async () => {
-            const svc = makeMockService({
+            const svc = makeChecksService({
                 getPullRequestStatuses: vi.fn().mockResolvedValue([samplePrStatus]),
                 getPullRequestIterations: vi.fn().mockRejectedValue(new Error('boom')),
             });
@@ -715,7 +793,7 @@ describe('AdoPullRequestsAdapter', () => {
         });
 
         it('skips commit status fetch when no iterations are returned', async () => {
-            const svc = makeMockService({
+            const svc = makeChecksService({
                 getPullRequestStatuses: vi.fn().mockResolvedValue([]),
                 getPullRequestIterations: vi.fn().mockResolvedValue([]),
             });
@@ -726,7 +804,7 @@ describe('AdoPullRequestsAdapter', () => {
         });
 
         it('uses constructor repo override instead of repositoryId', async () => {
-            const svc = makeMockService({
+            const svc = makeChecksService({
                 getPullRequestStatuses: vi.fn().mockResolvedValue([samplePrStatus]),
                 getPullRequestIterations: vi.fn().mockResolvedValue([iteration]),
                 getCommitStatuses: vi.fn().mockResolvedValue([]),
@@ -738,7 +816,7 @@ describe('AdoPullRequestsAdapter', () => {
         });
 
         it('falls back to a sensible name when context is missing', async () => {
-            const svc = makeMockService({
+            const svc = makeChecksService({
                 getPullRequestStatuses: vi.fn().mockResolvedValue([{
                     ...samplePrStatus,
                     context: undefined,
@@ -979,8 +1057,9 @@ describe('AdoPullRequestsAdapter', () => {
             await adapterWithRepo.createThread('ws-48cyxk', 1, 'hi');
             expect(svc.createThread).toHaveBeenCalledWith('my-repo', 1, expect.any(Object), 'my-project');
 
+            // Reviewers come from the PR payload (project-scoped read).
             await adapterWithRepo.getReviewers('ws-48cyxk', 1);
-            expect(svc.getReviewers).toHaveBeenCalledWith('my-repo', 1, 'my-project');
+            expect(svc.getPullRequestById).toHaveBeenCalledWith(1, 'my-project');
 
             await adapterWithRepo.getCommits('ws-48cyxk', 1);
             expect(svc.getPullRequestCommits).toHaveBeenCalledWith('my-repo', 1, 'my-project');

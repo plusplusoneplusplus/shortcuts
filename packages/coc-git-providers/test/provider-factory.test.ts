@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ProviderFactory, type GitProvidersCredentials as ProvidersFileConfig } from '../src/provider-factory';
+import { ProviderFactory, resetProviderServicesForTests, type GitProvidersCredentials as ProvidersFileConfig } from '../src/provider-factory';
 import { ProviderType } from '../src/providers/types';
 
 // Mock the ADO token, identity and adapter seams the factory calls.
@@ -142,6 +142,7 @@ describe('ProviderFactory.parseAdoRemote', () => {
 describe('ProviderFactory.createPullRequestsService', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        resetProviderServicesForTests();
         (resolveAdoAccessTokenValue as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Authentication failed: LoginRequired.'));
         // Default: no cached user identity
         (getOrResolveAdoUserId as ReturnType<typeof vi.fn>).mockResolvedValue(null);
@@ -258,41 +259,36 @@ describe('ProviderFactory.createPullRequestsService', () => {
         expect(resolveAdoAccessTokenValue).toHaveBeenCalledWith({ dataDir: '/custom/data' });
     });
 
-    it('passes the current token-bound ADO user ID as currentUserId', async () => {
+    it('resolves the token-bound ADO user ID lazily, only when the adapter needs it', async () => {
         (resolveAdoAccessTokenValue as ReturnType<typeof vi.fn>).mockResolvedValue('bearer-token');
         (getOrResolveAdoUserId as ReturnType<typeof vi.fn>).mockResolvedValue('ado-guid-123');
         const config: ProvidersFileConfig = { providers: {} };
-        await ProviderFactory.createPullRequestsService(
-            'https://dev.azure.com/org/proj/_git/repo',
-            config,
-        );
+        await ProviderFactory.createPullRequestsService('https://dev.azure.com/org/proj/_git/repo', config);
+        expect(getOrResolveAdoUserId).not.toHaveBeenCalled();
+        const { currentUserId } = vi.mocked(createAdoPullRequestsAdapter).mock.calls[0][0];
+        expect(typeof currentUserId).toBe('function');
+        await expect((currentUserId as () => Promise<string>)()).resolves.toBe('ado-guid-123');
         expect(getOrResolveAdoUserId).toHaveBeenCalledWith('https://dev.azure.com/org', 'bearer-token');
-        expect(createAdoPullRequestsAdapter).toHaveBeenCalledWith(
-            expect.objectContaining({ currentUserId: 'ado-guid-123' }),
-        );
     });
 
-    it('creates adapter without currentUserId when identity resolution returns null', async () => {
-        (resolveAdoAccessTokenValue as ReturnType<typeof vi.fn>).mockResolvedValue('bearer-token');
-        (getOrResolveAdoUserId as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    it('reuses one service per remote and token, and builds a new one for a new token', async () => {
+        const resolveToken = resolveAdoAccessTokenValue as ReturnType<typeof vi.fn>;
+        resolveToken.mockResolvedValue('bearer-token');
         const config: ProvidersFileConfig = { providers: {} };
-        await ProviderFactory.createPullRequestsService(
-            'https://dev.azure.com/org/proj/_git/repo',
-            config,
-        );
-        expect(createAdoPullRequestsAdapter).toHaveBeenCalledWith(
-            expect.objectContaining({ currentUserId: undefined }),
-        );
+        const remote = 'https://dev.azure.com/org/proj/_git/repo';
+        const first = await ProviderFactory.createPullRequestsService(remote, config);
+        expect(await ProviderFactory.createPullRequestsService(remote, config)).toBe(first);
+        expect(await ProviderFactory.createPullRequestsService('https://dev.azure.com/org/proj/_git/other', config)).not.toBe(first);
+        resolveToken.mockResolvedValue('renewed-token');
+        expect(await ProviderFactory.createPullRequestsService(remote, config)).not.toBe(first);
+        expect(createAdoPullRequestsAdapter).toHaveBeenCalledTimes(3);
     });
 
-    it('propagates unexpected identity resolver failures', async () => {
-        (resolveAdoAccessTokenValue as ReturnType<typeof vi.fn>).mockResolvedValue('bearer-token');
-        (getOrResolveAdoUserId as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network error'));
-        const config: ProvidersFileConfig = { providers: {} };
-        await expect(ProviderFactory.createPullRequestsService(
-            'https://dev.azure.com/org/proj/_git/repo',
-            config,
-        )).rejects.toThrow('network error');
-        expect(createAdoPullRequestsAdapter).not.toHaveBeenCalled();
+    it('reuses one GitHub service per repo and token', async () => {
+        const config: ProvidersFileConfig = { providers: { github: { token: 'gh-token' } } };
+        const first = await ProviderFactory.createPullRequestsService('https://github.com/org/repo.git', config);
+        expect(await ProviderFactory.createPullRequestsService('git@github.com:org/repo.git', config)).toBe(first);
+        const rotated: ProvidersFileConfig = { providers: { github: { token: 'gh-token-2' } } };
+        expect(await ProviderFactory.createPullRequestsService('https://github.com/org/repo.git', rotated)).not.toBe(first);
     });
 });

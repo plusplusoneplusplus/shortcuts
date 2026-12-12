@@ -13,6 +13,7 @@ import { setDefaultResultOrder } from 'node:dns';
 import * as matchers from '@testing-library/jest-dom/matchers';
 import { _clearConfigCache } from '../src/react/api/staticConfigCache';
 import { clearCanvasCache } from '../src/react/features/canvas/canvasRecordCache';
+import { clearPrStatusRowCache } from '../src/react/features/chat/conversation/prStatusRowCache';
 
 expect.extend(matchers);
 
@@ -27,6 +28,7 @@ setDefaultResultOrder('ipv4first');
 beforeEach(() => {
     _clearConfigCache();
     clearCanvasCache();
+    clearPrStatusRowCache();
 });
 
 // Mock @excalidraw/excalidraw — the package imports open-color.json without

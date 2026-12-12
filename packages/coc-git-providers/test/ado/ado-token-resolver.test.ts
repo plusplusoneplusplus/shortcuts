@@ -4,9 +4,11 @@ import { AuthError, MicrosoftTokenProvider, NativeAddonLoadError, type Microsoft
 import {
     ADO_RESOURCE_ID,
     disposeAdoTokenResolver,
+    invalidateAdoAccessToken,
     resetAdoTokenResolverForTests,
     resolveAdoAccessToken,
     resolveAdoAccessTokenValue,
+    warmAdoAccessToken,
 } from '../../src/ado/ado-token-resolver';
 
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
@@ -31,9 +33,12 @@ function mockProvider() {
 }
 
 let provider: ReturnType<typeof mockProvider>;
+// Token expiry is 1_700_003_600_000; the clock starts an hour before it.
+let clock = 1_700_000_000_000;
 
 beforeEach(() => {
-    resetAdoTokenResolverForTests();
+    clock = 1_700_000_000_000;
+    resetAdoTokenResolverForTests(() => clock);
     vi.clearAllMocks();
     provider = mockProvider();
     vi.mocked(MicrosoftTokenProvider).mockImplementation(function () {
@@ -73,17 +78,80 @@ describe('native ADO token resolver', () => {
         ]);
         expect(results).toEqual(Array(3).fill(token.accessToken));
         expect(MicrosoftTokenProvider).toHaveBeenCalledOnce();
-        expect(provider.getToken).toHaveBeenCalledTimes(3);
+        // Concurrent callers share one native call (one Azure CLI round).
+        expect(provider.getToken).toHaveBeenCalledOnce();
     });
 
-    it('asks native auth for every token so renewal is not bypassed by a JS cache', async () => {
+    it('reuses a confirmed token without asking native auth (no Azure CLI run per request)', async () => {
+        await resolveAdoAccessTokenValue();
+        clock += 30_000;
+        expect(await resolveAdoAccessTokenValue()).toBe(token.accessToken);
+        expect(await resolveAdoAccessTokenValue()).toBe(token.accessToken);
+        expect(provider.getToken).toHaveBeenCalledOnce();
+    });
+
+    it('re-confirms the account in the background at most once a minute, serving the token meanwhile', async () => {
+        await resolveAdoAccessTokenValue();
+        clock += 61_000;
+        let finish!: (value: MicrosoftToken) => void;
+        provider.getToken.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        // Served from cache while the re-check runs; a second caller does not start another.
+        expect(await resolveAdoAccessTokenValue()).toBe(token.accessToken);
+        expect(await resolveAdoAccessTokenValue()).toBe(token.accessToken);
+        expect(provider.getToken).toHaveBeenCalledTimes(2);
+        finish({ ...token, accessToken: 'reconfirmed-token' });
+        await vi.waitFor(async () => expect(await resolveAdoAccessTokenValue()).toBe('reconfirmed-token'));
+        expect(provider.getToken).toHaveBeenCalledTimes(2);
+    });
+
+    it('goes to native auth for renewal once the token is inside the expiry margin', async () => {
         provider.getToken.mockResolvedValueOnce(token)
             .mockResolvedValueOnce({ ...token, accessToken: 'renewed-token', expiresAt: token.expiresAt + 3600_000 });
         expect(await resolveAdoAccessTokenValue()).toBe(token.accessToken);
+        clock = token.expiresAt - 299_000;
         expect(await resolveAdoAccessToken()).toMatchObject({
             token: 'renewed-token', expiresAt: token.expiresAt + 3600_000,
         });
+        expect(provider.getToken).toHaveBeenCalledTimes(2);
         expect(MicrosoftTokenProvider).toHaveBeenCalledOnce();
+    });
+
+    it('a failed background re-check reaches the next caller instead of the old token', async () => {
+        await resolveAdoAccessTokenValue();
+        clock += 61_000;
+        provider.getToken.mockRejectedValueOnce(new AuthError('LoginRequired'));
+        expect(await resolveAdoAccessTokenValue()).toBe(token.accessToken);
+        provider.getToken.mockRejectedValueOnce(new AuthError('LoginRequired'));
+        await vi.waitFor(() => expect(provider.getToken).toHaveBeenCalledTimes(2));
+        await expect(resolveAdoAccessTokenValue()).rejects.toMatchObject({ code: 'LoginRequired' });
+    });
+
+    it('invalidate drops the reused token so the next call asks native auth', async () => {
+        await resolveAdoAccessTokenValue();
+        invalidateAdoAccessToken();
+        await resolveAdoAccessTokenValue();
+        expect(provider.getToken).toHaveBeenCalledTimes(2);
+    });
+
+    it('warm starts one acquisition that the first caller then shares', async () => {
+        let finish!: (value: MicrosoftToken) => void;
+        provider.getToken.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        warmAdoAccessToken();
+        warmAdoAccessToken();
+        const first = resolveAdoAccessTokenValue();
+        expect(provider.getToken).toHaveBeenCalledOnce();
+        finish(token);
+        expect(await first).toBe(token.accessToken);
+        warmAdoAccessToken();
+        expect(provider.getToken).toHaveBeenCalledOnce();
+    });
+
+    it('a failed warm-up is reported by the next caller, not swallowed into a token', async () => {
+        provider.getToken.mockRejectedValueOnce(new AuthError('LoginRequired'));
+        warmAdoAccessToken();
+        await vi.waitFor(() => expect(provider.getToken).toHaveBeenCalledOnce());
+        provider.getToken.mockRejectedValueOnce(new AuthError('LoginRequired'));
+        await expect(resolveAdoAccessTokenValue()).rejects.toMatchObject({ code: 'LoginRequired' });
     });
 
     it('normalizes host directories and honors COC_DATA_DIR', async () => {
@@ -153,7 +221,11 @@ describe('native ADO token resolver', () => {
 
     it('does not discard a provider on account mismatch and silently switch identities', async () => {
         await resolveAdoAccessTokenValue();
+        clock += 61_000;
         provider.getToken.mockRejectedValue(new AuthError('AccountMismatch'));
+        // The background re-check finds the mismatch; later callers get it.
+        await resolveAdoAccessTokenValue();
+        await vi.waitFor(() => expect(provider.getToken).toHaveBeenCalledTimes(2));
         await expect(resolveAdoAccessTokenValue()).rejects.toMatchObject({ code: 'AccountMismatch' });
         await expect(resolveAdoAccessTokenValue()).rejects.toMatchObject({ code: 'AccountMismatch' });
         expect(MicrosoftTokenProvider).toHaveBeenCalledOnce();

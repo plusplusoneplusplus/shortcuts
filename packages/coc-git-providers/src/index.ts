@@ -63,6 +63,7 @@ export * from './github';
 
 export {
     ProviderFactory,
+    resetProviderServicesForTests,
     type AdoNoCredentialsSentinel,
     type GitProvidersCredentials,
 } from './provider-factory';

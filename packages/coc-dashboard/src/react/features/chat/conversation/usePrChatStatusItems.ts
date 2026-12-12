@@ -49,6 +49,7 @@ import { detectCommitsInToolGroup, type ToolCallLike } from './commitDetection';
 import { collectToolCallsFromTurns, type ToolCallBearingTurn } from '@plusplusoneplusplus/forge/git/pull-request-detection';
 import { PR_STATUS_POLL_INTERVAL_MS, shouldPollPrStatusItems } from './prStatusFreshness';
 import type { PrAutoMergeInfo, PrStatusCardItem, PrStatusCardPr } from './PrStatusCard';
+import { applyCachedPrStatusRow, prStatusRowCacheKey, readPrStatusRow, rememberPrStatusRow } from './prStatusRowCache';
 
 export interface UsePrChatStatusItemsOptions {
     /** Currently-loaded conversation turns (PRs are detected in their tool output). */
@@ -413,6 +414,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     if (generationRef.current !== generation) return;
                     const reviewers = (body.reviewers ?? []) as Reviewer[];
                     reviewersStatusRef.current.set(association.key, 'ready');
+                    rememberPrStatusRow(prStatusRowCacheKey(repoId, association.workspaceId, association.key), { reviewers });
                     setItems(prev =>
                         prev.map(item =>
                             item.key === association.key
@@ -465,6 +467,13 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     if (generationRef.current !== generation) return;
                     const pr = mapPrDetailToCardPr(detail);
                     setLastUpdatedAt(Date.now());
+                    if (pr) {
+                        rememberPrStatusRow(prStatusRowCacheKey(repoId, association.workspaceId, association.key), {
+                            pr,
+                            number: pr.number,
+                            createdAt: detailCreatedAt(detail),
+                        });
+                    }
                     setItems(prev =>
                         prev.map(item => {
                             if (item.key !== association.key) return item;
@@ -531,6 +540,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     if (generationRef.current !== generation) return;
                     const rows = buildCheckRowsFromChecks((body.checks ?? []) as PullRequestCheck[]);
                     checksStatusRef.current.set(association.key, 'ready');
+                    rememberPrStatusRow(prStatusRowCacheKey(repoId, association.workspaceId, association.key), { checks: rows });
                     setItems(prev =>
                         prev.map(item =>
                             item.key === association.key
@@ -608,10 +618,24 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                 associationsRef.current = associations;
                 checksStatusRef.current.clear();
                 reviewersStatusRef.current.clear();
-                setItems(associations.map(association => associationToLoadingItem(association, workspaceId)));
-                for (const association of associations) {
-                    void fetchDetailForAssociation(association, workspaceId, generation);
-                }
+                // A PR shown earlier this session paints at once from memory and
+                // refreshes silently; only never-seen PRs show the loading skeleton.
+                const cachedRows = associations.map(association =>
+                    readPrStatusRow(prStatusRowCacheKey(workspaceId, association.workspaceId, association.key)));
+                setItems(associations.map((association, index) =>
+                    applyCachedPrStatusRow(associationToLoadingItem(association, workspaceId), cachedRows[index])));
+                associations.forEach((association, index) => {
+                    const cached = cachedRows[index];
+                    if (!cached) {
+                        void fetchDetailForAssociation(association, workspaceId, generation);
+                        return;
+                    }
+                    if (cached.checks) checksStatusRef.current.set(association.key, 'ready');
+                    if (cached.reviewers) reviewersStatusRef.current.set(association.key, 'ready');
+                    void fetchDetailForAssociation(association, workspaceId, generation, { silent: true });
+                    if (cached.checks) void fetchChecksForAssociation(association, workspaceId, generation, { silent: true });
+                    if (cached.reviewers) void fetchReviewersForAssociation(association, workspaceId, generation, { silent: true });
+                });
             })();
         });
 
@@ -621,7 +645,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
             generationRef.current++;
             cancelIdle();
         };
-    }, [workspaceId, scopeKey, taskId, detectedKey, fetchDetailForAssociation]);
+    }, [workspaceId, scopeKey, taskId, detectedKey, fetchDetailForAssociation, fetchChecksForAssociation, fetchReviewersForAssociation]);
 
     // Authored-commit scan: surface the PR that ships this chat's commits even
     // though a different chat opened it (and owns the one binding row the PR is

@@ -5,11 +5,13 @@ export {
     resolveAdoAccessToken,
     resolveAdoAccessTokenValue,
     disposeAdoTokenResolver,
+    invalidateAdoAccessToken,
+    warmAdoAccessToken,
     resetAdoTokenResolverForTests,
     type ResolveAdoAccessTokenOptions,
     type ResolvedAdoAccessToken,
 } from './ado-token-resolver';
-export { getOrResolveAdoUserId, resolveAdoUserIdFromConnectionData } from './ado-identity-resolver';
+export { getOrResolveAdoUserId, resolveAdoUserIdFromConnectionData, resetAdoIdentityCacheForTests } from './ado-identity-resolver';
 export { AdoWorkItemsService, AdoWorkItemError, type PatchOp, type FieldPatch } from './workitems-service';
 export {
     AdoPullRequestsService,
@@ -30,5 +32,5 @@ export {
     type GitPullRequestChange,
     type GitCommitRef,
 } from './pull-requests-service';
-export { AdoPullRequestsAdapter } from './ado-pull-requests-adapter';
+export { AdoPullRequestsAdapter, type AdoCurrentUserId } from './ado-pull-requests-adapter';
 export { AdoWorkItemsAdapter } from './ado-work-items-adapter';
