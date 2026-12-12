@@ -23,6 +23,7 @@ import type { RepoData } from '../../repos/repoGrouping';
 import { useApp } from '../../contexts/AppContext';
 import { createBrowserSocketRelay } from '../../shared/file-path/browser-control-relay';
 import { createDashboardDiscoverySocketRelay } from '../../shared/dashboard-discovery/socket-relay';
+import { getRemoteSocketState, setRemoteSocketState } from './remoteConnectionStatus';
 
 /** Distinct baseUrls of currently-online remote clones (one socket per server). */
 function onlineRemoteBaseUrls(repos: Pick<RepoData, 'workspace'>[]): string[] {
@@ -70,6 +71,8 @@ export function useRemoteCloneEvents(onMessage: (msg: any, baseUrl?: string) => 
                 relaysRef.current.delete(baseUrl);
                 conn.close();
                 conns.delete(baseUrl);
+                // The server went offline: a link that was up reads as dropped until the registry catches up.
+                setRemoteSocketState(baseUrl, getRemoteSocketState(baseUrl) ? 'dropped' : undefined);
             }
         }
         // Open a socket for each newly-online clone, feeding the shared handler.
@@ -79,11 +82,14 @@ export function useRemoteCloneEvents(onMessage: (msg: any, baseUrl?: string) => 
                         onOpen: () => {
                             discoveryRelaysRef.current.get(baseUrl)?.onOpen();
                             relaysRef.current.get(baseUrl)?.onOpen();
+                            setRemoteSocketState(baseUrl, 'open');
                             window.dispatchEvent(new CustomEvent('coc-remote-ws-connect', { detail: { baseUrl } }));
                         },
                         onStatusChange: status => { if (status === 'closed') {
                             discoveryRelaysRef.current.get(baseUrl)?.onClose();
                             relaysRef.current.get(baseUrl)?.onClose();
+                            // Only a link that had opened counts as dropped; a first connect still in flight stays unknown.
+                            setRemoteSocketState(baseUrl, getRemoteSocketState(baseUrl) ? 'dropped' : undefined);
                         } },
                         onMessage: (msg: any) => {
                             if (discoveryRelaysRef.current.get(baseUrl)?.onMessage(msg)) return;
@@ -111,8 +117,9 @@ export function useRemoteCloneEvents(onMessage: (msg: any, baseUrl?: string) => 
             discoveryRelaysRef.current.clear();
             for (const relay of relaysRef.current.values()) relay.dispose();
             relaysRef.current.clear();
-            for (const conn of conns.values()) {
+            for (const [baseUrl, conn] of conns) {
                 conn.close();
+                setRemoteSocketState(baseUrl, undefined);
             }
             conns.clear();
         };

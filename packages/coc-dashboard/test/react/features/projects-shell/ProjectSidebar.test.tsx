@@ -52,6 +52,16 @@ describe('ProjectSidebar', () => {
         expect(screen.getAllByTestId('projects-project-row').map(r => r.textContent)).toEqual(['Empty project', 'Remote project']);
     });
 
+    it('shows a connection dot on remote server headings only', () => {
+        renderSidebar();
+        const sectionEls = screen.getAllByTestId('projects-section');
+        expect(within(sectionEls[0]).queryByTestId('remote-status-dot')).toBeNull();
+        const dot = within(sectionEls[1]).getByTestId('remote-status-dot');
+        // No registry poll and no connection tag yet: still connecting.
+        expect(dot.getAttribute('data-state')).toBe('connecting');
+        expect(dot.getAttribute('title')).toBe('devbox: Connecting…');
+    });
+
     it('lists global chats under Recents with a state dot for unfinished ones', () => {
         renderSidebar();
         const rows = screen.getAllByTestId('projects-recent-row');

@@ -32,6 +32,7 @@ import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
 import { AttachDialog } from './ProjectDialogs';
 import { ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
 import { detachFromProject } from './projectActions';
+import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import {
     GLOBAL_WORKSPACE_ID,
     chatHash,
@@ -470,7 +471,16 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                     {project ? project.name : 'What should we work on?'}
                 </h1>
                 {project && (project.kind === 'repo' || project.serverLabel) && (
-                    <div className="text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{project.kind === 'repo' ? 'Repo' : 'Project'}{project.serverLabel ? ` on ${project.serverLabel}` : ''}</div>
+                    <div className="flex items-center gap-1.5 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">
+                        <span>{project.kind === 'repo' ? 'Repo' : 'Project'}{project.serverLabel ? ' on' : ''}</span>
+                        {project.serverLabel && (
+                            <>
+                                <RemoteStatusDot serverId={project.serverId} label={project.serverLabel} testId="project-remote-status"
+                                    fallbackStatus={project.connection} fallbackBaseUrl={project.baseUrl} />
+                                <span>{project.serverLabel}</span>
+                            </>
+                        )}
+                    </div>
                 )}
                 <ProjectChip scope={scope} choices={choices} />
                 {project && recent.length > 0 && (
@@ -491,9 +501,10 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
             </div>
             <div className="flex min-h-0 flex-1 flex-col">
                 {localGroup && runOn
-                    ? <RemoteComposer project={localGroup} serverLabel={runOn.serverId === LOCAL_SANDBOX_SERVER_ID
-                        ? 'this computer'
-                        : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
+                    ? <RemoteComposer project={localGroup} serverId={runOn.serverId === LOCAL_SANDBOX_SERVER_ID ? undefined : runOn.serverId}
+                        serverLabel={runOn.serverId === LOCAL_SANDBOX_SERVER_ID
+                            ? 'this computer'
+                            : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
                     : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)} />}
             </div>
         </div>
