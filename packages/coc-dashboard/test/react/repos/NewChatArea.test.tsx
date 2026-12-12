@@ -704,15 +704,15 @@ describe('NewChatArea', () => {
             { id: 'codex', label: 'Codex', enabled: true, available: true },
         ];
         const view = render(<NewChatArea workspaceId="ws-1" />);
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Codex'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Codex'));
         expect(mockRepoPrefs.reads).toHaveBeenCalledTimes(1);
         view.unmount();
         render(<NewChatArea workspaceId="ws-1" />);
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Codex'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Codex'));
         expect(mockRepoPrefs.reads).toHaveBeenCalledTimes(1);
         fireEvent.click(screen.getByTestId('agent-selector-chip-btn'));
         fireEvent.click(screen.getByTestId('agent-option-copilot'));
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Copilot'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot'));
         expect(mockRepoPrefs.reads).toHaveBeenCalledTimes(1);
     });
 
@@ -747,10 +747,11 @@ describe('NewChatArea', () => {
         );
     });
 
-    it('send button shows the "Send" label', () => {
+    it('send button is icon-only, named "Send" for assistive tech', () => {
         render(<NewChatArea workspaceId="ws-1" />);
         const btn = screen.getByTestId('new-chat-send-btn');
-        expect(btn.textContent).toContain('Send');
+        expect(btn.textContent).toBe('');
+        expect(btn.getAttribute('aria-label')).toBe('Send');
     });
 
     it('keeps the Activity initial composer on the full AI toolbar at desktop width', () => {
@@ -2318,7 +2319,7 @@ describe('NewChatArea', () => {
 
             fireEvent.click(screen.getByTestId('mode-pill-ask'));
             expect(screen.queryByTestId('new-chat-ralph-start-from-goal-btn')).toBeNull();
-            expect(screen.getByTestId('new-chat-send-btn').textContent).toContain('Send');
+            expect(screen.getByTestId('new-chat-send-btn').getAttribute('aria-label')).toBe('Send');
         });
 
         it('appends goal.md instruction when ralph mode is selected', async () => {

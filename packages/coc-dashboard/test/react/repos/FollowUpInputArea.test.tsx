@@ -442,10 +442,11 @@ describe('FollowUpInputArea — Send button tooltip', () => {
         );
     });
 
-    it('shows the "Send" label by default', () => {
+    it('is icon-only, named "Send" for assistive tech', () => {
         render(<FollowUpInputArea {...makeProps()} />);
         const btn = screen.getByTestId('activity-chat-send-btn');
-        expect(btn.textContent).toContain('Send');
+        expect(btn.textContent).toBe('');
+        expect(btn.getAttribute('aria-label')).toBe('Send');
     });
 });
 

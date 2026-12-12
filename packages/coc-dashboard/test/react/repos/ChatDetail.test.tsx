@@ -1702,7 +1702,7 @@ describe('ChatDetail', () => {
         );
         render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
 
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Copilot'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot'));
     });
 
     it.each(['completed', 'running'])('shows the active provider for a %s chat with original provider metadata', async status => {
@@ -1716,7 +1716,7 @@ describe('ChatDetail', () => {
         setupStandardFetch(makeTask({ status, provider: 'codex' }), process);
         render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
 
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Copilot'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot'));
         expect(mockState.modelLookups.mock.calls.slice(-2)).toEqual([
             ['copilot', undefined],
             ['copilot', undefined],
@@ -3274,7 +3274,7 @@ describe('ChatDetail', () => {
             await waitFor(() => {
                 expect((globalThis as any).__useSendMessage_opts?.inputDisabled).toBe(true);
                 const stopBtn = screen.getByTestId('activity-chat-stop-btn');
-                expect(stopBtn.textContent).toBe('Stopping...');
+                expect(stopBtn.getAttribute('aria-label')).toBe('Stopping');
                 expect(stopBtn.hasAttribute('disabled')).toBe(true);
             });
         });
