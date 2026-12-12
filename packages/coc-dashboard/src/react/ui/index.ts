@@ -80,8 +80,7 @@ export type { PastePreviewProps } from './PastePreview';
 
 // ── Dropdowns ──────────────────────────────────────────────────────────
 export { CreatedFilesDropdown } from './CreatedFilesDropdown';
-export { ReferencesDropdown, ReferenceList, normalizeRefPath, deduplicateReferenceFiles } from './ReferencesDropdown';
-export type { ReferencesDropdownProps } from './ReferencesDropdown';
+export { ReferenceList, normalizeRefPath, deduplicateReferenceFiles } from './ReferenceList';
 
 // ── Dialogs ────────────────────────────────────────────────────────────
 export { RenameDialog } from './RenameDialog';

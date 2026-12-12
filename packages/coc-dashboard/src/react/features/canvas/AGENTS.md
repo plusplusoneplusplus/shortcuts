@@ -29,7 +29,7 @@ Hosted by `coc://canvas/<canvasId>` or, for artifact records, `coc://artifact/<c
 - Excalidraw and Kusto skip the Markdown pipeline. SVG classification uses the displayed body. `copilot-extension` never renders as Markdown or editable JSON. Desktop main gates guests on `canvasExtensions.enabled`, not `canvas.enabled`. Only `UnifiedCanvasTab` passes `allowDesktopGuest`. Remote owners never attach a guest.
 - Copilot guest recovery preserves saved owner identity and rejects guest-supplied replacement sources; see [canvas runtime](../../../../../../../../../.github/skills/coc-knowledge/references/spa/canvas.md).
 - HTML artifacts render only in a `sandbox="allow-scripts"` iframe (`HtmlArtifactView`, also used by `CanvasEmbed`) with `withArtifactCsp` blocking the network. Never add `allow-same-origin` or render artifact HTML through the Markdown pipeline. Its CSP mirrors the server's `ACTIVE_ARTIFACT_CSP` (`server/artifacts/artifact-raw.ts`).
-- Chat artifact cards and the header's "Artifacts (N)" menu come from the transcript (`scanTurnsForArtifacts`), not the API; see `shared/ArtifactCard.tsx`.
+- Chat artifact cards and the chat header's Artifacts menu (artifacts + references) come from the transcript (`scanTurnsForArtifacts`), not the API; see `shared/ArtifactCard.tsx`.
 - Image artifacts are base64 + `mimeType`, view-only (`ImageArtifactView`); `downloadBlobPartsFor` decodes them for Download file.
 - `SvgCanvasView` passes `selectableSelector: 'text, tspan, foreignObject'` and resolves hits with `composedPath()`.
 - "New Kusto query" needs `kustoEnabled && kind.isKusto`. The other create path is the right panel `+` menu.

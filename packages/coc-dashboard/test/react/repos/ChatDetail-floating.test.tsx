@@ -85,11 +85,8 @@ vi.mock('../../../src/react/ui', () => ({
     Button: ({ children, onClick }: any) => React.createElement('button', { onClick }, children),
     Spinner: ({ size }: any) => React.createElement('span', { 'data-testid': 'spinner', 'data-size': size }),
 }));
-vi.mock('../../../src/react/ui/ReferencesDropdown', () => ({
-    deduplicateReferenceFiles: (_planPath: any, files: any) => files ?? [],
-    normalizeRefPath: (p: string) => p,
-    ReferencesDropdown: () => null,
-    ReferenceList: () => null,
+vi.mock('../../../src/react/features/chat/ChatArtifactsMenu', () => ({
+    ChatArtifactsMenu: () => null,
 }));
 vi.mock('../../../src/react/ui/BottomSheet', () => ({
     BottomSheet: () => null,

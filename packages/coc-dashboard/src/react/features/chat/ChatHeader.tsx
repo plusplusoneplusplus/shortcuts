@@ -1,6 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ReferencesDropdown, ReferenceList, deduplicateReferenceFiles } from '../../ui/ReferencesDropdown';
-import { BottomSheet } from '../../ui/BottomSheet';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { type MetaRow } from './conversation/ConversationMetadataPopover';
 import { ChatMetadataButton, type ChatHeaderMetadata } from './conversation/ChatMetadataButton';
 import { copyToClipboard, copyHtmlToClipboard, formatConversationAsText, formatConversationAsHtml, formatDuration } from '../../utils/format';
@@ -20,7 +18,7 @@ import { BotManagementBadge } from './BotManagementBadge';
 import { ChatArtifactsMenu } from './ChatArtifactsMenu';
 import {
     CodeIcon, CopyIcon, ExportIcon, FloatIcon, ForkIcon, NewChatIcon, NoteIcon,
-    PinIcon, PopOutIcon, ReferencesIcon, SelectIcon, TerminalIcon, UnpinIcon,
+    PinIcon, PopOutIcon, SelectIcon, TerminalIcon, UnpinIcon,
 } from './icons/ChatMenuIcons';
 
 /**
@@ -41,14 +39,12 @@ const ICON_BTN_CLASS =
 /**
  * Chat-header-specific wide breakpoint (CSS px).
  *
- * The header's wide tier renders the inline References button plus the full
- * status pill on the left while the agent tree control, copy, and overflow
- * controls occupy the right. That action set needs more room
- * than the generic 700px `useContainerWidth` default before it stops competing
- * for the row, so a 700–900px pane (split view, source-canvas layout, browser
- * zoom) uses the medium layout — References folds into the overflow menu and
- * the status pill goes icon-only — instead of the References button painting
- * beneath the non-shrinking right action group.
+ * The header's wide tier renders the full status pill and the inline Resume
+ * In CLI controls while the agent tree control, copy, and overflow controls
+ * occupy the right. That needs more room than the generic 700px
+ * `useContainerWidth` default, so a 700–900px pane (split view, source-canvas
+ * layout, browser zoom) uses the medium layout: the status pill goes icon-only
+ * and the extra controls fold into the overflow menu.
  */
 const CHAT_HEADER_WIDE_THRESHOLD = 960;
 
@@ -137,9 +133,6 @@ export function buildOverflowItems(
         resumeSessionId: string | null | undefined;
         onLaunchInteractiveResume: () => void;
         onCopyResumeCommand?: () => void;
-        planPath: string;
-        createdFiles: { filePath: string }[];
-        wsId?: string;
         variant: 'inline' | 'floating';
         isPopOut: boolean;
         isMobile: boolean;
@@ -150,7 +143,6 @@ export function buildOverflowItems(
         onCopyHtml: () => void;
         copiedHtml: boolean;
         onExportPdf: () => void;
-        onOpenRefs?: () => void;
         onToggleSelecting?: () => void;
         isSelecting?: boolean;
         onFork?: () => void;
@@ -221,32 +213,8 @@ export function buildOverflowItems(
     // Metadata lives inline next to the title (see ChatHeader identity group), not in overflow.
 
     // At wide tier, only Pin and the simplified buttons (HTML / PDF / Select) live in overflow.
-    // All other items (references, resume CLI, etc.) remain inline at wide.
+    // All other items (resume CLI, etc.) remain inline at wide.
     if (tier !== 'wide') {
-        // References
-        const dedupedFiles = deduplicateReferenceFiles(props.planPath, props.createdFiles);
-        const refTotal = (props.planPath ? 1 : 0) + dedupedFiles.length;
-        if (refTotal > 0) {
-            if (props.isMobile && props.onOpenRefs) {
-                // On mobile, open a standalone BottomSheet outside the overflow menu
-                conversation.push({
-                    key: 'references',
-                    label: `References (${refTotal})`,
-                    icon: <ReferencesIcon />,
-                    onClick: props.onOpenRefs,
-                });
-            } else {
-                conversation.push({
-                    key: 'references',
-                    label: `References (${refTotal})`,
-                    onClick: () => { /* handled via render */ },
-                    render: () => (
-                        <ReferencesDropdown planPath={props.planPath} files={props.createdFiles} wsId={props.wsId} />
-                    ),
-                });
-            }
-        }
-
         if (props.onStartFreshSameContext) {
             conversation.push({
                 key: 'new-chat-same-context',
@@ -379,17 +347,8 @@ export function ChatHeader({
     const { isMobile } = useBreakpoint();
     const { isFloating } = useFloatingChats();
     const [copiedHtml, setCopiedHtml] = useState(false);
-    const [refsSheetOpen, setRefsSheetOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
     const { tier } = useContainerWidth(containerRef, { wideThreshold: CHAT_HEADER_WIDE_THRESHOLD });
-
-    // Close the standalone refs BottomSheet when a file link opens the markdown review dialog
-    useEffect(() => {
-        if (!refsSheetOpen) return;
-        const handler = () => setRefsSheetOpen(false);
-        window.addEventListener('coc-open-markdown-review', handler);
-        return () => window.removeEventListener('coc-open-markdown-review', handler);
-    }, [refsSheetOpen]);
 
     const handleCopyHtml = async () => {
         try {
@@ -440,9 +399,6 @@ export function ChatHeader({
         resumeSessionId,
         onLaunchInteractiveResume,
         onCopyResumeCommand,
-        planPath,
-        createdFiles,
-        wsId,
                                 variant,
         isPopOut,
         isMobile,
@@ -453,7 +409,6 @@ export function ChatHeader({
         onCopyHtml: () => void handleCopyHtml(),
         copiedHtml,
         onExportPdf: handleExportPdf,
-        onOpenRefs: () => setRefsSheetOpen(true),
         onToggleSelecting,
         isSelecting,
         onFork,
@@ -464,7 +419,7 @@ export function ChatHeader({
         pinPending,
         onTogglePin,
         onShowPad,
-    }), [isPinned, pinPending, onTogglePin, onShowPad, tier, task, loading, turns, isPending, resumeSessionId, planPath, createdFiles, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, onLaunchInteractiveResume, onCopyResumeCommand, isFloating, wsId, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
+    }), [isPinned, pinPending, onTogglePin, onShowPad, tier, task, loading, turns, isPending, resumeSessionId, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, onLaunchInteractiveResume, onCopyResumeCommand, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <div
@@ -545,11 +500,8 @@ export function ChatHeader({
                     <ProviderBadge provider={providerBadgeProvider} />
                 )}
                 <BotManagementBadge control={metadataProcess?.botControl} compact={!isWide} />
-                <ChatArtifactsMenu turns={turns} workspaceId={wsId} chatId={taskId} />
-                {/* References — only in wide tier (live ctx + duration moved into pill / composer) */}
-                {isWide && (
-                    <ReferencesDropdown planPath={planPath} files={createdFiles} wsId={wsId} />
-                )}
+                {/* Artifacts + references in one list, at every width. */}
+                <ChatArtifactsMenu turns={turns} workspaceId={wsId} chatId={taskId} planPath={planPath} files={createdFiles} />
             </div>
 
             {/* Right side — never shrinks. In the narrow tier it wraps onto a
@@ -660,18 +612,6 @@ export function ChatHeader({
                 </div>
             </div>
 
-            {/* Standalone References BottomSheet for mobile — rendered outside the overflow menu */}
-            {isMobile && (
-                <BottomSheet
-                    isOpen={refsSheetOpen}
-                    onClose={() => setRefsSheetOpen(false)}
-                    title={`References (${(planPath ? 1 : 0) + deduplicateReferenceFiles(planPath, createdFiles).length})`}
-                >
-                    <div className="flex flex-col gap-1 p-2" {...(wsId ? { 'data-ws-id': wsId } : {})}>
-                        <ReferenceList planPath={planPath} files={createdFiles} />
-                    </div>
-                </BottomSheet>
-            )}
         </div>
     );
 }

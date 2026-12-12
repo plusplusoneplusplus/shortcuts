@@ -29,8 +29,10 @@ as an artifact (`artifactId`, `write_artifact`) and a Kusto record as a canvas
 `ConversationTurnBubble` shows `TurnArtifactCards` (`shared/ArtifactCard.tsx`) under the
 assistant turn that wrote them, skipping ids the turn text already embeds as
 `artifact://<id>`; the chat header's `ChatArtifactsMenu` lists each artifact once. Both open
-the `coc://artifact/<id>` tab through `canvasEmbedTabInput` only when the panel shows this
-chat (`useUnifiedPanelHostForChat`); otherwise the cards are informational. No API call.
+the `coc://artifact/<id>` tab through `canvasEmbedTabInput` when the panel shows this chat
+(`useUnifiedPanelHostForChat`). Otherwise turn cards are informational, and the header menu
+opens the artifact in a `Dialog` with `CanvasPanel` (Projects view, pop-outs, side-panel
+chats). No API call.
 
 ## Kinds
 

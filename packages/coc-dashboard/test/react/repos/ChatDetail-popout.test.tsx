@@ -78,11 +78,8 @@ vi.mock('../../../src/react/ui', () => ({
     Badge: ({ children }: any) => React.createElement('span', null, children),
     Button: ({ children, onClick }: any) => React.createElement('button', { onClick }, children),
 }));
-vi.mock('../../../src/react/ui/ReferencesDropdown', () => ({
-    deduplicateReferenceFiles: (_planPath: any, files: any) => files ?? [],
-    normalizeRefPath: (p: string) => p,
-    ReferencesDropdown: () => null,
-    ReferenceList: () => null,
+vi.mock('../../../src/react/features/chat/ChatArtifactsMenu', () => ({
+    ChatArtifactsMenu: () => null,
 }));
 vi.mock('../../../src/react/ui/BottomSheet', () => ({
     BottomSheet: () => null,
