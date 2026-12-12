@@ -50,6 +50,40 @@ export interface RepoGroupFile {
     runOn?: RepoGroupRunOn;
     /** How each member's fresh sandbox is prepared, keyed by member workspace ID. */
     sandboxSetup?: Record<string, RepoGroupSandboxSetup>;
+    /** Dashboard icon key (e.g. `code`); absent = the default project icon. */
+    icon?: string;
+    /** Dashboard color key (e.g. `blue`); absent = neutral. */
+    color?: string;
+    /** When the project was archived (ISO time); absent = active. Archiving hides it, nothing is deleted. */
+    archivedAt?: string;
+}
+
+/** Icon and color keys are short lowercase slugs; the dashboard owns what they draw. */
+const APPEARANCE_KEY = /^[a-z][a-z0-9-]{0,31}$/;
+
+export function isProjectAppearanceKey(value: unknown): value is string {
+    return typeof value === 'string' && APPEARANCE_KEY.test(value);
+}
+
+function parseAppearanceKey(value: unknown): string | undefined {
+    return isProjectAppearanceKey(value) ? value : undefined;
+}
+
+/**
+ * The fields a project's icon, color and archive state add to API responses
+ * (repo-group detail and the workspace list). Named `project*` so they never
+ * clash with a workspace's own hex `color`.
+ */
+export function projectAppearance(file: Pick<RepoGroupFile, 'icon' | 'color' | 'archivedAt'>): { projectIcon?: string; projectColor?: string; archivedAt?: string } {
+    return {
+        ...(file.icon ? { projectIcon: file.icon } : {}),
+        ...(file.color ? { projectColor: file.color } : {}),
+        ...(file.archivedAt ? { archivedAt: file.archivedAt } : {}),
+    };
+}
+
+function parseArchivedAt(value: unknown): string | undefined {
+    return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined;
 }
 
 /** See `ProjectSandboxSetup` in coc-client. */
@@ -238,6 +272,9 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(readOnlyMembers.length > 0 ? { readOnlyMembers } : {}),
         ...(file.runOn ? { runOn: { serverId: file.runOn.serverId } } : {}),
         ...(sandboxSetup ? { sandboxSetup } : {}),
+        ...(file.icon ? { icon: file.icon } : {}),
+        ...(file.color ? { color: file.color } : {}),
+        ...(file.archivedAt ? { archivedAt: file.archivedAt } : {}),
     };
     fs.writeFileSync(groupFilePath(dataDir, groupId), JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
@@ -317,6 +354,9 @@ export function readRepoGroup(
         );
         const runOn = parseRunOn((parsed as { runOn?: unknown }).runOn);
         const sandboxSetup = parseSandboxSetup((parsed as { sandboxSetup?: unknown }).sandboxSetup, members);
+        const icon = parseAppearanceKey(parsed.icon);
+        const color = parseAppearanceKey(parsed.color);
+        const archivedAt = parseArchivedAt(parsed.archivedAt);
         return {
             name: parsed.name,
             members,
@@ -324,6 +364,9 @@ export function readRepoGroup(
             ...(readOnlyMembers ? { readOnlyMembers } : {}),
             ...(runOn ? { runOn } : {}),
             ...(sandboxSetup ? { sandboxSetup } : {}),
+            ...(icon ? { icon } : {}),
+            ...(color ? { color } : {}),
+            ...(archivedAt ? { archivedAt } : {}),
         };
     } catch {
         return undefined;
@@ -399,6 +442,13 @@ async function createRepoGroupUnlocked(
  * registered workspace name so the picker stays in sync.
  * Returns the updated file, or `undefined` when the group does not exist.
  */
+/** `null` clears icon or color; `archived` sets or clears `archivedAt`. */
+export interface RepoGroupAppearanceUpdate {
+    icon?: string | null;
+    color?: string | null;
+    archived?: boolean;
+}
+
 export async function updateRepoGroup(
     dataDir: string,
     store: ProcessStore,
@@ -412,7 +462,7 @@ export async function updateRepoGroup(
         runOn?: RepoGroupRunOn | null;
         /** Partial patch per member; `null` or an empty entry clears it. */
         sandboxSetup?: Record<string, RepoGroupSandboxSetup | null>;
-    },
+    } & RepoGroupAppearanceUpdate,
     options: { exclusiveWriter?: boolean } = {},
 ): Promise<RepoGroupFile | undefined> {
     return withRepoGroupMutation(dataDir, () => updateRepoGroupUnlocked(dataDir, store, groupId, updates, options));
@@ -422,7 +472,7 @@ async function updateRepoGroupUnlocked(
     dataDir: string,
     store: ProcessStore,
     groupId: string,
-    updates: { name?: string; members?: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: RepoGroupRunOn | null; sandboxSetup?: Record<string, RepoGroupSandboxSetup | null> },
+    updates: { name?: string; members?: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: RepoGroupRunOn | null; sandboxSetup?: Record<string, RepoGroupSandboxSetup | null> } & RepoGroupAppearanceUpdate,
     options: { exclusiveWriter?: boolean },
 ): Promise<RepoGroupFile | undefined> {
     const current = readRepoGroup(dataDir, groupId);
@@ -453,12 +503,21 @@ async function updateRepoGroupUnlocked(
         readOnlyMembers: readOnlyMembers.length > 0 ? readOnlyMembers : undefined,
         runOn: updates.runOn === null ? undefined : updates.runOn !== undefined ? parseRunOn(updates.runOn) : current.runOn,
         sandboxSetup: patchSandboxSetup(current.sandboxSetup, updates.sandboxSetup),
+        icon: updates.icon === null ? undefined : updates.icon !== undefined ? checkAppearanceKey('icon', updates.icon) : current.icon,
+        color: updates.color === null ? undefined : updates.color !== undefined ? checkAppearanceKey('color', updates.color) : current.color,
+        archivedAt: updates.archived === undefined ? current.archivedAt
+            : updates.archived ? (current.archivedAt ?? new Date().toISOString()) : undefined,
     };
     writeGroupFile(dataDir, groupId, next);
     if (next.name !== current.name) {
         await store.updateWorkspace(groupId, { name: next.name });
     }
     return next;
+}
+
+function checkAppearanceKey(field: 'icon' | 'color', value: string): string {
+    if (!isProjectAppearanceKey(value)) throw new RepoGroupValidationError(`${field} must be a short lowercase key`);
+    return value;
 }
 
 function patchSandboxSetup(

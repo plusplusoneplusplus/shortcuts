@@ -29,6 +29,11 @@ export interface ShellProject {
     /** Owning server's display label; absent for local projects. */
     serverLabel?: string;
     offline?: boolean;
+    /** Picked icon and color keys (see projectAppearance); projects only. */
+    icon?: string;
+    color?: string;
+    /** Archived projects are listed apart, under a collapsed Archived section. */
+    archived?: boolean;
 }
 
 export interface ProjectSection {
@@ -55,6 +60,9 @@ function toProject(ws: any): ShellProject | null {
         name: String(ws.name || ws.id),
         kind: group ? 'group' : 'repo',
         ...(typeof ws.rootPath === 'string' && !group ? { rootPath: ws.rootPath } : {}),
+        ...(group && typeof ws.projectIcon === 'string' ? { icon: ws.projectIcon } : {}),
+        ...(group && typeof ws.projectColor === 'string' ? { color: ws.projectColor } : {}),
+        ...(group && typeof ws.archivedAt === 'string' ? { archived: true } : {}),
         ...(remote ? {
             baseUrl: typeof ws.baseUrl === 'string' ? ws.baseUrl : undefined,
             serverLabel: String(remoteInfo?.serverLabel ?? remoteInfo?.serverId ?? 'Remote'),
@@ -103,16 +111,18 @@ export function isGlobalSelection(selectionId: string | null | undefined): boole
 
 /**
  * Split sections into what the sidebar shows: projects (repo groups, which may
- * be empty) per server, and every single repo in one flat list for the
- * collapsed Repos section.
+ * be empty) per server, every single repo in one flat list for the
+ * collapsed Repos section, and archived projects for the Archived section.
  */
-export function splitProjects(sections: readonly ProjectSection[]): { projectSections: ProjectSection[]; repos: ShellProject[] } {
+export function splitProjects(sections: readonly ProjectSection[]): { projectSections: ProjectSection[]; repos: ShellProject[]; archived: ShellProject[] } {
     const repos: ShellProject[] = [];
+    const archived: ShellProject[] = [];
     const projectSections = sections.map(section => {
         repos.push(...section.projects.filter(p => p.kind === 'repo'));
-        return { ...section, projects: section.projects.filter(p => p.kind === 'group') };
+        archived.push(...section.projects.filter(p => p.kind === 'group' && p.archived));
+        return { ...section, projects: section.projects.filter(p => p.kind === 'group' && !p.archived) };
     });
-    return { projectSections, repos };
+    return { projectSections, repos, archived };
 }
 
 export function findProject(sections: readonly ProjectSection[], selectionId: string | null | undefined): ShellProject | null {

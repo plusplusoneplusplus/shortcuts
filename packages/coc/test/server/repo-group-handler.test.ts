@@ -587,6 +587,44 @@ describe('Project Handler', () => {
         it('returns 404 for an unknown group', async () => {
             expect((await patchJSON(`${baseUrl}/api/repo-groups/group-nope`, { name: 'X' })).status).toBe(404);
         });
+
+        it('sets, returns and clears the icon, color and archive state', async () => {
+            const { workspace } = await createGroup();
+            const url = `${baseUrl}/api/repo-groups/${workspace.id}`;
+            const filePath = path.join(dataDir, 'repos', workspace.id, 'group.json');
+
+            const set = await patchJSON(url, { icon: 'rocket', color: 'blue', archived: true });
+            expect(set.status).toBe(200);
+            const body = JSON.parse(set.body);
+            expect(body).toMatchObject({ projectIcon: 'rocket', projectColor: 'blue' });
+            expect(Number.isFinite(Date.parse(body.archivedAt))).toBe(true);
+            const file = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+            expect(file).toMatchObject({ icon: 'rocket', color: 'blue', members: [repoA.id, repoB.id] });
+
+            // Archiving again keeps the first time; unrelated patches keep the appearance.
+            await patchJSON(url, { archived: true, name: 'Renamed' });
+            const again = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+            expect(again.archivedAt).toBe(file.archivedAt);
+            expect(again.icon).toBe('rocket');
+
+            const get = JSON.parse((await request(url)).body);
+            expect(get).toMatchObject({ projectIcon: 'rocket', projectColor: 'blue', archivedAt: file.archivedAt });
+
+            const cleared = await patchJSON(url, { icon: null, color: null, archived: false });
+            expect(cleared.status).toBe(200);
+            const after = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+            expect(after.icon).toBeUndefined();
+            expect(after.color).toBeUndefined();
+            expect(after.archivedAt).toBeUndefined();
+        });
+
+        it('rejects a malformed icon, color or archived value with 400', async () => {
+            const { workspace } = await createGroup();
+            const url = `${baseUrl}/api/repo-groups/${workspace.id}`;
+            expect((await patchJSON(url, { icon: 'Not A Key!' })).status).toBe(400);
+            expect((await patchJSON(url, { color: 7 })).status).toBe(400);
+            expect((await patchJSON(url, { archived: 'yes' })).status).toBe(400);
+        });
     });
 
     // ------------------------------------------------------------------

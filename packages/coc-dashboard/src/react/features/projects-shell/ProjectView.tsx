@@ -31,6 +31,7 @@ import { repoGroupDockTargets } from '../../repos/repoGroupDockTargets';
 import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
 import { AttachDialog } from './ProjectDialogs';
 import { ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
+import { ProjectIcon } from './projectAppearance';
 import { detachFromProject } from './projectActions';
 import {
     GLOBAL_WORKSPACE_ID,
@@ -466,9 +467,11 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     return (
         <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
             <div className="flex flex-none flex-col items-center gap-2 px-5 pb-3 pt-8 text-center">
+                {project?.kind === 'group' && <ProjectIcon icon={project.icon} color={project.color} size="lg" />}
                 <h1 className="m-0 text-[24px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">
                     {project ? project.name : 'What should we work on?'}
                 </h1>
+                {project?.archived && <div className="text-[12px] text-[#8a8a8a]" data-testid="projects-archived-note">Archived. Unarchive it from its ⋯ menu in the sidebar.</div>}
                 {project && (project.kind === 'repo' || project.serverLabel) && (
                     <div className="text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{project.kind === 'repo' ? 'Repo' : 'Project'}{project.serverLabel ? ` on ${project.serverLabel}` : ''}</div>
                 )}

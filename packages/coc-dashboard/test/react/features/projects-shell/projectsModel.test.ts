@@ -75,6 +75,17 @@ describe('splitProjects', () => {
         expect(projectSections.map(s => [s.label, s.projects.map(p => p.name)])).toEqual([['Local', ['P']], ['devbox', []]]);
         expect(repos.map(r => r.name)).toEqual(['alpha', 'infra']);
     });
+
+    it('reads icon and color for projects and moves archived ones out of the list', () => {
+        const { projectSections, archived } = splitProjects(buildProjectSections([
+            { id: 'group-a', name: 'Active', virtual: true, projectIcon: 'rocket', projectColor: 'blue' },
+            { id: 'group-z', name: 'Old', virtual: true, archivedAt: '2026-12-12T05:00:00Z' },
+            { id: 'ws-r', name: 'repo', projectIcon: 'rocket' },
+        ]));
+        expect(projectSections[0].projects).toEqual([expect.objectContaining({ name: 'Active', icon: 'rocket', color: 'blue' })]);
+        expect(projectSections[0].projects[0].archived).toBeUndefined();
+        expect(archived.map(p => [p.name, p.archived])).toEqual([['Old', true]]);
+    });
 });
 
 describe('threadState', () => {
