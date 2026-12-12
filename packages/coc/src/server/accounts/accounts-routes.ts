@@ -20,6 +20,7 @@ import type { Route } from '../types';
 import { readJsonBody, send400, send404, send500, sendJson } from '../router';
 import { GitHubAuthError } from '@plusplusoneplusplus/coc-git-providers';
 import { getAccountsService, type AccountsService } from './accounts-service';
+import { readProvidersConfig } from '../providers/providers-config';
 
 function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
@@ -43,7 +44,10 @@ export function registerAccountsRoutes(routes: Route[], dataDir: string, account
 
     routes.push({
         method: 'GET', pattern: '/api/accounts',
-        handler: guard(async (_req, res) => sendJson(res, await service().list())),
+        handler: guard(async (_req, res) => {
+            await service().importLegacyGitHubToken(async () => (await readProvidersConfig(dataDir)).providers.github?.token);
+            sendJson(res, await service().list());
+        }),
     });
 
     routes.push({

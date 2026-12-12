@@ -172,4 +172,17 @@ describe('AccountsService', () => {
         await svc.verifyGitHubAccounts();
         expect((await svc.list()).accounts[0].needsSignIn).toBe(true);
     });
+
+    it('imports the old providers.json GitHub token once, only when no GitHub account exists', async () => {
+        const svc = service();
+        const read = vi.fn(async () => 'ghp_pat');
+        await svc.importLegacyGitHubToken(read);
+        await svc.importLegacyGitHubToken(read);
+        expect(read).toHaveBeenCalledTimes(1);
+        expect((await svc.list()).accounts).toEqual([expect.objectContaining({ login: 'me', source: 'pat', isDefault: true })]);
+
+        const other = service();
+        await other.importLegacyGitHubToken(async () => 'nope');
+        expect((await other.list()).accounts).toHaveLength(1);
+    });
 });
