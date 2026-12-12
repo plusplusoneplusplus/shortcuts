@@ -72,6 +72,20 @@ export class CanvasMutationService {
         return canvas;
     }
 
+    /** An empty Markdown artifact the user started from the right panel's "+" menu. */
+    createMarkdownArtifact(workspaceId: string, input: { title: string; content: string; processId?: string }): CanvasRecord {
+        const canvas = this.store.createCanvas({
+            workspaceId,
+            type: 'markdown',
+            title: input.title,
+            content: input.content,
+            ...(input.processId ? { processId: input.processId } : {}),
+            editor: 'user',
+        });
+        this.notifier.canvasUpdated(workspaceId, canvas, 'user');
+        return canvas;
+    }
+
     /** A revision-checked user save from the canvas panel. */
     saveCanvas(workspaceId: string, canvasId: string, input: CanvasSaveInput): CanvasSaveOutcome {
         const currentType = this.store.getCanvas(workspaceId, canvasId)?.type;

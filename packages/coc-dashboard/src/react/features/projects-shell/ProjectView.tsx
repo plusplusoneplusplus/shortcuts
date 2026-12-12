@@ -30,8 +30,13 @@ import { UnifiedPanelHostProvider } from '../repo-detail/unified-right-panel/uni
 import { useWorkspaceDock } from '../repo-detail/useWorkspaceDock';
 import { subscribeWorkspaceDockReveal } from '../repo-detail/WorkspaceDockToggle';
 import { repoGroupDockTargets } from '../../repos/repoGroupDockTargets';
+import { useApp } from '../../contexts/AppContext';
+import { ContentSearchOverlayHost } from '../repo-detail/content-search/ContentSearchOverlayHost';
+import type { ContentSearchOverlayMatch } from '../repo-detail/content-search/ContentSearchOverlay';
+import { openContentSearchMatch } from '../repo-detail/content-search/contentSearchOpen';
 import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
 import { AttachDialog } from './ProjectDialogs';
+import { ProjectGitNavigator } from './ProjectGitNavigator';
 import { ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
 import { detachFromProject } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
@@ -48,6 +53,8 @@ import {
 } from './projectsModel';
 
 export const SIDE_PANEL_OPEN_KEY = 'coc-projects-shell-panel-open';
+/** The panel's first-use width in the Projects look; a dragged width is remembered per scope. */
+export const PROJECT_PANEL_INITIAL_WIDTH = 540;
 
 /** Where a view's chats live: a project or repo, or no project (the Global workspace). */
 export type ChatScope = { kind: 'project'; project: ShellProject } | { kind: 'global' };
@@ -462,24 +469,42 @@ export function scopeHasThreads(scope: ChatScope): boolean {
  * (local and remote projects alike: a remote one routes through its server). Its file, tool and web tabs follow the open
  * chat, "+" is the classic resource menu, and the left edge is its resize handle.
  */
-function ResourcePanel({ scope, chats, taskId, choices, onClose, open }: PanelProps & { open: boolean }) {
+function ResourcePanel({ scope, chats, taskId, choices, onClose, open, panelChatId = taskId }: PanelProps & { open: boolean; panelChatId?: string | null }) {
     const workspaceId = scopeWorkspace(scope);
     const project = scope.kind === 'project' ? scope.project : null;
     const { members } = useGroupMembers(project);
     const targets = useMemo(() => (project?.kind === 'group' && members ? repoGroupDockTargets(workspaceId, members) : undefined), [project?.kind, members, workspaceId]);
-    const dock = useWorkspaceDock(workspaceId, targets);
+    // Wide enough for Threads, Context and a few resource tabs side by side.
+    const dock = useWorkspaceDock(workspaceId, targets, PROJECT_PANEL_INITIAL_WIDTH);
     const withThreads = scopeHasThreads(scope);
+    // The app dispatcher turns on Git in "+", a Git tab's Open/Switch menus,
+    // and the project's remembered Git repo, as in the classic project view.
+    const { state, dispatch: appDispatch } = useApp();
+    const selectionId = scopeSelection(scope);
+    const preferGitMember = useCallback((memberId: string) => {
+        appDispatch({ type: 'SET_REPO_GROUP_GIT_MEMBER', groupId: selectionId, memberId });
+    }, [appDispatch, selectionId]);
+    const routingRef = scopeRoutingRef(scope);
+    const openSearchMatch = useCallback((match: ContentSearchOverlayMatch, signal: AbortSignal) => openContentSearchMatch({
+        panelWorkspaceId: workspaceId,
+        scope: project?.kind === 'group' ? 'group' : 'repo',
+        chatId: panelChatId,
+        ...(project?.kind === 'group' && project.baseUrl ? { groupBaseUrl: project.baseUrl } : {}),
+        signal,
+        match,
+    }), [workspaceId, project?.kind, project?.baseUrl, panelChatId]);
     const hostTabs = useMemo<UnifiedPanelHostTab[] | undefined>(() => !withThreads ? undefined : [
         { id: 'threads', label: 'Threads', icon: THREADS_ICON, content: <ThreadsPane scope={scope} chats={chats} taskId={taskId} /> },
         { id: 'context', label: 'Context', icon: CONTEXT_ICON, content: <div className="min-h-0 flex-1 overflow-y-auto bg-[#fafafa] dark:bg-[#1b1b1b]"><ContextTab scope={scope} taskId={taskId} choices={choices} /></div> },
     ], [withThreads, scope, chats, taskId, choices]);
     // Without host tabs the panel shows and hides itself, as in the classic look.
     return (
+        <>
         <div className="hidden h-full flex-none lg:flex" data-testid="projects-side-panel" style={!withThreads || open ? undefined : { display: 'none' }}>
             <UnifiedRightPanel
                 workspaceId={workspaceId}
                 routingRef={scopeRoutingRef(scope)}
-                chatId={taskId}
+                chatId={panelChatId}
                 dock={withThreads ? { ...dock, isOpen: open } : dock}
                 workspaceRootPath={project?.kind === 'repo' ? project.rootPath : undefined}
                 targets={targets}
@@ -489,11 +514,22 @@ function ResourcePanel({ scope, chats, taskId, choices, onClose, open }: PanelPr
                     liveRepoCount: members?.filter(member => !member.stale).length ?? 0,
                     members: members ?? undefined,
                     ...(project.baseUrl ? { baseUrl: project.baseUrl } : {}),
+                    preferredGitMemberId: state.repoGroupGitMemberState?.[selectionId] ?? null,
+                    onPreferGitMember: preferGitMember,
                 } : undefined}
                 hostTabs={hostTabs}
                 onHide={withThreads ? onClose : undefined}
+                appDispatch={appDispatch}
+                gitNavigator={project ? <ProjectGitNavigator project={project} members={members} chatId={panelChatId} routingRef={routingRef} /> : undefined}
             />
         </div>
+        {/* Ctrl/Cmd+Shift+F: one query across the project's repos (or the repo).
+            Outside the panel, so it works while the panel is hidden. */}
+        {project && (
+            <ContentSearchOverlayHost workspaceId={workspaceId} routingRef={routingRef ?? undefined}
+                baseUrl={project.baseUrl} onOpenMatch={openSearchMatch} />
+        )}
+        </>
     );
 }
 
@@ -638,13 +674,17 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
     // its own resource tabs, so a new chat there has no panel.
     const hasThreads = scopeHasThreads(scope);
     const showPanel = hasThreads || taskId !== null;
+    // On a project's landing page the orchestrator is the open chat, so its
+    // Automation tab, artifacts and chat-scoped tabs show in the panel.
+    const { orchestratorId } = useGroupMembers(scope.kind === 'project' && scope.project.kind === 'group' && !remoteChatId ? scope.project : null, chats.length);
+    const panelChatId = taskId ?? (remoteChatId ? null : orchestratorId);
     // Member repos' chats open against their own workspace.
     const chatWorkspace = taskWorkspaceId(chats, taskId, workspaceId);
     // The classic right panel hosts this chat: file links, diffs and canvases
     // open as its tabs instead of squeezing the chat.
     const routingRef = scopeRoutingRef(scope);
-    const unifiedHost = useMemo(() => (showPanel ? { workspaceId, chatId: taskId, routingRef } : null),
-        [showPanel, workspaceId, taskId, routingRef]);
+    const unifiedHost = useMemo(() => (showPanel ? { workspaceId, chatId: panelChatId, routingRef } : null),
+        [showPanel, workspaceId, panelChatId, routingRef]);
     // Anything revealing the panel (a file link, a canvas) shows it again.
     useEffect(() => hasThreads ? subscribeWorkspaceDockReveal(workspaceId, () => setPanelOpen(true)) : undefined,
         [hasThreads, workspaceId, setPanelOpen]);
@@ -669,7 +709,7 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
                         ? <OrchestratorPane project={scope.project} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
-                {showPanel && <ResourcePanel scope={scope} chats={chats} taskId={taskId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} />}
+                {showPanel && <ResourcePanel scope={scope} chats={chats} taskId={taskId} panelChatId={panelChatId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} />}
                 {hasThreads && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
                         className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">

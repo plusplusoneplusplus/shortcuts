@@ -85,16 +85,13 @@ export function registerCanvasRoutes(
         },
     });
 
-    // AC-07 — manual Kusto create. Gated on the Kusto feature flag so the route
-    // is unreachable when disabled (AC-08); only `kusto` canvases may be created
-    // here (the AI creates other types via its tools).
+    // Manual creates from the panel: an empty Markdown artifact ("+" > New
+    // Artifact) and, behind the Kusto feature flag (AC-07/AC-08), a Kusto
+    // canvas. The AI creates every other type via its tools.
     routes.push({
         method: 'POST',
         pattern: listPattern,
         handler: async (req, res, match) => {
-            if (!getKustoEnabled?.()) {
-                return sendError(res, 404, 'Not found');
-            }
             const wsId = decodeURIComponent(match![1]);
             let body: { type?: string; title?: string; content?: string; processId?: string };
             try {
@@ -102,8 +99,19 @@ export function registerCanvasRoutes(
             } catch {
                 return sendError(res, 400, 'Invalid JSON body');
             }
+            if (body.type === 'markdown') {
+                const canvas = mutations.createMarkdownArtifact(wsId, {
+                    title: typeof body.title === 'string' && body.title.trim() ? body.title : 'Untitled artifact',
+                    content: typeof body.content === 'string' ? body.content : '',
+                    ...(typeof body.processId === 'string' ? { processId: body.processId } : {}),
+                });
+                return sendJSON(res, 201, { canvas });
+            }
+            if (!getKustoEnabled?.()) {
+                return sendError(res, 404, 'Not found');
+            }
             if (body.type !== 'kusto') {
-                return sendError(res, 400, 'Only Kusto canvases can be created here');
+                return sendError(res, 400, 'Only Markdown artifacts and Kusto canvases can be created here');
             }
             if (typeof body.content !== 'string') {
                 return sendError(res, 400, 'content is required');

@@ -101,6 +101,119 @@
     min-height: 41px;
 }
 
+/* ── Pills: the Projects view, where resource tabs sit beside Threads and
+   Context and must look like them. Flat rounded chips on the panel's own
+   surface instead of Chrome tabs on a grey strip. ───────────────────────── */
+.unified-panel-tab-strip[data-variant='pills'] {
+    --panel-tab-surface: #e4e4e4;
+    --panel-tab-strip: #fafafa;
+    --panel-tab-hover: #ececec;
+    --panel-tab-divider: #d0d0d0;
+    --panel-section-divider: #d0d0d0;
+    min-height: 38px;
+    border-bottom: 1px solid #e5e5e5;
+}
+
+.dark .unified-panel-tab-strip[data-variant='pills'] {
+    --panel-tab-surface: #37373d;
+    --panel-tab-strip: #1b1b1b;
+    --panel-tab-hover: #2a2d2e;
+    --panel-tab-divider: #454545;
+    --panel-section-divider: #454545;
+    border-bottom-color: #2b2b2b;
+}
+
+.unified-panel-pill,
+.unified-panel-tab-strip[data-variant='pills'] .unified-panel-tab {
+    align-self: center;
+    height: 26px;
+    border-radius: 6px;
+    padding: 0 8px;
+    background: transparent;
+    color: var(--panel-tab-text);
+}
+
+.unified-panel-pill:hover,
+.unified-panel-tab-strip[data-variant='pills'] .unified-panel-tab:hover {
+    background: var(--panel-tab-hover);
+    color: var(--panel-tab-active-text);
+}
+
+.unified-panel-pill[data-active],
+.unified-panel-tab-strip[data-variant='pills'] .unified-panel-tab[data-active] {
+    background: var(--panel-tab-surface);
+    color: var(--panel-tab-active-text);
+    font-weight: 600;
+}
+
+.unified-panel-tab-strip[data-variant='pills'] .unified-panel-tab-list {
+    padding: 0 4px;
+    gap: 2px;
+}
+
+.unified-panel-tab-strip[data-variant='pills'] .unified-panel-tab-section {
+    gap: 2px;
+}
+
+.unified-panel-tab-strip[data-variant='pills'] .unified-panel-tab[data-active]::before,
+.unified-panel-tab-strip[data-variant='pills'] .unified-panel-tab[data-active]::after,
+.unified-panel-tab-strip[data-variant='pills'] .unified-panel-tab-separator {
+    display: none;
+}
+
+.unified-panel-tab-strip[data-variant='pills'] .unified-panel-section-divider {
+    height: 16px;
+    margin: 0 4px;
+}
+
+/* The close button keeps its slot (no width jump) but shows only where it is
+   useful: the selected tab, and the one under the pointer or focus. */
+.unified-panel-tab-strip[data-variant='pills'] .unified-panel-tab:not([data-active]):not(:hover):not(:focus-within) > .unified-panel-tab-close {
+    visibility: hidden;
+}
+
+.unified-panel-tab-strip[data-variant='pills'] .unified-panel-open-menu {
+    min-height: 0;
+    align-self: center;
+    height: 26px;
+    border-radius: 6px;
+}
+
+.unified-panel-tab-strip[data-variant='pills'] .unified-panel-open-menu:hover {
+    background: var(--panel-tab-hover);
+}
+
+/* The strip's icon buttons (Search, Explorer) become pills too. */
+.unified-panel-tab-strip[data-variant='pills'] [data-placement='strip'] {
+    align-self: center;
+    height: 26px;
+    border-left: 0;
+    border-radius: 6px;
+}
+
+.unified-panel-tab-strip[data-variant='pills'] [data-placement='strip']:hover {
+    background: var(--panel-tab-hover);
+}
+
+.unified-panel-tab-strip[data-variant='pills'] [data-testid='unified-panel-repo-picker'] {
+    align-self: center;
+    height: 26px;
+    border-left: 0;
+    border-radius: 6px;
+}
+
+.unified-panel-tab-strip[data-variant='pills'] [data-testid='unified-panel-repo-picker']:hover {
+    background: var(--panel-tab-hover);
+}
+
+/* Narrow panel with resource tabs open: Threads and Context drop to icons
+   (their names stay in the tooltip and accessible name). */
+@container unified-panel-strip (max-width: 640px) {
+    .unified-panel-tab-strip[data-has-resources] .unified-panel-host-tab-label {
+        display: none;
+    }
+}
+
 @media (forced-colors: active) {
     .unified-panel-tab[aria-selected='true'] {
         outline: 2px solid Highlight;

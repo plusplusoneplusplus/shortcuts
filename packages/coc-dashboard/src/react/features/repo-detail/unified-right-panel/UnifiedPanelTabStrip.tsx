@@ -528,23 +528,25 @@ export function UnifiedPanelTabStrip({
                 className,
             )}
             data-testid="unified-panel-tab-strip"
+            // Beside host tabs (the Projects view), every tab is a pill like
+            // Threads and Context; `data-has-resources` lets a narrow strip drop
+            // the host tabs to icons so resource tabs keep readable labels.
+            data-variant={hostTabs && hostTabs.length > 0 ? 'pills' : undefined}
+            data-has-resources={hostTabs && hostTabs.length > 0 && tabs.some(tab => tab.id !== fixedId) ? 'true' : undefined}
         >
             {hostTabs && hostTabs.length > 0 && (
                 <div role="tablist" aria-label="Panel views" className="flex flex-shrink-0 items-center gap-0.5 px-1.5" data-testid="unified-panel-host-tabs">
                     {hostTabs.map(tab => (
                         <button key={tab.id} type="button" role="tab" aria-selected={tab.id === activeHostId}
+                            aria-label={tab.label} title={tab.label}
                             onClick={() => onActivateHost?.(tab.id)} data-testid={`unified-panel-host-tab-${tab.id}`}
-                            className={cn(
-                                'flex h-[26px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border-none px-2.5 text-xs',
-                                tab.id === activeHostId
-                                    ? 'bg-[#e4e4e4] font-semibold text-[#1f1f1f] dark:bg-[#37373d] dark:text-white'
-                                    : 'bg-transparent text-[#616161] hover:bg-[#ececec] dark:text-[#9d9d9d] dark:hover:bg-[#2a2d2e]',
-                            )}>
+                            data-active={tab.id === activeHostId ? '' : undefined}
+                            className="unified-panel-pill unified-panel-host-tab flex cursor-pointer items-center gap-1.5 whitespace-nowrap border-none text-xs">
                             {tab.icon && <span aria-hidden="true" className="flex-shrink-0">{tab.icon}</span>}
-                            {tab.label}
+                            <span className="unified-panel-host-tab-label">{tab.label}</span>
                         </button>
                     ))}
-                    {tabs.length > 0 && <span aria-hidden="true" className="ml-1 h-4 w-px bg-[#d0d0d0] dark:bg-[#454545]" />}
+                    {tabs.length > 0 && <span aria-hidden="true" className="unified-panel-host-divider ml-1 h-4 w-px bg-[#d0d0d0] dark:bg-[#454545]" />}
                 </div>
             )}
             <div className="group/strip relative flex min-w-0 flex-1">

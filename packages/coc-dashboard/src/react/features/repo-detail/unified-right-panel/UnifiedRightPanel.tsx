@@ -256,6 +256,12 @@ export interface UnifiedRightPanelProps {
     hostTabs?: readonly UnifiedPanelHostTab[];
     /** Renders a hide (×) button at the end of the strip. */
     onHide?: () => void;
+    /**
+     * The Git list (commits, branch changes) for a host with no left rail of
+     * its own (the Projects view). Shown as a column beside the Git tab while
+     * it is active; it portals its detail into that tab as the rail's does.
+     */
+    gitNavigator?: ReactNode;
 }
 
 export interface UnifiedPanelHostTab {
@@ -282,6 +288,7 @@ export function UnifiedRightPanel({
     appDispatch,
     hostTabs,
     onHide,
+    gitNavigator,
 }: UnifiedRightPanelProps) {
     const { isOpen, mode, target, width, maxWidth, isDragging, handleMouseDown, handleTouchStart } = dock;
     const { toasts, addToast, removeToast } = useToast();
@@ -326,6 +333,10 @@ export function UnifiedRightPanel({
     // Which host tab is selected, or null for the resource tab `activeId`.
     const [hostActiveId, setHostActiveId] = useState<string | null>(() => hostTabs?.[0]?.id ?? null);
     const hostActive = hostActiveId !== null && (hostTabs ?? []).some(tab => tab.id === hostActiveId) ? hostActiveId : null;
+    const [visitedHostTabs, setVisitedHostTabs] = useState<ReadonlySet<string>>(() => new Set());
+    useEffect(() => {
+        if (hostActive !== null && !visitedHostTabs.has(hostActive)) setVisitedHostTabs(prev => new Set(prev).add(hostActive));
+    }, [hostActive, visitedHostTabs]);
     // A resource shown from elsewhere (a chat link, the "+" menu, a reveal)
     // takes over from the host tab — but a chat switch alone does not.
     const hostSeen = useRef({ chatId, activeId, ids: new Set(tabs.map(tab => tab.id)) });
@@ -341,10 +352,6 @@ export function UnifiedRightPanel({
         if (!hostOwnsVisibility) return;
         return subscribeWorkspaceDockReveal(workspaceId, () => setHostActiveId(null));
     }, [hostOwnsVisibility, workspaceId]);
-    // Nothing left to show: fall back to the first host tab.
-    useEffect(() => {
-        if (hostOwnsVisibility && hostActive === null && activeId === null) setHostActiveId(hostTabs?.[0]?.id ?? null);
-    }, [hostOwnsVisibility, hostActive, activeId, hostTabs]);
     useEffect(() => {
         if (pinnedId !== null) activate(pinnedId);
     }, [pinnedId, activate]);
@@ -560,12 +567,27 @@ export function UnifiedRightPanel({
         migrateUnifiedPanelState(workspaceId);
     }, [workspaceId]);
     const modeColumnVisible = isUnifiedTreeVisible(tree.state, width);
+    // Nothing left to show (no resource tab, no Explorer/Search column): fall
+    // back to the first host tab.
+    useEffect(() => {
+        if (hostOwnsVisibility && hostActive === null && activeId === null && !modeColumnVisible) setHostActiveId(hostTabs?.[0]?.id ?? null);
+    }, [hostOwnsVisibility, hostActive, activeId, modeColumnVisible, hostTabs]);
+    // The Explorer/Search column lives behind the host tabs, so showing it, from
+    // here or from outside (a chat's folder button), leaves the host tab.
+    const navigatorKey = tree.state.open ? mode : null;
+    const previousNavigatorKey = useRef(navigatorKey);
+    useEffect(() => {
+        const previous = previousNavigatorKey.current;
+        previousNavigatorKey.current = navigatorKey;
+        if (hostOwnsVisibility && navigatorKey !== null && navigatorKey !== previous) setHostActiveId(null);
+    }, [hostOwnsVisibility, navigatorKey]);
     // Opens (never toggles) the Explorer navigator. `selectMode` closes the
     // whole panel when its mode is already selected, which is what the To-do
     // tab leaves behind after hiding the tree.
     const showExplorer = useCallback(() => {
         if (!isOpen || mode !== 'explorer') dock.selectMode('explorer');
         tree.setOpen(true);
+        setHostActiveId(null);
     }, [dock, isOpen, mode, tree]);
 
     // The column's drag. It is deliberately given no `storageKey`: the width
@@ -2153,14 +2175,28 @@ export function UnifiedRightPanel({
 
                 {/* Resource views on the left, the selected navigator mode on
                     the right — one row spanning everything below the strip. */}
-                {hostTabs?.map(tab => tab.id === hostActive && (
-                    <div key={tab.id} className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid={`unified-panel-host-content-${tab.id}`}>
+                {/* Mounted on first visit, then hidden rather than unmounted, so an
+                    open thread, its scroll and its draft survive a tab switch. */}
+                {hostTabs?.map(tab => (tab.id === hostActive || visitedHostTabs.has(tab.id)) && (
+                    <div key={tab.id} className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid={`unified-panel-host-content-${tab.id}`}
+                        style={tab.id === hostActive ? undefined : { display: 'none' }}>
                         {tab.content}
                     </div>
                 ))}
                 {/* Hidden, not unmounted, behind a host tab: terminals and drafts survive. */}
                 <div className="flex min-h-0 min-w-0 flex-1" data-testid="unified-panel-content"
                     style={hostActive === null ? undefined : { display: 'none' }}>
+                    {gitNavigator && (
+                        // Mounted once a Git tab exists (so its detail keeps portaling),
+                        // shown only while that tab is selected.
+                        tabs.some(tab => cocPageKindOf(tab.browserUrl) === 'git') && (
+                            <div className="flex w-[240px] min-w-[200px] flex-shrink-0 flex-col overflow-hidden border-r border-[#e5e5e5] dark:border-[#333]"
+                                data-testid="unified-panel-git-navigator"
+                                style={cocPageKindOf(active?.browserUrl) === 'git' ? undefined : { display: 'none' }}>
+                                {gitNavigator}
+                            </div>
+                        )
+                    )}
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                     {toolbar !== null && (
                         <UnifiedPanelToolbar
