@@ -164,19 +164,6 @@ describe('auto-compact settings routes', () => {
         expect(mockCompactSession).not.toHaveBeenCalled();
     });
 
-    it('rejects edits on Refrain job chats but lets them resume a pause', async () => {
-        const res = await put('job', { enabled: false, thresholdTokens: 5 });
-        expect(res.status).toBe(422);
-        expect(res.json()).toMatchObject({ code: 'AUTO_COMPACT_JOB_MANAGED', error: expect.stringContaining('Edit the job') });
-        expect((await store.getProcess('job'))!.metadata!.autoCompact).toEqual({ enabled: true, thresholdTokens: 100000 });
-        const meta = (await store.getProcess('job'))!.metadata!;
-        await store.updateProcess('job', { metadata: { ...meta, autoCompact: { enabled: true, thresholdTokens: 100000,
-            consecutiveFailures: 2, paused: { reason: 'failures', at: '2026-10-01T00:00:00Z' } } } });
-        const resume = await request(baseUrl, '/api/processes/job/auto-compact/resume?workspace=ws-a', { method: 'POST', body: '{}' });
-        expect(resume.status).toBe(200);
-        expect(resume.json().autoCompact).toEqual({ enabled: true, thresholdTokens: 100000, consecutiveFailures: 0 });
-    });
-
     it('rejects other workspaces and invalid thresholds', async () => {
         expect((await put('plain', { enabled: true, thresholdTokens: 700000 }, 'ws-b')).status).toBe(404);
         expect((await put('sentinel', { enabled: true, thresholdTokens: 700000 }, 'ws-b')).status).toBe(404);

@@ -112,6 +112,16 @@ describe('repo sandbox host', () => {
         expect((await request(baseUrl, '/api/sandboxes')).status).toBe(403);
     });
 
+    it('reports manager status, with the cache once a repo is cloned', async () => {
+        enabled = false;
+        expect((await request(baseUrl, '/api/sandboxes/status')).json()).toMatchObject({ version: 1, state: 'hosting-off', enabled: false, cachedRepos: [] });
+        enabled = true;
+        await createReady({ repos: [{ url: URL_APP }] });
+        const status = (await request(baseUrl, '/api/sandboxes/status')).json();
+        expect(status).toMatchObject({ state: 'ok', capacity: { max: 10, active: 1, parked: 0 } });
+        expect(status.cachedRepos.map((entry: { repo: string }) => entry.repo)).toHaveLength(1);
+    });
+
     it('clones each URL once and makes a worktree set on one branch', async () => {
         const sandbox = await createReady({
             title: 'Fix login',

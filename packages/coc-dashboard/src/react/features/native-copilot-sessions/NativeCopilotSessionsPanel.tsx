@@ -724,7 +724,6 @@ function SessionDetailView({ detail, workspaceId, onBack }: { detail: NativeCliS
                     turns={conversation}
                     scrollContainerRef={scrollRef}
                     turnsContainerRef={turnsContainerRef}
-                    isStreaming={false}
                 />
             </div>
             <div

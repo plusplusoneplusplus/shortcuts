@@ -26,7 +26,6 @@ import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { WakeupToolDeps, CronToolDeps } from '../llm-tools/cron-tools';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import type { SentinelTodosToolDeps } from '../llm-tools/sentinel-todos-tool';
-import type { SentinelRefrainsToolDeps } from '../llm-tools/sentinel-refrains-tool';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import { buildChatToolBundle, isToolScriptingMcpEnabled } from './chat-tool-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
@@ -95,10 +94,6 @@ export interface ChatTurnContextInput {
     createPullRequest?: CreatePullRequestToolDeps;
     /** `sentinel_todos` wiring; Sentinel chats only. */
     sentinelTodos?: SentinelTodosToolDeps;
-    /** `sentinel_jobs` wiring; the owning Sentinel chat's attended turns only. */
-    sentinelRefrains?: SentinelRefrainsToolDeps;
-    /** A scrubber child chat's only tool; also skips Memory V2. */
-    codaFindings?: Tool<any>;
     /** Additional tool names to exclude beyond workspace preferences. */
     excludeTools?: string[];
     /** Told how each approval-gated LLM tool call was settled (timeline badge). */
@@ -181,7 +176,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
     // Scripts reach the same MCP servers the turn resolves for its workspace;
     // nothing is started until a script uses one.
     const orchestrator = !input.sentinelPrOutcomeReview && await isOrchestratorProcess(input.store, input.processId, input.workspaceId);
-    const scriptsMayUseMcp = !orchestrator && (input.includeToolScripting !== false || input.unattendedScript === true) && !input.browserOnly && !input.codaFindings
+    const scriptsMayUseMcp = !orchestrator && (input.includeToolScripting !== false || input.unattendedScript === true) && !input.browserOnly
         && !input.sentinelPrOutcomeReview && isToolScriptingMcpEnabled(input.dataDir);
     const mcpServers = scriptsMayUseMcp
         ? await resolveChatMcpServersForWorkspace({
@@ -223,8 +218,6 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         browserSignal: input.browserSignal,
         createPullRequest: input.createPullRequest,
         sentinelTodos: input.sentinelTodos,
-        sentinelRefrains: input.sentinelRefrains,
-        codaFindings: input.codaFindings,
         excludeTools: orchestrator ? [...(input.excludeTools ?? []), ...ORCHESTRATOR_EXCLUDED_LLM_TOOLS] : input.excludeTools,
         onLlmToolApprovalDecision: input.onLlmToolApprovalDecision,
         includeToolScripting: orchestrator ? false : input.includeToolScripting,

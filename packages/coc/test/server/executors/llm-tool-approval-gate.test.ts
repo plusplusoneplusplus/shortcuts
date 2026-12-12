@@ -2,8 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { CocToolRuntime, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
-import { runRefrainGate } from '../../../src/server/sentinel-refrains/refrain-gate-runner';
+import { CocToolRuntime, runToolScript, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     applyLlmToolApprovalGate,
     formatLlmToolApprovalArgs,
@@ -22,6 +21,15 @@ import {
     createAskUserTool,
     type AskUserSSEPayload,
 } from '../../../src/server/llm-tools/ask-user-tool';
+
+/** Runs one unattended script in the shared engine and returns its JSON result. */
+async function runUnattendedScript(options: { code: string; state: unknown; runtime: CocToolRuntime; allowNestedScripts: boolean }): Promise<unknown> {
+    const run = await runToolScript({ code: options.code, state: options.state, requireJsonResult: true,
+        allowNestedScripts: options.allowNestedScripts, runtime: options.runtime, scriptToolCallId: '', depth: 1 });
+    if (!run.ok) throw new Error(run.error?.message ?? 'Script failed');
+    return run.result;
+}
+
 
 const invocation = { sessionId: 's', toolCallId: 'call-1', toolName: 'send_to_conversation', arguments: {} };
 
@@ -247,7 +255,7 @@ describe('applyLlmToolApprovalGate', () => {
                 return 'unexpected';
             } catch (error) { return { code: error.code, message: error.message }; }`;
             try {
-                const result = await runRefrainGate({
+                const result = await runUnattendedScript({
                     code: nested ? `return (await tools.run_tool_script({ code: ${JSON.stringify(code)} })).result;` : code,
                     state: null, runtime, allowNestedScripts: true,
                 });
@@ -448,7 +456,7 @@ describe('buildChatToolBundle approval gate wiring', () => {
             return { name: error.name, toolName: error.toolName, code: error.code, message: error.message };
         }`;
         try {
-            const result = await runRefrainGate({
+            const result = await runUnattendedScript({
                 code: nested ? `return (await tools.run_tool_script({ code: ${JSON.stringify(code)} })).result;` : code,
                 // The script tool is enabled and ungated; the child tool is gated.
                 state: null, runtime, allowNestedScripts: true,

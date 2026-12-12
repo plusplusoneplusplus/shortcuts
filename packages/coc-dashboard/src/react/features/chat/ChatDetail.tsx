@@ -85,7 +85,7 @@ import { FollowUpInputArea } from './FollowUpInputArea';
 import { buildEffortOptionsForModel } from './EffortPillSelector';
 import type { EffortLevel } from './EffortPillSelector';
 import type { RichTextInputHandle } from '../../shared/RichTextInput';
-import { ConversationMiniMap, CONVERSATION_MINIMAP_WIDTH } from './conversation/ConversationMiniMap';
+import { ConversationMiniMap } from './conversation/ConversationMiniMap';
 import { AgentCanvas, AgentTreeMenu, SubAgentDetailView } from './agent-canvas';
 import { useConversationSelection } from './hooks/useConversationSelection';
 import { snapshotConversation, embedMathCssForCopy } from '../../utils/snapshot-copy-utils';
@@ -2833,7 +2833,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             mode={chatPadView.mode}
                             onModeChange={chatPadView.setMode}
                             revealed={chatPadView.revealed}
-                            rightInset={showMiniMap ? CONVERSATION_MINIMAP_WIDTH : 0}
                             mobile={isMobile}
                         />
                     )}
@@ -2843,10 +2842,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             turns={turns}
                             scrollContainerRef={conversationContainerRef}
                             turnsContainerRef={turnsContainerRef}
-                            isStreaming={task?.status === 'running'}
                             pagingEnabled={pagingEnabled === true}
-                            hasMore={historyPaging.history?.hasMore}
-                            onNavigateToTurn={pagingEnabled ? historyPaging.navigateToTurn : undefined}
                         />
                     )}
                     </>

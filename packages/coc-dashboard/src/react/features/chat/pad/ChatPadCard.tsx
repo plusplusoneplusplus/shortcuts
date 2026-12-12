@@ -32,8 +32,6 @@ export interface ChatPadCardProps {
     onModeChange: (mode: ChatPadViewMode) => void;
     /** Show even when the pad is empty (user reopened it). */
     revealed?: boolean;
-    /** Extra right inset in px, e.g. to clear the conversation minimap. */
-    rightInset?: number;
     /**
      * Mobile layout: a pill under the chat header that opens the pad as a
      * bottom sheet with the same controls. The sheet only opens on tap.
@@ -49,8 +47,8 @@ function toInputs(pad: ChatPad): ChatPadRowInput[] {
     return pad.rows.map(r => ({ id: r.id, key: r.key, value: r.value }));
 }
 
-export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, onModeChange, revealed, rightInset = 0, mobile = false }: ChatPadCardProps) {
-    const right = 16 + rightInset;
+export function ChatPadCard({ pad, aiChangedRowIds, aiWriteSeq, onSave, mode, onModeChange, revealed, mobile = false }: ChatPadCardProps) {
+    const right = 16;
     const [sheetOpen, setSheetOpen] = useState(false);
     const [draft, setDraft] = useState<RowDraft | null>(null);
     const [noteDraft, setNoteDraft] = useState<string | null>(null);

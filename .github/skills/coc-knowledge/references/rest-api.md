@@ -145,11 +145,12 @@ Artifacts are the file-like records (`markdown`, `code`, `excalidraw`, `html`, `
 
 ## Repo Sandboxes
 
-A server hosts sandboxes for other CoC servers' projects when `sandboxes.hostEnabled` is on (Admin → Sandboxes, default off). A sandbox is one worktree per requested repo URL under `<location>/<id>/<repo>/` (`sandboxes.location`, default `<dataDir>/sandboxes`), all on branch `coc/<slug>-<8hex>` (read-only repos detached), made from a shared bare clone per URL at `<location>/repos/<host>/<path>.git` cloned with this server's Git credentials. Only `https://`, `http://`, `ssh://` and scp-style URLs are accepted; local paths, `file://` and `ext::` are refused. The folder is registered as hidden virtual workspace `sandbox-<id>`; chats are queued into it with the normal `POST /api/queue`. Records: SQLite `documents` collection `sandboxes`. Code: the `@plusplusoneplusplus/coc-sandboxes` package (`SandboxManager`: URL parsing, clone cache, worktrees, quotas, disk checks, idle sweep; no chat knowledge) and CoC's host layer `src/server/sandboxes/` (`SandboxService`: hidden workspace, chat lists, hosting switch, PRs, Apply to my folders, routes).
+A server hosts sandboxes for other CoC servers' projects when `sandboxes.hostEnabled` is on (Admin → Sandboxes, default off). A sandbox is one worktree per requested repo URL under `<location>/<id>/<repo>/` (`sandboxes.location`, default `<dataDir>/sandboxes`), all on branch `coc/<slug>-<8hex>` (read-only repos detached), made from a shared bare clone per URL at `<location>/repos/<host>/<path>.git` cloned with this server's own Git sign-ins (Azure DevOps over https gets an `Authorization: Bearer` header from the Azure CLI token, passed to that clone/fetch only through `GIT_CONFIG_*` environment variables; other hosts use the machine's Git credentials; nothing comes from the requesting server). Only `https://`, `http://`, `ssh://` and scp-style URLs are accepted; local paths, `file://` and `ext::` are refused. The folder is registered as hidden virtual workspace `sandbox-<id>`; chats are queued into it with the normal `POST /api/queue`. Records: SQLite `documents` collection `sandboxes`. Code: the `@plusplusoneplusplus/coc-sandboxes` package (`SandboxManager`: URL parsing, clone cache, worktrees, quotas, disk checks, idle sweep; no chat knowledge) and CoC's host layer `src/server/sandboxes/` (`SandboxService`: hidden workspace, chat lists, hosting switch, PRs, Apply to my folders, routes).
 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/sandboxes/capabilities` | `{enabled, maxSandboxes, activeSandboxes, maxPerRepo, location, freeBytes?, minFreeBytes}`; `freeBytes` is measured live on the disk holding `location` (absent when unreadable); answers even when off |
+| GET | `/api/sandboxes/status` | `SandboxManagerStatus`: `state` (`ok`/`full`/`low-disk`/`hosting-off`), `capacity {max, active, preparing, parked}`, `perRepo {default, usage[{repo, active, limit}]}`, `disk {location, freeBytes?, minFreeBytes, cacheBytes}`, `cachedRepos[{repo, lastFetchAt?}]`, `auth[{host, ok, how}]` for github.com, dev.azure.com and every cached host (`az` = Azure CLI token, `gh` = GitHub CLI signed in, `git` = the machine's Git credentials, unchecked); for picking a server |
 | POST | `/api/sandboxes` | `{repos:[{url, baseRef?, readOnly?, setupCommand?}], title?, origin?:{server, project?}}` → `202 {sandbox}` with status `preparing`; clone/fetch/worktrees (then each repo's `setupCommand` through the shell in its worktree, 30 min cap) run in the background to `ready` or `failed` (`error`). `400` bad URL/ref, `403` off, `429` at `maxSandboxes` or at the repo's limit (`sandboxes.maxPerRepo`, default 5, overridden per repo by `sandboxes.repoLimits` lines `host/owner/repo = N`). While preparing, the checkout size is summed from `git ls-tree -l`; the sandbox fails with "Not enough disk space" when free space minus space held by other sandboxes being prepared minus that size would drop below `sandboxes.minFreeGb` (default 5). Ready sandboxes record `sizeBytes` |
 | GET | `/api/sandboxes?origin=<server>[:<project>]` | Sandboxes not removed, newest first, each with its `chats` |
 | GET | `/api/sandboxes/:id` | One sandbox with `chats` (`processId`, `title`, `status`) |
@@ -189,8 +190,8 @@ Disabled-by-default `features.gitWorktreeExecution`. The target server creates i
 | POST | `/api/processes/:id/message` | Follow-up with delivery/AI/style overrides. `deliveryMode: 'immediate'` steers a running turn whatever the style (the style applies on the next real turn); response `delivery: 'steered' \| 'queued'` reports whether the live turn accepted it or it was buffered/enqueued (also `delivered` on the `message-queued` SSE event). Provider switch requires idle (`409 PROVIDER_SWITCH_REQUIRES_IDLE`); cancelled chats require strict resumable SDK binding (`409 SESSION_NOT_RESUMABLE`), never fresh fallback |
 | POST | `/api/processes/:id/compact` | Idle provider result or durable `{ state: "queued" | "running", taskId }`; repeated pending requests retain the original instructions; execution validates the latest provider/session |
 | DELETE | `/api/processes/:id/compact` | Cancel queued compaction only; `409 COMPACTION_NOT_QUEUED` after execution starts; later messages continue |
-| PUT | `/api/processes/:id/auto-compact` | Any chat mode; Refrain job chats → `422 AUTO_COMPACT_JOB_MANAGED`; body `{ enabled, thresholdTokens }`, finite positive safe-integer absolute tokens (default 700000, per-chat OFF); invalid/percentage settings → `400`. Returns `{ autoCompact }`; explicit PUT replaces unsupported persisted state. A change clears pause/failure streak; never compacts by itself. Generic metadata writes cannot write `autoCompact` |
-| POST | `/api/processes/:id/auto-compact/resume` | Any chat, including Refrain job chats. Clear pause/failure streak; `409 AUTO_COMPACT_NOT_CONFIGURED` when unset, `409 AUTO_COMPACT_UNSUPPORTED_STATE` for invalid/percentage state (explicit valid PUT required). Never compacts immediately; the next persisted response checks `currentTokens > thresholdTokens`, independent of model limit |
+| PUT | `/api/processes/:id/auto-compact` | Any chat mode; body `{ enabled, thresholdTokens }`, finite positive safe-integer absolute tokens (default 700000, per-chat OFF); invalid/percentage settings → `400`. Returns `{ autoCompact }`; explicit PUT replaces unsupported persisted state. A change clears pause/failure streak; never compacts by itself. Generic metadata writes cannot write `autoCompact` |
+| POST | `/api/processes/:id/auto-compact/resume` | Any chat. Clear pause/failure streak; `409 AUTO_COMPACT_NOT_CONFIGURED` when unset, `409 AUTO_COMPACT_UNSUPPORTED_STATE` for invalid/percentage state (explicit valid PUT required). Never compacts immediately; the next persisted response checks `currentTokens > thresholdTokens`, independent of model limit |
 | GET/PUT | `/api/processes/:id/pad` | Owner-scoped via `?workspace=`; live default-off `features.chatPad` (`404 CHAT_PAD_DISABLED`, pads retained). GET returns `{ rows, note, revision }`, empty revision 0 if unset. PUT `{ rows, note, expectedRevision }` replaces the pad with user edits and emits the process SSE `pad-updated` event (`editor: 'user'`); stale revision → `409 revision-conflict` with current rows/note/revision at top level. Invalid input/lengths → `400`. Storage keys the `chat-pads` documents collection by the resolved process's workspace and canonical ID; forks start empty |
 | GET/PUT | `/api/processes/:id/additional-instructions` | Sentinel chats only (`422 ADDITIONAL_INSTRUCTIONS_SENTINEL_ONLY`). PUT `{ text }` (plain text, ≤10000 chars, CRLF→LF, trimmed; blank clears, unknown keys → `400`) → `{ additionalInstructions: { text, updatedAt? } }`, missing → `text: ''`. Persists at `metadata.additionalInstructions`; generic metadata writes cannot touch it and forks drop it. Saving never interrupts work. Client: `processes.getAdditionalInstructions` / `updateAdditionalInstructions` |
 | POST | `/api/processes/:id/move` | Body `{ workspaceId }`. Copies the chat into that workspace (transcript and title, no provider session, working directory = the workspace's `rootPath`), archives the source with `metadata.movedToProcessId`/`movedToWorkspaceId`, and broadcasts `process-added`. Unknown process/workspace → `404`; same workspace or bot-controlled → `400`; running/queued → `409`. Client: `processes.move`. Used by the Projects shell's Context tab |
@@ -297,58 +298,6 @@ Overtures (one-shot wake-ups; the REST paths keep the `/triggers` name) use `Sen
 `createSentinelTodo`, `editSentinelTodo`, `pauseSentinelTodo`, `resumeSentinelTodo`,
 `removeSentinelTodo` and `runSentinelTodoNow`. Every method requires the owner's
 workspace and Sentinel process; mutation methods carry the rule revision.
-
-### Refrains
-
-Refrains (user prompts on demand or cron) keep the `/jobs` REST path and `jobId` fields.
-
-`client.sentinelTodos.jobs` uses the ledger owner's client and the base path `/api/workspaces/:workspaceId/sentinel-todos/:processId/jobs`. The owning server requires live `sentinel.enabled` and default-on `features.sentinelTodoJobs`; every command proves the Sentinel owner. Contracts live in `coc-client/src/contracts/sentinel-refrains.ts`.
-
-| Method | Suffix | Client operation |
-|---|---|---|
-| GET | `/` | `list`: definitions, active run and last 20 runs per job |
-| POST | `/` | `create`: user prompt/config, up to 10 per Sentinel |
-| PATCH | `/:jobId` | `update`: partial config and `expectedRevision`; `enabled` pauses/resumes |
-| DELETE | `/:jobId` | `delete`: `expectedRevision` |
-| POST | `/:jobId/runs` | `start`: manual run in the persistent job chat |
-| POST | `/:jobId/runs/:runId/cancel` | `cancel`: exact owner/job/run |
-| POST | `/:jobId/gate/test` | `testGate`: `{ ok, result?, empty?, error? }` from one gate evaluation with the saved state; no run, no saved state, works while paused; `409` while `features.toolScripting` is off; client disconnect cancels it |
-| POST | `/:jobId/gate/resume` | `resumeGate`: clears `gatePaused` and the failure count (no revision bump) |
-
-Editing instructions/config and deletion conflict while a run is queued or running.
-Run results stay in the persistent job chat; completion, failure and cancellation
-never queue a Sentinel turn. Schedule-only `enabled` updates remain available; paused schedules still
-permit Run now. Blank `cron`/`effort`/`effortTier`/`gateScript` clears the optional setting.
-A `gateScript` requires `cron`. Gate state fields (`gateLastResult`,
-`gateConsecutiveFailures`, `gateLastError`, `gatePaused`) are read-only and reset when
-the script changes; only Resume gate writes them directly. Gate actions on an ungated
-job return `400 invalid`. Run `skipReason` is `overlap`, `gate-empty` or `gate-unavailable`
-(`features.toolScripting` off), preserving `manual` or `schedule` attribution.
-Run now and scheduled runs evaluate the current gate. Empty results return a skipped
-run record; zero admits. A paused gate, evaluation error/timeout, cancellation or an
-in-flight evaluation rejects manual admission with an explicit error (`409` for gate
-conflicts/errors); scheduled admission creates no run for these outcomes. Successful
-manual evaluations save gate state and reset failures using the same rules as ticks.
-Refrain prompts use saved instructions and current gate JSON with job-role
-framing. Coda owns automatic To-do review; gates may return selected To-do data.
-A job stores either an explicit `model` (with optional `effort`) or an `effortTier`;
-a tier drops stored model/effort, and a model-only patch drops a stored tier. Each run
-enqueues the tier for the owning server's normal provider tier resolution. The first run creates
-the persistent job chat before queue admission; every later run reuses it.
-
-### Coda
-
-Coda (the built-in to-do review) keeps the `/scrubber` REST path and `sentinel-scrubber-changed` event.
-
-`sentinel-coda/coda-routes.ts` defines owner-validated commands below the ledger's `/scrubber` path: GET config/active run/history, PUT `/config`, POST `/runs`, GET `/runs/:runId`, POST `/runs/:runId/cancel`, and POST `/runs/:runId/findings/:itemId/{accept|dismiss|undo}`. Each request proves the Sentinel owner with the transcript-free `SentinelTodoService.assertOwner`, not a full ledger list.
-
-`client.sentinelTodos.scrubber` exposes `get`, `updateConfig`, `start`, `getRun`, `cancel`, `accept`, `dismiss` and `undo`; contracts live in `coc-client/src/contracts/sentinel-coda.ts`. Each call requires the ledger workspace and Sentinel process and uses the chosen client's transport. Run detail includes snapshot revisions, deferred/awaiting-review IDs, evidence, demotion reasons and audit entries. Accept/Undo return a stored item plus finding; Dismiss returns only the finding.
-
-Its injected gate requires `features.sentinelTodoScrubber`, which defaults on. Configuration uses `expectedRevision`; finding actions require `expectedItemRevision`. Accept/Undo reject stale items with `409` and the current item. Dismiss changes only finding/suppression state. Route composition shares the native ledger database and resolved-defaults enqueue path. It publishes the live-gated `getSentinelCoda` capability, follows terminal registry events, and emits owner-scoped `sentinel-scrubber-changed` plus ledger invalidations. Server startup awaits `codaReady` recovery before activating restored queues; route disposal removes queue listeners and timeout timers.
-
-Run admission persists the supplied child task id before enqueueing. Early execution/terminal events use that identity; cancellation after snapshot writes prevents enqueue, and cancellation during admission cancels the late-admitted child without applying findings.
-
-Every non-skipped run admits one child, including empty snapshots whose open items await Sentinel review. Submission rejects omitted snapshot items without consuming the accepted batch. The 50-item bound prioritizes prior deferred items, then oldest updates; oversized ledgers do not use unchanged skips while work remains deferred.
 
 ## Task Groups
 

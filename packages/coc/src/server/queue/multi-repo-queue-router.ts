@@ -483,22 +483,6 @@ export class MultiRepoQueueRouter extends EventEmitter {
         return action(this.getOrCreateBridge(rootPath));
     }
 
-    /** Run a job gate on the owning Sentinel's repo bridge so its tools stay repo-scoped. */
-    readonly runRefrainGate: import('../sentinel-refrains/refrain-gate-owner-runner').RefrainGateOwnerRunner =
-        async request => {
-            request.signal?.throwIfAborted();
-            const owner = await this.store.getProcess(request.processId, request.workspaceId);
-            if (owner?.metadata?.workspaceId !== request.workspaceId) {
-                throw new Error('Gate script owner workspace is unavailable');
-            }
-            const rootPath = await this.resolveRootPathForProcess(request.processId);
-            request.signal?.throwIfAborted();
-            if (!rootPath) throw new Error('Gate script owner workspace path is unavailable');
-            const bridge = this.getOrCreateBridge(rootPath);
-            if (!bridge.runRefrainGate) throw new Error('Gate script owner runtime is unavailable');
-            return bridge.runRefrainGate(request);
-        };
-
     /** Run an owner-bound script (canvas `host.runScript`) on the owner chat's repo bridge. */
     readonly runOwnerScript: import('../executors/owner-script-runner').OwnerScriptRunner =
         async request => {

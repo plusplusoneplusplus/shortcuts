@@ -97,10 +97,6 @@ export interface FollowUpTurnOptions {
     browserDemo?: { inputAllowed: false };
     /** Style accepted with this message; omitted programmatic turns retain the recorded selection. */
     chatStyle?: ChatStyle;
-    /** Native refrain run admission, checked by the lifecycle runner. Refrains have no run deadlines. */
-    sentinelScheduledJob?: boolean;
-    /** A refrain gate-paused notice into its Sentinel; such turns never get `sentinel_jobs`. */
-    sentinelJobNotice?: boolean;
     /** Trusted native admission marker; never derived from prompt text or process metadata. */
     sentinelPrOutcomeReview?: boolean;
     sentinelPrOutcomeStopped?: boolean;
@@ -528,8 +524,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     ? this.buildCreatePullRequestDeps(processId, wsId, workingDirectory)
                     : undefined,
                 sentinelTodos: this.buildSentinelTodoDeps(processId, wsId, currentMode),
-                sentinelRefrains: this.buildSentinelRefrainsDeps(processId, wsId, currentMode, sessionProvider,
-                    reviewOnly || turnSource !== undefined || options?.sentinelJobNotice === true),
                 // Registered regardless of `currentMode` so toggling the mode
                 // pill mid-chat leaves the tool block byte-identical and the
                 // resumed session keeps its prefix cache. A machine-triggered
@@ -691,7 +685,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     logger,
                 }),
             });
-            this.recordSentinelRefrainDefaults(processId, sessionProvider, policy.resolvedModel, policy.reasoningEffort);
             await this.persistTurnReasoningEffort(processId, policy.reasoningEffort).catch((err: unknown) => {
                 logger.debug(LogCategory.AI, `[FollowUp] Failed to record reasoning effort for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
             });
@@ -735,8 +728,8 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                         readOnlyDirectories: repoGroupContext.readOnlyDirectories,
                     } : {}),
                     signal: turnAbort.signal,
-                    timeoutMs: options?.sentinelScheduledJob ? 0 : this.defaultTimeoutMs,
-                    idleTimeoutMs: options?.sentinelScheduledJob ? 0 : this.defaultIdleTimeoutMs,
+                    timeoutMs: this.defaultTimeoutMs,
+                    idleTimeoutMs: this.defaultIdleTimeoutMs,
                     keepWarm: this.keepClientWarm(),
                     warmKey: processId,
                     systemMessage: historySystemMessage,

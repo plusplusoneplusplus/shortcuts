@@ -3,8 +3,7 @@
  * the provider session in the background after a persisted assistant response
  * pushes total context usage strictly above the threshold.
  *
- * Every chat mode (Ask, Autopilot, Ralph, Sentinel) shares it. Refrain job
- * chats take their setting from the job; users edit it there, not per chat.
+ * Every chat mode shares it.
  *
  * State lives at `metadata.autoCompact` (see `ProcessAutoCompactState`). The
  * check runs only from the lifecycle runner after a completed response, never
@@ -28,7 +27,6 @@ import { normalizeChatMode } from '../tasks/task-types';
 import { compactProcess, type CompactionQueueBridge } from './compact-process';
 import { processOperationAdmission } from './process-operation-admission';
 import { APIError } from '../errors';
-import { isRefrainProcess } from '../sentinel-refrains/refrain-metadata';
 
 export type AutoCompactSkipReason =
     | 'not-found' | 'disabled' | 'paused' | 'no-response' | 'already-evaluated'
@@ -45,10 +43,6 @@ export function isSentinelProcess(proc: Pick<AIProcess, 'metadata'> | undefined)
     return normalizeChatMode(proc?.metadata?.mode) === 'sentinel';
 }
 
-/** Why the user cannot edit this chat's setting, or undefined when they can. */
-export function autoCompactSettingsLockedReason(proc: Pick<AIProcess, 'metadata'>): string | undefined {
-    return isRefrainProcess(proc) ? 'Auto-compact for job chats follows the job threshold. Edit the job to change it.' : undefined;
-}
 
 export function readAutoCompact(metadata: GenericProcessMetadata | undefined): ProcessAutoCompactState | undefined {
     const value = metadata?.autoCompact as ProcessAutoCompactState | undefined;

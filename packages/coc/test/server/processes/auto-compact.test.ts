@@ -11,7 +11,6 @@ import {
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-import { REFRAIN_COMPACTION_INSTRUCTIONS } from '../../../src/server/sentinel-refrains/refrain-metadata';
 import { isSentinelProcess } from '../../../src/server/processes/auto-compact';
 
 const sdk = createMockSDKService();
@@ -89,25 +88,6 @@ describe('Chat auto-compact lifecycle', () => {
         await enable();
         expect(compactTasks()).toHaveLength(0);
         expect(await autoState()).toMatchObject({ enabled: true, thresholdTokens: 800, consecutiveFailures: 0 });
-    });
-
-    it.each(['ask', 'autopilot'])('applies job-specific compaction without giving a %s job Sentinel identity', async mode => {
-        await store.updateProcess(proc.id, { metadata: { ...proc.metadata!, mode,
-            sentinelScheduledJob: { workspaceId: 'ws-a', processId: 'queue_owner', jobId: 'job-one' } } });
-        await enable();
-        await respond({ currentTokens: 900, tokenLimit: LIMIT });
-        expect(isSentinelProcess(await current())).toBe(false);
-        expect(queuedCompact()?.payload.customInstructions).toBe(REFRAIN_COMPACTION_INSTRUCTIONS);
-        expect(REFRAIN_COMPACTION_INSTRUCTIONS).toContain('has no authority to write its ledger');
-    });
-
-    it('treats a cross-workspace job marker as an ordinary chat without job instructions', async () => {
-        await store.updateProcess(proc.id, { metadata: { ...proc.metadata!, mode: 'ask',
-            sentinelScheduledJob: { workspaceId: 'ws-other', processId: 'queue_owner', jobId: 'job-one' } } });
-        await enable();
-        await respond({ currentTokens: 900, tokenLimit: LIMIT });
-        expect(compactTasks()).toHaveLength(1);
-        expect(queuedCompact()?.payload.customInstructions).toBeUndefined();
     });
 
     it.each(['ask', 'autopilot', 'ralph'])('stays off by default and then compacts an ordinary %s chat on first and follow-up responses', async mode => {

@@ -27,7 +27,6 @@ import { pendingMessageTask } from '../processes/queued-pending-message';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
 import type { PendingMessage } from '@plusplusoneplusplus/forge';
 import { BaseExecutor } from '../executors/base-executor';
-import { getRefrainTaskContext } from '../sentinel-refrains/refrain-metadata';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
 import { resolveSkillConfig } from '../executors/skill-config-resolver';
 import { TitleGenerationService } from '../executors/title-generator';
@@ -127,7 +126,6 @@ export interface QueueExecutorBridgeOptions extends CLITaskExecutorOptions {
     initialDelayMs?: number;
 }
 export interface QueueExecutorBridge {
-    runRefrainGate?: import('../sentinel-refrains/refrain-gate-owner-runner').RefrainGateOwnerRunner;
     runOwnerScript?: import('../executors/owner-script-runner').OwnerScriptRunner;
     /** Recover the head of an idle conversation's durable buffer through its queue. */
     recoverPendingMessages?(workspaceId: string, processId: string): Promise<void>;
@@ -289,9 +287,6 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             runtime: this.runtime,
         });
     }
-
-    readonly runRefrainGate: import('../sentinel-refrains/refrain-gate-owner-runner').RefrainGateOwnerRunner =
-        request => this.executors.runRefrainGate(request);
 
     readonly runOwnerScript: import('../executors/owner-script-runner').OwnerScriptRunner =
         request => this.executors.runOwnerScript(request);
@@ -1344,7 +1339,6 @@ function getRalphCarryForwardContext(context: ChatPayload['context'] | undefined
  *   in the same workspace.
  */
 export function defaultIsExclusive(task: QueuedTask): boolean {
-    if (getRefrainTaskContext(task)?.kind === 'run') return false;
     if (task.payload.kind === 'compact') return false;
     // Chat has mode-dependent exclusivity
     if (isChatPayload(task.payload)) {

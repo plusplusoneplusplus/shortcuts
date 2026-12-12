@@ -31,13 +31,27 @@ import * as path from 'path';
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, removeWorktree, worktreeExecutionPath, WORKTREE_TIMEOUT, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
-import type { CreateSandboxRequest, SandboxCapabilities, SandboxInfo, SandboxRepo } from '@plusplusoneplusplus/coc-client';
+import type { CreateSandboxRequest, SandboxCapabilities, SandboxHostAuth, SandboxInfo, SandboxManagerStatus, SandboxRepo } from '@plusplusoneplusplus/coc-client';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
 import { baseRefError, buildWorktreeBranch } from './refs';
 
-/** Runs git with `-C cwd`. `network` marks clone/fetch, which get no timeout and no prompts. */
-export type SandboxGitRunner = (args: string[], cwd: string, opts?: { network?: boolean; timeout?: number }) => Promise<string>;
+/**
+ * Runs git with `-C cwd`. `network` marks clone/fetch, which get no timeout and
+ * no prompts; `env` adds variables for that one command (a sign-in header).
+ */
+export type SandboxGitRunner = (args: string[], cwd: string, opts?: { network?: boolean; timeout?: number; env?: Record<string, string> }) => Promise<string>;
+
+/**
+ * This machine's own Git sign-ins. Credentials never come from the caller:
+ * each server clones as itself.
+ */
+export interface GitCredentialSource {
+    /** An HTTP header for clone/fetch over `https://<host>/`, or undefined to use the machine's Git credentials as they are. */
+    headerFor(host: string): Promise<string | undefined>;
+    /** Whether this machine can clone from `host`, and with which sign-in. */
+    check(host: string): Promise<SandboxHostAuth>;
+}
 
 /** Runs `command` through the shell in `cwd`; `output` is the tail of stdout and stderr. */
 export type SandboxSetupRunner = (command: string, cwd: string) => Promise<{ ok: boolean; output: string }>;
@@ -91,6 +105,10 @@ export interface SandboxManagerOptions {
     parkDays?: number;
     /** Days an unused shared clone stays in the cache. Default 30. */
     cacheDays?: number;
+    /** Sign-ins for clone/fetch, per host. Without it, Git's own credentials are used. */
+    credentials?: GitCredentialSource;
+    /** Hosts always reported in `status().auth`, besides those in the cache. */
+    authHosts?: string[];
     /** Runs once the worktrees are made and set up, before the sandbox is `ready`; a throw fails it. */
     onPrepared?: (sandbox: SandboxInfo) => Promise<void>;
     /** Runs after a sandbox's folder is deleted, before its record says `removed`. */
@@ -139,8 +157,8 @@ const defaultRunSetup: SandboxSetupRunner = (command, cwd) => new Promise(resolv
 });
 
 const defaultGit: SandboxGitRunner = (args, cwd, opts) => execGitAsync(args, cwd, opts?.network
-    ? { timeout: 0, env: { GIT_TERMINAL_PROMPT: '0' } }
-    : opts?.timeout !== undefined ? { timeout: opts.timeout } : undefined);
+    ? { timeout: 0, env: { GIT_TERMINAL_PROMPT: '0', ...opts.env } }
+    : opts?.timeout !== undefined || opts?.env ? { ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}), ...(opts.env ? { env: opts.env } : {}) } : undefined);
 
 /**
  * Whether an ignored path (repo-relative, `/`-separated) matches a copy
@@ -206,6 +224,63 @@ export class SandboxManager {
             location,
             ...(freeBytes !== undefined ? { freeBytes } : {}),
             minFreeBytes: this.minFreeBytes(),
+        };
+    }
+
+    /**
+     * What a caller needs to pick this server for a sandbox: capacity,
+     * per-repo usage, disk, the warm cache and Git sign-ins. `enabled` is the
+     * host's hosting switch.
+     */
+    async status(enabled: boolean): Promise<SandboxManagerStatus> {
+        const location = this.sandboxesDir;
+        const freeBytes = await this.freeBytes(location);
+        const minFreeBytes = this.minFreeBytes();
+        const records = this.list();
+        const active = records.filter(record => record.status !== 'parked');
+        const overrides = parseRepoLimits(this.options.repoLimits?.() ?? '');
+        const usage = new Map<string, number>();
+        for (const record of active) {
+            for (const key of new Set(record.repos.map(repo => {
+                const parsed = parseSandboxRepoUrl(repo.url);
+                return parsed.ok ? repoKey(parsed.value) : '';
+            }))) {if (key) {usage.set(key, (usage.get(key) ?? 0) + 1);}}
+        }
+        const reposRoot = path.join(location, 'repos');
+        const cachedRepos: SandboxManagerStatus['cachedRepos'] = [];
+        let cacheBytes = 0;
+        for (const clone of await this.listClones()) {
+            const key = path.relative(reposRoot, clone).split(path.sep).join('/').replace(/\.git$/, '').toLowerCase();
+            const fetched = await fs.promises.stat(path.join(clone, 'FETCH_HEAD')).catch(() => undefined);
+            cachedRepos.push({ repo: key, ...(fetched ? { lastFetchAt: new Date(fetched.mtimeMs).toISOString() } : {}) });
+            cacheBytes += await this.cloneBytes(clone);
+        }
+        const hosts = new Set([...(this.options.authHosts ?? []), ...cachedRepos.map(entry => entry.repo.split('/')[0])]);
+        const auth = this.options.credentials
+            ? await Promise.all([...hosts].sort().map(host => this.options.credentials!.check(host).catch(() => ({ host, ok: false }))))
+            : [];
+        const max = this.options.maxSandboxes();
+        const state: SandboxManagerStatus['state'] = !enabled ? 'hosting-off'
+            : freeBytes !== undefined && freeBytes < minFreeBytes ? 'low-disk'
+                : active.length >= max ? 'full' : 'ok';
+        return {
+            version: 1,
+            state,
+            enabled,
+            capacity: {
+                max,
+                active: active.length,
+                preparing: records.filter(record => record.status === 'preparing').length,
+                parked: records.length - active.length,
+            },
+            perRepo: {
+                default: this.maxPerRepo(),
+                usage: [...usage.entries()].sort(([a], [b]) => a.localeCompare(b))
+                    .map(([repo, count]) => ({ repo, active: count, limit: overrides.get(repo) ?? this.maxPerRepo() })),
+            },
+            disk: { location, ...(freeBytes !== undefined ? { freeBytes } : {}), minFreeBytes, cacheBytes },
+            cachedRepos: cachedRepos.sort((a, b) => a.repo.localeCompare(b.repo)),
+            auth,
         };
     }
 
@@ -445,6 +520,29 @@ export class SandboxManager {
         const own = Date.parse(record.updatedAt) || 0;
         const activity = await this.options.activity.lastActivity(record).catch(() => 0);
         return Math.max(own, activity);
+    }
+
+    /** Bytes a shared clone takes on disk: the sum of its file sizes. */
+    private async cloneBytes(dir: string): Promise<number> {
+        const entries = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+        let bytes = 0;
+        for (const entry of entries) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                bytes += await this.cloneBytes(full);
+            } else if (entry.isFile()) {
+                bytes += (await fs.promises.stat(full).catch(() => undefined))?.size ?? 0;
+            }
+        }
+        return bytes;
+    }
+
+    /** Extra Git config for a clone/fetch: the host's sign-in header, for https URLs only. */
+    private async networkEnv(parsed: ParsedRepoUrl): Promise<Record<string, string> | undefined> {
+        if (!this.options.credentials || !/^https:\/\//i.test(parsed.url)) {return undefined;}
+        const header = await this.options.credentials.headerFor(parsed.host).catch(() => undefined);
+        if (!header) {return undefined;}
+        return { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `http.https://${parsed.host}/.extraheader`, GIT_CONFIG_VALUE_0: header };
     }
 
     /** Commit everything in the worktree (untracked files too) on the sandbox branch. */
@@ -697,17 +795,18 @@ export class SandboxManager {
     private async ensureClone(location: string, parsed: ParsedRepoUrl): Promise<string> {
         const clone = clonePath(location, parsed.url);
         await this.withCloneLock(clone, async () => {
+            const env = await this.networkEnv(parsed);
             if (fs.existsSync(path.join(clone, 'HEAD'))) {
-                await this.git(['fetch', '--quiet', 'origin'], clone, { network: true });
+                await this.git(['fetch', '--quiet', 'origin'], clone, { network: true, ...(env ? { env } : {}) });
                 return;
             }
             await fs.promises.rm(clone, { recursive: true, force: true });
             await fs.promises.mkdir(path.dirname(clone), { recursive: true });
-            await this.git(['clone', '--quiet', '--bare', '--', parsed.url, clone], path.dirname(clone), { network: true });
+            await this.git(['clone', '--quiet', '--bare', '--', parsed.url, clone], path.dirname(clone), { network: true, ...(env ? { env } : {}) });
             // A bare clone maps branches onto local branches; track them as
             // remote-tracking refs instead so fetches never touch sandbox branches.
             await this.git(['config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'], clone);
-            await this.git(['fetch', '--quiet', 'origin'], clone, { network: true });
+            await this.git(['fetch', '--quiet', 'origin'], clone, { network: true, ...(env ? { env } : {}) });
         });
         return clone;
     }
