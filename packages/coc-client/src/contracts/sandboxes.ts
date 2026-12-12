@@ -78,6 +78,35 @@ export interface SandboxPullRequestsResponse {
     results: SandboxPullRequestResult[];
 }
 
+/** `POST /api/repo-groups/:id/remote-chats/:chatId/apply` body. */
+export interface ApplySandboxRequest {
+    /** `squash` (default): one commit with the chat title. `merge`: a merge commit keeping the sandbox commits. */
+    mode?: 'squash' | 'merge';
+}
+
+/**
+ * What applying a local sandbox did to one writable repo's folder:
+ * - `applied`: the sandbox branch was merged into the folder's current branch (`commit`).
+ * - `no-changes`: the sandbox has no commits; nothing to apply.
+ * - `uncommitted`: the sandbox has uncommitted changes; ask the chat to commit them.
+ * - `no-folder`: the project has no folder for this repo.
+ * - `folder-dirty`: the folder has uncommitted changes; nothing was touched.
+ * - `conflict`: the merge conflicted and was undone; the folder is as it was.
+ * - `failed`: Git failed (`error`).
+ */
+export interface SandboxApplyResult {
+    name: string;
+    outcome: 'applied' | 'no-changes' | 'uncommitted' | 'no-folder' | 'folder-dirty' | 'conflict' | 'failed';
+    /** Folder (workspace) name the repo was applied to. */
+    folder?: string;
+    commit?: string;
+    error?: string;
+}
+
+export interface SandboxApplyResponse {
+    results: SandboxApplyResult[];
+}
+
 /** A sandbox chat, as listed by the host. */
 export interface SandboxChat {
     processId: string;
