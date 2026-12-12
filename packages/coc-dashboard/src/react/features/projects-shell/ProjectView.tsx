@@ -18,9 +18,9 @@ import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
 import { getRepoGroup, type RepoGroupMember } from '../../repos/repoGroupService';
-import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, useRemoteProjectChats } from './RemoteProjectChats';
+import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, useRemoteProjectChats } from './RemoteProjectChats';
 import { cn } from '../../ui';
 import { CanvasPanel } from '../canvas/CanvasPanel';
 import { UnifiedRightPanel, type UnifiedPanelHostTab } from '../repo-detail/unified-right-panel/UnifiedRightPanel';
@@ -40,6 +40,7 @@ import {
     taskWorkspaceId,
     newChatHash,
     projectHash,
+    remoteChatHash,
     type ShellChat,
     type ShellProject,
 } from './projectsModel';
@@ -67,9 +68,11 @@ export function timeAgo(iso: string | undefined, now = Date.now()): string {
     return hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`;
 }
 
-function useGroupMembers(project: ShellProject | null) {
+/** A project's members, run-on target and orchestrator; `refreshKey` changes refetch them. */
+function useGroupMembers(project: ShellProject | null, refreshKey: unknown = null) {
     const [members, setMembers] = useState<RepoGroupMember[] | null>(null);
     const [runOn, setRunOn] = useState<ProjectRunOn | undefined>(undefined);
+    const [orchestratorId, setOrchestratorId] = useState<string | null>(null);
     const [sandboxSetup, setSandboxSetup] = useState<Record<string, ProjectSandboxSetup> | undefined>(undefined);
     const [error, setError] = useState<string | null>(null);
     const [tick, setTick] = useState(0);
@@ -78,15 +81,16 @@ function useGroupMembers(project: ShellProject | null) {
     useEffect(() => {
         setMembers(null);
         setRunOn(undefined);
+        setOrchestratorId(null);
         setSandboxSetup(undefined);
         if (!groupId) return;
         let live = true;
         getRepoGroup(groupId, baseUrl)
-            .then(details => { if (live) { setMembers(details.members); setRunOn(details.runOn); setSandboxSetup(details.sandboxSetup); setError(null); } })
+            .then(details => { if (live) { setMembers(details.members); setRunOn(details.runOn); setOrchestratorId(details.orchestratorProcessId ?? null); setSandboxSetup(details.sandboxSetup); setError(null); } })
             .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load attached repos.')); });
         return () => { live = false; };
-    }, [groupId, baseUrl, tick]);
-    return { members, runOn, sandboxSetup, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    }, [groupId, baseUrl, tick, refreshKey]);
+    return { members, runOn, orchestratorId, sandboxSetup, error, reload: useCallback(() => setTick(t => t + 1), []) };
 }
 
 // ── Side panel ───────────────────────────────────────────────────────────────
@@ -229,6 +233,23 @@ export interface ThreadItem {
     subtitle: string;
     state: ShellChat['state'];
     activityAt?: string;
+    /** Set for a thread running in a project sandbox: its link id. */
+    linkId?: string;
+    /** Pull requests the thread opened (sandbox threads). */
+    pullRequests?: Array<{ name: string; url: string }>;
+}
+
+/** A sandbox link's state as a thread state. */
+export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chatStatus'>): ShellChat['state'] {
+    if (chat.state === 'preparing') return 'queued';
+    if (chat.state === 'failed' || chat.state === 'uncertain') return 'failed';
+    switch (chat.chatStatus) {
+        case 'queued': return 'queued';
+        case 'failed': return 'failed';
+        case 'cancelled': return 'cancelled';
+        case 'completed': return 'done';
+        default: return 'working';
+    }
 }
 
 function subtitleFor(summary: ShellChat['summary'], title: string, parentTitle?: string): string {
@@ -237,43 +258,76 @@ function subtitleFor(summary: ShellChat['summary'], title: string, parentTitle?:
     return preview && preview !== title ? preview : '';
 }
 
-/** The panel's thread list: every chat in a project and the threads they started, or one global chat's started threads. */
-export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, taskId: string | null): ThreadItem[] {
+export interface PanelThreadsOptions {
+    /** The project's orchestrator: listed as the main chat, not as a thread. */
+    orchestratorId?: string | null;
+    /** The project's sandbox threads. */
+    sandbox?: readonly RemoteProjectChat[] | null;
+}
+
+/**
+ * The panel's thread list: every chat in a project and the threads they
+ * started (the orchestrator itself excluded, its sandbox threads added), or
+ * one global chat's started threads.
+ */
+export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, taskId: string | null, options: PanelThreadsOptions = {}): ThreadItem[] {
     const source = scope.kind === 'global'
         ? (() => { const root = findChatForTask(chats, taskId)?.chat; return root ? [root] : []; })()
         : chats;
     const items: ThreadItem[] = [];
     for (const chat of source) {
-        if (scope.kind === 'project') {
+        const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
+        if (scope.kind === 'project' && !isOrchestrator) {
             items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary, chat.title), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime });
         }
         for (const t of chat.threads) {
-            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary, t.title, chat.title), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime });
+            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary, t.title, isOrchestrator ? 'the orchestrator' : chat.title), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime });
+        }
+    }
+    if (scope.kind === 'project') {
+        for (const link of options.sandbox ?? []) {
+            items.push({
+                id: `sandbox:${link.id}`,
+                linkId: link.id,
+                title: link.title,
+                subtitle: remoteChatNote(link) ?? (link.parentProcessId ? 'Started by the orchestrator' : `Sandbox on ${link.serverLabel ?? link.serverId}`),
+                state: sandboxThreadState(link),
+                activityAt: link.updatedAt,
+                ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
+            });
         }
     }
     return items;
 }
 
-export const THREAD_GROUPS: Array<{ label: string; states: ShellChat['state'][] }> = [
-    { label: 'Needs you', states: ['needs-you'] },
-    { label: 'Working', states: ['working', 'queued'] },
-    { label: 'Failed', states: ['failed'] },
-    { label: 'Done', states: ['done', 'cancelled'] },
+/** The overview's stages, top to bottom. Resolved starts collapsed. */
+export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
+    { label: 'Ready for review', matches: i => i.state === 'done' && !!i.pullRequests?.length },
+    { label: 'Waiting on you', matches: i => i.state === 'needs-you' || i.state === 'failed' },
+    { label: 'Working', matches: i => i.state === 'working' || i.state === 'queued' },
+    { label: 'Idle', matches: i => i.state === 'done' && !i.pullRequests?.length },
+    { label: 'Resolved', collapsed: true, matches: i => i.state === 'cancelled' },
 ];
 
-/** Filter by a search query (title or subtitle) and group by state, newest first in each group. Empty groups are dropped. */
-export function groupThreads(items: readonly ThreadItem[], query: string): Array<{ label: string; items: ThreadItem[] }> {
+/** Filter by a search query (title or subtitle) and group by stage, newest first in each group. Empty groups are dropped. */
+export function groupThreads(items: readonly ThreadItem[], query: string): Array<{ label: string; collapsed: boolean; items: ThreadItem[] }> {
     const q = query.trim().toLowerCase();
     const matched = q ? items.filter(i => i.title.toLowerCase().includes(q) || i.subtitle.toLowerCase().includes(q)) : items;
     const time = (i: ThreadItem) => { const t = Date.parse(i.activityAt ?? ''); return Number.isFinite(t) ? t : 0; };
     return THREAD_GROUPS
-        .map(g => ({ label: g.label, items: matched.filter(i => g.states.includes(i.state)).sort((a, b) => time(b) - time(a)) }))
+        .map(g => ({ label: g.label, collapsed: g.collapsed === true, items: matched.filter(g.matches).sort((a, b) => time(b) - time(a)) }))
         .filter(g => g.items.length > 0);
+}
+
+/** "#123" for a pull request URL, else the URL's last segment. */
+export function prLabel(url: string): string {
+    const m = /\/pull(?:requests?)?\/(\d+)/.exec(url);
+    return m ? `#${m[1]}` : url.split('/').filter(Boolean).pop() ?? url;
 }
 
 function ThreadGroups({ items, taskId, onOpen }: { items: ThreadItem[]; taskId: string | null; onOpen: (id: string) => void }) {
     const [query, setQuery] = useState('');
-    const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+    const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(THREAD_GROUPS.filter(g => g.collapsed).map(g => g.label)));
     const groups = groupThreads(items, query);
     const toggle = (label: string) => setCollapsed(prev => {
         const next = new Set(prev);
@@ -306,6 +360,11 @@ function ThreadGroups({ items, taskId, onOpen }: { items: ThreadItem[]; taskId: 
                                 <span className="flex min-w-0 flex-1 flex-col">
                                     <span className="truncate text-[13px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{item.title}</span>
                                     {item.subtitle && <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
+                                    {item.pullRequests?.map(pr => (
+                                        <span key={pr.url} data-testid="projects-thread-pr" className="mt-0.5 truncate text-[11.5px] text-[#1a7f37] dark:text-[#3fb950]">
+                                            ⇄ {prLabel(pr.url)} <span className="text-[#616161] dark:text-[#a0a0a0]">· {pr.name}</span>
+                                        </span>
+                                    ))}
                                 </span>
                                 <span className="flex-none text-[11px] text-[#8a8a8a]">{timeAgo(item.activityAt)}</span>
                             </button>
@@ -322,7 +381,10 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
     const [openId, setOpenId] = useState<string | null>(null);
     const [openArtifact, setOpenArtifact] = useState<{ id: string; title: string } | null>(null);
     useEffect(() => { setOpenId(null); setOpenArtifact(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
-    const items = panelThreads(chats, scope, taskId);
+    const project = scope.kind === 'project' ? scope.project : null;
+    const { orchestratorId } = useGroupMembers(project?.kind === 'group' ? project : null, chats.length);
+    const sandbox = useRemoteProjectChats(project?.kind === 'group' && !project.baseUrl ? project.workspaceId : null);
+    const items = panelThreads(chats, scope, taskId, { orchestratorId, sandbox: sandbox.chats });
     const open = openId ? items.find(i => i.id === openId) ?? null : null;
     const selection = scopeSelection(scope);
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
@@ -338,12 +400,15 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
                     <button type="button" onClick={() => setOpenId(null)} aria-label="Back to threads" data-testid="projects-panel-back"
                         className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
                     <span className="min-w-0 flex-1 truncate font-medium">{open.title}</span>
-                    <a href={chatHash(selection, open.id)} className="flex-none text-[12px] text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">Open in main</a>
+                    <a href={open.linkId ? remoteChatHash(selection, open.linkId) : chatHash(selection, open.id)}
+                        className="flex-none text-[12px] text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">Open full width</a>
                 </div>
                 <div className="flex min-h-0 flex-1 flex-col">
                     {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
                     <UnifiedPanelHostProvider host={null}>
-                        <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
+                        {open.linkId && project
+                            ? <RemoteChatPane key={open.linkId} project={project} linkId={open.linkId} />
+                            : <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />}
                     </UnifiedPanelHostProvider>
                 </div>
             </div>
@@ -503,6 +568,39 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     );
 }
 
+/**
+ * A project's main area: its one orchestrator chat, which plans and starts
+ * threads but never changes anything itself, or the composer that starts it.
+ */
+function OrchestratorPane({ project }: { project: ShellProject }) {
+    const { members, orchestratorId, error } = useGroupMembers(project);
+    if (members === null && !error) {
+        return <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-orchestrator-loading">Loading…</div>;
+    }
+    if (orchestratorId) {
+        return (
+            <ChatDetail key={`orchestrator|${project.selectionId}|${orchestratorId}`} taskId={orchestratorId} workspaceId={project.workspaceId}
+                sourceBaseUrl={project.baseUrl} sourceSelectionId={project.selectionId} />
+        );
+    }
+    return (
+        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-orchestrator-start">
+            <div className="flex flex-none flex-col items-center gap-2 px-5 pb-3 pt-8 text-center">
+                <h1 className="m-0 text-[24px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">{project.name}</h1>
+                {project.serverLabel && <div className="text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">Project on {project.serverLabel}</div>}
+                <p className="m-0 max-w-[520px] text-[13px] text-[#616161] dark:text-[#a0a0a0]">
+                    This is the project's orchestrator. Tell it what you want done: it plans, starts a thread for each piece of work,
+                    and keeps track of them on the right. It never changes files itself.
+                </p>
+                {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col">
+                <NewChatArea key={project.selectionId} workspaceId={project.workspaceId} sourceSelectionId={project.selectionId} orchestrator />
+            </div>
+        </div>
+    );
+}
+
 export interface ProjectViewProps {
     scope: ChatScope;
     chats: ShellChat[];
@@ -539,6 +637,8 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
                         ? <RemoteChatPane project={scope.project} linkId={remoteChatId} />
                         : taskId
                         ? <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
+                        : scope.kind === 'project' && scope.project.kind === 'group'
+                        ? <OrchestratorPane project={scope.project} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
                 {showPanel && <ResourcePanel scope={scope} chats={chats} taskId={taskId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} />}

@@ -310,7 +310,7 @@ describe('TasksPanel', () => {
 
     it('renders task tree when data loads', async () => {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: mockCommentCounts }) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -336,7 +336,7 @@ describe('TasksPanel', () => {
             if (url.includes('/comments/')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -363,7 +363,7 @@ describe('TasksPanel', () => {
             if (url.includes('/comments/')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -385,7 +385,7 @@ describe('TasksPanel', () => {
 
     it('restores miller columns from saved active folder state on remount', async () => {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -428,7 +428,7 @@ describe('TasksPanel', () => {
         };
 
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: treeWithGit }) });
@@ -450,7 +450,7 @@ describe('TasksPanel', () => {
 
     it('renders context files toggle', async () => {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -463,8 +463,8 @@ describe('TasksPanel', () => {
 
     it('renders folder and document items in first column', async () => {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve(mockCommentCounts) });
+            if (url.includes('/comments/counts')) {
+                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: mockCommentCounts }) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
         });
@@ -480,7 +480,7 @@ describe('TasksPanel', () => {
 
     it('opens a second column when clicking a folder', async () => {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -503,7 +503,7 @@ describe('TasksPanel', () => {
             if (url.includes('/comments/')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -537,7 +537,7 @@ describe('TasksPanel', () => {
             if (url.includes('/comments/')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -572,8 +572,8 @@ describe('TasksPanel', () => {
 
     it('shows comment count badge', async () => {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve(mockCommentCounts) });
+            if (url.includes('/comments/counts')) {
+                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: mockCommentCounts }) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
         });
@@ -621,7 +621,7 @@ describe('TasksPanel', () => {
         };
 
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: nestedTree }) });
@@ -640,7 +640,7 @@ describe('TasksPanel', () => {
 
     it('highlights active folder on click', async () => {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -660,7 +660,7 @@ describe('TasksPanel', () => {
     it('updates URL on folder click via history.replaceState', async () => {
         const replaceStateSpy = vi.spyOn(history, 'replaceState');
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -677,7 +677,7 @@ describe('TasksPanel', () => {
     it('updates URL on file click via history.replaceState', async () => {
         const replaceStateSpy = vi.spyOn(history, 'replaceState');
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -701,7 +701,7 @@ describe('TasksPanel', () => {
             if (url.includes('/comments/')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -720,7 +720,7 @@ describe('TasksPanel', () => {
 
     it('responds to coc-reveal-in-panel event by navigating to the file', async () => {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -824,7 +824,7 @@ describe('TasksPanel — folder click clears preview', () => {
             if (url.includes('/comments/')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: twoFolderTree }) });
@@ -862,7 +862,7 @@ describe('TasksPanel — folder click clears preview', () => {
             if (url.includes('/comments/')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: twoFolderTree }) });
@@ -894,7 +894,7 @@ describe('TasksPanel — folder click clears preview', () => {
 
     it('clicking a folder when no file is open does not break', async () => {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: twoFolderTree }) });
@@ -921,7 +921,7 @@ describe('TasksPanel — folder click clears preview', () => {
             if (url.includes('/comments/')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: nestedSiblingTree }) });
@@ -963,7 +963,7 @@ describe('TasksPanel — folder click clears preview', () => {
             if (url.includes('/comments/')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: nestedSiblingTree }) });
@@ -1006,7 +1006,7 @@ describe('TasksPanel — folder click clears preview', () => {
             if (url.includes('/comments/')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: nestedSiblingTree }) });
@@ -1047,7 +1047,7 @@ describe('TasksPanel — folder click clears preview', () => {
             if (url.includes('/comments/')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
             }
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: nestedSiblingTree }) });
@@ -1298,7 +1298,7 @@ describe('TasksPanel — preserves navigation on refresh', () => {
     it('keeps miller columns at navigated depth after tree data refreshes', async () => {
         let fetchCount = 0;
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             fetchCount++;
@@ -1342,7 +1342,7 @@ describe('TasksPanel — preserves navigation on refresh', () => {
     it('does not show loading spinner on subsequent refreshes', async () => {
         let fetchCount = 0;
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             fetchCount++;
@@ -1375,7 +1375,7 @@ describe('TasksPanel — preserves navigation on refresh', () => {
         };
 
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             fetchCount++;
@@ -1426,7 +1426,7 @@ describe('TasksPanel — GenerateTaskDialog (now in RepoDetail)', () => {
 
     function setupFetch() {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             if (url.includes('/models')) {
@@ -1540,7 +1540,7 @@ describe('TaskTreeItem — hover tooltip', () => {
             ],
         };
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: tree }) });
@@ -1564,7 +1564,7 @@ describe('TaskTreeItem — hover tooltip', () => {
             ],
         };
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: { 'spec.md': 7 } }) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: tree }) });
@@ -1588,7 +1588,7 @@ describe('TaskTreeItem — hover tooltip', () => {
             ],
         };
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: { 'coc/task.md': 2 } }) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: tree }) });
@@ -1603,7 +1603,7 @@ describe('TaskTreeItem — hover tooltip', () => {
 
     it('does not add title to folder items', async () => {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -1634,7 +1634,7 @@ describe('TaskTreeItem — hover tooltip', () => {
             singleDocuments: [],
         };
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: tree }) });
@@ -1659,7 +1659,7 @@ describe('TaskTreeItem — hover tooltip', () => {
             ],
         };
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: tree }) });
@@ -1682,7 +1682,7 @@ describe('TasksPanel — search input', () => {
 
     function setupFetch() {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             if (url.includes('/models')) {
@@ -1774,7 +1774,7 @@ describe('TasksPanel — search debounce', () => {
 
     function setupFetch() {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             if (url.includes('/models')) {
@@ -1817,7 +1817,7 @@ describe('TasksPanel — mobile toolbar queue folder button', () => {
 
     function setupFetch() {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: mockTree }) });
@@ -1932,7 +1932,7 @@ describe('TasksPanel — search results', () => {
 
     function setupFetch() {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ 'task1.plan.md': 3 }) });
             }
             if (url.includes('/models')) {
@@ -2052,7 +2052,7 @@ describe('TasksPanel — keyboard shortcuts', () => {
 
     function setupFetch() {
         fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('comment-counts')) {
+            if (url.includes('/comments/counts')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             }
             if (url.includes('/models')) {

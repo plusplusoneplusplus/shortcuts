@@ -41,6 +41,35 @@ export function compareNewestFirst(a: CanvasDescriptor, b: CanvasDescriptor): nu
     return (b.seq ?? 0) - (a.seq ?? 0);
 }
 
+/** Bytes read from the start of a snapshot to find its metadata. */
+const VERSION_HEAD_BYTES = 16 * 1024;
+/** `stageCommit` writes `content` as the last top-level key, at two-space indent. */
+const CONTENT_KEY = '\n  "content":';
+
+/**
+ * A snapshot's metadata without reading its content. Snapshots hold the whole
+ * content (up to 10 MiB of base64 for images), and listing history only needs
+ * the fields written before it, so only the head of the file is read. A file
+ * in any other shape falls back to a full parse.
+ */
+export function readVersionMeta(file: string): CanvasVersionMeta {
+    const fd = fs.openSync(file, 'r');
+    let head: string;
+    try {
+        const buffer = Buffer.alloc(VERSION_HEAD_BYTES);
+        head = buffer.toString('utf-8', 0, fs.readSync(fd, buffer, 0, VERSION_HEAD_BYTES, 0));
+    } finally {
+        fs.closeSync(fd);
+    }
+    const end = head.indexOf(CONTENT_KEY);
+    if (end !== -1) {
+        try {
+            return JSON.parse(`${head.slice(0, end).replace(/,\s*$/, '')}\n}`) as CanvasVersionMeta;
+        } catch { /* not the layout we write: parse the whole file */ }
+    }
+    return JSON.parse(fs.readFileSync(file, 'utf-8')) as CanvasVersion;
+}
+
 export class CanvasRecordRepository {
     constructor(private readonly layout: CanvasLayout) {}
 
@@ -152,7 +181,7 @@ export class CanvasRecordRepository {
         for (const entry of entries) {
             if (isCanvasTempName(entry) || !VERSION_FILE_PATTERN.test(entry)) continue;
             try {
-                const raw = JSON.parse(fs.readFileSync(path.join(versionsDir, entry), 'utf-8')) as CanvasVersion;
+                const raw = readVersionMeta(path.join(versionsDir, entry));
                 versions.push({
                     revision: raw.revision,
                     title: raw.title,

@@ -1,25 +1,14 @@
 import type {
-  AddTaskCommentReplyRequest,
-  AddTaskCommentReplyResponse,
   ArchiveTaskRequest,
   ArchiveTaskResponse,
-  AskTaskCommentAIRequest,
-  AskTaskCommentAIResponse,
-  BatchResolveTaskCommentsRequest,
-  BatchResolveTaskCommentsResponse,
-  CreateTaskCommentRequest,
   CreateTaskRequest,
   CreateTaskResponse,
   DeleteTaskRequest,
   FilePreviewResponse,
-  ListTaskCommentsResponse,
   MoveTaskRequest,
   MoveTaskResponse,
   OpenTaskFileRequest,
   ResolveWorkspaceHtmlResponse,
-  TaskComment,
-  TaskCommentCountsResponse,
-  TaskCommentResponse,
   TaskContentResponse,
   TaskFolder,
   TaskSettings,
@@ -27,7 +16,6 @@ import type {
   TaskTreeOptions,
   UndoArchiveResponse,
   UndoArchiveStatusResponse,
-  UpdateTaskCommentRequest,
   UpdateTaskRequest,
   UpdateTaskResponse,
   WriteTaskContentRequest,
@@ -44,18 +32,11 @@ function tasksPath(workspaceId: string, suffix = ''): string {
   return workspacePath(workspaceId, `/tasks${suffix}`);
 }
 
-function commentsPath(workspaceId: string, taskPath: string, suffix = ''): string {
-  return `/comments/${encodePathSegment(workspaceId)}/${encodePathSegment(taskPath)}${suffix}`;
-}
 
 function serializeTaskTreeOptions(options?: TaskTreeOptions): CocRequestOptions['query'] {
   return { showArchived: options?.showArchived };
 }
 
-function unwrapCommentCounts(response: TaskCommentCountsResponse | Record<string, number>): Record<string, number> {
-  const counts = (response as Partial<TaskCommentCountsResponse>).counts;
-  return counts && typeof counts === 'object' ? counts : response as Record<string, number>;
-}
 
 export class TasksClient {
   constructor(private readonly transport: RequestAdapter) {}
@@ -67,11 +48,6 @@ export class TasksClient {
     return summary?.tasks ?? null;
   }
 
-  getCommentCounts(workspaceId: string): Promise<Record<string, number>> {
-    return this.transport
-      .request<TaskCommentCountsResponse | Record<string, number>>(tasksPath(workspaceId, '/comment-counts'))
-      .then(response => unwrapCommentCounts(response));
-  }
 
   getSettings(workspaceId: string): Promise<TaskSettings> {
     return this.transport.request<TaskSettings>(tasksPath(workspaceId, '/settings'));
@@ -171,61 +147,5 @@ export class TasksClient {
       method: 'POST',
       body: { ...request },
     });
-  }
-
-  async listComments(workspaceId: string, taskPath: string): Promise<TaskComment[]> {
-    const response = await this.transport.request<ListTaskCommentsResponse>(commentsPath(workspaceId, taskPath));
-    return response.comments ?? [];
-  }
-
-  async getComment(workspaceId: string, taskPath: string, commentId: string): Promise<TaskComment> {
-    const response = await this.transport.request<TaskCommentResponse>(
-      commentsPath(workspaceId, taskPath, `/${encodePathSegment(commentId)}`),
-    );
-    return response.comment;
-  }
-
-  async createComment(workspaceId: string, taskPath: string, request: CreateTaskCommentRequest): Promise<TaskComment> {
-    const response = await this.transport.request<TaskCommentResponse>(commentsPath(workspaceId, taskPath), {
-      method: 'POST',
-      body: { ...request },
-    });
-    return response.comment;
-  }
-
-  async updateComment(workspaceId: string, taskPath: string, commentId: string, request: UpdateTaskCommentRequest): Promise<TaskComment> {
-    const response = await this.transport.request<TaskCommentResponse>(
-      commentsPath(workspaceId, taskPath, `/${encodePathSegment(commentId)}`),
-      { method: 'PATCH', body: { ...request } },
-    );
-    return response.comment;
-  }
-
-  deleteComment(workspaceId: string, taskPath: string, commentId: string): Promise<void> {
-    return this.transport.request<void>(
-      commentsPath(workspaceId, taskPath, `/${encodePathSegment(commentId)}`),
-      { method: 'DELETE' },
-    );
-  }
-
-  addCommentReply(workspaceId: string, taskPath: string, commentId: string, request: AddTaskCommentReplyRequest): Promise<AddTaskCommentReplyResponse> {
-    return this.transport.request<AddTaskCommentReplyResponse>(
-      commentsPath(workspaceId, taskPath, `/${encodePathSegment(commentId)}/replies`),
-      { method: 'POST', body: { ...request } },
-    );
-  }
-
-  askCommentAI(workspaceId: string, taskPath: string, commentId: string, request: AskTaskCommentAIRequest = {}): Promise<AskTaskCommentAIResponse> {
-    return this.transport.request<AskTaskCommentAIResponse>(
-      commentsPath(workspaceId, taskPath, `/${encodePathSegment(commentId)}/ask-ai`),
-      { method: 'POST', body: { ...request } },
-    );
-  }
-
-  batchResolveComments(workspaceId: string, taskPath: string, request: BatchResolveTaskCommentsRequest): Promise<BatchResolveTaskCommentsResponse> {
-    return this.transport.request<BatchResolveTaskCommentsResponse>(
-      commentsPath(workspaceId, taskPath, '/batch-resolve'),
-      { method: 'POST', body: { ...request } },
-    );
   }
 }

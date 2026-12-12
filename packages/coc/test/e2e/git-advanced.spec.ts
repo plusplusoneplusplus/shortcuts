@@ -135,7 +135,7 @@ test.describe('Git advanced — Branch file review', () => {
             }),
         );
 
-        // Mock changes, skills, diff-comments
+        // Mock changes, skills, diff comments
         await page.route(
             (url: string) => new URL(url).pathname.includes(`/workspaces/${wsId}/git/changes`),
             (route) => route.fulfill({
@@ -371,7 +371,7 @@ test.describe('Git advanced — Branch large diff', () => {
             }),
         );
         await page.route(
-            (url: string) => new URL(url).pathname.includes('/diff-comments'),
+            (url: string) => new URL(url).pathname.endsWith('/comments') && new URL(url).searchParams.get('kind') === 'diff',
             (route) => route.fulfill({
                 status: 200,
                 contentType: 'application/json',

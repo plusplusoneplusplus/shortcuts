@@ -46,8 +46,8 @@ vi.mock('../../../src/react/api/cocClient', () => {
     const client = (baseUrl?: string) => ({
         git: {
             getWorkingTreeChanges: (workspace: string) => { state.reads.push([workspace, baseUrl]); return Promise.resolve({ changes: state.changes }); },
-            listDiffComments: async () => ({ comments: [] }),
         },
+        comments: { listAll: async () => [] },
         preferences: { getLlmToolsConfig: async () => ({ tools: [], conversationRetrievalAvailable: false }) },
     });
     return { getSpaCocClient: () => client(), getCocClientFor: client };

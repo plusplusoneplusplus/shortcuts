@@ -58,8 +58,9 @@ import { registerLanguageServerRoutes } from '../language-servers';
 import { registerPreferencesRoutes } from '../preferences-handler';
 import { registerVoiceRoutes } from '../voice/voice-routes';
 import { registerAdminRoutes } from '../admin/admin-handler';
-import { registerTaskCommentsRoutes } from '../tasks/comments/task-comments-handler';
-import { registerDiffCommentsRoutes } from '../tasks/comments/diff-comments-handler';
+import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
+import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
+import { registerCommentRoutes } from '../comments/comment-routes';
 import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
 import { SentinelTodoStore } from '../sentinel-todos/sentinel-todo-store';
 import { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';
@@ -155,6 +156,7 @@ import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
 import { RemoteProjectChats } from '../sandboxes/remote-project-chats';
+import { readRepoGroup } from '../workspaces/repo-group-workspace';
 import { SandboxService } from '../sandboxes/sandbox-service';
 import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
 import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
@@ -982,7 +984,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         results: { ready: remoteResultsReady, capture: () => remoteResults.restore() },
     });
     // Connectors register their completion/result transports below.
-    opts.setSendToConversationRuntime?.({
+    const sendToConversationRuntime: SendToConversationRuntimeOptions = {
         serverIdentity: getOrCreateServerIdentity(dataDir),
         cancelConversation: (processId, workspaceId) => cancelConversation(store, bridge, processId, workspaceId),
         isAutoProviderRoutingAvailable: () => isAutoProviderRoutingActive() && !!agentProvidersQuotaCache,
@@ -992,7 +994,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getRemoteResultsEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.sentinelRemoteResults === true,
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
-    });
+    };
+    opts.setSendToConversationRuntime?.(sendToConversationRuntime);
     registerProviderRoutes(routes, dataDir);
     // Provider SDK install routes (on-demand install of @openai/codex-sdk and @anthropic-ai/claude-agent-sdk).
     // cocInstallDir is the package root so npm installs land in the same node_modules as coc.
@@ -1105,8 +1108,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerTurnActionRoutes(routes, store as any, getWsServer);
     registerProcessHistoryRoutes(routes, store as any, () => getLiveFeatureFlags().botManagedConversationsEnabled === true);
     registerWorkspaceHistoryRoutes(routes, store, bridge);
-    registerTaskCommentsRoutes(routes, dataDir, bridge, store, getWsServer);
-    registerDiffCommentsRoutes(routes, dataDir, bridge, store, getWsServer);
+    registerCommentRoutes(routes, [
+        createTaskCommentKind(dataDir, bridge, store),
+        createDiffCommentKind(dataDir, bridge, store, getWsServer),
+    ]);
     const canvasMutations = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled, () => bridge.runOwnerScript);
     registerCanvasExtensionRoutes(routes, { dataDir, processStore: store, runtime: opts.canvasExtensionRuntime });
     registerAdminRoutes(routes, {
@@ -1677,7 +1682,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         });
         // Local projects whose chats run in sandboxes (group.json runOn): on a
         // remote server, or on this one (runOn.serverId 'local').
-        registerRemoteProjectChatRoutes(routes, new RemoteProjectChats({
+        const remoteProjectChats = new RemoteProjectChats({
             dataDir,
             store,
             remoteServers: remoteServerRuntime,
@@ -1691,7 +1696,15 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 await prepareEnqueueTask(validation.input);
                 return toQueueProcessId(await enqueueViaBridge(validation.input, bridge, queueGlobalState, globalWorkspaceRootPath, store));
             },
-        }));
+        });
+        registerRemoteProjectChatRoutes(routes, remoteProjectChats);
+        // A project orchestrator's new threads start in the project's sandboxes.
+        sendToConversationRuntime.projectThreads = {
+            start: async ({ projectId, ...request }) => readRepoGroup(dataDir, projectId)?.runOn
+                ? remoteProjectChats.start(projectId, request)
+                : undefined,
+            list: projectId => remoteProjectChats.list(projectId),
+        };
     }
 
     // Legacy Native Copilot CLI session routes: read-only compatibility aliases

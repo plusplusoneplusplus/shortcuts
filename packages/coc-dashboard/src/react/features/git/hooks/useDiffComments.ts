@@ -3,7 +3,7 @@
  *
  * Mirrors useTaskComments in structure but keyed by DiffCommentContext
  * (repo + refs + filePath) instead of a single taskPath string.
- * HTTP calls target the /api/diff-comments/ route family.
+ * HTTP calls target the shared /api/workspaces/:ws/comments route (kind=diff).
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -181,11 +181,11 @@ export function useDiffComments(
         if (!isCurrent()) return [];
         const ctx = contextRef.current;
         if (!wsId || !ctx) return [];
-        const data = await cloneClient.git.listDiffComments(wsId, {
+        const comments = await cloneClient.comments.listAll(wsId, 'diff', {
             oldRef: ctx.oldRef,
             newRef: ctx.newRef,
         });
-        return (data.comments ?? []).map(readDiffComment).filter(comment => contextMatches(comment, ctx));
+        return comments.map(readDiffComment).filter(comment => contextMatches(comment, ctx));
     }, [wsId, cloneClient, isCurrent]);
     const { comments, setComments, loading, error, refresh: fetchComments } =
         useCommentCollection(loadComments, isCurrent, commentLoadError);
@@ -205,14 +205,14 @@ export function useDiffComments(
         if (!isCurrent()) throw new Error('Diff context changed');
         const ctx = contextRef.current;
         if (!ctx) throw new Error('No diff context');
-        const data = await cloneClient.git.createDiffComment(wsId, {
+        const created = await cloneClient.comments.create(wsId, 'diff', undefined, {
             context: ctx,
             selection,
             selectedText,
             comment: text,
             ...(category !== undefined ? { category } : {}),
         });
-        const comment = readDiffComment(data.comment);
+        const comment = readDiffComment(created);
         if (isCurrent()) {
             setComments(prev => [...prev, comment]);
         }
@@ -220,7 +220,7 @@ export function useDiffComments(
     }, [wsId, cloneClient, isCurrent]);
 
     // ------------------------------------------------------------------
-    // updateComment — PATCH /api/diff-comments/:wsId/:storageKey/:id
+    // updateComment — PATCH /api/workspaces/:ws/comments/:id?kind=diff
     // ------------------------------------------------------------------
 
     const updateCommentFn = useCallback(async (id: string, req: UpdateDiffCommentRequest): Promise<DiffComment> => {
@@ -236,7 +236,7 @@ export function useDiffComments(
     }, [wsId, cloneClient, isCurrent]);
 
     // ------------------------------------------------------------------
-    // deleteComment — DELETE /api/diff-comments/:wsId/:storageKey/:id
+    // deleteComment — DELETE /api/workspaces/:ws/comments/:id?kind=diff
     // ------------------------------------------------------------------
 
     const removeComment = useCallback(async (id: string): Promise<void> => {
@@ -258,8 +258,7 @@ export function useDiffComments(
         useCommentMutations(updateStatus, removeComment, isCurrent);
 
     // ------------------------------------------------------------------
-    // askAI — POST /api/diff-comments/:wsId/:storageKey/:id/ask-ai
-    // Handles both synchronous { aiResponse } and async { taskId } responses.
+    // askAI — POST /api/workspaces/:ws/comments/:id/ask-ai?kind=diff
     // ------------------------------------------------------------------
 
     const askAI = useCallback(async (id: string, options: AskAIOptions = {}): Promise<void> => {
@@ -271,18 +270,8 @@ export function useDiffComments(
         setAiErrors(prev => { const m = new Map(prev); m.delete(id); return m; });
         try {
             const storageKey = await computeStorageKey(ctx);
-            const data = await cloneClient.git.askDiffCommentAI(wsId, storageKey, id, { commandId, customQuestion });
-            let aiResponse: string | undefined;
-            if (data.aiResponse) {
-                aiResponse = data.aiResponse;
-            } else if (data.taskId) {
-                const result = await pollTaskResult(cloneClient, data.taskId, isCurrent, waitForPoll);
-                if (!isRecord(result) || typeof result.aiResponse !== 'string') {
-                    throw new Error('Invalid diff comment AI response');
-                }
-                aiResponse = result.aiResponse;
-            }
-            if (isCurrent() && aiResponse !== undefined) {
+            const { aiResponse } = await cloneClient.comments.askAI(wsId, 'diff', storageKey, id, { commandId, customQuestion });
+            if (isCurrent()) {
                 setComments(prev => prev.map(c => c.id === id ? { ...c, aiResponse } : c));
             }
         } catch (err) {
@@ -295,7 +284,7 @@ export function useDiffComments(
                 setAiLoadingIds(prev => { const s = new Set(prev); s.delete(id); return s; });
             }
         }
-    }, [wsId, cloneClient, isCurrent, waitForPoll]);
+    }, [wsId, cloneClient, isCurrent]);
 
     // ------------------------------------------------------------------
     // clearAiError
@@ -363,7 +352,7 @@ export function useDiffComments(
         if (!ctx) throw new Error('No diff context');
         setResolving(true);
         try {
-            const data = await cloneClient.git.resolveDiffCommentsWithAI(wsId, {
+            const data = await cloneClient.comments.resolve(wsId, 'diff', undefined, {
                 oldRef: ctx.oldRef,
                 newRef: ctx.newRef,
                 filePath: ctx.filePath,
@@ -390,7 +379,7 @@ export function useDiffComments(
         if (!ctx) return;
         setAiLoadingIds(prev => new Set(prev).add(id));
         try {
-            const data = await cloneClient.git.resolveDiffCommentsWithAI(wsId, {
+            const data = await cloneClient.comments.resolve(wsId, 'diff', undefined, {
                 oldRef: ctx.oldRef,
                 newRef: ctx.newRef,
                 filePath: ctx.filePath,

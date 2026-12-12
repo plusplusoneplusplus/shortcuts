@@ -118,6 +118,12 @@ export interface ChatContext {
     /** Native review admission markers, never caller-granted execution authority. */
     sentinelPrOutcomeReview?: true;
     sentinelPrOutcomeStopped?: true;
+    /**
+     * New Sentinel chat that becomes its project's orchestrator: read-only by
+     * tool removal, not only by prompt. Honored only for repo-group (project)
+     * workspaces; persisted as `metadata.orchestrator`.
+     */
+    orchestrator?: true;
     browserMode?: boolean;
     /** Files/folders to include as context (replaces promptFilePath, planFilePath). */
     files?: string[];

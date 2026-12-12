@@ -48,6 +48,12 @@ export interface RepoGroupFile {
      * (`LOCAL_SANDBOX_SERVER_ID`), else on that registered remote CoC server.
      */
     runOn?: RepoGroupRunOn;
+    /**
+     * The project's orchestrator: its one Sentinel chat that plans and starts
+     * threads but cannot change anything itself (Projects look). Set by the
+     * first `context.orchestrator` chat queued in the group.
+     */
+    orchestratorProcessId?: string;
     /** How each member's fresh sandbox is prepared, keyed by member workspace ID. */
     sandboxSetup?: Record<string, RepoGroupSandboxSetup>;
     /** Dashboard icon key (e.g. `code`); absent = the default project icon. */
@@ -271,6 +277,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(Object.keys(descriptions).length > 0 ? { descriptions } : {}),
         ...(readOnlyMembers.length > 0 ? { readOnlyMembers } : {}),
         ...(file.runOn ? { runOn: { serverId: file.runOn.serverId } } : {}),
+        ...(file.orchestratorProcessId ? { orchestratorProcessId: file.orchestratorProcessId } : {}),
         ...(sandboxSetup ? { sandboxSetup } : {}),
         ...(file.icon ? { icon: file.icon } : {}),
         ...(file.color ? { color: file.color } : {}),
@@ -353,6 +360,7 @@ export function readRepoGroup(
             members,
         );
         const runOn = parseRunOn((parsed as { runOn?: unknown }).runOn);
+        const orchestrator = (parsed as { orchestratorProcessId?: unknown }).orchestratorProcessId;
         const sandboxSetup = parseSandboxSetup((parsed as { sandboxSetup?: unknown }).sandboxSetup, members);
         const icon = parseAppearanceKey(parsed.icon);
         const color = parseAppearanceKey(parsed.color);
@@ -363,6 +371,7 @@ export function readRepoGroup(
             ...(descriptions ? { descriptions } : {}),
             ...(readOnlyMembers ? { readOnlyMembers } : {}),
             ...(runOn ? { runOn } : {}),
+            ...(typeof orchestrator === 'string' && orchestrator ? { orchestratorProcessId: orchestrator } : {}),
             ...(sandboxSetup ? { sandboxSetup } : {}),
             ...(icon ? { icon } : {}),
             ...(color ? { color } : {}),
@@ -502,6 +511,7 @@ async function updateRepoGroupUnlocked(
         descriptions: Object.keys(descriptions).length > 0 ? descriptions : undefined,
         readOnlyMembers: readOnlyMembers.length > 0 ? readOnlyMembers : undefined,
         runOn: updates.runOn === null ? undefined : updates.runOn !== undefined ? parseRunOn(updates.runOn) : current.runOn,
+        orchestratorProcessId: current.orchestratorProcessId,
         sandboxSetup: patchSandboxSetup(current.sandboxSetup, updates.sandboxSetup),
         icon: updates.icon === null ? undefined : updates.icon !== undefined ? checkAppearanceKey('icon', updates.icon) : current.icon,
         color: updates.color === null ? undefined : updates.color !== undefined ? checkAppearanceKey('color', updates.color) : current.color,
@@ -532,6 +542,27 @@ function patchSandboxSetup(
         else delete next[key];
     }
     return Object.keys(next).length > 0 ? next : undefined;
+}
+
+/**
+ * Record `processId` as the group's orchestrator unless it already has one
+ * whose process still exists. Returns the orchestrator id the group ends up
+ * with, or `undefined` when the group does not exist.
+ */
+export async function claimRepoGroupOrchestrator(
+    dataDir: string,
+    store: ProcessStore,
+    groupId: string,
+    processId: string,
+): Promise<string | undefined> {
+    return withRepoGroupMutation(dataDir, async () => {
+        const current = readRepoGroup(dataDir, groupId);
+        if (!current) return undefined;
+        const existing = current.orchestratorProcessId;
+        if (existing && existing !== processId && await store.getProcess(existing)) return existing;
+        writeGroupFile(dataDir, groupId, { ...current, orchestratorProcessId: processId });
+        return processId;
+    });
 }
 
 /**

@@ -41,6 +41,11 @@ describe('resolveClaudeDisallowedTools', () => {
             .toEqual([]);
     });
 
+    it('adds the turn\'s excludedTools without duplicates', () => {
+        const options = { ...makeOptions([makeTool('ask_user')]), excludedTools: ['Bash', 'Edit', 'Bash', NATIVE_ASK_USER_BUILT_IN_TOOL] } as SendMessageOptions;
+        expect(resolveClaudeDisallowedTools(options)).toEqual([NATIVE_ASK_USER_BUILT_IN_TOOL, 'Bash', 'Edit']);
+    });
+
     it('returns an empty list when no tools are passed', () => {
         expect(resolveClaudeDisallowedTools(makeOptions())).toEqual([]);
     });

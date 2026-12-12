@@ -154,6 +154,13 @@ describe('local project sandboxes', () => {
         expect(listed[0]).not.toHaveProperty('baseUrl');
     });
 
+    it('records the orchestrator that started a thread on its link', async () => {
+        const thread = await chats.start(groupId, { content: 'Fix it', parentProcessId: 'queue_orch' });
+        expect(thread.parentProcessId).toBe('queue_orch');
+        const listed = (await call(baseUrl, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
+        expect(listed.find((c: { id: string }) => c.id === thread.id)).toMatchObject({ parentProcessId: 'queue_orch' });
+    });
+
     it('keeps refusing other servers while hosting is off', async () => {
         await expect(service.create({ repos: [{ url: URL_APP }] })).rejects.toMatchObject({ status: 403 });
     });

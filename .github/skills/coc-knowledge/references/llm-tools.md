@@ -920,6 +920,20 @@ Each command uses a snapshot of the arguments shown in its approval prompt;
 session approval authorizes only that call. Cancellation before dispatch prevents
 execution. Other tools retain their preference-based approval policies.
 
+A project orchestrator (`metadata.orchestrator`, a Sentinel chat that a
+repo group records as `orchestratorProcessId`; see `executors/orchestrator-profile.ts`)
+is read-only by tool removal: `buildChatTurnContext` adds provider write, shell and
+sub-agent built-ins to `excludedTools` (Copilot excludes them; Claude passes them as
+`disallowedTools`; Codex has no per-tool switch and relies on the read-only prompt),
+drops `browser`, `create_pull_request`, `cron`, `pad_set`, canvas actions, Kusto
+commands, `mcp_call` and `run_tool_script`, skips extension session tools, and adds
+`project_threads` plus orchestrator guidance. In create mode without `workspaceId`,
+`send_to_conversation` from an orchestrator starts the thread through
+`runtime.projectThreads.start` (a fresh project sandbox via `RemoteProjectChats`,
+link `parentProcessId` = the orchestrator) when the project has `runOn`, else
+in the project folder as usual. `project_threads` lists the orchestrator's folder
+children and the project's sandbox links.
+
 Sentinel job gates route through `MultiRepoQueueRouter.runRefrainGate`, the owning
 `CLITaskExecutor` bridge and `ExecutorRegistry` to `ChatBaseExecutor.runRefrainGate`.
 The executor validates the exact Sentinel owner, resolves workspace/working

@@ -136,7 +136,15 @@ export interface NewChatAreaProps {
     /** Clone-qualified identity of the active repository. */
     sourceSelectionId?: string;
     onBack?: () => void;
+    /**
+     * Start the project's orchestrator: the server runs it as a read-only
+     * Sentinel chat (`context.orchestrator`), so the composer offers no mode.
+     */
+    orchestrator?: boolean;
 }
+
+/** The orchestrator composer shows one fixed mode; the server runs it as Sentinel. */
+const ORCHESTRATOR_COMPOSER_MODES: readonly ChatMode[] = ['ask'];
 
 /**
  * Modes the Style chip covers: the ordinary conversational surfaces. Ralph,
@@ -269,7 +277,7 @@ function getEffortLabel(effort: EffortLevel | null): string {
     return effort ? EFFORT_LEVEL_LABELS[effort] : 'Auto';
 }
 
-export function NewChatArea({ workspaceId, sourceSelectionId, onBack }: NewChatAreaProps) {
+export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrator = false }: NewChatAreaProps) {
     const { dispatch: queueDispatch } = useQueue();
     const { state: appState } = useApp();
     const { updateOnboarding } = useOnboardingPreferences();
@@ -293,11 +301,12 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack }: NewChatA
             priority: 'normal',
             payload: {
                 kind: 'chat',
-                mode: submission.mode as any,
+                mode: (orchestrator ? 'sentinel' : submission.mode) as any,
                 prompt: submission.prompt,
                 workingDirectory: submission.workingDirectory,
                 workspaceId: submission.workspaceId,
-                ...(submission.context ? { context: submission.context } : {}),
+                ...(submission.context || orchestrator
+                    ? { context: { ...submission.context, ...(orchestrator ? { orchestrator: true } : {}) } } : {}),
                 ...(submission.attachments && submission.attachments.length > 0 ? { attachments: submission.attachments } : {}),
                 ...(submission.model ? { model: submission.model } : {}),
                 ...(submission.reasoningEffort ? { reasoningEffort: submission.reasoningEffort } : {}),
@@ -343,6 +352,12 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack }: NewChatA
             onSubmit={handleSubmit}
             onSubmitted={handleSubmitted}
             settingsLayout="responsive"
+            {...(orchestrator ? {
+                allowedModes: ORCHESTRATOR_COMPOSER_MODES,
+                enableRalphDirectGoal: false,
+                placeholder: 'Message the orchestrator. It plans and starts threads; it never changes files itself.',
+                testIdPrefix: 'orchestrator-chat',
+            } : {})}
         />
     );
 }

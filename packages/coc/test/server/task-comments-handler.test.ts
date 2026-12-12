@@ -18,6 +18,7 @@ import { TaskCommentsManager } from '../../src/server/tasks/comments/task-commen
 import type { TaskComment } from '../../src/server/tasks/comments/task-comments-handler';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { sharedTestDatabase } from '../helpers/test-database';
+import * as api from '../helpers/comment-urls';
 
 // ============================================================================
 // HTTP Helpers
@@ -566,16 +567,16 @@ describe('Task Comments REST API', () => {
     const TASK_PATH = 'feature/task1.md';
 
     function commentsUrl(taskPath = TASK_PATH) {
-        return `${baseUrl}/api/comments/${WS_ID}/${taskPath}`;
+        return api.commentsUrl(baseUrl, WS_ID, 'file', taskPath);
     }
 
-    function commentUrl(commentId: string, taskPath = TASK_PATH) {
-        return `${baseUrl}/api/comments/${WS_ID}/${taskPath}/${commentId}`;
+    function commentUrl(commentId: string, taskPath = TASK_PATH, suffix = '') {
+        return api.commentUrl(baseUrl, WS_ID, 'file', taskPath, commentId, suffix);
     }
 
-    // -- GET /api/comments/:wsId/:taskPath --
+    // -- GET /api/workspaces/:ws/comments?kind=file&key= --
 
-    describe('GET /api/comments/:wsId/:taskPath', () => {
+    describe('GET comments (kind=file)', () => {
         it('returns empty array for task with no comments', async () => {
             const res = await getJSON(commentsUrl());
             expect(res.status).toBe(200);
@@ -613,9 +614,9 @@ describe('Task Comments REST API', () => {
         });
     });
 
-    // -- POST /api/comments/:wsId/:taskPath --
+    // -- POST /api/workspaces/:ws/comments?kind=file&key= --
 
-    describe('POST /api/comments/:wsId/:taskPath', () => {
+    describe('POST comments (kind=file)', () => {
         it('creates a new comment and returns 201', async () => {
             const res = await postJSON(commentsUrl(), makeCommentData());
             expect(res.status).toBe(201);
@@ -744,9 +745,9 @@ describe('Task Comments REST API', () => {
         });
     });
 
-    // -- GET /api/comments/:wsId/:taskPath/:id --
+    // -- GET /api/workspaces/:ws/comments/:id --
 
-    describe('GET /api/comments/:wsId/:taskPath/:id', () => {
+    describe('GET one comment (kind=file)', () => {
         it('returns single comment', async () => {
             const createRes = await postJSON(commentsUrl(), makeCommentData());
             const { comment } = JSON.parse(createRes.body);
@@ -762,9 +763,9 @@ describe('Task Comments REST API', () => {
         });
     });
 
-    // -- PATCH /api/comments/:wsId/:taskPath/:id --
+    // -- PATCH /api/workspaces/:ws/comments/:id --
 
-    describe('PATCH /api/comments/:wsId/:taskPath/:id', () => {
+    describe('PATCH comment (kind=file)', () => {
         it('updates comment fields', async () => {
             const createRes = await postJSON(commentsUrl(), makeCommentData());
             const { comment } = JSON.parse(createRes.body);
@@ -827,9 +828,9 @@ describe('Task Comments REST API', () => {
         });
     });
 
-    // -- DELETE /api/comments/:wsId/:taskPath/:id --
+    // -- DELETE /api/workspaces/:ws/comments/:id --
 
-    describe('DELETE /api/comments/:wsId/:taskPath/:id', () => {
+    describe('DELETE comment (kind=file)', () => {
         it('deletes comment and returns 204', async () => {
             const createRes = await postJSON(commentsUrl(), makeCommentData());
             const { comment } = JSON.parse(createRes.body);
@@ -856,32 +857,44 @@ describe('Task Comments REST API', () => {
     // -- Validation --
 
     describe('Validation', () => {
-        it('rejects invalid workspace IDs with path traversal', async () => {
-            const res = await getJSON(`${baseUrl}/api/comments/../evil/task.md`);
-            // The ".." gets resolved by URL parser, so route may not match (404)
-            // or wsId regex rejects it (400). Either way, it's not 200.
-            expect([400, 404]).toContain(res.status);
-        });
-
-        it('rejects workspace IDs containing dots (regex alone is sufficient)', async () => {
-            // Regression: the `!wsId.includes('..')` check was redundant because
-            // `^[a-zA-Z0-9_-]+$` never allows dots in the first place.
+        it('rejects workspace IDs containing dots', async () => {
             const dotId = encodeURIComponent('ws..id');
-            const res = await getJSON(`${baseUrl}/api/comments/${dotId}/task.md`);
+            const res = await getJSON(api.commentsUrl(baseUrl, dotId, 'file', 'task.md'));
             expect([400, 404]).toContain(res.status);
         });
 
         it('accepts valid workspace IDs with hyphens and underscores', async () => {
-            const res = await getJSON(`${baseUrl}/api/comments/my-workspace_01/task.md`);
+            const res = await getJSON(api.commentsUrl(baseUrl, 'my-workspace_01', 'file', 'task.md'));
             expect(res.status).toBe(200);
+        });
+
+        it('rejects a missing or unknown kind', async () => {
+            const missing = await getJSON(`${baseUrl}/api/workspaces/${WS_ID}/comments?key=task.md`);
+            expect(missing.status).toBe(400);
+            const unknown = await getJSON(`${baseUrl}/api/workspaces/${WS_ID}/comments?kind=nope&key=task.md`);
+            expect(unknown.status).toBe(400);
+            expect(JSON.parse(unknown.body).error).toContain('kind');
+        });
+
+        it('requires a key to list or create file comments', async () => {
+            const list = await getJSON(`${baseUrl}/api/workspaces/${WS_ID}/comments?kind=file`);
+            expect(list.status).toBe(400);
+            const create = await postJSON(`${baseUrl}/api/workspaces/${WS_ID}/comments?kind=file`, makeCommentData());
+            expect(create.status).toBe(400);
+            expect(JSON.parse(create.body).error).toContain('key');
+        });
+
+        it('requires a key for single-comment routes', async () => {
+            const res = await getJSON(`${baseUrl}/api/workspaces/${WS_ID}/comments/00000000-0000-0000-0000-000000000000?kind=file`);
+            expect(res.status).toBe(400);
         });
     });
 
-    // -- GET /api/workspaces/:wsId/tasks/comment-counts --
+    // -- GET /api/workspaces/:ws/comments/counts?kind=file --
 
-    describe('GET /api/workspaces/:wsId/tasks/comment-counts', () => {
+    describe('GET comment counts (kind=file)', () => {
         function countsUrl(wsId = WS_ID) {
-            return `${baseUrl}/api/workspaces/${wsId}/tasks/comment-counts`;
+            return api.commentActionUrl(baseUrl, wsId, 'counts', 'file');
         }
 
         it('returns empty counts for workspace with no comments', async () => {
@@ -903,8 +916,7 @@ describe('Task Comments REST API', () => {
         });
 
         it('rejects invalid workspace ID', async () => {
-            const res = await getJSON(`${baseUrl}/api/workspaces/bad..id/tasks/comment-counts`);
-            // Pattern doesn't match dots, so route won't match (404)
+            const res = await getJSON(countsUrl('bad..id'));
             expect([400, 404]).toContain(res.status);
         });
     });
@@ -919,7 +931,7 @@ describe('Task Comments REST API', () => {
             await server.close();
             const firstStore = new SqliteProcessStore({ dbPath });
             server = await createExecutionServer({ port: 0, dataDir: tmpDir, store: firstStore });
-            await postJSON(`${server.url}/api/comments/${WS_ID}/${TASK_PATH}`, makeCommentData({ comment: 'Persistent' }));
+            await postJSON(api.commentsUrl(server.url, WS_ID, 'file', TASK_PATH), makeCommentData({ comment: 'Persistent' }));
             await server.close();
             firstStore.close();
 
@@ -927,7 +939,7 @@ describe('Task Comments REST API', () => {
             const secondStore = new SqliteProcessStore({ dbPath });
             server = await createExecutionServer({ port: 0, dataDir: tmpDir, store: secondStore });
             try {
-                const res = await getJSON(`${server.url}/api/comments/${WS_ID}/${TASK_PATH}`);
+                const res = await getJSON(api.commentsUrl(server.url, WS_ID, 'file', TASK_PATH));
                 const body = JSON.parse(res.body);
                 expect(body.comments).toHaveLength(1);
                 expect(body.comments[0].comment).toBe('Persistent');
@@ -948,7 +960,7 @@ describe('Task Comments REST API', () => {
             const commentId = JSON.parse(createRes.body).comment.id;
 
             const replyRes = await postJSON(
-                `${baseUrl}/api/comments/${WS_ID}/${TASK_PATH}/${commentId}/replies`,
+                commentUrl(commentId, TASK_PATH, '/replies'),
                 { text: 'My reply', author: 'Bob' }
             );
             expect(replyRes.status).toBe(201);
@@ -963,11 +975,11 @@ describe('Task Comments REST API', () => {
             const commentId = JSON.parse(createRes.body).comment.id;
 
             await postJSON(
-                `${baseUrl}/api/comments/${WS_ID}/${TASK_PATH}/${commentId}/replies`,
+                commentUrl(commentId, TASK_PATH, '/replies'),
                 { text: 'Reply text', author: 'Carol' }
             );
 
-            const getRes = await getJSON(`${baseUrl}/api/comments/${WS_ID}/${TASK_PATH}/${commentId}`);
+            const getRes = await getJSON(commentUrl(commentId));
             const comment = JSON.parse(getRes.body).comment;
             expect(comment.replies).toHaveLength(1);
             expect(comment.replies[0].text).toBe('Reply text');
@@ -975,7 +987,7 @@ describe('Task Comments REST API', () => {
 
         it('returns 404 for reply on non-existent comment', async () => {
             const replyRes = await postJSON(
-                `${baseUrl}/api/comments/${WS_ID}/${TASK_PATH}/00000000-0000-0000-0000-000000000000/replies`,
+                commentUrl('00000000-0000-0000-0000-000000000000', TASK_PATH, '/replies'),
                 { text: 'Reply' }
             );
             expect(replyRes.status).toBe(404);
@@ -986,7 +998,7 @@ describe('Task Comments REST API', () => {
             const commentId = JSON.parse(createRes.body).comment.id;
 
             const replyRes = await postJSON(
-                `${baseUrl}/api/comments/${WS_ID}/${TASK_PATH}/${commentId}/replies`,
+                commentUrl(commentId, TASK_PATH, '/replies'),
                 { author: 'Bob' }
             );
             expect(replyRes.status).toBe(400);
@@ -997,7 +1009,7 @@ describe('Task Comments REST API', () => {
             const commentId = JSON.parse(createRes.body).comment.id;
 
             const replyRes = await postJSON(
-                `${baseUrl}/api/comments/${WS_ID}/${TASK_PATH}/${commentId}/replies`,
+                commentUrl(commentId, TASK_PATH, '/replies'),
                 { text: 'No author' }
             );
             const reply = JSON.parse(replyRes.body).reply;
@@ -1023,7 +1035,7 @@ describe('Task Comments Resolve AI Routes', () => {
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-comments-resolve-'));
         routes = [];
-        mockEnqueue = vi.fn().mockResolvedValue('task-456');
+        mockEnqueue = vi.fn().mockReturnValue('task-456'); // queueManager.enqueue is synchronous
 
         const mockBridge = {
             getOrCreateBridge: vi.fn(),
@@ -1034,11 +1046,12 @@ describe('Task Comments Resolve AI Routes', () => {
             },
         } as any;
 
-        const { registerTaskCommentsRoutes } = await import('../../src/server/tasks/comments/task-comments-handler');
-        registerTaskCommentsRoutes(routes, tmpDir, mockBridge, { getDatabase: () => sharedTestDatabase(tmpDir), getWorkspaces: async () => [] } as any, () => undefined);
+        const { createTaskCommentKind } = await import('../../src/server/tasks/comments/task-comments-handler');
+        const { registerCommentRoutes } = await import('../../src/server/comments/comment-routes');
+        registerCommentRoutes(routes, [createTaskCommentKind(tmpDir, mockBridge, { getDatabase: () => sharedTestDatabase(tmpDir), getWorkspaces: async () => [] } as any)]);
 
         httpServer = http.createServer(async (req, res) => {
-            const url = req.url || '';
+            const url = (req.url || '').split('?')[0];
             const method = req.method || 'GET';
             for (const route of routes) {
                 if (route.method && route.method !== method) continue;
@@ -1065,14 +1078,14 @@ describe('Task Comments Resolve AI Routes', () => {
     });
 
     function commentsUrl(taskPath = TASK_PATH) {
-        return `${baseUrl}/api/comments/${WS_ID}/${taskPath}`;
+        return api.commentsUrl(baseUrl, WS_ID, 'file', taskPath);
     }
 
     function batchResolveUrl(taskPath = TASK_PATH) {
-        return `${baseUrl}/api/comments/${WS_ID}/${taskPath}/batch-resolve`;
+        return api.commentActionUrl(baseUrl, WS_ID, 'resolve', 'file', taskPath);
     }
 
-    describe('POST /batch-resolve', () => {
+    describe('POST /comments/resolve (kind=file)', () => {
         it('returns 400 when documentContent is missing', async () => {
             const res = await postJSON(batchResolveUrl(), {});
             expect(res.status).toBe(400);
@@ -1136,6 +1149,29 @@ describe('Task Comments Resolve AI Routes', () => {
             const filePath = input.payload.context.files[0];
             expect(path.isAbsolute(filePath)).toBe(true);
             expect(filePath).toContain('task1.md');
+        });
+
+        it('resolves only the named comment when commentId is given', async () => {
+            const first = JSON.parse((await postJSON(commentsUrl(), makeCommentData())).body).comment;
+            await postJSON(commentsUrl(), makeCommentData({ comment: 'Other' }));
+
+            const res = await postJSON(batchResolveUrl(), { documentContent: '# Task One', commentId: first.id });
+
+            expect(res.status).toBe(202);
+            const input = mockEnqueue.mock.calls[0][0];
+            expect(input.payload.context.resolveComments.commentIds).toEqual([first.id]);
+        });
+
+        it('returns 404 when the named comment does not exist', async () => {
+            await postJSON(commentsUrl(), makeCommentData());
+            const res = await postJSON(batchResolveUrl(), { documentContent: '# Task One', commentId: 'missing' });
+            expect(res.status).toBe(404);
+            expect(mockEnqueue).not.toHaveBeenCalled();
+        });
+
+        it('requires a key', async () => {
+            const res = await postJSON(api.commentActionUrl(baseUrl, WS_ID, 'resolve', 'file'), { documentContent: '# Task One' });
+            expect(res.status).toBe(400);
         });
 
         it('passes skills in context when provided', async () => {

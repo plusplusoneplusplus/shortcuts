@@ -470,7 +470,13 @@ export function registerRepoGroupRoutes(
                     return handleAPIError(res, notFound('Project'));
                 }
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
-                sendJSON(res, 200, { id, name: file.name, members, ...(file.runOn ? { runOn: file.runOn } : {}), ...(file.sandboxSetup ? { sandboxSetup: file.sandboxSetup } : {}), ...projectAppearance(file) });
+                sendJSON(res, 200, {
+                    id, name: file.name, members,
+                    ...(file.runOn ? { runOn: file.runOn } : {}),
+                    ...(file.sandboxSetup ? { sandboxSetup: file.sandboxSetup } : {}),
+                    ...(file.orchestratorProcessId ? { orchestratorProcessId: file.orchestratorProcessId } : {}),
+                    ...projectAppearance(file),
+                });
             } catch (err) {
                 handleAPIError(res, err);
             }
@@ -528,7 +534,13 @@ export function registerRepoGroupRoutes(
                 }
                 broadcast(id, 'updated');
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
-                sendJSON(res, 200, { id, name: updated.name, members, ...(updated.runOn ? { runOn: updated.runOn } : {}), ...(updated.sandboxSetup ? { sandboxSetup: updated.sandboxSetup } : {}), ...projectAppearance(updated) });
+                sendJSON(res, 200, {
+                    id, name: updated.name, members,
+                    ...(updated.runOn ? { runOn: updated.runOn } : {}),
+                    ...(updated.sandboxSetup ? { sandboxSetup: updated.sandboxSetup } : {}),
+                    ...(updated.orchestratorProcessId ? { orchestratorProcessId: updated.orchestratorProcessId } : {}),
+                    ...projectAppearance(updated),
+                });
             } catch (err) {
                 handleAPIError(res, err instanceof RepoGroupValidationError ? badRequest(err.message) : err);
             }

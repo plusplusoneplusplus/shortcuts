@@ -39,6 +39,7 @@ import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
 import { MirrorAttachmentError, type MirrorUploadSource } from '../messaging/sentinel-mirror-attachments';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
+import { claimRepoGroupOrchestrator, isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 
 type ResolvedDefaultProviderResolution = AutoProviderResolutionResult & { provider: ChatProvider };
 
@@ -184,6 +185,7 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
             const inp = validation.input!;
             process.stderr.write(`[Queue] enqueue task=${taskId} type=${inp.type} priority=${inp.priority} repoId=${inp.repoId || '-'}\n`);
             maybeBindNoteChat(inp, taskId);
+            await claimProjectOrchestrator(inp, taskId, ctx);
             sendJSON(res, 201, { task: task ? serializeTask(task) : { id: taskId } });
         } catch (err) {
             if (decodedTempDir && err instanceof MirrorAttachmentError) fs.rmSync(decodedTempDir, { recursive: true, force: true });
@@ -613,9 +615,38 @@ export async function prepareTaskForEnqueue(
         if (active || _ignored !== undefined) {
             payload.context = { ...context, ...(active ? { browserMode: true } : {}) };
         }
+        normalizeOrchestratorRequest(payload as unknown as ChatPayload);
     }
     await resolveDefaultProviderForTask(input, ctx);
     resolveEffortTierConfig(input, ctx);
+}
+
+/**
+ * A new chat asking to be its project's orchestrator always runs as a Sentinel
+ * chat; outside a project (repo group) the request is dropped.
+ * @internal exported for tests
+ */
+export function normalizeOrchestratorRequest(payload: ChatPayload): void {
+    const context = payload.context as Record<string, unknown> | undefined;
+    if (context?.orchestrator === undefined) return;
+    const { orchestrator, ...rest } = context;
+    if (orchestrator === true && typeof payload.workspaceId === 'string' && isRepoGroupWorkspaceId(payload.workspaceId)) {
+        payload.mode = 'sentinel';
+        payload.context = { ...rest, orchestrator: true } as ChatPayload['context'];
+        return;
+    }
+    payload.context = (Object.keys(rest).length > 0 ? rest : undefined) as ChatPayload['context'];
+}
+
+/** Record a queued orchestrator chat on its project, unless the project already has a live one. */
+async function claimProjectOrchestrator(input: CreateTaskInput, taskId: string, ctx: Pick<QueueRouteContext, 'dataDir' | 'store'>): Promise<void> {
+    const payload = input.payload;
+    if (!ctx.dataDir || !ctx.store || !isChatPayload(payload) || payload.processId || payload.context?.orchestrator !== true || !payload.workspaceId) return;
+    try {
+        await claimRepoGroupOrchestrator(ctx.dataDir, ctx.store, payload.workspaceId, toQueueProcessId(taskId));
+    } catch (err) {
+        getLogger().warn(LogCategory.AI, `Could not record the project orchestrator: ${err instanceof Error ? err.message : String(err)}`);
+    }
 }
 
 /**

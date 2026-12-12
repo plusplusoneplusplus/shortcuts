@@ -2925,7 +2925,8 @@ export const NATIVE_ASK_USER_BUILT_IN_TOOL = 'AskUserQuestion';
 /**
  * Built-in tool names to block on the Claude Code session. We block the native
  * `AskUserQuestion` whenever CoC's own `ask_user` replacement is present, since
- * CoC can service `ask_user` but not the native built-in.
+ * CoC can service `ask_user` but not the native built-in, plus every name in the
+ * turn's `excludedTools`.
  *
  * This derives purely from the tool array, so CoC registering `ask_user` in
  * every chat mode is what keeps the emitted `disallowedTools` constant across a
@@ -2935,6 +2936,11 @@ export function resolveClaudeDisallowedTools(options: SendMessageOptions): strin
     const disallowed: string[] = [];
     if (options.tools?.some(tool => tool.name === 'ask_user')) {
         disallowed.push(NATIVE_ASK_USER_BUILT_IN_TOOL);
+    }
+    // Turns that take tools away (a project orchestrator, a PR-outcome review)
+    // name Claude's built-ins here; the session must not offer them either.
+    for (const name of options.excludedTools ?? []) {
+        if (!disallowed.includes(name)) disallowed.push(name);
     }
     return disallowed;
 }

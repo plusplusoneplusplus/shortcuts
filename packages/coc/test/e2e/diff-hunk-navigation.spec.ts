@@ -148,9 +148,9 @@ async function setupMocks(
             }),
     );
 
-    // Stub diff-comments so CommitDetail doesn't show comment errors
+    // Stub the diff comment list so CommitDetail doesn't show comment errors
     await page.route(
-        (url: string) => new URL(url).pathname.includes('/diff-comments'),
+        (url: string) => new URL(url).pathname.endsWith('/comments') && new URL(url).searchParams.get('kind') === 'diff',
         (route) =>
             route.fulfill({
                 status: 200,
