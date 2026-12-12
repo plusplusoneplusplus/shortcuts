@@ -15,6 +15,7 @@ import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedQueueTask, seedConversationTurns, seedWorkspace, request } from './fixtures/seed';
 import type { Page } from '@playwright/test';
+import { openMoreMenuTimestamp } from './helpers/message-menu';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -245,13 +246,10 @@ test.describe('Queue Task Conversation – Basic Rendering', () => {
             await gotoQueueTask(page, serverUrl, wsId, taskId);
             await waitForConversation(page, 2);
 
-            // User and assistant timestamps should be visible with time format
-            const userTimestamp = page.locator('.chat-message.user .timestamp');
-            await expect(userTimestamp).toBeVisible();
+            // User and assistant timestamps show in each message's ⋯ menu
+            const userTimestamp = await openMoreMenuTimestamp(page, page.locator('.chat-message.user').first());
             await expect(userTimestamp).toContainText(/\d{1,2}:\d{2}/);
-
-            const assistantTimestamp = page.locator('.chat-message.assistant .timestamp');
-            await expect(assistantTimestamp).toBeVisible();
+            await openMoreMenuTimestamp(page, page.locator('.chat-message.assistant').first());
         } finally {
             cleanup();
         }

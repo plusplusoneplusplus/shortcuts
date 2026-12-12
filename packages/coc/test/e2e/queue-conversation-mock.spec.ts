@@ -13,6 +13,7 @@ import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedQueueTask, seedWorkspace, request } from './fixtures/seed';
 import type { Page } from '@playwright/test';
+import { openMoreMenuTimestamp } from './helpers/message-menu';
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
@@ -174,13 +175,11 @@ test.describe('Mock AI: Basic Conversation Rendering', () => {
             await gotoConversation(page, serverUrl, wsId, task.id as string);
             await waitForBubbles(page, 2);
 
-            const userTimestamp = page.locator('.chat-message.user .timestamp').first();
-            await expect(userTimestamp).toBeVisible();
-            await expect(userTimestamp).toHaveText(/\d{1,2}:\d{2}/);
-
-            const assistantTimestamp = page.locator('.chat-message.assistant .timestamp').first();
-            await expect(assistantTimestamp).toBeVisible();
-            await expect(assistantTimestamp).toHaveText(/\d{1,2}:\d{2}/);
+            // Timestamps live in each message's hover bar ⋯ menu
+            for (const role of ['user', 'assistant']) {
+                const timestamp = await openMoreMenuTimestamp(page, page.locator(`.chat-message.${role}`).first());
+                await expect(timestamp).toHaveText(/\d{1,2}:\d{2}/);
+            }
         } finally {
             cleanup();
         }
@@ -491,11 +490,11 @@ test.describe('Mock AI: Complete Multi-Turn Conversation', () => {
                 'Follow-up answer',
             );
 
-            // All 4 bubbles carry visible timestamps
-            const timestamps = page.locator('.chat-message .timestamp');
-            await expect(timestamps).toHaveCount(4);
+            // All 4 bubbles carry a timestamp in their hover bar ⋯ menu
+            const messages = page.locator('.chat-message');
+            await expect(page.locator('.chat-message .timestamp')).toHaveCount(4);
             for (let i = 0; i < 4; i++) {
-                await expect(timestamps.nth(i)).toBeVisible();
+                await openMoreMenuTimestamp(page, messages.nth(i));
             }
         } finally {
             cleanup();

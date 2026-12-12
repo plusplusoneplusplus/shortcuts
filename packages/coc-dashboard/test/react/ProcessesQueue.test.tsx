@@ -86,7 +86,7 @@ describe('ConversationTurnBubble', () => {
             </Wrap>
         );
         expect(screen.getByText('Assistant')).toBeDefined();
-        expect(screen.getByText('Live')).toBeDefined();
+        expect(screen.getByText('Responding…')).toBeDefined();
         expect(screen.getByText('bash')).toBeDefined();
     });
 

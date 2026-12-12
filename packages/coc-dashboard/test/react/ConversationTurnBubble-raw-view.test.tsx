@@ -69,10 +69,12 @@ describe('ConversationTurnBubble — raw view toggle', () => {
         expect(btn.title).toBe('View raw content');
     });
 
-    it('raw button text contains </>', () => {
+    it('raw menu item label flips between View raw and View rendered', () => {
         const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
         const btn = container.querySelector('.bubble-raw-btn') as HTMLButtonElement;
-        expect(btn.textContent).toBe('</>');
+        expect(btn.textContent).toBe('View raw');
+        fireEvent.click(btn);
+        expect(btn.textContent).toBe('View rendered');
     });
 
     // --- Toggle behavior ---
@@ -352,18 +354,6 @@ describe('ConversationTurnBubble — raw view toggle', () => {
     });
 
     // --- Visual indicator ---
-
-    it('raw button gets highlighted style when active', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
-        const btn = container.querySelector('.bubble-raw-btn') as HTMLButtonElement;
-
-        // Before toggle - no inline style
-        expect(btn.style.color).toBe('');
-
-        // After toggle - highlighted
-        fireEvent.click(btn);
-        expect(btn.style.color).toBe('rgb(0, 120, 212)');
-    });
 });
 
 describe('buildRawContent', () => {

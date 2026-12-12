@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent } from '@testing-library/react';
+import { render, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ConversationTurnBubble, formatShortTimestamp, formatCostTime } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import type { ClientConversationTurn, ClientTokenUsage } from '../../src/react/types/dashboard';
@@ -275,66 +275,81 @@ describe('ConversationTurnBubble — compact timestamp', () => {
         expect(title!.length).toBeGreaterThan(10);
     });
 
-    it('timestamp truncates with a full accessible value', () => {
+    it('timestamp has a full accessible value', () => {
         const { container } = render(
             <ConversationTurnBubble turn={makeTurn({ timestamp: '2026-04-20T07:32:43Z' })} />
         );
         const ts = container.querySelector('.timestamp');
         expect(ts).toBeTruthy();
-        expect(ts!.className).toContain('truncate');
         expect(ts!.getAttribute('aria-label')).toBe(ts!.getAttribute('title'));
-        expect(ts!.tabIndex).toBe(0);
     });
 });
 
-// ---------- Header layout tightening ----------
+// ---------- Hover action bar ----------
 
-describe('ConversationTurnBubble — compact header layout', () => {
+describe('ConversationTurnBubble — hover action bar', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
     });
 
-    it('header row uses mb-1 instead of mb-2', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn()} />
-        );
-        const bubble = container.querySelector('.group');
-        const headerRow = bubble?.querySelector('.flex.items-center');
-        expect(headerRow).toBeTruthy();
-        expect(headerRow!.className).toContain('mb-1');
-        expect(headerRow!.className).not.toContain('mb-2');
-    });
-
-    it('header row uses gap-1.5 instead of gap-2', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn()} />
-        );
-        const bubble = container.querySelector('.group');
-        const headerRow = bubble?.querySelector('.flex.items-center');
-        expect(headerRow).toBeTruthy();
-        expect(headerRow!.className).toContain('gap-1.5');
-        expect(headerRow!.className).not.toContain('gap-2');
-    });
-
-    it('assistant header stays single-row with accessible metadata and intact actions', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn()} />
-        );
-        const bubble = container.querySelector('.group');
-        const headerRow = bubble?.querySelector('.flex.items-center');
-        expect(headerRow).toBeTruthy();
-        expect(headerRow!.className).toContain('flex-nowrap');
-        const attribution = headerRow!.querySelector('.assistant-attribution') as HTMLElement;
-        expect(attribution.tabIndex).toBe(0);
-        expect(attribution.title).toBe(attribution.textContent);
-        const actions = headerRow!.querySelector('.turn-header-actions')!;
-        expect(actions.querySelector('.bubble-raw-btn')).toBeTruthy();
+    it('shows Copy and More on the bar, and keeps details and view actions in the hidden ⋯ menu', () => {
+        const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
+        const bar = container.querySelector('[data-testid="turn-action-bar"]')!;
+        const actions = bar.querySelector('.turn-header-actions')!;
         expect(actions.querySelector('.bubble-copy-btn')).toBeTruthy();
-        expect(actions.querySelector('.bubble-copy-html-btn')).toBeTruthy();
-        expect(actions.className).toContain('whitespace-nowrap');
-        for (const button of actions.querySelectorAll('button')) {
-            expect(button.className).toContain('group-focus-within:opacity-100');
-        }
+        expect(actions.querySelector('[data-testid="bubble-more-btn"]')).toBeTruthy();
+        expect(actions.querySelector('.bubble-raw-btn')).toBeNull();
+
+        const menu = bar.querySelector('[data-testid="turn-more-menu"]')!;
+        expect(menu.className).toContain('hidden');
+        expect(menu.querySelector('.assistant-attribution')).toBeTruthy();
+        expect(menu.querySelector('.timestamp')).toBeTruthy();
+        expect(menu.querySelector('.bubble-raw-btn')).toBeTruthy();
+        expect(menu.querySelector('.bubble-copy-html-btn')).toBeTruthy();
+    });
+
+    it('opens the ⋯ menu with the per-message actions and closes it on Escape', () => {
+        const { container } = render(
+            <ConversationTurnBubble turn={makeTurn()} turnIndex={2} onPinTurn={vi.fn()} onArchiveTurn={vi.fn()} />,
+        );
+        const more = container.querySelector('[data-testid="bubble-more-btn"]') as HTMLButtonElement;
+        const menu = container.querySelector('[data-testid="turn-more-menu"]')!;
+        expect(within(menu as HTMLElement).queryByText('Pin')).toBeNull();
+
+        fireEvent.click(more);
+        expect(more.getAttribute('aria-expanded')).toBe('true');
+        expect(menu.className).not.toContain('hidden');
+        expect(within(menu as HTMLElement).getByText('Pin')).toBeTruthy();
+        expect(within(menu as HTMLElement).getByText('Archive')).toBeTruthy();
+        // Copy is on the bar, so the menu does not repeat it.
+        expect(within(menu as HTMLElement).queryByText('Copy')).toBeNull();
+
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(menu.className).toContain('hidden');
+    });
+
+    it('runs a ⋯ menu action and closes the menu', () => {
+        const onPin = vi.fn();
+        const { container } = render(<ConversationTurnBubble turn={makeTurn()} turnIndex={4} onPinTurn={onPin} />);
+        fireEvent.click(container.querySelector('[data-testid="bubble-more-btn"]')!);
+        const menu = container.querySelector('[data-testid="turn-more-menu"]') as HTMLElement;
+        fireEvent.click(within(menu).getByText('Pin'));
+        expect(onPin).toHaveBeenCalledWith(4, true);
+        expect(menu.className).toContain('hidden');
+    });
+
+    it('Reply quotes the whole message through onAttachContext', () => {
+        const onAttach = vi.fn();
+        const { getByTestId } = render(
+            <ConversationTurnBubble turn={makeTurn({ content: 'The fix is in.' })} turnIndex={7} onAttachContext={onAttach} />,
+        );
+        fireEvent.click(getByTestId('bubble-reply-btn'));
+        expect(onAttach).toHaveBeenCalledWith(7, 'assistant', 'The fix is in.');
+    });
+
+    it('hides Reply when the chat cannot attach context', () => {
+        const { queryByTestId } = render(<ConversationTurnBubble turn={makeTurn()} turnIndex={1} />);
+        expect(queryByTestId('bubble-reply-btn')).toBeNull();
     });
 
     it('preserves the user hover strip as a single row', () => {
@@ -342,13 +357,8 @@ describe('ConversationTurnBubble — compact header layout', () => {
         expect(container.querySelector('.turn-header')?.className).toContain('flex-nowrap');
     });
 
-    it('role label has min-w-0 and truncate for overflow protection', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn()} />
-        );
-        const roleLabel = container.querySelector('.role-label');
-        expect(roleLabel).toBeTruthy();
-        expect(roleLabel!.className).toContain('min-w-0');
-        expect(roleLabel!.className).toContain('truncate');
+    it('keeps the role label for screen readers only', () => {
+        const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
+        expect(container.querySelector('.role-label')!.className).toContain('sr-only');
     });
 });
