@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { CocApiError } from '@plusplusoneplusplus/coc-client';
 
 const mocks = vi.hoisted(() => ({
@@ -37,18 +37,15 @@ vi.mock('../../../../src/react/api/cocClient', () => {
         create: mocks.create,
         listVersions: mocks.listVersions,
         getVersion: mocks.getVersion,
-        listComments: mocks.listComments,
-        addComment: mocks.addComment,
-        setCommentStatus: mocks.setCommentStatus,
-        deleteComment: mocks.deleteComment,
     };
+    const comments = { list: mocks.listComments, create: mocks.addComment, update: mocks.setCommentStatus, delete: mocks.deleteComment };
     const notes = { saveContent: mocks.notesSaveContent };
     return {
-        getSpaCocClient: () => ({ canvases: localCanvases, notes }),
+        getSpaCocClient: () => ({ canvases: localCanvases, comments, notes }),
         // A REMOTE clone (registered via the cloneRegistry) routes here. It shares
         // test can prove the workspace-owning server — not the local client —
         // served the extension document.
-        getCocClientFor: () => ({ canvases: { ...localCanvases }, notes }),
+        getCocClientFor: () => ({ canvases: { ...localCanvases }, comments: { ...comments }, notes }),
     };
 });
 
@@ -805,7 +802,7 @@ describe('CanvasPanel', () => {
     it('adds an anchored comment from a selection', async () => {
         mocks.get.mockResolvedValue(makeCanvas({ content: 'alpha beta gamma' }));
         mocks.addComment.mockResolvedValue({
-            id: 'c1', anchorText: 'beta', body: 'tighten this', status: 'open',
+            id: 'c1', selectedText: 'beta', comment: 'tighten this', status: 'open',
             createdAt: '2026-06-12T00:00:00.000Z', updatedAt: '2026-06-12T00:00:00.000Z',
         });
 
@@ -822,9 +819,9 @@ describe('CanvasPanel', () => {
         fireEvent.click(screen.getByTestId('canvas-panel-comment-submit'));
 
         await waitFor(() => expect(screen.getByTestId('canvas-comment-c1')).toBeTruthy());
-        expect(mocks.addComment).toHaveBeenCalledWith('ws-1', 'doc-abc123', {
-            anchorText: 'beta',
-            body: 'tighten this',
+        expect(mocks.addComment).toHaveBeenCalledWith('ws-1', 'artifact', 'doc-abc123', {
+            selectedText: 'beta',
+            comment: 'tighten this',
         });
     });
 
@@ -1001,7 +998,7 @@ describe('CanvasPanel', () => {
     it('sends open comments to the AI and marks them sent', async () => {
         mocks.get.mockResolvedValue(makeCanvas());
         const openComment = {
-            id: 'c1', anchorText: 'Plan body', body: 'expand step 2', status: 'open',
+            id: 'c1', selectedText: 'Plan body', comment: 'expand step 2', status: 'open',
             createdAt: '2026-06-12T00:00:00.000Z', updatedAt: '2026-06-12T00:00:00.000Z',
         };
         mocks.listComments.mockResolvedValue([openComment]);
@@ -1013,12 +1010,12 @@ describe('CanvasPanel', () => {
 
         fireEvent.click(screen.getByTestId('canvas-panel-send-comments'));
 
-        await waitFor(() => expect(mocks.setCommentStatus).toHaveBeenCalledWith('ws-1', 'doc-abc123', 'c1', 'sent'));
+        await waitFor(() => expect(mocks.setCommentStatus).toHaveBeenCalledWith('ws-1', 'artifact', 'doc-abc123', 'c1', { status: 'sent' }));
         const message = onSendToAi.mock.calls[0][0] as string;
         expect(message).toContain('expand step 2');
         expect(message).toContain('write_artifact');
         await waitFor(() => expect(screen.queryByTestId('canvas-panel-send-comments')).toBeNull());
-        expect(screen.getByTestId('canvas-comment-c1').textContent).toContain('sent');
+        expect(within(screen.getByTestId('canvas-comment-c1')).getByTestId('comment-status-dot').getAttribute('title')).toBe('Sent to chat');
     });
 
     it('renders code canvases with a language chip, fenced preview, and Monaco editing', async () => {

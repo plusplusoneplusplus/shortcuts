@@ -1,16 +1,11 @@
 import type {
-  AddCanvasCommentRequest,
   Artifact,
   ArtifactResponse,
   ArtifactSummary,
-  CanvasComment,
-  CanvasCommentResponse,
-  CanvasCommentStatus,
   CanvasVersion,
   CanvasVersionMeta,
   CanvasVersionResponse,
   ListArtifactsResponse,
-  ListCanvasCommentsResponse,
   ListCanvasVersionsResponse,
   SaveCanvasRequest,
 } from '../contracts';
@@ -53,32 +48,4 @@ export class ArtifactsClient {
     return (await this.transport.request<CanvasVersionResponse>(artifactPath(workspaceId, artifactId, `/versions/${revision}`))).version;
   }
 
-  async listComments(workspaceId: string, artifactId: string, query?: { status?: CanvasCommentStatus }): Promise<CanvasComment[]> {
-    const suffix = query?.status ? `?${new URLSearchParams({ status: query.status })}` : '';
-    const response = await this.transport.request<ListCanvasCommentsResponse>(artifactPath(workspaceId, artifactId, `/comments${suffix}`));
-    return response.comments ?? [];
-  }
-
-  async addComment(workspaceId: string, artifactId: string, request: AddCanvasCommentRequest): Promise<CanvasComment> {
-    const response = await this.transport.request<CanvasCommentResponse>(
-      artifactPath(workspaceId, artifactId, '/comments'),
-      { method: 'POST', body: request },
-    );
-    return response.comment;
-  }
-
-  async setCommentStatus(workspaceId: string, artifactId: string, commentId: string, status: CanvasCommentStatus): Promise<CanvasComment> {
-    const response = await this.transport.request<CanvasCommentResponse>(
-      artifactPath(workspaceId, artifactId, `/comments/${encodePathSegment(commentId)}`),
-      { method: 'PATCH', body: { status } },
-    );
-    return response.comment;
-  }
-
-  async deleteComment(workspaceId: string, artifactId: string, commentId: string): Promise<void> {
-    await this.transport.request(
-      artifactPath(workspaceId, artifactId, `/comments/${encodePathSegment(commentId)}`),
-      { method: 'DELETE' },
-    );
-  }
 }

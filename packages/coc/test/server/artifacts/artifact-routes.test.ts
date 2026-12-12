@@ -85,7 +85,7 @@ describe('artifact routes', () => {
         expect(legacy.body.canvas).toMatchObject({ type: 'markdown', content: 'b' });
     });
 
-    it('serves artifact versions and comments', async () => {
+    it('serves artifact versions', async () => {
         const doc = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'a' });
         store.updateCanvas(WS, doc.id, { content: 'b', editor: 'ai' });
         const base = `/api/workspaces/${WS}/artifacts/${doc.id}`;
@@ -93,12 +93,6 @@ describe('artifact routes', () => {
         expect((await request(handler, 'GET', `${base}/versions`)).body.versions.map((v: { revision: number }) => v.revision)).toEqual([2, 1]);
         expect((await request(handler, 'GET', `${base}/versions/1`)).body.version.content).toBe('a');
 
-        const added = await request(handler, 'POST', `${base}/comments`, { anchorText: 'b', body: 'why?' });
-        expect(added.status).toBe(201);
-        const id = added.body.comment.id;
-        expect((await request(handler, 'PATCH', `${base}/comments/${id}`, { status: 'resolved' })).body.comment.status).toBe('resolved');
-        expect((await request(handler, 'GET', `${base}/comments?status=resolved`)).body.comments).toHaveLength(1);
-        expect((await request(handler, 'DELETE', `${base}/comments/${id}`)).status).toBe(200);
     });
 
     it('404s Canvas records and unknown ids on every artifact route', async () => {
@@ -107,7 +101,6 @@ describe('artifact routes', () => {
             const base = `/api/workspaces/${WS}/artifacts/${id}`;
             for (const [method, url, body] of [
                 ['GET', base], ['PUT', base, { content: 'x' }], ['GET', `${base}/versions`], ['GET', `${base}/versions/1`],
-                ['GET', `${base}/comments`], ['POST', `${base}/comments`, { anchorText: 'a', body: 'b' }],
             ] as const) {
                 const response = await request(handler, method, url, body);
                 expect(response.status, `${method} ${url}`).toBe(404);

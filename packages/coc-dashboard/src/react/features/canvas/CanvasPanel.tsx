@@ -305,6 +305,8 @@ export function CanvasPanel({
                     sending={comments.sendingComments}
                     onSend={onSendToAi && (() => void comments.sendComments())}
                     onDelete={id => void comments.deleteComment(id)}
+                    onUpdate={(id, request) => void comments.updateComment(id, request)}
+                    onReply={(id, text) => void comments.replyToComment(id, text)}
                 />
             )}
 

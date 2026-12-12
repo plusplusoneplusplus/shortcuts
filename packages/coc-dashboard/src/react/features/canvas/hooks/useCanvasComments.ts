@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Canvas, CanvasComment, CocClient } from '@plusplusoneplusplus/coc-client';
+import type { Canvas, CanvasComment, CocClient, UpdateCanvasCommentRequest } from '@plusplusoneplusplus/coc-client';
 import { buildAskAiPrompt, buildCommentsMessage } from '../canvas-panel-model';
 
 export interface UseCanvasCommentsOptions {
@@ -41,6 +41,8 @@ export interface CanvasComments {
     cancelComment: () => void;
     submitComment: () => Promise<void>;
     deleteComment: (commentId: string) => Promise<void>;
+    updateComment: (commentId: string, request: UpdateCanvasCommentRequest) => Promise<void>;
+    replyToComment: (commentId: string, text: string) => Promise<void>;
     sendComments: () => Promise<void>;
 }
 
@@ -69,7 +71,7 @@ export function useCanvasComments({
     useEffect(() => {
         if (loadNonce === 0) return;
         let cancelled = false;
-        client.canvases.listComments(workspaceId, canvasId)
+        client.comments.list(workspaceId, 'artifact', canvasId)
             .then(loaded => { if (!cancelled && ownerRef.current === owner) setComments(loaded); })
             .catch(() => { /* comments are best-effort */ });
         return () => { cancelled = true; };
@@ -96,9 +98,9 @@ export function useCanvasComments({
     const submitComment = useCallback(async () => {
         if (!commentAnchor || !commentDraft.trim()) return;
         try {
-            const comment = await client.canvases.addComment(workspaceId, canvasId, {
-                anchorText: commentAnchor,
-                body: commentDraft.trim(),
+            const comment = await client.comments.create(workspaceId, 'artifact', canvasId, {
+                selectedText: commentAnchor,
+                comment: commentDraft.trim(),
             });
             if (ownerRef.current !== owner) return;
             setComments(prev => [...prev, comment]);
@@ -109,10 +111,26 @@ export function useCanvasComments({
 
     const deleteComment = useCallback(async (commentId: string) => {
         try {
-            await client.canvases.deleteComment(workspaceId, canvasId, commentId);
+            await client.comments.delete(workspaceId, 'artifact', canvasId, commentId);
             if (ownerRef.current !== owner) return;
             setComments(prev => prev.filter(c => c.id !== commentId));
         } catch { /* keep the comment on failure */ }
+    }, [client, workspaceId, canvasId, owner]);
+
+    const updateComment = useCallback(async (commentId: string, request: UpdateCanvasCommentRequest) => {
+        try {
+            const updated = await client.comments.update(workspaceId, 'artifact', canvasId, commentId, request);
+            if (ownerRef.current !== owner) return;
+            setComments(prev => prev.map(c => c.id === commentId ? updated : c));
+        } catch { /* keep the comment as it was on failure */ }
+    }, [client, workspaceId, canvasId, owner]);
+
+    const replyToComment = useCallback(async (commentId: string, text: string) => {
+        try {
+            const reply = await client.comments.addReply(workspaceId, 'artifact', canvasId, commentId, { text, author: 'You' });
+            if (ownerRef.current !== owner) return;
+            setComments(prev => prev.map(c => c.id === commentId ? { ...c, replies: [...(c.replies ?? []), reply] } : c));
+        } catch { /* the reply box keeps nothing on failure; the user can retry */ }
     }, [client, workspaceId, canvasId, owner]);
 
     const openComments = comments.filter(c => c.status === 'open');
@@ -124,7 +142,7 @@ export function useCanvasComments({
         try {
             await onSendToAi(buildCommentsMessage(current, openComments));
             const updates = await Promise.all(openComments.map(c =>
-                client.canvases.setCommentStatus(workspaceId, canvasId, c.id, 'sent').catch(() => null),
+                client.comments.update(workspaceId, 'artifact', canvasId, c.id, { status: 'sent' }).catch(() => null),
             ));
             if (ownerRef.current !== owner) return;
             setComments(prev => prev.map(c => updates.find(u => u?.id === c.id) ?? c));
@@ -147,6 +165,8 @@ export function useCanvasComments({
         cancelComment,
         submitComment,
         deleteComment,
+        updateComment,
+        replyToComment,
         sendComments,
     };
 }

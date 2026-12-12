@@ -146,7 +146,7 @@ describe('CanvasSelectionToolbar', () => {
 });
 
 function comment(id: string, overrides: Record<string, unknown> = {}) {
-    return { id, anchorText: `anchor-${id}`, body: `body-${id}`, status: 'open', ...overrides } as any;
+    return { id, selectedText: `anchor-${id}`, comment: `body-${id}`, status: 'open', ...overrides } as any;
 }
 
 describe('CanvasCommentsPanel', () => {
@@ -189,11 +189,45 @@ describe('CanvasCommentsPanel', () => {
         expect(button.textContent).toBe('Sending…');
     });
 
-    it('deletes by id', () => {
+    it('deletes by id after confirming', () => {
         const onDelete = vi.fn();
-        render(<CanvasCommentsPanel comments={[comment('c1')]} openComments={[comment('c1')]} sending={false} onDelete={onDelete} />);
-        fireEvent.click(screen.getByTestId('canvas-comment-delete-c1'));
+        render(<CanvasCommentsPanel comments={[comment('c1')]} openComments={[comment('c1')]} sending={false} onDelete={onDelete} onUpdate={() => {}} onReply={() => {}} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+        expect(onDelete).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText('Confirm'));
         expect(onDelete).toHaveBeenCalledWith('c1');
+    });
+
+    it('shows each comment on the shared comment card with a status dot', () => {
+        render(<CanvasCommentsPanel comments={[comment('c1', { status: 'sent' })]} openComments={[]} sending={false} onDelete={() => {}} />);
+        expect(screen.getByTestId('comment-card-c1')).toBeTruthy();
+        expect(screen.getByTestId('comment-status-dot').getAttribute('title')).toBe('Sent to chat');
+    });
+
+    it('resolves, reopens, edits and replies through the update and reply callbacks', () => {
+        const onUpdate = vi.fn();
+        const onReply = vi.fn();
+        const { rerender } = render(<CanvasCommentsPanel
+            comments={[comment('c1')]} openComments={[comment('c1')]} sending={false} onDelete={() => {}} onUpdate={onUpdate} onReply={onReply}
+        />);
+        fireEvent.click(screen.getByRole('button', { name: 'Resolve' }));
+        expect(onUpdate).toHaveBeenCalledWith('c1', { status: 'resolved' });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+        fireEvent.change(screen.getByTestId('comment-edit-textarea'), { target: { value: 'tighter' } });
+        fireEvent.click(screen.getByText('Save'));
+        expect(onUpdate).toHaveBeenCalledWith('c1', { comment: 'tighter' });
+
+        const input = screen.getByTestId('comment-reply-input-c1');
+        fireEvent.change(input, { target: { value: 'ok' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onReply).toHaveBeenCalledWith('c1', 'ok');
+
+        rerender(<CanvasCommentsPanel
+            comments={[comment('c1', { status: 'resolved' })]} openComments={[]} sending={false} onDelete={() => {}} onUpdate={onUpdate} onReply={onReply}
+        />);
+        fireEvent.click(screen.getByRole('button', { name: 'Reopen' }));
+        expect(onUpdate).toHaveBeenCalledWith('c1', { status: 'open' });
     });
 });
 
