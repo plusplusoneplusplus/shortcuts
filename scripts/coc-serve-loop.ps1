@@ -295,6 +295,111 @@ function Stop-DevTunnel {
     }
 }
 
+# Background watchdog for one serve iteration. `coc serve` blocks this script,
+# so a job (its own PowerShell process) watches the tunnel instead: it re-hosts
+# when the `devtunnel host` process exits or the service reports zero host
+# connections on two checks in a row. It checks every
+# COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC seconds (default 60), time-boxes each
+# `devtunnel show` to COC_DEVTUNNEL_CLI_TIMEOUT_SEC (default 30), and records the
+# host it owns in $PidFile so Stop-DevTunnelWatchdog can reap it.
+$DevTunnelWatchdogScript = {
+    param([string]$Command, [string]$TunnelId, [int]$HostPid, [string]$PidFile, [int]$Interval, [int]$CliTimeoutSec, [string]$LogFile)
+
+    function Write-WatchLog([string]$Message) {
+        $entry = "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $Message"
+        Write-Output $entry
+        if ($LogFile) { try { Add-Content -Path $LogFile -Value $entry -Encoding UTF8 } catch {} }
+    }
+
+    function Get-HostConnections {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $Command
+        $psi.Arguments = "show `"$TunnelId`""
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        try {
+            $p = [System.Diagnostics.Process]::Start($psi)
+            $out = $p.StandardOutput.ReadToEndAsync()
+            $err = $p.StandardError.ReadToEndAsync()
+            if (-not $p.WaitForExit($CliTimeoutSec * 1000)) {
+                try { $p.Kill() } catch {}
+                return $null
+            }
+            if ("$($out.Result)`n$($err.Result)" -match '(?i)host\s*connections?\s*:\s*(\d+)') { return [int]$Matches[1] }
+        } catch {}
+        return $null
+    }
+
+    $isWindowsHost = ($null -eq $IsWindows) -or $IsWindows
+    $proc = Get-Process -Id $HostPid -ErrorAction SilentlyContinue
+    $misses = 0
+    for (;;) {
+        Start-Sleep -Seconds $Interval
+        if ($proc) { $proc.Refresh() }
+        if ($proc -and -not $proc.HasExited) {
+            $hosts = Get-HostConnections
+            if ($hosts -eq 0) { $misses++ } elseif ($null -ne $hosts) { $misses = 0 }
+            if ($misses -lt 2) { continue }
+            Write-WatchLog "Dev tunnel '$TunnelId' shows no host connection; re-hosting..."
+            if ($isWindowsHost) { & taskkill /T /F /PID $proc.Id 2>&1 | Out-Null } else { try { $proc.Kill() } catch {} }
+        } else {
+            Write-WatchLog "Dev tunnel host for '$TunnelId' exited; re-hosting..."
+        }
+        $misses = 0
+        $outPath = "$PidFile.out.log"
+        $errPath = "$PidFile.err.log"
+        $startArgs = @{
+            FilePath               = $Command
+            ArgumentList           = @('host', $TunnelId)
+            PassThru               = $true
+            RedirectStandardOutput = $outPath
+            RedirectStandardError  = $errPath
+        }
+        if ($isWindowsHost) { $startArgs['WindowStyle'] = 'Hidden' }
+        # A host that fails to start or exits again is retried on the next check.
+        try { $proc = Start-Process @startArgs } catch { $proc = $null; Write-WatchLog "Re-hosting dev tunnel '$TunnelId' failed: $($_.Exception.Message)" }
+        if ($proc) { Set-Content -Path $PidFile -Value $proc.Id -Encoding ASCII }
+    }
+}
+
+function Start-DevTunnelWatchdog {
+    param([Parameter(Mandatory)]$TunnelSession, [Parameter(Mandatory)][string]$TunnelId)
+
+    $command = Resolve-DevTunnelCommand
+    if (-not $command -or -not $TunnelSession.Process) { return $null }
+    $interval = 60
+    if ($env:COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC -match '^[1-9][0-9]*$') { $interval = [int]$env:COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC }
+    $cliTimeout = 30
+    if ($env:COC_DEVTUNNEL_CLI_TIMEOUT_SEC -match '^[1-9][0-9]*$') { $cliTimeout = [int]$env:COC_DEVTUNNEL_CLI_TIMEOUT_SEC }
+    $pidFile = Join-Path ([IO.Path]::GetTempPath()) "coc-devtunnel-watch-$PID-$([guid]::NewGuid().ToString('N')).pid"
+    $logFile = if ($Script:LogFile) { $Script:LogFile } else { '' }
+    $job = Start-Job -ScriptBlock $DevTunnelWatchdogScript -ArgumentList @(
+        $command, $TunnelId, $TunnelSession.Process.Id, $pidFile, $interval, $cliTimeout, $logFile
+    )
+    [pscustomobject]@{ Job = $job; PidFile = $pidFile }
+}
+
+function Stop-DevTunnelWatchdog {
+    param($Watchdog)
+
+    if (-not $Watchdog) { return }
+    Stop-Job -Job $Watchdog.Job -ErrorAction SilentlyContinue
+    if (-not $Script:LogFile) {
+        Receive-Job -Job $Watchdog.Job -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+    }
+    Remove-Job -Job $Watchdog.Job -Force -ErrorAction SilentlyContinue
+    if (Test-Path $Watchdog.PidFile) {
+        $hostPid = (Get-Content $Watchdog.PidFile -Raw -ErrorAction SilentlyContinue).Trim()
+        if ($hostPid -match '^[0-9]+$') {
+            Write-Log "Stopping re-hosted dev tunnel process $hostPid..." -Color Yellow
+            Stop-ProcessTree -ProcessId ([int]$hostPid)
+        }
+    }
+    Remove-Item $Watchdog.PidFile, "$($Watchdog.PidFile).out.log", "$($Watchdog.PidFile).err.log" -Force -ErrorAction SilentlyContinue
+}
+
 # ── Build ──────────────────────────────────────────────────────────────────────
 
 function Build-Coc {
@@ -369,6 +474,7 @@ while ($true) {
 
     # Serve step
     $tunnelSession = $null
+    $tunnelWatchdog = $null
     if ($tunnelEnabled) {
         $tunnelSession = Start-DevTunnel -TunnelId $TunnelId -Port $Port
         if (-not $tunnelSession -or -not $tunnelSession.Url) {
@@ -395,6 +501,7 @@ while ($true) {
             exit 1
         }
         Write-Log "Dev tunnel URL: $($tunnelSession.Url)" -Color Green
+        $tunnelWatchdog = Start-DevTunnelWatchdog -TunnelSession $tunnelSession -TunnelId $TunnelId
     }
 
     Write-Log "=== Starting coc serve (host $BindAddress, port $Port) ===" -Color Cyan
@@ -413,6 +520,7 @@ while ($true) {
         }
         $exitCode = $LASTEXITCODE
     } finally {
+        Stop-DevTunnelWatchdog -Watchdog $tunnelWatchdog
         Stop-DevTunnel -TunnelSession $tunnelSession
     }
 
