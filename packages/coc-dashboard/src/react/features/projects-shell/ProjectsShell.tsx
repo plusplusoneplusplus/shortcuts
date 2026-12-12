@@ -20,6 +20,7 @@ import { applyRuntimeConfigPatch } from '../../utils/config';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { isMacDesktopShell } from '../../hooks/ui/useDesktopShell';
 import { ProjectSidebar } from './ProjectSidebar';
+import { AccountMenu } from './AccountMenu';
 import { NewProjectDialog } from './ProjectDialogs';
 import { ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
@@ -149,8 +150,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             pinned={pinned}
             onTogglePin={togglePin}
             onNewProject={() => setNewProjectOpen(true)}
-            onOpenSettings={onAdminOpen}
-            onClassicLook={classicLook}
+            footer={<AccountMenu onOpenSettings={onAdminOpen} onClassicLook={classicLook} />}
             className={isMobile ? 'w-[min(320px,85vw)] shadow-xl' : undefined}
             macTitleBar={macTitleBar}
         />

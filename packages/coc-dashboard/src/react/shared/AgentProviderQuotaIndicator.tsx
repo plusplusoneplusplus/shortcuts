@@ -22,7 +22,7 @@ import { cn } from '../ui/cn';
 
 export { AGENT_PROVIDER_QUOTA_POLL_MS };
 
-const PROVIDER_LABELS: Record<AgentProviderId, string> = {
+export const PROVIDER_LABELS: Record<AgentProviderId, string> = {
     copilot: 'Copilot',
     codex: 'Codex',
     claude: 'Claude',
@@ -67,7 +67,7 @@ function formatTimeRemaining(deltaMs: number): string {
     return `${hours}h ${minutes}m left`;
 }
 
-function formatResetDate(resetDate: string | undefined, now: number = Date.now()): string {
+export function formatResetDate(resetDate: string | undefined, now: number = Date.now()): string {
     if (!resetDate) {
         return 'Reset not reported';
     }
@@ -98,7 +98,7 @@ function getGaugeBackground(usedPercent: number, color: string): string {
     return `conic-gradient(${color} ${usedPercent}%, transparent 0)`;
 }
 
-function renderQuotaPie({ usedPercent, remainingPercent, testId }: { usedPercent: number; remainingPercent: number | null; testId: string }) {
+export function renderQuotaPie({ usedPercent, remainingPercent, testId }: { usedPercent: number; remainingPercent: number | null; testId: string }) {
     const color = getGaugeColor(remainingPercent);
     const background = getGaugeBackground(usedPercent, color);
     return (

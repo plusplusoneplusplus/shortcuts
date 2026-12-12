@@ -29,6 +29,9 @@ vi.mock('../../../../src/react/features/projects-shell/ProjectView', () => ({
 vi.mock('../../../../src/react/features/projects-shell/ProjectDialogs', () => ({
     NewProjectDialog: () => null,
 }));
+vi.mock('../../../../src/react/features/projects-shell/AccountMenu', () => ({
+    AccountMenu: () => <div data-testid="stub-account-menu" />,
+}));
 
 import { ProjectsShell } from '../../../../src/react/features/projects-shell/ProjectsShell';
 
