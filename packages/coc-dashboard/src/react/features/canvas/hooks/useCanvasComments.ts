@@ -69,7 +69,7 @@ export function useCanvasComments({
     useEffect(() => {
         if (loadNonce === 0) return;
         let cancelled = false;
-        client.canvases.listComments(workspaceId, canvasId)
+        client.comments.list(workspaceId, 'artifact', canvasId)
             .then(loaded => { if (!cancelled && ownerRef.current === owner) setComments(loaded); })
             .catch(() => { /* comments are best-effort */ });
         return () => { cancelled = true; };
@@ -96,9 +96,9 @@ export function useCanvasComments({
     const submitComment = useCallback(async () => {
         if (!commentAnchor || !commentDraft.trim()) return;
         try {
-            const comment = await client.canvases.addComment(workspaceId, canvasId, {
-                anchorText: commentAnchor,
-                body: commentDraft.trim(),
+            const comment = await client.comments.create(workspaceId, 'artifact', canvasId, {
+                selectedText: commentAnchor,
+                comment: commentDraft.trim(),
             });
             if (ownerRef.current !== owner) return;
             setComments(prev => [...prev, comment]);
@@ -109,7 +109,7 @@ export function useCanvasComments({
 
     const deleteComment = useCallback(async (commentId: string) => {
         try {
-            await client.canvases.deleteComment(workspaceId, canvasId, commentId);
+            await client.comments.delete(workspaceId, 'artifact', canvasId, commentId);
             if (ownerRef.current !== owner) return;
             setComments(prev => prev.filter(c => c.id !== commentId));
         } catch { /* keep the comment on failure */ }
@@ -124,7 +124,7 @@ export function useCanvasComments({
         try {
             await onSendToAi(buildCommentsMessage(current, openComments));
             const updates = await Promise.all(openComments.map(c =>
-                client.canvases.setCommentStatus(workspaceId, canvasId, c.id, 'sent').catch(() => null),
+                client.comments.update(workspaceId, 'artifact', canvasId, c.id, { status: 'sent' }).catch(() => null),
             ));
             if (ownerRef.current !== owner) return;
             setComments(prev => prev.map(c => updates.find(u => u?.id === c.id) ?? c));

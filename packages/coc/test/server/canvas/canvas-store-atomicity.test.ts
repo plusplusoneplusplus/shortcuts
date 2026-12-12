@@ -15,6 +15,18 @@ import { setServerLogger } from '../../../src/server/logging/server-logger';
 
 const WS = 'test-workspace';
 
+
+let noteCounter = 0;
+/** A well-formed comment in the shared shape. */
+function note(selectedText: string, comment: string) {
+    noteCounter++;
+    const n = String(noteCounter).padStart(12, '0');
+    return {
+        id: `00000000-0000-4000-8000-${n}`, selectedText, comment, status: 'open' as const,
+        createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+}
+
 describe('canvas persistence kernel', () => {
     let dataDir: string;
     let store: CanvasStore;
@@ -75,7 +87,7 @@ describe('canvas persistence kernel', () => {
         it('releases the canvas lock after a write, leaving no lock behind', () => {
             const canvas = store.createCanvas({ workspaceId: WS, title: 'Plan', content: 'x' });
             store.updateCanvas(WS, canvas.id, { content: 'y', editor: 'user' });
-            store.addComment(WS, canvas.id, { anchorText: 'y', body: 'note' });
+            store.updateComments(WS, canvas.id, comments => [...comments, note('y', 'note')]);
 
             const locksDir = path.join(dataDir, 'repos', WS, 'canvases', '.locks');
             expect(fs.existsSync(path.join(locksDir, `${canvas.id}.lock`))).toBe(false);
@@ -121,34 +133,34 @@ describe('canvas persistence kernel', () => {
     // ------------------------------------------------------------------
 
     describe('comment mutations', () => {
-        it('keeps both writers\' comments when two stores mutate the same canvas', () => {
+        it('keeps both writers\' comments when two stores change the same canvas', () => {
             const canvas = store.createCanvas({ workspaceId: WS, title: 'Plan', content: 'alpha beta' });
             const other = new CanvasStore(dataDir);
+            const a = note('alpha', 'from A');
+            const b = note('beta', 'from B');
 
-            const a = store.addComment(WS, canvas.id, { anchorText: 'alpha', body: 'from A' });
-            const b = other.addComment(WS, canvas.id, { anchorText: 'beta', body: 'from B' });
-            other.setCommentStatus(WS, canvas.id, a!.id, 'resolved');
+            store.updateComments(WS, canvas.id, comments => [...comments, a]);
+            other.updateComments(WS, canvas.id, comments => [...comments, b]);
+            other.updateComments(WS, canvas.id, comments => comments.map(c => c.id === a.id ? { ...c, status: 'resolved' as const } : c));
 
-            const comments = store.listComments(WS, canvas.id);
+            const comments = store.readComments(WS, canvas.id)!;
             expect(comments).toHaveLength(2);
-            expect(comments.find(c => c.id === a!.id)?.status).toBe('resolved');
-            expect(comments.find(c => c.id === b!.id)?.status).toBe('open');
+            expect(comments.find(c => c.id === a.id)?.status).toBe('resolved');
+            expect(comments.find(c => c.id === b.id)?.status).toBe('open');
         });
 
-        it('does not rewrite the comments file for a mutation that changes nothing', () => {
+        it('does not rewrite the comments file for a change that returns null', () => {
             const canvas = store.createCanvas({ workspaceId: WS, title: 'Plan', content: 'alpha' });
-            store.addComment(WS, canvas.id, { anchorText: 'alpha', body: 'note' });
+            store.updateComments(WS, canvas.id, comments => [...comments, note('alpha', 'note')]);
             const commentsPath = path.join(canvasDir(canvas.id), 'comments.json');
             const before = fs.readFileSync(commentsPath, 'utf-8');
 
-            expect(store.deleteComment(WS, canvas.id, 'no-such-id')).toBe(false);
-            expect(store.setCommentStatus(WS, canvas.id, 'no-such-id', 'resolved')).toBeNull();
+            expect(store.updateComments(WS, canvas.id, () => null)).toBe(true);
             expect(fs.readFileSync(commentsPath, 'utf-8')).toBe(before);
         });
 
         it('does not create a comments file for a canvas that does not exist', () => {
-            expect(store.addComment(WS, 'ghost-canvas-abc123', { anchorText: 'a', body: 'b' })).toBeNull();
-            expect(store.deleteComment(WS, 'ghost-canvas-abc123', 'x')).toBe(false);
+            expect(store.updateComments(WS, 'ghost-canvas-abc123', comments => [...comments, note('a', 'b')])).toBe(false);
             expect(fs.existsSync(path.join(canvasDir('ghost-canvas-abc123'), 'comments.json'))).toBe(false);
         });
     });
@@ -195,11 +207,11 @@ describe('canvas persistence kernel', () => {
 
         it('reports corrupt comments and drops only the malformed entries', () => {
             const canvas = store.createCanvas({ workspaceId: WS, title: 'Plan', content: 'alpha' });
-            const good = store.addComment(WS, canvas.id, { anchorText: 'alpha', body: 'keep me' });
+            const good = note('alpha', 'keep me');
             const commentsPath = path.join(canvasDir(canvas.id), 'comments.json');
             fs.writeFileSync(commentsPath, JSON.stringify([good, { id: 'broken' }, null], null, 2));
 
-            expect(store.listComments(WS, canvas.id).map(c => c.id)).toEqual([good!.id]);
+            expect(store.readComments(WS, canvas.id)!.map(c => c.id)).toEqual([good.id]);
             expect(warnings('comments').length).toBeGreaterThan(0);
         });
 
@@ -207,7 +219,7 @@ describe('canvas persistence kernel', () => {
             const canvas = store.createCanvas({ workspaceId: WS, title: 'Plan', content: 'alpha' });
             fs.writeFileSync(path.join(canvasDir(canvas.id), 'comments.json'), '{"comments":[]}');
 
-            expect(store.listComments(WS, canvas.id)).toEqual([]);
+            expect(store.readComments(WS, canvas.id)).toEqual([]);
             expect(warnings('comments').length).toBeGreaterThan(0);
         });
     });

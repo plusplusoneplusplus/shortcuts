@@ -26,7 +26,7 @@ export function buildAskAiPrompt(canvas: Canvas, selection: string): string {
 }
 
 export function buildCommentsMessage(canvas: Canvas, comments: CanvasComment[]): string {
-    const lines = comments.map((c, i) => `${i + 1}. On "${c.anchorText}": ${c.body}`);
+    const lines = comments.map((c, i) => `${i + 1}. On "${c.selectedText}": ${c.comment}`);
     const apply = canvas.type === 'kusto'
         ? 'Apply the requested changes with kusto_query (use read_canvas first if you need the current query).'
         : 'Apply the requested changes with write_artifact (use read_artifact first if you need the current content).';

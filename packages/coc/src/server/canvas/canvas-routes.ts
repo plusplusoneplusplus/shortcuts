@@ -4,7 +4,7 @@ import type { Route } from '../types';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { CanvasStore, isValidCanvasId } from './canvas-store';
-import type { CanvasEdit, CanvasCommentStatus, CanvasRecord } from './canvas-store';
+import type { CanvasEdit, CanvasRecord } from './canvas-store';
 import { toArtifactDescriptor, toArtifactRecord } from '../artifacts/artifact-types';
 import { artifactRawResponse } from '../artifacts/artifact-raw';
 import { createCanvasUpdateNotifier } from './canvas-update-notifier';
@@ -37,7 +37,6 @@ function scopePattern(segment: string, suffix: string): RegExp {
     return new RegExp(`^/api/workspaces/([^/]+)/${segment}/([^/]+)${suffix}$`);
 }
 
-const COMMENT_STATUSES: readonly CanvasCommentStatus[] = ['open', 'sent', 'resolved'];
 
 interface SaveCanvasBody {
     content?: string;
@@ -210,13 +209,11 @@ export function registerCanvasRoutes(
     return mutations;
 }
 
-/** Detail, save, versions and comments for one scope; see {@link RecordScope}. */
+/** Detail, save and versions for one scope; see {@link RecordScope}. Comments use the shared comment route (`kind=artifact`). */
 function registerRecordRoutes(routes: Route[], store: CanvasStore, mutations: CanvasMutationService, scope: RecordScope): void {
     const detailPattern = scopePattern(scope.segment, '');
     const versionsPattern = scopePattern(scope.segment, '/versions');
     const versionDetailPattern = scopePattern(scope.segment, '/versions/(\\d+)');
-    const commentsPattern = scopePattern(scope.segment, '/comments');
-    const commentDetailPattern = scopePattern(scope.segment, '/comments/([^/]+)');
 
     /** Parse the ids and check the scope serves the record; sends the error itself and returns null. */
     const resolve = (res: http.ServerResponse, match: RegExpMatchArray | undefined): { wsId: string; canvasId: string } | null => {
@@ -313,83 +310,6 @@ function registerRecordRoutes(routes: Route[], store: CanvasStore, mutations: Ca
                 return sendError(res, 404, 'Canvas version not found');
             }
             sendJSON(res, 200, { version });
-        },
-    });
-
-    routes.push({
-        method: 'GET',
-        pattern: commentsPattern,
-        handler: async (req, res, match) => {
-            const ids = resolve(res, match);
-            if (!ids) return;
-            const status = new URL(req.url!, 'http://x').searchParams.get('status');
-            if (status && !COMMENT_STATUSES.includes(status as CanvasCommentStatus)) {
-                return sendError(res, 400, 'Invalid comment status filter');
-            }
-            const comments = store.listComments(ids.wsId, ids.canvasId, status ? { status: status as CanvasCommentStatus } : undefined);
-            sendJSON(res, 200, { comments });
-        },
-    });
-
-    routes.push({
-        method: 'POST',
-        pattern: commentsPattern,
-        handler: async (req, res, match) => {
-            const ids = resolve(res, match);
-            if (!ids) return;
-            let body: { anchorText?: string; body?: string };
-            try {
-                body = await parseBody(req) as { anchorText?: string; body?: string };
-            } catch {
-                return sendError(res, 400, 'Invalid JSON body');
-            }
-            if (typeof body.anchorText !== 'string' || !body.anchorText.trim()) {
-                return sendError(res, 400, 'anchorText is required');
-            }
-            if (typeof body.body !== 'string' || !body.body.trim()) {
-                return sendError(res, 400, 'body is required');
-            }
-            const comment = store.addComment(ids.wsId, ids.canvasId, { anchorText: body.anchorText, body: body.body });
-            if (!comment) {
-                return sendError(res, 404, scope.notFound);
-            }
-            sendJSON(res, 201, { comment });
-        },
-    });
-
-    routes.push({
-        method: 'PATCH',
-        pattern: commentDetailPattern,
-        handler: async (req, res, match) => {
-            const ids = resolve(res, match);
-            if (!ids) return;
-            let body: { status?: string };
-            try {
-                body = await parseBody(req) as { status?: string };
-            } catch {
-                return sendError(res, 400, 'Invalid JSON body');
-            }
-            if (!body.status || !COMMENT_STATUSES.includes(body.status as CanvasCommentStatus)) {
-                return sendError(res, 400, 'status must be one of: open, sent, resolved');
-            }
-            const comment = store.setCommentStatus(ids.wsId, ids.canvasId, decodeURIComponent(match![3]), body.status as CanvasCommentStatus);
-            if (!comment) {
-                return sendError(res, 404, 'Comment not found');
-            }
-            sendJSON(res, 200, { comment });
-        },
-    });
-
-    routes.push({
-        method: 'DELETE',
-        pattern: commentDetailPattern,
-        handler: async (_req, res, match) => {
-            const ids = resolve(res, match);
-            if (!ids) return;
-            if (!store.deleteComment(ids.wsId, ids.canvasId, decodeURIComponent(match![3]))) {
-                return sendError(res, 404, 'Comment not found');
-            }
-            sendJSON(res, 200, { deleted: true });
         },
     });
 }

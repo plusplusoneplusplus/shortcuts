@@ -35,6 +35,8 @@ import {
 import {
     createRepoGroup,
     deleteRepoGroup,
+    isProjectAppearanceKey,
+    projectAppearance,
     readRepoGroup,
     resolveRepoGroupMembers,
     updateRepoGroup,
@@ -476,6 +478,7 @@ export function registerRepoGroupRoutes(
                     ...(file.adoptedAt ? { adoptedAt: file.adoptedAt } : {}),
                     ...(file.threadMarks ? { threadMarks: file.threadMarks } : {}),
                     ...(file.sandboxSetup ? { sandboxSetup: file.sandboxSetup } : {}),
+                    ...projectAppearance(file),
                 });
             } catch (err) {
                 handleAPIError(res, err);
@@ -508,6 +511,14 @@ export function registerRepoGroupRoutes(
                 && (typeof body.sandboxSetup !== 'object' || body.sandboxSetup === null || Array.isArray(body.sandboxSetup))) {
                 return handleAPIError(res, badRequest('sandboxSetup must be an object of workspace ID to { command, copy } or null'));
             }
+            for (const field of ['icon', 'color'] as const) {
+                if (body[field] !== undefined && body[field] !== null && !isProjectAppearanceKey(body[field])) {
+                    return handleAPIError(res, badRequest(`${field} must be a short lowercase key or null`));
+                }
+            }
+            if (body.archived !== undefined && typeof body.archived !== 'boolean') {
+                return handleAPIError(res, badRequest('archived must be a boolean'));
+            }
             try {
                 const id = decodeURIComponent(match![1]);
                 const updated = await updateRepoGroup(dataDir, store, id, {
@@ -517,6 +528,9 @@ export function registerRepoGroupRoutes(
                     readOnly: body.readOnly,
                     runOn: body.runOn as { serverId: string } | null | undefined,
                     sandboxSetup: body.sandboxSetup as Record<string, { command?: string; copy?: string[] } | null> | undefined,
+                    icon: body.icon as string | null | undefined,
+                    color: body.color as string | null | undefined,
+                    archived: body.archived as boolean | undefined,
                 }, { exclusiveWriter: deps.getExclusiveWriterEnabled?.() === true });
                 if (!updated) {
                     return handleAPIError(res, notFound('Project'));
@@ -530,6 +544,7 @@ export function registerRepoGroupRoutes(
                     ...(updated.adoptedAt ? { adoptedAt: updated.adoptedAt } : {}),
                     ...(updated.threadMarks ? { threadMarks: updated.threadMarks } : {}),
                     ...(updated.sandboxSetup ? { sandboxSetup: updated.sandboxSetup } : {}),
+                    ...projectAppearance(updated),
                 });
             } catch (err) {
                 handleAPIError(res, err instanceof RepoGroupValidationError ? badRequest(err.message) : err);

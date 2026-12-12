@@ -68,8 +68,8 @@ describe('canvas-panel-model', () => {
     describe('buildCommentsMessage', () => {
         it('numbers each comment with its anchor and points the AI at write_artifact', () => {
             const message = buildCommentsMessage(makeCanvas(), [
-                { id: 'c1', anchorText: 'intro', body: 'too long', status: 'open' } as any,
-                { id: 'c2', anchorText: 'risks', body: 'add mitigation', status: 'open' } as any,
+                { id: 'c1', selectedText: 'intro', comment: 'too long', status: 'open' } as any,
+                { id: 'c2', selectedText: 'risks', comment: 'add mitigation', status: 'open' } as any,
             ]);
             expect(message).toContain('1. On "intro": too long');
             expect(message).toContain('2. On "risks": add mitigation');
@@ -80,7 +80,7 @@ describe('canvas-panel-model', () => {
 
         it('points Kusto comments at kusto_query', () => {
             const message = buildCommentsMessage(makeCanvas({ type: 'kusto' }), [
-                { id: 'c1', anchorText: 'where', body: 'filter by state', status: 'open' } as any,
+                { id: 'c1', selectedText: 'where', comment: 'filter by state', status: 'open' } as any,
             ]);
             expect(message).toContain('Kusto canvas "My Plan"');
             expect(message).toContain('kusto_query');

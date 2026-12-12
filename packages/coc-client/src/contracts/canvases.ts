@@ -1,3 +1,4 @@
+import type { TaskCommentReply } from './tasks';
 /**
  * Canvases — markdown artifacts the AI and the user co-edit in a side panel
  * next to a chat conversation. Updates are revision-checked; a user save
@@ -176,27 +177,28 @@ export interface CanvasVersionResponse {
   version: CanvasVersion;
 }
 
+/** `sent`: delivered to the owning chat, waiting for the AI to act on it. */
 export type CanvasCommentStatus = 'open' | 'sent' | 'resolved';
 
+/** A comment on an artifact or canvas record (`kind=artifact` on the shared comment route). */
 export interface CanvasComment {
   id: string;
-  /** Excerpt of the canvas text the comment is anchored to. */
-  anchorText: string;
-  body: string;
+  /** Excerpt of the record text the comment is anchored to. */
+  selectedText: string;
+  comment: string;
   status: CanvasCommentStatus;
+  aiResponse?: string;
+  replies?: TaskCommentReply[];
   createdAt: string;
   updatedAt: string;
 }
 
-export interface ListCanvasCommentsResponse {
-  comments: CanvasComment[];
+export interface CreateCanvasCommentRequest {
+  selectedText: string;
+  comment: string;
 }
 
-export interface CanvasCommentResponse {
-  comment: CanvasComment;
-}
-
-export interface AddCanvasCommentRequest {
-  anchorText: string;
-  body: string;
+export interface UpdateCanvasCommentRequest {
+  comment?: string;
+  status?: CanvasCommentStatus;
 }

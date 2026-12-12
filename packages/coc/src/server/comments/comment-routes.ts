@@ -62,6 +62,12 @@ export interface CommentKindHandler<C extends BaseComment> {
     read(target: CommentTarget): Promise<C[]>;
     /** Replace every comment on a target. */
     write(target: CommentTarget, comments: C[]): Promise<void>;
+    /**
+     * Read, change and write a target's comments as one step, for stores that
+     * can lock (`change` returns null for "no change"). Without it the routes
+     * use `read` then `write`.
+     */
+    update?(target: CommentTarget, change: (comments: C[]) => C[] | null): Promise<void>;
     /** Comments for GET on one target. Defaults to `read`. */
     list?(target: CommentTarget): Promise<C[]>;
     /** Every comment in the workspace, filtered by the query. Omit when unsupported. */
@@ -135,19 +141,34 @@ export function registerCommentRoutes(routes: Route[], kinds: Array<CommentKindH
      * Read-modify-write one comment of a target. `change` returns the reply
      * body (or a 404 message as a string) after mutating `comments` in place.
      */
+    /** Change a target's comments through the kind's `update`, or `read` then `write`. */
+    async function apply(handler: CommentKindHandler<any>, target: CommentTarget, change: (comments: BaseComment[]) => BaseComment[] | null): Promise<void> {
+        if (handler.update) return handler.update(target, change);
+        const next = change(await handler.read(target));
+        if (next) await handler.write(target, next);
+    }
+
+    /** Change one comment; returns the change's result and the updated comment, or an error message. */
     async function mutate<T>(
         handler: CommentKindHandler<any>,
         target: CommentTarget,
         commentId: string,
         change: (comments: BaseComment[], index: number) => T | string,
     ): Promise<{ result: T; comment?: BaseComment } | string> {
-        const comments: BaseComment[] = await handler.read(target);
-        const index = comments.findIndex(c => c.id === commentId);
-        if (index === -1) return 'Comment not found';
-        const result = change(comments, index);
-        if (typeof result === 'string') return result;
-        await handler.write(target, comments);
-        return { result, comment: comments[index] };
+        let out: { result: T; comment?: BaseComment } | string = 'Comment not found';
+        await apply(handler, target, current => {
+            const comments = [...current];
+            const index = comments.findIndex(c => c.id === commentId);
+            if (index === -1) return null;
+            const result = change(comments, index);
+            if (typeof result === 'string') {
+                out = result;
+                return null;
+            }
+            out = { result, comment: comments[index] };
+            return comments;
+        });
+        return out;
     }
 
     function route(method: string, pattern: RegExp, keyRequired: boolean,
@@ -222,10 +243,13 @@ export function registerCommentRoutes(routes: Route[], kinds: Array<CommentKindH
     }, 'Failed to update comment');
 
     route('DELETE', itemPattern, true, async (h, t, _req, res, match) => {
-        const comments: BaseComment[] = await h.read(t);
-        const remaining = comments.filter(c => c.id !== match[2]);
-        if (remaining.length === comments.length) return sendError(res, 404, 'Comment not found');
-        await h.write(t, remaining);
+        let found = false;
+        await apply(h, t, comments => {
+            const remaining = comments.filter(c => c.id !== match[2]);
+            found = remaining.length < comments.length;
+            return found ? remaining : null;
+        });
+        if (!found) return sendError(res, 404, 'Comment not found');
         h.onChange?.(t, { action: 'deleted', commentId: match[2] });
         res.writeHead(204);
         res.end();

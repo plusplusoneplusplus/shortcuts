@@ -50,22 +50,6 @@ describe('ArtifactsClient', () => {
     expect(adapter.calls.map(call => call.path)).toEqual(['/workspaces/ws/artifacts/a/versions', '/workspaces/ws/artifacts/a/versions/1']);
   });
 
-  it('manages comments', async () => {
-    const comment = { id: 'c/1', anchorText: 'a', body: 'b', status: 'open', createdAt: 't', updatedAt: 't' };
-    const adapter = createMockAdapter({ comments: [comment], comment });
-    const client = new ArtifactsClient(adapter);
-    expect(await client.listComments('ws', 'a', { status: 'open' })).toEqual([comment]);
-    expect(await client.addComment('ws', 'a', { anchorText: 'a', body: 'b' })).toEqual(comment);
-    expect(await client.setCommentStatus('ws', 'a', 'c/1', 'resolved')).toEqual(comment);
-    await client.deleteComment('ws', 'a', 'c/1');
-    expect(adapter.calls).toEqual([
-      { path: '/workspaces/ws/artifacts/a/comments?status=open', options: undefined },
-      { path: '/workspaces/ws/artifacts/a/comments', options: { method: 'POST', body: { anchorText: 'a', body: 'b' } } },
-      { path: '/workspaces/ws/artifacts/a/comments/c%2F1', options: { method: 'PATCH', body: { status: 'resolved' } } },
-      { path: '/workspaces/ws/artifacts/a/comments/c%2F1', options: { method: 'DELETE' } },
-    ]);
-  });
-
   it('is exposed on the CoC client', () => {
     expect(new CocClient({ baseUrl: 'http://localhost:1' }).artifacts).toBeInstanceOf(ArtifactsClient);
   });

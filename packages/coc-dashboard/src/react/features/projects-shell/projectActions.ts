@@ -7,7 +7,7 @@
 
 import { LOCAL_SANDBOX_SERVER_ID, type WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
-import { createRepoGroup, getRepoGroup, updateRepoGroup } from '../../repos/repoGroupService';
+import { createRepoGroup, deleteRepoGroup, getRepoGroup, updateRepoGroup } from '../../repos/repoGroupService';
 import { registerWorkspace } from '../../repos/repositoryService';
 
 /** Last path segment of a folder path, on either separator. */
@@ -54,4 +54,31 @@ export async function attachToProject(groupId: string, workspaceIds: string[], b
 export async function detachFromProject(groupId: string, workspaceId: string, baseUrl?: string): Promise<void> {
     const current = await getRepoGroup(groupId, baseUrl);
     await updateRepoGroup(groupId, { members: current.members.map(m => m.workspaceId).filter(id => id !== workspaceId) }, baseUrl);
+}
+
+/** Rename a project. */
+export async function renameProject(groupId: string, name: string, baseUrl?: string): Promise<void> {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error('Enter a project name.');
+    await updateRepoGroup(groupId, { name: trimmed }, baseUrl);
+}
+
+/** Save the settings dialog: name, icon and color (`null` clears icon or color). */
+export async function saveProjectSettings(
+    groupId: string,
+    values: { name?: string; icon: string | null; color: string | null },
+    baseUrl?: string,
+): Promise<void> {
+    const name = values.name?.trim();
+    await updateRepoGroup(groupId, { ...(name ? { name } : {}), icon: values.icon, color: values.color }, baseUrl);
+}
+
+/** Archive hides a project under Archived; nothing is deleted. */
+export async function setProjectArchived(groupId: string, archived: boolean, baseUrl?: string): Promise<void> {
+    await updateRepoGroup(groupId, { archived }, baseUrl);
+}
+
+/** Remove the project entry only: its chats, threads, files and member repos stay. */
+export async function deleteProject(groupId: string, baseUrl?: string): Promise<void> {
+    await deleteRepoGroup(groupId, baseUrl);
 }

@@ -36,7 +36,11 @@ sidecar next to the note; any other note (repo-folder roots, workspace files)
 stores it under `repos/<ws>/notes-comments/` so the repo stays clean
 (`resolveNoteSidecarPath`). Version 1 sidecars (threads of messages) are read
 as v2, first message as the comment and the rest as replies by `You`, and are
-rewritten as v2 on the next change.
+rewritten as v2 on the next change. Artifact and canvas comments
+(`kind=artifact`) live in the record's `comments.json` in the same shape
+(status may also be `sent`), so they move and are deleted with the record;
+entries from before the shared model (`anchorText`/`body`, short ids) are read
+with a stable derived UUID and saved in the new shape on the next change.
 Comments are metadata only — they never affect task execution or pipeline
 results.
 
@@ -73,8 +77,8 @@ record looks like:
 
 ## REST route
 
-Task, diff and note comments are served by one route family,
-`/api/workspaces/:id/comments?kind=file|diff|note&key=...` (see
+Task, diff, note and artifact comments are served by one route family,
+`/api/workspaces/:id/comments?kind=file|diff|note|artifact&key=...` (see
 [rest-api.md](rest-api.md#comments)); the dashboard calls it through
 `client.comments`. Kinds plug in through `CommentKindHandler` in
 `server/comments/comment-routes.ts` by reading and writing a target's comment

@@ -13,8 +13,6 @@ import {
     isValidCanvasId,
     normalizeCanvasLanguage,
     generateCanvasId,
-    MAX_COMMENT_ANCHOR_LENGTH,
-    MAX_COMMENT_BODY_LENGTH,
     type CanvasComment,
     type CanvasCommentStatus,
     type CanvasDescriptor,
@@ -300,57 +298,29 @@ export class CanvasStore {
     // Comments
     // ------------------------------------------------------------------
 
-    listComments(workspaceId: string, canvasId: string, filter?: { status?: CanvasCommentStatus }): CanvasComment[] {
-        const comments = this.shelfOf(workspaceId, canvasId).comments.read(workspaceId, canvasId);
-        return filter?.status ? comments.filter(c => c.status === filter.status) : comments;
-    }
-
-    addComment(workspaceId: string, canvasId: string, input: { anchorText: string; body: string }): CanvasComment | null {
+    /** Comments on a record, or null when the record does not exist. */
+    readComments(workspaceId: string, canvasId: string): CanvasComment[] | null {
         if (!isValidCanvasId(canvasId)) return null;
         const shelf = this.shelfOf(workspaceId, canvasId);
-        return this.queue.runExclusive(workspaceId, canvasId, () => {
-            if (!shelf.records.readDescriptor(workspaceId, canvasId)) return null;
-            const now = new Date().toISOString();
-            const comment: CanvasComment = {
-                id: crypto.randomBytes(6).toString('hex'),
-                anchorText: input.anchorText.slice(0, MAX_COMMENT_ANCHOR_LENGTH),
-                body: input.body.slice(0, MAX_COMMENT_BODY_LENGTH),
-                status: 'open',
-                createdAt: now,
-                updatedAt: now,
-            };
-            return shelf.comments.mutate(workspaceId, canvasId, existing => ({
-                comments: [...existing, comment],
-                result: comment,
-            }));
-        });
+        if (!shelf.records.readDescriptor(workspaceId, canvasId)) return null;
+        return shelf.comments.read(workspaceId, canvasId);
     }
 
-    setCommentStatus(workspaceId: string, canvasId: string, commentId: string, status: CanvasCommentStatus): CanvasComment | null {
-        if (!isValidCanvasId(canvasId)) return null;
-        const { comments: repository } = this.shelfOf(workspaceId, canvasId);
-        return this.queue.runExclusive(workspaceId, canvasId, () =>
-            repository.mutate<CanvasComment | null>(workspaceId, canvasId, existing => {
-                const index = existing.findIndex(c => c.id === commentId);
-                if (index === -1) return { comments: null, result: null };
-                const updated: CanvasComment = { ...existing[index], status, updatedAt: new Date().toISOString() };
-                const comments = [...existing];
-                comments[index] = updated;
-                return { comments, result: updated };
-            }),
-        );
-    }
-
-    deleteComment(workspaceId: string, canvasId: string, commentId: string): boolean {
+    /**
+     * Read, change and write a record's comments under the record's lock, so
+     * two writers (even two stores) never drop each other's edit. `change`
+     * returns null for "no change" (nothing is written). False when the record
+     * does not exist.
+     */
+    updateComments(workspaceId: string, canvasId: string, change: (comments: CanvasComment[]) => CanvasComment[] | null): boolean {
         if (!isValidCanvasId(canvasId)) return false;
-        const { comments: repository } = this.shelfOf(workspaceId, canvasId);
-        return this.queue.runExclusive(workspaceId, canvasId, () =>
-            repository.mutate<boolean>(workspaceId, canvasId, existing => {
-                const remaining = existing.filter(c => c.id !== commentId);
-                if (remaining.length === existing.length) return { comments: null, result: false };
-                return { comments: remaining, result: true };
-            }),
-        );
+        const shelf = this.shelfOf(workspaceId, canvasId);
+        return this.queue.runExclusive(workspaceId, canvasId, () => {
+            if (!shelf.records.readDescriptor(workspaceId, canvasId)) return false;
+            const next = change(shelf.comments.read(workspaceId, canvasId));
+            if (next) shelf.comments.write(workspaceId, canvasId, next);
+            return true;
+        });
     }
 }
 

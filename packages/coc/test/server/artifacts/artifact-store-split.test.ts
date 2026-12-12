@@ -54,7 +54,10 @@ describe('canvas and artifact storage split', () => {
         function legacyRecord(type: 'markdown' | 'kusto' = 'markdown') {
             const record = store.createCanvas({ workspaceId: WS, title: 'Old', type, content: 'v1', processId: 'p1' });
             store.updateCanvas(WS, record.id, { content: 'v2', editor: 'ai' });
-            store.addComment(WS, record.id, { anchorText: 'v2', body: 'note' });
+            store.updateComments(WS, record.id, () => [{
+                id: '00000000-0000-4000-8000-000000000001', selectedText: 'v2', comment: 'note', status: 'open',
+                createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+            }]);
             if (type !== 'kusto') {
                 fs.mkdirSync(root('canvases'), { recursive: true });
                 fs.renameSync(path.join(root('artifacts'), record.id), path.join(root('canvases'), record.id));
@@ -70,7 +73,7 @@ describe('canvas and artifact storage split', () => {
             expect(fs.existsSync(path.join(root('canvases'), record.id))).toBe(false);
             expect(fs.existsSync(path.join(root('artifacts'), record.id, 'canvas.json'))).toBe(true);
             expect(fresh.listVersions(WS, record.id).map(v => v.revision)).toEqual([2, 1]);
-            expect(fresh.listComments(WS, record.id).map(c => c.body)).toEqual(['note']);
+            expect(fresh.readComments(WS, record.id)!.map(c => c.comment)).toEqual(['note']);
 
             const updated = fresh.updateCanvas(WS, record.id, { content: 'v3', expectedRevision: 2, editor: 'user' });
             expect(updated.ok).toBe(true);

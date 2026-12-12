@@ -24,6 +24,8 @@ import { cn } from '../../ui';
 import { ProjectSidebar } from './ProjectSidebar';
 import { AccountMenu } from './AccountMenu';
 import { NewProjectDialog } from './ProjectDialogs';
+import { DeleteProjectDialog, ProjectSettingsDialog, type ProjectMenuAction } from './ProjectMenu';
+import { deleteProject, renameProject, saveProjectSettings, setProjectArchived } from './projectActions';
 import { ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, useInbox } from './InboxView';
@@ -40,11 +42,13 @@ import {
     isMarkedResolved,
     newChatHash,
     parseShellRoute,
+    pinKey,
     projectHash,
     readPinned,
     splitProjects,
     togglePinned,
     writePinned,
+    type ShellProject,
     type ShellRoute,
 } from './projectsModel';
 
@@ -91,7 +95,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         [remoteWorkspaces],
     );
     const sections = useMemo(() => buildProjectSections(state.workspaces, remoteWorkspaces), [state.workspaces, remoteWorkspaces]);
-    const { projectSections, repos: singleRepos } = useMemo(() => splitProjects(sections), [sections]);
+    const { projectSections, repos: singleRepos, archived: archivedProjects } = useMemo(() => splitProjects(sections), [sections]);
     const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl })), [projectSections]);
     const allProjects = useMemo(() => sections.flatMap(s => s.projects), [sections]);
     const localSources = useMemo<ArtifactSource[]>(() => [
@@ -102,6 +106,29 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const togglePin = useCallback((key: string) => {
         setPinned(prev => { const next = togglePinned(prev, key); writePinned(next); return next; });
     }, []);
+
+    // The project ⋯ menu: Rename saves inline; Settings / Icon and color and Delete open dialogs.
+    const [settingsFor, setSettingsFor] = useState<{ project: ShellProject; appearanceOnly: boolean } | null>(null);
+    const [deleteFor, setDeleteFor] = useState<ShellProject | null>(null);
+    const [menuError, setMenuError] = useState<string | null>(null);
+    const refreshProjects = useCallback(() => { void fetchRepos(); }, [fetchRepos]);
+    const archive = useCallback(async (project: ShellProject, archived: boolean) => {
+        await setProjectArchived(project.workspaceId, archived, project.baseUrl);
+        refreshProjects();
+    }, [refreshProjects]);
+    const onProjectAction = useCallback((action: Exclude<ProjectMenuAction, 'pin' | 'rename'>, project: ShellProject) => {
+        setMenuError(null);
+        if (action === 'settings' || action === 'appearance') setSettingsFor({ project, appearanceOnly: action === 'appearance' });
+        else if (action === 'delete') setDeleteFor(project);
+        else {
+            archive(project, action === 'archive').catch(err =>
+                setMenuError(getSpaCocClientErrorMessage(err, action === 'archive' ? 'Could not archive the project.' : 'Could not unarchive the project.')));
+        }
+    }, [archive]);
+    const onRenameProject = useCallback(async (project: ShellProject, name: string) => {
+        await renameProject(project.workspaceId, name, project.baseUrl);
+        refreshProjects();
+    }, [refreshProjects]);
 
     const routeSelection = route.kind === 'project' || route.kind === 'chat' || route.kind === 'new-chat' || route.kind === 'remote-chat' ? route.selectionId : null;
     // Home is a new global chat, like the Claude app's New.
@@ -161,6 +188,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             pinned={pinned}
             onTogglePin={togglePin}
             onNewProject={() => setNewProjectOpen(true)}
+            archived={archivedProjects}
+            onProjectAction={onProjectAction}
+            onRenameProject={onRenameProject}
             footer={<AccountMenu onOpenSettings={onAdminOpen} onClassicLook={classicLook} />}
             className={isMobile ? 'w-[min(320px,85vw)] shadow-xl' : undefined}
             macTitleBar={macTitleBar}
@@ -209,8 +239,34 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                     </div>
                 )}
                 {switchError && <div role="alert" className="border-b border-[#fecaca] bg-[#fef2f2] px-4 py-2 text-[12px] text-[#b91c1c]">{switchError}</div>}
+                {menuError && <div role="alert" className="border-b border-[#fecaca] bg-[#fef2f2] px-4 py-2 text-[12px] text-[#b91c1c]" data-testid="projects-menu-error">{menuError}</div>}
                 <div className="min-h-0 flex-1">{main}</div>
             </main>
+            <ProjectSettingsDialog
+                project={settingsFor?.project ?? null}
+                appearanceOnly={settingsFor?.appearanceOnly}
+                onClose={() => setSettingsFor(null)}
+                onSave={async (target, values) => {
+                    await saveProjectSettings(target.workspaceId, {
+                        ...(settingsFor?.appearanceOnly ? {} : { name: values.name }), icon: values.icon, color: values.color,
+                    }, target.baseUrl);
+                    setSettingsFor(null);
+                    refreshProjects();
+                }}
+            />
+            <DeleteProjectDialog
+                project={deleteFor}
+                onClose={() => setDeleteFor(null)}
+                onArchive={async target => { await archive(target, true); setDeleteFor(null); }}
+                onDelete={async target => {
+                    await deleteProject(target.workspaceId, target.baseUrl);
+                    setDeleteFor(null);
+                    const key = pinKey({ kind: 'project', selectionId: target.selectionId });
+                    setPinned(prev => { if (!prev.includes(key)) return prev; const next = prev.filter(k => k !== key); writePinned(next); return next; });
+                    if (routeSelection === target.selectionId) window.location.hash = NEW_GLOBAL_CHAT_HASH;
+                    refreshProjects();
+                }}
+            />
             <NewProjectDialog
                 open={newProjectOpen}
                 onClose={() => setNewProjectOpen(false)}
