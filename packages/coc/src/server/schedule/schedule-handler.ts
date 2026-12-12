@@ -5,7 +5,7 @@
 
 import { repoOnBlockError } from './repo-schedule-on';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
-import { denyAllPermissions } from '@plusplusoneplusplus/coc-agent-sdk';
+import { invokeOneShotAI } from '../core/one-shot-ai';
 import { sendJSON, sendError } from '../core/api-handler';
 import { parseBodyOrReject } from '../shared/handler-utils';
 import { getErrorMessage } from '../shared/fs-utils';
@@ -226,35 +226,26 @@ export function registerScheduleRoutes(
                 return sendError(res, 503, 'AI service not configured');
             }
 
-            let available: { available: boolean };
-            try {
-                available = await aiService.isAvailable();
-            } catch {
-                available = { available: false };
-            }
-            if (!available.available) {
-                return sendError(res, 503, 'AI service unavailable');
-            }
-
             await ensureWorkspaceLoaded(repoId);
             const workingDirectory = getWorkspacePath ? await getWorkspacePath(repoId) : undefined;
 
             const userPrompt = `Current instructions:\n\n${instructions.trim()}\n\n${hint ? `Additional guidance from the user:\n\n${hint}\n\n` : ''}Return the improved instructions.`;
 
             try {
-                const result = await aiService.sendMessage({
-                    prompt: INSTRUCTION_REFINE_SYSTEM_PROMPT + '\n\n' + userPrompt,
+                const result = await invokeOneShotAI(INSTRUCTION_REFINE_SYSTEM_PROMPT + '\n\n' + userPrompt, {
+                    aiService,
                     model,
                     workingDirectory,
                     timeoutMs: INSTRUCTION_REFINE_TIMEOUT_MS,
-                    onPermissionRequest: denyAllPermissions,
                 });
 
                 if (!result.success) {
-                    return sendError(res, 500, 'Instruction refinement failed: ' + (result.error || 'Unknown error'));
+                    if (result.unavailable) { return sendError(res, 503, 'AI service unavailable'); }
+                    if (result.error.toLowerCase().includes('timeout')) { return sendError(res, 504, 'Instruction refinement timed out'); }
+                    return sendError(res, 500, 'Instruction refinement failed: ' + result.error);
                 }
 
-                const raw = result.response || '';
+                const raw = result.response;
                 const refined = extractRefinedInstructions(raw);
                 if (!refined) {
                     return sendError(res, 500, 'Instruction refinement returned an empty result');

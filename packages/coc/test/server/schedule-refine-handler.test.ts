@@ -234,7 +234,7 @@ describe('Schedule Instruction Refine Handler', () => {
             expect(svc.sendMessage.mock.calls[0][0].model).toBe('gpt-4');
         });
 
-        it('calls sendMessage with denyAllPermissions', async () => {
+        it('calls sendMessage as a one-shot: permissions denied, no MCP servers', async () => {
             const srv = await startServer();
             const wsId = await registerWorkspace(srv, workspaceDir);
             const svc = configureMockAI({});
@@ -243,7 +243,9 @@ describe('Schedule Instruction Refine Handler', () => {
                 instructions: ROUGH_INSTRUCTIONS,
             });
 
-            expect(svc.sendMessage.mock.calls[0][0].onPermissionRequest).toBeDefined();
+            const call = svc.sendMessage.mock.calls[0][0];
+            expect(call.onPermissionRequest).toBeDefined();
+            expect(call.loadDefaultMcpConfig).toBe(false);
         });
 
         it('includes the instructions and hint in the prompt', async () => {

@@ -4,9 +4,8 @@
  *
  * Each function:
  *   1. Builds a structured prompt (system + user) for the AI.
- *   2. Calls the AI via `createCLIAIInvoker` (lazy import, same pattern as
- *      `comments-ai-helpers.ts` — avoids forcing the SDK to load at server
- *      startup and keeps the dependency optional).
+ *   2. Calls the AI through the shared one-shot contract (`invokeOneShotAI`):
+ *      one turn, no tools, no MCP, permissions denied.
  *   3. Parses the JSON response into an `AiDraftResponse`.
  *   4. Returns the parsed response or throws on unrecoverable failure so the
  *      route layer can surface the error correctly.
@@ -29,7 +28,7 @@ import type {
 } from '../routes/work-item-ai-routes';
 import { MAX_CLARIFICATION_ROUNDS } from '../routes/work-item-ai-routes';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import { invokeOneShotAI } from '../core/one-shot-ai';
 
 // ============================================================================
 // Timeout
@@ -288,32 +287,22 @@ export function buildImproveItemPrompt(ctx: ImproveItemDraftContext): string {
 }
 
 // ============================================================================
-// AI caller (lazy import keeps SDK optional at startup)
+// AI caller
 // ============================================================================
 
 async function callAI(
     userPrompt: string,
     aiService?: ISDKService,
 ): Promise<string> {
-    try {
-        const { createCLIAIInvoker } = await import('../../ai-invoker');
-        const invoker = createCLIAIInvoker({
-            approvePermissions: false,
-            timeoutMs: DRAFT_TIMEOUT_MS,
-            ...(aiService ? { aiService } : {}),
-        });
-        const systemMessage: SystemMessageConfig = { mode: 'replace', content: SYSTEM_PROMPT };
-        const result = await invoker(userPrompt, {
-            timeoutMs: DRAFT_TIMEOUT_MS,
-            systemMessage,
-        });
-        if (!result.success) {
-            throw new Error(result.error ?? 'AI request failed');
-        }
-        return result.response ?? '';
-    } catch (err) {
-        throw err instanceof Error ? err : new Error(String(err));
+    const result = await invokeOneShotAI(userPrompt, {
+        timeoutMs: DRAFT_TIMEOUT_MS,
+        systemMessage: { mode: 'replace', content: SYSTEM_PROMPT },
+        ...(aiService ? { aiService } : {}),
+    });
+    if (!result.success) {
+        throw new Error(result.error);
     }
+    return result.response;
 }
 
 // ============================================================================
