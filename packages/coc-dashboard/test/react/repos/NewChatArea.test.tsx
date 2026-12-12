@@ -800,6 +800,19 @@ describe('NewChatArea', () => {
         expect(screen.queryByTestId('mode-selector')).toBeNull();
     });
 
+    it('starts a project orchestrator as a Sentinel chat with the orchestrator flag', async () => {
+        render(<NewChatArea workspaceId="group-p" orchestrator />);
+        expect(screen.queryByTestId('new-chat-input')).toBeNull();
+        const input = screen.getByTestId('orchestrator-chat-input') as HTMLInputElement;
+        expect(input.getAttribute('placeholder') ?? input.getAttribute('data-placeholder') ?? '').toContain('orchestrator');
+        fireEvent.change(input, { target: { value: 'Ship the export fix' } });
+        await act(async () => { fireEvent.click(screen.getByTestId('orchestrator-chat-send-btn')); });
+        const payload = mockEnqueueTask.mock.calls[0][0].payload;
+        expect(payload.mode).toBe('sentinel');
+        expect(payload.context).toMatchObject({ orchestrator: true });
+        expect(payload.prompt).toContain('Ship the export fix');
+    });
+
     it('send button is enabled after typing', () => {
         render(<NewChatArea workspaceId="ws-1" />);
         const input = screen.getByTestId('new-chat-input') as HTMLInputElement;

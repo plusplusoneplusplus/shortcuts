@@ -11,6 +11,8 @@
  * SDK built-in exclusions, ask-user handles, and resource disposal.
  */
 
+import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRATOR_EXCLUDED_LLM_TOOLS, ORCHESTRATOR_GUIDANCE } from './orchestrator-profile';
+import { createProjectThreadsTool } from '../llm-tools/project-threads-tool';
 import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
 import { discoverCanvasExtensions } from '../canvas-extensions/discovery';
 import { CANVAS_EXTENSION_LLM_TOOL_NAMES } from '../llm-tools/llm-tool-registry';
@@ -178,7 +180,8 @@ export interface ChatTurnContext {
 export async function buildChatTurnContext(input: ChatTurnContextInput): Promise<ChatTurnContext> {
     // Scripts reach the same MCP servers the turn resolves for its workspace;
     // nothing is started until a script uses one.
-    const scriptsMayUseMcp = (input.includeToolScripting !== false || input.unattendedScript === true) && !input.browserOnly && !input.codaFindings
+    const orchestrator = !input.sentinelPrOutcomeReview && await isOrchestratorProcess(input.store, input.processId, input.workspaceId);
+    const scriptsMayUseMcp = !orchestrator && (input.includeToolScripting !== false || input.unattendedScript === true) && !input.browserOnly && !input.codaFindings
         && !input.sentinelPrOutcomeReview && isToolScriptingMcpEnabled(input.dataDir);
     const mcpServers = scriptsMayUseMcp
         ? await resolveChatMcpServersForWorkspace({
@@ -192,7 +195,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         'run_in_terminal', 'terminal', 'execute', 'run_subagent',
         'create_pull_request', 'send_to_conversation', 'cron', 'scheduleWakeup',
         'store_memory', 'vote_memory', 'save_memory', 'skill',
-    ])] : [];
+    ])] : orchestrator ? [...ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS] : [];
 
     const toolBundle = buildChatToolBundle({
         sentinelPrOutcomeReview: input.sentinelPrOutcomeReview,
@@ -222,9 +225,9 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         sentinelTodos: input.sentinelTodos,
         sentinelRefrains: input.sentinelRefrains,
         codaFindings: input.codaFindings,
-        excludeTools: input.excludeTools,
+        excludeTools: orchestrator ? [...(input.excludeTools ?? []), ...ORCHESTRATOR_EXCLUDED_LLM_TOOLS] : input.excludeTools,
         onLlmToolApprovalDecision: input.onLlmToolApprovalDecision,
-        includeToolScripting: input.includeToolScripting,
+        includeToolScripting: orchestrator ? false : input.includeToolScripting,
         onNestedToolEvent: input.onNestedToolEvent,
         mcpServers,
         completeMcpResults: input.completeMcpResults,
@@ -237,6 +240,15 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
             includeToolScripting: false,
         } : {}),
     });
+
+    if (orchestrator && input.processId && input.workspaceId && input.sendToConversationRuntime?.projectThreads) {
+        toolBundle.tools.push(createProjectThreadsTool({
+            projectId: input.workspaceId,
+            orchestratorProcessId: input.processId,
+            store: input.store,
+            threads: input.sendToConversationRuntime.projectThreads,
+        }));
+    }
 
     let canvasCatalog = '';
     if (input.canvasExtensionRuntime && input.dataDir && input.workspaceId
@@ -260,7 +272,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
     // Copilot extensions run for the conversation as they do for a CLI session; their
     // joinSession tools join this turn's tool list.
     // Turns that leave out the fixed canvas extension tools (restricted, browser-only) get none either.
-    if (input.canvasExtensionRuntime && !input.unattendedScript && input.dataDir && input.workspaceId && input.processId
+    if (input.canvasExtensionRuntime && !orchestrator && !input.unattendedScript && input.dataDir && input.workspaceId && input.processId
         && input.canvasExtensionRuntime.config().canvasExtensions?.enabled
         && toolBundle.tools.some(tool => (CANVAS_EXTENSION_LLM_TOOL_NAMES as readonly string[]).includes(tool.name))) {
         try {
@@ -293,7 +305,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
     return {
         browserPrompt,
         tools: toolBundle.tools,
-        toolGuidance: toolBundle.toolGuidance + canvasCatalog,
+        toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : ''),
         excludedTools,
         askUser: toolBundle.askUser,
         scriptMcpTools: toolBundle.scriptMcpTools,

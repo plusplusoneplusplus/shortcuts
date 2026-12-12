@@ -67,6 +67,30 @@ describe('buildChatTurnContext', () => {
         expect(ctx.excludedTools).toEqual(expect.arrayContaining(['bash', 'powershell', 'create', 'edit', 'apply_patch', 'task']));
     });
 
+    it('takes write tools away from a project orchestrator and adds project_threads', async () => {
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 'orch', metadata: { orchestrator: true } }) };
+        const list = vi.fn().mockResolvedValue([]);
+        const ctx = await buildChatTurnContext({
+            store, workspaceId: 'group-p', processId: 'orch', excludeTools: ['tavily_web_search'],
+            sendToConversationRuntime: { projectThreads: { start: vi.fn(), list } },
+        });
+        expect(ctx.excludedTools).toEqual(expect.arrayContaining(['bash', 'edit', 'Bash', 'Edit', 'Write', 'Task']));
+        expect(ctx.excludedTools).not.toContain('send_to_conversation');
+        const bundleInput = mockBuildChatToolBundle.mock.calls[0][0];
+        expect(bundleInput.excludeTools).toEqual(expect.arrayContaining(['tavily_web_search', 'create_pull_request', 'browser', 'cron']));
+        expect(bundleInput.excludeTools).not.toContain('send_to_conversation');
+        expect(bundleInput.includeToolScripting).toBe(false);
+        expect(ctx.tools.map(t => t.name)).toContain('project_threads');
+        expect(ctx.toolGuidance).toContain('project\'s orchestrator');
+    });
+
+    it('leaves an ordinary Sentinel chat\'s tools alone', async () => {
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 's', metadata: { mode: 'sentinel' } }) };
+        const ctx = await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 's' });
+        expect(ctx.excludedTools).toEqual([]);
+        expect(ctx.tools.map(t => t.name)).not.toContain('project_threads');
+    });
+
     it('forwards the server canvas extension capability unchanged to the tool bundle', async () => {
         const canvasExtensionRuntime = { config: vi.fn() } as any;
         await buildChatTurnContext({
