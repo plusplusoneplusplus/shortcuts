@@ -4,7 +4,8 @@
  * CoC has no user account, so the footer row stands for this machine: its
  * name (version in its tooltip), a connection dot and a ring for the tightest provider
  * quota. Clicking the row opens a menu
- * upward with per-provider usage, Settings, a theme switch, the
+ * upward with one compact row per provider (details in tooltips), Settings
+ * beside an icon theme switch, the
  * admin tools and "Back to classic look". It brings back the status cluster
  * (quota, theme, dev tools, connection) the classic look's dock shows.
  *
@@ -70,10 +71,10 @@ function barColor(remaining: number): string {
     return '#1a7f37';
 }
 
-const ITEM_BASE = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]';
+const ITEM_BASE = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-[13px] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]';
 const ITEM = `${ITEM_BASE} text-[#1e1e1e] dark:text-[#cccccc]`;
-const SEP = 'my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]';
-const MENU = 'rounded-[10px] border border-[#d0d0d0] bg-white p-1.5 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]';
+const SEP = 'my-0.5 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]';
+const MENU = 'rounded-[10px] border border-[#d0d0d0] bg-white p-1 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]';
 const SVG = { width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
 const SunIcon = () => (
     <svg {...SVG}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></svg>
@@ -133,53 +134,60 @@ export function AccountMenuView(props: AccountMenuViewProps) {
             {open && (
                 <div role="menu" aria-label="Machine menu" data-testid="projects-account-menu"
                     className={cn(MENU, 'absolute bottom-full left-1.5 right-1.5 z-[1001] mb-1 max-h-[80vh] overflow-y-auto')}>
-                    <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-1.5">
-                        <div className="min-w-0">
-                            <div className="truncate text-[13px] font-semibold">{machineName}</div>
-                            <div className="truncate text-[11px] text-[#8a8a8a]" title={commit ?? undefined}>
-                                {versionLabel}{commit ? ` (${commit.slice(0, 7)})` : ''}
-                            </div>
-                        </div>
-                        <span className="inline-flex flex-none items-center gap-1.5 rounded-full border border-[#d0d7de] px-2 py-0.5 text-[11px] text-[#656d76] dark:border-[#3c3c3c] dark:text-[#999]" data-testid="projects-account-ws">
+                    <div className="flex items-center gap-1.5 px-2 py-1">
+                        <span className="min-w-0 truncate text-[13px] font-semibold">{machineName}</span>
+                        <span className="flex-none text-[11px] text-[#8a8a8a]" title={commit ? `${versionLabel} (${commit.slice(0, 7)})` : versionLabel}
+                            data-testid="projects-account-version">{version ? `v${version}` : 'CoC'}</span>
+                        <span className="ml-auto inline-flex flex-none items-center gap-1 text-[11px] text-[#656d76] dark:text-[#999]" title={ws.label}
+                            aria-label={ws.label} data-testid="projects-account-ws">
                             <span className={cn('inline-block h-2 w-2 rounded-full', ws.color, ws.pulse && 'animate-pulse')} aria-hidden="true" />
-                            {ws.label}
+                            {wsStatus !== 'open' && ws.label}
                         </span>
                     </div>
                     <div className={SEP} />
-                    <div className="px-2 pb-0.5 pt-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">Usage</div>
-                    <div data-testid="projects-account-usage">
-                        {rows.length === 0 && (
-                            <div className="px-2 py-1 text-[12px] text-[#8a8a8a]">{quotaLoading ? 'Loading quota…' : 'No provider quota data'}</div>
-                        )}
-                        {rows.map(row => (
-                            <div key={row.id} className="px-2 py-1" data-testid="projects-account-usage-row" data-provider={row.id}>
-                                <div className="flex items-center justify-between gap-2 text-[12px]">
-                                    <span>{row.label}</span>
-                                    {row.remainingPercent !== null && <span>{row.remainingPercent}% left</span>}
-                                </div>
-                                {row.remainingPercent !== null && (
-                                    <div className="mt-1 h-1 overflow-hidden rounded-sm bg-[#e5e5e5] dark:bg-[#3c3c3c]">
-                                        <i className="block h-full" style={{ width: `${100 - row.remainingPercent}%`, background: barColor(row.remainingPercent) }} />
-                                    </div>
-                                )}
-                                <div className={cn('mt-0.5 truncate text-[10.5px]', row.error ? 'text-[#cf222e] dark:text-[#ff938a]' : 'text-[#8a8a8a]')}>{row.detail}</div>
-                            </div>
-                        ))}
+                    <div className="flex items-center px-2 pt-0.5 text-[11px] font-medium text-[#616161] dark:text-[#a0a0a0]">
+                        Usage
+                        <button type="button" role="menuitem" className="ml-auto rounded px-1 font-normal text-[#8a8a8a] hover:bg-[#e8e8e8] hover:text-[#1e1e1e] dark:hover:bg-[#2a2d2e] dark:hover:text-[#cccccc]"
+                            data-testid="projects-account-usage-details" title="Usage details" onClick={act(() => onNavigate('#admin/agents'))}>
+                            Details ›
+                        </button>
                     </div>
-                    <button type="button" role="menuitem" className={ITEM} data-testid="projects-account-usage-details" onClick={act(() => onNavigate('#admin/agents'))}>
-                        <span aria-hidden="true" className="w-4 text-center">{'◔\uFE0E'}</span>Usage details<span className="ml-auto text-[#8a8a8a]">›</span>
-                    </button>
+                    <div className="pb-0.5" data-testid="projects-account-usage">
+                        {rows.length === 0 && (
+                            <div className="px-2 py-0.5 text-[12px] text-[#8a8a8a]">{quotaLoading ? 'Loading quota…' : 'No provider quota data'}</div>
+                        )}
+                        {rows.map(row => {
+                            const pct = row.remainingPercent;
+                            const dim = pct === null && !row.error;
+                            return (
+                                <div key={row.id} title={pct !== null ? `${pct}% left · ${row.detail}` : row.detail}
+                                    className={cn('flex h-[22px] items-center gap-2 px-2 text-[12px]', dim && 'text-[#8a8a8a]')}
+                                    data-testid="projects-account-usage-row" data-provider={row.id}>
+                                    <span className="w-14 flex-none truncate">{row.label}</span>
+                                    {pct !== null
+                                        ? (
+                                            <span className="h-[3px] min-w-0 flex-1 overflow-hidden rounded-full bg-[#e5e5e5] dark:bg-[#3c3c3c]">
+                                                <i className="block h-full rounded-full" style={{ width: `${pct}%`, background: barColor(pct) }} data-testid="projects-account-usage-bar" />
+                                            </span>
+                                        )
+                                        : <span className="flex-1" />}
+                                    <span className={cn('flex-none text-right text-[11px] tabular-nums', row.error ? 'text-[#cf222e] dark:text-[#ff938a]' : 'text-[#8a8a8a]')}>
+                                        {pct !== null ? `${pct}%` : row.error ? 'Error' : row.detail}
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
                     <div className={SEP} />
-                    <button type="button" role="menuitem" className={ITEM} data-testid="projects-settings" onClick={act(onOpenSettings)}>
-                        <span aria-hidden="true" className="w-4 text-center">{'⚙\uFE0E'}</span>Settings
-                    </button>
-                    <div className={cn(ITEM, 'hover:bg-transparent dark:hover:bg-transparent')}>
-                        <span aria-hidden="true" className="w-4 flex-none text-center">{'◐\uFE0E'}</span><span className="flex-none">Theme</span>
-                        <span className="ml-auto flex flex-none overflow-hidden rounded-md border border-[#d0d0d0] dark:border-[#3c3c3c]" role="group" aria-label="Theme">
+                    <div className="flex items-center gap-1">
+                        <button type="button" role="menuitem" className={cn(ITEM, 'min-w-0 flex-1')} data-testid="projects-settings" onClick={act(onOpenSettings)}>
+                            <span aria-hidden="true" className="w-4 text-center">{'⚙\uFE0E'}</span>Settings
+                        </button>
+                        <span className="mr-1 flex flex-none overflow-hidden rounded-md border border-[#d0d0d0] dark:border-[#3c3c3c]" role="group" aria-label="Theme">
                             {THEMES.map(t => (
                                 <button key={t.id} type="button" aria-pressed={theme === t.id} aria-label={t.label} title={t.label} data-testid={`projects-account-theme-${t.id}`}
                                     onClick={() => onSelectTheme(t.id)}
-                                    className={cn('flex h-6 w-6 items-center justify-center', theme === t.id ? 'bg-[#e4e4e4] text-[#1e1e1e] dark:bg-[#37373d] dark:text-white' : 'text-[#8a8a8a] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]')}>
+                                    className={cn('flex h-[22px] w-[22px] items-center justify-center', theme === t.id ? 'bg-[#e4e4e4] text-[#1e1e1e] dark:bg-[#37373d] dark:text-white' : 'text-[#8a8a8a] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]')}>
                                     <t.Icon />
                                 </button>
                             ))}

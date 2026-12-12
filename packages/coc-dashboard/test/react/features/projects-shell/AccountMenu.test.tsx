@@ -81,11 +81,23 @@ describe('AccountMenuView', () => {
         const props = renderMenu();
         fireEvent.click(screen.getByTestId('projects-account-toggle'));
         const menu = screen.getByTestId('projects-account-menu');
-        expect(menu.textContent).toContain('CoC v3.5.66 (a1b2c3d)');
-        expect(screen.getByTestId('projects-account-ws').textContent).toBe('Connected');
+        const versionEl = screen.getByTestId('projects-account-version');
+        expect(versionEl.textContent).toBe('v3.5.66');
+        expect(versionEl.getAttribute('title')).toBe('CoC v3.5.66 (a1b2c3d)');
+        // Connected shows only the dot; the label is its tooltip.
+        const ws = screen.getByTestId('projects-account-ws');
+        expect(ws.textContent).toBe('');
+        expect(ws.getAttribute('title')).toBe('Connected');
         const rows = within(menu).getAllByTestId('projects-account-usage-row');
         expect(rows.map(r => r.getAttribute('data-provider'))).toEqual(['claude', 'copilot', 'codex', 'opencode']);
-        expect(rows[0].textContent).toContain('38% left');
+        // One tight row per provider: name, bar of what's left, percent; reset info in the tooltip.
+        expect(rows[0].textContent).toBe('Claude38%');
+        expect(rows[0].getAttribute('title')).toMatch(/^38% left · 5h · Reset /);
+        expect((within(rows[0]).getByTestId('projects-account-usage-bar') as HTMLElement).style.width).toBe('38%');
+        expect(rows[2].textContent).toBe('CodexUnlimited');
+        expect(within(rows[2]).queryByTestId('projects-account-usage-bar')).toBeNull();
+        expect(rows[3].textContent).toBe('OpenCodeError');
+        expect(rows[3].getAttribute('title')).toBe('Not signed in');
 
         fireEvent.click(screen.getByTestId('projects-account-usage-details'));
         expect(props.onNavigate).toHaveBeenLastCalledWith('#admin/agents');
@@ -145,5 +157,7 @@ describe('AccountMenuView', () => {
         expect(screen.getByTestId('projects-account-ring').getAttribute('title')).toBe('Provider quota');
         fireEvent.click(screen.getByTestId('projects-account-toggle'));
         expect(screen.getByTestId('projects-account-usage').textContent).toBe('Loading quota…');
+        expect(screen.getByTestId('projects-account-ws').textContent).toBe('Disconnected');
+        expect(screen.getByTestId('projects-account-version').textContent).toBe('CoC');
     });
 });
