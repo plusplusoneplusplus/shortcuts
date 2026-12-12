@@ -26,7 +26,9 @@ import {
     RemoteChatRows,
     RemoteComposer,
     RunOnPicker,
+    SandboxSetupEditor,
     applyOutcome,
+    parseCopyPatterns,
     remoteChatLabel,
     remoteChatNote,
 } from '../../../../src/react/features/projects-shell/RemoteProjectChats';
@@ -270,5 +272,64 @@ describe('applyOutcome', () => {
         expect(applyOutcome({ name: 'a', outcome: 'folder-dirty', folder: 'app' })).toContain('app has uncommitted changes');
         expect(applyOutcome({ name: 'a', outcome: 'no-folder' })).toContain('no folder');
         expect(applyOutcome({ name: 'a', outcome: 'failed', error: 'boom' })).toBe('failed: boom');
+    });
+});
+
+describe('SandboxSetupEditor', () => {
+    const members = [
+        { workspaceId: 'ws-app', name: 'app', stale: false },
+        { workspaceId: 'ws-docs', name: 'docs', stale: false },
+    ];
+    beforeEach(() => { request.mockReset(); });
+
+    it('saves a setup command and copy list for one repo', async () => {
+        request.mockResolvedValue({});
+        const onChanged = vi.fn();
+        render(<SandboxSetupEditor project={project} members={members} runOn={{ serverId: 'local' }} setup={undefined} onChanged={onChanged} />);
+        expect(screen.queryByTestId('projects-sandbox-setup-save')).toBeNull();
+        fireEvent.change(screen.getByLabelText('Setup command for app'), { target: { value: ' npm ci ' } });
+        fireEvent.change(screen.getByLabelText('Files to copy for app'), { target: { value: '.env*, local-cache  .env*' } });
+        fireEvent.click(screen.getByTestId('projects-sandbox-setup-save'));
+        await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a', {
+            method: 'PATCH', body: { sandboxSetup: { 'ws-app': { command: 'npm ci', copy: ['.env*', 'local-cache'] } } },
+        }));
+        await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    });
+
+    it('clears a repo setup when both fields are emptied', async () => {
+        request.mockResolvedValue({});
+        render(<SandboxSetupEditor project={project} members={members} runOn={{ serverId: 'local' }}
+            setup={{ 'ws-docs': { command: 'make' } }} onChanged={() => {}} />);
+        const input = screen.getByLabelText('Setup command for docs') as HTMLInputElement;
+        expect(input.value).toBe('make');
+        fireEvent.change(input, { target: { value: '' } });
+        fireEvent.click(screen.getByTestId('projects-sandbox-setup-save'));
+        await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a', {
+            method: 'PATCH', body: { sandboxSetup: { 'ws-docs': null } },
+        }));
+    });
+
+    it('offers no copy list for a remote server', () => {
+        render(<SandboxSetupEditor project={project} members={members} runOn={{ serverId: 'srv' }} setup={undefined} onChanged={() => {}} />);
+        expect(screen.getAllByTestId('projects-sandbox-setup-command')).toHaveLength(2);
+        expect(screen.queryByTestId('projects-sandbox-setup-copy')).toBeNull();
+        expect(screen.getByTestId('projects-sandbox-setup')).toHaveTextContent('not copied to a remote server');
+    });
+
+    it('splits copy patterns on commas and spaces, without duplicates', () => {
+        expect(parseCopyPatterns(' .env*, a/b  ,,c .env* ')).toEqual(['.env*', 'a/b', 'c']);
+        expect(parseCopyPatterns('')).toEqual([]);
+    });
+});
+
+describe('RemoteChatPane setup failures', () => {
+    beforeEach(() => { request.mockReset(); window.location.hash = ''; });
+
+    it('warns when a repo setup command failed, with its output', async () => {
+        request.mockResolvedValue({ chats: [chat({ serverId: 'local', serverLabel: 'This computer', baseUrl: undefined, setupFailures: [{ name: 'app', output: 'npm ERR! boom' }] })] });
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        const warning = await screen.findByTestId('projects-sandbox-setup-failed');
+        expect(warning).toHaveTextContent('Setup command failed in app');
+        expect(warning).toHaveTextContent('npm ERR! boom');
     });
 });

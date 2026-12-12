@@ -18,9 +18,9 @@ import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
 import { getRepoGroup, type RepoGroupMember } from '../../repos/repoGroupService';
-import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, remoteChatNote, useRemoteProjectChats } from './RemoteProjectChats';
+import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, useRemoteProjectChats } from './RemoteProjectChats';
 import { cn } from '../../ui';
 import { CanvasPanel } from '../canvas/CanvasPanel';
 import { UnifiedRightPanel, type UnifiedPanelHostTab } from '../repo-detail/unified-right-panel/UnifiedRightPanel';
@@ -72,6 +72,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
     const [members, setMembers] = useState<RepoGroupMember[] | null>(null);
     const [runOn, setRunOn] = useState<ProjectRunOn | undefined>(undefined);
     const [orchestratorId, setOrchestratorId] = useState<string | null>(null);
+    const [sandboxSetup, setSandboxSetup] = useState<Record<string, ProjectSandboxSetup> | undefined>(undefined);
     const [error, setError] = useState<string | null>(null);
     const [tick, setTick] = useState(0);
     const groupId = project?.kind === 'group' ? project.workspaceId : null;
@@ -80,14 +81,15 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         setMembers(null);
         setRunOn(undefined);
         setOrchestratorId(null);
+        setSandboxSetup(undefined);
         if (!groupId) return;
         let live = true;
         getRepoGroup(groupId, baseUrl)
-            .then(details => { if (live) { setMembers(details.members); setRunOn(details.runOn); setOrchestratorId(details.orchestratorProcessId ?? null); setError(null); } })
+            .then(details => { if (live) { setMembers(details.members); setRunOn(details.runOn); setOrchestratorId(details.orchestratorProcessId ?? null); setSandboxSetup(details.sandboxSetup); setError(null); } })
             .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load attached repos.')); });
         return () => { live = false; };
     }, [groupId, baseUrl, tick, refreshKey]);
-    return { members, runOn, orchestratorId, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    return { members, runOn, orchestratorId, sandboxSetup, error, reload: useCallback(() => setTick(t => t + 1), []) };
 }
 
 // ── Side panel ───────────────────────────────────────────────────────────────
@@ -138,7 +140,7 @@ export function MoveChat({ scope, taskId, choices }: { scope: ChatScope; taskId:
 
 function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[] }) {
     const project = scope.kind === 'project' ? scope.project : null;
-    const { members, runOn, error, reload } = useGroupMembers(project);
+    const { members, runOn, sandboxSetup, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
 
@@ -202,6 +204,9 @@ function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: stri
             ))}
             {(error || actionError) && <div role="alert" className="text-[12px] text-[#dc2626]">{error ?? actionError}</div>}
             {canEdit && project.kind === 'group' && members !== null && <RunOnPicker project={project} runOn={runOn} onChanged={reload} />}
+            {canEdit && project.kind === 'group' && runOn && members && members.length > 0 && (
+                <SandboxSetupEditor project={project} members={members} runOn={runOn} setup={sandboxSetup} onChanged={reload} />
+            )}
             {taskId && canEdit && <MoveChat scope={scope} taskId={taskId} choices={choices} />}
             {canEdit && (
                 <AttachDialog

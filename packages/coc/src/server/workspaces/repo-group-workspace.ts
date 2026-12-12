@@ -54,6 +54,14 @@ export interface RepoGroupFile {
      * first `context.orchestrator` chat queued in the group.
      */
     orchestratorProcessId?: string;
+    /** How each member's fresh sandbox is prepared, keyed by member workspace ID. */
+    sandboxSetup?: Record<string, RepoGroupSandboxSetup>;
+}
+
+/** See `ProjectSandboxSetup` in coc-client. */
+export interface RepoGroupSandboxSetup {
+    command?: string;
+    copy?: string[];
 }
 
 export interface RepoGroupRunOn {
@@ -228,6 +236,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
     fs.mkdirSync(root, { recursive: true });
     const descriptions = pruneDescriptions(file.descriptions, file.members);
     const readOnlyMembers = pruneReadOnlyMembers(file.readOnlyMembers, file.members);
+    const sandboxSetup = parseSandboxSetup(file.sandboxSetup, file.members);
     const payload: RepoGroupFile = {
         name: file.name,
         members: file.members,
@@ -235,6 +244,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(readOnlyMembers.length > 0 ? { readOnlyMembers } : {}),
         ...(file.runOn ? { runOn: { serverId: file.runOn.serverId } } : {}),
         ...(file.orchestratorProcessId ? { orchestratorProcessId: file.orchestratorProcessId } : {}),
+        ...(sandboxSetup ? { sandboxSetup } : {}),
     };
     fs.writeFileSync(groupFilePath(dataDir, groupId), JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
@@ -256,6 +266,28 @@ function parseReadOnlyMembers(value: unknown, members: readonly string[]): strin
         members,
     );
     return parsed.length > 0 ? parsed : undefined;
+}
+
+/** One member's setup, or undefined when it sets nothing. Tolerates junk. */
+export function parseSandboxSetupEntry(value: unknown): RepoGroupSandboxSetup | undefined {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+    const raw = value as { command?: unknown; copy?: unknown };
+    const command = typeof raw.command === 'string' ? raw.command.trim().slice(0, 2000) : '';
+    const copy = Array.isArray(raw.copy)
+        ? [...new Set(raw.copy.filter((p): p is string => typeof p === 'string').map(p => p.trim()).filter(Boolean))].slice(0, 50)
+        : [];
+    if (!command && copy.length === 0) return undefined;
+    return { ...(command ? { command } : {}), ...(copy.length > 0 ? { copy } : {}) };
+}
+
+function parseSandboxSetup(value: unknown, members: readonly string[]): Record<string, RepoGroupSandboxSetup> | undefined {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+    const parsed: Record<string, RepoGroupSandboxSetup> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+        const setup = members.includes(key) ? parseSandboxSetupEntry(entry) : undefined;
+        if (setup) parsed[key] = setup;
+    }
+    return Object.keys(parsed).length > 0 ? parsed : undefined;
 }
 
 function parseRunOn(value: unknown): RepoGroupRunOn | undefined {
@@ -292,6 +324,7 @@ export function readRepoGroup(
         );
         const runOn = parseRunOn((parsed as { runOn?: unknown }).runOn);
         const orchestrator = (parsed as { orchestratorProcessId?: unknown }).orchestratorProcessId;
+        const sandboxSetup = parseSandboxSetup((parsed as { sandboxSetup?: unknown }).sandboxSetup, members);
         return {
             name: parsed.name,
             members,
@@ -299,6 +332,7 @@ export function readRepoGroup(
             ...(readOnlyMembers ? { readOnlyMembers } : {}),
             ...(runOn ? { runOn } : {}),
             ...(typeof orchestrator === 'string' && orchestrator ? { orchestratorProcessId: orchestrator } : {}),
+            ...(sandboxSetup ? { sandboxSetup } : {}),
         };
     } catch {
         return undefined;
@@ -385,6 +419,8 @@ export async function updateRepoGroup(
         readOnly?: Record<string, boolean>;
         /** `null` runs new chats on this server again. */
         runOn?: RepoGroupRunOn | null;
+        /** Partial patch per member; `null` or an empty entry clears it. */
+        sandboxSetup?: Record<string, RepoGroupSandboxSetup | null>;
     },
     options: { exclusiveWriter?: boolean } = {},
 ): Promise<RepoGroupFile | undefined> {
@@ -395,7 +431,7 @@ async function updateRepoGroupUnlocked(
     dataDir: string,
     store: ProcessStore,
     groupId: string,
-    updates: { name?: string; members?: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: RepoGroupRunOn | null },
+    updates: { name?: string; members?: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: RepoGroupRunOn | null; sandboxSetup?: Record<string, RepoGroupSandboxSetup | null> },
     options: { exclusiveWriter?: boolean },
 ): Promise<RepoGroupFile | undefined> {
     const current = readRepoGroup(dataDir, groupId);
@@ -426,12 +462,27 @@ async function updateRepoGroupUnlocked(
         readOnlyMembers: readOnlyMembers.length > 0 ? readOnlyMembers : undefined,
         runOn: updates.runOn === null ? undefined : updates.runOn !== undefined ? parseRunOn(updates.runOn) : current.runOn,
         orchestratorProcessId: current.orchestratorProcessId,
+        sandboxSetup: patchSandboxSetup(current.sandboxSetup, updates.sandboxSetup),
     };
     writeGroupFile(dataDir, groupId, next);
     if (next.name !== current.name) {
         await store.updateWorkspace(groupId, { name: next.name });
     }
     return next;
+}
+
+function patchSandboxSetup(
+    current: Record<string, RepoGroupSandboxSetup> | undefined,
+    patch: Record<string, RepoGroupSandboxSetup | null> | undefined,
+): Record<string, RepoGroupSandboxSetup> | undefined {
+    if (!patch) return current;
+    const next = { ...current };
+    for (const [key, entry] of Object.entries(patch)) {
+        const setup = parseSandboxSetupEntry(entry);
+        if (setup) next[key] = setup;
+        else delete next[key];
+    }
+    return Object.keys(next).length > 0 ? next : undefined;
 }
 
 /**

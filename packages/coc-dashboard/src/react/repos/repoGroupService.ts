@@ -21,6 +21,7 @@ import type {
     ExplorerRepoGroupSearchResponse,
     ExplorerSearchOptions,
     ProjectRunOn,
+    ProjectSandboxSetup,
     RemoteProjectChat,
     RemoteProjectChatResponse,
     RemoteProjectChatsResponse,
@@ -64,6 +65,8 @@ export interface RepoGroupDetails {
     runOn?: ProjectRunOn;
     /** The project's orchestrator chat (Projects look), once it has one. */
     orchestratorProcessId?: string;
+    /** How each member's fresh sandbox is prepared, keyed by member workspace id. */
+    sandboxSetup?: Record<string, ProjectSandboxSetup>;
 }
 
 /** Sentinel server id for the dashboard's own (local) registry. */
@@ -207,6 +210,8 @@ export function updateRepoGroup(groupId: string, updates: {
     readOnly?: Record<string, boolean>;
     /** `null` clears it (chats run on this computer again). */
     runOn?: ProjectRunOn | null;
+    /** Per member; `null` clears that member's setup, members left out keep theirs. */
+    sandboxSetup?: Record<string, ProjectSandboxSetup | null>;
 }, baseUrl?: string, client = getCocClientFor(baseUrl)): Promise<RepoGroupDetails> {
     return client.request(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: updates });
 }

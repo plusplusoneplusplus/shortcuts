@@ -152,6 +152,18 @@ describe('remote project chats', () => {
         expect(startRemoteChat).toHaveBeenCalledTimes(1);
     });
 
+    it('sends each repo setup command to the remote but never the local copy list', async () => {
+        await updateRepoGroup(localData, localStore, groupId, {
+            sandboxSetup: { 'ws-app': { command: `node -e "require('fs').writeFileSync('ran.txt', 'ok')"`, copy: ['.env*'] } },
+        });
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        await settle(created.sandboxId);
+        const app = (await host.get(created.sandboxId))!.repos.find(r => r.url === URL_APP)!;
+        expect(app.setup).toMatchObject({ ok: true });
+        expect(app.copied).toBeUndefined();
+        expect(fs.readFileSync(path.join(app.path, 'ran.txt'), 'utf-8')).toBe('ok');
+    });
+
     it('marks the chat uncertain when the remote does not confirm admission', async () => {
         startRemoteChat.mockRejectedValueOnce(new RemoteChatAdmissionError('Admission is uncertain', 'uncertain'));
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
