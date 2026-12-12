@@ -385,6 +385,9 @@ jobs:
             container: node:24-bookworm
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The auth, Teams and WhatsApp SDKs are submodules under rust/sdks/.
+          submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

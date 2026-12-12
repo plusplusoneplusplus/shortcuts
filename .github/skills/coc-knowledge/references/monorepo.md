@@ -245,7 +245,7 @@ for host and WSL, preserves Git ordering and absent binary counts, and reads fre
 state without a route metadata cache. Root file lists include initial additions. Native contracts
 and migration boundaries belong in the native instructions below.
 
-`rust/auth` shares the native Cargo workspace/lockfile and release/audit gates.
+`auth` comes from the auth-sdk submodule at `rust/sdks/auth-sdk` (tested in its own repo; the addon lockfile and audit cover it).
 It is independent of Node; its Microsoft module provides immutable source-pinned
 OAuth/Azure CLI providers and explicit PKCE/device sign-in. The addon exposes
 `MicrosoftTokenProvider` and `MicrosoftOAuthSignIn` through `src/auth.ts`.
@@ -287,25 +287,24 @@ delivery. Refresh secrets stay in Rust; returned access metadata is frozen and e
 HTTP status and allowlisted rejection values.
 Shared types, storage and lifecycle remain vendor-neutral. Protocol/security
 contracts belong in the
-[crate documentation](../../../../packages/coc-native/rust/auth/README.md).
+[crate documentation](../../../../packages/coc-native/rust/sdks/auth-sdk/README.md).
 
-`rust/auth` also produces the standalone `auth` executable, installed
-with `cargo install --locked --path auth` from the native workspace. Its
+auth-sdk also produces the standalone `auth` executable, installed
+with `cargo install --locked --git https://github.com/plusplusoneplusplus/auth-sdk`. Its
 vendor dispatcher supports Microsoft `login` through Azure CLI and resource-only
 `token` (`get-access-token` alias) that pins the selected CLI account into the SDK.
 Direct browser/device OAuth and source-specific token commands accept explicit
 configuration. Output is JSON Lines with masked secrets;
-`--show-secrets` reveals full output with a warning. It shares Rust CI/audit gates,
+`--show-secrets` reveals full output with a warning. It has its own CI,
 does not migrate consumers, and is not bundled into Node or desktop installers.
-See [CLI usage](../../../../packages/coc-native/rust/auth/README.md).
+See [CLI usage](../../../../packages/coc-native/rust/sdks/auth-sdk/README.md).
 
-`packages/coc-native/rust/teams` is a standalone Cargo workspace project providing
-the `teams` library and chat executable. It shares the native lockfile and CI gates
+The teams-sdk submodule at `packages/coc-native/rust/sdks/teams-sdk` provides
+the `teams` library and chat executable, with its own CI,
 and always includes MCP and IC3/Trouter. Default features enable Graph and the CLI;
 library-only consumers disable defaults and optionally enable `graph`.
-It is installed separately with `cargo install --locked --path teams` from the
-native Rust workspace. Usage and authentication contracts belong in the
-[Teams SDK instructions](../../../../packages/coc-native/rust/teams/AGENTS.md).
+It is installed separately with `cargo install --locked --git https://github.com/plusplusoneplusplus/teams-sdk`. Usage and authentication contracts belong in the
+[Teams SDK instructions](../../../../packages/coc-native/rust/sdks/teams-sdk/AGENTS.md).
 The addon's `src/teams.ts` exposes one account-pinned session with `connect`, `request`, and `dispose`. One caller-owned credential provider serves reads and writes; see the
 [Teams boundary contract](../../../../packages/coc-native/AGENTS.md#teams-capability).
 

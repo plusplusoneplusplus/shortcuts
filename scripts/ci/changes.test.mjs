@@ -39,7 +39,7 @@ test("native, desktop and workflow changes run macOS, but leave the coc-test sha
 });
 
 test("Markdown in the native or desktop packages does not trigger macOS", () => {
-    assert.equal(decide("pull_request", ["packages/coc-desktop/AGENTS.md", "packages/coc-native/rust/auth/README.md", "packages/coc/src/a.ts"]).exclude, MACOS);
+    assert.equal(decide("pull_request", ["packages/coc-desktop/AGENTS.md", "packages/coc-native/rust/sdks/auth-sdk/README.md", "packages/coc/src/a.ts"]).exclude, MACOS);
 });
 
 test("a pull request of only Markdown or docs/ is docs-only", () => {
@@ -50,7 +50,7 @@ test("a pull request of only Markdown or docs/ is docs-only", () => {
 
 test("a pull request audits dependencies only when it changes a manifest or lockfile", () => {
     for (const file of ["package-lock.json", "packages/coc/package.json", "scripts/skillopt/package-lock.json",
-        "packages/coc-native/rust/Cargo.lock", "packages/coc-native/rust/auth/Cargo.toml", "scripts/ci-npm-audit.sh", ".github/workflows/ci.yml"]) {
+        "packages/coc-native/rust/Cargo.lock", "packages/coc-native/rust/sdks/auth-sdk/Cargo.toml", "scripts/ci-npm-audit.sh", ".github/workflows/ci.yml"]) {
         assert.equal(decide("pull_request", ["packages/coc/src/a.ts", file]).deps_changed, "true", file);
     }
     assert.equal(decide("pull_request", ["packages/coc/src/package.ts", "packages/coc/src/a.json"]).deps_changed, "false");
@@ -86,7 +86,7 @@ test("a draft pull request runs the fast tier: Linux only, no full-tier jobs", (
 });
 
 test("a pull request runs the Rust suites only when it changes the Rust sources", () => {
-    for (const file of ["packages/coc-native/rust/teams/src/lib.rs", "packages/coc-native/rust/Cargo.lock", "scripts/ci/native-rust-checks.sh", ".github/workflows/ci.yml"]) {
+    for (const file of ["packages/coc-native/rust/sdks/teams-sdk", "packages/coc-native/rust/Cargo.lock", "scripts/ci/native-rust-checks.sh", ".github/workflows/ci.yml"]) {
         const out = decide("pull_request", ["packages/coc/src/a.ts", file]);
         assert.equal(out.rust_changed, "true", file);
         assert.ok(!JSON.parse(out.skippable).includes("native-rust-checks"), file);
