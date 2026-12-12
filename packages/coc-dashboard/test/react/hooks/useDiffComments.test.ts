@@ -367,9 +367,9 @@ describe('useDiffComments', () => {
         const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1];
         expect(ws).toBeDefined();
 
-        // Simulate WebSocket open → sends subscribe message
+        // The shared socket needs no subscribe frame: diff events are broadcast.
         act(() => { ws.emit('open', {}); });
-        expect(ws.sent.some(s => s.includes('subscribe-diff'))).toBe(true);
+        expect(ws.sent).toEqual([]);
 
         const fetchCountBefore = fetchMock.mock.calls.length;
 

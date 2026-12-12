@@ -42,15 +42,16 @@ export interface RepoGroupFile {
     /** Members whose roots must be readable but not writable by provider tools. */
     readOnlyMembers?: string[];
     /**
-     * Where new project chats run. Absent = this server. `serverId` names a
-     * registered remote CoC server that hosts sandboxes; each new chat gets a
-     * fresh worktree set of the members' repo URLs there.
+     * Where new project chats run. Absent = in the group folder on this
+     * server. Otherwise each new chat gets a fresh sandbox (a worktree set of
+     * the members' repo URLs): on this server when `serverId` is `local`
+     * (`LOCAL_SANDBOX_SERVER_ID`), else on that registered remote CoC server.
      */
     runOn?: RepoGroupRunOn;
 }
 
 export interface RepoGroupRunOn {
-    /** Remote server registry id. */
+    /** Remote server registry id, or `local` for a sandbox on this server. */
     serverId: string;
 }
 
@@ -322,6 +323,8 @@ export async function createRepoGroup(
         members: string[];
         descriptions?: Record<string, string>;
         readOnly?: Record<string, boolean>;
+        /** Where new chats run; see {@link RepoGroupFile.runOn}. */
+        runOn?: RepoGroupRunOn | null;
     },
     options: { exclusiveWriter?: boolean } = {},
 ): Promise<WorkspaceInfo> {
@@ -331,7 +334,7 @@ export async function createRepoGroup(
 async function createRepoGroupUnlocked(
     dataDir: string,
     store: ProcessStore,
-    input: { name: string; members: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean> },
+    input: { name: string; members: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: RepoGroupRunOn | null },
     options: { exclusiveWriter?: boolean },
 ): Promise<WorkspaceInfo> {
     const name = normalizeName(input.name);
@@ -344,7 +347,8 @@ async function createRepoGroupUnlocked(
         readOnlyMembers = await admitRepoGroupWriters(dataDir, store, members, readOnlyMembers ?? [], input.readOnly);
     }
     const groupId = await mintGroupId(dataDir, store, name);
-    writeGroupFile(dataDir, groupId, { name, members, descriptions, readOnlyMembers });
+    const runOn = input.runOn ? parseRunOn(input.runOn) : undefined;
+    writeGroupFile(dataDir, groupId, { name, members, descriptions, readOnlyMembers, ...(runOn ? { runOn } : {}) });
     const ws: WorkspaceInfo = {
         id: groupId,
         name,

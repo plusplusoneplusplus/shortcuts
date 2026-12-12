@@ -18,6 +18,7 @@ import { isRemoteRepo } from '../../repos/repoGrouping';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { applyRuntimeConfigPatch } from '../../utils/config';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
+import { isMacDesktopShell } from '../../hooks/ui/useDesktopShell';
 import { ProjectSidebar } from './ProjectSidebar';
 import { NewProjectDialog } from './ProjectDialogs';
 import { ProjectView, type ChatScope } from './ProjectView';
@@ -26,7 +27,7 @@ import { InboxView, useInbox } from './InboxView';
 import { ScheduledView } from './ScheduledView';
 import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
-import { useProjectChats } from './useProjectChats';
+import { useProjectChats, useProjectMemberIds } from './useProjectChats';
 import {
     GLOBAL_WORKSPACE_ID,
     NEW_GLOBAL_CHAT_HASH,
@@ -67,6 +68,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const [switchError, setSwitchError] = useState<string | null>(null);
     const { isMobile } = useBreakpoint();
     const [drawerOpen, setDrawerOpen] = useState(false);
+    // macOS desktop app: no native title bar (hiddenInset), so this shell must
+    // supply the drag strip that moves the window and zooms it on double-click.
+    const macTitleBar = useMemo(() => isMacDesktopShell(), []);
 
     // On phones the sidebar is a drawer; any navigation closes it.
     useEffect(() => { setDrawerOpen(false); }, [route]);
@@ -96,7 +100,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const scope: ChatScope | null = global ? { kind: 'global' } : project ? { kind: 'project', project } : null;
 
     const recentsState = useProjectChats(GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_ID);
-    const projectState = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null);
+    const memberIds = useProjectMemberIds(project);
+    const projectState = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null, memberIds);
     const chats = global ? recentsState.chats : projectState.chats;
     const inbox = useInbox();
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
@@ -147,6 +152,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             onOpenSettings={onAdminOpen}
             onClassicLook={classicLook}
             className={isMobile ? 'w-[min(320px,85vw)] shadow-xl' : undefined}
+            macTitleBar={macTitleBar}
         />
     );
     const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : project?.name ?? 'CoC';
@@ -162,8 +168,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 </div>
             )}
             <main className="flex min-w-0 flex-1 flex-col">
+                {macTitleBar && !isMobile && (
+                    <div className="drag-region h-10 flex-none" data-testid="projects-mac-titlebar" aria-hidden="true" />
+                )}
                 {isMobile && (
-                    <div className="flex h-11 flex-none items-center gap-1 border-b border-[#e0e0e0] px-1 dark:border-[#2b2b2b]" data-testid="projects-mobile-bar">
+                    <div className="drag-region flex h-11 flex-none items-center gap-1 border-b border-[#e0e0e0] px-1 dark:border-[#2b2b2b]" data-testid="projects-mobile-bar"
+                        style={macTitleBar ? { paddingLeft: '80px' } : undefined}>
                         <button type="button" aria-label="Open projects menu" aria-expanded={drawerOpen} data-testid="projects-menu-btn"
                             onClick={() => setDrawerOpen(true)}
                             className="flex h-10 w-10 flex-none items-center justify-center rounded-md text-[18px] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]">

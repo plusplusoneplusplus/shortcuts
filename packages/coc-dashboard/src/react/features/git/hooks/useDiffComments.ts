@@ -13,7 +13,7 @@ import { useCocClient, useCloneBaseUrl } from '../../../repos/cloneRouting';
 import { useRequestScope } from '../../../hooks/useRequestScope';
 import { useCommentCollection } from '../../../hooks/useCommentCollection';
 import { useCommentMutations } from '../../../hooks/useCommentMutations';
-import { useCommentSubscription } from '../../../hooks/useCommentSubscription';
+import { useRealtime } from '../../../hooks/useRealtime';
 import { isRecord } from '../../../utils/typeGuards';
 import { readDiffComment } from '../../../utils/commentContracts';
 import { getGitReviewClient } from '../diff/diffSource';
@@ -474,9 +474,8 @@ export function useDiffComments(
             void fetchComments();
         }
     }, [fetchComments, isCurrent]);
-    useCommentSubscription(
-        cloneWsUrl(getWsPath(), routingTarget === null ? undefined : ownerBaseUrl),
-        context ? JSON.stringify({ type: 'subscribe-diff', context }) : null,
+    useRealtime(
+        context ? cloneWsUrl(getWsPath(), routingTarget === null ? undefined : ownerBaseUrl) : null,
         onCommentMessage,
     );
 

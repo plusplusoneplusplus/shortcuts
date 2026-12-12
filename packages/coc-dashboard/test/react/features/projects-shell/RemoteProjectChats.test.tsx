@@ -73,7 +73,8 @@ describe('RunOnPicker', () => {
         render(<RunOnPicker project={project} runOn={undefined} onChanged={onChanged} />);
         const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
         await waitFor(() => expect(select.disabled).toBe(false));
-        expect([...select.options].map(o => o.textContent)).toEqual(['This computer', 'Build box', 'Old (offline)']);
+        expect([...select.options].map(o => o.textContent)).toEqual(['This computer, in sandboxes', 'This computer, in the project folders', 'Build box', 'Old (offline)']);
+        expect(select.value).toBe('');
         fireEvent.change(select, { target: { value: 'srv' } });
         await waitFor(() => expect(onChanged).toHaveBeenCalled());
         expect(request).toHaveBeenCalledWith('/repo-groups/group-a', { method: 'PATCH', body: { runOn: { serverId: 'srv' } } });
@@ -92,13 +93,37 @@ describe('RunOnPicker', () => {
     });
 });
 
+describe('RunOnPicker with local sandboxes', () => {
+    beforeEach(() => { serversList.mockReset(); request.mockReset(); });
+
+    it('shows and saves this computer in sandboxes', async () => {
+        serversList.mockResolvedValue([]);
+        request.mockResolvedValue({});
+        render(<RunOnPicker project={project} runOn={undefined} onChanged={() => {}} />);
+        const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
+        await waitFor(() => expect(select.disabled).toBe(false));
+        fireEvent.change(select, { target: { value: 'local' } });
+        await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a', { method: 'PATCH', body: { runOn: { serverId: 'local' } } }));
+    });
+
+    it('does not mark local as an unknown server', async () => {
+        serversList.mockResolvedValue([]);
+        render(<RunOnPicker project={project} runOn={{ serverId: 'local' }} onChanged={() => {}} />);
+        const select = screen.getByTestId('projects-run-on-select') as HTMLSelectElement;
+        await waitFor(() => expect(select.disabled).toBe(false));
+        expect(select.value).toBe('local');
+        expect([...select.options].map(o => o.textContent)).not.toContain('local (not connected)');
+        expect(screen.getByTestId('projects-run-on')).toHaveTextContent('its own sandbox here');
+    });
+});
+
 describe('RemoteComposer', () => {
     beforeEach(() => { request.mockReset(); window.location.hash = ''; });
 
     it('starts a remote chat and opens it', async () => {
         request.mockResolvedValue({ chat: chat({ state: 'preparing', id: 'rc9' }) });
         render(<RemoteComposer project={project} serverLabel="Build box" />);
-        expect(screen.getByText('Runs on Build box, in a new sandbox')).toBeInTheDocument();
+        expect(screen.getByText('Runs on Build box, in its own new sandbox')).toBeInTheDocument();
         fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: '  fix it  ' } });
         fireEvent.change(screen.getByTestId('projects-remote-mode'), { target: { value: 'ask' } });
         fireEvent.click(screen.getByTestId('projects-remote-send'));
@@ -144,6 +169,17 @@ describe('RemoteChatPane', () => {
         expect(detail).toHaveAttribute('data-sel', 'remote:srv:sandbox-sb1');
         expect(screen.getByText('coc/fix-login-sb1')).toBeInTheDocument();
         expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats');
+    });
+
+    it('shows a local sandbox chat from this server, with its actions', async () => {
+        request.mockResolvedValue({ chats: [chat({ serverId: 'local', serverLabel: 'This computer', baseUrl: undefined })] });
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        const detail = await screen.findByTestId('chat-detail');
+        expect(detail).toHaveAttribute('data-task', 'queue_1');
+        expect(detail).toHaveAttribute('data-ws', 'sandbox-sb1');
+        expect(detail).not.toHaveAttribute('data-base');
+        expect(detail).not.toHaveAttribute('data-sel');
+        expect(screen.getByTestId('projects-sandbox-actions')).toBeInTheDocument();
     });
 
     it('shows progress while the sandbox is prepared', async () => {

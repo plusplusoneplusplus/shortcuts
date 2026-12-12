@@ -1,18 +1,17 @@
 /**
- * Remote sandboxes for local projects: a project can run its new chats on a
- * remote CoC server ("Run chats on"). The local server asks the remote for a
- * sandbox (a worktree of each repo's URL) and starts the chat there; this file
- * holds the UI for that:
+ * Sandboxes for local projects: a project can run each new chat in its own
+ * sandbox (a worktree of each repo's URL), on this computer or on a remote CoC
+ * server ("Run chats on"). This file holds the UI for that:
  *
  *   - RunOnPicker: the Context tab's "Run chats on" select.
- *   - RemoteComposer: replaces the local composer while the project runs remotely.
- *   - RemoteChatRows: the project's remote chats on its landing page.
- *   - RemoteChatPane: one remote chat, read straight from the remote server,
- *     with the sandbox's results: Create PRs and Discard (sent to the remote).
+ *   - RemoteComposer: replaces the folder composer while the project runs in sandboxes.
+ *   - RemoteChatRows: the project's sandbox chats on its landing page.
+ *   - RemoteChatPane: one sandbox chat, read from the server that runs it,
+ *     with the sandbox's results: Create PRs and Discard (sent to that server).
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import type { ProjectRunOn, RemoteProjectChat, RemoteServer, SandboxPullRequestResult, SandboxPullRequestsResponse } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type RemoteProjectChat, type RemoteServer, type SandboxPullRequestResult, type SandboxPullRequestsResponse } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import {
@@ -80,6 +79,18 @@ export function remoteChatLabel(chat: RemoteProjectChat): string {
     return chat.chatStatus ?? 'started';
 }
 
+/** Whether a chat's sandbox is on this server. */
+export function isLocalSandboxChat(chat: Pick<RemoteProjectChat, 'serverId'>): boolean {
+    return chat.serverId === LOCAL_SANDBOX_SERVER_ID;
+}
+
+/** Help line under the Run chats on select. */
+export function runOnHint(serverId: string): string {
+    if (!serverId) return 'New chats run here, in the attached folders, one at a time for autonomous work.';
+    if (serverId === LOCAL_SANDBOX_SERVER_ID) return 'Each new chat gets its own sandbox here: a fresh worktree of each repo on a new branch, so chats run side by side without touching your folders. Every repo needs a remote URL.';
+    return 'New chats run in a sandbox on that server: it clones each repo from its URL and works on a new branch. The server must have Admin > Sandboxes turned on.';
+}
+
 const SELECT = 'min-w-0 flex-1 rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]';
 
 /** "Run chats on": this computer, or one of the remote servers. Local projects only. */
@@ -100,21 +111,18 @@ export function RunOnPicker({ project, runOn, onChanged }: { project: ShellProje
             setBusy(false);
         }
     };
-    const known = !value || (servers?.some(s => s.id === value) ?? true);
+    const known = !value || value === LOCAL_SANDBOX_SERVER_ID || (servers?.some(s => s.id === value) ?? true);
     return (
         <div className="flex flex-col gap-1.5 border-t border-[#e0e0e0] pt-3 dark:border-[#2b2b2b]" data-testid="projects-run-on">
             <div className="text-[12.5px] font-semibold">Run chats on</div>
             <select value={value} disabled={busy || servers === null} onChange={e => void change(e.target.value)} aria-label="Run chats on"
                 data-testid="projects-run-on-select" className={SELECT}>
-                <option value="">This computer</option>
+                <option value={LOCAL_SANDBOX_SERVER_ID}>This computer, in sandboxes</option>
+                <option value="">This computer, in the project folders</option>
                 {!known && <option value={value}>{value} (not connected)</option>}
                 {servers?.map(s => <option key={s.id} value={s.id}>{s.label || s.id}{s.status === 'online' ? '' : ' (offline)'}</option>)}
             </select>
-            <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">
-                {value
-                    ? 'New chats run in a sandbox on that server: it clones each repo from its URL and works on a new branch. The server must have Admin > Sandboxes turned on.'
-                    : 'New chats run here, in the attached folders.'}
-            </p>
+            <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">{runOnHint(value)}</p>
             {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
         </div>
     );
@@ -144,7 +152,7 @@ export function RemoteComposer({ project, serverLabel, onStarted }: { project: S
     };
     return (
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-2 px-5 pb-6" data-testid="projects-remote-composer">
-            <div className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">Runs on {serverLabel}, in a new sandbox</div>
+            <div className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">Runs on {serverLabel}, in its own new sandbox</div>
             <textarea value={content} onChange={e => setContent(e.target.value)} rows={4} placeholder="What should we work on?" aria-label="Message"
                 data-testid="projects-remote-input"
                 onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }}
@@ -170,7 +178,7 @@ export function RemoteChatRows({ project, chats }: { project: ShellProject; chat
     if (chats.length === 0) return null;
     return (
         <div className="mt-2 flex w-full max-w-[640px] flex-col gap-1 text-left" data-testid="projects-remote-chats">
-            <div className="px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">Chats on remote servers</div>
+            <div className="px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">Chats in sandboxes</div>
             {chats.map(chat => (
                 <a key={chat.id} href={remoteChatHash(project.selectionId, chat.id)} data-testid="projects-remote-chat"
                     className="flex items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
@@ -194,7 +202,7 @@ export function pullRequestOutcome(result: SandboxPullRequestResult): string {
     }
 }
 
-/** Create PRs / Discard for a ready sandbox, sent straight to the remote server. */
+/** Create PRs / Discard for a ready sandbox, sent straight to the server that runs it. */
 function SandboxActions({ project, chat, onChanged }: { project: ShellProject; chat: RemoteProjectChat; onChanged: () => void }) {
     const [busy, setBusy] = useState<'pr' | 'discard' | null>(null);
     const [results, setResults] = useState<SandboxPullRequestResult[] | null>(null);
@@ -285,7 +293,9 @@ export function RemoteChatPane({ project, linkId }: { project: ShellProject; lin
             reload();
         }
     };
-    const canShow = chat.state === 'started' && chat.processId && chat.baseUrl;
+    const local = isLocalSandboxChat(chat);
+    const reachable = local || !!chat.baseUrl;
+    const canShow = chat.state === 'started' && chat.processId && reachable;
     return (
         <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-remote-chat-view">
             <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
@@ -295,13 +305,15 @@ export function RemoteChatPane({ project, linkId }: { project: ShellProject; lin
                     <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="ml-auto hover:text-[#dc2626]">Remove from project</button>
                 )}
             </div>
-            {chat.state === 'started' && chat.online && chat.baseUrl && chat.sandboxStatus === 'ready' && <SandboxActions project={project} chat={chat} onChanged={reload} />}
+            {chat.state === 'started' && chat.online && reachable && chat.sandboxStatus === 'ready' && <SandboxActions project={project} chat={chat} onChanged={reload} />}
             {note && <div role="status" data-testid="projects-remote-note" className="flex-none px-4 py-2 text-[12.5px]">{note}</div>}
             {forgetError && <div role="alert" className="px-4 text-[12px] text-[#dc2626]">{forgetError}</div>}
             {canShow && (
                 <div className="flex min-h-0 flex-1 flex-col">
-                    <ChatDetail key={`${chat.baseUrl}|${chat.processId}`} taskId={chat.processId!} workspaceId={chat.workspaceId}
-                        sourceBaseUrl={chat.baseUrl} sourceSelectionId={buildRemoteCloneKey(chat.serverId, chat.workspaceId)} />
+                    {local
+                        ? <ChatDetail key={`local|${chat.processId}`} taskId={chat.processId!} workspaceId={chat.workspaceId} />
+                        : <ChatDetail key={`${chat.baseUrl}|${chat.processId}`} taskId={chat.processId!} workspaceId={chat.workspaceId}
+                            sourceBaseUrl={chat.baseUrl} sourceSelectionId={buildRemoteCloneKey(chat.serverId, chat.workspaceId)} />}
                 </div>
             )}
         </div>

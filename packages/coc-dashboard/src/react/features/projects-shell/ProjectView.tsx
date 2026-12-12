@@ -18,7 +18,7 @@ import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import type { ProjectRunOn } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn } from '@plusplusoneplusplus/coc-client';
 import { getRepoGroup, type RepoGroupMember } from '../../repos/repoGroupService';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, useRemoteProjectChats } from './RemoteProjectChats';
 import { cn } from '../../ui';
@@ -36,6 +36,7 @@ import {
     GLOBAL_WORKSPACE_ID,
     chatHash,
     findChatForTask,
+    taskWorkspaceId,
     newChatHash,
     projectHash,
     type ShellChat,
@@ -336,7 +337,7 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
                 <div className="flex min-h-0 flex-1 flex-col">
                     {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
                     <UnifiedPanelHostProvider host={null}>
-                        <ChatDetail key={open.id} taskId={open.id} workspaceId={scopeWorkspace(scope)} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
+                        <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
                     </UnifiedPanelHostProvider>
                 </div>
             </div>
@@ -471,7 +472,7 @@ function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectCho
 function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: ShellChat[]; choices: ProjectChoice[] }) {
     const project = scope.kind === 'project' ? scope.project : null;
     const recent = chats.slice(0, 6);
-    // A local project set to run its chats on a remote server gets the remote composer.
+    // A local project that runs its chats in sandboxes (here or on a remote) gets the sandbox composer.
     const localGroup = project && project.kind === 'group' && !project.baseUrl ? project : null;
     const { runOn } = useGroupMembers(localGroup);
     const remote = useRemoteProjectChats(localGroup ? localGroup.workspaceId : null);
@@ -503,7 +504,9 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
             </div>
             <div className="flex min-h-0 flex-1 flex-col">
                 {localGroup && runOn
-                    ? <RemoteComposer project={localGroup} serverLabel={remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
+                    ? <RemoteComposer project={localGroup} serverLabel={runOn.serverId === LOCAL_SANDBOX_SERVER_ID
+                        ? 'this computer'
+                        : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
                     : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)} />}
             </div>
         </div>
@@ -528,6 +531,8 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
     // A global chat's panel only lists what that chat started: skip it on a new global chat.
     const showPanel = scope.kind === 'project' || taskId !== null;
+    // Member repos' chats open against their own workspace.
+    const chatWorkspace = taskWorkspaceId(chats, taskId, workspaceId);
     // Local scopes host the classic right panel: chat file links, diffs and
     // canvases open as its tabs instead of squeezing the chat.
     const hostsResources = !baseUrl;
@@ -544,7 +549,7 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
                     {remoteChatId && scope.kind === 'project'
                         ? <RemoteChatPane project={scope.project} linkId={remoteChatId} />
                         : taskId
-                        ? <ChatDetail key={`${selection}|${taskId}`} taskId={taskId} workspaceId={workspaceId} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
+                        ? <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
                 {showPanel && hostsResources && <ResourcePanel scope={scope} chats={chats} taskId={taskId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} />}

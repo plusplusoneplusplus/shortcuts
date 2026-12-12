@@ -193,7 +193,10 @@ hidden. It is laid out like the Claude app and is UI only:
 - A project is a repo group (possibly empty); its chats get the member repos as
   context. Single registered repos are not projects in this look; they stay
   reachable from the Repos section. Create/attach/detach use the repo-group API
-  (`projectActions.ts`).
+  (`projectActions.ts`). A project's chat list (`useProjectChats`) reads
+  `processes.summaries` for the group workspace and each member repo, so chats
+  started before the Projects look (which live in member workspaces) still
+  show; a member's chat opens against its own workspace (`taskWorkspaceId`).
 - Main area (`ProjectView`): the open chat (`ChatDetail`), or a landing page with
   a project chip ("No project" or a project; changing it re-targets the draft),
   recent project chats and `NewChatArea`. The right panel has Threads (an
@@ -203,15 +206,18 @@ hidden. It is laid out like the Claude app and is UI only:
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
   `processes.move`). For a global chat, Threads lists only the sessions it
   started (`parentProcessId`).
-- Remote sandboxes (`RemoteProjectChats.tsx`): Context's "Run chats on" picks
-  this computer or a remote server (repo-group `runOn`). With a remote set, the
+- Sandboxes (`RemoteProjectChats.tsx`): Context's "Run chats on" picks this
+  computer in sandboxes (`runOn.serverId` `local`), this computer in the
+  project folders (no `runOn`), or a remote server (repo-group `runOn`). New
+  local projects (`createProject`) start with `local`. With any `runOn`, the
   local project's landing page swaps `NewChatArea` for `RemoteComposer` (POST
-  `/api/repo-groups/:id/remote-chats`) and lists the remote chats with an
-  "on <server>" badge. `#repos/<sel>/remote-chats/<linkId>` opens
+  `/api/repo-groups/:id/remote-chats`) and lists the sandbox chats with an
+  "on <server>" badge ("This computer" for local). `#repos/<sel>/remote-chats/<linkId>` opens
   `RemoteChatPane`: progress notes until the sandbox is ready, then `ChatDetail`
-  read straight from the remote (`sourceBaseUrl` = the link's `baseUrl`). A
-  ready sandbox shows Create PRs (`POST /api/sandboxes/:id/pr` on the remote,
-  per-repo results, PR links) and Discard sandbox (remote `DELETE`, then
+  (local: this server's client; remote: read straight from the remote with
+  `sourceBaseUrl` = the link's `baseUrl`). A
+  ready sandbox shows Create PRs (`POST /api/sandboxes/:id/pr` on its server,
+  per-repo results, PR links) and Discard sandbox (`DELETE` on its server, then
   "Discard anyway" with `force` on uncommitted changes, then the link is forgotten).
 - Routes reuse `#repos/<selectionId>/…`: `/project` and `/chats` show the landing
   page, `/chats/<id>` a chat; `#inbox` and `#projects` are shell pages; any

@@ -17,6 +17,10 @@
  * worktree creation run in the background and end in `ready` or `failed`.
  * Records live in the shared `documents` table (collection `sandboxes`).
  * Sandboxes never touch the workspaces registered on this server.
+ *
+ * This server's own projects use the same sandboxes (`create(..., { local: true })`,
+ * see `remote-project-chats.ts`). Those are marked `local` and work, and are swept,
+ * even when hosting for other servers (`sandboxes.hostEnabled`) is off.
  */
 
 import * as fs from 'fs';
@@ -132,9 +136,12 @@ export class SandboxService {
         };
     }
 
-    /** Validate, record and start preparing a sandbox. Resolves once the record exists. */
-    async create(request: CreateSandboxRequest): Promise<SandboxInfo> {
-        this.assertEnabled();
+    /**
+     * Validate, record and start preparing a sandbox. Resolves once the record exists.
+     * `local` makes one for this server's own project, which needs no hosting switch.
+     */
+    async create(request: CreateSandboxRequest, options: { local?: boolean } = {}): Promise<SandboxInfo> {
+        if (!options.local) {this.assertEnabled();}
         const planned = this.planRepos(request);
         if (this.activeRecords().length >= this.options.maxSandboxes()) {
             throw new SandboxError(429, `This server already has ${this.options.maxSandboxes()} sandboxes; discard one first`);
@@ -160,6 +167,7 @@ export class SandboxService {
                 ...(repo.baseRef ? { baseRef: repo.baseRef } : {}),
             })),
             ...(request.origin ? { origin: sanitizeOrigin(request.origin) } : {}),
+            ...(options.local ? { local: true } : {}),
             createdAt: now,
             updatedAt: now,
         };
@@ -194,8 +202,8 @@ export class SandboxService {
      * while a writable worktree has uncommitted changes.
      */
     async remove(id: string, options: { force?: boolean } = {}): Promise<SandboxInfo> {
-        this.assertEnabled();
         const record = this.records.get(RECORDS_KEY, id);
+        this.assertEnabled(record);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         if (this.pending.has(id)) {throw new SandboxError(409, 'The sandbox is still being prepared');}
         const running = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation'] });
@@ -230,8 +238,8 @@ export class SandboxService {
      * commits or with uncommitted changes are reported, not touched.
      */
     async createPullRequests(id: string, request: CreateSandboxPullRequestsRequest = {}): Promise<{ sandbox: SandboxInfo; results: SandboxPullRequestResult[] }> {
-        this.assertEnabled();
         const record = this.records.get(RECORDS_KEY, id);
+        this.assertEnabled(record);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         if (record.status !== 'ready') {throw new SandboxError(409, 'The sandbox is not ready');}
         const title = typeof request.title === 'string' && request.title.trim() ? request.title.trim().slice(0, 200) : record.title;
@@ -254,13 +262,16 @@ export class SandboxService {
     /**
      * Remove sandboxes with no chat activity for `idleDays` days. Kept: those
      * with a chat still running, uncommitted changes, or commits that are in no
-     * pull request. Returns the removed ids.
+     * pull request. Returns the removed ids. With hosting off, only local
+     * sandboxes are swept.
      */
     async sweepIdle(idleDays: number): Promise<string[]> {
-        if (!this.options.isEnabled() || !(idleDays > 0)) {return [];}
+        if (!(idleDays > 0)) {return [];}
+        const hosting = this.options.isEnabled();
         const cutoff = Date.parse(this.now()) - idleDays * 24 * 60 * 60 * 1000;
         const removed: string[] = [];
         for (const record of this.activeRecords()) {
+            if (!hosting && !record.local) {continue;}
             if (this.pending.has(record.id) || record.status === 'preparing') {continue;}
             if (await this.lastActivity(record) > cutoff) {continue;}
             if (record.status === 'ready' && await this.hasUnsavedWork(record)) {continue;}
@@ -340,7 +351,9 @@ export class SandboxService {
         return latest;
     }
 
-    private assertEnabled(): void {
+    /** Hosting must be on, except for a local sandbox. */
+    private assertEnabled(record?: SandboxInfo): void {
+        if (record?.local) {return;}
         if (!this.options.isEnabled()) {throw new SandboxError(403, 'This server does not host sandboxes (Admin > Sandboxes > Host sandboxes for other servers is off)');}
     }
 

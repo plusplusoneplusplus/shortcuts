@@ -130,7 +130,7 @@ export function pullAllRepoGroup(groupId: string, baseUrl?: string): Promise<{ r
     return getCocClientFor(baseUrl).request(`/repo-groups/${encodeURIComponent(groupId)}/git/pull-all`, { method: 'POST', body: {} });
 }
 
-export function createRepoGroup(request: { name: string; members: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean> }, baseUrl?: string): Promise<{ workspace: WorkspaceInfo; members: RepoGroupMember[] }> {
+export function createRepoGroup(request: { name: string; members: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: ProjectRunOn | null }, baseUrl?: string): Promise<{ workspace: WorkspaceInfo; members: RepoGroupMember[] }> {
     return getCocClientFor(baseUrl).request('/repo-groups', { method: 'POST', body: request });
 }
 
