@@ -5,25 +5,49 @@
  * `voice.enabled` admin setting is on.
  */
 
-import { useContext, useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef, type MutableRefObject } from 'react';
 import { ToastContext } from '../../../contexts/ToastContext';
 import { useVoiceDictationEnabled } from '../../../hooks/feature-flags/useVoiceDictationEnabled';
 import { cn } from '../../../ui';
 import { useVoiceDictation } from './useVoiceDictation';
+import type { DictationControl } from './useDictationDraft';
 
 export interface VoiceDictationButtonProps {
     /** A finished phrase; replaces the live preview. */
     onTranscript: (text: string) => void;
     /** The phrase being spoken so far (live preview); the next call replaces it. */
     onPartial?: (text: string) => void;
+    /** Dictation started (true) or fully ended (false). */
+    onActiveChange?: (active: boolean) => void;
+    /** Filled with this button's controls so the composer can end dictation on send. */
+    controlRef?: MutableRefObject<DictationControl | null>;
     disabled?: boolean;
     testIdPrefix: string;
     className?: string;
+    /** Start recording as soon as the button mounts (when dictation is enabled). */
+    autoStart?: boolean;
 }
 
-export function VoiceDictationButton({ onTranscript, onPartial, disabled, testIdPrefix, className }: VoiceDictationButtonProps) {
+export function VoiceDictationButton({ onTranscript, onPartial, onActiveChange, controlRef, disabled, testIdPrefix, className, autoStart }: VoiceDictationButtonProps) {
     const enabled = useVoiceDictationEnabled();
-    const { state, error, downloadPercent, toggle } = useVoiceDictation({ onTranscript, onPartial });
+    const { state, error, downloadPercent, start, toggle, cancel } = useVoiceDictation({ onTranscript, onPartial });
+    useEffect(() => {
+        if (!controlRef) return;
+        controlRef.current = { cancel };
+        return () => { if (controlRef.current?.cancel === cancel) controlRef.current = null; };
+    }, [controlRef, cancel]);
+    const active = state !== 'idle';
+    const onActiveChangeRef = useRef(onActiveChange);
+    onActiveChangeRef.current = onActiveChange;
+    useEffect(() => { onActiveChangeRef.current?.(active); }, [active]);
+    // Only the first mount may auto-start; a later re-render must not restart
+    // a recording the user stopped.
+    const autoStartedRef = useRef(false);
+    useEffect(() => {
+        if (!autoStart || !enabled || autoStartedRef.current) return;
+        autoStartedRef.current = true;
+        void start();
+    }, [autoStart, enabled, start]);
     const toastCtx = useContext(ToastContext);
     // The toast context value changes whenever the toast list does, so it must
     // not be an effect dependency: that re-fired this effect after every toast

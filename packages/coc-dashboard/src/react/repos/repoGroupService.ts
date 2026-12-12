@@ -246,9 +246,9 @@ export function deleteRepoGroup(groupId: string, baseUrl?: string): Promise<void
     return getCocClientFor(baseUrl).request<void>(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
 }
 
-/** Chats this local project runs in remote sandboxes (local server only). */
-export async function listRemoteProjectChats(groupId: string): Promise<RemoteProjectChat[]> {
-    const res = await getSpaCocClient().request<RemoteProjectChatsResponse>(`/repo-groups/${encodeURIComponent(groupId)}/remote-chats`);
+/** A project's sandbox chats, from the server that owns the project (`baseUrl`; omit for this one). */
+export async function listRemoteProjectChats(groupId: string, baseUrl?: string): Promise<RemoteProjectChat[]> {
+    const res = await getCocClientFor(baseUrl).request<RemoteProjectChatsResponse>(`/repo-groups/${encodeURIComponent(groupId)}/remote-chats`);
     return res.chats ?? [];
 }
 

@@ -74,7 +74,6 @@ export interface AdminResolvedConfig {
   workflows?: { enabled?: boolean };
   pullRequests?: { enabled?: boolean; suggestions?: boolean; autoClassifyTeam?: boolean };
   servers?: { enabled?: boolean };
-  sentinel?: { enabled?: boolean };
   dreams?: {
     enabled?: boolean;
     provider?: AdminDefaultProvider;
@@ -116,17 +115,8 @@ export interface AdminResolvedConfig {
     teamsBridgeObservability?: boolean;
     teamsAiAnswerRelay?: boolean;
     teamsMessageReaction?: boolean;
-    sentinelTodoScrubber?: boolean;
-    sentinelTodoJobs?: boolean;
     toolScripting?: boolean;
     queryPullRequestTool?: boolean;
-    sentinelTodoCategories?: boolean;
-    sentinelTodoExternalReferences?: boolean;
-    sentinelPrOutcomeWake?: boolean;
-    sentinelTodoDateTimeTriggers?: boolean;
-    sentinelFollowUpResults?: boolean;
-    sentinelRemoteResults?: boolean;
-    sentinelDesktopMirror?: boolean;
     botManagedConversations?: boolean;
     quickAskSidenotes?: boolean;
     arxivPaperIngest?: boolean;
@@ -188,7 +178,6 @@ export interface AdminConfigUpdate {
   'pullRequests.suggestions'?: boolean;
   'pullRequests.autoClassifyTeam'?: boolean;
   'servers.enabled'?: boolean;
-  'sentinel.enabled'?: boolean;
   'dreams.enabled'?: boolean;
   'dreams.provider'?: AdminDefaultProvider | null;
   'dreams.model'?: string | null;
@@ -218,17 +207,8 @@ export interface AdminConfigUpdate {
   'features.teamsBridgeObservability'?: boolean;
   'features.teamsAiAnswerRelay'?: boolean;
   'features.teamsMessageReaction'?: boolean;
-  'features.sentinelTodoScrubber'?: boolean;
-  'features.sentinelTodoJobs'?: boolean;
   'features.toolScripting'?: boolean;
   'features.queryPullRequestTool'?: boolean;
-  'features.sentinelTodoCategories'?: boolean;
-  'features.sentinelTodoExternalReferences'?: boolean;
-  'features.sentinelPrOutcomeWake'?: boolean;
-  'features.sentinelTodoDateTimeTriggers'?: boolean;
-  'features.sentinelFollowUpResults'?: boolean;
-  'features.sentinelRemoteResults'?: boolean;
-  'features.sentinelDesktopMirror'?: boolean;
   'features.quickAskSidenotes'?: boolean;
   'features.arxivPaperIngest'?: boolean;
   'features.gitWorktreeExecution'?: boolean;
@@ -254,7 +234,6 @@ export interface RuntimeDashboardConfig {
     pullRequestsAutoClassifyTeamEnabled: boolean;
     serversEnabled: boolean;
     ralphEnabled: boolean;
-    sentinelEnabled: boolean;
     vimNavigationEnabled: boolean;
     cronEnabled: boolean;
     dreamsEnabled: boolean;
@@ -301,18 +280,8 @@ export interface RuntimeDashboardConfig {
     sentinelNextStepsEnabled: boolean;
     /** Capability: this server supports Sentinel # target references (always true; older servers may omit it). */
     sentinelTargetAutocompleteEnabled?: boolean;
-    sentinelTodoDependenciesEnabled: boolean;
-    sentinelTodoCategoriesEnabled: boolean;
-    sentinelTodoExternalReferencesEnabled: boolean;
-    sentinelTodoScrubberEnabled: boolean;
-    sentinelTodoJobsEnabled: boolean;
     toolScriptingEnabled: boolean;
     queryPullRequestToolEnabled: boolean;
-    sentinelPrOutcomeWakeEnabled: boolean;
-    sentinelTodoDateTimeTriggersEnabled: boolean;
-    sentinelFollowUpResultsEnabled: boolean;
-    sentinelRemoteResultsEnabled: boolean;
-    sentinelDesktopMirrorEnabled: boolean;
     botManagedConversationsEnabled: boolean;
     quickAskSidenotesEnabled: boolean;
     arxivPaperIngestEnabled: boolean;
@@ -346,7 +315,6 @@ export interface RuntimeDashboardConfig {
     /** Whether this owning server enables turn-count paging for chat history. */
     chatHistoryPagingEnabled: boolean;
     /** Presentation-only collapsed delegated job result cards. */
-    sentinelResultCardsEnabled: boolean;
     /** VS Code-style multiple editor tabs in the File Explorer (`features.explorerEditorTabs`). */
     explorerEditorTabsEnabled: boolean;
     /** Confirmed permanent Explorer deletion on this owning server; defaults off. */

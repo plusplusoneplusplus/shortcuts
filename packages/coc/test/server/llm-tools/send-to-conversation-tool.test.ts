@@ -687,14 +687,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(payloadOf(captured.input!).mode).toBe('ask');
     });
 
-    it('mode defaults to autopilot when called from a sentinel (dispatcher) chat', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', mode: 'sentinel' } as ParentMeta & { mode?: string },
-        });
-        await tool.handler({ content: 'rename X to Y' }, invocationStub);
-        expect(payloadOf(captured.input!).mode).toBe('autopilot');
-    });
-
     it('an explicit mode still wins from a sentinel chat', async () => {
         const { tool, captured } = makeTool({
             parentMeta: { provider: 'claude', mode: 'sentinel' } as ParentMeta & { mode?: string },

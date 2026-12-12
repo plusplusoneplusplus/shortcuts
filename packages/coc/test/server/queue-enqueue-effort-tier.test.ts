@@ -467,10 +467,10 @@ describe('prepareTaskForEnqueue', () => {
 });
 
 describe('normalizeOrchestratorRequest', () => {
-    it('runs a project orchestrator request as a Sentinel chat', () => {
+    it('runs a project orchestrator request as a read-only Ask chat', () => {
         const payload: any = { kind: 'chat', mode: 'autopilot', prompt: 'hi', workspaceId: 'group-proj', context: { orchestrator: true, files: ['a'] } };
         normalizeOrchestratorRequest(payload);
-        expect(payload.mode).toBe('sentinel');
+        expect(payload.mode).toBe('ask');
         expect(payload.context).toEqual({ files: ['a'], orchestrator: true });
     });
 

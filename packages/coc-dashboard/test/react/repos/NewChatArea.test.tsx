@@ -678,25 +678,6 @@ describe('NewChatArea', () => {
         expect(getBrowserAnnotationChips(f.owner)).toHaveLength(1);
     });
 
-    it('restores and sends exact inline targets from an initial Sentinel draft', async () => {
-        mockSentinelEnabled.value = true;
-        const token = targetToken({ kind: 'workspace', serverIdentity: 'local-durable', workspaceId: 'ws-1' }, '#Local / shortcuts');
-        const text = 'Discuss ' + token;
-        mockDraftStore.getDraft.mockReturnValue({ text, mode: 'sentinel', updatedAt: Date.now() } as any);
-        publishDashboardTopology('ws-1', [{ id: 'ws-1', name: 'shortcuts' } as any], 'local-durable');
-        mockFetch.mockImplementation(async (url: string) => ({ ok: true, json: async () =>
-            url.endsWith('/health') ? { serverIdentity: 'local-durable' }
-            : url.endsWith('/config/runtime') ? { features: { sentinelTargetAutocompleteEnabled: true } }
-            : { workspaces: [{ id: 'ws-1', name: 'shortcuts' }] } }));
-        const onSubmit = vi.fn().mockResolvedValue('created-chat');
-        render(<InitialChatComposer workspaceId="ws-1" onSubmit={onSubmit} />);
-        await waitFor(() => expect((screen.getByTestId('new-chat-input') as HTMLInputElement).value).toContain('#Local / shortcuts'));
-        fireEvent.keyDown(screen.getByTestId('new-chat-input'), { key: 'Enter', ctrlKey: true });
-        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-        expect(onSubmit.mock.calls[0][0]).toMatchObject({ mode: 'sentinel', prompt: text });
-        expect(mockDraftStore.clearDraft).toHaveBeenCalled();
-    });
-
     it('reuses workspace preferences after provider availability arrives and on warm reopen', async () => {
         mockRepoPrefs.value = { lastChatProvider: 'codex' };
         mockAgentProvidersResponse.providers = [
@@ -704,15 +685,15 @@ describe('NewChatArea', () => {
             { id: 'codex', label: 'Codex', enabled: true, available: true },
         ];
         const view = render(<NewChatArea workspaceId="ws-1" />);
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Codex'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Codex'));
         expect(mockRepoPrefs.reads).toHaveBeenCalledTimes(1);
         view.unmount();
         render(<NewChatArea workspaceId="ws-1" />);
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Codex'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Codex'));
         expect(mockRepoPrefs.reads).toHaveBeenCalledTimes(1);
         fireEvent.click(screen.getByTestId('agent-selector-chip-btn'));
         fireEvent.click(screen.getByTestId('agent-option-copilot'));
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Copilot'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot'));
         expect(mockRepoPrefs.reads).toHaveBeenCalledTimes(1);
     });
 
@@ -747,10 +728,11 @@ describe('NewChatArea', () => {
         );
     });
 
-    it('send button shows the "Send" label', () => {
+    it('send button is icon-only, named "Send" for assistive tech', () => {
         render(<NewChatArea workspaceId="ws-1" />);
         const btn = screen.getByTestId('new-chat-send-btn');
-        expect(btn.textContent).toContain('Send');
+        expect(btn.textContent).toBe('');
+        expect(btn.getAttribute('aria-label')).toBe('Send');
     });
 
     it('keeps the Activity initial composer on the full AI toolbar at desktop width', () => {
@@ -2318,7 +2300,7 @@ describe('NewChatArea', () => {
 
             fireEvent.click(screen.getByTestId('mode-pill-ask'));
             expect(screen.queryByTestId('new-chat-ralph-start-from-goal-btn')).toBeNull();
-            expect(screen.getByTestId('new-chat-send-btn').textContent).toContain('Send');
+            expect(screen.getByTestId('new-chat-send-btn').getAttribute('aria-label')).toBe('Send');
         });
 
         it('appends goal.md instruction when ralph mode is selected', async () => {

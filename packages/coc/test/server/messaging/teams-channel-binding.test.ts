@@ -42,7 +42,7 @@ describe('TeamsChannelBindings', () => {
 
     it('rejects wrong owners, non-Sentinels, missing chats and deleted workspaces', async () => {
         await expect(bindings.bind(identity, 'workspace-b', 'sentinel-a')).rejects.toThrow('Sentinel');
-        store.processes.set('ordinary', { ...sentinel, id: 'ordinary', metadata: { workspaceId: 'workspace-a', mode: 'ask' } });
+        store.processes.set('ordinary', { ...sentinel, id: 'ordinary', metadata: { workspaceId: 'workspace-a', mode: 'autopilot' } });
         await expect(bindings.bind(identity, 'workspace-a', 'ordinary')).rejects.toThrow('Sentinel');
         await expect(bindings.bind(identity, 'workspace-a', 'missing')).rejects.toThrow('Sentinel');
         await bindings.bind(identity, 'workspace-a', 'sentinel-a');

@@ -920,7 +920,7 @@ Each command uses a snapshot of the arguments shown in its approval prompt;
 session approval authorizes only that call. Cancellation before dispatch prevents
 execution. Other tools retain their preference-based approval policies.
 
-A project orchestrator (`metadata.orchestrator`, a Sentinel chat that a
+A project orchestrator (`metadata.orchestrator`, a read-only Ask chat that a
 repo group records as `orchestratorProcessId`; see `executors/orchestrator-profile.ts`)
 is read-only by tool removal: `buildChatTurnContext` adds provider write, shell and
 sub-agent built-ins to `excludedTools` (Copilot excludes them; Claude passes them as

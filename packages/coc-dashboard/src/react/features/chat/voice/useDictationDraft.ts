@@ -2,9 +2,19 @@
  * useDictationDraft — wire live dictation into a composer draft. The live
  * preview of the phrase being spoken sits at the end of the draft and is
  * replaced by each newer preview and finally by the phrase's transcript.
+ *
+ * While a recording runs, `phantomStart` is where the dictated text begins in
+ * the draft, so the composer can paint it in the "phantom" style. `stop()`
+ * ends dictation at once (the composer calls it when the message is sent).
  */
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
+
+/** What the composer's mic button registers so the composer can end dictation. */
+export interface DictationControl {
+    /** End the recording now and drop phrases not yet in the draft. */
+    cancel: () => void;
+}
 import { replaceLiveText } from './live-dictation';
 
 export function useDictationDraft(getDraft: () => string, setDraft: (next: string) => void) {
@@ -28,6 +38,28 @@ export function useDictationDraft(getDraft: () => string, setDraft: (next: strin
         if (next !== before) setRef.current(next);
     }, []);
 
+    const [phantomStart, setPhantomStart] = useState<number | null>(null);
+    const controlRef = useRef<DictationControl | null>(null);
+
+    /** The mic button reports when dictation starts and ends. */
+    const onActiveChange = useCallback((active: boolean) => {
+        if (active) {
+            const draft = current();
+            // A separator space is added before the first phrase when needed.
+            setPhantomStart(draft.length + (!draft.trim() || /\s$/.test(draft) ? 0 : 1));
+        } else {
+            setPhantomStart(null);
+        }
+    }, [current]);
+
+    /** End dictation now, e.g. because the message was sent. */
+    const stop = useCallback(() => {
+        controlRef.current?.cancel();
+        suffixRef.current = '';
+        lastRef.current = null;
+        setPhantomStart(null);
+    }, []);
+
     const onPartial = useCallback((text: string) => {
         const before = current();
         const { draft, suffix } = replaceLiveText(before, suffixRef.current, text);
@@ -43,5 +75,5 @@ export function useDictationDraft(getDraft: () => string, setDraft: (next: strin
         write(before, draft);
     }, [current, write]);
 
-    return { onPartial, onTranscript };
+    return { onPartial, onTranscript, onActiveChange, controlRef, phantomStart, stop };
 }

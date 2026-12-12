@@ -97,6 +97,8 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
     const pendingRef = useRef(0);
     /** Set by `stop`; a failed phrase ends the recording instead of failing again on every pause. */
     const abortRef = useRef<() => void>(() => {});
+    /** Bumped by `cancel`: phrases still transcribing from before are dropped. */
+    const generationRef = useRef(0);
 
     const release = useCallback((rec: Recorder) => {
         clearTimeout(rec.timer);
@@ -135,11 +137,15 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         })();
         const wav = encodeWav16(pcm);
         const request = transcribeWav(wav);
+        const generation = generationRef.current;
         chainRef.current = chainRef.current.then(async () => {
             try {
-                cbRef.current.onTranscript((await request).trim());
+                const text = (await request).trim();
+                if (generation !== generationRef.current) return;
+                cbRef.current.onTranscript(text);
                 setError(null);
             } catch (err) {
+                if (generation !== generationRef.current) return;
                 cbRef.current.onPartial?.('');
                 setError(err instanceof Error ? err.message : String(err));
                 abortRef.current();
@@ -183,6 +189,20 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         setState('idle');
     }, [release, commit]);
     abortRef.current = () => { void stop(true); };
+
+    /**
+     * End dictation at once and drop anything not yet in the draft, with no
+     * further callbacks. Used when the message is sent: the draft as shown
+     * (live preview included) is what goes out.
+     */
+    const cancel = useCallback(() => {
+        generationRef.current++;
+        const rec = recorderRef.current;
+        recorderRef.current = null;
+        if (rec) release(rec);
+        setDownloadPercent(null);
+        setState('idle');
+    }, [release]);
 
     const start = useCallback(async () => {
         if (recorderRef.current) return;
@@ -232,5 +252,5 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         if (rec) release(rec);
     }, [release]);
 
-    return { state, error, downloadPercent, start, stop, toggle, clearError: () => setError(null) };
+    return { state, error, downloadPercent, start, stop, cancel, toggle, clearError: () => setError(null) };
 }

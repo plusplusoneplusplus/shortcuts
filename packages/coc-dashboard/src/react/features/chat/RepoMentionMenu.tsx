@@ -165,7 +165,6 @@ export function RepoMentionMenu({
                     {sectionHeader}
                     <button
                         type="button"
-                        type="button"
                         role="option"
                         aria-selected={isHighlighted}
                         data-menu-item

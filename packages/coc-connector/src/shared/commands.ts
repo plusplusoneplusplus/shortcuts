@@ -79,7 +79,6 @@ export const MESSAGING_MODE_SPECS: readonly { mode: MessagingChatMode; summary: 
     { mode: 'ask', summary: 'Read-only question' },
     { mode: 'autopilot', summary: 'Run a task' },
     { mode: 'ralph', summary: 'Work toward a goal' },
-    { mode: 'sentinel', summary: 'Use the dispatcher' },
 ];
 
 const EXPLICIT_CHAT_PATTERN = /^\[([^\]]+)\]\s*(.+)$/s;

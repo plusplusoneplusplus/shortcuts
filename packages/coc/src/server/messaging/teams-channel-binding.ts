@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { atomicWriteJsonUnique } from '../shared/fs-utils';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
+import { normalizeChatMode } from '../tasks/task-types';
 
 export const TEAMS_CHANNEL_BINDINGS_FILE = 'teams-channel-bindings.json';
 
@@ -104,7 +105,9 @@ export class TeamsChannelBindings {
         }
         const process = await this.store.getProcess(processId, workspaceId);
         if (!process || process.id !== processId || process.type !== 'chat'
-            || process.metadata?.workspaceId !== workspaceId || process.metadata?.mode !== 'sentinel'
+            || process.metadata?.workspaceId !== workspaceId
+            // Sentinel is retired: a bound Sentinel continues as a read-only Ask chat.
+            || normalizeChatMode(process.metadata?.mode) !== 'ask'
             || ['failed', 'cancelled'].includes(process.status)) {
             throw new TeamsChannelBindingError();
         }

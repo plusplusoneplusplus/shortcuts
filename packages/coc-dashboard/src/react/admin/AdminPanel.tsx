@@ -58,7 +58,6 @@ import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
     { tab: 'ai', label: 'AI & Execution features' },
     { tab: 'chat', label: 'Chat features' },
-    { tab: 'sentinel', label: 'Sentinel features' },
     { tab: 'appearance', label: 'Interface features' },
     { tab: 'editors', label: 'Editor features' },
     { tab: 'features', label: 'Workspace features' },
@@ -101,7 +100,7 @@ const DreamsView = lazy(() => import('../features/dreams/DreamsView').then(m => 
 const DreamsSettingsCard = lazy(() => import('../features/dreams/DreamsView').then(m => ({ default: m.DreamsSettingsCard })));
 
 /** Settings sections the admin settings search lists, in page order (read-only Advanced and per-item Providers excluded). */
-const SEARCHABLE_SETTINGS_SUBTABS: readonly SettingsSubTab[] = ['ai', 'chat', 'sentinel', 'appearance', 'editors', 'features', 'integrations'];
+const SEARCHABLE_SETTINGS_SUBTABS: readonly SettingsSubTab[] = ['ai', 'chat', 'appearance', 'editors', 'features', 'integrations'];
 
 function isTextEntryTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
@@ -281,7 +280,6 @@ export function AdminPanel() {
             ...(chatStyleSelectorEnabled ? [{ dirty: chatStyle.dirty, saving: chatStyle.saving, onSave: chatStyle.handleSave }] : []),
             featureTarget('chat'),
         ],
-        sentinel: [featureTarget('sentinel')],
         appearance: [{ dirty: prefsCtl.appearanceDirty, saving: prefsCtl.appearanceSaving, onSave: prefsCtl.handleSaveAppearance }, featureTarget('appearance')],
         editors: [featureTarget('editors')],
         features: [featureTarget('features')],
@@ -526,15 +524,6 @@ export function AdminPanel() {
                         />
                     )}
                     {renderTabFeatures('chat')}
-                </>
-            )}
-
-            {sub === 'sentinel' && (
-                <>
-                    {!searching && <p className="ar-page-desc">
-                        Sentinel is your work coordinator. It tracks tasks, delegates work to the right workspace, and reports results safely.
-                    </p>}
-                    {renderTabFeatures('sentinel')}
                 </>
             )}
 

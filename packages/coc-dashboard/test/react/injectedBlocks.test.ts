@@ -207,18 +207,6 @@ describe('projectChatModeContextForDisplay', () => {
         expect(projected).not.toContain('PRIVATE-REPO-INSTRUCTIONS');
     });
 
-    it('keeps a sentinel marker\'s dispatcher block but still drops the repo instructions', () => {
-        // Built by the server so a renamed dispatcher tag breaks this test.
-        const marker = buildChatModeDirective({ mode: 'sentinel', modeInstructions: 'PRIVATE-REPO-INSTRUCTIONS' })!;
-
-        const projected = projectChatModeContextForDisplay(marker)!;
-
-        expect(projected).toContain('<coc-read-only-mode>');
-        expect(projected).toContain(SENTINEL_DISPATCHER_DIRECTIVE);
-        expect(projected).not.toContain('PRIVATE-REPO-INSTRUCTIONS');
-        expect(projected).toBe(buildChatModeDirective({ mode: 'sentinel' }));
-    });
-
     it('returns undefined for a missing marker so the caller falls back to stored content', () => {
         expect(projectChatModeContextForDisplay(undefined)).toBeUndefined();
         expect(projectChatModeContextForDisplay('')).toBeUndefined();

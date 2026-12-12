@@ -125,8 +125,21 @@ describe('ProjectSidebar macOS title bar', () => {
         const bar = screen.getByTestId('projects-sidebar-titlebar');
         expect(bar.textContent).toBe('CoC');
         expect(bar.className).toContain('drag-region');
-        expect(bar.className).toContain('pl-[88px]');
+        expect(bar.className).toContain('pl-[84px]');
         expect(bar.className).toContain('h-10');
+    });
+
+    it('puts the title bar controls right after the traffic lights instead of the title', () => {
+        renderSidebar({ macTitleBar: true, titleBarNav: <button type="button">Hide sidebar</button> });
+        const bar = screen.getByTestId('projects-sidebar-titlebar');
+        expect(bar.textContent).toBe('Hide sidebar');
+        expect(within(bar).getByRole('button', { name: 'Hide sidebar' })).toBeTruthy();
+    });
+
+    it('shows the title bar controls next to the CoC title elsewhere', () => {
+        renderSidebar({ titleBarNav: <button type="button">Hide sidebar</button> });
+        expect(screen.getByText('CoC')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Hide sidebar' })).toBeTruthy();
     });
 
     it('keeps the plain header elsewhere', () => {

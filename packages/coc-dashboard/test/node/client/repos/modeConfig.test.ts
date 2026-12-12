@@ -155,8 +155,8 @@ describe('modeConfig', () => {
             expect(normalizeChatMode('plan')).toBe('ask');
         });
 
-        it('preserves sentinel as a UI mode', () => {
-            expect(normalizeChatMode('sentinel')).toBe('sentinel');
+        it('shows the retired sentinel mode as ask', () => {
+            expect(normalizeChatMode('sentinel')).toBe('ask');
         });
     });
 });

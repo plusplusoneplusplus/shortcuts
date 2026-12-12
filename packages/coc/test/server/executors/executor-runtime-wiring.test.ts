@@ -213,31 +213,6 @@ describe('Executor runtime capability wiring', () => {
             expect(deps.getCreateTrigger()).toBe(createTrigger);
         });
 
-        it('passes owner-bound rule authoring to Sentinel first turns and follow-ups only when available', () => {
-            const runtime = makeSentinelRuntime();
-            const { executor } = makeBridge(runtime);
-            const parts = internals(executor);
-            const service = { list: vi.fn() };
-            const triggers = { create: vi.fn() };
-            runtime.getSentinelTodos.mockReturnValue(service as any);
-            runtime.getTriggerInfra.mockReturnValue({ sentinelOvertures: triggers } as any);
-            for (const chat of [parts.chatExecutor, parts.followUpExecutor]) {
-                expect(chat.buildSentinelTodoDeps('owner-chat', 'owner-workspace', 'sentinel'))
-                    .toEqual({ service, triggers, getRefrains: expect.any(Function), owner: { processId: 'owner-chat', workspaceId: 'owner-workspace' } });
-                const deps = chat.buildSentinelTodoDeps('owner-chat', 'owner-workspace', 'sentinel');
-                expect(deps.getRefrains()).toBeUndefined();
-                const jobs = { list: vi.fn() };
-                runtime.getSentinelRefrainCommands.mockReturnValue({ jobs } as any);
-                expect(deps.getRefrains()).toBe(jobs);
-                runtime.getSentinelRefrainCommands.mockReturnValue(undefined);
-                expect(deps.getRefrains()).toBeUndefined();
-                expect(chat.buildSentinelTodoDeps('owner-chat', 'owner-workspace', 'ask')).toBeUndefined();
-                runtime.getTriggerInfra.mockReturnValue(undefined);
-                expect(chat.buildSentinelTodoDeps('owner-chat', 'owner-workspace', 'sentinel')?.triggers).toBeUndefined();
-                runtime.getTriggerInfra.mockReturnValue({ sentinelOvertures: triggers } as any);
-            }
-        });
-
         it('shares one capability object with every chat executor, by identity', () => {
             const runtime = makeSentinelRuntime();
             const { executor } = makeBridge(runtime);
