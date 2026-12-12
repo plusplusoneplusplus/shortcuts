@@ -13,6 +13,7 @@ import { useEffect } from 'react';
 
 import { mockViewport } from '../../helpers/viewport-mock';
 import { renderWithProviders } from '../test-utils';
+import { useApp } from '../../../src/react/contexts/AppContext';
 
 // ── Mocks: keep the test about wiring, not about the heavy real views ──
 
@@ -269,6 +270,27 @@ describe('admin dialog in the Projects look (no Router)', () => {
         act(() => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
         expect(window.location.hash).toBe('#repos/my-repo/chats');
         expect(document.getElementById('admin-dialog')).toBeNull();
+
+        unmount();
+    });
+});
+
+describe('admin dialog keeps activeTab in step with the hash', () => {
+    function TabProbe() {
+        const { state } = useApp();
+        return <div data-testid="active-tab">{state.activeTab}</div>;
+    }
+
+    it('leaving an admin tool hash for #repos lands on the repos tab (classic look)', () => {
+        setHash('#repos');
+        const { getByTestId, unmount } = renderWithProviders(<><Harness /><TabProbe /></>);
+
+        setHash('#logs');
+        expect(getByTestId('active-tab').textContent).toBe('logs');
+
+        setHash('#repos');
+        expect(document.getElementById('admin-dialog')).toBeNull();
+        expect(getByTestId('active-tab').textContent).toBe('repos');
 
         unmount();
     });

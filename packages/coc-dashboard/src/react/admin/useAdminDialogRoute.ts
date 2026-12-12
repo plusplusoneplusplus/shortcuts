@@ -52,12 +52,18 @@ export function useAdminDialogRoute(): AdminDialogRoute {
 
     // Keep `activeTab` on the routed admin-shell tab (`admin`, `skills`, ...).
     // The classic Router already does this; the Projects look has no Router.
-    const routedAdminTab = open ? tabFromHash(hash) : null;
+    // Read the live hash, not the `hash` state: the Router's own hashchange
+    // dispatch can render before our state catches up, and a stale admin hash
+    // here would pull `activeTab` back to the tab the user just left.
     useEffect(() => {
-        if (routedAdminTab && state.activeTab !== routedAdminTab) {
-            dispatch({ type: 'SET_ACTIVE_TAB', tab: routedAdminTab });
+        if (typeof window === 'undefined') return;
+        const current = window.location.hash;
+        if (!isAdminShellHash(current)) return;
+        const routed = tabFromHash(current);
+        if (routed && state.activeTab !== routed) {
+            dispatch({ type: 'SET_ACTIVE_TAB', tab: routed });
         }
-    }, [routedAdminTab, state.activeTab, dispatch]);
+    }, [hash, state.activeTab, dispatch]);
 
     const close = useCallback(() => {
         window.location.hash = resolveAdminCloseHash(previousHashRef.current);
