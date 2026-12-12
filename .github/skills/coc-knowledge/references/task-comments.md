@@ -28,8 +28,15 @@ displayed on the card either way.
 Task and diff comments live in the shared SQLite `documents` table
 (`BaseCommentsManager` over `DocumentCollection`), collections `tasks-comments`
 and `diff-comments`. Each record holds every comment for one key: the SHA-256 of
-the task file path, or of the diff context for diff comments. Notes keep their
-own `<note>.comments.json` sidecar so comments travel with the notes repo.
+the task file path, or of the diff context for diff comments. Note comments
+(`kind=note`) keep a `<note>.comments.json` sidecar so they travel with the
+notes repo: `{ version: 2, comments: NoteComment[] }`, the same comment +
+replies shape (plus a text `anchor`). Notes under the managed data dir keep the
+sidecar next to the note; any other note (repo-folder roots, workspace files)
+stores it under `repos/<ws>/notes-comments/` so the repo stays clean
+(`resolveNoteSidecarPath`). Version 1 sidecars (threads of messages) are read
+as v2, first message as the comment and the rest as replies by `You`, and are
+rewritten as v2 on the next change.
 Comments are metadata only — they never affect task execution or pipeline
 results.
 
@@ -66,12 +73,15 @@ record looks like:
 
 ## REST route
 
-Task and diff comments are served by one route family,
-`/api/workspaces/:id/comments?kind=file|diff&key=...` (see
+Task, diff and note comments are served by one route family,
+`/api/workspaces/:id/comments?kind=file|diff|note&key=...` (see
 [rest-api.md](rest-api.md#comments)); the dashboard calls it through
 `client.comments`. Kinds plug in through `CommentKindHandler` in
-`server/comments/comment-routes.ts`, which owns validation, CRUD, replies, Ask AI
-and change notifications once.
+`server/comments/comment-routes.ts` by reading and writing a target's comment
+list; the routes own validation, CRUD, reply add/edit/delete, Ask AI and change
+notifications once. The notes editor shows a note comment as a thread
+(`features/notes/noteCommentsApi.ts`): the comment is the first message, replies
+follow, and deleting the first message deletes the comment.
 
 ## AI prompt generation
 

@@ -40,10 +40,15 @@ vi.mock('../../../src/react/features/notes/notesApi', () => ({
     notesApi: {
         getContent: vi.fn(() => Promise.resolve({ content: '', path: '' })),
         saveContent: vi.fn(() => Promise.resolve({ path: '', updated: true })),
-        getComments: vi.fn(() => Promise.resolve({ noteId: '', threads: {} })),
-        updateThread: vi.fn(() => Promise.resolve()),
         uploadImage: vi.fn(() => Promise.resolve({ path: 'img/test.png' })),
         getGitStatus: vi.fn(() => Promise.resolve({ initialized: false })),
+    },
+}));
+
+vi.mock('../../../src/react/features/notes/noteCommentsApi', () => ({
+    noteCommentsApi: {
+        list: vi.fn(async () => []),
+        updateAnchor: vi.fn(async () => undefined),
     },
 }));
 

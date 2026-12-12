@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import type React from 'react';
 import type { Editor } from '@tiptap/core';
-import type { CommentThread } from '../notesApi';
+import type { CommentThread } from '../noteCommentsApi';
 import type { NoteEditorIO } from './NoteEditorIO';
 import { defaultNoteEditorIO } from './NoteEditorIO';
 import {
@@ -419,7 +419,7 @@ export function NoteEditor({
                             workspaceIdRef.current,
                             path,
                             thread.id,
-                            thread.status,
+                            freshAnchor,
                             rootRef.current,
                         )
                             .catch(() => { /* non-fatal */ });

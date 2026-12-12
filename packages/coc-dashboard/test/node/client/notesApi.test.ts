@@ -63,17 +63,6 @@ describe('notesApi', () => {
         });
     });
 
-    it('uses typed note comment routes with encoded thread and comment IDs', async () => {
-        mockFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
-
-        await notesApi.deleteComment('ws-1', 'Notebook/Page.md', 'thread/1', 'comment/2');
-
-        expect(mockFetch).toHaveBeenCalledWith(
-            '/api/workspaces/ws-1/notes/comments/thread/thread%2F1/comment/comment%2F2?path=Notebook%2FPage.md',
-            expect.objectContaining({ method: 'DELETE' }),
-        );
-    });
-
     it('uses typed notes git and AI helper routes', async () => {
         mockFetch
             .mockResolvedValueOnce(jsonResponse({ initialized: true, branch: 'main', clean: true, staged: [], unstaged: [], untracked: [], totalChanges: 0 }))

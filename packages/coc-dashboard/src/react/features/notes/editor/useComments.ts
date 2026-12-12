@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { notesApi, type CommentThread, type Comment } from '../notesApi';
+import { noteCommentsApi, type CommentThread, type Comment } from '../noteCommentsApi';
 import type { TextAnchor } from '@plusplusoneplusplus/tiptap-kit/text-anchor';
 
 export type CommentFilter = 'all' | 'open' | 'resolved';
@@ -85,8 +85,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
         setLoading(true);
         setError(null);
         try {
-            const sidecar = await notesApi.getComments(workspaceIdRef.current, targetPath, rootRef.current);
-            const threads = Object.values(sidecar.threads);
+            const threads = await noteCommentsApi.list(workspaceIdRef.current, targetPath, rootRef.current);
             setAllThreads(sortThreads(threads));
         } catch (err: any) {
             setError(err.message ?? 'Failed to load comments');
@@ -127,19 +126,8 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
         const path = notePathRef.current;
         if (!path) throw new Error('No note path');
 
-        const now = new Date().toISOString();
-        const tempId = `temp-${Date.now()}`;
-        const newThread: CommentThread = {
-            id: tempId,
-            anchor,
-            status: 'open',
-            comments: [{ id: `temp-c-${Date.now()}`, content: initialComment, createdAt: now }],
-            createdAt: now,
-        };
-
         try {
-            const result = await notesApi.createThread(wsId, path, newThread, rootRef.current);
-            const created = result.thread;
+            const created = await noteCommentsApi.create(wsId, path, anchor, initialComment, rootRef.current);
             setAllThreads(prev => sortThreads([...prev, created]));
             setSelectedThreadId(created.id);
             onThreadSelectRef.current?.(created.id);
@@ -154,7 +142,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
         const prev = threadsRef.current;
         setAllThreads(sortThreads(prev.map(t => t.id === threadId ? { ...t, status: 'resolved' as const } : t)));
         try {
-            await notesApi.updateThread(workspaceIdRef.current, notePathRef.current!, threadId, 'resolved', rootRef.current);
+            await noteCommentsApi.setStatus(workspaceIdRef.current, notePathRef.current!, threadId, 'resolved', rootRef.current);
         } catch (e: any) {
             setAllThreads(prev);
             setError(e.message ?? 'Failed to resolve thread');
@@ -165,7 +153,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
         const prev = threadsRef.current;
         setAllThreads(sortThreads(prev.map(t => t.id === threadId ? { ...t, status: 'open' as const } : t)));
         try {
-            await notesApi.updateThread(workspaceIdRef.current, notePathRef.current!, threadId, 'open', rootRef.current);
+            await noteCommentsApi.setStatus(workspaceIdRef.current, notePathRef.current!, threadId, 'open', rootRef.current);
         } catch (e: any) {
             setAllThreads(prev);
             setError(e.message ?? 'Failed to reopen thread');
@@ -177,7 +165,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
         setAllThreads(prev.filter(t => t.id !== threadId));
         setSelectedThreadId(current => current === threadId ? null : current);
         try {
-            await notesApi.deleteThread(workspaceIdRef.current, notePathRef.current!, threadId, rootRef.current);
+            await noteCommentsApi.delete(workspaceIdRef.current, notePathRef.current!, threadId, rootRef.current);
         } catch (e: any) {
             setAllThreads(prev);
             setError(e.message ?? 'Failed to delete thread');
@@ -195,12 +183,12 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
             t.id === threadId ? { ...t, comments: [...t.comments, tempComment] } : t,
         ));
         try {
-            const result = await notesApi.addComment(workspaceIdRef.current, notePathRef.current!, threadId, content, rootRef.current);
+            const reply = await noteCommentsApi.addReply(workspaceIdRef.current, notePathRef.current!, threadId, content, rootRef.current);
             // Replace temp comment with server response
             setAllThreads(current =>
                 current.map(t =>
                     t.id === threadId
-                        ? { ...t, comments: t.comments.map(c => c.id === tempComment.id ? result.comment : c) }
+                        ? { ...t, comments: t.comments.map(c => c.id === tempComment.id ? reply : c) }
                         : t,
                 ),
             );
@@ -218,7 +206,7 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
                 : t,
         ));
         try {
-            await notesApi.editComment(workspaceIdRef.current, notePathRef.current!, threadId, commentId, content, rootRef.current);
+            await noteCommentsApi.editMessage(workspaceIdRef.current, notePathRef.current!, threadId, commentId, content, rootRef.current);
         } catch (e: any) {
             setAllThreads(prev);
             setError(e.message ?? 'Failed to edit comment');
@@ -226,6 +214,8 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
     }, []);
 
     const deleteComment = useCallback(async (threadId: string, commentId: string) => {
+        // The first message is the comment itself: deleting it deletes the thread.
+        if (commentId === threadId) return deleteThread(threadId);
         const prev = threadsRef.current;
         setAllThreads(prev.map(t =>
             t.id === threadId
@@ -233,12 +223,12 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
                 : t,
         ));
         try {
-            await notesApi.deleteComment(workspaceIdRef.current, notePathRef.current!, threadId, commentId, rootRef.current);
+            await noteCommentsApi.deleteReply(workspaceIdRef.current, notePathRef.current!, threadId, commentId, rootRef.current);
         } catch (e: any) {
             setAllThreads(prev);
             setError(e.message ?? 'Failed to delete comment');
         }
-    }, []);
+    }, [deleteThread]);
 
     const reload = useCallback(async () => {
         const path = notePathRef.current;
@@ -259,9 +249,9 @@ export function useComments(options: UseCommentsOptions): UseCommentsReturn {
             // Always enqueue through the server. A chat follow-up cannot carry the
             // resolve-comments context or the `resolve_comment` tool (both are
             // selected per queued task), and the prompt is built server-side from
-            // the persisted sidecar so it keeps thread IDs, anchor context, and
+            // the stored comments so it keeps comment IDs, anchor context, and
             // replies instead of a thinner client-assembled copy.
-            const result = await notesApi.batchResolve(wsId, path, documentContent, userContext, rootRef.current);
+            const result = await noteCommentsApi.resolveWithAI(wsId, path, documentContent, userContext, rootRef.current);
             return { taskId: result.taskId };
         } catch (e: any) {
             setError(e.message ?? 'Failed to resolve with AI');

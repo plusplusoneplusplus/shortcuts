@@ -1,6 +1,6 @@
 /** URL builders for the shared comment route (`/api/workspaces/:ws/comments`). */
 
-export type CommentKindName = 'file' | 'diff';
+export type CommentKindName = 'file' | 'diff' | 'note';
 
 function query(kind: CommentKindName, key?: string, extra: Record<string, string> = {}): string {
     const params = new URLSearchParams({ kind, ...(key !== undefined ? { key } : {}), ...extra });
@@ -13,8 +13,8 @@ export function commentsUrl(baseUrl: string, wsId: string, kind: CommentKindName
 }
 
 /** One comment, optionally with a sub-path such as `/replies` or `/ask-ai`. */
-export function commentUrl(baseUrl: string, wsId: string, kind: CommentKindName, key: string, commentId: string, suffix = ''): string {
-    return `${baseUrl}/api/workspaces/${wsId}/comments/${commentId}${suffix}${query(kind, key)}`;
+export function commentUrl(baseUrl: string, wsId: string, kind: CommentKindName, key: string, commentId: string, suffix = '', extra?: Record<string, string>): string {
+    return `${baseUrl}/api/workspaces/${wsId}/comments/${commentId}${suffix}${query(kind, key, extra)}`;
 }
 
 /** `/counts`, `/totals` or `/resolve` for a kind. */

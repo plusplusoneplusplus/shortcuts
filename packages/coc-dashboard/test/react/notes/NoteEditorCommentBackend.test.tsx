@@ -5,17 +5,22 @@ import { render, screen, waitFor, act, cleanup } from '@testing-library/react';
 
 const mockGetContent = vi.fn();
 const mockSaveContent = vi.fn();
-const mockGetComments = vi.fn(() => Promise.resolve({ noteId: '', threads: {} }));
-const mockUpdateThread = vi.fn(() => Promise.resolve());
+const mockListComments = vi.fn(() => Promise.resolve([] as unknown[]));
+const mockUpdateAnchor = vi.fn(() => Promise.resolve());
 
 vi.mock('../../../src/react/features/notes/notesApi', () => ({
     notesApi: {
         getContent: (...args: unknown[]) => mockGetContent(...args),
         saveContent: (...args: unknown[]) => mockSaveContent(...args),
-        getComments: (...args: unknown[]) => mockGetComments(...args),
-        updateThread: (...args: unknown[]) => mockUpdateThread(...args),
         uploadImage: vi.fn(() => Promise.resolve({ path: 'img/test.png' })),
         getGitStatus: vi.fn(() => Promise.resolve({ initialized: false })),
+    },
+}));
+
+vi.mock('../../../src/react/features/notes/noteCommentsApi', () => ({
+    noteCommentsApi: {
+        list: (...args: unknown[]) => mockListComments(...args),
+        updateAnchor: (...args: unknown[]) => mockUpdateAnchor(...args),
     },
 }));
 
@@ -86,8 +91,8 @@ describe('NoteEditorCommentBackend', () => {
     beforeEach(() => {
         mockLoadContent.mockReset();
         mockIOSaveContent.mockReset();
-        mockGetComments.mockReset().mockResolvedValue({ noteId: '', threads: {} });
-        mockUpdateThread.mockReset().mockResolvedValue({ thread: {} });
+        mockListComments.mockReset().mockResolvedValue([]);
+        mockUpdateAnchor.mockReset().mockResolvedValue(undefined);
         mockSetContent.mockReset();
         mockClearContent.mockReset();
     });
@@ -107,15 +112,15 @@ describe('NoteEditorCommentBackend', () => {
 
         it('updateThreadAnchor resolves without error', async () => {
             await expect(
-                noopCommentBackend.updateThreadAnchor('ws1', 'page.md', 't1', 'open', 'task:primary'),
+                noopCommentBackend.updateThreadAnchor('ws1', 'page.md', 't1', { quotedText: 'x', prefix: '', suffix: '' }, 'task:primary'),
             ).resolves.toBeUndefined();
         });
     });
 
-    // ── Default backend delegates to notesApi ───────────────────────────
+    // ── Default backend delegates to noteCommentsApi ───────────────────────────
 
     describe('defaultCommentBackend', () => {
-        it('loadThreads delegates to notesApi.getComments', async () => {
+        it('loadThreads delegates to noteCommentsApi.list', async () => {
             const thread = {
                 id: 't1',
                 anchor: { quotedText: 'hello', prefix: '', suffix: '' },
@@ -123,20 +128,17 @@ describe('NoteEditorCommentBackend', () => {
                 comments: [],
                 createdAt: '2025-01-01T00:00:00Z',
             };
-            mockGetComments.mockResolvedValue({
-                noteId: 'page.md',
-                threads: { t1: thread },
-            });
+            mockListComments.mockResolvedValue([thread]);
 
             const result = await defaultCommentBackend.loadThreads('ws1', 'page.md', 'task:primary');
-            expect(mockGetComments).toHaveBeenCalledWith('ws1', 'page.md', 'task:primary');
+            expect(mockListComments).toHaveBeenCalledWith('ws1', 'page.md', 'task:primary');
             expect(result).toEqual([thread]);
         });
 
-        it('updateThreadAnchor delegates to notesApi.updateThread', async () => {
-            mockUpdateThread.mockResolvedValue({ thread: {} });
-            await defaultCommentBackend.updateThreadAnchor('ws1', 'page.md', 't1', 'resolved', 'task:primary');
-            expect(mockUpdateThread).toHaveBeenCalledWith('ws1', 'page.md', 't1', 'resolved', 'task:primary');
+        it('updateThreadAnchor saves the new anchor through noteCommentsApi', async () => {
+            const anchor = { quotedText: 'moved', prefix: '', suffix: '' };
+            await defaultCommentBackend.updateThreadAnchor('ws1', 'page.md', 't1', anchor, 'task:primary');
+            expect(mockUpdateAnchor).toHaveBeenCalledWith('ws1', 'page.md', 't1', anchor, 'task:primary');
         });
     });
 
@@ -164,8 +166,8 @@ describe('NoteEditorCommentBackend', () => {
             });
 
             // The no-op backend should have been called (not notesApi directly)
-            // and should not have triggered any notesApi.getComments call
-            expect(mockGetComments).not.toHaveBeenCalled();
+            // and should not have triggered any noteCommentsApi.list call
+            expect(mockListComments).not.toHaveBeenCalled();
         });
 
         it('does not error when comments are disabled', async () => {
@@ -187,7 +189,7 @@ describe('NoteEditorCommentBackend', () => {
                 expect(mockSetContent).toHaveBeenCalled();
             });
 
-            expect(mockGetComments).not.toHaveBeenCalled();
+            expect(mockListComments).not.toHaveBeenCalled();
         });
     });
 
@@ -227,7 +229,7 @@ describe('NoteEditorCommentBackend', () => {
             });
 
             // notesApi should NOT have been called directly
-            expect(mockGetComments).not.toHaveBeenCalled();
+            expect(mockListComments).not.toHaveBeenCalled();
         });
     });
 
@@ -242,7 +244,7 @@ describe('NoteEditorCommentBackend', () => {
                 comments: [],
                 createdAt: '2025-01-01T00:00:00Z',
             };
-            mockGetComments.mockResolvedValue({ noteId: 'p.md', threads: { t1: thread } });
+            mockListComments.mockResolvedValue([thread]);
             mockGetContent.mockResolvedValue({ content: 'text', path: 'p.md' });
 
             await act(async () => {
@@ -252,8 +254,8 @@ describe('NoteEditorCommentBackend', () => {
             });
 
             await waitFor(() => {
-                // The default backend should delegate to notesApi.getComments
-                expect(mockGetComments).toHaveBeenCalledWith('ws1', 'p.md', undefined);
+                // The default backend should delegate to noteCommentsApi.list
+                expect(mockListComments).toHaveBeenCalledWith('ws1', 'p.md', undefined);
             });
         });
     });
