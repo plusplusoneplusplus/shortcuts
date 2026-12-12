@@ -31,7 +31,9 @@ import {
     type ConnectedAccount,
     type PullRequestsServiceOptions,
 } from '@plusplusoneplusplus/coc-git-providers';
+import { readGitHubCredential } from '@plusplusoneplusplus/coc-native';
 import { AccountsStore } from './accounts-store';
+import { listGhCliAccounts, type GhCliAccount } from './gh-cli-import';
 import { readProvidersConfig } from '../providers/providers-config';
 
 /**
@@ -67,6 +69,10 @@ export interface AccountsServiceDeps {
     runAz?: AzRunner;
     azLogin?: AzLoginRunner;
     clientId?: () => string | undefined;
+    /** Accounts the local GitHub CLI is signed in to (gh-cli import). */
+    listGhAccounts?: () => Promise<GhCliAccount[]>;
+    /** The token gh stored for one account (gh-cli import). */
+    readGhToken?: (account: GhCliAccount) => Promise<string>;
     now?: () => number;
     sleep?: (ms: number) => Promise<void>;
 }
@@ -112,6 +118,8 @@ export class AccountsService {
     private readonly runAz: AzRunner;
     private readonly azLogin: AzLoginRunner;
     private readonly clientId: () => string | undefined;
+    private readonly listGhAccounts: () => Promise<GhCliAccount[]>;
+    private readonly readGhToken: (account: GhCliAccount) => Promise<string>;
     private readonly now: () => number;
     private readonly sleep: (ms: number) => Promise<void>;
 
@@ -121,6 +129,9 @@ export class AccountsService {
         this.runAz = deps.runAz ?? defaultAzRunner;
         this.azLogin = deps.azLogin ?? defaultAzLogin;
         this.clientId = deps.clientId ?? (() => githubClientId());
+        this.listGhAccounts = deps.listGhAccounts ?? (() => listGhCliAccounts());
+        this.readGhToken = deps.readGhToken
+            ?? (async account => (await readGitHubCredential({ source: 'gh-cli', account, timeoutMs: 10_000 })).token);
         this.now = deps.now ?? Date.now;
         this.sleep = deps.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms).unref?.()));
     }
@@ -218,6 +229,30 @@ export class AccountsService {
             provider: 'github', host, login: user.login, displayName: user.name, avatarUrl: user.avatarUrl,
             source: 'pat', scopes: user.scopes, addedAt: new Date(this.now()).toISOString(),
         }, token);
+    }
+
+    /**
+     * Copy every GitHub CLI sign-in into CoC as a connected account: lists
+     * gh's accounts, reads each token once, and checks it with GitHub. Re-run
+     * it to refresh tokens. CoC never runs `gh` afterwards.
+     */
+    async importGitHubCliAccounts(): Promise<{ imported: ConnectedAccount[]; failed: Array<GhCliAccount & { error: string }> }> {
+        const imported: ConnectedAccount[] = [];
+        const failed: Array<GhCliAccount & { error: string }> = [];
+        for (const account of await this.listGhAccounts()) {
+            try {
+                const token = await this.readGhToken(account);
+                const user = await fetchGitHubUser({ token, host: account.host, fetch: this.fetch });
+                imported.push(await this.save({
+                    id: accountId({ provider: 'github', host: account.host, login: user.login }),
+                    provider: 'github', host: account.host, login: user.login, displayName: user.name, avatarUrl: user.avatarUrl,
+                    source: 'gh-cli', scopes: user.scopes, addedAt: new Date(this.now()).toISOString(),
+                }, token));
+            } catch (error) {
+                failed.push({ ...account, error: error instanceof GitHubAuthError ? error.message : 'Could not read its token from the GitHub CLI sign-in.' });
+            }
+        }
+        return { imported, failed };
     }
 
     /** Start a device-flow sign-in; it completes in the background. */
