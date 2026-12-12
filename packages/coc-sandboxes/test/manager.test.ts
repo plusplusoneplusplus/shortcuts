@@ -1,0 +1,165 @@
+/**
+ * SandboxManager against real Git, with local bare repos behind test URLs and
+ * in-memory ports: the record store, the activity source and the hooks.
+ */
+
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { execFileSync } from 'child_process';
+import type { SandboxInfo } from '@plusplusoneplusplus/coc-client';
+import { SandboxManager, SandboxError, clonePath, type SandboxGitRunner } from '../src/manager';
+import { buildWorktreeBranch, baseRefError, slugifyBranchComponent } from '../src/refs';
+
+const URL_APP = 'https://git.example.test/acme/app.git';
+
+function git(cwd: string, ...args: string[]): string {
+    return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' });
+}
+
+function makeRemote(root: string): string {
+    const work = path.join(root, 'app-work');
+    fs.mkdirSync(work, { recursive: true });
+    git(work, 'init', '-q', '-b', 'main');
+    git(work, 'config', 'user.email', 'test@test.com');
+    git(work, 'config', 'user.name', 'Test');
+    git(work, 'config', 'commit.gpgsign', 'false');
+    fs.writeFileSync(path.join(work, 'README.md'), 'hello');
+    git(work, 'add', '-A');
+    git(work, 'commit', '-q', '-m', 'init');
+    const bare = path.join(root, 'app.git');
+    execFileSync('git', ['clone', '-q', '--bare', work, bare]);
+    return bare;
+}
+
+describe('SandboxManager', () => {
+    let tmp: string;
+    let records: Map<string, SandboxInfo>;
+    let busy: boolean;
+    let lastActivity: number;
+    let prepared: string[];
+    let removedHook: string[];
+    let failPrepare: boolean;
+    let now: string;
+    let manager: SandboxManager;
+
+    beforeEach(() => {
+        tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-manager-')));
+        const remote = makeRemote(tmp);
+        records = new Map();
+        busy = false;
+        lastActivity = 0;
+        prepared = [];
+        removedHook = [];
+        failPrepare = false;
+        now = '2026-12-01T00:00:00.000Z';
+        const runner: SandboxGitRunner = async (args, cwd) =>
+            execFileSync('git', ['-C', cwd, ...args.map(a => (a === URL_APP ? remote : a))], { encoding: 'utf-8' });
+        manager = new SandboxManager({
+            dataDir: path.join(tmp, 'data'),
+            records: {
+                get: id => records.get(id),
+                put: record => { records.set(record.id, record); },
+                list: () => [...records.values()],
+            },
+            activity: {
+                isBusy: async () => busy,
+                lastActivity: async () => lastActivity,
+            },
+            maxSandboxes: () => 3,
+            git: runner,
+            now: () => now,
+            onPrepared: async sandbox => {
+                if (failPrepare) {throw new Error('workspace refused');}
+                prepared.push(sandbox.id);
+            },
+            onRemoved: async sandbox => { removedHook.push(sandbox.id); },
+        });
+    });
+
+    afterEach(() => {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    async function ready(title = 'Fix login'): Promise<SandboxInfo> {
+        const created = await manager.acquire({ repos: [{ url: URL_APP }], title });
+        expect(created.status).toBe('preparing');
+        await manager.waitForPrepared(created.id);
+        return manager.get(created.id)!;
+    }
+
+    it('makes a worktree from the shared clone and runs onPrepared before ready', async () => {
+        const sandbox = await ready();
+        expect(sandbox.status).toBe('ready');
+        expect(prepared).toEqual([sandbox.id]);
+        expect(sandbox.rootPath).toBe(path.join(tmp, 'data', 'sandboxes', sandbox.id));
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'README.md'), 'utf-8')).toBe('hello');
+        expect(git(sandbox.repos[0].path, 'branch', '--show-current').trim()).toBe(sandbox.branch);
+        expect(fs.existsSync(path.join(clonePath(manager.sandboxesDir, URL_APP), 'HEAD'))).toBe(true);
+    });
+
+    it('marks the sandbox failed when onPrepared throws', async () => {
+        failPrepare = true;
+        const sandbox = await ready();
+        expect(sandbox.status).toBe('failed');
+        expect(sandbox.error).toBe('workspace refused');
+    });
+
+    it('refuses bad requests and enforces the overall cap', async () => {
+        await expect(manager.acquire({ repos: [{ url: '/local/path' }] })).rejects.toBeInstanceOf(SandboxError);
+        await expect(manager.acquire({ repos: [{ url: URL_APP, baseRef: '-x' }] })).rejects.toThrow('baseRef must not start with "-"');
+        for (let i = 0; i < 3; i++) {await ready(`t${i}`);}
+        await expect(manager.acquire({ repos: [{ url: URL_APP }] })).rejects.toMatchObject({ status: 429 });
+    });
+
+    it('releases only when not busy, then calls onRemoved and keeps a removed record', async () => {
+        const sandbox = await ready();
+        busy = true;
+        await expect(manager.release(sandbox.id)).rejects.toMatchObject({ status: 409 });
+        busy = false;
+        const removed = await manager.release(sandbox.id);
+        expect(removed.status).toBe('removed');
+        expect(removedHook).toEqual([sandbox.id]);
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        expect(manager.list()).toEqual([]);
+        expect(git(clonePath(manager.sandboxesDir, URL_APP), 'branch', '--list', sandbox.branch).trim()).toBe('');
+    });
+
+    it('refuses to release uncommitted work without force', async () => {
+        const sandbox = await ready();
+        fs.writeFileSync(path.join(sandbox.repos[0].path, 'new.txt'), 'x');
+        await expect(manager.release(sandbox.id)).rejects.toThrow('uncommitted changes');
+        await expect(manager.release(sandbox.id, { force: true })).resolves.toMatchObject({ status: 'removed' });
+    });
+
+    it('sweeps idle sandboxes the filter includes, keeping recent and dirty ones', async () => {
+        const idle = await ready('idle');
+        const dirty = await ready('dirty');
+        const skipped = await ready('skipped');
+        fs.writeFileSync(path.join(dirty.repos[0].path, 'new.txt'), 'x');
+        now = '2026-12-20T00:00:00.000Z';
+        const removed = await manager.sweepIdle(7, record => record.id !== skipped.id);
+        expect(removed).toEqual([idle.id]);
+
+        lastActivity = Date.parse('2026-12-19T00:00:00.000Z');
+        expect(await manager.sweepIdle(7)).toEqual([]);
+    });
+});
+
+describe('refs', () => {
+    it('builds stable coc/<slug>-<8hex> branch names', () => {
+        expect(slugifyBranchComponent('  Fix: Login Bug!! ')).toBe('fix-login-bug');
+        expect(slugifyBranchComponent('')).toBe('run');
+        expect(buildWorktreeBranch('Fix login', 'abc')).toMatch(/^coc\/fix-login-[0-9a-f]{8}$/);
+        expect(buildWorktreeBranch('Fix login', 'abc')).toBe(buildWorktreeBranch('Fix login', 'abc'));
+    });
+
+    it('rejects refs that can never be one safe revision', () => {
+        expect(baseRefError('main')).toBeUndefined();
+        expect(baseRefError('-rf')).toMatch(/start with "-"/);
+        expect(baseRefError('a b')).toMatch(/whitespace/);
+        expect(baseRefError('a..b')).toMatch(/".."/);
+        expect(baseRefError('x'.repeat(256))).toMatch(/at most 255/);
+    });
+});
