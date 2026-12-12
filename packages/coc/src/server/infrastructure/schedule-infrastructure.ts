@@ -19,7 +19,8 @@ import { RepoEventStore } from '../schedule/repo-events/repo-event-store';
 import { createScheduleItemChats } from '../schedule/schedule-item-chats';
 import { RepoEventPoller, type RepoResolution } from '../schedule/repo-events/repo-event-poller';
 import { parseGitHubRemoteUrl, readGitOriginRemote } from '../work-items/work-item-sync-github-repo';
-import { readProvidersConfig } from '../providers/providers-config';
+import { getAccountsService, githubTokenFor } from '../accounts/accounts-service';
+import type { RepoSource } from '../schedule/repo-events/repo-event-source';
 import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 
 // ============================================================================
@@ -84,7 +85,7 @@ export async function createScheduleInfrastructure(
         listSchedules: () => scheduleManager.listAllSchedules(),
         fireEvent: (repoId, scheduleId, fire) => scheduleManager.fireEvent(repoId, scheduleId, fire),
         resolveRepo: repoId => resolveRepoSource(scheduleManager.getWorkspacePath(repoId)),
-        getToken: provider => (provider === 'github' ? readGitHubToken(dataDir) : readAdoToken(dataDir)),
+        getToken: (source, repoId) => readRepoToken(dataDir, source, repoId),
     });
     scheduleManager.on('change', event => {
         if (event.type === 'schedule-removed') repoEventStore.removeSchedule(event.repoId, event.scheduleId);
@@ -109,16 +110,17 @@ async function resolveRepoSource(rootPath: string | undefined): Promise<RepoReso
     return { ok: false, reason: 'Repo events need a github.com or Azure DevOps origin remote' };
 }
 
-async function readGitHubToken(dataDir: string): Promise<string | undefined> {
-    return (await readProvidersConfig(dataDir)).providers.github?.token;
-}
-
-/** The host's Azure DevOps sign-in; undefined when there is none. */
-async function readAdoToken(dataDir: string): Promise<string | undefined> {
+/** The token of the account connected for this repo; undefined when there is none. */
+async function readRepoToken(dataDir: string, source: RepoSource, repoId: string): Promise<string | undefined> {
+    const remoteUrl = source.provider === 'github'
+        ? `https://github.com/${source.owner}/${source.repo}`
+        : `${source.orgUrl.replace(/\/+$/, '')}/${source.project}/_git/${source.repo}`;
     try {
-        return await resolveAdoAccessTokenValue({ dataDir }) || undefined;
+        if (source.provider === 'github') return await githubTokenFor(dataDir, { remoteUrl, repoId });
+        const { adoAccount } = await getAccountsService(dataDir).credentialsFor({ remoteUrl, repoId });
+        return await resolveAdoAccessTokenValue({ dataDir, account: adoAccount }) || undefined;
     } catch (err) {
-        getServerLogger().debug({ err }, '[RepoEventPoller] No Azure DevOps token');
+        getServerLogger().debug({ err }, `[RepoEventPoller] No ${source.provider} token`);
         return undefined;
     }
 }

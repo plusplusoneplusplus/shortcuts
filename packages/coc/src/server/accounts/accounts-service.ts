@@ -71,6 +71,9 @@ export interface AccountsServiceDeps {
     sleep?: (ms: number) => Promise<void>;
 }
 
+/** A GitHub token and the login it belongs to (unknown for the legacy token). */
+export interface GitHubCredential { host: string; login?: string; token: string }
+
 /** Account as the API returns it: never the token. */
 export type PublicAccount = ConnectedAccount & { isDefault: boolean };
 
@@ -361,6 +364,26 @@ export class AccountsService {
         return { account, githubToken: token };
     }
 
+    /**
+     * A GitHub token and the login it belongs to. With `login`, that exact
+     * connected account on `host`; without, the account the resolver picks for
+     * `context`; `undefined` when the resolver picks none.
+     * Throws {@link AccountNotSignedInError} when the chosen account has no token.
+     */
+    async githubCredential(host: string, context: AccountContext, login?: string): Promise<GitHubCredential | undefined> {
+        host = host.toLowerCase();
+        if (login) {
+            const account = (await this.store.read()).accounts
+                .find(a => a.provider === 'github' && a.host === host && a.login.toLowerCase() === login.toLowerCase());
+            if (!account) throw new AccountNotSignedInError(host, login, 'not connected');
+            const token = await this.store.secret(account.id);
+            if (!token) throw new AccountNotSignedInError(host, login, 'its token is missing');
+            return { host, login: account.login, token };
+        }
+        const { account, githubToken } = await this.credentialsFor(context);
+        return account && githubToken ? { host, login: account.login, token: githubToken } : undefined;
+    }
+
     /** Re-check every GitHub account with GitHub; marks revoked ones. */
     async verifyGitHubAccounts(): Promise<void> {
         const { accounts } = await this.store.read();
@@ -418,4 +441,20 @@ export async function pullRequestsServiceOptions(
 export async function githubTokenFor(dataDir: string, context: AccountContext): Promise<string | undefined> {
     const { githubToken } = await getAccountsService(dataDir).credentialsFor(context);
     return githubToken ?? (await readProvidersConfig(dataDir)).providers.github?.token;
+}
+
+/**
+ * {@link AccountsService.githubCredential} with the legacy providers.json token
+ * as the last resort for github.com. `undefined` when there is no token at all.
+ */
+export async function githubCredentialFor(
+    dataDir: string,
+    host: string,
+    context: AccountContext,
+    login?: string,
+): Promise<GitHubCredential | undefined> {
+    const credential = await getAccountsService(dataDir).githubCredential(host, context, login);
+    if (credential || login || host.toLowerCase() !== 'github.com') return credential;
+    const legacy = (await readProvidersConfig(dataDir)).providers.github?.token;
+    return legacy ? { host: 'github.com', token: legacy } : undefined;
 }

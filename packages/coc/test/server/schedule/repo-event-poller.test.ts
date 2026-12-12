@@ -54,6 +54,7 @@ describe('RepoEventPoller', () => {
     let fireEvent: ReturnType<typeof vi.fn>;
     let resolution: RepoResolution;
     let token: string | undefined;
+    let getToken: ReturnType<typeof vi.fn>;
     let store: RepoEventStore;
     let poller: RepoEventPoller;
 
@@ -87,7 +88,7 @@ describe('RepoEventPoller', () => {
             listSchedules: () => schedules,
             fireEvent: fireEvent as any,
             resolveRepo: async () => resolution,
-            getToken: async () => token,
+            getToken: getToken = vi.fn(async () => token),
             fetch: fetch as any,
             now: () => now,
         });
@@ -244,7 +245,8 @@ describe('RepoEventPoller', () => {
         resolution = { ok: true, source: { provider: 'github', owner: 'octo', repo: 'app' } };
         token = undefined;
         await tick();
-        expect(poller.status(REPO_ID)).toMatchObject({ state: 'unavailable', repo: 'octo/app', reason: expect.stringContaining('not signed in') });
+        expect(poller.status(REPO_ID)).toMatchObject({ state: 'unavailable', repo: 'octo/app', reason: expect.stringContaining('No GitHub account is connected') });
+        expect(getToken).toHaveBeenLastCalledWith({ provider: 'github', owner: 'octo', repo: 'app' }, REPO_ID);
         expect(fetch).not.toHaveBeenCalled();
     });
 
@@ -322,7 +324,7 @@ describe('RepoEventPoller', () => {
             schedules = [{ repoId: REPO_ID, schedule: schedule('s1', [{ event: 'pull_request' }]) }];
             token = undefined;
             await tick();
-            expect(poller.status(REPO_ID)).toMatchObject({ state: 'unavailable', reason: expect.stringContaining('Azure DevOps is not signed in') });
+            expect(poller.status(REPO_ID)).toMatchObject({ state: 'unavailable', reason: expect.stringContaining('No Azure DevOps account is signed in') });
             expect(fetch).not.toHaveBeenCalled();
         });
     });

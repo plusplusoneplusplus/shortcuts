@@ -67,6 +67,8 @@ export interface WorkItemExecutionRouteContext {
     /** Whether the opt-in Git worktree execution feature flag is enabled on this server. */
     getGitWorktreeExecutionEnabled?: () => boolean;
     runCommand?: WorkItemCommandRunner;
+    /** Provider PR API seam (tests). Defaults to the connected-account REST client. */
+    pullRequestsApi?: WorkItemExecutionCommandContext['pullRequestsApi'];
     /** CoC data directory (e.g. ~/.coc). When provided, a placeholder task file is
      *  created in the workspace tasks folder as soon as execution is enqueued so that
      *  the Tasks panel shows live activity immediately. */

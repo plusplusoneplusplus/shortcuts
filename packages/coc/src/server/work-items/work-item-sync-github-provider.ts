@@ -1,5 +1,7 @@
 import * as crypto from 'crypto';
-import { AuthError, NativeAddonLoadError, readGitHubCredential } from '@plusplusoneplusplus/coc-native';
+import * as os from 'os';
+import * as path from 'path';
+import { AccountNotSignedInError, githubCredentialFor, type GitHubCredential } from '../accounts/accounts-service';
 import type { WorkItemSyncProviderStatus } from '@plusplusoneplusplus/coc-client';
 import {
     buildGitHubWorkItemIssueUpdate,
@@ -71,6 +73,21 @@ export interface GitHubWorkItemIssueTransport {
 
 export interface CreateGitHubWorkItemSyncProviderOptions {
     transport?: GitHubWorkItemIssueTransport;
+    /** Server data directory, for the default transport's connected accounts. */
+    dataDir?: string;
+}
+
+/**
+ * The token for a sync repo: the connected account named by `login`, else the
+ * account the resolver picks for `url`. `undefined` when none is connected.
+ */
+export type GitHubCredentialReader = (repo: { host: string; login?: string; url: string }) => Promise<GitHubCredential | undefined>;
+
+export interface AccountsGitHubWorkItemIssueTransportOptions {
+    /** Server data directory (connected accounts). Defaults to `~/.coc`. */
+    dataDir?: string;
+    request?: typeof fetch;
+    readCredential?: GitHubCredentialReader;
 }
 
 interface GitHubRestIssue {
@@ -191,7 +208,7 @@ export class GitHubWorkItemSyncError extends Error {
 export function githubWorkItemSyncErrorMessage(error: unknown): string {
     return error instanceof GitHubWorkItemSyncError
         ? error.message
-        : 'GitHub sync failed. Check the selected gh-cli account and repository access on the owning server.';
+        : 'GitHub sync failed. Check the connected GitHub account and repository access on the owning server.';
 }
 
 function normalizeRestIssue(issue: GitHubRestIssue): GitHubWorkItemIssue | undefined {
@@ -222,11 +239,17 @@ function matchesTextFilter(issue: GitHubWorkItemIssue, q: string | undefined): b
     ].some(value => value.toLowerCase().includes(needle));
 }
 
-export class GhCliGitHubWorkItemIssueTransport implements GitHubWorkItemIssueTransport {
-    constructor(
-        private readonly request: typeof fetch = fetch,
-        private readonly readCredential: typeof readGitHubCredential = readGitHubCredential,
-    ) {}
+/** GitHub Issues over REST with the server's connected GitHub accounts. */
+export class AccountsGitHubWorkItemIssueTransport implements GitHubWorkItemIssueTransport {
+    private readonly request: typeof fetch;
+    private readonly readCredential: GitHubCredentialReader;
+
+    constructor(options: AccountsGitHubWorkItemIssueTransportOptions = {}) {
+        const dataDir = options.dataDir ?? path.join(os.homedir(), '.coc');
+        this.request = options.request ?? fetch;
+        this.readCredential = options.readCredential
+            ?? (repo => githubCredentialFor(dataDir, repo.host, { remoteUrl: repo.url }, repo.login));
+    }
 
     async getRepository(repo: AvailableGitHubWorkItemSyncRepo): Promise<void> {
         await this.githubJson(repo, repoApiPath(repo));
@@ -283,23 +306,24 @@ export class GhCliGitHubWorkItemIssueTransport implements GitHubWorkItemIssueTra
     ): Promise<T> {
         const host = new URL(repo.url).hostname.toLowerCase();
         const login = repo.login;
-        if (!login || !/^[A-Za-z0-9_-]+$/.test(login)) {
+        if (login !== undefined && !/^[A-Za-z0-9_-]+$/.test(login)) {
             throw new GitHubWorkItemSyncError(
-                "Set workItems.sync.github.login to an explicit gh-cli account (letters, digits, underscores or hyphens; no whitespace) in this workspace's preferences on the owning server.",
+                "workItems.sync.github.login must be a GitHub login (letters, digits, underscores or hyphens; no whitespace), or unset to use the repo's connected account.",
             );
         }
         const signal = AbortSignal.timeout(30_000);
-        let credential;
+        let credential: GitHubCredential | undefined;
         try {
-            credential = await this.readCredential({ source: 'gh-cli', account: { host, login } }, signal);
+            credential = await this.readCredential({ host, login, url: repo.url });
         } catch (error) {
-            const reason = error instanceof AuthError ? error.code
-                : error instanceof NativeAddonLoadError ? 'NativeAddonUnavailable' : 'CredentialUnavailable';
-            throw new GitHubWorkItemSyncError(
-                `GitHub sync authentication failed (${reason}). Check workItems.sync.github.host/login and run gh auth login --hostname <host> on the owning server; rebuild coc-native if its auth capability is unavailable.`,
-            );
+            throw new GitHubWorkItemSyncError(error instanceof AccountNotSignedInError
+                ? error.message
+                : 'GitHub sync could not read the connected account on the owning server.');
         }
-        if (credential.host.toLowerCase() !== host || credential.login !== login
+        if (!credential) {
+            throw new GitHubWorkItemSyncError(`No GitHub account is connected for ${host} on the owning server. Connect one under Settings > Accounts.`);
+        }
+        if (credential.host.toLowerCase() !== host || (login && credential.login?.toLowerCase() !== login.toLowerCase())
             || !credential.token || /[\s\x00-\x1f\x7f]/.test(credential.token)) {
             throw new GitHubWorkItemSyncError('GitHub sync received an invalid or mismatched credential for the selected host/account.');
         }
@@ -351,7 +375,7 @@ function unavailableRepoStatus(repo: UnavailableGitHubWorkItemSyncRepo): WorkIte
         auth: {
             mode: 'external',
             authenticated: false,
-            message: 'Select workItems.sync.github.login in the workspace preferences and sign in with gh auth login on the owning server.',
+            message: 'Connect a GitHub account under Settings > Accounts on the owning server.',
         },
     };
 }
@@ -370,7 +394,7 @@ function availableRepoStatus(repo: AvailableGitHubWorkItemSyncRepo): WorkItemSyn
         auth: {
             mode: 'external',
             authenticated: true,
-            message: 'GitHub sync uses the native auth SDK with the selected gh-cli host/account on the owning server.',
+            message: "GitHub sync uses the owning server's connected GitHub account for this repo.",
         },
     };
 }
@@ -1001,7 +1025,7 @@ export async function detachGitHubEpicTreeToLocalOnly(
 }
 
 export function createGitHubWorkItemSyncProviderAdapter(options: CreateGitHubWorkItemSyncProviderOptions = {}): WorkItemSyncProviderAdapter {
-    const transport = options.transport ?? new GhCliGitHubWorkItemIssueTransport();
+    const transport = options.transport ?? new AccountsGitHubWorkItemIssueTransport({ dataDir: options.dataDir });
 
     return {
         provider: 'github',
