@@ -187,21 +187,6 @@ describe('Executor runtime capability wiring', () => {
             expect(spy.mock.results[0].value).toHaveBeenCalledWith(request);
         });
 
-        it('keeps scrubber child chats from receiving ordinary tools when the feature is disabled', () => {
-            const runtime = makeSentinelRuntime();
-            const { executor } = makeBridge(runtime);
-            const { chatExecutor } = internals(executor);
-            const task = { payload: { context: { sentinelScrub: {
-                workspaceId: 'ws', processId: 'parent', runId: 'run',
-            } } } };
-            expect(() => chatExecutor.buildCodaFindingsTool(task)).toThrow('Sentinel Coda is disabled');
-            const markRunning = vi.fn();
-            runtime.getSentinelCoda.mockReturnValue({ markRunning } as any);
-            expect(chatExecutor.buildCodaFindingsTool(task)?.name).toBe('submit_scrub_findings');
-            expect(markRunning).toHaveBeenCalledWith(task.payload.context.sentinelScrub);
-            expect(chatExecutor.buildCodaFindingsTool({ payload: {} })).toBeUndefined();
-        });
-
         it('passes the late-bound trigger creation capability to the PR tool', () => {
             const runtime = makeSentinelRuntime();
             const { executor } = makeBridge(runtime);

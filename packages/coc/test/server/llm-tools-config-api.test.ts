@@ -171,10 +171,6 @@ describe('LLM Tools Config API endpoints', () => {
             const data = res.json();
             expect(data.disabledLlmTools).toEqual(getEffectiveDefaultDisabledTools());
             expect(data.disabledLlmTools).toContain('tavily_web_search');
-            for (const name of ['sentinel_jobs']) {
-                expect(data.disabledLlmTools).toContain(name);
-                expect(data.tools.find((t: any) => t.name === name)?.enabledByDefault).toBe(false);
-            }
             expect(data.disabledLlmTools).not.toContain('create_update_work_item');
             expect(data.disabledLlmTools).not.toContain('get_work_item');
             expect(data.disabledLlmTools).not.toContain('create_bug');
@@ -491,9 +487,8 @@ describe('LLM Tools Config API endpoints', () => {
             const repoUrl = `${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`;
             const groupUrl = `${base()}/api/workspaces/${GROUP_ID}/llm-tools-config`;
             expect((await request(groupUrl)).json().disabledLlmTools).toContain('tavily_web_search');
-            expect((await request(groupUrl)).json().disabledLlmTools).toContain('sentinel_jobs');
 
-            for (const disabledLlmTools of [['sentinel_jobs'], ['tavily_web_search'], []]) {
+            for (const disabledLlmTools of [['tavily_web_search', 'suggest_follow_ups'], ['tavily_web_search'], []]) {
                 const put = await request(groupUrl, {
                     method: 'PUT', body: JSON.stringify({ disabledLlmTools }),
                 });
@@ -503,9 +498,9 @@ describe('LLM Tools Config API endpoints', () => {
                 expect((await request(repoUrl)).json().disabledLlmTools).toEqual(getEffectiveDefaultDisabledTools());
             }
             await request(repoUrl, {
-                method: 'PUT', body: JSON.stringify({ disabledLlmTools: ['tavily_web_search', 'sentinel_jobs'] }),
+                method: 'PUT', body: JSON.stringify({ disabledLlmTools: ['tavily_web_search', 'suggest_follow_ups'] }),
             });
-            expect((await request(repoUrl)).json().disabledLlmTools).toEqual(['tavily_web_search', 'sentinel_jobs']);
+            expect((await request(repoUrl)).json().disabledLlmTools).toEqual(['tavily_web_search', 'suggest_follow_ups']);
             expect((await request(groupUrl)).json().disabledLlmTools).toEqual([]);
         });
 

@@ -10,7 +10,6 @@ import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { WakeupToolDeps, CronToolDeps } from '../llm-tools/cron-tools';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import type { SentinelTodosToolDeps } from '../llm-tools/sentinel-todos-tool';
-import { createSentinelRefrainsTool, type SentinelRefrainsToolDeps } from '../llm-tools/sentinel-refrains-tool';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-client';
 import { createBrowserTool, type BrowserToolStateStore } from '../llm-tools/browser-tools';
@@ -112,17 +111,6 @@ export interface ChatToolBundleOptions {
      * or standalone executors without the server capability.
      */
     sentinelTodos?: SentinelTodosToolDeps;
-    /**
-     * `sentinel_jobs` wiring, bound to the owning Sentinel chat. Pass it only
-     * for that chat's attended turns; review turns never get the tool.
-     */
-    sentinelRefrains?: SentinelRefrainsToolDeps;
-    /**
-     * A Coda child chat: its findings tool replaces every
-     * other LLM tool, so the chat can neither write the ledger nor message
-     * other chats.
-     */
-    codaFindings?: Tool<any>;
     excludeTools?: string[];
     /** Background scripts omit ask_user and deny gated tools, including saved approvals. */
     unattendedScript?: boolean;
@@ -174,11 +162,6 @@ export interface ChatToolBundle {
  * in its unit tests.
  */
 export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBundle {
-    if (options.codaFindings && !options.sentinelPrOutcomeReview) {
-        // Approval handles stay wired for the dangerous-command guard; the tool is not offered.
-        const askUser = options.askUser && !options.unattendedScript ? buildAskUserAddon(options.askUser.enabled, options.askUser.deps) : undefined;
-        return { tools: [options.codaFindings], toolGuidance: '', askUser };
-    }
     const addons: ToolAddon[] = [];
     if (!options.sentinelPrOutcomeReview && options.browserRuntime?.getEnabled() && options.browserState && options.workspaceId && options.processId) {
         const deps = { workspaceId: options.workspaceId, processId: options.processId,
@@ -314,9 +297,6 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
             ? { ...options.sentinelTodos, reviewOnly: true, triggers: undefined } : options.sentinelTodos));
     }
 
-    if (options.sentinelRefrains && !options.sentinelPrOutcomeReview) {
-        addons.push({ tools: [createSentinelRefrainsTool(options.sentinelRefrains)], suffix: '' });
-    }
 
     const disabledLlmTools = options.dataDir && options.workspaceId
         ? readEffectiveDisabledLlmTools(options.dataDir, options.workspaceId)

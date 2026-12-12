@@ -161,7 +161,6 @@ describe('readEffectiveDisabledLlmTools', () => {
         writeRepoPreferences(tmpDir, wsId, { filesViewMode: 'tree' });
 
         expect(readEffectiveDisabledLlmTools(tmpDir, wsId)).toContain('tavily_web_search');
-        expect(readEffectiveDisabledLlmTools(tmpDir, wsId)).toContain('sentinel_jobs');
         expect(readRepoPreferences(tmpDir, wsId).disabledLlmTools).toBeUndefined();
     });
 

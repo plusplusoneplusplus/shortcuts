@@ -188,43 +188,4 @@ When `cron.enabled = false`: cron REST routes are not registered, `scheduleWakeu
 
 ## Relationship to Schedules
 
-Crons are separate from the schedule subsystem. Crons, wakeups, triggers, schedules, Coda and Refrains all run on the server-wide `BackgroundScheduler` (job ids `cron:<id>`, `wakeup:<id>`, `trigger:<id>`, `schedule:<repoId,scheduleId>`, `coda:<owner>`, `refrain:<owner,id>`). Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and routes (`/crons` vs `/schedules`). Schedules are saved prompts that create new processes when their cron, API trigger or Run now fires; crons are interval-based recurring follow-ups inside an existing conversation.
-
-### Sentinel Coda schedules
-
-`sentinel-coda/scrubber-scheduler.ts` uses the shared `BackgroundScheduler` and cron-expression
-utilities for one `coda:` job per `(workspaceId, processId)`. Config is disabled by default,
-revision-checked in the ledger's native database and requires the Coda flag (`features.sentinelTodoScrubber`).
-Startup arms future ticks after interrupted-run recovery, without catch-up. Config/run
-changes refresh timers; live flag changes and owner removal invalidate pending checks.
-Each tick proves the workspace and Sentinel owner, then delegates to `CodaRunService`
-for queued read-only execution and overlap/unchanged skip records.
-
-Scheduled admission rechecks live gates after snapshot reads. Three consecutive failed
-or timed-out runs pause config and disarm its timer; saving config resumes it. Owner
-validation failures disarm timers, and shutdown invalidates asynchronous checks and
-clears timers without changing persisted config. Distant cron dates are armed in steps by the
-scheduler rather than firing early.
-
-### Sentinel Refrain schedules
-
-`sentinel-refrains/job-scheduler.ts` uses the shared `BackgroundScheduler`, `nextCronTime` and
-`validateScrubCron` for owner/refrain timers. Both live Sentinel/refrain gates must be on.
-Schedules use server local time and arm future dates without catch-up. Each tick
-re-arms independently of completion; an active refrain records a skipped overlap.
-Ticks call `SentinelRefrainService.tick`; a gated job checks overlap and its paused
-gate before running the gate script (its overlap skip never claims a run), then records `gate-empty` or starts a run with
-the result inline (see [gate runtime](server-architecture.md#sentinel-job-gate-runtime)).
-A fired tick's liveness is scoped to its own job (jobs flag on, scheduler not disposed,
-same revision, still enabled with the same cron), so `refreshAll()` and other jobs'
-changes never cancel an in-flight gate. Saving a non-empty result and claiming its run
-happen in one synchronous step, so the result always starts a run or leaves a run record.
-Multiple selected minutes are rejected even for dates beyond the validation horizon.
-
-`SentinelRefrainService` queues each run at low priority into one persistent Ask/Autopilot
-chat, with a fresh read-only snapshot path. Terminal events settle the run record
-only; results stay in the job chat and nothing is queued for the Sentinel. Job turns
-have no timeouts or retries; failure does not pause the schedule. Restart interrupts
-active runs and cancels handback tasks left by older servers without delivering them.
-Live gate/owner removal revokes timers and admitted work;
-shutdown stops timers and drains asynchronous admission.
+Crons are separate from the schedule subsystem. Crons, wakeups, triggers and schedules all run on the server-wide `BackgroundScheduler` (job ids `cron:<id>`, `wakeup:<id>`, `trigger:<id>`, `schedule:<repoId,scheduleId>`). Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and routes (`/crons` vs `/schedules`). Schedules are saved prompts that create new processes when their cron, API trigger or Run now fires; crons are interval-based recurring follow-ups inside an existing conversation.

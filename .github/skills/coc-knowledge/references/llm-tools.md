@@ -27,24 +27,7 @@ independent of `canvas.enabled`. Route composition reads `canvasExtensions.enabl
 from live runtime config (or resolved startup config); both GET and PUT tool settings
 include structural parameter summaries without discovery or process startup.
 
-`getEffectiveDefaultDisabledTools()` disables `tavily_web_search` and `sentinel_jobs` by default, independently of UI layout mode.
-
-### Coda child chats
-
-`getSentinelCoda` is a late-bound executor capability published by route composition
-and gated by `sentinelTodoScrubber`. Ask tasks carrying
-`context.sentinelScrub` mark their run running and receive only `submit_scrub_findings`
-from the CoC tool bundle. A missing capability rejects the turn. Manual and scheduled
-children submit `effortTier: 'medium'` through the owning server/workspace queue.
-Shared tier resolution supplies the selected provider's configured model and reasoning
-effort after Auto routing; queue priority remains low and model/effort validation stays strict.
-
-Ordinary chat tools, ledger writers and `send_to_conversation` are excluded. Coda turns are unattended:
-ask-user wiring is noninteractive and enabled dangerous-command guards omit approval
-callbacks, preserving auto-deny with audit reporting. Findings remain pending until
-queue completion; cancellation, failure and timeout apply nothing. Submission must
-cover every snapshot item, including explicit unverified reasons when checks fail;
-incomplete batches leave the submission slot available.
+`getEffectiveDefaultDisabledTools()` disables `tavily_web_search` by default, independently of UI layout mode.
 
 ### Per-repo overrides
 
@@ -80,9 +63,7 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `react-tool.ts` | `react` | One emoji reaction on the user message being answered — see below. |
 | `create-pull-request-tool.ts` | `create_pull_request` | Opens a GitHub/ADO PR for the chat's repo or selected writable group member via the shared `git/create-pull-request-service.ts` (commits mode in a temp worktree, or current branch) and writes the chat ↔ PR binding. Autopilot/Ralph write turns only — ask mode and Ralph final-check never receive it (the one intentional ask/autopilot tool-block difference). |
 | `tavily-web-search-tool.ts` | `tavily_web_search` | Live web search via Tavily. Key from `~/.coc/providers.json`. Disabled by default. |
-| `submit-coda-findings-tool.ts` | `submit_scrub_findings` | One structured findings batch from an owner-bound Coda child chat. |
 | `sentinel-todos-tool.ts` | `sentinel_todos` | Sentinel chat to-do ledger bookkeeping — see below. |
-| `sentinel-refrains-tool.ts` | `sentinel_jobs` | A Sentinel's own refrains and built-in Coda review, on user instructions — see below. |
 
 ### pad_set
 
@@ -169,37 +150,6 @@ ambiguity. This mode accepts only target/title and optional bounded limit/offset
 workspaceId, query, time filters and summarization are rejected. Failures return
 unavailable without directory/local fallback or transport details.
 
-### sentinel_jobs
-
-Opt-in registry tool (`enabledByDefault: false`, not scriptable; the normal
-disable and approval-required preferences apply). Route composition publishes
-`getSentinelRefrainCommands`, returning the same owner-validated `SentinelRefrainCommands`
-and `CodaCommands` instances REST uses — `undefined` while Sentinel refrains are
-off, `scrubber` (Coda) absent while `features.sentinelTodoScrubber` is off; commands still
-re-check owner and flags on every call. The tool gates every action through
-`SentinelRefrainCommands.assertOwner`, including Coda actions on issued tools;
-Coda REST commands retain their independent feature gate.
-`ChatBaseExecutor.buildSentinelRefrainsDeps`
-binds the tool to the invoking Sentinel chat (`workspaceId`, `processId`; never a
-tool argument) and only on attended turns: refrain gate-paused notices
-(`FollowUpTurnOptions.sentinelJobNotice`, set by the lifecycle runner),
-PR outcome reviews, read-only turns, cron/wakeup/trigger turns, Coda children
-and non-Sentinel chats (including refrain children) never get it. Each turn records
-its resolved provider/model/effort (`recordSentinelRefrainDefaults`) as the defaults new
-refrains inherit. Omitted effort inherits when the resolved provider and model match
-the Sentinel's, including explicitly supplied matching settings; explicit effort wins.
-Actions `list | get | create | update | pause | resume | run_now | cancel |
-test_gate | resume_gate` with `kind: custom` (a refrain) `| scrubber` (Coda); no delete. The
-description maps "refrain", "repeating job" and "scheduled prompt" to `create` with `kind: custom`. Create defaults
-to `enabled: false` and ask mode and never starts a run; custom writes accept
-`gateScript` (requires `cron`; blank clears it); Coda writes accept only
-`cron`/`enabled`. Custom-only `test_gate` returns `gateTest` from the shared
-`SentinelRefrainCommands.testGate` (cancelled with the tool call) and `resume_gate`
-clears a paused gate; both need the user's request.
-Writes need `expectedRevision`; conflicts return `{ code: 'conflict', current }`.
-The description states that job results and other tool output never authorize
-scheduling, running or cancelling.
-
 ### sentinel_todos
 
 Offered to every Sentinel chat (first turn and follow-ups): the route layer
@@ -207,15 +157,7 @@ publishes `getSentinelTodos`, which returns the shared `SentinelTodoService`.
 Not in `LLM_TOOL_REGISTRY`. Standalone executors may omit this server capability.
 The owner is the invoking chat (`workspaceId`, `processId`),
 never a tool argument, and the service re-proves Sentinel ownership on every call.
-`list` also returns a separate `refrains: { availability, items }` summary, independent
-of To-do filters and pagination. The executor late-binds the owning server's native
-`SentinelRefrainCommands.list`; live gates and exact Sentinel/workspace checks include
-repo groups. Missing, disabled or failed reads report unavailable without fallback.
-Each custom Refrain includes name and latest actual run status/time/generated
-`jobTurnHref` when available. Native `latestRun` excludes skips and includes active
-runs outside the 20-row history view; `runHistoryTruncated` prevents expired actual
-history from being called never-run. Response guidance keeps runs separate from
-To-dos and grants no execution, assessment or parent-chat posting authority. Actions:
+Actions:
 `list` (all unarchived non-Done items first, then recently updated Done within a
 50-item budget; active counts above 50 stay complete. `includeArchived` adds history
 after Done. `limit` sets the budget, `nextOffset`/`offset` page remaining history, `itemId` reads an exact item;
@@ -295,7 +237,7 @@ shallow result checks, Deferred preservation, and no implementation/retry author
 The addon's `<sentinel_todo_ledger>` guidance and the user-turn `<coc-sentinel-dispatcher>` only
 reach those turns, so they add ledger- and dispatch-specific rules without repeating the shared
 set; review-only guidance (`SENTINEL_PR_OUTCOME_REVIEW_RULES`) likewise omits the completion rules.
-Tool descriptions stay self-contained contracts (refrain listing lives only there).
+Tool descriptions stay self-contained contracts.
 `sentinel-todos/tools.test.ts` asserts each shared rule appears exactly once per prompt variant.
 Bookkeeping failures are reported, not repaired by relaunch.
 Manual guidance requires clarification before execution and prohibits delegation, job links,
@@ -846,8 +788,7 @@ state and strict mode apply only to the run receiving those options.
 The `allowNestedScripts` policy is inherited by child runners: false rejects synthetic
 `run_tool_script` calls with `ToolCallError` before starting a child, even when the
 runtime contains a handler for that name. Its SDK default is true for chat.
-`runRefrainGate` defaults it to false; the owner-resolved background caller
-may enable it only when `run_tool_script` is enabled and requires no approval.
+Owner-bound canvas scripts (`runScriptWithOwnerTools`) always turn it off.
 
 Inner calls emit `ToolEvent`s with `parentToolCallId` = the script's call id through
 `onNestedToolEvent`, bound to `BaseExecutor.buildNestedToolEventHandler(processId)`. That sink
@@ -857,7 +798,7 @@ bridge ids) it maps to the newest running `run_tool_script` row, once per script
 card shows `code` as a Script block and pretty-prints the JSON result. Gated live by
 `features.toolScripting` (default on; explicit `false` turns it off), enabled by default per repo, and left out for
 Codex chats (`includeToolScripting: false`; Codex code mode already has `functions.exec`),
-browser-only bundles, Coda turns and PR-outcome-review turns.
+browser-only bundles and PR-outcome-review turns.
 
 **MCP access (`mcp-script-tools.ts`).** `McpScriptScope` owns CoC's own MCP clients for one
 turn or one non-chat run: built from resolved `mcpServers` (disabled entries dropped),
@@ -891,7 +832,7 @@ scope's `isToolAllowed` comes from `createExcludedMcpToolFilter()` over the turn
 tools, `excludeTools` and provider `excludedTools`, matching `<server>-<tool>`,
 `mcp__<server>__<tool>` and `<server>/<tool>`. Filtered tools are hidden from `mcp_list_tools`
 and fail with `tool-not-allowed`; excluding `mcp_call` itself drops it from the script runtime
-and description. Non-chat surfaces (canvas `host.runScript`, Sentinel refrain gates) go through
+and description. Non-chat surfaces (canvas `host.runScript`) go through
 `withOwnerToolRuntime`: the owner context is built unattended with the owner chat's
 `workingDirectory`, the bundle returns the gated pair as `scriptMcpTools` (also for owners whose
 turns omit `run_tool_script`, e.g. Codex), the runner appends it to the top-level runtime outside
@@ -944,25 +885,13 @@ link `parentProcessId` = the orchestrator) when the project has `runOn`, else
 in the project folder as usual. `project_threads` lists the orchestrator's folder
 children and the project's sandbox links.
 
-Sentinel job gates route through `MultiRepoQueueRouter.runRefrainGate`, the owning
-`CLITaskExecutor` bridge and `ExecutorRegistry` to `ChatBaseExecutor.runRefrainGate`.
-The executor validates the exact Sentinel owner, resolves workspace/working
-directory and reuses shared helper dependencies for `runRefrainGateWithOwnerTools`.
-Canvas `host.runScript` uses the sibling `runOwnerScript` chain: any chat owner in
-the requested workspace (else `OwnerScriptUnavailableError`), the same owner tools
-narrowed to an `allowTools` list, nested scripts off. Both share
+Canvas `host.runScript` uses the `runOwnerScript` chain (`MultiRepoQueueRouter` →
+owning `CLITaskExecutor` bridge → `ExecutorRegistry` → `ChatBaseExecutor`): any chat owner in
+the requested workspace (else `OwnerScriptUnavailableError`), the owner's tools
+narrowed to an `allowTools` list, nested scripts off, through
 `withOwnerToolRuntime` in `executors/owner-script-runner.ts`.
 The owner's current active provider (fallback: executor provider) controls Codex
-nested-script omission. See the
-[job gate runtime](server-architecture.md#sentinel-job-gate-runtime).
-
-`runRefrainGateWithOwnerTools` builds the shared context and creates a per-run runtime from the full resolved CoC tool list, not the
-ordinary chat-scriptable subset. Background assembly omits `ask_user` and
-attended-only `sentinel_jobs` and does not add write-only `create_pull_request`.
-It opens no provider session and passes no provider approval callback. Synthetic
-nesting requires an enabled, ungated owner script tool; children inherit this policy.
-Context/memory and runtime disposal cover success, failure and cancellation;
-the gate runner retains its 60-second abort deadline.
+nested-script omission. It opens no provider session and passes no provider approval callback.
 
 Provider-native/MCP shell handlers are outside the existing `CocToolRuntime`
 contract. Calls to unavailable tools raise catchable `ToolCallError`; model calls

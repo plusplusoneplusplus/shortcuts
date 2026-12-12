@@ -7,18 +7,7 @@ import { getOrCreateServerIdentity } from '../servers/server-identity';
 import * as fs from 'fs';
 import * as path from 'path';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { CodaStore } from '../sentinel-coda/coda-store';
-import { CodaEngine } from '../sentinel-coda/coda-engine';
-import { CodaRunService } from '../sentinel-coda/coda-runs';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
-import { ScrubberScheduler } from '../sentinel-coda/scrubber-scheduler';
-import { registerCodaRoutes } from '../sentinel-coda/coda-routes';
-import { CodaCommands } from '../sentinel-coda/coda-commands';
-import { SentinelRefrainStore } from '../sentinel-refrains/refrain-store';
-import { SentinelRefrainService } from '../sentinel-refrains/refrain-service';
-import { SentinelJobScheduler } from '../sentinel-refrains/job-scheduler';
-import { registerSentinelRefrainRoutes } from '../sentinel-refrains/refrain-routes';
-import { SentinelRefrainCommands } from '../sentinel-refrains/refrain-commands';
 import type { Route } from '../types';
 import type { ProcessStore, TaskQueueManager, AIInvoker, CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -306,16 +295,13 @@ export interface RegisterRoutesOptions {
     setSentinelTodos?: (get: () => SentinelTodoService | undefined) => void;
     sentinelPrOutcomes?: SentinelPrOutcomeService;
     setSentinelDependencyAdmission?: (get: NonNullable<import('../executors/executor-runtime-contracts').ExecutorRuntimeCapabilities['getSentinelDependencyAdmission']>) => void;
-    setSentinelCoda?: (get: () => CodaRunService | undefined) => void;
-    setSentinelRefrains?: (get: () => SentinelRefrainService | undefined) => void;
-    setSentinelRefrainCommands?: (get: NonNullable<import('../executors/executor-runtime-contracts').ExecutorRuntimeCapabilities['getSentinelRefrainCommands']>) => void;
     /** Publish the WhatsApp/Teams ask_user question relay to the executor runtime. */
     setAskUserQuestionRelay?: (relay: AskUserQuestionRelay) => void;
     /** Shared native Notes index lifecycle, validated by the composition root. */
     notesSearchService: NotesSearchService;
 }
 
-export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; codaReady: Promise<number>; sentinelRefrainsShutdown: () => Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource } {
+export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource } {
     const {
         store, bridge, queueFacade, scheduleManager, repoEventPoller,
         notesGitTimerManager,
@@ -632,116 +618,20 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerSentinelPrOutcomeRoutes(routes, opts.sentinelPrOutcomes,
         () => false);
     opts.setSentinelTodos?.(() => sentinelTodos);
-    const getCodaEnabled = () => false;
-    const scrubber = new CodaStore(todoDb);
-    const codaEngine = new CodaEngine({ todos: todoStore, scrubber, triggers: opts.sentinelOvertures });
-    let codaScheduler: ScrubberScheduler | undefined;
-    const codaChanged = (owner: import('../sentinel-todos/sentinel-todo-store').SentinelTodoOwner,
-        change: { runId?: string; ledgerChanged?: boolean }) => {
-        codaScheduler?.refresh(owner);
-        getWsServer().broadcastProcessEvent({ type: 'sentinel-scrubber-changed', ...owner,
-            runId: change.runId, timestamp: Date.now() });
-        if (change.ledgerChanged) getWsServer().broadcastProcessEvent({ type: 'sentinel-todos-changed', ...owner,
-            ledgerRevision: todoStore.get(owner).revision, timestamp: Date.now() });
-    };
-    const codaRuns = new CodaRunService({
-        dataDir, todos: sentinelTodos, scrubber, engine: codaEngine,
-        enqueue: input => enqueueWithResolvedDefaults(input),
-        cancelTask: taskId => {
-            const executor = bridge.findExecutorForTask(taskId);
-            if (executor) { executor.cancelTask(taskId); return true; }
-            return bridge.findManagerForTask(taskId)?.cancelTask(taskId) ?? false;
-        },
-        listTriggers: opts.sentinelOvertures ? owner => opts.sentinelOvertures!.list(owner) : undefined,
-        canStartScheduled: owner => {
-            const config = scrubber.getConfig(owner);
-            return codaScheduler?.canStart(owner) === true
-                && getCodaEnabled() && config.enabled && !config.paused;
-        },
-        onChange: codaChanged,
-    });
-    codaRuns.attach(bridge.registry);
-    // Recovery completes before the composition root starts restored queues or accepts requests.
-    codaScheduler = new ScrubberScheduler({ scrubber, runs: codaRuns, getEnabled: getCodaEnabled,
-        scheduler: opts.backgroundScheduler,
-        assertOwner: async owner => {
-            if (!(await store.getWorkspaces()).some(workspace => workspace.id === owner.workspaceId)) {
-                throw new Error('Coda workspace not found');
-            }
-            await sentinelTodos.assertOwner(owner);
-        } });
-    // Sentinel is retired: Refrains never run.
-    const getJobsEnabled = () => false;
-    const scheduledJobs = new SentinelRefrainStore(todoDb);
-    const refrainService = new SentinelRefrainService({
-        jobs: scheduledJobs, todos: sentinelTodos, dataDir, store, getEnabled: getJobsEnabled,
-        getGateEnabled: () => ((opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.toolScripting
-            ?? DEFAULT_CONFIG.features.toolScripting) === true,
-        runGate: request => bridge.runRefrainGate(request),
-        enqueue: input => enqueueWithResolvedDefaults(input),
-        getTask: id => bridge.getTask(id),
-        cancelTask: id => {
-            const executor = bridge.findExecutorForTask(id);
-            if (executor) { executor.cancelTask(id); return true; }
-            return bridge.findManagerForTask(id)?.cancelTask(id) ?? false;
-        },
-    });
-    refrainService.attach(bridge.registry);
-    const jobScheduler = new SentinelJobScheduler({
-        jobs: scheduledJobs, service: refrainService, getEnabled: getJobsEnabled, scheduler: opts.backgroundScheduler,
-    });
-    const previousJobsRemoveWorkspace = store.removeWorkspace;
-    const jobsRemoveWorkspace: ProcessStore['removeWorkspace'] = async id => {
-        const removed = opts.canvasExtensionRuntime
-            ? await opts.canvasExtensionRuntime.hosts.removeWorkspace(id, () => previousJobsRemoveWorkspace.call(store, id))
-            : await previousJobsRemoveWorkspace.call(store, id);
-        if (removed) {
-            jobScheduler.refreshAll();
-            await refrainService.invalidate();
-        }
-        return removed;
-    };
-    store.removeWorkspace = jobsRemoveWorkspace;
-    opts.setSentinelRefrains?.(() => refrainService);
-    const jobCommands = new SentinelRefrainCommands({ jobs: scheduledJobs, service: refrainService,
-        onConfigChange: () => jobScheduler.refreshAll() });
-    registerSentinelRefrainRoutes({ routes, jobs: scheduledJobs, service: refrainService, commands: jobCommands });
-    const sentinelRefrainsShutdown = async () => {
-        jobScheduler.dispose();
-        await refrainService.shutdown();
-    };
-    const codaReady = Promise.all([codaRuns.interruptActive(), refrainService.recover()]).then(async ([count]) => {
-        codaScheduler?.refreshAll();
-        jobScheduler.refreshAll();
+    const previousRemoveWorkspace = store.removeWorkspace;
+    const canvasRemoveWorkspace: ProcessStore['removeWorkspace'] = async id => opts.canvasExtensionRuntime
+        ? opts.canvasExtensionRuntime.hosts.removeWorkspace(id, () => previousRemoveWorkspace.call(store, id))
+        : previousRemoveWorkspace.call(store, id);
+    store.removeWorkspace = canvasRemoveWorkspace;
+    const dependencyReady = (async () => {
         if (sentinelTodos.dependenciesEnabled()) for (const entry of dependencyReceipts.polls()) {
             try { await dependencyActions.poll(entry.owner); }
             catch (error) { console.error('[sentinel-dependencies] Recovery unavailable:', error); }
         }
-        return count;
-    });
-    const unsubscribeCodaConfig = opts.runtimeConfigService?.onChange(() => {
-        codaScheduler?.refreshAll();
-        jobScheduler.refreshAll();
-        void refrainService.invalidate().catch(error => console.error('[sentinel-jobs] Config invalidation failed:', error));
+    })();
+    const unsubscribeDependencyConfig = opts.runtimeConfigService?.onChange(() => {
         opts.triggerManager?.refreshDependencyPolling();
     });
-    const previousCodaProcessChange = store.onProcessChange;
-    const codaProcessChange: NonNullable<ProcessStore['onProcessChange']> = event => {
-        previousCodaProcessChange?.(event);
-        if (event.type === 'process-removed' || event.type === 'processes-cleared') {
-            codaScheduler?.refreshAll();
-            jobScheduler.refreshAll();
-            void refrainService.invalidate().catch(error => console.error('[sentinel-jobs] Owner invalidation failed:', error));
-        }
-    };
-    store.onProcessChange = codaProcessChange;
-    opts.setSentinelCoda?.(() => getCodaEnabled() ? codaRuns : undefined);
-    const codaCommands = new CodaCommands({ todos: sentinelTodos, scrubber,
-        runs: codaRuns, getEnabled: getCodaEnabled, onChange: codaChanged });
-    registerCodaRoutes({ routes, todos: sentinelTodos, scrubber, engine: codaEngine,
-        runs: codaRuns, getEnabled: getCodaEnabled, onChange: codaChanged, commands: codaCommands });
-    opts.setSentinelRefrainCommands?.(() => getJobsEnabled()
-        ? { jobs: jobCommands, ...(getCodaEnabled() ? { scrubber: codaCommands } : {}) } : undefined);
     const sentinelTodoHooks = createSentinelTodoDelegationHooks(sentinelTodos);
     // Bound after the WhatsApp connector is wired below.
     let autoCompactionOrigins: ReturnType<typeof createAutoCompactionOrigins> | undefined;
@@ -1631,13 +1521,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         remoteResults.dispose();
         remoteReturn.dispose();
         delegatedJobReviews.dispose();
-        unsubscribeCodaConfig?.();
-        codaScheduler?.dispose();
-        jobScheduler.dispose();
+        unsubscribeDependencyConfig?.();
         disposeDependencyPolling?.();
-        if (store.onProcessChange === codaProcessChange) store.onProcessChange = previousCodaProcessChange;
-        if (store.removeWorkspace === jobsRemoveWorkspace) store.removeWorkspace = previousJobsRemoveWorkspace;
-        codaRuns.dispose();
+        if (store.removeWorkspace === canvasRemoveWorkspace) store.removeWorkspace = previousRemoveWorkspace;
     });
 
     // Opt-in Git worktree execution feature flag getter (live when a runtime
@@ -1883,6 +1769,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     );
 
     return { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
-        codaReady: Promise.all([codaReady, remoteResultsReady, remoteReturnReady]).then(([count]) => count), sentinelRefrainsShutdown,
+        startupReady: Promise.all([dependencyReady, remoteResultsReady, remoteReturnReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime };
 }

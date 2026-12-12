@@ -23,13 +23,13 @@ describe('isScriptableLlmTool', () => {
     });
 
     it('excludes interactive, side-channel and outward-facing tools', () => {
-        for (const name of ['ask_user', 'suggest_follow_ups', 'create_pull_request', 'send_to_conversation', 'browser', 'sentinel_jobs']) {
+        for (const name of ['ask_user', 'suggest_follow_ups', 'create_pull_request', 'send_to_conversation', 'browser']) {
             expect(isScriptableLlmTool(name)).toBe(false);
         }
     });
 
     it('excludes tools outside the registry', () => {
-        for (const name of ['submit_scrub_findings', 'add_diff_comment', 'resolve_comment', 'sentinel_todos', 'cron']) {
+        for (const name of ['sentinel_jobs', 'submit_scrub_findings', 'add_diff_comment', 'resolve_comment', 'sentinel_todos', 'cron']) {
             expect(isScriptableLlmTool(name)).toBe(false);
         }
     });
@@ -93,11 +93,6 @@ describe('LLM_TOOL_REGISTRY', () => {
         expect(tavily!.enabledByDefault).toBe(false);
     });
 
-    it.each(['sentinel_jobs'])('%s is disabled by default', name => {
-        expect(LLM_TOOL_REGISTRY.find(t => t.name === name)?.enabledByDefault).toBe(false);
-        expect(getEffectiveDefaultDisabledTools()).toContain(name);
-    });
-
     it('send_to_conversation is enabled by default', () => {
         const entry = LLM_TOOL_REGISTRY.find(t => t.name === 'send_to_conversation');
         expect(entry).toBeDefined();
@@ -107,7 +102,7 @@ describe('LLM_TOOL_REGISTRY', () => {
     });
 
     it('all other tools are enabled by default', () => {
-        const optIn = new Set(['tavily_web_search', 'sentinel_jobs']);
+        const optIn = new Set(['tavily_web_search']);
         const enabledByDefaultTools = LLM_TOOL_REGISTRY.filter(t => !optIn.has(t.name));
         for (const tool of enabledByDefaultTools) {
             expect(tool.enabledByDefault).toBe(true);
@@ -176,7 +171,6 @@ describe('filterDisabledLlmTools', () => {
         expect(names).toContain('suggest_follow_ups');
         expect(names).toContain('memory');
         expect(names).not.toContain('tavily_web_search');
-        expect(names).not.toContain('sentinel_jobs');
     });
 
     it('keeps all tools when disabled list is empty', () => {

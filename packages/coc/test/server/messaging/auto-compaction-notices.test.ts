@@ -332,11 +332,6 @@ describe('automatic compaction WhatsApp notices', () => {
 
     it.each([
         ['manual compaction', () => { proc(); binding(); return autoTask('queued', { trigger: undefined }); }],
-        ['Refrain job chat', () => {
-            proc({}, { mode: 'ask', sentinelScheduledJob: { workspaceId: WS, processId: 'owner', jobId: 'job-1' } });
-            binding();
-            return autoTask();
-        }],
         ['unbound conversation', () => { proc(); return autoTask(); }],
         ['binding for a different request', () => { proc(); binding({ taskId: 'req-other' }); return autoTask(); }],
         ['binding in another workspace', () => {

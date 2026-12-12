@@ -73,9 +73,6 @@ import { isMessagingJobOrigin } from '../messaging/job-notices';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import type { SentinelTodosToolDeps } from '../llm-tools/sentinel-todos-tool';
-import type { SentinelRefrainDefaults, SentinelRefrainsToolDeps } from '../llm-tools/sentinel-refrains-tool';
-import { createSubmitCodaFindingsTool } from '../llm-tools/submit-coda-findings-tool';
-import { getCodaChildContext } from '../sentinel-coda/coda-runs';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
 import { buildChatModeDirective, loadChatModeInstructions, persistChatModeContextOnUserTurn, prependChatModeDirective } from './chat-mode-directive';
 import { resolveAdditionalInstructionsBlock, withAdditionalInstructions } from '../processes/sentinel-additional-instructions';
@@ -89,8 +86,6 @@ import type { RepoGroupChatContext } from '../workspaces/repo-group-chat-context
 import { createToolCallLedger } from './tool-call-ledger';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
-import { readAutomationTurnSource } from '../processes/automation-turn-source';
-import { runRefrainGateWithOwnerTools, type RefrainGateOwnerRunner } from '../sentinel-refrains/refrain-gate-owner-runner';
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
 /** Log prefix for every line this executor writes. */
 const CHAT_EXECUTOR_LOG_LABEL = '[ChatModeExecutor]';
@@ -284,8 +279,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * result, cached here to avoid re-spawning a CLI on every turn.
      */
     private readonly providerReasoningModelCache = new Map<ChatProvider, ModelInfo[]>();
-    /** Each Sentinel chat's latest resolved turn settings, inherited by jobs `sentinel_jobs` creates. */
-    private readonly sentinelRefrainDefaults = new Map<string, SentinelRefrainDefaults>();
 
     constructor(store: ProcessStore, options: ChatModeExecutorOptions, dataDir?: string) {
         super(store, dataDir);
@@ -383,20 +376,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         return this.aiService;
     }
 
-    /** Resolve the current Sentinel's unattended CoC capabilities without a provider turn. */
-    readonly runRefrainGate: RefrainGateOwnerRunner = async ({ workspaceId, processId, code, state, signal }) => {
-        signal?.throwIfAborted();
-        const owner = await this.store.getProcess(processId, workspaceId);
-        signal?.throwIfAborted();
-        if (!this.dataDir
-            || owner?.id !== processId || owner.type !== 'chat'
-            || owner.metadata?.workspaceId !== workspaceId || owner.metadata.mode !== 'sentinel'
-            || owner.status === 'cancelled' || owner.status === 'cancelling') {
-            throw new Error('Gate script owner is unavailable');
-        }
-        return runRefrainGateWithOwnerTools({ code, state, signal, ownerTools: this.buildOwnerScriptTools(owner, workspaceId, this.dataDir) });
-    };
-
     /** Run a script with any chat's unattended CoC tools, narrowed to `allowTools`. No provider turn starts. */
     readonly runOwnerScript: OwnerScriptRunner = async ({ workspaceId, processId, code, state, allowTools, signal, includeMcpTools, completeMcpResults, toolOperation }) => {
         signal?.throwIfAborted();
@@ -434,8 +413,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             browserRuntime: this.runtime.getBrowserControlRuntime?.(),
             browserState: this.runtime.getBrowserToolState?.(),
             sentinelTodos: this.buildSentinelTodoDeps(owner.id, workspaceId, mode),
-            // Background turns do not acquire attended Sentinel job authority.
-            sentinelRefrains: this.buildSentinelRefrainsDeps(owner.id, workspaceId, mode, provider, true),
             includeToolScripting: provider !== 'codex',
         };
     }
@@ -787,48 +764,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         const service = this.runtime.getSentinelTodos?.();
         return service ? {
             service, owner: { workspaceId, processId },
-            getRefrains: () => this.runtime.getSentinelRefrainCommands?.()?.jobs,
             triggers: this.runtime.getTriggerInfra?.()?.sentinelOvertures,
         } : undefined;
-    }
-
-    /**
-     * `sentinel_jobs` wiring for one turn: only the Sentinel chat that owns the
-     * jobs, and only on turns a person started — gate notices, PR outcome reviews,
-     * read-only and automation (cron/wakeup/trigger) turns get no new job
-     * authority. Every call is still owner- and flag-checked server-side.
-     */
-    protected buildSentinelRefrainsDeps(
-        processId: string,
-        workspaceId: string | undefined,
-        mode: ChatMode | undefined,
-        provider: ChatProvider,
-        unattended: boolean,
-    ): SentinelRefrainsToolDeps | undefined {
-        if (unattended || normalizeChatMode(mode) !== 'sentinel' || !workspaceId) return undefined;
-        const commands = this.runtime.getSentinelRefrainCommands?.();
-        if (!commands) return undefined;
-        this.sentinelRefrainDefaults.set(processId, { provider });
-        return { ...commands, owner: { workspaceId, processId }, defaults: () => this.sentinelRefrainDefaults.get(processId) ?? { provider } };
-    }
-
-    /** Records the turn's resolved model/effort for a chat wired with `sentinel_jobs`. */
-    protected recordSentinelRefrainDefaults(processId: string, provider: ChatProvider, model: string | undefined, effort: string | undefined): void {
-        if (!this.sentinelRefrainDefaults.has(processId)) return;
-        this.sentinelRefrainDefaults.set(processId, { provider, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
-    }
-
-    /**
-     * `submit_scrub_findings` for a Coda child chat; its
-     * first turn starting marks the run running. Other chats get nothing.
-     */
-    protected buildCodaFindingsTool(task: QueuedTask): Tool<any> | undefined {
-        const context = getCodaChildContext(task.payload);
-        const service = context && this.runtime.getSentinelCoda?.();
-        if (!context) return undefined;
-        if (!service) throw new Error('Sentinel Coda is disabled');
-        service.markRunning(context);
-        return createSubmitCodaFindingsTool({ service, context });
     }
 
     /**
@@ -1027,7 +964,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     ): Promise<ChatModeAIOptions> {
         const payload = task.payload as unknown as ChatPayload;
         const isAsk = mode === 'ask';
-        const codaContext = getCodaChildContext(task.payload);
 
         // Resolved for the two consumers that still need it: the Ralph grilling
         // directive's `.goal.md` destination and the ask directive's `.plan.md`
@@ -1068,9 +1004,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             createPullRequest: isAsk ? undefined : this.buildCreatePullRequestDeps(processId, payload.workspaceId, workingDirectory),
             // Sentinel runs on the ask path; only it gets the to-do ledger tool.
             sentinelTodos: isAsk ? this.buildSentinelTodoDeps(processId, payload.workspaceId, payload.mode) : undefined,
-            sentinelRefrains: isAsk ? this.buildSentinelRefrainsDeps(processId, payload.workspaceId, payload.mode,
-                payload.provider ?? this.provider, !!codaContext || !!readAutomationTurnSource(payload.context as Record<string, unknown> | undefined)) : undefined,
-            codaFindings: isAsk ? this.buildCodaFindingsTool(task) : undefined,
             // Registered in autopilot too, so the tool block is identical to
             // ask mode and a mid-chat mode switch does not invalidate the
             // conversation's prefix cache. An autopilot chat open in the
@@ -1081,7 +1014,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             workingDirectory,
             askUser: this.buildAskUserWiring(processId, {
                 computeTurnIndex: () => 1,
-                ...(codaContext ? { isInteractive: () => false } : {}),
                 ...(isAsk
                     ? { questionRelayRequestId: () => payload.relayRequestId ?? task.id }
                     : { isInteractive: () => true }),
@@ -1159,8 +1091,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             ...(isAsk
                 ? {
                     dangerousCommandGuard: this.buildDangerousCommandGuardWiring(processId, {
-                        // Coda children run unattended, including manual starts.
-                        isInteractive: () => !codaContext,
+                        isInteractive: () => true,
                     }),
                 }
                 : {}),
@@ -1264,7 +1195,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
 
         let { agentMode, systemMessage, tools, effectivePrompt, excludedTools, dispose: modeDispose, dangerousCommandGuard } = await this.buildModeOptions(task, prompt, workingDirectory, turnAbort.signal);
         // Specialized chat executors keep their own bundles but share the browser turn context.
-        if (!getCodaChildContext(task.payload) && !tools.some(tool => tool.name === 'browser')
+        if (!tools.some(tool => tool.name === 'browser')
             && this.runtime.getBrowserControlRuntime?.()?.getEnabled()) {
             const browser = await buildChatTurnContext({
                 browserOnly: true, dataDir: this.dataDir, store: this.store,
@@ -1413,7 +1344,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             const effectiveModel = policy.resolvedModel;
             policyModelId = policy.modelId;
             policyReasoningEffort = policy.reasoningEffort;
-            this.recordSentinelRefrainDefaults(processId, taskProvider, policy.resolvedModel, policy.reasoningEffort);
             await this.assertChatImageModel(taskProvider, effectiveAiService, policy.modelId, attachments);
             imagesAccepted = true;
 

@@ -77,7 +77,7 @@ polling to scan unrelated source/build trees before startup can complete.
 Server background timers share one `BackgroundScheduler`
 (`schedule/background-scheduler.ts`) created in `createExecutionServer` and shut down
 once on close (it aborts and awaits in-flight runs). Jobs are namespaced
-`<family>:<id>`: `cron:`, `wakeup:`, `trigger:`, `schedule:`, `coda:`, `refrain:`, plus the singleton
+`<family>:<id>`: `cron:`, `wakeup:`, `trigger:`, `schedule:`, plus the singleton
 `dreams:idle`, `heap-monitor` and `stale-tasks` loops. Recurring jobs re-arm after a run
 settles, skip overlapping firings unless they opt in, and back off on failure when asked.
 Connection-scoped timers (WebSocket/SSE heartbeats, terminals) stay local.
@@ -299,41 +299,6 @@ Live gating disarms date timers without deleting rules; enabling restores overdu
 catch-up once. Resuming an overdue paused rule requires `confirmed: true`.
 Accepted busy-parent buffers recover through the existing owner-routed drain.
 Trigger firing never writes item status, calls delegation admission or selects a remote target.
-
-### Sentinel job gate runtime
-
-Gate scripts on Sentinel Refrains run without a provider session before scheduled runs and Run now.
-`sentinel-refrains/refrain-gate-result.ts` supplies canonical result encoding: object keys
-sort lexically at every level, array order is significant and encoded UTF-8 JSON is
-capped at 16 KiB. Non-JSON values reject without invoking serialization hooks.
-Validation must precede any runner conversion that could silently drop fields or
-normalize non-JSON values. `sentinel-refrains/refrain-gate-runner.ts` passes state and strict
-JSON validation to `runToolScript` with a 60-second abort deadline. The engine
-terminates workers and aborts in-flight tool calls on cancellation; the wrapper
-preserves the cancellation reason and clears its deadline timer on every outcome.
-
-Calls follow `MultiRepoQueueRouter.runRefrainGate` → owning `CLITaskExecutor` bridge →
-`ExecutorRegistry` → `ChatBaseExecutor.runRefrainGate` with an exact
-`{ workspaceId, processId, code, state, signal }` request. The executor validates the
-exact Sentinel owner and resolves workspace/working directory; its shared helper
-dependencies supply the owner-bound unattended runtime through
-`runRefrainGateWithOwnerTools`, which disposes it after every outcome. Canvas
-`host.runScript` follows the sibling `runOwnerScript` chain (any chat owner,
-`allowTools`-narrowed tools, no nesting); see [LLM tools](llm-tools.md).
-`SentinelRefrainService` is the caller: `routes/index.ts` injects `bridge.runRefrainGate` and
-the live `features.toolScripting` flag. The service keeps one in-flight gate per
-owner/job shared by both admission paths. Each prompt uses saved instructions and
-its current nonempty gate JSON, with job-role framing. Gates may return
-selected To-do data; Coda owns automatic To-do review inputs. Empty results save
-state and record a skip with the original trigger; zero admits. A paused schedule
-permits manual gate admission, while a paused gate blocks it. Manual gate errors
-and overlapping evaluations return explicit errors. The service rechecks flags,
-owner and job revision before saving any outcome, and
-aborts the signal on `cancelGate` (edit/delete), `invalidate()` and `shutdown()`;
-a cancelled gate never counts as a failure. `testGate` shares the evaluation path
-with the saved state but never saves, counts or starts a run; the caller's signal,
-`shutdown()` and the flag turning off cancel it. See
-[tool assembly](llm-tools.md#chat-tool-assembly).
 
 ### Delegated PR outcome reviews
 
@@ -1140,7 +1105,7 @@ Automatic chat compaction notices (WhatsApp only) track `payload.trigger: 'auto'
 `taskAdded`. `messaging/auto-compaction-origins.ts` picks the destination from the request whose
 response triggered it: that request's own WhatsApp receipt (current group, not released or
 notice-only), else its desktop-mirror capture while the mirror is enabled. Nothing is sent
-for unbound, manual, Refrain job or other-workspace cases. `taskStarted` records one
+for unbound, manual or other-workspace cases. `taskStarted` records one
 `<taskId>:start` notice only while the compaction record still names the task. The outcome
 follows on the existing terminal path: fixed wording plus removed-message/freed-token counts,
 never summaries, errors or history. Cancellation before start says it never ran. An unsent

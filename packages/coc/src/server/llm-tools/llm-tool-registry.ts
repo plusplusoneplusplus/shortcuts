@@ -215,13 +215,6 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         readOnly: true,
     },
     {
-        name: 'sentinel_jobs',
-        label: 'Sentinel Jobs',
-        description: 'Lets a Sentinel chat list, create, edit, schedule, pause/resume, run and cancel its own refrains and its built-in Coda review on your instructions. Never deletes refrains.',
-        // Opt-in rollout; schedules and runs must stay visible single calls.
-        enabledByDefault: false, scriptable: false,
-    },
-    {
         name: 'tavily_web_search',
         label: 'Tavily Web Search',
         description: 'Searches the live web via Tavily API for current information.',

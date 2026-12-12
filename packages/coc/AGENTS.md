@@ -47,14 +47,14 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 - New server background timers register jobs on the shared `BackgroundScheduler` (`src/server/schedule/background-scheduler.ts`, ids `<family>:<id>`) instead of their own `setTimeout`/`setInterval` loops. Connection-scoped timers (heartbeats, terminals) stay local.
 - Use `src/server/cache/`. Do not add TTL maps. SPA Git and queue readers share `api/workspaceReads.ts`. Repo preferences share `api/repoPreferences.ts` (30s, invalidated on mutation).
 - Admitted chat images stay at their per-turn paths after success, error, or cancellation. Rejected and non-image cleanup still runs. WSL image-capable SDKs consume host-readable uploads with distro ownership checks; do not stage copies in repo roots. Remote image forwarding is unsupported.
-- Auto-compact is opt-in per chat, server-side, absolute token threshold, default off at 700k. It never rescales from the model limit and adds no deadline to a running compaction. Refrain job chats follow the job threshold (`422 AUTO_COMPACT_JOB_MANAGED`).
+- Auto-compact is opt-in per chat, server-side, absolute token threshold, default off at 700k. It never rescales from the model limit and adds no deadline to a running compaction.
 - `copilot.transformTransport` is installation-wide and restart-required. Direct requests use the Copilot CLI account. Never persist that token in admin config. System One, the shared decision backend, and titles use `gpt-6-luna`.
 
 ## Sentinel
 
 Sentinel is retired and its code is being deleted. `normalizeChatMode('sentinel')` returns `ask`, so no chat runs as Sentinel, and every Sentinel background service is off. Don't add Sentinel features.
 
-Product names: **Refrains** (wire `jobs`), **Coda** (wire `scrubber`), **Overtures** (wire `trigger`). REST, SQL, tools, and flags keep the wire words.
+Product names: **Overtures** (wire `trigger`). Coda and Refrains are deleted; their SQLite tables stay untouched. REST, SQL, tools, and flags keep the wire words.
 
 - Sentinel chats are dispatchers. Coding tasks stay pending until implementation meets the completion condition. Design-only and interview-only requests finish at an artifact. Ask mode does not redefine that.
 - `send_to_conversation` create from a Sentinel defaults to `autopilot` and prefers `provider: "auto"` unless the user names a provider. Disabled Auto uses the parent's concrete provider after target validation. No silent substitution.
@@ -63,9 +63,7 @@ Product names: **Refrains** (wire `jobs`), **Coda** (wire `scrubber`), **Overtur
 - Creates that omit `categoryId` may auto-pick. Explicit `categoryId` or `null` never re-picks. A user move wins the CAS.
 - Dependencies are conjunctive, cycle-free, and same-ledger. Readiness never launches work. Re-check under the writer before dispatch. Artifact acceptance and dependency authoring grant no execution permission.
 - Remote links need verified destination and request identity. Untracked remote links stay `unavailable`.
-- Coda children request `effortTier: 'medium'`, stay unattended, and auto-deny shell approval. Findings must cover the snapshot. Empty eligible snapshots still queue one child.
 - Overtures reserve the writer, recheck revision, and persist the wake before queue work. Trigger code never writes item status.
-- Refrains need both live flags, an expected revision, and at most ten jobs per owner. A nonempty gate result claims its run synchronously. Five consecutive failures pause the gate. Test gate never saves or starts a run.
 - Delegated jobs belong to the parent workspace. The first terminal result wins. Child output cannot change routing. Record the relationship before queue execution.
 - Result reviews use `ProcessMessageDeliveryService.deliverOnce` with a stable receipt. Never steer. Stopped parents are rejected. Cancellation notices are display-only and do not resume a stopped parent.
 
